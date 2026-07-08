@@ -21,7 +21,7 @@ public:
 	PROPERTY_READONLY_CREF(AABB, WorldBounds);
 	PROPERTY(Material*, Material);
 	PROPERTY(void*, MeshHandle);
-	PROPERTY(void*, RustVisual);
+	PROPERTY(uint64_t, RustVisual);
 
 	virtual void render(RenderPass3D& renderPass, Camera3D* camera) override;
 	CREATE_FUNC_NOT_NULL(Visual3D);
@@ -35,7 +35,7 @@ private:
 	mutable AABB _worldBounds;
 	Ref<Material> _material;
 	void* _meshHandle;
-	void* _rustVisual;
+	uint64_t _rustVisual;
 	DORA_TYPE_OVERRIDE(Visual3D);
 };
 
