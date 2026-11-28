@@ -59,15 +59,29 @@ export prepareGame = (root, fileName, assets) ->
 
 	useGodot
 
-export resolveTemplate = (target) ->
-	:resolveExportTemplate = require "Script.Dev.ExportTemplate"
-	local result
-	resolveExportTemplate target, (value) -> result = value
-	wait -> result ~= nil
-	error result.message, 0 unless result.folder
-	result.folder
+export resolveTemplate = (target, template) ->
+	:cachedExportTemplate, :resolveExportTemplate = require "Script.Dev.ExportTemplate"
+	chooseSource = template and template.chooseSource
+	local lastError
+	while true
+		if cached := cachedExportTemplate target
+			return cached
+		local source
+		if chooseSource
+			source = chooseSource target, lastError
+			unless source
+				fail "已取消模板下载", "Template download canceled"
+		local result
+		resolveExportTemplate target, ((value) -> result = value), source, template and template.onProgress
+		wait -> result ~= nil
+		if result.folder
+			if template and template.onProgress
+				template.onProgress {progress: 1, source: source}
+			return result.folder
+		error result.message, 0 unless chooseSource
+		lastError = result.message
 
-export exportPackage = (format, root, entry, stage, signing) ->
+export exportPackage = (format, root, entry, stage, signing, template) ->
 	import "dora.game_package" as packageBuilder
 	assets = Path stage, "assets"
 	unless Content\mkdir assets
@@ -76,7 +90,7 @@ export exportPackage = (format, root, entry, stage, signing) ->
 	if format == "android"
 		options.needsGodot = prepareGame root, entry, assets
 		version = App.version\match "^(%d+%.%d+%.%d+)%.%d+$"
-		options.template = Path resolveTemplate("android"), "dora-ssr-v#{version}-android.apk"
+		options.template = Path resolveTemplate("android", template), "dora-ssr-v#{version}-android.apk"
 		options.policy = Content\load Path Content.assetPath, "Script", "Dev", "ExportPolicy.json"
 		options.game = signing.game
 		options.password = signing.password
@@ -98,16 +112,16 @@ export exportPackage = (format, root, entry, stage, signing) ->
 
 windowsGodotLibrary = "dora_godot.dll"
 
-windowsRuntimeSource = (useGodot) ->
+windowsRuntimeSource = (useGodot, template) ->
 	if App.platform == "Windows"
 		exe = App.executablePath
 		godot = Path Path\getPath(exe), windowsGodotLibrary
 		if not useGodot or (Content\exist(godot) and not Content\isdir(godot))
 			return Content.assetPath, exe
-	folder = resolveTemplate "windows-x64"
+	folder = resolveTemplate "windows-x64", template
 	folder, Path(folder, "Dora.exe")
 
-export exportWindows = (root, fileName, title, destination) ->
+export exportWindows = (root, fileName, title, destination, template) ->
 	name = title\gsub('[\\/:*?"<>|%c]', "_")\match "^%s*(.-)%s*$"
 	name = "Game" if not name or name == ""
 	name = "Game-#{name}"
@@ -127,7 +141,7 @@ export exportWindows = (root, fileName, title, destination) ->
 		unless Content\mkdir assets
 			fail "无法创建导出目录", "Could not create the export directory"
 		useGodot = prepareGame root, fileName, assets
-		assetRoot, exe = windowsRuntimeSource useGodot
+		assetRoot, exe = windowsRuntimeSource useGodot, template
 		-- Package game runtime dependencies explicitly for both sources.
 		if useGodot
 			godot = Path Path\getPath(exe), windowsGodotLibrary
@@ -156,7 +170,7 @@ export exportWindows = (root, fileName, title, destination) ->
 	error result, 0 unless success
 	result
 
-export exportAndroid = (root, fileName, title) ->
+export exportAndroid = (root, fileName, title, templateOptions) ->
 	dispatch = require "dora.android_game_export"
 	stage = Path Content.appPath, ".native-export", "android-#{os.time!}-#{App.rand}"
 	success, result = pcall ->
@@ -166,7 +180,7 @@ export exportAndroid = (root, fileName, title) ->
 		hasTemplate = require "dora.android_has_export_template"
 		unless hasTemplate useGodot
 			version = App.version\match "^(%d+%.%d+%.%d+)%.%d+$"
-			template = resolveTemplate "android"
+			template = resolveTemplate "android", templateOptions
 			copyFile Path(template, "dora-ssr-v#{version}-android.apk"), Path(stage, "template.apk")
 		unless dispatch stage, projectId(root), title, useGodot
 			fail "无法打开 APK 导出", "Could not open APK export"

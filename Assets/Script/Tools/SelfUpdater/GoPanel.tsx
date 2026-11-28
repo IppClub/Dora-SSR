@@ -24,6 +24,7 @@ function MobileChoiceButton(props: {x:number;y:number;width:number;text:string;s
  return <node opacity={props.disabled?0.45:1}><MobileButton {...props} height={40} fontSize={14} primary={props.selected} onTapped={()=>{if(!props.disabled)props.onTapped();}} /></node>;
 }
 import { attachGamepad } from "Dev/Mobile/Gamepad";
+import { NativeDownloadProgress } from "Dev/Mobile/NativeControls";
 import { windowsUpdatePlatform } from "Tools/SelfUpdater/Manifest";
 import * as Updater from "Tools/SelfUpdater/Service";
 
@@ -89,6 +90,7 @@ export const createGoUpdaterPanel = (onClosed: (this: void) => void) => {
     <MobileChoiceButton renderOrder={0} x={0} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="AtomGit" selected={state.source === "AtomGit"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("AtomGit"); })} />
     <MobileChoiceButton renderOrder={0} x={10 + (contentWidth - 10) / 2} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="GitHub" selected={state.source === "GitHub"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("GitHub"); })} />
     {messageHeight > 0 ? text(message, 180, 12, 0xa8afbd) : undefined}
+    {state.progress ? <NativeDownloadProgress x={0} y={contentHeight - 248} width={contentWidth} progress={state.progress.progress} renderOrder={0} /> : undefined}
     {state.releaseUrl ? <MobileButton renderOrder={0} tag="engine-update-notes" x={0} y={contentHeight - notesTop - 36} width={contentWidth} height={36} fontSize={13} text={zh ? "查看发布说明" : "Release notes"} onTapped={() => App.openURL(state.releaseUrl!)} /> : undefined}
     <MobileButton renderOrder={0} tag="engine-update-details" x={0} y={contentHeight - detailTop - 34} width={contentWidth} height={34} fontSize={12} text={details ? (zh ? "收起安装信息" : "Hide installation info") : (zh ? "安装选项与校验信息" : "Installation and verification")} onTapped={click(() => { details = !details; })} />
     {state.canIgnore ? <MobileButton renderOrder={0} tag="engine-update-ignore" x={0} y={contentHeight - ignoreTop - 34} width={contentWidth} height={34} fontSize={12} text={zh ? "忽略此版本" : "Ignore this version"} onTapped={() => { if (Updater.ignoreUpdate()) close(); }} /> : undefined}

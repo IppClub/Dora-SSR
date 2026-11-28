@@ -21,6 +21,7 @@ using View = std::string_view;
 constexpr uint32_t MaxApk = 0x7fffffff;
 constexpr uint16_t Stored = 0;
 constexpr uint16_t Deflated = 8;
+constexpr uint32_t DefaultAppIcon = 0x010d0000; // android.R.mipmap.sym_def_app_icon
 
 uint32_t number(View data, size_t offset, size_t count) {
 	require(offset <= data.size() && count <= data.size() - offset, "Truncated Android package metadata");
@@ -112,7 +113,7 @@ public:
 							setText(attribute, title);
 							found |= Label;
 						} else if (tag == "application" && (name == "icon" || name == "roundIcon")) {
-							setValue(attribute, 1, 0x0108002c);
+							setValue(attribute, 1, DefaultAppIcon);
 							if (name == "icon") found |= Icon;
 						} else if (filter != std::string::npos && tag == "action" && name == "name" && value == "android.intent.action.MAIN") {
 							launcher = true;

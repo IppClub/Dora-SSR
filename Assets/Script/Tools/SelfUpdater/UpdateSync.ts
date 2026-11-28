@@ -1,5 +1,5 @@
 // @preview-file off
-import { App, Content, HttpClient, json, Path, thread } from "Dora";
+import { App, Content, HttpClient, json, Path, sleep, thread, wait } from "Dora";
 import { gitHeadFromStatus, quoteGitArgument, runGit, type GitOperationStatus } from "Script/Tools/ResourceDownloader/Git";
 import {
 	loadUpdateManifest,
@@ -61,7 +61,10 @@ export interface UpdateSyncResult {
 	usedCache?: boolean;
 }
 
+export type UpdatePackageFailure = "metadataDownload" | "transfer" | "timeout" | "signature" | "revision" | "integrity" | "storage";
+
 export interface UpdateOperationOptions {
+	onFailure?: (source: UpdateSource, reason: UpdatePackageFailure) => void;
 	onProgress?: (status: UpdateProgress) => void;
 	isCanceled?: () => boolean;
 }
@@ -336,116 +339,184 @@ const verifyPackage = async (
 	{ timeout: 300, isCanceled: options.isCanceled },
 );
 
+const downloadRequestTimeout = 300;
+const downloadIdleTimeout = 60;
+
+function discardDownload(path: string) {
+	if (!Content.exist(path) || Content.remove(path)) return;
+	// Windows can keep the partial file open while a canceled worker unwinds.
+	// Let the export finish immediately; retry this operation's directory only.
+	thread(() => {
+		const deadline = App.runningTime + downloadRequestTimeout + 1;
+		let delay = 1;
+		do {
+			sleep(delay);
+			if (!Content.exist(path) || Content.remove(path)) return;
+			delay = math.min(delay * 2, 10);
+		} while (App.runningTime < deadline);
+	});
+}
+
+const packageFailure = (options: UpdateOperationOptions, source: UpdateSource, reason: UpdatePackageFailure): undefined => {
+	options.onFailure?.(source, reason);
+	return undefined;
+};
+
+// Only these clone stages wait for the network. Queueing, local LFS hydration
+// and the separate signature and checksum jobs have no byte-idle deadline.
+function gitTransferStage(status: GitOperationStatus): string | undefined {
+	if (status.state !== "running") return undefined;
+	const message = (status.message ?? "").toLowerCase();
+	if (message === "running git clone" || message === "starting clone") return "connecting";
+	if (message === "downloading lfs objects") return "lfs-batch";
+	if (message.startsWith("downloading lfs objects ")) return "lfs-download";
+	const [sideband] = string.gsub(message, "^remote:%s*", "");
+	const [stage] = string.match(sideband, "^(%a+) objects");
+	if (stage === "enumerating" || stage === "counting" || stage === "compressing" || stage === "receiving") return stage;
+	if (sideband.startsWith("total ")) return "pack";
+	return undefined;
+}
+
 const prepareFromAtomGit = async (
 	ref: string,
 	resolvePackage: (path: string, commit: string) => Pick<UpdatePackage, "file" | "size" | "sha256"> | undefined,
 	options: UpdateOperationOptions,
+	githubVersion?: string,
 ): Promise<PreparedUpdate | undefined> => {
 	const root = Path(Content.writablePath, ".download");
 	const candidateName = `dora-update-${os.time()}-${App.rand}-atomgit`;
 	const candidatePath = Path(root, candidateName);
-	if (Content.exist(candidatePath)) Content.remove(candidatePath);
-	emit(options, 0.02, "Connecting to AtomGit LFS", "AtomGit");
-	const clone = await runGit(
-		root,
-		`clone ${quoteGitArgument(ATOMGIT_RELEASES_REMOTE)} ${quoteGitArgument(candidateName)} --branch ${quoteGitArgument(ref)} --depth 1`,
-		{
-			timeout: 1800,
-			isCanceled: options.isCanceled,
-			onStatus: (status: GitOperationStatus) => emit(
-				options,
-				math.max(0.03, math.min(0.85, status.progress * 0.85)),
-				status.message ?? "Downloading update from AtomGit LFS",
-				"AtomGit",
-			),
-		},
-	);
-	if (!clone.success) {
-		Content.remove(candidatePath);
-		return undefined;
-	}
-	const commit = gitHeadFromStatus(clone.status);
-	if (!commit) {
-		Content.remove(candidatePath);
-		return undefined;
-	}
-	const signature = await runGit(candidatePath, `verify-update ${quoteGitArgument(commit)}`, {
-		timeout: 60,
-		isCanceled: options.isCanceled,
-	});
-	if (!signature.success) {
-		Content.remove(candidatePath);
-		return undefined;
-	}
-	const item = resolvePackage(candidatePath, commit);
-	if (!item) {
-		Content.remove(candidatePath);
-		return undefined;
-	}
-	emit(options, 0.9, "Verifying update package", "AtomGit");
-	const packageResult = await verifyPackage(candidatePath, item, options);
-	if (!packageResult.success) {
-		Content.remove(candidatePath);
-		return undefined;
-	}
-	return {
-		source: "AtomGit",
-		file: Path(candidatePath, item.file),
-		cleanupPath: candidatePath,
-	};
-};
-
-const downloadFromGitHub = (
-	item: GitHubUpdatePackage,
-	options: UpdateOperationOptions,
-): Promise<[string, string] | undefined> => new Promise(resolve => {
-	thread(() => {
-		const root = Path(Content.writablePath, ".download");
-		const candidatePath = Path(root, `dora-update-${os.time()}-${App.rand}-github`);
-		if (Content.exist(candidatePath)) Content.remove(candidatePath);
-		if (!Content.mkdir(candidatePath) && !Content.isdir(candidatePath)) {
-			resolve(undefined);
-			return;
-		}
-		const target = Path(candidatePath, item.file);
-		emit(options, 0.02, "Connecting to GitHub Releases", "GitHub");
-		const success = HttpClient.downloadAsync(
-			item.github,
-			target,
-			300,
-			(current, total) => {
-				emit(
-					options,
-					total > 0 ? math.max(0.03, math.min(0.85, current / total * 0.85)) : 0.03,
-					"Downloading update from GitHub Releases",
-					"GitHub",
-				);
-				return options.isCanceled ? options.isCanceled() : false;
+	let keepPackage = false;
+	try {
+		emit(options, 0.02, githubVersion ? "Checking signed template metadata" : "Connecting to AtomGit LFS", githubVersion ? "GitHub" : "AtomGit");
+		let stage: string | undefined;
+		let lastProgress = 0;
+		let lastBytes = 0;
+		let lastActivity = App.runningTime;
+		let timedOut = false;
+		const clone = await runGit(
+			root,
+			`clone ${quoteGitArgument(ATOMGIT_RELEASES_REMOTE)} ${quoteGitArgument(candidateName)} --branch ${quoteGitArgument(ref)} --depth 1${githubVersion ? " --no-lfs" : ""}`,
+			{
+				timeout: 1800,
+				isCanceled: () => {
+					if (options.isCanceled?.()) return true;
+					if (stage !== undefined && App.runningTime - lastActivity >= downloadIdleTimeout) timedOut = true;
+					return timedOut;
+				},
+				onStatus: (status: GitOperationStatus) => {
+					const nextStage = gitTransferStage(status);
+					const bytes = status.transferredBytes ?? 0;
+					if (nextStage !== stage || bytes > lastBytes || status.progress > lastProgress) lastActivity = App.runningTime;
+					stage = nextStage;
+					lastBytes = math.max(bytes, lastBytes);
+					lastProgress = math.max(status.progress, lastProgress);
+					if (!githubVersion) emit(options, math.max(0.03, math.min(0.85, status.progress * 0.85)),
+						status.message ?? "Downloading update from AtomGit LFS", "AtomGit");
+				},
 			},
 		);
-		if (!success) {
-			Content.remove(candidatePath);
-			resolve(undefined);
-			return;
+		if (timedOut) return packageFailure(options, "AtomGit", "timeout");
+		if (!clone.success) {
+			if (clone.message?.includes("failed integrity check")) return packageFailure(options, "AtomGit", "integrity");
+			return packageFailure(options, "AtomGit", githubVersion ? "metadataDownload" : "transfer");
 		}
-		resolve([candidatePath, target]);
+		const commit = gitHeadFromStatus(clone.status);
+		if (!commit) return packageFailure(options, "AtomGit", "revision");
+		const signature = await runGit(candidatePath, `verify-update ${quoteGitArgument(commit)}`, {
+			timeout: 60,
+			isCanceled: options.isCanceled,
+		});
+		if (!signature.success) return packageFailure(options, "AtomGit", "signature");
+		const item = resolvePackage(candidatePath, commit);
+		if (!item) return packageFailure(options, "AtomGit", "revision");
+		if (githubVersion) {
+			return prepareFromGitHub({
+				...item,
+				github: `https://github.com/IppClub/Dora-SSR/releases/download/${githubVersion}/${item.file}`,
+			}, options);
+		}
+		emit(options, 0.9, "Verifying update package", "AtomGit");
+		const verified = await verifyPackage(candidatePath, item, options);
+		if (!verified.success) return packageFailure(options, "AtomGit", "integrity");
+		keepPackage = true;
+		return {source: "AtomGit", file: Path(candidatePath, item.file), cleanupPath: candidatePath};
+	} finally {
+		if (!keepPackage) discardDownload(candidatePath);
+	}
+};
+
+// The transport queues callbacks on the logic thread. Read their final state on a
+// later frame so late progress cannot undo an interruption or race file closure.
+const downloadReleaseFile = (url: string, target: string, options: UpdateOperationOptions): UpdatePackageFailure | undefined => {
+	let interrupted = false;
+	let receivedAll = false;
+	let bytes = 0;
+	let total = 0;
+	let lastByteAt = App.runningTime;
+	const handle = HttpClient.download(url, target, downloadRequestTimeout, (failed, current, expected) => {
+		if (failed) interrupted = true;
+		if (interrupted) return true;
+		if (current > bytes) {
+			bytes = current;
+			lastByteAt = App.runningTime;
+		}
+		total = expected;
+		if (current === expected && current > 0) receivedAll = true;
+		return false;
 	});
-});
+	if (handle === 0) return "transfer";
+	let inactive = false;
+	let reportedBytes = 0;
+	let failure: UpdatePackageFailure | undefined;
+	wait(() => {
+		if (interrupted) return true;
+		const canceled = options.isCanceled?.();
+		if (canceled || App.runningTime - lastByteAt >= downloadIdleTimeout) {
+			failure = canceled ? "transfer" : "timeout";
+			interrupted = true;
+			HttpClient.cancel(handle);
+			return true;
+		}
+		if (bytes > reportedBytes) {
+			reportedBytes = bytes;
+			emit(options, total > 0 ? math.max(0.03, math.min(0.85, bytes / total * 0.85)) : 0.03,
+				"Downloading update from GitHub Releases", "GitHub");
+		}
+		if (HttpClient.isRequestActive(handle)) return false;
+		if (inactive) return true;
+		inactive = true; // Allow the already queued terminal callback to reach the logic thread.
+		return false;
+	});
+	return interrupted || !receivedAll ? failure ?? "transfer" : undefined;
+};
 
 const prepareFromGitHub = async (
 	item: GitHubUpdatePackage,
 	options: UpdateOperationOptions,
 ): Promise<PreparedUpdate | undefined> => {
-	const download = await downloadFromGitHub(item, options);
-	if (!download) return undefined;
-	const [candidatePath, target] = download;
-	emit(options, 0.9, "Verifying update package", "GitHub");
-	const verified = await verifyPackage(candidatePath, item, options);
-	if (!verified.success) {
-		Content.remove(candidatePath);
-		return undefined;
+	const candidatePath = Path(Content.writablePath, ".download", `dora-update-${os.time()}-${App.rand}-github`);
+	if (!Content.mkdir(candidatePath)) return packageFailure(options, "GitHub", "storage");
+	let keepPackage = false;
+	try {
+		const target = Path(candidatePath, item.file);
+		emit(options, 0.02, "Connecting to GitHub Releases", "GitHub");
+		const failure = await new Promise<UpdatePackageFailure | undefined>((resolve, reject) => thread(() => {
+			try {
+				resolve(downloadReleaseFile(item.github, target, options));
+			} catch (err) {
+				reject(err);
+			}
+		}));
+		if (failure) return packageFailure(options, "GitHub", failure);
+		emit(options, 0.9, "Verifying update package", "GitHub");
+		const verified = await verifyPackage(candidatePath, item, options);
+		if (!verified.success) return packageFailure(options, "GitHub", "integrity");
+		keepPackage = true;
+		return {source: "GitHub", file: target, cleanupPath: candidatePath};
+	} finally {
+		if (!keepPackage) discardDownload(candidatePath);
 	}
-	return { source: "GitHub", file: target, cleanupPath: candidatePath };
 };
 
 export const prepareUpdatePackage = async (
@@ -471,16 +542,18 @@ export const preparePinnedUpdatePackage = async (
 	revision: number,
 	platform: UpdatePlatform,
 	options: UpdateOperationOptions = {},
+	source?: UpdateSource,
 ): Promise<PreparedUpdate | undefined> => {
-	Content.mkdir(Path(Content.writablePath, ".download"));
+	const root = Path(Content.writablePath, ".download");
+	if (!Content.mkdir(root) && !Content.isdir(root)) return packageFailure(options, source ?? "AtomGit", "storage");
 	const file = updatePackageFilename(version, platform);
 	const cached = loadCachedUpdateManifest().snapshot;
 	const item = cached?.source === "AtomGit" && cached.manifest.version === version && cached.manifest.revision === revision
 		? cached.manifest.packages[platform] : undefined;
-	const preferGitHub = item !== undefined && !localeIsChinese(App.locale);
+	const preferGitHub = item !== undefined && (source === "GitHub" || (source === undefined && !localeIsChinese(App.locale)));
 	if (item && preferGitHub) {
 		const prepared = await prepareFromGitHub(item, options);
-		if (prepared) return prepared;
+		if (prepared || source === "GitHub") return prepared;
 	}
 	const ref = `refs/tags/${version}-${revision}-${platform}`;
 	const prepared = await prepareFromAtomGit(ref, (path, commit) => {
@@ -497,6 +570,6 @@ export const preparePinnedUpdatePackage = async (
 			|| string.match(pkg.sha256, "^[0-9a-f]+$")[0] === undefined) return undefined;
 		if (item && (item.sha256 !== pkg.sha256 || item.size !== pkg.size)) return undefined;
 		return {file, size: pkg.size, sha256: pkg.sha256};
-	}, options);
-	return prepared ?? (item && !preferGitHub ? await prepareFromGitHub(item, options) : undefined);
+	}, options, source === "GitHub" ? version : undefined);
+	return prepared ?? (source === undefined && item && !preferGitHub ? await prepareFromGitHub(item, options) : undefined);
 };

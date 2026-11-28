@@ -172,7 +172,7 @@ local function ActionButton(props) -- 94
 end -- 94
 function ____exports.startMobileRemix(options) -- 105
 	local host, voice, send, getTranscriptActions, render -- 105
-	local canShare = App.platform == "Android" or App.platform == "iOS" -- 106
+	local canShare = App.platform ~= "Web" -- 106
 	local onBack = options.onBack -- 107
 	local onPlay = options.onPlay -- 108
 	local packagePanel -- 109

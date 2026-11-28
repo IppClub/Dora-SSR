@@ -103,7 +103,7 @@ function ActionButton(props: { x: number; y: number; width: number; height?: num
 }
 
 export function startMobileRemix(options: RemixOptions) {
-	const canShare = App.platform === PlatformType.Android || App.platform === PlatformType.iOS;
+	const canShare = App.platform !== PlatformType.Web;
 	const onBack = options.onBack;
 	const onPlay = options.onPlay;
 	let packagePanel: Node.Type | undefined;

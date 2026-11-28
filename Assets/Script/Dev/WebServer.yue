@@ -3303,7 +3303,7 @@ nativeExportFormats = (root) ->
 	-- Reject paths that bypass the workspace via a hidden folder or traversal.
 	for part in relative\gmatch "[^/\\]+"
 		return nil if part\sub(1, 1) == "."
-	return nil if App.platform == "Emscripten"
+	return nil if App.platform == "Web"
 	{"windows", "android"}
 
 nativeExportInfo = (projectRoot) ->
@@ -3316,7 +3316,9 @@ nativeExportInfo = (projectRoot) ->
 
 
 nativeExporting = false
-exportGame = (req, signing = false) ->
+exportTemplateJobs = {}
+
+exportGame = (req, signing, job) ->
 	switch req when {body: {:path, :format}}
 		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
 		formats = nativeExportFormats path
@@ -3331,8 +3333,6 @@ exportGame = (req, signing = false) ->
 		elseif format == "android" and App.platform ~= "Android"
 			return success: false, message: "Use the local APK signing endpoint"
 		zh = App.locale\match "^zh"
-		if nativeExporting
-			return success: false, message: zh and "正在导出游戏" or "A game export is in progress"
 		local entry
 		for file in *Content\getFiles path
 			if Path\getName(file)\lower! == "init" and Path\getExt(file) in ["lua", "yue", "tl", "xml", "wasm"]
@@ -3340,28 +3340,114 @@ exportGame = (req, signing = false) ->
 				break
 		unless entry
 			return success: false, message: zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first"
-		nativeExporting = true
-		close _ = <close>: -> nativeExporting = false
+		local template
+		if job
+			template = {
+				chooseSource: (target, message) ->
+					job.target = target
+					job.attempt = (job.attempt or 0) + 1
+					job.message = message
+					job.source = nil
+					job.progress = 0
+					expires = App.runningTime + 180
+					wait -> job.source or job.canceled or App.runningTime >= expires
+					unless job.source or job.canceled
+						error zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0
+					job.source
+				onProgress: (status) ->
+					job.progress = status.progress
+					job.target = nil if status.progress >= 1
+			}
 		title = Path\getFilename path
 		exporter = require "Script.Dev.NativeGameExport"
 		if format == "android" and not signing
-			ok, result = pcall exporter.exportAndroid, path, entry, title
+			ok, result = pcall exporter.exportAndroid, path, entry, title, template
 			return success: true if ok
-			return success: false, message: tostring result
+			return success: false, canceled: job and job.canceled, message: tostring result
 		import "dora.new_game_id" as newId
 		destination = Path Content.writablePath, ".download", "native-#{newId!}"
 		unless Content\mkdir destination
 			return success: false, message: zh and "无法创建导出目录" or "Could not create the export directory"
 		ok, result = pcall ->
 			if format == "windows"
-				archive = exporter.exportWindows path, entry, title, destination
+				archive = exporter.exportWindows path, entry, title, destination, template
 				return success: true, :archive
-			archive, signingKey = exporter.exportPackage format, path, entry, destination, req.body.android
+			archive, signingKey = exporter.exportPackage format, path, entry, destination, req.body.android, template
 			success: true, :archive, :signingKey
 		return result if ok
 		Content\remove destination
-		return success: false, message: tostring result
+		return success: false, canceled: job and job.canceled, message: tostring result
 	invalidArguments
 
-HttpServer\postSchedule "/native-game/export", (req) -> exportGame req
-HttpServer\postSchedule "/native-game/sign", (req) -> exportGame req, true
+releaseExportJob = (job, removeArchive) ->
+	exportTemplateJobs[job.id] = nil
+	if removeArchive and job.result.archive
+		Content\remove Path\getPath job.result.archive
+	job.result = nil
+
+handleNativeExport = (req, signing = false) ->
+	body = req.body
+	return invalidArguments unless type(body) == "table"
+	id = body.templateJob
+	if id ~= nil
+		return invalidArguments unless type(id) == "string" and #id == 32 and id\match "^[0-9a-f]+$"
+	if action := body.templateAction
+		job = exportTemplateJobs[id]
+		return invalidArguments unless job and job.signing == signing
+		if action == "status"
+			if result := job.result
+				if body.retainResult == true
+					-- Give the browser time to fetch the archive, including one retry.
+					unless job.read
+						job.read = true
+						job.expires = App.runningTime + 21 * 60
+				else
+					-- Legacy clients take ownership of the archive on their first read.
+					releaseExportJob job, false
+				return success: true, :result, retained: body.retainResult == true
+		elseif action == "finish"
+			return invalidArguments unless job.result and job.read
+			releaseExportJob job, true
+			return success: true
+		elseif action == "cancel" or action in ["AtomGit", "GitHub"]
+			return invalidArguments unless job.target and not job.source and not job.canceled and not job.result
+			return invalidArguments if body.templateAttempt and body.templateAttempt ~= job.attempt
+			if action == "cancel"
+				job.canceled = true
+			else
+				job.source = action
+				job.message = nil
+		else
+			return invalidArguments
+		return success: true, target: job.target, source: job.source, progress: job.progress, canceled: job.canceled, attempt: job.attempt, message: job.message
+	if existing := exportTemplateJobs[id]
+		return invalidArguments unless existing.signing == signing
+		return success: true, pending: true
+	if nativeExporting
+		zh = App.locale\match "^zh"
+		return success: false, message: zh and "正在导出游戏" or "A game export is in progress"
+	nativeExporting = true
+	unless id
+		close _ = <close>: -> nativeExporting = false
+		return exportGame req, signing
+	job = {:id, :signing}
+	exportTemplateJobs[id] = job
+	-- The export outlives the initiating HTTP request and is polled through
+	-- the same route, including its local-only policy for APK signing.
+	Director.systemScheduler\schedule once ->
+		ok, result = pcall exportGame, req, signing, job
+		req = nil
+		job.result = ok and result or {success: false, message: tostring result}
+		result = nil
+		nativeExporting = false
+		job.expires = App.runningTime + 120
+		while exportTemplateJobs[id] == job
+			remaining = job.expires - App.runningTime
+			if remaining <= 0
+				releaseExportJob job, true
+				break
+			sleep remaining
+	success: true, pending: true
+
+HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
+HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true

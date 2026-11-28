@@ -20,319 +20,360 @@ local Path = ____Dora.Path -- 1
 local json = ____Dora.json -- 1
 local ____ExportPolicy = require("Dev.ExportPolicy") -- 2
 local projectFileAllowed = ____ExportPolicy.projectFileAllowed -- 2
-local manifestName = "dora-package.json" -- 5
-local maxPackageBytes = 256 * 1024 * 1024 -- 6
-local maxUnpackedBytes = 512 * 1024 * 1024 -- 7
-local runtimeEntries = { -- 8
-	"init.lua", -- 8
-	"init.yue", -- 8
-	"init.tl", -- 8
-	"init.xml", -- 8
-	"init.wasm" -- 8
-} -- 8
-function ____exports.packageFileAllowed(file) -- 19
-	return projectFileAllowed(file, true) -- 20
-end -- 19
-local function fail(zh, en) -- 23
-	error(__TS__StringStartsWith( -- 24
-		string.lower(App.locale), -- 24
-		"zh" -- 24
-	) and zh or en) -- 24
-end -- 23
-local function cleanName(value) -- 27
-	local replaced = (string.gsub(value, "[\\/:*?\"<>|%c]", "_")) -- 28
-	local cleaned = (string.match(replaced, "^%s*(.-)%s*$")) or replaced -- 32
-	local name = (string.gsub(cleaned, "^%.+", "")) -- 33
-	local ____end = utf8.offset(name, 61) -- 34
-	return name == "" and "Game" or (____end and string.sub(name, 1, ____end - 1) or name) -- 35
-end -- 27
-local function newStage() -- 38
-	local cache = Path(Content.writablePath, ".share") -- 39
-	for ____, dir in ipairs(Content:exist(cache) and Content:getDirs(cache) or ({})) do -- 41
-		local stamp = string.match(dir, "^(%d+)%-%d+$") -- 42
-		if stamp ~= nil and (tonumber(stamp) or os.time()) < os.time() - 7 * 86400 then -- 42
-			Content:remove(Path(cache, dir)) -- 43
-		end -- 43
-	end -- 43
-	local path = Path( -- 45
-		Content.writablePath, -- 45
-		".share", -- 45
-		(tostring(os.time()) .. "-") .. tostring(App.rand) -- 45
-	) -- 45
-	if not Content:mkdir(path) then -- 45
-		fail("无法创建临时目录", "Could not create temporary folder") -- 46
-	end -- 46
-	return path -- 47
-end -- 38
-local function encodeObject(value) -- 50
-	local encoded = json.encode(value) -- 51
-	if encoded == nil then -- 51
-		fail("无法编码作品信息", "Could not encode game metadata") -- 52
-	end -- 52
-	return encoded -- 53
-end -- 50
-local function readObject(path) -- 56
-	if not Content:exist(path) then -- 56
-		return nil -- 57
-	end -- 57
-	local size = Content:getAttr(path) -- 58
-	if size == nil or size > 64 * 1024 then -- 58
-		fail("作品信息过大", "Package metadata is too large") -- 59
-	end -- 59
-	local value = json.decode(Content:load(path)) -- 60
-	if type(value) ~= "table" then -- 60
-		fail("作品信息格式不正确", "Invalid package metadata") -- 61
-	end -- 61
-	return value -- 62
-end -- 56
-local function runnable(root) -- 65
-	return __TS__ArraySome( -- 66
-		runtimeEntries, -- 66
-		function(____, file) return Content:exist(Path(root, file)) and not Content:isdir(Path(root, file)) end -- 66
-	) -- 66
-end -- 65
-function ____exports.discardPackage(preview) -- 69
-	Content:remove(preview.stage) -- 70
-end -- 69
+local manifestName = "dora-package.json" -- 6
+local maxPackageBytes = 256 * 1024 * 1024 -- 7
+local maxUnpackedBytes = 512 * 1024 * 1024 -- 8
+local runtimeEntries = { -- 9
+	"init.lua", -- 9
+	"init.yue", -- 9
+	"init.tl", -- 9
+	"init.xml", -- 9
+	"init.wasm" -- 9
+} -- 9
+function ____exports.packageFileAllowed(file) -- 20
+	return projectFileAllowed(file, true) -- 21
+end -- 20
+local function fail(zh, en) -- 24
+	error(__TS__StringStartsWith( -- 25
+		string.lower(App.locale), -- 25
+		"zh" -- 25
+	) and zh or en) -- 25
+end -- 24
+local function cleanName(value) -- 28
+	local replaced = (string.gsub(value, "[\\/:*?\"<>|%c]", "_")) -- 29
+	local cleaned = (string.match(replaced, "^%s*(.-)%s*$")) or replaced -- 33
+	local name = (string.gsub(cleaned, "^%.+", "")) -- 34
+	local ____end = utf8.offset(name, 61) -- 35
+	return name == "" and "Game" or (____end and string.sub(name, 1, ____end - 1) or name) -- 36
+end -- 28
+local function newStage() -- 39
+	local cache = Path(Content.writablePath, ".share") -- 40
+	for ____, dir in ipairs(Content:exist(cache) and Content:getDirs(cache) or ({})) do -- 42
+		local stamp = string.match(dir, "^(%d+)%-%d+$") -- 43
+		if stamp ~= nil and (tonumber(stamp) or os.time()) < os.time() - 7 * 86400 then -- 43
+			Content:remove(Path(cache, dir)) -- 44
+		end -- 44
+	end -- 44
+	local path = Path( -- 46
+		Content.writablePath, -- 46
+		".share", -- 46
+		(tostring(os.time()) .. "-") .. tostring(App.rand) -- 46
+	) -- 46
+	if not Content:mkdir(path) then -- 46
+		fail("无法创建临时目录", "Could not create temporary folder") -- 47
+	end -- 47
+	return path -- 48
+end -- 39
+local function encodeObject(value) -- 51
+	local encoded = json.encode(value) -- 52
+	if encoded == nil then -- 52
+		fail("无法编码作品信息", "Could not encode game metadata") -- 53
+	end -- 53
+	return encoded -- 54
+end -- 51
+local function readObject(path) -- 57
+	if not Content:exist(path) then -- 57
+		return nil -- 58
+	end -- 58
+	local size = Content:getAttr(path) -- 59
+	if size == nil or size > 64 * 1024 then -- 59
+		fail("作品信息过大", "Package metadata is too large") -- 60
+	end -- 60
+	local value = json.decode(Content:load(path)) -- 61
+	if type(value) ~= "table" then -- 61
+		fail("作品信息格式不正确", "Invalid package metadata") -- 62
+	end -- 62
+	return value -- 63
+end -- 57
+local function runnable(root) -- 66
+	return __TS__ArraySome( -- 67
+		runtimeEntries, -- 67
+		function(____, file) return Content:exist(Path(root, file)) and not Content:isdir(Path(root, file)) end -- 67
+	) -- 67
+end -- 66
+function ____exports.discardPackage(preview) -- 70
+	Content:remove(preview.stage) -- 71
+end -- 70
 --- Call in a Dora coroutine. This inspects data only, never executes imported code.
-function ____exports.inspectPackage(path) -- 74
-	local bytes = Content:getAttr(path) -- 75
-	if bytes == nil or bytes > maxPackageBytes or bytes == 0 or Content:isdir(path) then -- 75
-		fail("无法读取作品包，文件应小于 256 MB", "Cannot read package; maximum size is 256 MB") -- 77
-	end -- 77
-	local stage = newStage() -- 79
-	do -- 79
-		local function ____catch(e) -- 79
-			Content:remove(stage) -- 121
-			error(e, 0) -- 122
-		end -- 122
-		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 122
-			local unpacked = Path(stage, "content") -- 81
-			if not Content:unzipAsync( -- 81
-				path, -- 82
-				unpacked, -- 82
-				____exports.packageFileAllowed, -- 82
-				maxUnpackedBytes, -- 82
-				10000 -- 82
-			) then -- 82
-				fail("作品包损坏、过大或含有无效路径", "Package is damaged, too large, or contains invalid paths") -- 82
-			end -- 82
-			local root = unpacked -- 83
-			if not runnable(root) then -- 83
-				local dirs = __TS__ArrayFilter( -- 85
-					Content:getDirs(root), -- 85
-					function(____, dir) return not __TS__StringStartsWith(dir, ".") end -- 85
-				) -- 85
-				if #dirs == 1 and runnable(Path(root, dirs[1])) then -- 85
-					root = Path(root, dirs[1]) -- 86
-				end -- 86
-			end -- 86
-			if not runnable(root) then -- 86
-				fail("未找到可运行入口 init，请先在 Dora 中构建作品", "No runnable init entry; build the project in Dora first") -- 88
-			end -- 88
-			local total = 0 -- 89
-			for ____, file in ipairs(Content:getAllFiles(root)) do -- 90
-				local size = Content:getAttr(Path(root, file)) -- 91
-				total = total + (size or 0) -- 92
-			end -- 92
-			if total > maxUnpackedBytes then -- 92
-				fail("解包后的作品不能超过 512 MB", "Unpacked game exceeds 512 MB") -- 94
-			end -- 94
-			local manifest = readObject(Path(root, manifestName)) -- 95
-			if manifest and (manifest.format ~= "dora-game" or manifest.version ~= 1) then -- 95
-				fail("不支持此作品包版本，请更新 Dora", "Unsupported package version; update Dora") -- 96
-			end -- 96
-			local repo = readObject(Path(root, ".dora", "repo.json")) -- 97
-			if type(manifest and manifest.engineVersion) == "string" then -- 97
-				local required = __TS__ArrayMap( -- 99
-					__TS__StringSplit(manifest.engineVersion, "."), -- 99
-					function(____, part) return tonumber(part) or 0 end -- 99
-				) -- 99
-				local current = __TS__ArrayMap( -- 100
-					__TS__StringSplit(App.version, "."), -- 100
+function ____exports.inspectPackage(path) -- 75
+	local bytes = Content:getAttr(path) -- 76
+	if bytes == nil or bytes > maxPackageBytes or bytes == 0 or Content:isdir(path) then -- 76
+		fail("无法读取作品包，文件应小于 256 MB", "Cannot read package; maximum size is 256 MB") -- 78
+	end -- 78
+	local stage = newStage() -- 80
+	do -- 80
+		local function ____catch(e) -- 80
+			Content:remove(stage) -- 122
+			error(e, 0) -- 123
+		end -- 123
+		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 123
+			local unpacked = Path(stage, "content") -- 82
+			if not Content:unzipAsync( -- 82
+				path, -- 83
+				unpacked, -- 83
+				____exports.packageFileAllowed, -- 83
+				maxUnpackedBytes, -- 83
+				10000 -- 83
+			) then -- 83
+				fail("作品包损坏、过大或含有无效路径", "Package is damaged, too large, or contains invalid paths") -- 83
+			end -- 83
+			local root = unpacked -- 84
+			if not runnable(root) then -- 84
+				local dirs = __TS__ArrayFilter( -- 86
+					Content:getDirs(root), -- 86
+					function(____, dir) return not __TS__StringStartsWith(dir, ".") end -- 86
+				) -- 86
+				if #dirs == 1 and runnable(Path(root, dirs[1])) then -- 86
+					root = Path(root, dirs[1]) -- 87
+				end -- 87
+			end -- 87
+			if not runnable(root) then -- 87
+				fail("未找到可运行入口 init，请先在 Dora 中构建作品", "No runnable init entry; build the project in Dora first") -- 89
+			end -- 89
+			local total = 0 -- 90
+			for ____, file in ipairs(Content:getAllFiles(root)) do -- 91
+				local size = Content:getAttr(Path(root, file)) -- 92
+				total = total + (size or 0) -- 93
+			end -- 93
+			if total > maxUnpackedBytes then -- 93
+				fail("解包后的作品不能超过 512 MB", "Unpacked game exceeds 512 MB") -- 95
+			end -- 95
+			local manifest = readObject(Path(root, manifestName)) -- 96
+			if manifest and (manifest.format ~= "dora-game" or manifest.version ~= 1) then -- 96
+				fail("不支持此作品包版本，请更新 Dora", "Unsupported package version; update Dora") -- 97
+			end -- 97
+			local repo = readObject(Path(root, ".dora", "repo.json")) -- 98
+			if type(manifest and manifest.engineVersion) == "string" then -- 98
+				local required = __TS__ArrayMap( -- 100
+					__TS__StringSplit(manifest.engineVersion, "."), -- 100
 					function(____, part) return tonumber(part) or 0 end -- 100
 				) -- 100
-				do -- 100
-					local i = 0 -- 101
-					while i < math.max(#required, #current) do -- 101
-						if (required[i + 1] or 0) > (current[i + 1] or 0) then -- 101
-							fail("作品由更新版本的 Dora 导出，请先更新引擎", "This package was exported by a newer Dora; update the engine first") -- 102
-						end -- 102
-						if (required[i + 1] or 0) < (current[i + 1] or 0) then -- 102
-							break -- 103
+				local current = __TS__ArrayMap( -- 101
+					__TS__StringSplit(App.version, "."), -- 101
+					function(____, part) return tonumber(part) or 0 end -- 101
+				) -- 101
+				do -- 101
+					local i = 0 -- 102
+					while i < math.max(#required, #current) do -- 102
+						if (required[i + 1] or 0) > (current[i + 1] or 0) then -- 102
+							fail("作品由更新版本的 Dora 导出，请先更新引擎", "This package was exported by a newer Dora; update the engine first") -- 103
 						end -- 103
-						i = i + 1 -- 101
-					end -- 101
-				end -- 101
-			end -- 101
-			local title = cleanName(type(manifest and manifest.title) == "string" and manifest.title or (root ~= unpacked and Path:getFilename(root) or Path:getName(path))) -- 106
-			local author = type(manifest and manifest.author) == "string" and __TS__StringSubstring(manifest.author, 0, 80) or nil -- 107
-			if repo then -- 107
-				local ____temp_6 -- 110
-				if type(repo.title) == "table" then -- 110
-					____temp_6 = repo.title -- 110
-				else -- 110
-					____temp_6 = {} -- 110
-				end -- 110
-				local titleInfo = ____temp_6 -- 110
-				local ____temp_7 -- 111
-				if type(repo.description) == "table" then -- 111
-					____temp_7 = repo.description -- 111
+						if (required[i + 1] or 0) < (current[i + 1] or 0) then -- 103
+							break -- 104
+						end -- 104
+						i = i + 1 -- 102
+					end -- 102
+				end -- 102
+			end -- 102
+			local title = cleanName(type(manifest and manifest.title) == "string" and manifest.title or (root ~= unpacked and Path:getFilename(root) or Path:getName(path))) -- 107
+			local author = type(manifest and manifest.author) == "string" and __TS__StringSubstring(manifest.author, 0, 80) or nil -- 108
+			if repo then -- 108
+				local ____temp_6 -- 111
+				if type(repo.title) == "table" then -- 111
+					____temp_6 = repo.title -- 111
 				else -- 111
-					____temp_7 = {} -- 111
+					____temp_6 = {} -- 111
 				end -- 111
-				local description = ____temp_7 -- 111
-				repo.title = { -- 112
-					zh = type(titleInfo.zh) == "string" and titleInfo.zh or title, -- 112
-					en = type(titleInfo.en) == "string" and titleInfo.en or title -- 112
-				} -- 112
-				repo.description = { -- 113
-					zh = type(description.zh) == "string" and description.zh or "", -- 113
-					en = type(description.en) == "string" and description.en or "" -- 113
+				local titleInfo = ____temp_6 -- 111
+				local ____temp_7 -- 112
+				if type(repo.description) == "table" then -- 112
+					____temp_7 = repo.description -- 112
+				else -- 112
+					____temp_7 = {} -- 112
+				end -- 112
+				local description = ____temp_7 -- 112
+				repo.title = { -- 113
+					zh = type(titleInfo.zh) == "string" and titleInfo.zh or title, -- 113
+					en = type(titleInfo.en) == "string" and titleInfo.en or title -- 113
 				} -- 113
-				repo.categories = {} -- 114
-				if not Content:save( -- 114
-					Path(root, ".dora", "repo.json"), -- 115
-					encodeObject(repo) -- 115
-				) then -- 115
-					fail("无法保存作品信息", "Could not save game metadata") -- 115
-				end -- 115
-			end -- 115
-			local bannerFile = __TS__ArrayFind( -- 117
-				__TS__ArrayMap( -- 117
-					{".dora/banner.jpg", ".dora/banner.png", "Image/banner.jpg", "Image/banner.png"}, -- 117
-					function(____, file) return Path(root, file) end -- 118
-				), -- 118
-				function(____, file) return Content:exist(file) end -- 118
-			) -- 118
-			return true, { -- 119
-				stage = stage, -- 119
-				root = root, -- 119
-				title = title, -- 119
-				author = author, -- 119
-				bannerFile = bannerFile, -- 119
-				bytes = bytes -- 119
-			} -- 119
-		end) -- 119
-		if not ____try then -- 119
-			____hasReturned, ____returnValue = ____catch(____hasReturned) -- 119
-		end -- 119
-		if ____hasReturned then -- 119
-			return ____returnValue -- 80
-		end -- 80
-	end -- 80
-end -- 74
-function ____exports.installPackage(preview) -- 126
-	local ____array_8 = __TS__SparseArrayNew(table.unpack(Content:getDirs(Content.writablePath))) -- 126
-	__TS__SparseArrayPush( -- 126
-		____array_8, -- 126
-		table.unpack(Content:getFiles(Content.writablePath)) -- 127
-	) -- 127
-	local existing = __TS__ArrayMap( -- 127
-		{__TS__SparseArraySpread(____array_8)}, -- 127
-		function(____, name) return string.lower(name) end -- 127
-	) -- 127
-	local name = cleanName(preview.title) -- 128
-	local suffix = 2 -- 129
-	while __TS__ArrayIncludes( -- 129
-		existing, -- 130
-		string.lower(name) -- 130
-	) or Content:exist(Path(Content.writablePath, name)) do -- 130
-		local ____cleanName_result_10 = cleanName(preview.title) -- 130
-		local ____suffix_9 = suffix -- 130
-		suffix = ____suffix_9 + 1 -- 130
-		name = ((____cleanName_result_10 .. " (") .. tostring(____suffix_9)) .. ")" -- 130
-	end -- 130
-	local target = Path(Content.writablePath, name) -- 131
-	local banner = preview.bannerFile and Path:getRelative(preview.bannerFile, preview.root) or nil -- 132
-	if not Content:move(preview.root, target) then -- 132
-		fail("无法安装作品，请检查剩余空间后重试", "Could not install game; check available space and retry") -- 133
-	end -- 133
-	Content:remove(preview.stage) -- 134
-	return { -- 135
-		id = name, -- 135
-		title = preview.title, -- 135
-		description = "", -- 135
-		kind = "local", -- 135
-		workDir = target, -- 135
-		fileName = Path(target, "init"), -- 136
-		bannerFile = banner and Path(target, banner) or nil -- 136
-	} -- 136
-end -- 126
+				repo.description = { -- 114
+					zh = type(description.zh) == "string" and description.zh or "", -- 114
+					en = type(description.en) == "string" and description.en or "" -- 114
+				} -- 114
+				repo.categories = {} -- 115
+				if not Content:save( -- 115
+					Path(root, ".dora", "repo.json"), -- 116
+					encodeObject(repo) -- 116
+				) then -- 116
+					fail("无法保存作品信息", "Could not save game metadata") -- 116
+				end -- 116
+			end -- 116
+			local bannerFile = __TS__ArrayFind( -- 118
+				__TS__ArrayMap( -- 118
+					{".dora/banner.jpg", ".dora/banner.png", "Image/banner.jpg", "Image/banner.png"}, -- 118
+					function(____, file) return Path(root, file) end -- 119
+				), -- 119
+				function(____, file) return Content:exist(file) end -- 119
+			) -- 119
+			return true, { -- 120
+				stage = stage, -- 120
+				root = root, -- 120
+				title = title, -- 120
+				author = author, -- 120
+				bannerFile = bannerFile, -- 120
+				bytes = bytes -- 120
+			} -- 120
+		end) -- 120
+		if not ____try then -- 120
+			____hasReturned, ____returnValue = ____catch(____hasReturned) -- 120
+		end -- 120
+		if ____hasReturned then -- 120
+			return ____returnValue -- 81
+		end -- 81
+	end -- 81
+end -- 75
+function ____exports.installPackage(preview) -- 127
+	local ____array_8 = __TS__SparseArrayNew(table.unpack(Content:getDirs(Content.writablePath))) -- 127
+	__TS__SparseArrayPush( -- 127
+		____array_8, -- 127
+		table.unpack(Content:getFiles(Content.writablePath)) -- 128
+	) -- 128
+	local existing = __TS__ArrayMap( -- 128
+		{__TS__SparseArraySpread(____array_8)}, -- 128
+		function(____, name) return string.lower(name) end -- 128
+	) -- 128
+	local name = cleanName(preview.title) -- 129
+	local suffix = 2 -- 130
+	while __TS__ArrayIncludes( -- 130
+		existing, -- 131
+		string.lower(name) -- 131
+	) or Content:exist(Path(Content.writablePath, name)) do -- 131
+		local ____cleanName_result_10 = cleanName(preview.title) -- 131
+		local ____suffix_9 = suffix -- 131
+		suffix = ____suffix_9 + 1 -- 131
+		name = ((____cleanName_result_10 .. " (") .. tostring(____suffix_9)) .. ")" -- 131
+	end -- 131
+	local target = Path(Content.writablePath, name) -- 132
+	local banner = preview.bannerFile and Path:getRelative(preview.bannerFile, preview.root) or nil -- 133
+	if not Content:move(preview.root, target) then -- 133
+		fail("无法安装作品，请检查剩余空间后重试", "Could not install game; check available space and retry") -- 134
+	end -- 134
+	Content:remove(preview.stage) -- 135
+	return { -- 136
+		id = name, -- 136
+		title = preview.title, -- 136
+		description = "", -- 136
+		kind = "local", -- 136
+		workDir = target, -- 136
+		fileName = Path(target, "init"), -- 137
+		bannerFile = banner and Path(target, banner) or nil -- 137
+	} -- 137
+end -- 127
 --- Snapshot source and assets before zipping so subsequent edits cannot alter a shared package.
-function ____exports.exportPackage(entry) -- 140
-	local root = entry.workDir -- 141
-	if not root or not runnable(root) then -- 141
-		fail("请先构建作品，确认可以试玩后再分享", "Build the game and check that it runs before sharing") -- 142
-	end -- 142
-	local stage = newStage() -- 143
-	do -- 143
-		local function ____catch(e) -- 143
-			Content:remove(stage) -- 168
-			error(e, 0) -- 169
-		end -- 169
-		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 169
-			local snapshot = Path(stage, "snapshot") -- 145
-			if not Content:mkdir(snapshot) then -- 145
-				fail("无法创建作品快照", "Could not create game snapshot") -- 146
-			end -- 146
-			local total = 0 -- 147
-			local files = __TS__ArrayFilter( -- 148
-				Content:getAllFiles(root), -- 148
-				function(____, file) return ____exports.packageFileAllowed(file) end -- 148
-			) -- 148
-			if #files > 10000 then -- 148
-				fail("作品文件数量过多", "Too many game files") -- 149
-			end -- 149
-			for ____, file in ipairs(files) do -- 150
-				local size = Content:getAttr(Path(root, file)) -- 151
-				total = total + (size or 0) -- 152
-				if total > maxUnpackedBytes then -- 152
-					fail("作品不能超过 512 MB", "Game exceeds 512 MB") -- 153
-				end -- 153
-				local target = Path(snapshot, file) -- 154
-				Content:mkdir(Path:getPath(target)) -- 155
-				if not Content:copyAsync( -- 155
-					Path(root, file), -- 156
-					target -- 156
-				) then -- 156
-					fail("复制作品文件失败", "Could not copy game files") -- 156
-				end -- 156
-			end -- 156
-			local previous = readObject(Path(snapshot, manifestName)) -- 158
-			local manifest = __TS__ObjectAssign({}, previous or ({}), { -- 159
-				format = "dora-game", -- 159
-				version = 1, -- 159
-				title = entry.title, -- 159
-				engineVersion = App.version, -- 159
-				entry = "init" -- 159
-			}) -- 159
-			if not Content:save( -- 159
-				Path(snapshot, manifestName), -- 160
-				encodeObject(manifest) -- 160
-			) then -- 160
-				fail("无法保存作品信息", "Could not save game metadata") -- 160
-			end -- 160
-			local path = Path( -- 161
-				stage, -- 161
-				cleanName(entry.title) .. ".zip" -- 161
-			) -- 161
-			if not Content:zipAsync(snapshot, path) then -- 161
-				fail("作品打包失败", "Could not package game") -- 162
-			end -- 162
-			Content:remove(snapshot) -- 163
-			local bytes = Content:getAttr(path) -- 164
-			if bytes == nil or bytes > maxPackageBytes then -- 164
-				fail("作品包不能超过 256 MB", "Package exceeds 256 MB") -- 165
-			end -- 165
-			return true, {path = path, bytes = bytes} -- 166
-		end) -- 166
-		if not ____try then -- 166
-			____hasReturned, ____returnValue = ____catch(____hasReturned) -- 166
-		end -- 166
-		if ____hasReturned then -- 166
-			return ____returnValue -- 144
-		end -- 144
-	end -- 144
-end -- 140
-return ____exports -- 140
+function ____exports.exportPackage(entry) -- 141
+	local root = entry.workDir -- 142
+	if not root or not runnable(root) then -- 142
+		fail("请先构建作品，确认可以试玩后再分享", "Build the game and check that it runs before sharing") -- 143
+	end -- 143
+	local stage = newStage() -- 144
+	do -- 144
+		local function ____catch(e) -- 144
+			Content:remove(stage) -- 169
+			error(e, 0) -- 170
+		end -- 170
+		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 170
+			local snapshot = Path(stage, "snapshot") -- 146
+			if not Content:mkdir(snapshot) then -- 146
+				fail("无法创建作品快照", "Could not create game snapshot") -- 147
+			end -- 147
+			local total = 0 -- 148
+			local files = __TS__ArrayFilter( -- 149
+				Content:getAllFiles(root), -- 149
+				function(____, file) return ____exports.packageFileAllowed(file) end -- 149
+			) -- 149
+			if #files > 10000 then -- 149
+				fail("作品文件数量过多", "Too many game files") -- 150
+			end -- 150
+			for ____, file in ipairs(files) do -- 151
+				local size = Content:getAttr(Path(root, file)) -- 152
+				total = total + (size or 0) -- 153
+				if total > maxUnpackedBytes then -- 153
+					fail("作品不能超过 512 MB", "Game exceeds 512 MB") -- 154
+				end -- 154
+				local target = Path(snapshot, file) -- 155
+				Content:mkdir(Path:getPath(target)) -- 156
+				if not Content:copyAsync( -- 156
+					Path(root, file), -- 157
+					target -- 157
+				) then -- 157
+					fail("复制作品文件失败", "Could not copy game files") -- 157
+				end -- 157
+			end -- 157
+			local previous = readObject(Path(snapshot, manifestName)) -- 159
+			local manifest = __TS__ObjectAssign({}, previous or ({}), { -- 160
+				format = "dora-game", -- 160
+				version = 1, -- 160
+				title = entry.title, -- 160
+				engineVersion = App.version, -- 160
+				entry = "init" -- 160
+			}) -- 160
+			if not Content:save( -- 160
+				Path(snapshot, manifestName), -- 161
+				encodeObject(manifest) -- 161
+			) then -- 161
+				fail("无法保存作品信息", "Could not save game metadata") -- 161
+			end -- 161
+			local path = Path( -- 162
+				stage, -- 162
+				cleanName(entry.title) .. ".zip" -- 162
+			) -- 162
+			if not Content:zipAsync(snapshot, path) then -- 162
+				fail("作品打包失败", "Could not package game") -- 163
+			end -- 163
+			Content:remove(snapshot) -- 164
+			local bytes = Content:getAttr(path) -- 165
+			if bytes == nil or bytes > maxPackageBytes then -- 165
+				fail("作品包不能超过 256 MB", "Package exceeds 256 MB") -- 166
+			end -- 166
+			return true, {path = path, bytes = bytes} -- 167
+		end) -- 167
+		if not ____try then -- 167
+			____hasReturned, ____returnValue = ____catch(____hasReturned) -- 167
+		end -- 167
+		if ____hasReturned then -- 167
+			return ____returnValue -- 145
+		end -- 145
+	end -- 145
+end -- 141
+--- Call in a Dora coroutine. Android hands off to its native signing dialog.
+function ____exports.exportPlayable(format, root, entry, title, template) -- 181
+	local exporter = require("Script.Dev.NativeGameExport") -- 182
+	if format == "android" then -- 182
+		exporter.exportAndroid(root, entry, title, template) -- 188
+		return nil -- 189
+	end -- 189
+	local stage = newStage() -- 191
+	do -- 191
+		local function ____catch(e) -- 191
+			Content:remove(stage) -- 199
+			error(e, 0) -- 200
+		end -- 200
+		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 200
+			if format == "windows" then -- 200
+				return true, exporter.exportWindows( -- 193
+					root, -- 193
+					entry, -- 193
+					title, -- 193
+					stage, -- 193
+					template -- 193
+				) -- 193
+			end -- 193
+			local archive = exporter.exportPackage(format, root, entry, stage) -- 194
+			local output = Path( -- 195
+				stage, -- 195
+				((cleanName(title) .. "-web-") .. format) .. ".zip" -- 195
+			) -- 195
+			if not Content:move(archive, output) then -- 195
+				fail("无法保存游戏 ZIP", "Could not save the game ZIP") -- 196
+			end -- 196
+			return true, output -- 197
+		end) -- 197
+		if not ____try then -- 197
+			____hasReturned, ____returnValue = ____catch(____hasReturned) -- 197
+		end -- 197
+		if ____hasReturned then -- 197
+			return ____returnValue -- 192
+		end -- 192
+	end -- 192
+end -- 181
+return ____exports -- 181
