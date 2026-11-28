@@ -275,7 +275,7 @@ function ____exports.startMobileFeed(options) -- 124
 	local onRemix = options.onRemix -- 128
 	local prepare = options.prepare -- 129
 	local syncDiscover = options.syncDiscover -- 130
-	local canShare = App.platform == "Android" or App.platform == "iOS" -- 131
+	local canShare = App.platform ~= "Web" -- 131
 	local zh = (string.match(App.locale, "^zh")) ~= nil -- 132
 	local tab = "local" -- 133
 	local index = 0 -- 134

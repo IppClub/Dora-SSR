@@ -39,41 +39,57 @@ function ____exports.NativePanelSurface(props) -- 13
 		}) -- 14
 	) -- 14
 end -- 13
-function ____exports.NativeButton(props) -- 17
-	local height = props.height or 48 -- 18
-	return React.createElement( -- 19
-		"node", -- 19
-		{ -- 19
-			tag = props.tag, -- 19
-			x = props.x, -- 19
-			y = props.y, -- 19
-			width = props.width, -- 19
-			height = height, -- 19
-			anchorX = 0, -- 19
-			anchorY = 0, -- 19
-			touchEnabled = true, -- 19
-			swallowTouches = true, -- 19
-			onTapped = props.onTapped -- 19
-		}, -- 19
-		React.createElement(____exports.NativeRoundedSurface, { -- 19
-			width = props.width, -- 19
-			height = height, -- 19
-			radius = 14, -- 19
-			renderOrder = props.renderOrder, -- 19
-			topColor = props.primary and 4294958955 or 4281282868, -- 19
-			bottomColor = props.primary and 4294950190 or 4280229922, -- 19
-			borderColor = props.primary and 4294958435 or 4281940797, -- 19
-			shadow = props.primary -- 19
-		}), -- 19
-		React.createElement("label", { -- 19
-			x = props.width / 2, -- 19
-			y = height / 2, -- 19
-			renderOrder = 0, -- 19
-			fontName = "sarasa-mono-sc-regular", -- 19
-			fontSize = props.fontSize or 17, -- 19
-			text = props.text, -- 19
-			color3 = props.primary and 1512202 or 16052712 -- 19
-		}) -- 19
-	) -- 19
+function ____exports.NativeDownloadProgress(props) -- 17
+	local filled = props.width * math.max( -- 18
+		0, -- 18
+		math.min(1, props.progress) -- 18
+	) -- 18
+	local ____React_createElement_3 = React.createElement -- 18
+	local ____temp_1 = {x = props.x, y = props.y, renderOrder = props.renderOrder} -- 18
+	local ____React_createElement_result_2 = React.createElement("rect-shape", {centerX = props.width / 2, width = props.width, height = 6, fillColor = 4283585624}) -- 18
+	local ____temp_0 -- 21
+	if filled > 0 then -- 21
+		____temp_0 = React.createElement("rect-shape", {centerX = filled / 2, width = filled, height = 6, fillColor = 4294954035}) -- 21
+	else -- 21
+		____temp_0 = nil -- 21
+	end -- 21
+	return ____React_createElement_3("draw-node", ____temp_1, ____React_createElement_result_2, ____temp_0) -- 19
 end -- 17
-return ____exports -- 17
+function ____exports.NativeButton(props) -- 25
+	local height = props.height or 48 -- 26
+	return React.createElement( -- 27
+		"node", -- 27
+		{ -- 27
+			tag = props.tag, -- 27
+			x = props.x, -- 27
+			y = props.y, -- 27
+			width = props.width, -- 27
+			height = height, -- 27
+			anchorX = 0, -- 27
+			anchorY = 0, -- 27
+			touchEnabled = true, -- 27
+			swallowTouches = true, -- 27
+			onTapped = props.onTapped -- 27
+		}, -- 27
+		React.createElement(____exports.NativeRoundedSurface, { -- 27
+			width = props.width, -- 27
+			height = height, -- 27
+			radius = 14, -- 27
+			renderOrder = props.renderOrder, -- 27
+			topColor = props.primary and 4294958955 or 4281282868, -- 27
+			bottomColor = props.primary and 4294950190 or 4280229922, -- 27
+			borderColor = props.primary and 4294958435 or 4281940797, -- 27
+			shadow = props.primary -- 27
+		}), -- 27
+		React.createElement("label", { -- 27
+			x = props.width / 2, -- 27
+			y = height / 2, -- 27
+			renderOrder = 0, -- 27
+			fontName = "sarasa-mono-sc-regular", -- 27
+			fontSize = props.fontSize or 17, -- 27
+			text = props.text, -- 27
+			color3 = props.primary and 1512202 or 16052712 -- 27
+		}) -- 27
+	) -- 27
+end -- 25
+return ____exports -- 25

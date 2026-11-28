@@ -128,7 +128,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const onRemix = options.onRemix;
 	const prepare = options.prepare;
 	const syncDiscover = options.syncDiscover;
-	const canShare = App.platform === PlatformType.Android || App.platform === PlatformType.iOS;
+	const canShare = App.platform !== PlatformType.Web;
 	let zh = string.match(App.locale, "^zh")[0] !== undefined;
 	let tab: FeedTab = "local";
 	let index = 0;

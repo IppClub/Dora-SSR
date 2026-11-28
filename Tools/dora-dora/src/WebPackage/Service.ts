@@ -4,6 +4,23 @@ import Info from '../Info';
 import {downloadBlob} from './Download';
 import {toUrlPath} from '../PathUtils';
 
+const delay = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+// Only repeat requests that refer to the same export token or archive.
+async function retryExportRequest<T>(request: () => Promise<T>, attempts = 4): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await request();
+    } catch (error) {
+      const interrupted = error instanceof TypeError || error instanceof SyntaxError
+        || (error instanceof DOMException && (error.name === 'AbortError' || error.name === 'TimeoutError'));
+      if (!interrupted) throw error;
+      if (attempt >= attempts) throw new Error('export.connectionLost');
+      await delay(600 * 2 ** (attempt - 1));
+    }
+  }
+}
+
 async function requestWorkspaceFile(filename: string, writablePath: string, timeout = 120000): Promise<Response> {
   const relative = toUrlPath(Info.path.relative(writablePath, filename), Info.path);
   const url = Service.addr('/' + relative.split('/').map(encodeURIComponent).join('/'));
@@ -46,27 +63,49 @@ async function encodeKey(key: File) {
   return btoa(parts.join(''));
 }
 
-export async function packageGame(directory: string, writablePath: string, title: string, format: Service.GamePackageFormat, android?: AndroidExportOptions): Promise<AndroidDownloads | true | undefined> {
+export async function packageGame(directory: string, writablePath: string, title: string, format: Service.GamePackageFormat, android?: AndroidExportOptions,
+  template?: {id: string; update: (state: Service.ExportTemplateState) => void}): Promise<AndroidDownloads | boolean | undefined> {
   const signing = android && {
     game: {title: android.title, packageName: android.packageName, versionName: android.versionName, versionCode: android.versionCode},
     password: android.password,
     key: android.keyFile ? await encodeKey(android.keyFile) : undefined,
   };
-  const result = await Service.exportGame(directory, format, signing);
-  if (!result.success) throw new Error(result.message || 'export.failed');
-  if (format === 'android' && !result.archive && !android) return true;
-  if (!result.archive) throw new Error('export.failed');
+  const start = () => Service.exportGame(directory, format, signing, template?.id);
+  let result = template ? await retryExportRequest(start) : await start();
+  let retained = false;
+  if (result.pending && template) {
+    for (;;) {
+      await delay(600);
+      const state = await retryExportRequest(() => Service.exportTemplateState(template.id, signing !== undefined, 'status'));
+      if (!state.success) throw new Error('export.failed');
+      if (state.result) {
+        result = state.result;
+        retained = state.retained === true;
+        break;
+      }
+      template.update(state);
+    }
+  }
   try {
+    if (result.canceled) return false;
+    if (!result.success) throw new Error(result.message || 'export.failed');
+    if (format === 'android' && !result.archive && !android) return true;
+    const archive = result.archive;
+    if (!archive) throw new Error('export.failed');
+    const blob = await retryExportRequest(async () => (await requestWorkspaceFile(archive, writablePath, android ? 600000 : 120000)).blob(), 2);
     if (android) {
-      const apk = await (await requestWorkspaceFile(result.archive, writablePath, 600000)).blob();
       const store = result.signingKey
         ? new Blob([Uint8Array.from(atob(result.signingKey), character => character.charCodeAt(0))], {type: 'application/x-pkcs12'})
         : undefined;
-      return {apk, store, packageName: android.packageName, versionCode: android.versionCode};
+      return {apk: blob, store, packageName: android.packageName, versionCode: android.versionCode};
     }
-    const name = format === 'windows' ? Info.path.basename(result.archive) : `${title}-web-${format}.zip`;
-    await downloadWorkspaceFile(result.archive, writablePath, name);
+    const name = format === 'windows' ? Info.path.basename(archive) : `${title}-web-${format}.zip`;
+    downloadBlob(blob, name);
   } finally {
-    await Service.deleteFile({path: Info.path.dirname(result.archive)}).catch(() => undefined);
+    if (template && retained) {
+      await Service.exportTemplateState(template.id, signing !== undefined, 'finish').catch(() => undefined);
+    } else if (result.archive) {
+      await Service.deleteFile({path: Info.path.dirname(result.archive)}).catch(() => undefined);
+    }
   }
 }

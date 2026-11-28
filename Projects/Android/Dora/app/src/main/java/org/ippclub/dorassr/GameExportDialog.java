@@ -17,6 +17,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.res.Resources;
+import android.graphics.Bitmap;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.text.InputType;
 import android.util.AtomicFile;
@@ -24,7 +26,10 @@ import android.util.Log;
 import android.view.Gravity;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.PopupWindow;
 import android.widget.ScrollView;
 import android.widget.Space;
 import android.widget.TextView;
@@ -116,6 +121,36 @@ final class GameExportDialog {
 		form.setPadding(padding, 0, padding, 0);
 		ScrollView scroll = new ScrollView(activity);
 		scroll.addView(form);
+		LinearLayout iconRow = new LinearLayout(activity);
+		iconRow.setGravity(Gravity.CENTER);
+		iconRow.setPadding(0, padding / 3, 0, padding / 2);
+		ImageView iconPreview = new ImageView(activity);
+		iconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+		iconPreview.setContentDescription(text("应用图标预览", "App icon preview"));
+		iconPreview.setImageResource(android.R.mipmap.sym_def_app_icon);
+		int iconSize = Math.round(64 * activity.getResources().getDisplayMetrics().density);
+		iconRow.addView(iconPreview, iconSize, iconSize);
+		ImageButton iconHelp = new ImageButton(activity, null, android.R.attr.borderlessButtonStyle);
+		iconHelp.setImageResource(R.drawable.ic_help_outline);
+		String iconHelpTitle = text("自定义应用图标", "Customize the app icon");
+		iconHelp.setContentDescription(iconHelpTitle);
+		PopupWindow iconTip = createIconTip(iconHelpTitle);
+		Runnable showIconTip = () -> {
+			if (iconTip.isShowing()) {
+				iconTip.dismiss();
+				return;
+			}
+			int width = Math.min(dp(252), iconRow.getWidth() - padding);
+			iconTip.setWidth(width);
+			iconTip.showAsDropDown(iconRow, (iconRow.getWidth() - width) / 2, -dp(6), Gravity.LEFT);
+		};
+		iconHelp.setOnClickListener(view -> showIconTip.run());
+		iconHelp.setOnLongClickListener(view -> {
+			showIconTip.run();
+			return true;
+		});
+		iconRow.addView(iconHelp, padding * 2, padding * 2);
+		form.addView(iconRow);
 		EditText gameTitle = field(form, text("游戏名称", "Game title"), request.title, InputType.TYPE_CLASS_TEXT);
 		TextView packageName;
 		if (existingRelease) {
@@ -164,6 +199,7 @@ final class GameExportDialog {
 				.setTitle(text("导出 Android APK", "Export Android APK"))
 				.setView(content)
 				.create();
+		dialog.setOnDismissListener(ignored -> iconTip.dismiss());
 		keyAction.setOnClickListener(view -> {
 			if (existingKey) {
 				activity.saveGameFile(keyFile.getAbsolutePath(), request.packageName + ".p12");
@@ -246,6 +282,41 @@ final class GameExportDialog {
 			export(request, code, secret);
 		});
 		dialog.show();
+		worker.execute(() -> {
+			Bitmap icon = GameApk.loadGameIcon(new File(request.stage, "assets/Game"));
+			if (icon == null) return;
+			activity.runOnUiThread(() -> {
+				if (active != request || !dialog.isShowing()) {
+					icon.recycle();
+					return;
+				}
+				iconPreview.setImageBitmap(icon);
+			});
+		});
+	}
+
+	private PopupWindow createIconTip(String title) {
+		TextView tip = new TextView(activity);
+		tip.setAccessibilityPaneTitle(title);
+		tip.setText(text("将 icon.png 放在项目根目录，与 init 文件同级。\n建议使用 512 × 512 的透明 PNG。",
+				"Place icon.png next to the init script in the project root.\nUse a 512 × 512 PNG with transparency."));
+		tip.setTextSize(14);
+		tip.setTextColor(activity.getColor(R.color.ide_text));
+		tip.setLineSpacing(dp(3), 1);
+		tip.setPadding(dp(14), dp(10), dp(14), dp(10));
+		GradientDrawable background = new GradientDrawable();
+		background.setColor(activity.getColor(R.color.ide_surface_raised));
+		background.setStroke(dp(1), activity.getColor(R.color.ide_divider));
+		background.setCornerRadius(dp(10));
+		PopupWindow popup = new PopupWindow(tip, dp(252), LinearLayout.LayoutParams.WRAP_CONTENT, true);
+		popup.setBackgroundDrawable(background);
+		popup.setElevation(dp(5));
+		popup.setOutsideTouchable(true);
+		return popup;
+	}
+
+	private int dp(int value) {
+		return Math.round(value * activity.getResources().getDisplayMetrics().density);
 	}
 
 	private void chooseAbis(Request request, Button summary) {

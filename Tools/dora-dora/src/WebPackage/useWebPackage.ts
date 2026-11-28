@@ -37,6 +37,8 @@ export interface ProjectExportAction {
   close: () => void;
   androidDownloads: AndroidDownloads | null;
   closeAndroidDownloads: () => void;
+  template: Service.ExportTemplateState | null;
+  selectTemplateSource: (source: Service.ExportTemplateSource | 'cancel') => void;
   export: (format: ExportFormat, android?: AndroidExportOptions) => void;
   downloadFile: (target: ExportTarget) => void;
 }
@@ -63,6 +65,18 @@ export function useWebPackage(options: Options): ProjectExportAction {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<ExportDialogState | null>(null);
   const [androidDownloads, setAndroidDownloads] = useState<AndroidDownloads | null>(null);
+  const [template, setTemplate] = useState<Service.ExportTemplateState | null>(null);
+  const templateJob = useRef<{id: string; signing: boolean} | undefined>(undefined);
+
+  const selectTemplateSource = useCallback(async (source: Service.ExportTemplateSource | 'cancel') => {
+    const job = templateJob.current;
+    if (!job) return;
+    try {
+      await Service.exportTemplateState(job.id, job.signing, source, template?.attempt);
+    } catch {
+      // Polling keeps the chooser available if the selection did not reach Dora.
+    }
+  }, [template?.attempt]);
 
   const canStart = useCallback(() => {
     if (!locked.current && !options.isBusy()) return true;
@@ -117,7 +131,16 @@ export function useWebPackage(options: Options): ProjectExportAction {
         options.notify(t('export.formatBusy', {format: formatLabel}), 'info');
         if (!await options.save()) throw new Error('webPackage.saveFailed');
         if (!await options.build({key: target.key, title: target.title, dir: true})) throw new Error('webPackage.buildFailed');
-        const result = await packageGame(target.key, options.writablePath, target.title, format, android);
+        if (format === 'windows' || format === 'android') {
+          const id = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+          templateJob.current = {id, signing: android !== undefined};
+        }
+        const job = templateJob.current;
+        const result = await packageGame(target.key, options.writablePath, target.title, format, android, job && {
+          id: job.id,
+          update: state => setTemplate(state.target && !state.canceled ? state : null),
+        });
+        if (result === false) return;
         if (result === true) {
           options.notify(t('export.androidContinue'), 'info');
           return;
@@ -132,6 +155,8 @@ export function useWebPackage(options: Options): ProjectExportAction {
         ? t('export.formatFailed', {format: formatLabel})
         : t('export.formatFailedDetail', {format: formatLabel, detail}), 'error');
     } finally {
+      templateJob.current = undefined;
+      setTemplate(null);
       locked.current = false;
       setBusy(false);
       options.setBuilding(false);
@@ -171,6 +196,8 @@ export function useWebPackage(options: Options): ProjectExportAction {
     close: () => setDialog(null),
     androidDownloads,
     closeAndroidDownloads: () => setAndroidDownloads(null),
+    template,
+    selectTemplateSource: source => void selectTemplateSource(source),
     export: exportTarget,
     downloadFile,
   };
