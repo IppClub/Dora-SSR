@@ -518,13 +518,14 @@ export function addr(url: string) {
 	return url;
 };
 
-async function post<T>(url: string, data: any = {}) {
+async function post<T>(url: string, data: any = {}, signal?: AbortSignal) {
 	const response = await fetch(addr(url), {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
 		},
-		body: JSON.stringify(data)
+		body: JSON.stringify(data),
+		signal,
 	});
 	const json: T = await response.json();
 	return json;
@@ -1520,12 +1521,34 @@ export interface AndroidGameInfo {
 	versionName: string;
 	versionCode: number;
 }
+export type ExportTemplateSource = 'AtomGit' | 'GitHub';
+interface NativeExportResult {
+	success: boolean;
+	archive?: string;
+	signingKey?: string;
+	message?: string;
+	canceled?: boolean;
+	pending?: boolean;
+}
+export interface ExportTemplateState {
+	success: boolean;
+	target?: 'android' | 'windows-x64';
+	source?: ExportTemplateSource;
+	progress?: number;
+	canceled?: boolean;
+	result?: NativeExportResult;
+	retained?: boolean;
+	attempt?: number;
+	message?: string;
+}
+const gameExportRoute = (signing: boolean) => signing ? '/native-game/sign' : '/native-game/export';
+export const exportTemplateState = (id: string, signing: boolean, action: 'status' | ExportTemplateSource | 'cancel' | 'finish', attempt?: number) =>
+	post<ExportTemplateState>(gameExportRoute(signing), {templateJob: id, templateAction: action, templateAttempt: attempt, retainResult: action === 'status'}, AbortSignal.timeout(10000));
 export const exportGame = (path: string, format: GamePackageFormat, android?: {
 	game: AndroidGameInfo;
 	password: string;
 	key?: string;
-}) => post<{success: boolean; archive?: string; signingKey?: string; message?: string}>(
-	android ? '/native-game/sign' : '/native-game/export', {path, format, android});
+}, templateJob?: string) => post<NativeExportResult>(gameExportRoute(android !== undefined), {path, format, android, templateJob}, templateJob ? AbortSignal.timeout(10000) : undefined);
 
 export interface AgentPendingInput {id:number;content:string;delivery:"queue"|"steer";held:boolean;status:string}
 export interface AgentInputSubmission {delivery?:"queue"|"steer";requestId?:string;action?:"cancel"|"edit"|"steer"|"resume"|"hold"|"release";inputId?:number}

@@ -1773,12 +1773,17 @@ static int on_xrt_post_stream_chunk(const char* data, size_t dataLen, size_t, si
 struct XrtDownloadStreamContext {
 	std::shared_ptr<HttpRequestState> request;
 	std::shared_ptr<std::function<bool(bool interrupted, uint64_t current, uint64_t total)>> progress;
-	std::shared_ptr<std::atomic<bool>> stopped;
+	std::shared_ptr<bool> terminalSent; // Only accessed on the logic thread.
 	SDL_RWops* output = nullptr;
-	std::string url;
 	size_t written = 0;
 	bool writeFailed = false;
 };
+
+static void remove_failed_download(const std::string& path) {
+	std::error_code err;
+	fs::remove(path, err);
+	WarnIf(err, "failed to remove download file \"{}\" due to \"{}\".", path, err.message());
+}
 
 static int on_xrt_download_stream_chunk(const char* data, size_t dataLen, size_t current, size_t total, void* userData) {
 	auto context = r_cast<XrtDownloadStreamContext*>(userData);
@@ -1792,17 +1797,16 @@ static int on_xrt_download_stream_chunk(const char* data, size_t dataLen, size_t
 		return 1;
 	}
 	context->written += written;
-	SharedApplication.invokeInLogic([request = context->request, progress = context->progress, stopped = context->stopped, current = s_cast<uint64_t>(current), total = s_cast<uint64_t>(total)]() {
-		if (*stopped) {
-			return;
-		}
-		*stopped = (*progress)(false, current, total);
-		if (*stopped) {
-			request->cancelling.store(true, std::memory_order_relaxed);
-		}
-	});
-	return context->stopped->load(std::memory_order_relaxed) ||
-		context->request->cancelling.load(std::memory_order_relaxed);
+	// current == total is the public completion event; only the worker can
+	// confirm the HTTP status and flush the last bytes to disk.
+	if (current != total) {
+		SharedApplication.invokeInLogic([request = context->request, progress = context->progress, terminalSent = context->terminalSent, current = s_cast<uint64_t>(current), total = s_cast<uint64_t>(total)]() {
+			if (!*terminalSent && !request->cancelling.load(std::memory_order_relaxed) && (*progress)(false, current, total)) {
+				request->cancelling.store(true, std::memory_order_relaxed);
+			}
+		});
+	}
+	return context->request->cancelling.load(std::memory_order_relaxed);
 }
 } // namespace
 
@@ -2025,80 +2029,67 @@ HttpClient::RequestId HttpClient::downloadAsync(String url, String filePath, flo
 	auto urlStr = url.toString();
 	auto worker = [request, fileStr, urlStr, timeout, progressFunc, completed]() {
 		DEFER(completed->store(true, std::memory_order_release));
+		auto terminalSent = std::make_shared<bool>(false);
+		bool outputOpened = false;
+		std::optional<uint64_t> downloaded;
 		try {
-			if (request->cancelling.load(std::memory_order_relaxed)) {
-				SharedApplication.invokeInLogic([progressFunc]() {
-					(*progressFunc)(true, 0, 0);
-				});
-				unregister_http_client_request(request);
-				return;
-			}
-			std::vector<std::string> headerNames;
-			std::vector<std::string> headerValues;
-			std::vector<const char*> headerNamePtrs;
-			std::vector<const char*> headerValuePtrs;
-			prepare_xrt_http_headers(headerNames, headerValues, headerNamePtrs, headerValuePtrs, {});
-			auto fullname = fileStr;
-			SDL_RWops* out = SDL_RWFromFile(fullname.c_str(), "wb+");
-			if (!out) {
-				Error("invalid local file path \"{}\" to download to", fileStr);
-				SharedApplication.invokeInLogic([progressFunc]() {
-					(*progressFunc)(true, 0, 0);
-				});
-				unregister_http_client_request(request);
-				return;
-			}
-			auto stream = std::shared_ptr<SDL_RWops>{out, [](SDL_RWops* io) {
-														 SDL_RWclose(io);
-													 }};
-			auto stopped = std::make_shared<std::atomic<bool>>(false);
-			XrtDownloadStreamContext streamContext{request, progressFunc, stopped, out, urlStr};
-			int statusCode = 0;
-			auto status = DoraXrtHttpExecuteStream(
-				"GET",
-				urlStr.c_str(),
-				headerNamePtrs.data(),
-				headerValuePtrs.data(),
-				headerNamePtrs.size(),
-				nullptr,
-				0,
-				to_timeout_ms(timeout),
-				0,
-				should_cancel_xrt_http,
-				request.get(),
-				on_xrt_download_stream_chunk,
-				&streamContext,
-				&statusCode);
-			if (status != 0 || statusCode < 200 || statusCode >= 400 || streamContext.writeFailed || stopped->load(std::memory_order_relaxed)) {
-				Info("failed to download \"{}\"; network status: {}, HTTP status: {}", urlStr, DoraXrtHttpStatusName(status), statusCode);
-				SharedApplication.invokeInLogic([progressFunc]() {
-					(*progressFunc)(true, 0, 0);
-				});
-				std::error_code err;
-				fs::remove_all(fileStr, err);
-				WarnIf(err, "failed to remove download file \"{}\" due to \"{}\".", fileStr, err.message());
-				unregister_http_client_request(request);
-				return;
-			}
-			SharedApplication.invokeInLogic([request, progressFunc, total = s_cast<uint64_t>(streamContext.written), stream, stopped]() {
-				if (!*stopped) {
-					*stopped = (*progressFunc)(false, total, total);
+			if (!request->cancelling.load(std::memory_order_relaxed)) {
+				auto stream = std::unique_ptr<SDL_RWops, decltype(&SDL_RWclose)>(SDL_RWFromFile(fileStr.c_str(), "wb+"), SDL_RWclose);
+				if (stream) {
+					outputOpened = true;
+					XrtDownloadStreamContext streamContext{request, progressFunc, terminalSent, stream.get()};
+					int statusCode = 0;
+					const auto status = DoraXrtHttpExecuteStream(
+						"GET",
+						urlStr.c_str(),
+						nullptr,
+						nullptr,
+						0,
+						nullptr,
+						0,
+						to_timeout_ms(timeout),
+						0,
+						should_cancel_xrt_http,
+						request.get(),
+						on_xrt_download_stream_chunk,
+						&streamContext,
+						&statusCode);
+					const bool closed = SDL_RWclose(stream.release()) == 0;
+					if (status == 0 && statusCode >= 200 && statusCode < 400 && !streamContext.writeFailed && closed) {
+						downloaded = streamContext.written;
+					} else {
+						Info("failed to download \"{}\"; network status: {}, HTTP status: {}", urlStr, DoraXrtHttpStatusName(status), statusCode);
+					}
+				} else {
+					Error("invalid local file path \"{}\" to download to", fileStr);
 				}
-				if (*stopped) {
-					request->cancelling.store(true, std::memory_order_relaxed);
-				}
-			});
+			}
 		} catch (const std::invalid_argument& ex) {
 			Error("invalid url \"{}\" to download due to: {}", urlStr, ex.what());
-			SharedApplication.invokeInLogic([progressFunc]() {
-				(*progressFunc)(true, 0, 0);
-			});
 		} catch (const std::exception& ex) {
 			Error("failed to download \"{}\" due to: {}", urlStr, ex.what());
-			SharedApplication.invokeInLogic([progressFunc]() {
-				(*progressFunc)(true, 0, 0);
-			});
 		}
+		if (request->cancelling.load(std::memory_order_relaxed)) {
+			downloaded.reset();
+		}
+		if (!downloaded && outputOpened) {
+			remove_failed_download(fileStr);
+		}
+		SharedApplication.invokeInLogic([request, progressFunc, terminalSent, downloaded, fileStr]() {
+			// Stream callbacks and this completion can be posted by different threads.
+			*terminalSent = true;
+			if (downloaded && !request->cancelling.load(std::memory_order_relaxed)) {
+				if ((*progressFunc)(false, *downloaded, *downloaded)) {
+					request->cancelling.store(true, std::memory_order_relaxed);
+				}
+			} else {
+				if (downloaded) {
+					// A queued progress handler canceled after the worker closed the file.
+					remove_failed_download(fileStr);
+				}
+				(*progressFunc)(true, 0, 0);
+			}
+		});
 		unregister_http_client_request(request);
 	};
 	reapDownloadWorkers(false);

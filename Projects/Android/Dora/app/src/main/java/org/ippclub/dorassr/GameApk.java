@@ -159,7 +159,7 @@ final class GameApk {
 		}
 		ApkSigner.SignerConfig signer = getSigner(store, password);
 		TemplatePolicy policy = new TemplatePolicy(exportPolicy);
-		byte[] icon = readGameIcon(new File(project, "icon.png"));
+		byte[] icon = encodeGameIcon(loadGameIcon(project));
 		int iconId = icon == null ? android.R.mipmap.sym_def_app_icon
 				: resources.getIdentifier("game_export_icon", "drawable", originalId);
 		String iconEntry = null;
@@ -237,14 +237,15 @@ final class GameApk {
 		}
 	}
 
-	private static byte[] readGameIcon(File file) throws IOException {
+	static Bitmap loadGameIcon(File project) {
+		File file = new File(project, "icon.png");
 		if (!file.isFile()) return null;
 
 		BitmapFactory.Options options = new BitmapFactory.Options();
 		options.inJustDecodeBounds = true;
 		BitmapFactory.decodeFile(file.getPath(), options);
 		if (!"image/png".equals(options.outMimeType) || options.outWidth <= 0 || options.outHeight <= 0) {
-			throw new IOException("Project icon.png must be a readable PNG image");
+			return null;
 		}
 		// Keep the decoding bitmap small even for high-resolution artwork.
 		int longest = Math.max(options.outWidth, options.outHeight);
@@ -253,27 +254,32 @@ final class GameApk {
 		options.inJustDecodeBounds = false;
 		options.inPreferredConfig = Bitmap.Config.ARGB_8888;
 		Bitmap source = BitmapFactory.decodeFile(file.getPath(), options);
-		if (source == null) throw new IOException("Could not decode project icon.png");
+		if (source == null) return null;
 		try {
 			Bitmap icon = Bitmap.createBitmap(ICON_SIZE, ICON_SIZE, Bitmap.Config.ARGB_8888);
-			try {
-				float scale = (float) ICON_SIZE / Math.max(source.getWidth(), source.getHeight());
-				float width = source.getWidth() * scale;
-				float height = source.getHeight() * scale;
-				float left = (ICON_SIZE - width) / 2;
-				float top = (ICON_SIZE - height) / 2;
-				new Canvas(icon).drawBitmap(source, null, new RectF(left, top, left + width, top + height),
-						new Paint(Paint.FILTER_BITMAP_FLAG));
-				ByteArrayOutputStream encoded = new ByteArrayOutputStream();
-				if (!icon.compress(Bitmap.CompressFormat.PNG, 100, encoded)) {
-					throw new IOException("Could not encode project icon.png");
-				}
-				return encoded.toByteArray();
-			} finally {
-				icon.recycle();
-			}
+			float scale = (float) ICON_SIZE / Math.max(source.getWidth(), source.getHeight());
+			float width = source.getWidth() * scale;
+			float height = source.getHeight() * scale;
+			float left = (ICON_SIZE - width) / 2;
+			float top = (ICON_SIZE - height) / 2;
+			new Canvas(icon).drawBitmap(source, null, new RectF(left, top, left + width, top + height),
+					new Paint(Paint.FILTER_BITMAP_FLAG));
+			return icon;
 		} finally {
 			source.recycle();
+		}
+	}
+
+	private static byte[] encodeGameIcon(Bitmap icon) throws IOException {
+		if (icon == null) return null;
+		try {
+			ByteArrayOutputStream encoded = new ByteArrayOutputStream();
+			if (!icon.compress(Bitmap.CompressFormat.PNG, 100, encoded)) {
+				throw new IOException("Could not encode project icon.png");
+			}
+			return encoded.toByteArray();
+		} finally {
+			icon.recycle();
 		}
 	}
 

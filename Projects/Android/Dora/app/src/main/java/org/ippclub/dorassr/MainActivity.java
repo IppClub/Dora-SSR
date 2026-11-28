@@ -759,7 +759,8 @@ public class MainActivity extends SDLActivity {
 		sideMenu.setPadding(dp(8), dp(8), dp(8), dp(8));
 		sideMenu.setAlpha(0.0f);
 		GradientDrawable menuBg = new GradientDrawable();
-		menuBg.setColor(0x882B2B2B);
+		menuBg.setColor(getColor(R.color.ide_panel));
+		menuBg.setStroke(dp(1), getColor(R.color.ide_divider));
 		menuBg.setCornerRadii(new float[] {
 			0, 0, dp(18), dp(18), dp(18), dp(18), 0, 0
 		});
@@ -796,7 +797,7 @@ public class MainActivity extends SDLActivity {
 		sideHandleButton.setId(View.generateViewId());
 		sideHandleButton.setAllCaps(false);
 		sideHandleButton.setText("I\nD\nE");
-		sideHandleButton.setTextColor(0xE6FFFFFF);
+		sideHandleButton.setTextColor(getColor(R.color.ide_text));
 		sideHandleButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
 		sideHandleButton.setPadding(dp(1), dp(10), dp(1), dp(10));
 		sideHandleButton.setAlpha(0.24f);
@@ -810,7 +811,7 @@ public class MainActivity extends SDLActivity {
 			sideHandleButton.setLetterSpacing(0.08f);
 		}
 		GradientDrawable buttonBg = new GradientDrawable();
-		buttonBg.setColor(0xCC353535);
+		buttonBg.setColor(getColor(R.color.ide_surface_raised));
 		buttonBg.setCornerRadii(new float[] {
 			0, 0, dp(16), dp(16), dp(16), dp(16), 0, 0
 		});
@@ -1218,7 +1219,6 @@ public class MainActivity extends SDLActivity {
 		Button button = new Button(this);
 		button.setAllCaps(false);
 		button.setText(text);
-		button.setTextColor(0xF2FFFFFF);
 		button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 		button.setGravity(Gravity.CENTER);
 		button.setMinWidth(0);
@@ -1244,10 +1244,10 @@ public class MainActivity extends SDLActivity {
 
 	private void applyOverlayButtonStyle(Button button, boolean primary) {
 		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(primary ? 0xFF3B3B3B : 0xFF363636);
+		bg.setColor(getColor(primary ? R.color.ide_accent_muted : R.color.ide_surface_raised));
 		bg.setCornerRadius(dp(6));
 		button.setBackground(bg);
-		button.setTextColor(0xF2FFFFFF);
+		button.setTextColor(getColor(primary ? R.color.ide_accent : R.color.ide_text));
 	}
 
 	private void toggleSideMenu() {
