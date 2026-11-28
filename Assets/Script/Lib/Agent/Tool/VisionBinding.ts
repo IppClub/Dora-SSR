@@ -4,7 +4,7 @@ import type { LLMConfig } from 'Agent/Utils';
 /** Increment when a fixed vision route or its request profile changes. */
 export const VISION_PROFILE_VERSION = 8;
 
-export const VISION_UNAVAILABLE_MESSAGE = "没有可用的视觉配置。请在 Agent 设置中填写当前配置的视觉模型，或保存受支持的官方 DeepSeek / GLM Coding Plan 配置。";
+export const VISION_UNAVAILABLE_MESSAGE = "没有可用的视觉配置。请在 Agent 设置中填写当前配置的视觉模型，或保存受支持的官方 DeepSeek / AtomRouter deepseek-flash / GLM Coding Plan 配置。";
 
 export interface VisionBinding {
 	provider: "deepseek" | "glm-coding-cn" | "custom";
@@ -33,6 +33,9 @@ export function resolveVisionBinding(config: LLMConfig): VisionBinding | undefin
 	const [url] = string.gsub(config.url.trim().toLowerCase(), "/+$", "");
 	if (url === "https://api.deepseek.com/chat/completions" || url === "https://api.deepseek.com/v1/chat/completions") {
 		return { provider: "deepseek", model: customModel !== "" ? customModel : "deepseek-flash", url: "https://api.deepseek.com/v1/chat/completions", apiKey: config.apiKey, customModel: customModel !== "" };
+	}
+	if (url === "https://atomrouter.osgame.org/v1/chat/completions" && (customModel !== "" || config.model === "deepseek-flash")) {
+		return { provider: "deepseek", model: customModel !== "" ? customModel : "deepseek-flash", url, apiKey: config.apiKey, customModel: customModel !== "" };
 	}
 	if (url === "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions") {
 		return { provider: "glm-coding-cn", model: customModel !== "" ? customModel : "glm-5.3-flash", url, apiKey: config.apiKey, customModel: customModel !== "" };

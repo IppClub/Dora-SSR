@@ -36,6 +36,7 @@ export interface MobileLLMManagerOptions {
 const auxiliary = (body: string) => `{"auxiliaryOptions":${body}}`;
 export const mobileLLMPresets: MobileLLMPreset[] = [
 	{ id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-flash", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
+	{ id: "atomrouter", name: "AtomRouter", url: "https://atomrouter.osgame.org/v1/chat/completions", model: "deepseek-flash", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
 	{ id: "moonshot", name: "Moonshot", url: "https://api.moonshot.cn/v1/chat/completions", model: "kimi-k3.1-pro", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"low"}') },
 	{ id: "qwen", name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen3.8-max", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"enable_thinking":false}') },
 	{ id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "~anthropic/claude-sonnet-latest", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"reasoning":{"effort":"none"}}') },
