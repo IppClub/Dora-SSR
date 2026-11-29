@@ -192,7 +192,7 @@ function planDecisionRequest(shared, messages) -- 1178
 	local options = __TS__ObjectAssign( -- 1179
 		{}, -- 1179
 		shared.llmOptions, -- 1180
-		AgentUtils.useFastGlmToolDecision(shared.llmConfig.model, shared.llmOptions) and ({reasoning_effort = "minimal"}) or ({}), -- 1181
+		AgentUtils.useFastGlmToolDecision(shared.llmConfig.model, shared.llmOptions) and AgentUtils.FAST_GLM_TOOL_DECISION_OPTIONS or ({}), -- 1181
 		{tools = decisionTools(shared)} -- 1179
 	) -- 1179
 	return AgentUtils.planAgentDecisionRequest(messages, options, shared.llmConfig) -- 1186

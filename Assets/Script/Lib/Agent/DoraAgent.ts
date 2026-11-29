@@ -1179,7 +1179,7 @@ function planDecisionRequest(shared: AgentShared, messages: Message[]) {
 	const options = {
 		...shared.llmOptions,
 		...(AgentUtils.useFastGlmToolDecision(shared.llmConfig.model, shared.llmOptions)
-			? { reasoning_effort: "minimal" }
+			? AgentUtils.FAST_GLM_TOOL_DECISION_OPTIONS
 			: {}),
 		tools: decisionTools(shared),
 	};
