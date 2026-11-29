@@ -1676,8 +1676,8 @@ entryWindow = do
 					if state := windowsExport.template
 						unless state.opened
 							state.opened = true
-							OpenPopup popup
-					BeginPopupModal popup, {"AlwaysAutoResize"}, ->
+							ImGui.OpenPopup popup
+					ImGui.BeginPopupModal popup, {"AlwaysAutoResize"}, ->
 						if state := windowsExport.template
 							TextWrapped "Dora #{App.version}"
 							sourceLabel = (s) -> s == "AtomGit" and "AtomGit (Git LFS)" or "GitHub (HTTP)"
@@ -1701,9 +1701,9 @@ entryWindow = do
 									SameLine!
 								if Button zh and "取消" or "Cancel"
 									state.canceled = true
-									CloseCurrentPopup!
+									ImGui.CloseCurrentPopup!
 						else
-							CloseCurrentPopup!
+							ImGui.CloseCurrentPopup!
 				columns = math.max math.floor(width / DemoViewWidth), 1
 				Columns columns, false
 				realViewWidth = GetColumnWidth! - 50
