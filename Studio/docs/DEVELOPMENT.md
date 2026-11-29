@@ -1,6 +1,6 @@
 # Studio 开发与验证
 
-2026-10-01 构建入口更新：Web 源清单和 profile 现由 `Projects/xmake/web/targets.lua` 管理，`build_studio_agent_host.sh` 经兼容入口调用 `xmake dora-web`。下文 CMake/旧工具链描述为当时验证记录，当前操作参见 `Projects/xmake/web/README.md`。
+2026-10-01 构建入口更新：Web 源清单和 profile 现由 `Projects/xmake/web/targets.lua` 管理，`build_studio_agent_host.sh` 经兼容入口调用 `xmake web`。下文 CMake/旧工具链描述为当时验证记录，当前操作参见 `Projects/xmake/web/README.md`。
 
 ## Go 后端迁移验证（2026-09-19）
 
@@ -417,6 +417,30 @@ pnpm --filter @dora-studio/web preview --port 8898 --strictPort
 真实 Dora Player 的 iframe 隔离测试已完成第一轮，结果未通过故障恢复门槛；详见 [运行隔离验证](RUNTIME_ISOLATION.md)。因此不将现有 Player 直接嵌入工作室冒充可恢复试玩，后续继续运行 Worker/主线程桥接与 GPU 故障验证。编译 Worker 的成功不能证明游戏运行 Worker 已实现。
 # Agent 宿主支持产物
 
+## 图片分析参数回归
+
+Agent 使用 `analyze_image` 读取项目相对路径的 PNG/JPEG，不限于 `.agent/vision` 截图目录，例如 `art/player.png`。可直接要求 Agent 分析该路径。
+
+Web IDE 的“自定义参数（JSON，可选）”可以整体留空，留空使用默认请求配置。也可只填写所需覆盖参数，不强制要求 `auxiliaryOptions`；显式填写时仍须是对象，空对象保持默认辅助请求配置。保存并重新打开空配置时不会自动补入参数。
+
+Web IDE 的大模型 API 配置提供“视觉模型（可选）”。其值保存在现有自定义参数 JSON 的 `visionModel`，例如 `{"visionModel":"my-vision-model","auxiliaryOptions":{}}`。填写后使用当前 URL 与密钥请求该模型；接口须兼容 Chat Completions 的 `image_url` 输入。官方已支持服务保留其请求配置，自定义服务使用通用图片请求。留空时优先使用当前服务的默认视觉路由。对于没有默认路由的本地 Agent，自动选择一项已保存的 DeepSeek 官方直连或智谱 GLM Coding Plan 配置，图片由选中的服务处理。此字段不会发到主模型或记忆压缩请求。平台托管 Studio 的视觉模型仍由服务端授权确定。
+
+The optional Vision model field is stored as `customOptions.visionModel`. `analyze_image` accepts any project-relative PNG/JPEG. An explicit model uses the configured Chat Completions endpoint and key; an empty value uses the current provider’s default vision route when supported. A local Agent with no default route selects a saved official DeepSeek or GLM Coding Plan configuration and sends images to that provider. This metadata is excluded from text/compression provider requests. Managed Studio model grants remain server-controlled.
+
+从 Dora-Example 运行 `DORA_SSR_ROOT=/path/to/Dora-SSR node Test/DoraStudio/run.mjs --no-build test-agent-vision-input.mjs` 编译生产 Agent 并在 Lua 中检查 `analyze_image` 的原生参数解析、注册表校验及视觉请求执行器。需要 `lua` 和 `dkjson`。`paths` 严格要求数组，不接受 JSON 编码的数组字符串；工具描述只提供原生函数调用示例。测试同时覆盖数量、路径范围、PNG/JPEG 内容与大小、中文文本边界、路径去空格后的实际读取、三图附件顺序、响应失败/截断/模型不匹配、持久化预算、超时及取消时序。特别检查响应已到达时取消仍保留已发出请求的计数和 usage，但不发布分析正文；无效参数不会读取文件或发出视觉请求。回归日志写入仓库 `build/agent-vision-input-qa/regression.log`。
+
+## 运行中的后续消息
+
+原生 Web IDE 与 Studio 共用排队/引导输入组件。默认 Enter 排队，Cmd/Ctrl+Enter 对单条消息使用相反的投递方式，Shift+Enter 换行，输入框内 Esc 停止当前任务。输入框菜单可保存默认投递方式及 Enter/修饰键发送偏好；停止按钮始终独立。外部 CLI Agent 目前只支持排队。
+
+排队消息在当前任务完全收尾后依次启动新任务；引导消息在完整工具调用批次结束、下一次模型请求前进入当前任务，生成最终答复期间收到的引导也会触发同一任务继续。引导不重置任务预算。队列按发送顺序先进先出，支持编辑、删除和转为引导，编辑期间锁定该条消息。停止、失败、等待用户回答或宿主重启会保留并暂停队列，须显式继续。
+
+后端 `AgentSessionInput` 保存接收、投递及暂停状态，按会话和 requestId 去重；已投递消息以带 inputId/inputKind 元数据的 user 消息进入会话历史，调用模型时仅投影受支持字段。数据库 v1→v2 采用增量迁移。修改数据库模块后须重启原生 Dora 进程。
+
+从 Dora-Example 运行 `DORA_SSR_ROOT=/path/to/Dora-SSR node Test/DoraStudio/run.mjs --no-build test-agent-followup.mjs` 使用专用 `build/studio-agent-host` 引擎、隔离浏览器存储和本地模型桩，覆盖真实 Lua/WASM 的工具批次边界引导、最终答复引导、FIFO、去重、编辑、停止保留、重启恢复及桌面/手机视口的输入交互。需要 Playwright 与 Chromium，可用 `STUDIO_PLAYWRIGHT_MODULE`、`STUDIO_CHROMIUM_EXECUTABLE` 指定本机路径；结果与截图位于仓库 `build/agent-followup-qa/`。
+
+从 Dora-Example 运行 `DORA_SSR_ROOT=/path/to/Dora-SSR node Test/DoraStudio/run.mjs --no-build --user-test test-agent-followup.mjs` 用浏览器点击和键盘操作正式共享输入组件，经测试专用传输连接真实 Lua/WASM Session。覆盖运行中排队、编辑保存/取消、删除、转引导、停止/继续、中文组合输入保护、快捷键设置、刷新保留偏好及窄屏操作；本地模型桩避免依赖外部密钥。此测试使用隔离宿主页面，不替代完整原生 Web IDE、已部署 Studio 或真实手机/输入法的验收。生成 `user-test-report.json` 和 `user-test-*.png`。
+
 `node tests/agent-host-page.browser.mjs` 验证构建后页面的配置 401/超大响应/重定向和资源缺失处理，不加载实际 WASM；实际引擎链路仍由 `agent-host-callback.browser.mjs` 验证。两者都使用 Playwright/Chrome，自动化通过不等于人工验收。
 
 支持包现包含独立 `index.html` 与 `page.js`。部署目录须提供固定的 `host-config.json`、`host-manifest.json`、`dora-web-features.json` 和 `dora-player-runtime.js`/WASM 及其依赖；清单仅允许可信宿主入口、原 Agent 库和启动配置，不得混入用户游戏脚本。服务端须按当前账号/项目授权配置与清单请求，正确提供 COOP/COEP/CORP，并与工作台使用独立来源。当前测试服务只验证这些接口形状，不提供实际认证。
@@ -426,3 +450,25 @@ pnpm --filter @dora-studio/web preview --port 8898 --strictPort
 这不是完整可部署服务：仍需带 `studioAgentHost` 标记的专用引擎、可信配置服务和独立来源部署。`host.js` 导出存储命名空间、独占占用和初始化桥接；Agent Lua 直接编译自原实现，不维护第二份决策源码。清单校验只证明文件一致性，不提供来源认证或用户授权。
 
 真实 WASM 回归 `node tests/agent-host-callback.browser.mjs` 现在读取该构建产物，因此运行前须先完成构建；它仍需专用引擎构建和 Playwright/Chrome 环境。不要把该测试服务作为正式产品服务使用。
+
+## macOS 内置 WebView 编辑快捷键回归
+
+从 Dora-Example 运行 `DORA_SSR_ROOT=/path/to/Dora-SSR node Test/Native/test_webview_command_shortcuts.mjs`。需要 macOS、Xcode 命令行工具和已构建的 `build/macosx/arm64/release/libSDL2.a`（其他构建可通过 `DORA_SDL_LIBRARY` 指定）。测试从生产 `Application.mm` 提取实际 WebView、编辑桥接和菜单实现，在真实 SDL 事件循环、WKWebView 和 Monaco 中验证 Command 编辑快捷键、网页优先处理、输入法保护策略及隐藏 IDE 的焦点隔离。临时窗口自动关闭，剪贴板内容在测试后恢复；不重启引擎、不修改用户配置。日志写入 `build/webview-command-qa/regression.log`。
+
+Run the same command on macOS to exercise the production shortcut bridge in SDL/WKWebView with real Monaco. The harness restores the clipboard, closes its temporary window, and leaves the running engine and saved configuration unchanged. `DORA_SDL_LIBRARY` can select another existing SDL build.
+
+## Web IDE composer 附件
+
+Web IDE（含内置 WebView）的 Agent composer 支持通过加号选择或复制粘贴任意文件；PNG/JPEG 显示图片预览，其他类型显示固定 120×120 文件卡片。纯文字粘贴仍作为正文输入。附件先保留在浏览器草稿中，图片显示缩略图，发送前可移除；发送时才通过现有上传接口写入当前项目 `.agent/tmp/attachments/<唯一编号>/`，消息中附带原文件名与项目相对路径。Agent 可用 `read_file` 读取文本、用 `analyze_image` 分析图片。文件内容不直接拼进模型上下文。
+
+上传或消息发送失败会保留草稿，重试复用已上传路径和同一次投递编号；上传期间新输入的文本不会被清空。切换项目或会话会清除该草稿的附件并取消未完成上传。上传后的文件保留在临时目录，当前没有自动过期删除策略。共享 composer 的附件能力由宿主 `onUploadAttachment` 接入；未接入的宿主不显示加号。
+
+测试位于 Dora-Example：`DORA_SSR_ROOT=/path/to/Dora-SSR node Test/DoraStudio/run.mjs --no-build agent-attachments.browser.mjs test-agent-followup.mjs`。附件测试需要运行中的原生引擎，模型投递使用桩，文件实际经原生上传接口落盘并逐字节比对。`Test/Agent/test_composer_uploaded_files_runtime.mjs` 可继续验证正式工具读取上传文件；设置 `DORA_VISION_CONFIG_ID` 会额外发起一次真实视觉模型请求。macOS 原生图片粘贴单独使用 `DORA_CLIPBOARD_ONLY=1 DORA_SSR_ROOT=/path/to/Dora-SSR node Test/Native/test_webview_command_shortcuts.mjs` 验证。
+
+The Web IDE composer keeps selected files in the local draft until send, uploads them to project-relative `.agent/tmp/attachments/<unique-id>/`, and gives the Agent paths rather than inline file contents. Failed submissions retain their draft and reuse uploaded paths; project/session changes abort pending uploads. Shared-composer hosts opt in with `onUploadAttachment`. Uploaded temporary files currently have no automatic expiry.
+
+### 已发送附件消息的显示
+
+消息持久化内容仍包含供 Agent 读取的附件相对路径；会话界面解析现有中英文附件尾部，将图片缩略图展示在用户正文上方，其他文件仅显示文件名，不显示内部说明与 JSON。编辑框仅编辑正文，重发及队列编辑保留原附件引用。缩略图通过现有认证静态文件通道读取，不持久化额外图片副本；临时图片失效时显示占位图。普通 JSON 示例或不完整/越界的附件尾部保持原文，不作为本地文件地址使用。
+
+回归：从 Dora-Example 运行 `DORA_SSR_ROOT=/path/to/Dora-SSR node Test/DoraStudio/run.mjs --no-build agent-message-attachments.browser.mjs`，验证真实原生文件读取、图片位于正文上方、内部信息隐藏、编辑重发、刷新恢复和窄屏显示。

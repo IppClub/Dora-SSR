@@ -13,21 +13,23 @@ import CircularProgress from '@mui/material/CircularProgress';
 import Tooltip from '@mui/material/Tooltip';
 import AddCommentOutlinedIcon from '@mui/icons-material/AddCommentOutlined';
 import {useTranslation} from 'react-i18next';
-import {SharedAgentComposer,type AgentActualUsage} from '@dora-studio/agent-ui';
+import {SharedAgentComposer,type AgentActualUsage,type AgentInputControls,type AgentInputDelivery} from '@dora-studio/agent-ui';
 import {Color} from './Theme';
 import '@dora-studio/agent-ui/style.css';
 
-interface AgentComposerProps {
+interface AgentComposerProps extends AgentInputControls {
+	onVoiceAlert?:(message:string,type:"info"|"warning"|"error")=>void;
+	transcribeVoice?:(wav:Blob,signal:AbortSignal)=>Promise<string>;
 	compact?:boolean;prompt:string;loading:boolean;running:boolean;stopping?:boolean;canStop?:boolean;
 	contextRatio?:number;usedTokens?:number;maxTokens?:number;actualUsage?:AgentActualUsage;
 	hideContextUsage?:boolean;
-	fetchUrlEnabled?:boolean;executeCommandEnabled?:boolean;planMode?:boolean;
+	planMode?:boolean;
 	llmConfigs?:Array<{id:string|number;name:string}>;llmConfigId?:string|number;
 	status?:string;newSessionLabel?:string;newSessionLoading?:boolean;newSessionDisabled?:boolean;
-	onPromptChange:(value:string)=>void;onSend:()=>void;onStop:()=>void;
-	onNewSession?:()=>void;
-	onFetchUrlEnabledChange?:(value:boolean)=>void;onExecuteCommandEnabledChange?:(value:boolean)=>void;
-	onPlanModeChange?:(value:boolean)=>void;onLLMConfigChange?:(value:string|number)=>void;
+	onPromptChange:(value:string)=>void;onSend:(delivery?:AgentInputDelivery,text?:string,requestId?:string)=>void|boolean|Promise<void|boolean>;
+	onUploadAttachment?:(file:File,id:string,signal:AbortSignal)=>Promise<string>;attachmentScopeKey?:string;onStop:()=>void|Promise<void>;
+	onNewSession?:()=>void|Promise<void>;
+	onPlanModeChange?:(value:boolean)=>void|Promise<void>;onLLMConfigChange?:(value:string|number)=>void;
 }
 
 function compactNumber(value:number){if(value>=1_000_000)return`${(value/1_000_000).toFixed(1)}m`;if(value>=1_000)return`${(value/1_000).toFixed(1)}k`;return String(Math.max(0,Math.round(value)));}
@@ -45,27 +47,32 @@ export default function AgentComposer(props:AgentComposerProps){
 		{...(props.status?{status:props.status}:{})}
 		{...(!hideContextUsage?{contextRatio:props.contextRatio??0,usedTokens:props.usedTokens??0,maxTokens:props.maxTokens??64000}:{})}
 		{...(!hideContextUsage&&props.actualUsage?{actualUsage:props.actualUsage}:{})}
-		fetchUrlEnabled={props.fetchUrlEnabled??false} executeCommandEnabled={props.executeCommandEnabled??false} planMode={props.planMode??false}
+		planMode={props.planMode??false}
 		models={props.llmConfigs??[]} {...(props.llmConfigId===undefined?{}:{modelId:props.llmConfigId})}
+		voice={props.transcribeVoice?{
+			transcribe:props.transcribeVoice,
+			onIssue:issue=>{
+				const severity=issue==='noSpeech'?'info':issue==='permission'||issue==='unsupported'?'warning':'error';
+				props.onVoiceAlert?.(t(`agent.voice.${issue}`),severity);
+			},
+			labels:{
+				start:t('agent.voice.start'),cancel:t('agent.voice.cancel'),finish:t('agent.voice.finish'),
+				opening:t('agent.voice.opening'),waiting:t('agent.voice.waiting'),recording:t('agent.voice.recording'),
+				transcribing:t('agent.voice.transcribing'),
+			},
+		}:undefined}
 		labels={{
+            attachFiles:t('agent.attachFiles'),attachmentList:t('agent.attachmentList'),removeAttachment:name=>t('agent.removeAttachment',{name}),sendFailed:t('agent.attachmentSendFailed'),attachmentContext:t('agent.attachmentContext'),
 			promptPlaceholder:t('agent.promptPlaceholder'),planPromptPlaceholder:t('agent.planPromptPlaceholder'),send:t('agent.send'),stop:t('menu.stop'),stopping:t('agent.stopping'),
-			planMode:t('agent.planMode'),planModeInactive:t('agent.planModeInactive'),planModeToggle:t('agent.planModeToggle'),networkAccess:t('agent.networkAccess'),networkToolsToggle:t('agent.networkToolsToggle'),executeCommand:t('agent.executeCommand'),executeCommandToggle:t('agent.executeCommandToggle'),
+			planMode:t('agent.planMode'),planModeInactive:t('agent.planModeInactive'),planModeToggle:t('agent.planModeToggle'),
 			selectModel:t('agent.selectModel'),modelForNextRun:t('agent.modelForNextRun'),contextUsage:(used,max,percent)=>hideContextUsage?hiddenContextUsageLabel:t('agent.contextEstimateTitle',{used,max,percent}),
 			actualUsage:usage=>t(usage.cachedInputTokens===undefined?'agent.actualUsageTitle':'agent.actualUsageWithCacheTitle',{input:compactNumber(usage.inputTokens),output:compactNumber(usage.outputTokens),cached:compactNumber(usage.cachedInputTokens??0),cachePercent:usage.inputTokens>0?Math.round(((usage.cachedInputTokens??0)/usage.inputTokens)*100):0,requests:compactNumber(usage.requestCount??0)}),
 		}}
-		onPromptChange={props.onPromptChange} onSend={props.onSend} onStop={props.onStop}
-		{...(props.onFetchUrlEnabledChange?{onFetchUrlEnabledChange:props.onFetchUrlEnabledChange}:{})}
-		{...(props.onExecuteCommandEnabledChange?{onExecuteCommandEnabledChange:props.onExecuteCommandEnabledChange}:{})}
+        {...(props.pendingInputs?{pendingInputs:props.pendingInputs}:{})} canSteer={props.canSteer!==false}
+        {...(props.onInputAction?{onInputAction:props.onInputAction}:{})}
+        leadingAction={props.onNewSession?runAction=><Tooltip title={t('agent.newSessionHint')}><span><Button data-agent-new-session="true" size="small" aria-label={props.newSessionLabel} disabled={props.newSessionDisabled||props.newSessionLoading} onClick={()=>void runAction(()=>props.onNewSession?.())} sx={{minWidth:0,color:Color.TextSecondary}}>{props.newSessionLoading?<CircularProgress size={14}/>:<AddCommentOutlinedIcon sx={{fontSize:16}}/>}{!compact&&props.newSessionLabel}</Button></span></Tooltip>:undefined}
+		onUploadAttachment={props.onUploadAttachment} attachmentScopeKey={props.attachmentScopeKey} onPromptChange={props.onPromptChange} onSend={props.onSend} onStop={props.onStop}
 		{...(props.onPlanModeChange?{onPlanModeChange:props.onPlanModeChange}:{})}
 		{...(props.onLLMConfigChange?{onModelChange:(value:string|number)=>props.onLLMConfigChange?.(value)}:{})}
-	/>{props.onNewSession?<Box sx={{position:'absolute',left:'50%',bottom:compact?10:21,width:compact?'calc(100% - 20px)':'calc(100% - 32px)',maxWidth:compact?960:948,transform:'translateX(-50%)',display:'flex',justifyContent:'flex-start',boxSizing:'border-box',pointerEvents:'none'}}><Tooltip title={t('agent.newSessionHint')} arrow><span><Button
-		data-agent-new-session="true"
-		aria-label={props.newSessionLabel}
-		size="small"
-		variant="text"
-		startIcon={!compact&&!props.newSessionLoading?<AddCommentOutlinedIcon sx={{fontSize:'15px !important'}}/>:undefined}
-		disabled={props.newSessionDisabled===true||props.newSessionLoading===true}
-		onClick={props.onNewSession}
-		sx={{height:compact?28:30,minWidth:compact?28:0,px:compact?0.5:0.9,borderRadius:1.5,color:Color.TextSecondary,fontSize:12,fontWeight:400,textTransform:'none',pointerEvents:'auto','& .MuiButton-startIcon':{mr:0.5},'&:hover':{color:Color.Theme,backgroundColor:Color.ThemeMuted},'&.Mui-disabled':{color:Color.DisabledText}}}
-	>{props.newSessionLoading?<CircularProgress size={14}/>:compact?<AddCommentOutlinedIcon sx={{fontSize:16}}/>:props.newSessionLabel}</Button></span></Tooltip></Box>:null}</Box>;
+	/></Box>;
 }

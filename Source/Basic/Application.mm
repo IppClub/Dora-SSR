@@ -15,8 +15,62 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
 
 #import <Foundation/Foundation.h>
+#include "Lua/LuaRemixVoice.h"
+#include <condition_variable>
+
+@interface DoraRemixVoiceSessionDelegate : NSObject <NSURLSessionTaskDelegate>
+@end
+
+@implementation DoraRemixVoiceSessionDelegate
+- (void)URLSession:(NSURLSession*)session task:(NSURLSessionTask*)task
+	willPerformHTTPRedirection:(NSHTTPURLResponse*)response newRequest:(NSURLRequest*)request
+	completionHandler:(void (^)(NSURLRequest* _Nullable))completionHandler {
+	completionHandler(nil);
+}
+@end
 
 NS_DORA_BEGIN
+std::string postAppleRemixVoice(const std::string& authorization, const std::string& contentType,
+	const std::string& body, const std::atomic_bool& cancelled) {
+	@autoreleasepool {
+		struct Response {
+			std::mutex mutex;
+			std::condition_variable signal;
+			bool ready = false;
+			std::string text;
+		};
+		auto result = std::make_shared<Response>();
+		auto config = [NSURLSessionConfiguration ephemeralSessionConfiguration];
+		config.HTTPShouldSetCookies = NO;
+		config.timeoutIntervalForRequest = config.timeoutIntervalForResource = 60;
+		static auto delegate = [[DoraRemixVoiceSessionDelegate alloc] init];
+		auto session = [NSURLSession sessionWithConfiguration:config delegate:delegate delegateQueue:nil];
+		auto request = [NSMutableURLRequest requestWithURL:[NSURL URLWithString:@"https://api.deepseek.com/v1/tools/asr"]];
+		request.HTTPMethod = @"POST";
+		[request setValue:[NSString stringWithUTF8String:authorization.c_str()] forHTTPHeaderField:@"Authorization"];
+		[request setValue:[NSString stringWithUTF8String:contentType.c_str()] forHTTPHeaderField:@"Content-Type"];
+		request.HTTPBody = [NSData dataWithBytes:body.data() length:body.size()];
+		auto task = [session dataTaskWithRequest:request completionHandler:^(NSData* data, NSURLResponse* response, NSError* error) {
+			auto http = [response isKindOfClass:[NSHTTPURLResponse class]] ? (NSHTTPURLResponse*)response : nil;
+			std::lock_guard lock(result->mutex);
+			if (!error && http.statusCode == 200 && data.length > 0 && data.length <= 256 * 1024) {
+				result->text.assign(static_cast<const char*>(data.bytes), data.length);
+			} else if (error.code != NSURLErrorCancelled) {
+				Info("DeepSeek Remix transcription failed: system status {}, HTTP status {}", error.code, http.statusCode);
+			}
+			result->ready = true;
+			result->signal.notify_one();
+		}];
+		[task resume];
+		std::unique_lock lock(result->mutex);
+		while (!result->ready && !cancelled) result->signal.wait_for(lock, std::chrono::milliseconds(50));
+		auto text = cancelled ? std::string{} : std::move(result->text);
+		lock.unlock();
+		[session invalidateAndCancel];
+		return text;
+	}
+}
+
 std::string Application::getExecutablePath() const {
 	@autoreleasepool {
 		NSString* path = [NSBundle mainBundle].executablePath;
@@ -100,6 +154,50 @@ static void ideState(NSString* state, NSString* message = @"") {
 }
 @end
 
+// A run-log dialog may request DOM focus after the native view has switched.
+@interface DoraIDEWebView : WKWebView
+@property(strong) NSUndoManager* editingUndoManager;
+@end
+@implementation DoraIDEWebView
+- (NSUndoManager*)undoManager {
+ // The SDL responder chain does not provide a window undo manager.
+ if (!_editingUndoManager) _editingUndoManager = [NSUndoManager new];
+ return _editingUndoManager;
+}
+- (BOOL)acceptsFirstResponder { return !self.hidden && [super acceptsFirstResponder]; }
+- (BOOL)becomeFirstResponder { return !self.hidden && [super becomeFirstResponder]; }
+@end
+
+// Paste must remain in the native key-event stack. Deferring it through a
+// script message loses WebKit's clipboard user gesture for external images.
+static BOOL idePasteKeyEquivalent(WKWebView* view, NSEvent* event) {
+ NSEventModifierFlags mods = event.modifierFlags & (NSEventModifierFlagCommand | NSEventModifierFlagShift | NSEventModifierFlagControl | NSEventModifierFlagOption);
+ if (event.type != NSEventTypeKeyDown || mods != NSEventModifierFlagCommand || ![event.charactersIgnoringModifiers.lowercaseString isEqualToString:@"v"] || view.hidden) return NO;
+ NSResponder* responder = view.window.firstResponder;
+ if (![responder isKindOfClass:NSView.class] || ![(NSView*)responder isDescendantOf:view]) return NO;
+ if ([responder conformsToProtocol:@protocol(NSTextInputClient)] && [(id<NSTextInputClient>)responder hasMarkedText]) return NO;
+ return [NSApp sendAction:@selector(paste:) to:view from:nil];
+}
+
+// WebKit may consume editing key equivalents without reaching the Edit menu.
+// Preserve trusted DOM events (Monaco handles its own editing), then bridge
+// only unhandled standard editing commands to Cocoa.
+static NSString* ideEditingShortcutScript() {
+ return @"window.addEventListener('keydown', function(event) {"
+  "if (!event.isTrusted || event.defaultPrevented || event.isComposing || event.keyCode === 229"
+  " || event.altKey) return;"
+  "var controlAlias = event.ctrlKey && !event.metaKey && event.target instanceof HTMLTextAreaElement"
+  " && event.target.hasAttribute('data-dora-edit-shortcuts');"
+  "if (!controlAlias && (!event.metaKey || event.ctrlKey)) return;"
+  "var key = event.key.toLowerCase();"
+  "var action = event.shiftKey ? (key === 'z' ? 'redo' : null)"
+  " : (controlAlias && key === 'v' ? 'paste' : ({a:'selectAll',x:'cut',c:'copy',z:'undo'})[key]);"
+  "if (!action) return;"
+  "event.preventDefault();"
+  "window.webkit.messageHandlers.doraIDEEdit.postMessage(action);"
+  "});";
+}
+
 @interface DoraIDEHost : NSObject <WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, WKScriptMessageHandler>
 @property(weak) NSWindow* window;
 @property(strong) WKWebView* view;
@@ -122,6 +220,7 @@ static void ideState(NSString* state, NSString* message = @"") {
 - (void)releaseView;
 - (void)reload;
 - (void)detach;
+- (void)focusEngine;
 @end
 
 @implementation DoraIDEHost
@@ -196,6 +295,9 @@ static void ideState(NSString* state, NSString* message = @"") {
  NSEvent*(^keyHandler)(NSEvent*) = ^NSEvent*(NSEvent* event) {
   DoraIDEHost* host = weakSelf;
   if (!host || !Dora::Singleton<Dora::Application>::shared().isWebIDEEnabled() || event.window != host.window) return event;
+  // Repair a late focus request from a WebKit descendant before SDL decides
+  // whether the browser or the game owns this key.
+  if (!host.visible) [host focusEngine];
   if (host.toggleKeyHeld && event.keyCode == host.toggleKeyCode) {
    if (event.type == NSEventTypeKeyUp) host.toggleKeyHeld = NO;
    return nil;
@@ -210,6 +312,7 @@ static void ideState(NSString* state, NSString* message = @"") {
   if (!host.visible || !(event.modifierFlags & NSEventModifierFlagCommand)) return event;
   id responder = host.window.firstResponder;
   if ([responder conformsToProtocol:@protocol(NSTextInputClient)] && [(id<NSTextInputClient>)responder hasMarkedText]) return event;
+  if (idePasteKeyEquivalent(host.view, event)) return nil;
   BOOL shift = (event.modifierFlags & NSEventModifierFlagShift) != 0;
   if (shift && [key isEqualToString:@"l"]) { [host reload]; return nil; }
   if ([key isEqualToString:@"w"]) {
@@ -244,7 +347,19 @@ static void ideState(NSString* state, NSString* message = @"") {
  [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(collapseMenu) object:nil];
  _menu.hidden = YES;
  if (_visible) [_window makeFirstResponder:_view];
- else [_window makeFirstResponder:_window.contentView];
+ else [self focusEngine];
+}
+- (void)focusEngine {
+  NSResponder* responder = _window.firstResponder;
+  if ([responder isKindOfClass:[NSView class]]) {
+   NSView* focused = (NSView*)responder;
+   if ((_view && [focused isDescendantOf:_view]) || (_overlay && [focused isDescendantOf:_overlay])) {
+    // SDLView rejects first responder. Clear WebKit/control focus explicitly:
+    // a hidden IDE must not consume game keys (Escape closes its run log and
+    // sends /stop). Preserve SDL's native IME responder when already focused.
+    [_window makeFirstResponder:nil];
+   }
+  }
 }
 - (void)toggleMenu {
  if (!_visible) { [self show]; return; }
@@ -258,9 +373,11 @@ static void ideState(NSString* state, NSString* message = @"") {
  WKWebViewConfiguration* config = [[WKWebViewConfiguration alloc] init];
  config.websiteDataStore = [WKWebsiteDataStore defaultDataStore];
  [config.userContentController addScriptMessageHandler:self name:@"doraIDERun"];
+ [config.userContentController addScriptMessageHandler:self name:@"doraIDEEdit"];
+ [config.userContentController addUserScript:[[WKUserScript alloc] initWithSource:ideEditingShortcutScript() injectionTime:WKUserScriptInjectionTimeAtDocumentStart forMainFrameOnly:YES]];
  if (@available(macOS 14.0, *)) config.preferences.inactiveSchedulingPolicy = WKInactiveSchedulingPolicyNone;
  NSView* root = _window.contentView;
- _view = [[WKWebView alloc] initWithFrame:root.bounds configuration:config];
+ _view = [[DoraIDEWebView alloc] initWithFrame:root.bounds configuration:config];
  _view.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
  _view.identifier = @"DoraNativeUI";
  _view.navigationDelegate = self; _view.UIDelegate = self;
@@ -299,6 +416,7 @@ static void ideState(NSString* state, NSString* message = @"") {
  _view = nil; _loaded = NO;
  [closing stopLoading];
  [closing.configuration.userContentController removeScriptMessageHandlerForName:@"doraIDERun"];
+ [closing.configuration.userContentController removeScriptMessageHandlerForName:@"doraIDEEdit"];
  closing.navigationDelegate = nil; closing.UIDelegate = nil;
  [closing removeFromSuperview];
  // Stop reconnect timers and in-flight warmup before releasing the document.
@@ -324,6 +442,19 @@ static void ideState(NSString* state, NSString* message = @"") {
  if (message.webView != _view || !message.frameInfo.mainFrame || ![message.body isKindOfClass:NSString.class]) return;
  NSURL* url = message.frameInfo.request.URL;
  if (![url.host isEqualToString:@"localhost"] || url.port.intValue != 8866 || ![url.scheme isEqualToString:@"http"]) return;
+ if ([message.name isEqualToString:@"doraIDEEdit"]) {
+  NSResponder* responder = _window.firstResponder;
+  if (!_visible || ![responder isKindOfClass:NSView.class] || ![(NSView*)responder isDescendantOf:_view]) return;
+  if ([responder conformsToProtocol:@protocol(NSTextInputClient)] && [(id<NSTextInputClient>)responder hasMarkedText]) return;
+  NSDictionary<NSString*, NSString*>* actions = @{@"selectAll":@"selectAll:", @"cut":@"cut:", @"copy":@"copy:", @"paste":@"paste:", @"undo":@"undo:", @"redo":@"redo:"};
+  NSString* selector = actions[message.body];
+  if ([message.body isEqualToString:@"undo"]) {
+   if (_view.undoManager.canUndo) [_view.undoManager undo];
+  } else if ([message.body isEqualToString:@"redo"]) {
+   if (_view.undoManager.canRedo) [_view.undoManager redo];
+  } else if (selector) [NSApp sendAction:NSSelectorFromString(selector) to:nil from:_view];
+  return;
+ }
  NSArray<NSString*>* parts = [message.body componentsSeparatedByString:@":"];
  if (parts.count != 3 || ![parts[0] isEqualToString:@"dora-ide-run"] || parts[2].length == 0) return;
  if ([parts[1] isEqualToString:@"start"]) { _pendingRun = _visible ? parts[2] : nil; return; }

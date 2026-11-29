@@ -1,3 +1,5 @@
+import {isImeKeyEvent,parseAgentMessageAttachments,replaceAgentMessageText} from '@dora-studio/agent-ui';
+import AgentMessageAttachments from './AgentMessageAttachments';
 import React from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -73,7 +75,7 @@ function AgentMessageList(props: AgentMessageListProps) {
 
 	const startEdit = (message: AgentSessionMessage) => {
 		setEditingMessageId(message.id);
-		setEditingPrompt(message.content);
+		setEditingPrompt(parseAgentMessageAttachments(message.content).text);
 	};
 
 	const cancelEdit = () => {
@@ -84,20 +86,18 @@ function AgentMessageList(props: AgentMessageListProps) {
 
 	const sendEdit = async (message: AgentSessionMessage) => {
 		const prompt = editingPrompt.trim();
-		if (prompt === "" || sending) return;
+		if (prompt === "" || sending || props.editDisabled || !props.onResendPrompt) return;
 		setSending(true);
+		cancelEdit();
 		try {
-			const success = await props.onResendPrompt?.(message, prompt);
-			if (success) {
-				cancelEdit();
-			}
+			await props.onResendPrompt(message, replaceAgentMessageText(message.content,prompt));
 		} finally {
 			setSending(false);
 		}
 	};
 
 	const handleEditKeyDown = (event: React.KeyboardEvent<HTMLTextAreaElement>, message: AgentSessionMessage) => {
-		if (isComposingRef.current || event.nativeEvent.isComposing) {
+		if (isComposingRef.current || isImeKeyEvent(event.nativeEvent)) {
 			return;
 		}
 		if (event.key === "Escape") {
@@ -131,7 +131,8 @@ function AgentMessageList(props: AgentMessageListProps) {
 				}
 				const editable = message.role === "user" && message.displayContent === undefined && message.id === props.editableMessageId && !props.editDisabled && props.onResendPrompt !== undefined;
 				const editing = editingMessageId === message.id;
-				const visibleContent = message.displayContent ?? message.content;
+				const parsed=message.role==="user"?parseAgentMessageAttachments(message.displayContent??message.content):{text:message.displayContent??message.content,attachments:[]};
+                const visibleContent=parsed.text;
 				return (
 					<Box key={message.id} data-agent-message-id={message.id} sx={{
 						display: "flex",
@@ -153,6 +154,7 @@ function AgentMessageList(props: AgentMessageListProps) {
 								pointerEvents: "auto",
 							},
 						}}>
+                            <AgentMessageAttachments attachments={parsed.attachments}/>
 							<Box sx={{
 								borderRadius: message.role === "user" ? 3 : 0,
 								px: message.role === "user" ? 2 : 0,
@@ -169,6 +171,7 @@ function AgentMessageList(props: AgentMessageListProps) {
 											<MacScrollbar skin="dark" style={{ width: "100%", maxHeight: 180 }}>
 												<textarea
 													ref={textareaRef}
+													data-dora-edit-shortcuts
 													value={editingPrompt}
 													onChange={event => setEditingPrompt(event.target.value)}
 													onCompositionStart={() => {

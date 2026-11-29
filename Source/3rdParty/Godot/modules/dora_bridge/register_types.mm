@@ -12,6 +12,11 @@
 #include "GodotBridgeIME.h"
 #include "runtime_ime.h"
 #include "runtime_project.h"
+#include "runtime_check.h"
+#include "runtime_import.h"
+#include "runtime_scene.h"
+#include "runtime_log.h"
+#include "runtime_check_boot.h"
 #include "core/config/engine.h"
 #include "servers/audio/audio_driver_dummy.h"
 #include "core/extension/libgodot.h"
@@ -29,11 +34,13 @@
 #include "servers/rendering/storage/texture_storage.h"
 #import <Metal/Metal.h>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
 #include <set>
 #include <filesystem>
+#include <fstream>
 
 void initialize_dora_bridge_module(ModuleInitializationLevel) {}
 void uninitialize_dora_bridge_module(ModuleInitializationLevel) {}
@@ -60,7 +67,7 @@ struct Runtime {
     std::atomic<uint64_t> completed{0}, errors{0};
     RID direct_render_target;
     bool active = false, paused = false, terminated = false, targets_bound = false;
-#ifdef MACOS_ENABLED
+#if defined(MACOS_ENABLED) || defined(IOS_ENABLED)
     static constexpr bool supports_project_unload = true;
 #else
     static constexpr bool supports_project_unload = false;
@@ -75,7 +82,7 @@ GDExtensionBool extension_init(GDExtensionInterfaceGetProcAddress, GDExtensionCl
     return true;
 }
 const char *version() { return "Godot 4.7.2-stable / Dora bridge ABI 1"; }
-const char *last_error(void *) { return runtime.error.c_str(); }
+const char *last_error(void *) { return DoraGodotDiagnostics::get(runtime.error); }
 bool valid(void *handle) { return handle == &runtime && runtime.active; }
 #include "runtime_audio.inc"
 void offscreen() {
@@ -123,7 +130,36 @@ void drain() {
         if (marker.status == MTLCommandBufferStatusError) ++runtime.errors;
     }
 }
+bool boot_check(const DoraGodotConfig *config) {
+    if(!prepare_audio()) return false;
+    runtime.project=config->project_path;
+    if(!DoraGodotServiceBoot::boot(runtime,extension_init,"dora-metal","metal","mobile")) return false;
+    return true;
+}
+const char *check_code(const DoraGodotConfig *config,const char *file,const char *source) {
+    if(!config || config->backend!=DORA_GODOT_METAL || !config->native_device)
+        return DoraGodotCodeCheck::failure(file,"Invalid Metal Godot compiler configuration");
+    return DoraGodotCodeCheck::check(runtime,config,file,source,boot_check);
+}
+const char *import_asset(const DoraGodotConfig *config,const char *file,const char *options) {
+    return DoraGodotAssetImport::import_asset(runtime,config,file,options,boot_check);
+}
+const char *inspect_scene(const DoraGodotConfig *config,const char *file,const char *options) {
+    if(!config || config->size<sizeof(*config) || config->backend!=DORA_GODOT_METAL || !config->native_device) return DoraGodotSceneInspect::failure("","Invalid scene inspection backend configuration");
+    return DoraGodotSceneInspect::inspect(runtime,config,file,options,boot_check);
+}
+
 void *open(const DoraGodotConfig *config) {
+    using StartupClock = std::chrono::steady_clock;
+    auto phase = StartupClock::now();
+    const bool trace_startup = std::getenv("DORA_GODOT_TRACE_STARTUP") != nullptr;
+    auto trace = [&](const char *name) {
+        if (!trace_startup) return;
+        const auto now = StartupClock::now();
+        std::fprintf(stderr, "Godot Metal bridge %s: %.2f ms\n", name,
+            std::chrono::duration<double, std::milli>(now - phase).count());
+        phase = now;
+    };
     runtime.error.clear();
     if (!config || config->size < sizeof(*config) || config->backend != DORA_GODOT_METAL
         || !config->project_path || !*config->project_path || !config->native_device
@@ -155,6 +191,7 @@ void *open(const DoraGodotConfig *config) {
             (char*)"--disable-render-loop", (char*)"--disable-crash-handler", (char*)"--resolution", (char*)resolution.c_str()};
         runtime.instance = (GodotInstance*)libgodot_create_godot_instance(sizeof(args)/sizeof(args[0]), args, extension_init);
         if (!runtime.instance) { runtime.error = "LibGodot initialization failed"; return nullptr; }
+        trace("create LibGodot instance");
         if (runtime.supports_project_unload) {
             // Renderer/ShaderRD objects survive projects. A relative user://
             // cache would silently change roots after the next settings load.
@@ -166,7 +203,8 @@ void *open(const DoraGodotConfig *config) {
             print_line("DORA_GODOT_PROJECT_CACHE "+cache);
         }
         if (!runtime.scene.empty()) ProjectSettings::get_singleton()->set("application/run/main_scene", String::utf8(runtime.scene.c_str()));
-        if (!(runtime.supports_project_unload ? DoraGodotProject::start(runtime.instance) : runtime.instance->start())) { runtime.error = "Godot project startup failed"; runtime.terminated=true; return nullptr; }
+        trace("configure initial project");
+        if (!(runtime.supports_project_unload ? DoraGodotProject::start(runtime.instance, trace) : runtime.instance->start())) { runtime.error = "Godot project startup failed"; runtime.terminated=true; return nullptr; }
         if (runtime.supports_project_unload && !DoraGodotProject::supported(runtime.error)) { runtime.terminated=true; return nullptr; }
         runtime.tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
         if (!runtime.tree) { runtime.error = "project does not use SceneTree"; return nullptr; }
@@ -184,16 +222,24 @@ void *open(const DoraGodotConfig *config) {
         runtime.project=config->project_path;
         runtime.tree=Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
         runtime.root=runtime.tree->get_root();
+        auto *rd=RenderingDevice::get_singleton();
+        runtime.queue=(__bridge id<MTLCommandQueue>)(void*)(uintptr_t)rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE);
     } else {
         runtime.root->set_size(Size2i(config->width,config->height));
         const String scene = runtime.scene.empty() ? String(ProjectSettings::get_singleton()->get("application/run/main_scene")) : String::utf8(runtime.scene.c_str());
         if (runtime.tree->change_scene_to_file(scene) != OK) { runtime.error = "cannot load Godot scene"; return nullptr; }
     }
+    trace("load scene tree");
     if (runtime.supports_project_unload) print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d", uint64_t(runtime.instance->get_instance_id()), uint64_t(runtime.tree->get_instance_id())));
     runtime.tree->set_pause(false);
     runtime.root->set_transparent_background(true);
     runtime.root->set_disable_input(false);
-    for (int i = 0; i < 3; ++i) { runtime.instance->iteration(); draw(); }
+    for (int i = 0; i < 3; ++i) {
+        runtime.instance->iteration();
+        trace("startup iteration");
+        draw();
+        trace("offscreen warmup draw");
+    }
     RID texture = output.texture(runtime.root);
     runtime.source = (__bridge id<MTLTexture>)(void*)(uintptr_t)RenderingServer::get_singleton()->texture_get_native_handle(texture);
     if (!runtime.source || (__bridge void*)runtime.source.device != config->native_device || runtime.source.pixelFormat != MTLPixelFormatRGBA8Unorm) {
@@ -210,6 +256,7 @@ void *open(const DoraGodotConfig *config) {
     }
     runtime.sequence = 0; runtime.completed = 0; runtime.errors = 0; runtime.reuse_waits = 0;
     runtime.paused = false; runtime.active = true;
+    trace("allocate bridge buffers");
     return &runtime;
 }
 int bind_targets(void *handle,uint32_t width,uint32_t height,const uint64_t *textures,uint32_t count) {
@@ -340,6 +387,7 @@ extern "C" DORA_GODOT_EXPORT int dora_godot_get_api(uint32_t requested, DoraGodo
     *api = {sizeof(*api), DORA_GODOT_ABI_VERSION, version, open, last_error, get_slot, advance, input, set_paused, restart_scene, close, shutdown};
     return 1;
 }
+
 extern "C" DORA_GODOT_EXPORT int dora_godot_get_metal_targets_api(uint32_t requested,DoraGodotMetalTargetsAPI *api) {
     if (requested!=DORA_GODOT_METAL_TARGETS_ABI_VERSION || !api || api->size<sizeof(*api)) return 0;
     *api={sizeof(*api),DORA_GODOT_METAL_TARGETS_ABI_VERSION,bind_targets};return 1;
@@ -376,3 +424,4 @@ extern "C" DORA_GODOT_EXPORT int dora_godot_get_project_api(uint32_t requested,D
         return DORA_GODOT_PROJECT_UNLOADED;
     }};return 1;
 }
+#include "runtime_service_api.inc"

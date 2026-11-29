@@ -99,7 +99,7 @@ func (a *AgentService) loadAssets(engineDir string) error {
 	if support.Kind != "dora-studio-agent-host-support" || !support.Requires["studioAgentHost"] || !support.Requires["separateOrigin"] {
 		return errors.New("invalid agent support build")
 	}
-	allowed := []string{"index.html", "page.js", "compiler/worker.js", "compiler/typescript.js", "compiler/compile-worker.js", "declarations/Dora.d.ts", "declarations/es6-subset.d.ts", "declarations/lua.d.ts", "declarations/jsx.d.ts", "declarations/lualib_bundle.lua", "teal/api.js", "teal/worker.mjs", "teal/compiler.mjs", "teal/declarations.json", "yarn/worker.mjs", "yarn/compiler.mjs"}
+	allowed := []string{"index.html", "page.js", "compiler/worker.js", "compiler/typescript.js", "compiler/compile-worker.js", "declarations/compiler.json", "teal/api.js", "teal/worker.mjs", "teal/compiler.mjs", "teal/declarations.json", "yarn/worker.mjs", "yarn/compiler.mjs"}
 	entries := map[string]struct {
 		Hash string
 		Size int64
@@ -602,26 +602,6 @@ func (a *AgentService) waitForAdmission(ctx context.Context, launchID string, in
 	}
 }
 
-func profile(provider string) (map[string]any, map[string]any) {
-	base := map[string]any{"contextWindow": 128000, "temperature": 0.1, "maxTokens": 8192, "supportsFunctionCalling": true, "customOptions": map[string]any{"auxiliaryOptions": map[string]any{"max_tokens": 8192, "reasoning_effort": nil, "thinking": map[string]string{"type": "disabled"}}}}
-	var vision map[string]any
-	switch provider {
-	case "deepseek":
-		base["contextWindow"] = 1000000
-		base["maxTokens"] = 64000
-		vision = map[string]any{"provider": "deepseek", "model": "deepseek-flash"}
-	case "zai":
-		vision = map[string]any{"provider": "glm-coding-cn", "model": "glm-5.3-flash"}
-	case "openai":
-		base["customOptions"] = map[string]any{"auxiliaryOptions": map[string]any{"max_tokens": nil, "max_completion_tokens": 8192, "reasoning_effort": "none"}}
-	case "xywhsoft":
-		// ling-3.0-tiny accepts simple forced function calls but repeatedly emits
-		// empty arguments for the Agent's larger tool set. Use the Agent's native
-		// XML decision protocol for this deployed provider instead.
-		base["supportsFunctionCalling"] = false
-	}
-	return base, vision
-}
 func (a *AgentService) modelConfig(w http.ResponseWriter, r *http.Request, id, grant string, snap AgentSnapshot, acct *Account) {
 	if r.Method != "GET" {
 		method(w, "GET")
@@ -642,7 +622,7 @@ func (a *AgentService) modelConfig(w http.ResponseWriter, r *http.Request, id, g
 		empty(w, 503)
 		return
 	}
-	p, vision := profile(c.ProviderID)
+	p, vision := agentProviderProfile(c.ProviderID)
 	p["url"] = a.hostOrigin + "/agent-host/" + id + "/model/" + grant
 	p["model"] = c.Model
 	p["apiKey"] = "studio-agent"
@@ -695,7 +675,7 @@ func (a *AgentService) model(w http.ResponseWriter, r *http.Request, launchID, k
 	}
 	expected := c.Model
 	if kind == "vision" {
-		_, v := profile(c.ProviderID)
+		_, v := agentProviderProfile(c.ProviderID)
 		if v == nil {
 			jsonResponse(w, 503, map[string]string{"error": "vision-provider-unavailable"})
 			return

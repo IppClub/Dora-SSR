@@ -11,6 +11,8 @@ import { startPackagePanel } from "Dev/Mobile/PackagePanel";
 import { ProjectIndex } from "Dev/Mobile/ProjectIndex";
 import type { MobileProjectLanguage } from "Dev/Mobile/ProjectCreate";
 import type { ResourceInfo } from "Tools/ResourceDownloader/Catalog";
+import * as Updater from "Tools/SelfUpdater/Service";
+import { createGoUpdaterPanel } from "Tools/SelfUpdater/GoPanel";
 
 interface FeedEntry extends ModelFeedEntry {
 	resource?: ResourceInfo;
@@ -35,13 +37,13 @@ interface MobileFeedOptions {
 }
 
 const colors = {
-	background: 0xff0b0d12,
-	panel: 0xff151922,
-	panelRaised: 0xff202632,
+	background: 0xff0d0d0e,
+	panel: 0xff18191b,
+	panelRaised: 0xff242628,
 	text: 0xfff4f1e8,
 	muted: 0xffa8afbd,
 	brand: 0xffffcc33,
-	border: 0xff343b48,
+	border: 0xff393b3d,
 	danger: 0xffff6b6b,
 };
 
@@ -56,7 +58,7 @@ function OverlayActionButton(props: { key?: string; tag: string; x: number; y?: 
 	return <node key={props.key} tag={props.tag} x={props.x} y={props.y ?? 20} width={props.width} height={48} anchorX={0} anchorY={0}
 		touchEnabled={true} swallowTouches={true} onTapped={props.onTapped}>
 		<draw-node renderOrder={2}><polygon-shape verts={roundedRectVerts(props.width, 48, 14)}
-			fillColor={props.danger ? 0xffdf4e56 : 0xff293140} borderWidth={1} borderColor={props.danger ? 0xffff8585 : colors.border} /></draw-node>
+			fillColor={props.danger ? 0xffdf4e56 : 0xff2f3134} borderWidth={1} borderColor={props.danger ? 0xffff8585 : colors.border} /></draw-node>
 		<label x={props.width / 2} y={24} fontName={fontName} fontSize={props.fontSize ?? 17} text={props.text} color3={0xf4f1e8} renderOrder={3} />
 	</node>;
 }
@@ -88,13 +90,13 @@ function Cover(props: { key?: string; entry: FeedEntry; x: number; y: number; wi
 	};
 	return <node x={props.x} y={props.y} width={props.width} height={props.height} anchorX={0} anchorY={0}>
 		<RoundedSurface width={props.width} height={props.height} radius={22}
-			topColor={stableCoverColor(props.entry.id)} bottomColor={0xff111723} shadow={true} />
+			topColor={stableCoverColor(props.entry.id)} bottomColor={0xff151719} shadow={true} />
 		{file ? <clip-node width={props.width} height={props.height} anchorX={0} anchorY={0} stencil={<RoundedStencil width={props.width} height={props.height} radius={22} />}>
 			<sprite file={file} x={props.width / 2 - 5} y={props.height / 2} opacity={0.08} onMount={sprite => scaleSprite(sprite, "cover")} />
 			<sprite file={file} x={props.width / 2 + 5} y={props.height / 2} opacity={0.08} onMount={sprite => scaleSprite(sprite, "cover")} />
 			<sprite file={file} x={props.width / 2} y={props.height / 2 - 5} opacity={0.08} onMount={sprite => scaleSprite(sprite, "cover")} />
 			<draw-node x={props.width / 2} y={props.height / 2}>
-				<rect-shape width={props.width} height={props.height} fillColor={0xb00b0d12} />
+				<rect-shape width={props.width} height={props.height} fillColor={0xb00d0d0e} />
 			</draw-node>
 			<sprite file={file} x={props.width / 2} y={props.height / 2} onMount={sprite => scaleSprite(sprite, "contain")} />
 		</clip-node> : <label
@@ -115,7 +117,7 @@ function Cover(props: { key?: string; entry: FeedEntry; x: number; y: number; wi
 			color3={0xffcc33}
 		/>}
 		{file ? undefined : <DoraMascot state="idle" x={props.width - 46} y={64} size={42} />}
-		<RoundedSurface width={props.width} height={props.height} radius={22} fillColor={0x00000000} borderWidth={1} borderColor={0xff3b4556} />
+		<RoundedSurface width={props.width} height={props.height} radius={22} fillColor={0x00000000} borderWidth={1} borderColor={0xff424448} />
 	</node>;
 }
 
@@ -126,7 +128,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const onRemix = options.onRemix;
 	const prepare = options.prepare;
 	const syncDiscover = options.syncDiscover;
-	const canShare = App.platform === PlatformType.Android || App.platform === PlatformType.iOS;
+	const canShare = App.platform !== PlatformType.Web;
 	let zh = string.match(App.locale, "^zh")[0] !== undefined;
 	let tab: FeedTab = "local";
 	let index = 0;
@@ -289,11 +291,21 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			},
 		});
 	};
-	let receiveElapsed = 0;
+	let updatePanel: Node.Type | undefined;
+ let updateAvailable = Updater.getState().available;
+ const openUpdate = () => {
+  if (updatePanel || preparing || creating || createOpen || packagePanel || transitioning || syncConfirmation || managementOpen) return;
+  updatePanel = createGoUpdaterPanel(() => { updatePanel = undefined; });
+  updatePanel.addTo(Director.systemUI);
+ };
+ let receiveElapsed = 0;
 	host.schedule(dt => {
 		receiveElapsed += dt;
 		if (receiveElapsed < 0.5) return false;
 		receiveElapsed = 0;
+  const available = Updater.getState().available;
+  if (available !== updateAvailable && !createOpen && !preparing && !transitioning) { updateAvailable = available; render(); }
+  if (updatePanel) return false;
 		if (isActive() && host.visible && !packagePanel && !createOpen && !projectIndexOpen && !managementOpen && !syncConfirmation && !preparing && !transitioning && HttpServer.wsConnectionCount === 0) {
 			const path = options.takeReceivedFile ? options.takeReceivedFile() : App.takeReceivedFile();
 			if (path !== "") openPackage("receive", path);
@@ -454,7 +466,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	};
 
 	const switchMode = () => {
-		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || preparing || creating || createOpen || packagePanel || transitioning || syncConfirmation || managementOpen || !options.onSwitchMode) return;
+		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || preparing || creating || createOpen || packagePanel || transitioning || syncConfirmation || managementOpen || updatePanel || !options.onSwitchMode) return;
 		leaving = true;
 		options.onSwitchMode();
 	};
@@ -484,6 +496,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const usableWidth = safe.width;
 		const usableHeight = safe.height;
 		const wide = usableWidth >= 760;
+		const updateHeaderExtra = Updater.getState().available && usableWidth < 400 ? 44 : 0;
 		const shortLandscape = wide && usableHeight < 500;
 		const compact = !wide && usableHeight < 700;
 		const compactLandscape = compact && usableWidth > usableHeight && usableHeight < 520;
@@ -493,13 +506,14 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const item = current();
 		rememberCurrent();
 		const coverWidth = wide ? math.min(usableWidth * 0.54, 680) : usableWidth - 32;
-		const coverHeight = wide
+		const baseCoverHeight = wide
 			? math.min(usableHeight - 118, coverWidth * 0.72)
 			: compact
 				? math.min(usableHeight * (compactLandscape ? 0.43 : 0.49), coverWidth * 0.72)
 				: math.min(usableHeight * 0.54, coverWidth * 1.12);
+		const coverHeight = math.max(100, baseCoverHeight - updateHeaderExtra);
 		const coverX = left + 16;
-		const coverY = wide ? bottom + (usableHeight - coverHeight) / 2 - 12 + landscapeTopLift : bottom + usableHeight - coverHeight - 82;
+		const coverY = wide ? bottom + (usableHeight - coverHeight) / 2 - 12 + landscapeTopLift : bottom + usableHeight - coverHeight - 82 - updateHeaderExtra;
 		const infoX = wide ? coverX + coverWidth + 28 : left + 20;
 		const infoWidth = wide ? usableWidth - coverWidth - 72 : usableWidth - 40;
 		const infoTop = wide ? bottom + usableHeight - 122 + landscapeTopLift : coverY - (compactLandscape ? 28 : 30);
@@ -559,7 +573,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			}}
 			onMouseWheel={delta => commit(delta.y > 0 ? "previous" : "next")}
 		>
-			<VerticalGradient width={width} height={height} topColor={0xff111725} bottomColor={0xff080a0f} />
+			<VerticalGradient width={width} height={height} topColor={0xff15171a} bottomColor={0xff0a0a0b} />
 			<node visible={!projectIndexOpen}>
 				{createOpen ? undefined : item !== undefined ? <node tag={`mobile-feed-card-${item.id}`} ref={cardRef} key={`${tab}-${item.id}`}>
 					{cardIndices.map(cardIndex => <Cover
@@ -575,11 +589,11 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						{/* Scene geometry keeps the entire badge above Sprite covers; NanoVG surfaces render before them. */}
 						<clip-node width={48} height={26} anchorX={0} anchorY={0} stencil={<RoundedStencil width={48} height={26} radius={13} />}>
 							<draw-node><verts-shape verts={[
-								[Vec2(0, 0), 0xe012161e], [Vec2(48, 0), 0xe012161e], [Vec2(48, 26), 0xe028303d],
-								[Vec2(0, 0), 0xe012161e], [Vec2(48, 26), 0xe028303d], [Vec2(0, 26), 0xe028303d],
+								[Vec2(0, 0), 0xe0151618], [Vec2(48, 0), 0xe0151618], [Vec2(48, 26), 0xe02e2f32],
+								[Vec2(0, 0), 0xe0151618], [Vec2(48, 26), 0xe02e2f32], [Vec2(0, 26), 0xe02e2f32],
 							]} /></draw-node>
 						</clip-node>
-						<draw-node x={0.5} y={0.5}><polygon-shape verts={roundedRectVerts(47, 25, 12.5)} fillColor={0x00000000} borderWidth={0.5} borderColor={0x88505a6c} /></draw-node>
+						<draw-node x={0.5} y={0.5}><polygon-shape verts={roundedRectVerts(47, 25, 12.5)} fillColor={0x00000000} borderWidth={0.5} borderColor={0x8857595d} /></draw-node>
 						<draw-node x={18} y={2}><polygon-shape verts={roundedRectVerts(12, 2, 1)} fillColor={colors.brand} /></draw-node>
 						<label x={24} y={13} fontName={fontName} fontSize={11} text={`${index + 1} / ${data.length}`} color3={0xd7dbe3} />
 					</node>
@@ -589,7 +603,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<label tag="mobile-feed-description" x={infoX} y={descriptionY} anchorX={0} anchorY={0.5} fontName={fontName} fontSize={math.floor(15 * fontScale)}
 						text={conciseDescription(item.description, wide ? 80 : compact ? 28 : 42)} textWidth={infoWidth} alignment={TextAlign.Left} color3={0xa8afbd} />
 					{compact || shortLandscape ? undefined : <node x={infoX} y={metadataY} width={wide ? 176 : 164} height={28} anchorX={0} anchorY={0}>
-						<RoundedSurface width={wide ? 176 : 164} height={28} radius={14} topColor={0x66303a4b} bottomColor={0x6618202b} borderWidth={1} borderColor={0x88606b7d} />
+						<RoundedSurface width={wide ? 176 : 164} height={28} radius={14} topColor={0x6637393d} bottomColor={0x661e1f22} borderWidth={1} borderColor={0x88686a6e} />
 						<label x={12} y={14} anchorX={0} fontName={fontName} fontSize={12}
 							text={item.webPlayUrl ? (zh ? "发现  ·  在线试玩" : "Discover  ·  Web game") : item.kind === "local" ? (zh ? "本地作品  ·  可 Remix" : "Local  ·  Remixable") : item.installed ? (zh ? "发现  ·  已安装" : "Discover  ·  Installed") : (zh ? "发现  ·  可安装" : "Discover  ·  Installable")}
 							textWidth={(wide ? 176 : 164) - 24} alignment={TextAlign.Left} color3={0xdce1ea} />
@@ -599,7 +613,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<label tag="mobile-feed-download-percent" x={infoWidth - 92} y={38} anchorX={1} fontName={fontName} fontSize={14}
 						text={`${math.floor(prepareProgress * 100)}%${prepareTransferredBytes > 0 ? ` · ${formatTransferBytes(prepareTransferredBytes)}` : ""}`} color3={0xffcc33} />
 					<node tag="mobile-feed-download-track" width={infoWidth - 92} height={8} y={8} anchorX={0} anchorY={0}>
-						<RoundedSurface width={infoWidth - 92} height={8} radius={4} fillColor={0xff293140} />
+						<RoundedSurface width={infoWidth - 92} height={8} radius={4} fillColor={0xff2f3134} />
 						<node tag="mobile-feed-download-fill" width={(infoWidth - 92) * prepareProgress} height={8} anchorX={0} anchorY={0}>
 							{prepareProgress > 0 ? <RoundedSurface width={(infoWidth - 92) * prepareProgress} height={8} radius={4} topColor={0xffffdf6b} bottomColor={0xffffbd2e} /> : undefined}
 						</node>
@@ -635,20 +649,21 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			{!item && tab === "discover" && syncDiscover ? <MobileButton tag="mobile-feed-empty-index" x={left + (usableWidth - 160) / 2} y={bottom + 24} width={160}
 				text={zh ? "作品目录" : "Game index"} onTapped={openProjectIndex} /> : undefined}
 			<node tag="mobile-feed-header" order={headerRenderOrder} visible={!syncConfirmation}>
+    {Updater.getState().available ? <MobileButton tag="mobile-engine-update" x={left + usableWidth - (updateHeaderExtra > 0 ? 56 : 136)} y={bottom + usableHeight - 56 + landscapeTopLift} width={44} height={44} text="↑" fontSize={23} onTapped={openUpdate} /> : undefined}
 				{options.onSwitchMode ? <node tag="mobile-ui-mode-switch" x={left + 12} y={bottom + usableHeight - 58 + landscapeTopLift} width={72} height={48}
 					anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={switchMode}>
 					<label x={0} y={30} anchorX={0} fontName={fontName} fontSize={16} text="DORA" color3={preparing ? 0x777e8c : 0xffcc33} />
 					<label x={0} y={10} anchorX={0} fontName={fontName} fontSize={10} text={zh ? "切换传统界面" : "Classic UI"} color3={0x777e8c} />
 				</node> : undefined}
-				<label tag="mobile-feed-discover-tab" x={left + usableWidth / 2 - 44} y={bottom + usableHeight - 34 + landscapeTopLift} fontName={fontName} fontSize={math.floor(17 * fontScale)}
+				<label tag="mobile-feed-discover-tab" x={left + usableWidth / 2 - 44} y={bottom + usableHeight - 34 + landscapeTopLift - updateHeaderExtra} fontName={fontName} fontSize={math.floor(17 * fontScale)}
 					text={zh ? "发现" : "Discover"} color3={tab === "discover" ? 0xffcc33 : 0xa8afbd}
 					touchEnabled={true} swallowTouches={true} onTapped={() => setTab("discover")} />
-				<label tag="mobile-feed-local-tab" x={left + usableWidth / 2 + 44} y={bottom + usableHeight - 34 + landscapeTopLift} fontName={fontName} fontSize={math.floor(17 * fontScale)}
+				<label tag="mobile-feed-local-tab" x={left + usableWidth / 2 + 44} y={bottom + usableHeight - 34 + landscapeTopLift - updateHeaderExtra} fontName={fontName} fontSize={math.floor(17 * fontScale)}
 					text={zh ? "本地" : "Local"} color3={tab === "local" ? 0xffcc33 : 0xa8afbd}
 					touchEnabled={true} swallowTouches={true} onTapped={() => { local = getLocalEntries(); setTab("local"); }} />
-				<RoundedSurface x={left + usableWidth / 2 + (tab === "discover" ? -58 : 30)} y={bottom + usableHeight - 56 + landscapeTopLift} width={28} height={3} radius={1.5} fillColor={colors.brand} renderOrder={headerRenderOrder + 1} />
+				<RoundedSurface x={left + usableWidth / 2 + (tab === "discover" ? -58 : 30)} y={bottom + usableHeight - 56 + landscapeTopLift - updateHeaderExtra} width={28} height={3} radius={1.5} fillColor={colors.brand} renderOrder={headerRenderOrder + 1} />
 				{tab === "local" && options.createProject ? <MobileNewButton tag="mobile-feed-create"
-					x={left + usableWidth - 82} y={bottom + usableHeight - 56 + landscapeTopLift}
+					x={left + usableWidth - (updateHeaderExtra > 0 ? 138 : 82)} y={bottom + usableHeight - 56 + landscapeTopLift}
 					text={zh ? "+ 新建" : "+ New"} renderOrder={headerRenderOrder + 1} onTapped={() => openPackage("add")} /> : undefined}
 			</node>
 			{managementOpen && canManage && item ? (() => {
@@ -674,11 +689,11 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			})() : undefined}
 			{syncConfirmation ? <node tag="mobile-feed-sync-confirmation" order={2000} renderOrder={2000} renderGroup={true}
 				width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={() => {}}>
-				<draw-node><rect-shape centerX={width / 2} centerY={height / 2} width={width} height={height} fillColor={0xd0080a0f} /></draw-node>
+				<draw-node><rect-shape centerX={width / 2} centerY={height / 2} width={width} height={height} fillColor={0xd00a0a0b} /></draw-node>
 				<node x={left + (usableWidth - math.min(440, usableWidth - 24)) / 2} y={bottom + (usableHeight - math.min(310, usableHeight - 24)) / 2}
 					width={math.min(440, usableWidth - 24)} height={math.min(310, usableHeight - 24)} anchorX={0} anchorY={0}>
 					<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(math.min(440, usableWidth - 24), math.min(310, usableHeight - 24), 24)}
-						fillColor={0xff151922} borderWidth={1} borderColor={0xff4a5568} /></draw-node>
+						fillColor={0xff18191b} borderWidth={1} borderColor={0xff525458} /></draw-node>
 					<label x={20} y={math.min(310, usableHeight - 24) - 32} anchorX={0} fontName={fontName} fontSize={20}
 						text={zh ? "同步失败，是否强制同步？" : "Sync failed. Force sync?"} textWidth={math.min(440, usableWidth - 24) - 40} alignment={TextAlign.Left} renderOrder={2} />
 					<label x={20} y={math.min(310, usableHeight - 24) - 82} anchorX={0} fontName={fontName} fontSize={13} color3={0xa8afbd}
@@ -762,7 +777,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 
 	attachGamepad(host, {
 		initialTag: "mobile-feed-play",
-		isEnabled: () => isActive() && !packagePanel && !preparing && !transitioning && !creating,
+		isEnabled: () => isActive() && !updatePanel && !packagePanel && !preparing && !transitioning && !creating,
 		onActive: () => { gamepadUsed = true; render(); },
 		onBack: () => { if (managementOpen) closeManagement(); else if (syncConfirmation) dismissSyncConfirmation(); else if (createInput.isFocused()) blurCreateInput(); else if (createOpen) closeCreate(); else switchMode(); },
 		onActivate: target => {
@@ -809,7 +824,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			else if (createOpen && !creating) closeCreate();
 		} else if (event === "WillEnterBackground" || event === "DidEnterBackground") blurCreateInput();
 	});
-	host.onCleanup(() => { blurCreateInput(); active = false; packagePanel?.removeFromParent(true); packagePanel = undefined; });
+	host.onCleanup(() => { updatePanel?.removeFromParent(true); blurCreateInput(); active = false; packagePanel?.removeFromParent(true); packagePanel = undefined; });
 	host.slot("RestoreFeedEntry", (entry: FeedEntry) => {
 		if (!isActive() || HttpServer.wsConnectionCount > 0) return;
 		managementOpen = false;

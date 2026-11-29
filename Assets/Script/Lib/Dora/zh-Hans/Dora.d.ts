@@ -2761,6 +2761,7 @@ const enum NodeEvent {
 	ButtonPressed = "ButtonPressed",
 	Axis = "Axis",
 	AnimationEnd = "AnimationEnd",
+	VideoEnd = "VideoEnd",
 	BodyEnter = "BodyEnter",
 	BodyLeave = "BodyLeave",
 	ContactStart = "ContactStart",
@@ -2944,6 +2945,9 @@ interface NodeEventHandlerMap {
 	 * @param target 播放该动画的动画模型实例。
 	*/
 	AnimationEnd(this: void, animationName: string, target: Playable): void;
+
+	/** 非循环 VideoNode 自然播完视频及内嵌音轨后触发一次。 */
+	VideoEnd(this: void): void;
 
 	/**
 	 * 当物理体对象与传感器对象碰撞时触发。
@@ -4415,6 +4419,16 @@ class Content {
 	load(filename: string): string;
 
 	/**
+	 * 按字节范围读取，支持二进制文件、ZIP 条目和 APK 资源，不会将整个文件读入内存。
+	 * 压缩条目从头逐块解压，内存有界，但较大偏移可能较慢。
+	 * @param filename 要读取的文件名。
+	 * @param offset 解压后文件中从 0 开始的非负整数字节偏移。
+	 * @param length 最多读取的字节数，必须为非负整数。
+	 * @returns 二进制字符串；到末尾时可能短于请求长度。到达末尾、长度为 0、参数无效或读取失败时返回空字符串。
+	 */
+	read(filename: string, offset: number, length: number): string;
+
+	/**
 	 * 加载具有指定文件名和可选表名的 Excel 文件的内容。
 	 * @param filename 要加载的 Excel 文件的名称。
 	 * @param sheetNames 表示要加载的表的名称的字符串数组。如果未提供，将加载所有表。
@@ -4426,6 +4440,7 @@ class Content {
 
 	/**
 	 * 将指定的内容保存到具有指定文件名的文件中。
+	 * 相对路径命中搜索路径或资源路径中的文件时覆盖该文件，否则保存到 writablePath 下。
 	 * @param filename 要保存的文件的名称。
 	 * @param content 要保存到文件的内容。
 	 * @returns 如果内容成功保存到文件，则为`true`，否则为`false`。
@@ -4441,6 +4456,7 @@ class Content {
 
 	/**
 	 * 创建具有指定路径的新目录。
+	 * 相对写入目标优先使用搜索路径或资源路径的命中结果，未命中时使用 writablePath。
 	 * @param path 要创建的目录的路径。
 	 * @returns 如果目录已创建，则为`true`，否则为`false`。
 	 */
@@ -4462,6 +4478,7 @@ class Content {
 
 	/**
 	 * 将指定路径中的文件或目录复制到目标路径。
+	 * 相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 	 * @param srcPath 要复制的文件或目录的路径。
 	 * @param dstPath 要复制文件的路径。
 	 * @returns 如果文件或目录已复制到目标路径，则为`true`，否则为`false`。
@@ -4470,6 +4487,7 @@ class Content {
 
 	/**
 	 * 将指定路径中的文件或目录移动到目标路径。
+	 * 相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 	 * @param srcPath 要移动的文件或目录的路径。
 	 * @param dstPath 要移动文件的路径。
 	 * @returns 如果文件或目录已移动到目标路径，则为`true`，否则为`false`。
@@ -4535,6 +4553,7 @@ class Content {
 
 	/**
 	 * 异步将指定的内容保存到具有指定文件名的文件中。
+	 * 相对路径命中搜索路径或资源路径中的文件时覆盖该文件，否则保存到 writablePath 下。
 	 * @param filename 要保存的文件的名称。
 	 * @param content 要保存到文件的内容。
 	 * @returns 如果内容成功保存到文件，则为 `true`，否则为 `false`。
@@ -4543,6 +4562,7 @@ class Content {
 
 	/**
 	 * 异步地将源路径的文件或文件夹复制到目标路径。
+	 * 相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 	 * @param src 要复制的文件或文件夹的路径。
 	 * @param dst 复制文件的目标路径。
 	 * @returns 如果文件或文件夹成功复制，则返回`true`，否则返回`false`。
@@ -4551,6 +4571,7 @@ class Content {
 
 	/**
 	 * 异步地将指定的文件夹压缩为具有指定文件名的ZIP存档。
+	 * 相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 	 * @param folderPath 要压缩的文件夹的路径，应在资产可写路径下。
 	 * @param zipFile 要创建的ZIP存档的名称。
 	 * @param filter 过滤器函数，用于过滤包含在存档中的文件。该函数接受文件名作为输入，并返回布尔值，表示是否包含该文件。如果未提供，将包含所有文件。
@@ -4565,12 +4586,14 @@ class Content {
 	 * - 目标目录下（不包含子目录）的 .txt 文件和 .json 文件：["*.txt", "*.json"]
 	 * - 目标目录下的所有文件，但排除 .txt 文件：["**", "!**.txt"]
 	 * @param extensionLevels 可选的扩展名优先级映射，用于同名不同后缀时选择优先级最高的文件。
+	 * @param followSymlinks 遍历时是否包含遇到的符号链接，默认为 true。
 	 * @returns 指定目录及其子目录中所有文件的名称的数组。
 	 */
-	glob(path: string, globs: string[], extensionLevels?: Record<string, number>): string[];
+	glob(path: string, globs: string[], extensionLevels?: Record<string, number>, followSymlinks?: boolean): string[];
 
 	/**
 	 * 异步地将ZIP存档解压缩到指定的文件夹。
+	 * 相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 	 * @param zipFile 要解压缩的ZIP存档的名称，应该是资产可写路径下的文件。
 	 * @param folderPath 要解压缩到的文件夹的路径，应在资产可写路径下。
 	 * @param filter 过滤器函数，用于过滤包含在存档中的文件。该函数接受文件名作为输入，并返回布尔值，表示是否包含该文件。如果未提供，将包含所有文件。
@@ -7382,7 +7405,7 @@ class Label extends Node {
 
 	/**
 	 * Alpha 阈值。透明度低于此值的像素将不会被绘制。
-	 * 仅在 `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_spritealphatest")` 时有效。
+	 * 仅在 `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_fontalphatest")` 时有效。
 	 */
 	alphaRef: number;
 
@@ -7443,6 +7466,7 @@ class Label extends Node {
 
 	/**
 	 * 用于渲染文本的图元着色器特效。
+	 * 自定义文字着色器需从 R8 纹理的红通道读取字形覆盖率。
 	 */
 	effect: SpriteEffect;
 
@@ -8416,6 +8440,9 @@ export {audioSourceClass as AudioSource};
 class VideoNode extends Sprite {
 	private constructor();
 
+	/** 注册非循环播放自然结束的回调，等待内嵌音轨一并播完。 */
+	onVideoEnd(callback: (this: void) => void): void;
+
 	/** 同时暂停视频和内嵌音轨。 */
 	pause(): void;
 
@@ -8587,6 +8614,14 @@ class GodotNode extends Sprite {
 }
 export namespace GodotNode { export type Type = GodotNode; }
 interface GodotNodeClass {
+    /** 使用内置 Godot runtime 检查内存中的脚本或文本资源，不启动外部编辑器、不运行场景。回调返回服务是否可用及 JSON 诊断（或宿主错误）。 */
+    checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
+    importAssetAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Read an active matching project without script getters/calls. options/result are bounded JSON; no game is started or restarted. */
+    inspectRuntimeSceneAsync(project: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Read saved .tscn metadata through the bundled runtime without loading resources or executing scripts. options/result are JSON. */
+    inspectSceneAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** GPU／后端支持时返回空字符串，否则返回原因。应在渲染器初始化后调用，不会验证运行库。 */
     getUnsupportedReason(this: void): string;
     /**
@@ -8963,6 +8998,7 @@ interface HttpClient {
 	getAsync(url: string, timeout?: number): string | undefined;
 	/**
 	 * 发起非阻塞的文件下载。
+	 * 相对写入目标优先使用搜索路径或资源路径的命中结果，未命中时使用 writablePath。
 	 * @param url 需要下载的文件的URL。
 	 * @param fullPath 下载文件应保存的完整路径。
 	 * @param timeout [可选] 下载的超时时间（以秒为单位）。默认为30。
@@ -8972,6 +9008,7 @@ interface HttpClient {
 	download(url: string, fullPath: string, timeout?: number, progress?: (this: void, interrupted: boolean, current: number, total: number) => boolean): number;
 	/**
 	 * 下载文件并等待完成。该方法必须在协程或线程中调用。
+	 * 相对写入目标优先使用搜索路径或资源路径的命中结果，未命中时使用 writablePath。
 	 * @param url 需要下载的文件的URL。
 	 * @param fullPath 下载文件应保存的完整路径。
 	 * @param timeout [可选] 下载的超时时间（以秒为单位）。默认为30。

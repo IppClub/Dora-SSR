@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #pragma once
 
 class ZipFile;
+struct SDL_RWops;
 
 NS_DORA_BEGIN
 
@@ -31,9 +32,14 @@ public:
 	};
 	std::optional<FileAttr> getAttr(String filename);
 	std::string getFullPath(String filename);
+	// Resolve a write target, falling back to WritablePath; ZIP entries are read-only.
+	std::string getFullPathForWriting(String filename);
 	std::list<std::string> getFullPathsToTry(String filename);
 	std::pair<OwnArray<uint8_t>, size_t> load(String filename);
 	std::string loadStr(String filename);
+	// Read at most length bytes at a zero-based offset in the uncompressed file.
+	// Returns an empty string at EOF, for an empty range, or on failure.
+	std::string read(String filename, int64_t offset, int64_t length);
 	const bgfx::Memory* loadBX(String filename);
 	bool copy(String src, String dst);
 	bool move(String src, String dst);
@@ -44,7 +50,7 @@ public:
 	std::list<std::string> getDirs(String path);
 	std::list<std::string> getFiles(String path);
 	std::list<std::string> getAllFiles(String path);
-	std::list<std::string> glob(String path, std::vector<std::string>&& globs, std::unordered_map<std::string, int>&& extensionLevels);
+	std::list<std::string> glob(String path, std::vector<std::string>&& globs, std::unordered_map<std::string, int>&& extensionLevels, bool followSymlinks = true);
 	struct SearchResult {
 		std::string file;
 		size_t pos = 0;
@@ -73,6 +79,9 @@ public:
 	std::string loadInMainUnsafe(String filename);
 	uint8_t* loadUnsafe(String filename, int64_t& size);
 	std::string loadUnsafe(String filename);
+	// Open an ordinary file resolved through Content. The caller owns the
+	// handle. ZIP and APK entries must use the packaged asset readers.
+	SDL_RWops* openReadFile(String filename);
 
 protected:
 	Content();

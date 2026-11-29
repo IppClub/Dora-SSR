@@ -1,17 +1,36 @@
 <resources>
 
-    <!-- Base application theme. -->
-    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
-        <!-- Customize your theme here. -->
-        <item name="colorPrimary">@color/colorPrimary</item>
-        <item name="colorPrimaryDark">@color/colorPrimaryDark</item>
-        <item name="colorAccent">@color/colorAccent</item>
+    <style name="AppTheme" parent="Theme.AppCompat.NoActionBar">
+        <item name="colorPrimary">@color/ide_background</item>
+        <item name="colorPrimaryDark">@color/ide_panel</item>
+        <item name="colorAccent">@color/ide_accent</item>
+        <item name="android:colorAccent">@color/ide_accent</item>
+        <item name="android:colorBackground">@color/ide_background</item>
+        <item name="android:colorControlNormal">@color/ide_text_secondary</item>
+        <item name="android:colorControlHighlight">@color/ide_accent_muted</item>
+        <item name="android:colorError">@color/ide_error</item>
+        <item name="android:textColorPrimary">@color/ide_text_primary_state</item>
+        <item name="android:textColorSecondary">@color/ide_text_secondary_state</item>
+        <item name="android:textColorHint">@color/ide_text_secondary</item>
+        <item name="android:alertDialogTheme">@style/DoraAlertDialogTheme</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowFullscreen">true</item>
         <item name="android:windowDrawsSystemBarBackgrounds">true</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/black</item>
+    </style>
+
+    <style name="DoraAlertDialogTheme" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/ide_dialog_background</item>
+        <item name="android:colorAccent">@color/ide_accent</item>
+        <item name="android:colorBackground">@color/ide_panel</item>
+        <item name="android:colorControlNormal">@color/ide_text_secondary</item>
+        <item name="android:colorControlHighlight">@color/ide_accent_muted</item>
+        <item name="android:colorError">@color/ide_error</item>
+        <item name="android:textColorPrimary">@color/ide_text_primary_state</item>
+        <item name="android:textColorSecondary">@color/ide_text_secondary_state</item>
+        <item name="android:textColorHint">@color/ide_text_secondary</item>
     </style>
 
 </resources>

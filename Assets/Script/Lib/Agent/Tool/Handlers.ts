@@ -1,5 +1,6 @@
-// @preview-file off clear
 import { analyzeImage } from 'Agent/Tool/VisionAnalysis';
+import { Content, Path } from 'Dora';
+// @preview-file off clear
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { normalizeQuestionnaire } from 'Agent/Runtime/Questionnaire';
 import * as AgentRuntimePolicy from 'Agent/Runtime/Policy';
@@ -67,12 +68,29 @@ const readFile: AgentToolHandler = async (context, input) => {
 	return { output: readOneFile(context, input) };
 };
 
+const writeFile: AgentToolHandler = async (context, input) => {
+	// Explicit whole-file write (create or overwrite); reuses the unified edit pipeline
+	// with an empty old_str so checkpoints and accounting stay identical.
+	return editFile(context, { path: input.path, old_str: "", new_str: input.new_str });
+};
+
 const grepFiles: AgentToolHandler = async (context, input) => {
+	const pattern = typeof input.pattern === "string" ? input.pattern.trim() : "";
+	if (pattern === "") {
+		// Enumeration mode (merged glob_files): no content pattern, list by globs/path.
+		const listed = Tools.listFiles({
+			workDir: context.workingDir,
+			path: (input.path as string) ?? "",
+			globs: input.globs as string[] | undefined,
+			maxEntries: math.max(1, math.floor(Number(input.maxEntries ?? AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault))), preferSourceVariants: false,
+		});
+		return { output: listed as unknown as Record<string, unknown> };
+	}
 	const output = await Tools.searchFiles({
 		workDir: context.workingDir,
 		path: (input.path as string) ?? "",
 		docLanguage: context.useChineseResponse ? "zh" : "en",
-		pattern: (input.pattern as string) ?? "",
+		pattern,
 		globs: input.globs as string[] | undefined,
 		useRegex: input.useRegex as boolean | undefined,
 		caseSensitive: input.caseSensitive as boolean | undefined,
@@ -85,23 +103,13 @@ const grepFiles: AgentToolHandler = async (context, input) => {
 	return { output: output as unknown as Record<string, unknown> };
 };
 
-const globFiles: AgentToolHandler = async (context, input) => {
-	const output = Tools.listFiles({
-		workDir: context.workingDir,
-		path: (input.path as string) ?? "",
-		globs: input.globs as string[] | undefined,
-		maxEntries: math.max(1, math.floor(Number(input.maxEntries ?? AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault))), preferSourceVariants: false,
-	});
-	return { output: output as unknown as Record<string, unknown> };
-};
-
 const searchDoraDoc: AgentToolHandler = async (context, input) => {
 	context.workflow.apiSearchesSinceBuild = (context.workflow.apiSearchesSinceBuild ?? 0) + 1;
 	const output = await Tools.searchDoraDoc({
 		pattern: (input.pattern as string) ?? "",
 		docType: ((input.docType as string) ?? "dora-api") as Tools.DoraDocSearchType,
 		docLanguage: (context.useChineseResponse ? "zh" : "en") as Tools.DoraDocLanguage,
-		programmingLanguage: ((input.programmingLanguage as string) ?? "ts") as Tools.DoraDocProgrammingLanguage,
+		programmingLanguage: ((input.programmingLanguage as string) ?? (input.docType === "godot-api" ? "gdscript" : "ts")) as Tools.DoraDocProgrammingLanguage,
 		limit: math.min(AgentConfig.AGENT_LIMITS.searchDoraDocLimitMax, math.max(1, Number(input.limit ?? 8))),
 		useRegex: input.useRegex as boolean | undefined,
 		caseSensitive: false,
@@ -129,7 +137,9 @@ const build: AgentToolHandler = async (context, input) => {
 			result = { success: false, failureKind: "tool", message: tostring(err) };
 		}
 		if (result.success) succeeded++;
-		else if (result.failureKind === "tool") callFailureMessages.push(result.message);
+		// File diagnostics are build results even when the compiler bridge failed.
+		// Only invocation failures without file results become step exceptions.
+		else if (result.failureKind === "tool" && (result.messages?.length ?? 0) === 0) callFailureMessages.push(result.message);
 		rawResults.push(result);
 		results.push({ index: i, path: paths[i], ...result });
 		if (context.cancellation.isCancelled()) break;
@@ -178,25 +188,14 @@ const build: AgentToolHandler = async (context, input) => {
 	return { output: output as unknown as Record<string, unknown> };
 };
 
-const fetchUrl: AgentToolHandler = async (context, input) => {
-	const output = await Tools.fetchUrl({
-		workDir: context.workingDir,
-		url: typeof input.url === "string" ? input.url : "",
-		target: typeof input.target === "string" ? input.target : "",
-		isCancelled: () => context.cancellation.isCancelled(),
-		onProgress: progress => context.emitProgress({ success: false, ...progress }),
-	});
-	return { output: output as unknown as Record<string, unknown> };
-};
-
-function updateDeterministicTestState(context: Parameters<AgentToolHandler>[0], output: string): void {
+function updateDeterministicTestState(context: Parameters<AgentToolHandler>[0], output: string): boolean {
 	let deterministicFailure = false;
 	let deterministicPass = false;
 	const outputLines = output.split("\n");
 	for (let i = 0; i < outputLines.length && !deterministicFailure; i++) {
 		const line = outputLines[i].trim().toLowerCase();
-		if (line === "passed") deterministicPass = true;
-		if (line === "failed") {
+		if (line === "passed" || line === "overall: passed") deterministicPass = true;
+		if (line === "failed" || line === "overall: failed" || line.startsWith("[selfcheck] fail ")) {
 			deterministicFailure = true;
 			break;
 		}
@@ -248,6 +247,7 @@ function updateDeterministicTestState(context: Parameters<AgentToolHandler>[0], 
 		context.workflow.failedTestNeedsBuild = false;
 		context.workflow.failedTestHasSourceEdit = false;
 	}
+	return deterministicFailure;
 }
 
 const executeCommand: AgentToolHandler = async (context, input) => {
@@ -264,8 +264,12 @@ const executeCommand: AgentToolHandler = async (context, input) => {
 		isCancelled: () => context.cancellation.isCancelled(),
 		onProgress: progress => context.emitProgress({ success: false, ...progress }),
 	});
-	if (output.success && mode === "lua") {
-		updateDeterministicTestState(context, output.output);
+	if (output.godotImports?.some(batch => batch.importedCount > 0)) {
+		context.workflow.unbuiltEdits = true;
+		context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild ?? 0) + 1;
+	}
+	if (output.success && mode === "lua" && updateDeterministicTestState(context, output.output)) {
+		return { output: { ...output, success: false, code: "TEST_FAILED", message: "The Lua test reported a failure. See its output for details." } };
 	}
 	return { output: output as unknown as Record<string, unknown> };
 };
@@ -288,6 +292,41 @@ interface BatchEditOperationResult {
 }
 
 const editFile: AgentToolHandler = async (context, input) => {
+	if (input.delete === true) {
+		// Unified write tool: explicit single-file delete form (merged delete_file).
+		const targetFile = typeof input.path === "string" ? input.path : "";
+		if (targetFile.trim() === "") return { output: { success: false, message: "delete requires path" } };
+		const normalizedTargetFile = AgentRuntimePolicy.normalizeAgentPath(targetFile);
+		const requiresBuild = AgentRuntimePolicy.requiresAgentBuildForPath(normalizedTargetFile);
+		const result = Tools.deleteFile(context.taskId, context.workingDir, targetFile, {
+			summary: `edit_file delete: ${targetFile}`,
+			toolName: "edit_file",
+		});
+		if (!result.success) return { output: result as unknown as Record<string, unknown> };
+		if (requiresBuild) {
+			context.workflow.unbuiltEdits = true;
+			context.workflow.lastBuildSucceeded = false;
+			if (context.workflow.failedTestNeedsBuild === true) context.workflow.failedTestHasSourceEdit = true;
+			const editedPaths = context.workflow.editedPathsSinceBuild ?? [];
+			if (editedPaths.indexOf(normalizedTargetFile) < 0) editedPaths.push(normalizedTargetFile);
+			context.workflow.editedPathsSinceBuild = editedPaths;
+			context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild ?? 0) + 1;
+		}
+		return {
+			output: {
+				success: true,
+				changed: true,
+				mode: "delete",
+				checkpointed: result.checkpointed,
+				reversible: result.reversible,
+				binary: result.binary,
+				checkpointId: result.checkpointed ? result.checkpointId : undefined,
+				checkpointSeq: result.checkpointed ? result.checkpointSeq : undefined,
+				message: result.checkpointed ? undefined : result.message,
+				files: [{ path: targetFile, op: "delete" as const }],
+			},
+		};
+	}
 	const operations = getAgentFileEditInputs(input);
 	const isBatch = Array.isArray(input.edits);
 	if (operations.length === 0) return { output: { success: false, message: "missing edit operations" } };
@@ -358,7 +397,7 @@ const editFile: AgentToolHandler = async (context, input) => {
 			if (occurrences === 0) {
 				const indentTolerant = AgentUtils.findIndentTolerantReplacement(normalizedContent, normalizedOldStr, normalizedNewStr);
 				if (!indentTolerant.success) {
-					failOperation(i, path, "TEXT_NOT_FOUND", indentTolerant.message);
+					failOperation(i, path, "TEXT_NOT_FOUND", `${indentTolerant.message}. Read the current ${path} around the target before retrying with exact text.`);
 					continue;
 				}
 				target.content = indentTolerant.content;
@@ -460,7 +499,7 @@ const editFile: AgentToolHandler = async (context, input) => {
 	const editedPaths = context.workflow.editedPathsSinceBuild ?? [];
 	for (const operation of successfulOperations) {
 		const path = AgentRuntimePolicy.normalizeAgentPath(operation.path);
-		if (AgentRuntimePolicy.isAgentInternalDocumentPath(path)) continue;
+		if (!AgentRuntimePolicy.requiresAgentBuildForPath(path)) continue;
 		authoredOperations++;
 		if (editedPaths.indexOf(path) < 0) editedPaths.push(path);
 	}
@@ -472,41 +511,6 @@ const editFile: AgentToolHandler = async (context, input) => {
 		context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild ?? 0) + authoredOperations;
 	}
 	return { output };
-};
-
-const deleteFile: AgentToolHandler = async (context, input) => {
-	const targetFile = typeof input.target_file === "string" ? input.target_file : "";
-	if (targetFile.trim() === "") return { output: { success: false, message: "missing target_file" } };
-	const normalizedTargetFile = AgentRuntimePolicy.normalizeAgentPath(targetFile);
-	const isInternalDocumentEdit = AgentRuntimePolicy.isAgentInternalDocumentPath(normalizedTargetFile);
-	const result = Tools.deleteFile(context.taskId, context.workingDir, targetFile, {
-		summary: `delete_file: ${targetFile}`,
-		toolName: "delete_file",
-	});
-	if (!result.success) return { output: result as unknown as Record<string, unknown> };
-	if (!isInternalDocumentEdit) {
-		context.workflow.unbuiltEdits = true;
-		context.workflow.lastBuildSucceeded = false;
-		if (context.workflow.failedTestNeedsBuild === true) context.workflow.failedTestHasSourceEdit = true;
-		const editedPaths = context.workflow.editedPathsSinceBuild ?? [];
-		if (editedPaths.indexOf(normalizedTargetFile) < 0) editedPaths.push(normalizedTargetFile);
-		context.workflow.editedPathsSinceBuild = editedPaths;
-		context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild ?? 0) + 1;
-	}
-	return {
-		output: {
-			success: true,
-			changed: true,
-			mode: "delete",
-			checkpointed: result.checkpointed,
-			reversible: result.reversible,
-			binary: result.binary,
-			checkpointId: result.checkpointed ? result.checkpointId : undefined,
-			checkpointSeq: result.checkpointed ? result.checkpointSeq : undefined,
-			message: result.checkpointed ? undefined : result.message,
-			files: [{ path: targetFile, op: "delete" as const }],
-		},
-	};
 };
 
 const askUser: AgentToolHandler = async (context, input) => {
@@ -532,12 +536,35 @@ const askUser: AgentToolHandler = async (context, input) => {
 	};
 };
 
-const spawnSubAgent: AgentToolHandler = async (context, input) => {
+const spawnAgent: AgentToolHandler = async (context, input) => {
+	const prompt = typeof input.prompt === "string" ? input.prompt.trim() : "";
+	if (prompt === "") {
+		// List form (merged list_sub_agents).
+		if (context.workflow.hasSpawnedSubAgentThisTask === true) {
+			return { output: { success: false, message: "Sub-agent results arrive asynchronously as handoffs; listing is rejected for the rest of this task after a successful spawn. Finish this turn instead." } };
+		}
+		if (context.services.listSubAgents === undefined) {
+			return { output: { success: false, message: "spawn_agent listing is not available in this runtime" } };
+		}
+		if (context.sessionId === undefined || context.sessionId <= 0) {
+			return { output: { success: false, message: "spawn_agent listing requires a current session" } };
+		}
+		const result = await context.services.listSubAgents({
+			sessionId: context.sessionId,
+			projectRoot: context.workingDir,
+			status: typeof input.status === "string" ? input.status : undefined,
+			limit: typeof input.limit === "number" ? input.limit : undefined,
+			offset: typeof input.offset === "number" ? input.offset : undefined,
+			query: typeof input.query === "string" ? input.query : undefined,
+		});
+		return { output: result as unknown as Record<string, unknown> };
+	}
+	// Spawn form (merged spawn_sub_agent).
 	if (context.services.spawnSubAgent === undefined) {
-		return { output: { success: false, message: "spawn_sub_agent is not available in this runtime" } };
+		return { output: { success: false, message: "spawn_agent dispatch is not available in this runtime" } };
 	}
 	if (context.sessionId === undefined || context.sessionId <= 0) {
-		return { output: { success: false, message: "spawn_sub_agent requires a parent session" } };
+		return { output: { success: false, message: "spawn_agent dispatch requires a parent session" } };
 	}
 	const filesHint = Array.isArray(input.filesHint)
 		? (input.filesHint as unknown[]).filter(item => typeof item === "string") as string[]
@@ -546,9 +573,10 @@ const spawnSubAgent: AgentToolHandler = async (context, input) => {
 		parentSessionId: context.sessionId,
 		projectRoot: context.workingDir,
 		title: typeof input.title === "string" ? input.title : "Sub",
-		prompt: typeof input.prompt === "string" ? input.prompt : "",
+		prompt,
 		expectedOutput: typeof input.expectedOutput === "string" ? input.expectedOutput : undefined,
 		filesHint,
+		agentType: typeof input.agentType === "string" && input.agentType !== "" ? input.agentType : undefined,
 		disabledAgentTools: context.disabledAgentTools,
 	});
 	if (!result.success) return { output: result };
@@ -559,39 +587,9 @@ const spawnSubAgent: AgentToolHandler = async (context, input) => {
 			sessionId: result.sessionId,
 			taskId: result.taskId,
 			title: result.title,
-			hint: "Dispatch any other intended independent sub-agents, do only bounded foreground work that does not depend on them, then finish this turn. Do not call list_sub_agents; results arrive as asynchronous handoffs.",
+			hint: "Dispatch any other intended independent sub-agents, do only bounded foreground work that does not depend on them, then finish this turn. Do not use the listing form in this task; results arrive as asynchronous handoffs.",
 		},
 		control: { spawnedSubAgent: true },
-	};
-};
-
-const listSubAgents: AgentToolHandler = async (context, input) => {
-	if (context.services.listSubAgents === undefined) {
-		return { output: { success: false, message: "list_sub_agents is not available in this runtime" } };
-	}
-	if (context.sessionId === undefined || context.sessionId <= 0) {
-		return { output: { success: false, message: "list_sub_agents requires a current session" } };
-	}
-	const result = await context.services.listSubAgents({
-		sessionId: context.sessionId,
-		projectRoot: context.workingDir,
-		status: typeof input.status === "string" ? input.status : undefined,
-		limit: typeof input.limit === "number" ? input.limit : undefined,
-		offset: typeof input.offset === "number" ? input.offset : undefined,
-		query: typeof input.query === "string" ? input.query : undefined,
-	});
-	return { output: result as unknown as Record<string, unknown> };
-};
-
-const finish: AgentToolHandler = async (_context, input) => {
-	const message = typeof input.message === "string" ? input.message.trim() : "";
-	return {
-		output: { success: true, message },
-		control: {
-			concludeTask: true,
-			finalMessage: message,
-			completion: AgentUtils.normalizeAgentCompletionReport(input),
-		},
 	};
 };
 
@@ -615,17 +613,13 @@ const analyzeImageHandler: AgentToolHandler = async (context, input) => {
 
 export const AGENT_TOOL_HANDLERS: Partial<Record<AgentToolName, AgentToolHandler>> = {
 	read_file: readFile,
+	analyze_image: analyzeImageHandler,
 	grep_files: grepFiles,
-	glob_files: globFiles,
 	search_dora_doc: searchDoraDoc,
 	build,
-	fetch_url: fetchUrl,
 	execute_command: executeCommand,
-	analyze_image: analyzeImageHandler,
 	edit_file: editFile,
-	delete_file: deleteFile,
+	write_file: writeFile,
 	ask_user: askUser,
-	spawn_sub_agent: spawnSubAgent,
-	list_sub_agents: listSubAgents,
-	finish,
+	spawn_agent: spawnAgent,
 };

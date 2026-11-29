@@ -6,6 +6,10 @@
 #include "../GodotBridgeOutput.h"
 #include "../GodotBridgeIME.h"
 #include "../GodotBridgeProject.h"
+#include "../GodotBridgeCheck.h"
+#include "../GodotBridgeScene.h"
+#include "../GodotBridgeRuntimeScene.h"
+#include "../GodotBridgeLog.h"
 #include <emscripten.h>
 #include <emscripten/html5.h>
 #include <cstdlib>
@@ -24,6 +28,14 @@ bool load(){
 }
 }
 extern "C" {
+EMSCRIPTEN_KEEPALIVE void dora_web_log_enable(int enabled){
+    DoraGodotLogAPI logs{};logs.size=sizeof(logs);
+    if(dora_godot_get_log_api(DORA_GODOT_LOG_ABI_VERSION,&logs))logs.set_enabled(enabled);
+}
+EMSCRIPTEN_KEEPALIVE const char *dora_web_log_pop(uint32_t *level){
+    DoraGodotLogAPI logs{};logs.size=sizeof(logs);
+    return dora_godot_get_log_api(DORA_GODOT_LOG_ABI_VERSION,&logs)?logs.pop(level):nullptr;
+}
 EMSCRIPTEN_KEEPALIVE int dora_web_context(){
     EmscriptenWebGLContextAttributes attributes;emscripten_webgl_init_context_attributes(&attributes);
     attributes.majorVersion=2;attributes.minorVersion=0;attributes.antialias=false;attributes.alpha=false;
@@ -33,6 +45,24 @@ EMSCRIPTEN_KEEPALIVE int dora_web_context(){
 }
 EMSCRIPTEN_KEEPALIVE int dora_web_direct(int enabled){
     return !runtime && setenv("DORA_GODOT_GL_DIRECT",enabled?"1":"0",1)==0;
+}
+EMSCRIPTEN_KEEPALIVE const char *dora_web_inspect_runtime_scene(const char *project,const char *options) {
+    DoraGodotRuntimeSceneAPI scenes{};scenes.size=sizeof(scenes);
+    if(!dora_godot_get_runtime_scene_api(DORA_GODOT_RUNTIME_SCENE_ABI_VERSION,&scenes) || !scenes.inspect)return nullptr;
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
+    return scenes.inspect(&config,options);
+}
+EMSCRIPTEN_KEEPALIVE const char *dora_web_inspect_scene(const char *project,const char *file,const char *options) {
+    DoraGodotSceneAPI scenes{};scenes.size=sizeof(scenes);
+    if(!dora_godot_get_scene_api(DORA_GODOT_SCENE_ABI_VERSION,&scenes) || !scenes.inspect)return nullptr;
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
+    return scenes.inspect(&config,file,options);
+}
+EMSCRIPTEN_KEEPALIVE const char *dora_web_check(const char *project,const char *file,const char *source) {
+    DoraGodotCheckAPI checks{};checks.size=sizeof(checks);
+    if(!dora_godot_get_check_api(DORA_GODOT_CHECK_ABI_VERSION,&checks) || !checks.check)return nullptr;
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
+    return checks.check(&config,file,source);
 }
 EMSCRIPTEN_KEEPALIVE int dora_web_open(const char *project,const char *scene,int width,int height,int buffers){
     if(runtime || !load())return 0;

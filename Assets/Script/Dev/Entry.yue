@@ -19,9 +19,9 @@ oldRequire = _G.require
 const require = (path) ->
 	loaded = package.loaded[path]
 	if loaded == nil
-		-- AgentHost owns these caches across scene run/stop and runtime reloads.
+		-- Shared Promise identity and AgentHost caches must survive scene run/stop.
 		-- Do not accumulate their generations in the game module cleanup list.
-		unless path == "Script.Dev.AgentHost" or path == "Script.Dev.AgentStoragePanel" or path\match "^Agent[./]"
+		unless path == "lualib_bundle" or path == "Script.Dev.AgentHost" or path == "Script.Dev.AgentStoragePanel" or path\match "^Agent[./]"
 			moduleCache[] = path
 		return oldRequire path
 	loaded
@@ -82,6 +82,8 @@ config = Config(
 	"drawerWidth"
 	"lastUpdateCheck"
 	"updateNotification"
+	"updateNotificationVersion"
+	"ignoredUpdateVersion"
 	"writablePath"
 	"webIDEConnected"
 	"webIDETourCompleted"
@@ -94,6 +96,9 @@ config = Config(
 	"webIDEEnabled"
 )
 config\load!
+
+-- This connection registry outlives project unloads, like the WebServer.
+oldRequire "Dev.ImportIDE"
 
 unless config.webIDEEnabled?
 	config.webIDEEnabled = true
@@ -228,35 +233,40 @@ export.connectWebIDE = (embedded = false) ->
 			ratio = App.winSize.width / App.visualSize.width
 			App.winSize = Size 640 * ratio, 480 * ratio
 
-updateCheck = -> thread ->
-	if res := HttpClient\getAsync "https://api.github.com/repos/IppClub/Dora-SSR/releases/latest"
-		if data := json.decode res
-			major, minor, patch = App.version\match "(%d+)%.(%d+)%.(%d+)%.(%d+)"
-			a, b, c = tonumber(major), tonumber(minor), tonumber patch
-			sa, sb, sc = data.tag_name\match "v(%d+)%.(%d+)%.(%d+)"
-			na, nb, nc = tonumber(sa), tonumber(sb), tonumber sc
-			if na < a
-				goto not_new_version
-			if na == a
-				if nb < b
-					goto not_new_version
-				if nb == b
-					if nc < c
-						goto not_new_version
-					if nc == c
-						goto not_new_version
-			config.updateNotification = true
-			::not_new_version::
-			config.lastUpdateCheck = os.time!
+-- Keep update tasks and their Git/HTTP dependencies out of scene cleanup.
+updateState = nil
+checkForUpdates = do
+	updateSceneCache = moduleCache
+	moduleCache = []
+	updater = oldRequire "Tools.SelfUpdater.Service"
+	moduleCache = updateSceneCache
+	-- Entry owns shared state; updater dependencies survive scene cleanup.
+	updateState = updater.getState!
+	if config.updateNotificationVersion ~= App.version
+		config.updateNotification = false
+	config.updateNotificationVersion = App.version
+	updateState.available = config.updateNotification == true
+	publishUpdateState = (state) ->
+		updateState = state
+		config.updateNotification = state.available
+		config.updateNotificationVersion = App.version
+		config.ignoredUpdateVersion = state.ignoredVersion
+		if state.checkedAt > 0 and not state.usedCache and state.checkedAt ~= config.lastUpdateCheck
+			config.lastUpdateCheck = state.checkedAt
+	updater.bindEntryState (-> updateState), publishUpdateState, config.ignoredUpdateVersion
+	(manual = true, source = nil) ->
+		unless manual
+			return false if App.platform == "Emscripten"
+			if config.lastUpdateCheck? and os.difftime(os.time!, config.lastUpdateCheck) < 7 * 24 * 60 * 60
+				return false
+		updater.checkForUpdates source
+export.getUpdateState = -> updateState
+export.checkForUpdates = checkForUpdates
+thread ->
+	sleep 2
+	checkForUpdates false
 
-if config.lastUpdateCheck?
-	diffSeconds = os.difftime os.time!, config.lastUpdateCheck
-	if diffSeconds >= 7 * 24 * 60 * 60
-		updateCheck!
-else
-	updateCheck!
-
-from "Utils" import Set, Struct, LintYueGlobals, GSplit
+from "Utils" import Set, Struct, LintYueGlobals, GetProjectSearchPaths
 options: {extension: yueext} = yue
 
 SetDefaultFont "sarasa-mono-sc-regular", 20
@@ -296,7 +306,13 @@ local allEntries = {dirty: {}, hasDirty: false, runId: 0}
 allEntries.scanDir = (path, dir, noPreview = false) ->
 	entries = []
 	unless dir\match "^%."
-		for file in *getAllFiles Path(path, dir), ["lua", "xml", yueext, "tl", "wasm"]
+		root = Path path, dir
+		imported = Content\exist Path(root, ".git", "dora-import-repository")
+		exts = ["lua", "xml", yueext, "tl", "wasm"]
+		if imported
+			exts[] = "ts"
+			exts[] = "tsx"
+		for file in *getAllFiles root, exts
 			if "init" == Path\getName(file)\lower!
 				fileName = Path\replaceExt file, ""
 				fileName = Path path, dir, fileName
@@ -331,6 +347,7 @@ allEntries.scanDir = (path, dir, noPreview = false) ->
 						}
 						tests[] = entry
 				entry = :entryName, :fileName, :projectPath, :examples, :tests, :repo
+				entry.needsBuild = imported and Path\getExt(file) in ["ts", "tsx"] and not Content\exist(fileName .. ".lua")
 				bannerFile = repeat
 					break nil if noPreview
 					break nil unless config.showPreview
@@ -366,6 +383,41 @@ export getProjectEntries = (path, noPreview = false) ->
 
 local gamesInDev
 local doraTools
+
+windowsExport = {busy: false}
+allEntries.exportWindowsGame = (game, title) ->
+	return if windowsExport.busy
+	windowsExport.busy = true
+	windowsExport.message = nil
+	App\openFileDialog true, (folder) ->
+		if folder == ""
+			windowsExport.busy = false
+			return
+		windowsExport.routine = thread ->
+			canceled = false
+			success, result = pcall ->
+				:exportWindows = oldRequire "Script.Dev.NativeGameExport"
+				template = {
+					chooseSource: (target, errorMessage) ->
+						state = {:target, :errorMessage, progress: 0}
+						windowsExport.template = state
+						wait -> state.source or state.canceled or config.mobileFeed or HttpServer.wsConnectionCount > 0
+						canceled = not state.source
+						state.source
+					onProgress: (status) ->
+						if status.progress >= 1
+							windowsExport.template = nil
+						elseif state := windowsExport.template
+							state.progress = status.progress
+				}
+				exportWindows game.projectPath, game.fileName, title, folder, template
+			windowsExport.busy = false
+			windowsExport.routine = nil
+			windowsExport.template = nil
+			windowsExport.message = if success
+				(useChinese and "已导出 " or "Exported ") .. result
+			elseif not canceled
+				(useChinese and "导出失败：" or "Export failed: ") .. tostring result
 
 isToolEntry = (entry): false ->
 	switch entry when repo: :categories
@@ -405,6 +457,8 @@ updateEntries = ->
 	for tool in *allEntries.builtinTools
 		tool.kind = "tool"
 		tool.builtin = true
+		if tool.entryName == "RepositoryImporter"
+			tool.repo = title: {en: "Import repository", zh: "从仓库导入"}
 	allEntries.rebuildEntries!
 
 allEntries.refreshDirtyProjects = ->
@@ -459,6 +513,7 @@ export getMobileFeedEntries = (refresh = false, dirtyProjectPath = nil) ->
 			fileName: entry.fileName
 			workDir: Path\getPath entry.fileName
 			bannerFile: entry.bannerFile
+			needsBuild: entry.needsBuild
 			kind: "local"
 		}
 	items
@@ -641,59 +696,59 @@ footerWindow = nil
 entryWindow = nil
 testingThread = nil
 mobileMode = config.mobileFeed
-pendingUIMode = nil
+allEntries.mobileControl = {} -- Group UI coordination state to preserve Lua local slots.
 feedHost = nil
 remixHost = nil
 startMobileUI = nil
-webControlled = false
-mobileHosts = []
-suspendedMobileHosts = {}
+allEntries.mobileControl.webControlled = false
+allEntries.mobileControl.mobileHosts = []
+allEntries.mobileControl.suspendedMobileHosts = {}
 
 trackMobileHost = (host) ->
-	mobileHosts = [item for item in *mobileHosts when item.parent]
-	mobileHosts[] = host
+	allEntries.mobileControl.mobileHosts = [item for item in *allEntries.mobileControl.mobileHosts when item.parent]
+	allEntries.mobileControl.mobileHosts[] = host
 	host
 
 clearMobileUI = ->
-	for host in *mobileHosts
+	for host in *allEntries.mobileControl.mobileHosts
 		host\removeFromParent true if host.parent
-	mobileHosts = []
-	suspendedMobileHosts = {}
+	allEntries.mobileControl.mobileHosts = []
+	allEntries.mobileControl.suspendedMobileHosts = {}
 	feedHost = nil
 	remixHost = nil
 
 syncWebIDEControl = ->
 	connected = HttpServer.wsConnectionCount > 0
 	if connected
-		pendingUIMode = nil
-		for host in *mobileHosts
+		allEntries.mobileControl.pendingUIMode = nil
+		for host in *allEntries.mobileControl.mobileHosts
 			continue unless host.parent
-			unless suspendedMobileHosts[host]?
-				suspendedMobileHosts[host] = host.visible
+			unless allEntries.mobileControl.suspendedMobileHosts[host]?
+				allEntries.mobileControl.suspendedMobileHosts[host] = host.visible
 				host\emit "SuspendLocalUI"
 			host.visible = false
-	elseif webControlled
-		for host, visible in pairs suspendedMobileHosts
+	elseif allEntries.mobileControl.webControlled
+		for host, visible in pairs allEntries.mobileControl.suspendedMobileHosts
 			if host.parent
 				host.visible = visible
 				host\emit "ResumeLocalUI"
-		suspendedMobileHosts = {}
-	webControlled = connected
+		allEntries.mobileControl.suspendedMobileHosts = {}
+	allEntries.mobileControl.webControlled = connected
 	connected
 
 export getUIMode = -> mobileMode and "mobile" or "traditional"
 export setUIMode = (mode) ->
 	return false unless mode in ["mobile", "traditional"]
 	return false if HttpServer.wsConnectionCount > 0
-	return false if pendingUIMode? or not isInEntry or testingThread
+	return false if allEntries.mobileControl.pendingUIMode? or not isInEntry or testingThread
 	wantsMobile = mode == "mobile"
 	return true if wantsMobile == mobileMode
 	if mobileMode
 		return false unless feedHost and feedHost.visible
 		-- Let Feed reject a switch while an installation or card transition is active.
 		feedHost\emit "SwitchUIMode"
-		return pendingUIMode == false
-	pendingUIMode = true
+		return allEntries.mobileControl.pendingUIMode == false
+	allEntries.mobileControl.pendingUIMode = true
 	true
 
 applyUIMode = (enabled) ->
@@ -715,10 +770,11 @@ applyUIMode = (enabled) ->
 	true
 
 setupEventHandlers = nil
+enterEntryAsync = nil
 
 export allClear = ->
 	-- Remote runs own the scene: do not retain stale local HUDs across run/stop.
-	clearMobileUI! if webControlled or HttpServer.wsConnectionCount > 0
+	clearMobileUI! if allEntries.mobileControl.webControlled or HttpServer.wsConnectionCount > 0
 	-- Mirror Director.cleanup's system UI boundary in the Lua userdata sweep.
 	-- Clip stencils are owned nodes but are not children, so include them explicitly.
 	systemNodes = {}
@@ -732,7 +788,7 @@ export allClear = ->
 			false
 	for routine in *Routine
 		switch routine
-			when footerWindow, entryWindow, testingThread
+			when footerWindow, entryWindow, testingThread, windowsExport.routine
 				continue
 			else
 				Routine\remove routine
@@ -866,6 +922,11 @@ export getCurrentEntryStatus = ->
 
 setupEventHandlers = ->
 	with Director.postNode
+		if App.platform == "Windows"
+			\gslot "AppURLHandlerState", (state) ->
+				allEntries.urlHandlerState = state
+				emit "AppURLHandler", "register" if state == "missing"
+			emit "AppURLHandler", "query"
 		\onAppEvent (eventType) -> switch eventType
 			when "Quit"
 				quit = true
@@ -904,6 +965,38 @@ setupEventHandlers = ->
 					if data.id == nil or data.id == activeSearchId
 						activeSearchId = 0
 		\slot "UpdateEntries", -> updateEntries!
+		\gslot "RepositoryImport", (repository) ->
+			Director.systemScheduler\schedule once ->
+				unless currentEntry and currentEntry.entryName == "RepositoryImporter"
+					importIDE = oldRequire "Dev.ImportIDE"
+					allEntries.importRestoreIDE = importIDE.getNativeState! == "visible"
+				-- The Go launcher lives in systemUI and would cover a tool scene.
+				-- Stop recreates it through the normal idle launcher path.
+				clearMobileUI! if mobileMode
+				allClear!
+				-- Reveal the running tool just as a normal IDE Run does. Restore
+				-- the embedded view only on an explicit open/finish action.
+				emit "AppWebView", "/ide/hide", false if App.platform in ["Windows", "macOS", "Android"] and App.webIDEEnabled
+				enterEntryAsync {
+					entryName: "RepositoryImporter"
+					fileName: Path Content.assetPath, "Script", "Tools", "RepositoryImporter"
+					runKind: "tool"
+					argument: repository
+				}
+		\gslot "RepositoryImported", -> updateEntries!
+		\gslot "RepositoryImportDone", ->
+			Director.systemScheduler\schedule once ->
+				stop!
+				if allEntries.importRestoreIDE
+					allEntries.importRestoreIDE = false
+					emit "AppWebView", "/ide/show", true
+		\gslot "RepositoryImportReveal", (file) ->
+			Director.systemScheduler\schedule once ->
+				stop!
+				updateEntries!
+				allEntries.importFocusedFile = Path\replaceExt file, ""
+				allEntries.importReveal = true
+
 
 setupEventHandlers!
 clearTempFiles!
@@ -925,20 +1018,20 @@ export downloadFile = (url, target) -> Director.systemScheduler\schedule once ->
 
 export enterEntryAsync = (entry) ->
 	allEntries.runId += 1
+	launchRunId = allEntries.runId
 	isInEntry = false
 	App.idled = false
 	emit Profiler.EventName, "ClearLoader"
 	currentEntry = entry
 	fileName: file, :workDir = entry
 	sleep!
+	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	try
 		workDir ??= Path\getPath file
-		Content\insertSearchPath 1, workDir
-		scriptPath = Path workDir, "Script"
-		if Content\exist scriptPath
-			Content\insertSearchPath 1, scriptPath
+		for directory in *GetProjectSearchPaths workDir
+			Content\insertSearchPath 1, directory
 		result = require file
-		result! if "function" == type result
+		result entry.argument if "function" == type result
 		nil
 	catch msg
 		err = debug.traceback msg
@@ -984,7 +1077,15 @@ reloadCurrentEntry = ->
 Director.clearColor = Color 0xff1a1a1a
 descColor = Color 0xffa1a1a1
 
+-- Scope UI bindings locally to leave room in the bootstrap local budget.
 extraOperations = do
+	local BeginDisabled, BeginPopup, BeginPopupModal = ImGui.BeginDisabled, ImGui.BeginPopup, ImGui.BeginPopupModal
+	local BeginTooltip, Button, Checkbox = ImGui.BeginTooltip, ImGui.Button, ImGui.Checkbox
+	local CloseCurrentPopup, IsItemHovered, OpenPopup = ImGui.CloseCurrentPopup, ImGui.IsItemHovered, ImGui.OpenPopup
+	local PushStyleVar, PushTextWrapPos, SameLine = ImGui.PushStyleVar, ImGui.PushTextWrapPos, ImGui.SameLine
+	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText
+	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text
+	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
 	renderAgentStorage = require "Script.Dev.AgentStoragePanel"
 	isOSSLicenseExist = Content\exist "LICENSES"
 	ossLicenses = nil
@@ -1077,6 +1178,7 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 			if Button zh and '开源协议' or 'OSS Licenses'
 				unless ossLicenses
 					if licenseText := Content\load "LICENSES"
+						from "Utils" import GSplit
 						ossLicenses = []
 						licenseText = licenseText\gsub "\r\n", "\n"
 						for license in GSplit licenseText, "\n--------\n", true
@@ -1136,9 +1238,9 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 					sleep 2
 					print "Stop #{entry.entryName}"
 
-icon = Path "Script", "Dev", "icon_s.png"
+icon = Path Content.assetPath, "Script", "Dev", "icon_s.png"
 iconTex = nil
-thread -> iconTex = Texture2D icon if Cache\loadAsync icon
+Director.systemScheduler\schedule once -> iconTex = Texture2D icon if Cache\loadAsync icon
 
 webStatus = nil
 urlClicked = nil
@@ -1207,476 +1309,562 @@ displayWindowFlags = $WindowFlag(
 	AlwaysAutoResize
 	NoFocusOnAppearing
 )
-gamepadInputWindowFlags = $WindowFlag(
-	NoDecoration
-	NoSavedSettings
-	NoMove
-	NoScrollbar
-	NoScrollWithMouse
-	NoFocusOnAppearing
-	NoBringToFrontOnFocus
-)
-initFooter = true
-gamepadInputFocused = false
-footerWindow = threadLoop ->
-	return if mobileMode
-	zh = useChinese
-	authCodeTTL = math.max 0, authCodeTTL - App.deltaTime
-	if authCodeTTL <= 0
-		authCodeTTL = $MaxAuthCodeTTL
-		authCode = string.format "%06d", math.random 0, 999999
-	if HttpServer.wsConnectionCount > 0
-		return
-	if isInEntry and Keyboard\isKeyDown "Escape"
-		if App.platform == "Emscripten"
-			-- With no project running, keep the browser runtime alive.
-			stop!
-		else
-			allClear!
-			App.devMode = false
-			App\shutdown!
-	do
-		ctrl = Keyboard\isKeyPressed "LCtrl"
-		if ctrl and Keyboard\isKeyDown "Q"
-			stop!
-		if ctrl and Keyboard\isKeyDown "Z"
-			reloadCurrentEntry!
-		if ctrl and Keyboard\isKeyDown ","
-			showStats = if showFooter then not showStats else true
-			showFooter = true
-			config.showFooter = showFooter
-			config.showStats = showStats
-		if ctrl and Keyboard\isKeyDown "."
-			showConsole = if showFooter then not showConsole else true
-			showFooter = true
-			config.showFooter = showFooter
-			config.showConsole = showConsole
-		if ctrl and Keyboard\isKeyDown "/"
-			showFooter = not showFooter
-			config.showFooter = showFooter
-		left = ctrl and Keyboard\isKeyDown "Left"
-		right = ctrl and Keyboard\isKeyDown "Right"
-		currentIndex = nil
-		for i, entry in ipairs allEntries
-			if currentEntry == entry
-				currentIndex = i
-		if left
-			allClear!
-			currentIndex ??= #allEntries + 1
-			enterDemoEntry if currentIndex > 1
-				allEntries[currentIndex - 1]
+-- Keyboard-focus and footer initialization state belong to this UI instance.
+footerWindow = do
+	gamepadInputWindowFlags = $WindowFlag(
+		NoDecoration
+		NoSavedSettings
+		NoMove
+		NoScrollbar
+		NoScrollWithMouse
+		NoFocusOnAppearing
+		NoBringToFrontOnFocus
+	)
+	initFooter = true
+	gamepadInputFocused = false
+	threadLoop ->
+		local Begin, BeginDisabled, BeginTooltip = ImGui.Begin, ImGui.BeginDisabled, ImGui.BeginTooltip
+		local Button, Checkbox, ImageButton = ImGui.Button, ImGui.Checkbox, ImGui.ImageButton
+		local IsItemHovered, PushStyleColor, PushStyleVar = ImGui.IsItemHovered, ImGui.PushStyleColor, ImGui.PushStyleVar
+		local PushTextWrapPos, SameLine, Separator = ImGui.PushTextWrapPos, ImGui.SameLine, ImGui.Separator
+		local SetNextWindowBgAlpha, SetNextWindowPos, SetNextWindowSize = ImGui.SetNextWindowBgAlpha, ImGui.SetNextWindowPos, ImGui.SetNextWindowSize
+		local SetWindowFocus, ShowConsole, ShowStats = ImGui.SetWindowFocus, ImGui.ShowConsole, ImGui.ShowStats
+		local Text, TextColored = ImGui.Text, ImGui.TextColored
+		return if mobileMode
+		zh = useChinese
+		authCodeTTL = math.max 0, authCodeTTL - App.deltaTime
+		if authCodeTTL <= 0
+			authCodeTTL = $MaxAuthCodeTTL
+			authCode = string.format "%06d", math.random 0, 999999
+		if HttpServer.wsConnectionCount > 0
+			return
+		if isInEntry and Keyboard\isKeyDown "Escape"
+			if App.platform == "Emscripten"
+				-- With no project running, keep the browser runtime alive.
+				stop!
 			else
-				allEntries[#allEntries]
-		if right
-			allClear!
-			currentIndex ??= 0
-			enterDemoEntry if currentIndex < #allEntries
-				allEntries[currentIndex + 1]
-			else
-				allEntries[1]
-	return unless showEntry
-
-	if isInEntry and
-		not waitForWebStart and
-		Keyboard\isKeyPressed("LCtrl") and
-		Keyboard\isKeyDown "Z"
-		reloadDevEntry!
-	if initFooter
-		initFooter = false
-
-	:width, :height = App.visualSize
-	if isInEntry
-		gamepadInputFocused = false
-	else
-		SetNextWindowBgAlpha 0.0
-		SetNextWindowSize Vec2(1, 1), $SetCond Always
-		SetNextWindowPos Vec2.zero, $SetCond Always
-		<- PushStyleVar "WindowPadding", Vec2.zero
-		<- PushStyleVar "WindowMinSize", Vec2 1, 1
-		Begin "DoraGamepadInput", gamepadInputWindowFlags, ->
-			unless gamepadInputFocused
-				SetWindowFocus "DoraGamepadInput"
-				gamepadInputFocused = true
-
-	if isInEntry or showFooter
-		SetNextWindowSize Vec2 width, 50
-		SetNextWindowPos Vec2 0, height - 50
-		<- PushStyleVar "WindowPadding", Vec2 10, 0
-		<- PushStyleVar "WindowRounding", 0
-		<- Begin "Footer", windowFlags
-		Separator!
-		if iconTex
-			if ImageButton "sideBtn", icon, Vec2 20, 20
-				showStats = not showStats
-				config.showStats = showStats
-			SameLine!
-			if Button ">_", Vec2 30, 30
-				showConsole = not showConsole
-				config.showConsole = showConsole
-		if isInEntry and config.updateNotification
-			SameLine!
-			if ImGui.Button zh and "更新可用" or "Update"
 				allClear!
-				config.updateNotification = false
-				enterDemoEntry
-					entryName: "SelfUpdater"
-					fileName: Path Content.assetPath, "Script", "Tools", "SelfUpdater"
-		unless isInEntry
-			SameLine!
-			back = Button zh and "退出" or "Quit", Vec2 70, 30
+				App.devMode = false
+				App\shutdown!
+		do
+			ctrl = Keyboard\isKeyPressed "LCtrl"
+			if ctrl and Keyboard\isKeyDown "Q"
+				stop!
+			if ctrl and Keyboard\isKeyDown "Z"
+				reloadCurrentEntry!
+			if ctrl and Keyboard\isKeyDown ","
+				showStats = if showFooter then not showStats else true
+				showFooter = true
+				config.showFooter = showFooter
+				config.showStats = showStats
+			if ctrl and Keyboard\isKeyDown "."
+				showConsole = if showFooter then not showConsole else true
+				showFooter = true
+				config.showFooter = showFooter
+				config.showConsole = showConsole
+			if ctrl and Keyboard\isKeyDown "/"
+				showFooter = not showFooter
+				config.showFooter = showFooter
+			left = ctrl and Keyboard\isKeyDown "Left"
+			right = ctrl and Keyboard\isKeyDown "Right"
 			currentIndex = nil
 			for i, entry in ipairs allEntries
 				if currentEntry == entry
 					currentIndex = i
-			if currentIndex
-				if currentIndex > 1
-					SameLine!
-					if Button "<<", Vec2 30, 30
-						allClear!
-						enterDemoEntry allEntries[currentIndex - 1]
-				if currentIndex < #allEntries
-					SameLine!
-					if Button ">>", Vec2 30, 30
-						allClear!
-						enterDemoEntry allEntries[currentIndex + 1]
-			SameLine!
-			if Button zh and "刷新" or "Reload", Vec2 70, 30
-				reloadCurrentEntry!
-			if back
+			if left
 				allClear!
-				isInEntry = true
-				currentEntry = nil
-
-	if isInEntry
-		showURL = true
-		webIDEWidth = do
-			base = if config.updateNotification then 460 else 360
-			extra = 35
-			base + extra
-		showURL = false if width < webIDEWidth
-		SetNextWindowBgAlpha 0.0
-		SetNextWindowPos Vec2(width, height - 50), $SetCond(Always), Vec2 1, 0
-		Begin "Web IDE", displayWindowFlags, ->
-			pending = AuthSession.getPending!
-			hovered = false
-			if not pending and showURL
-				if url := webStatus?.url
-					if isDesktop and not config.fullScreen
-						if urlClicked
-							BeginDisabled -> Button url
-						elseif Button url
-							urlClicked = once -> sleep 5
-							App\openURL "http://localhost:8866"
-					else
-						TextColored descColor, url
+				currentIndex ??= #allEntries + 1
+				enterDemoEntry if currentIndex > 1
+					allEntries[currentIndex - 1]
 				else
-					TextColored descColor, zh and '不可用' or 'not available'
-				hovered = IsItemHovered!
-			else
-				TextColored descColor, "(?)"
-				hovered = IsItemHovered!
-			SameLine!
-			:themeColor = App
-			if pending
-				unless pending.approved
-					remaining = math.max 0, pending.expiresAt - os.time!
-					ttl = pending.ttl or 1
+					allEntries[#allEntries]
+			if right
+				allClear!
+				currentIndex ??= 0
+				enterDemoEntry if currentIndex < #allEntries
+					allEntries[currentIndex + 1]
+				else
+					allEntries[1]
+		return unless showEntry
+
+		if isInEntry and
+			not waitForWebStart and
+			Keyboard\isKeyPressed("LCtrl") and
+			Keyboard\isKeyDown "Z"
+			reloadDevEntry!
+		if initFooter
+			initFooter = false
+
+		:width, :height = App.visualSize
+		if isInEntry
+			gamepadInputFocused = false
+		else
+			SetNextWindowBgAlpha 0.0
+			SetNextWindowSize Vec2(1, 1), $SetCond Always
+			SetNextWindowPos Vec2.zero, $SetCond Always
+			<- PushStyleVar "WindowPadding", Vec2.zero
+			<- PushStyleVar "WindowMinSize", Vec2 1, 1
+			Begin "DoraGamepadInput", gamepadInputWindowFlags, ->
+				unless gamepadInputFocused
+					SetWindowFocus "DoraGamepadInput"
+					gamepadInputFocused = true
+
+		if isInEntry or showFooter
+			SetNextWindowSize Vec2 width, 50
+			SetNextWindowPos Vec2 0, height - 50
+			<- PushStyleVar "WindowPadding", Vec2 10, 0
+			<- PushStyleVar "WindowRounding", 0
+			<- Begin "Footer", windowFlags
+			Separator!
+			if iconTex
+				if ImageButton "sideBtn", icon, Vec2 20, 20
+					showStats = not showStats
+					config.showStats = showStats
+				SameLine!
+			if Button ">_", Vec2 30, 30
+				showConsole = not showConsole
+				config.showConsole = showConsole
+			if App.platform == "Windows" and allEntries.urlHandlerState in {"other", "error"}
+				SameLine!
+				if Button zh and "注册浏览器链接" or "Register browser links"
+					emit "AppURLHandler", "register"
+			if isInEntry and updateState.available
+				SameLine!
+				if ImGui.Button zh and "更新可用" or "Update"
+					allClear!
+					enterDemoEntry
+						entryName: "SelfUpdater"
+						fileName: Path Content.assetPath, "Script", "Tools", "SelfUpdater"
+			unless isInEntry
+				SameLine!
+				back = Button zh and "退出" or "Quit", Vec2 70, 30
+				currentIndex = nil
+				for i, entry in ipairs allEntries
+					if currentEntry == entry
+						currentIndex = i
+				if currentIndex
+					if currentIndex > 1
+						SameLine!
+						if Button "<<", Vec2 30, 30
+							allClear!
+							enterDemoEntry allEntries[currentIndex - 1]
+					if currentIndex < #allEntries
+						SameLine!
+						if Button ">>", Vec2 30, 30
+							allClear!
+							enterDemoEntry allEntries[currentIndex + 1]
+				SameLine!
+				if Button zh and "刷新" or "Reload", Vec2 70, 30
+					reloadCurrentEntry!
+				if back
+					allClear!
+					isInEntry = true
+					currentEntry = nil
+
+		if isInEntry
+			showURL = true
+			webIDEWidth = do
+				base = if updateState.available then 460 else 360
+				extra = 35
+				base + extra
+			showURL = false if width < webIDEWidth
+			SetNextWindowBgAlpha 0.0
+			SetNextWindowPos Vec2(width, height - 50), $SetCond(Always), Vec2 1, 0
+			Begin "Web IDE", displayWindowFlags, ->
+				pending = AuthSession.getPending!
+				hovered = false
+				if not pending and showURL
+					if url := webStatus?.url
+						if isDesktop and not config.fullScreen
+							if urlClicked
+								BeginDisabled -> Button url
+							elseif Button url
+								urlClicked = once -> sleep 5
+								App\openURL "http://localhost:8866"
+						else
+							TextColored descColor, url
+					else
+						TextColored descColor, zh and '不可用' or 'not available'
+					hovered = IsItemHovered!
+				else
+					TextColored descColor, "(?)"
+					hovered = IsItemHovered!
+				SameLine!
+				:themeColor = App
+				if pending
+					unless pending.approved
+						remaining = math.max 0, pending.expiresAt - os.time!
+						ttl = pending.ttl or 1
+						PushStyleColor "Text", themeColor, ->
+							ImGui.ProgressBar remaining / ttl, Vec2(40, 30), pending.confirmCode
+							hovered or= IsItemHovered!
+						SameLine!
+						if Button zh and "确认" or "Approve", Vec2 70, 30
+							AuthSession.approvePending pending.sessionId
+						if hovered
+							BeginTooltip ->
+								PushTextWrapPos 280, ->
+									Text zh and 'Web IDE 正在等待确认，请核对浏览器中的会话码并点击确认' or 'Web IDE is waiting for confirmation. Match the session code in the browser and click approve.'
+				else
 					PushStyleColor "Text", themeColor, ->
-						ImGui.ProgressBar remaining / ttl, Vec2(40, 30), pending.confirmCode
+						ImGui.ProgressBar authCodeTTL / $MaxAuthCodeTTL, Vec2(60, 30), authCode
 						hovered or= IsItemHovered!
-					SameLine!
-					if Button zh and "确认" or "Approve", Vec2 70, 30
-						AuthSession.approvePending pending.sessionId
 					if hovered
 						BeginTooltip ->
 							PushTextWrapPos 280, ->
-								Text zh and 'Web IDE 正在等待确认，请核对浏览器中的会话码并点击确认' or 'Web IDE is waiting for confirmation. Match the session code in the browser and click approve.'
-			else
-				PushStyleColor "Text", themeColor, ->
-					ImGui.ProgressBar authCodeTTL / $MaxAuthCodeTTL, Vec2(60, 30), authCode
-					hovered or= IsItemHovered!
-				if hovered
-					BeginTooltip ->
-						PushTextWrapPos 280, ->
-							if url := webStatus?.url
-								address = if showURL then "Web IDE" else url
-								Text zh and "本机同源访问无需认证；其他设备或跨域访问 #{address} 时输入后面的 PIN 码（仅用于一次认证）" or "Local same-origin access needs no authentication. For another device or cross-origin access to #{address}, enter the one-time PIN below"
-							else
-								Text zh and 'Web IDE 不可用' or 'Web IDE not available'
-	unless isInEntry
-		SetNextWindowSize Vec2 50, 50
-		SetNextWindowPos Vec2 width - 50, height - 50
-		PushStyleColor "WindowBg", transparant, -> Begin "Show", displayWindowFlags, ->
-			if width >= 370
-				if changed, showFooter := Checkbox "##dev", showFooter
-					config.showFooter = showFooter
+								if url := webStatus?.url
+									address = if showURL then "Web IDE" else url
+									Text zh and "本机同源访问无需认证；其他设备或跨域访问 #{address} 时输入后面的 PIN 码（仅用于一次认证）" or "Local same-origin access needs no authentication. For another device or cross-origin access to #{address}, enter the one-time PIN below"
+								else
+									Text zh and 'Web IDE 不可用' or 'Web IDE not available'
+		unless isInEntry
+			SetNextWindowSize Vec2 50, 50
+			SetNextWindowPos Vec2 width - 50, height - 50
+			PushStyleColor "WindowBg", transparant, -> Begin "Show", displayWindowFlags, ->
+				if width >= 370
+					if changed, showFooter := Checkbox "##dev", showFooter
+						config.showFooter = showFooter
 
-	if isInEntry or showFooter
-		if showStats
-			<- PushStyleVar "WindowRounding", 0
-			SetNextWindowPos Vec2(0, 0), $SetCond Always
-			SetNextWindowSize Vec2 0, height - 50
-			showStats = ShowStats showStats, statusFlags, extraOperations
-			config.showStats = showStats
-		if showConsole
-			SetNextWindowPos Vec2(width - 425, height - 375), $SetCond FirstUseEver
-			<- PushStyleVar "WindowRounding", 6
-			ShowConsole!
+		if isInEntry or showFooter
+			if showStats
+				<- PushStyleVar "WindowRounding", 0
+				SetNextWindowPos Vec2(0, 0), $SetCond Always
+				SetNextWindowSize Vec2 0, height - 50
+				showStats = ShowStats showStats, statusFlags, extraOperations
+				config.showStats = showStats
+			if showConsole
+				SetNextWindowPos Vec2(width - 425, height - 375), $SetCond FirstUseEver
+				<- PushStyleVar "WindowRounding", 6
+				ShowConsole!
 
-const MaxWidth = 960
+-- Card filtering state is shared only by this renderer and its match helpers.
+entryWindow = do
+	const MaxWidth = 960
 
-toolOpen = false
-filterText = nil
-allEntries.anyEntryMatched = false
-allEntries.match = (name) ->
-	res = not filterText or name\lower!\match filterText
-	allEntries.anyEntryMatched = true if res
-	res
-
-allEntries.thinSep = -> PushStyleVar "SeparatorTextBorderSize", 1, -> SeparatorText ""
-
-entryWindow = threadLoop ->
-	connected = syncWebIDEControl!
-	-- External packages wait for an idle launcher; do not interrupt a game or Agent.
-	if not connected and not mobileMode and isInEntry and not testingThread
-		unless allEntries.pendingPackagePath
-			path = App\takeReceivedFile!
-			allEntries.pendingPackagePath = path if path ~= ""
-		pendingUIMode = true if allEntries.pendingPackagePath
-	-- Apply outside ImGui and touch callbacks; keep the server and Agent services alive.
-	if pendingUIMode?
-		nextMode = pendingUIMode
-		pendingUIMode = nil
-		applyUIMode nextMode
-	if mobileMode and not connected
-		applyUIMode true if isInEntry and not feedHost
-		return
-	if App.fpsLimited ~= config.fpsLimited
-		config.fpsLimited = App.fpsLimited
-	if App.targetFPS ~= config.targetFPS
-		config.targetFPS = App.targetFPS
-	if View.vsync ~= config.vsync
-		config.vsync = View.vsync
-	if Director.scheduler.fixedFPS ~= config.fixedFPS
-		config.fixedFPS = Director.scheduler.fixedFPS
-	if Director.profilerSending ~= config.webProfiler
-		config.webProfiler = Director.profilerSending
-	if urlClicked
-		_, result = coroutine.resume urlClicked
-		if result
-			coroutine.close urlClicked
-			urlClicked = nil
-	return unless isInEntry
-	zh = useChinese
-	:themeColor = App
-	if connected
-		:width, :height = App.visualSize
-		SetNextWindowBgAlpha 0.5
-		SetNextWindowPos Vec2(width / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
-		Begin "Web IDE Connected", displayWindowFlags, ->
-			Separator!
-			TextColored themeColor, "#{zh and 'Web IDE 已连接 ……' or 'Web IDE connected ...'}"
-			if iconTex
-				Image icon, Vec2 24, 24
-				SameLine!
-			slogon = zh and 'Dora 启动！' or 'Dora Start!'
-			TextColored descColor, slogon
-			Separator!
-		return
-	return unless showEntry
-
-	width: fullWidth, :height = App.visualSize
-	width = math.min MaxWidth, fullWidth
-	paddingX = math.max 10, fullWidth / 2 - width / 2 - 10
-	maxColumns = math.max math.floor(width / 200), 1
-	SetNextWindowPos Vec2.zero
-	SetNextWindowBgAlpha 0
-	SetNextWindowSize Vec2 fullWidth, 51
-	do
-		<- PushStyleVar "WindowPadding", Vec2 10, 0
-		<- Begin "Dora Dev", windowFlags
-		Dummy Vec2 fullWidth - 20, 0
-		TextColored themeColor, "Dora SSR #{zh and '开发' or 'Dev'}"
-		SameLine!
-		if Button zh and "Go 模式" or "Go Mode"
-			setUIMode "mobile"
-		if fullWidth >= 540
-			SameLine!
-			Dummy Vec2 fullWidth - 540, 0
-			SameLine!
-			SetNextItemWidth zh and -95 or -140
-			if InputText zh and '筛选' or 'Filter', filterBuf, ["AutoSelectAll",]
-				config.filter = filterBuf.text
-			SameLine!
-			if Button zh and '下载' or 'Download'
-				allClear!
-				enterDemoEntry
-					entryName: "ResourceDownloader"
-					fileName: Path Content.assetPath, "Script", "Tools", "ResourceDownloader"
-		Separator!
-
+	toolOpen = false
+	filterText = nil
 	allEntries.anyEntryMatched = false
-	SetNextWindowPos Vec2 0, 50
-	SetNextWindowSize Vec2 fullWidth, height - 100
-	do
-		<- PushStyleColor "WindowBg", transparant
-		<- PushStyleVar "WindowPadding", Vec2 paddingX, 10
-		<- PushStyleVar "Alpha", 1
-		<- Begin "Content", windowFlags
-		const DemoViewWidth = 220
-		filterText = filterBuf.text\match "[^%%%.%[]+"
-		filterText = filterText\lower! if filterText
-		if App.platform == "Emscripten"
-			Dora.globals.webProjects.draw zh, themeColor
-			allEntries.anyEntryMatched = true
-		if #gamesInDev > 0
-			columns = math.max math.floor(width / DemoViewWidth), 1
-			Columns columns, false
-			realViewWidth = GetColumnWidth! - 50
-			for game in *gamesInDev
-				{
-					entryName: gameName
-					:fileName
-					:examples
-					:tests
-					:repo
-					:bannerFile
-					:bannerTex
-				} = game
-				displayName = if repo
-					if zh then repo.title.zh else repo.title.en
-				displayName ??= gameName
-				if allEntries.match displayName
-					TextColored themeColor, zh and "项目：" or "Project:"
+	allEntries.match = (name) ->
+		res = not filterText or name\lower!\match filterText
+		allEntries.anyEntryMatched = true if res
+		res
+
+	allEntries.thinSep = -> ImGui.PushStyleVar "SeparatorTextBorderSize", 1, -> ImGui.SeparatorText ""
+	threadLoop ->
+		local Begin, Button, Columns = ImGui.Begin, ImGui.Button, ImGui.Columns
+		local Dummy, GetColumnWidth, Image = ImGui.Dummy, ImGui.GetColumnWidth, ImGui.Image
+		local InputText, NextColumn, PushID = ImGui.InputText, ImGui.NextColumn, ImGui.PushID
+		local PushStyleColor, PushStyleVar, SameLine = ImGui.PushStyleColor, ImGui.PushStyleVar, ImGui.SameLine
+		local ScrollWhenDraggingOnVoid, Separator = ImGui.ScrollWhenDraggingOnVoid, ImGui.Separator
+		local SetNextItemOpen, SetNextItemWidth, SetNextWindowBgAlpha = ImGui.SetNextItemOpen, ImGui.SetNextItemWidth, ImGui.SetNextWindowBgAlpha
+		local SetNextWindowPos, SetNextWindowSize, Text = ImGui.SetNextWindowPos, ImGui.SetNextWindowSize, ImGui.Text
+		local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
+		connected = syncWebIDEControl!
+		-- External packages wait for an idle launcher; do not interrupt a game or Agent.
+		if not connected and not mobileMode and isInEntry and not testingThread
+			unless allEntries.pendingPackagePath
+				path = App\takeReceivedFile!
+				allEntries.pendingPackagePath = path if path ~= ""
+			allEntries.mobileControl.pendingUIMode = true if allEntries.pendingPackagePath
+		-- Apply outside ImGui and touch callbacks; keep the server and Agent services alive.
+		if allEntries.mobileControl.pendingUIMode?
+			nextMode = allEntries.mobileControl.pendingUIMode
+			allEntries.mobileControl.pendingUIMode = nil
+			applyUIMode nextMode
+		if mobileMode and not connected
+			if allEntries.importReveal and feedHost and feedHost.visible
+				for entry in *getMobileFeedEntries!
+					if entry.fileName == allEntries.importFocusedFile
+						feedHost\emit "RestoreFeedEntry", entry
+						allEntries.importReveal = false
+						break
+			applyUIMode true if isInEntry and not feedHost
+			return
+		if App.fpsLimited ~= config.fpsLimited
+			config.fpsLimited = App.fpsLimited
+		if App.targetFPS ~= config.targetFPS
+			config.targetFPS = App.targetFPS
+		if View.vsync ~= config.vsync
+			config.vsync = View.vsync
+		if Director.scheduler.fixedFPS ~= config.fixedFPS
+			config.fixedFPS = Director.scheduler.fixedFPS
+		if Director.profilerSending ~= config.webProfiler
+			config.webProfiler = Director.profilerSending
+		if urlClicked
+			_, result = coroutine.resume urlClicked
+			if result
+				coroutine.close urlClicked
+				urlClicked = nil
+		return unless isInEntry
+		zh = useChinese
+		:themeColor = App
+		if connected
+			:width, :height = App.visualSize
+			SetNextWindowBgAlpha 0.5
+			SetNextWindowPos Vec2(width / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
+			Begin "Web IDE Connected", displayWindowFlags, ->
+				Separator!
+				TextColored themeColor, "#{zh and 'Web IDE 已连接 ……' or 'Web IDE connected ...'}"
+				if iconTex
+					Image icon, Vec2 24, 24
 					SameLine!
-					TextWrapped displayName
-					if columns > 1
-						if bannerFile and bannerTex
-							width: texWidth, height: texHeight = bannerTex
-							const displayWidth = realViewWidth
-							texHeight = displayWidth * texHeight / texWidth
-							texWidth = displayWidth
-							Dummy Vec2.zero
-							SameLine!
-							Image bannerFile, Vec2 texWidth + 10, texHeight
-						if Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
-							enterDemoEntry game
-					else
-						if bannerFile and bannerTex
-							width: texWidth, height: texHeight = bannerTex
-							displayWidth = (fullWidth / 2 - paddingX) * 2 - 35
-							sizing = 0.8
-							texHeight = displayWidth * sizing * texHeight / texWidth
-							texWidth = displayWidth * sizing
-							if texWidth > 500
-								sizing = 0.6
+				slogon = zh and 'Dora 启动！' or 'Dora Start!'
+				TextColored descColor, slogon
+				Separator!
+			return
+		return unless showEntry
+
+		width: fullWidth, :height = App.visualSize
+		width = math.min MaxWidth, fullWidth
+		paddingX = math.max 10, fullWidth / 2 - width / 2 - 10
+		maxColumns = math.max math.floor(width / 200), 1
+		SetNextWindowPos Vec2.zero
+		SetNextWindowBgAlpha 0
+		SetNextWindowSize Vec2 fullWidth, 51
+		do
+			<- PushStyleVar "WindowPadding", Vec2 10, 0
+			<- Begin "Dora Dev", windowFlags
+			Dummy Vec2 fullWidth - 20, 0
+			TextColored themeColor, "Dora SSR #{zh and '开发' or 'Dev'}"
+			SameLine!
+			if Button zh and "Go 模式" or "Go Mode"
+				setUIMode "mobile"
+			if fullWidth >= 540
+				SameLine!
+				Dummy Vec2 fullWidth - 540, 0
+				SameLine!
+				SetNextItemWidth zh and -95 or -140
+				if InputText zh and '筛选' or 'Filter', filterBuf, ["AutoSelectAll",]
+					config.filter = filterBuf.text
+					allEntries.importFocusedFile = nil
+					allEntries.importReveal = false
+				SameLine!
+				ImGui.OpenPopup "project-download" if Button zh and '下载' or 'Download'
+				ImGui.BeginPopup "project-download", ->
+					if ImGui.Selectable zh and "从 Git 仓库导入…" or "Import Git repository…"
+						emit "RepositoryImport", nil
+					if ImGui.Selectable zh and "浏览资源目录…" or "Browse resource catalog…"
+						allClear!
+						enterDemoEntry
+							entryName: "ResourceDownloader"
+							fileName: Path Content.assetPath, "Script", "Tools", "ResourceDownloader"
+			Separator!
+
+		allEntries.anyEntryMatched = false
+		SetNextWindowPos Vec2 0, 50
+		SetNextWindowSize Vec2 fullWidth, height - 100
+		-- Keep the card layout width stable when the vertical scrollbar appears.
+		const scrollbarSize = 25
+		ImGui.SetNextWindowContentSize Vec2(math.max(1, fullWidth - paddingX * 2 - scrollbarSize), 0)
+		do
+			<- PushStyleColor "WindowBg", transparant
+			<- PushStyleVar "WindowPadding", Vec2 paddingX, 10
+			<- PushStyleVar "ScrollbarSize", scrollbarSize
+			<- PushStyleVar "Alpha", 1
+			<- Begin "Content", windowFlags
+			const DemoViewWidth = 220
+			filterText = filterBuf.text\match "[^%%%.%[]+"
+			filterText = filterText\lower! if filterText
+			if App.platform == "Emscripten"
+				Dora.globals.webProjects.draw zh, themeColor
+				allEntries.anyEntryMatched = true
+			if #gamesInDev > 0
+				if App.platform in ["Windows", "macOS", "Linux"]
+					ImGui.TextDisabled zh and "正在导出 Windows 游戏…" or "Exporting Windows game…" if windowsExport.busy
+					TextWrapped windowsExport.message if windowsExport.message
+					popup = zh and "下载 Windows 导出模板###windows-export-template" or "Download Windows export template###windows-export-template"
+					if state := windowsExport.template
+						unless state.opened
+							state.opened = true
+							ImGui.OpenPopup popup
+					ImGui.BeginPopupModal popup, {"AlwaysAutoResize"}, ->
+						if state := windowsExport.template
+							TextWrapped "Dora #{App.version}"
+							sourceLabel = (s) -> s == "AtomGit" and "AtomGit (Git LFS)" or "GitHub (HTTP)"
+							if state.source
+								TextWrapped sourceLabel state.source
+								phase = if state.progress >= 0.95
+									zh and "正在解压模板…" or "Extracting template…"
+								elseif state.progress >= 0.9
+									zh and "正在校验模板…" or "Verifying template…"
+								ImGui.ProgressBar state.progress, Vec2(300, 22), phase
+							else
+								if state.errorMessage
+									ImGui.BeginChild "##template-error", Vec2(math.min(420, width - 40), ImGui.GetTextLineHeightWithSpacing! * 3), ->
+										TextWrapped state.errorMessage
+									TextWrapped zh and "请选择下载源重试。" or "Choose a source to retry."
+								else
+									TextWrapped zh and "请选择模板下载源。" or "Choose a download source."
+								:updateSourcesForLocale = oldRequire "Script.Tools.SelfUpdater.UpdateSync"
+								for source in *updateSourcesForLocale(App.locale)
+									state.source = source if Button sourceLabel source
+									SameLine!
+								if Button zh and "取消" or "Cancel"
+									state.canceled = true
+									ImGui.CloseCurrentPopup!
+						else
+							ImGui.CloseCurrentPopup!
+				columns = math.max math.floor(width / DemoViewWidth), 1
+				Columns columns, false
+				realViewWidth = GetColumnWidth! - 50
+				for game in *gamesInDev
+					{
+						entryName: gameName
+						:fileName
+						:examples
+						:tests
+						:repo
+						:bannerFile
+						:bannerTex
+					} = game
+					displayName = if repo
+						if zh then repo.title.zh else repo.title.en
+					displayName ??= gameName
+					if allEntries.match(displayName) or allEntries.importFocusedFile == fileName
+						allEntries.anyEntryMatched = true
+						TextColored themeColor, zh and "项目：" or "Project:"
+						SameLine!
+						if allEntries.importFocusedFile == fileName
+							PushStyleColor "Text", themeColor, -> TextWrapped displayName
+						else
+							TextWrapped displayName
+						if allEntries.importFocusedFile == fileName and allEntries.importReveal
+							ImGui.SetScrollHereY 0.5
+							allEntries.importReveal = false
+						if columns > 1
+							if bannerFile and bannerTex
+								width: texWidth, height: texHeight = bannerTex
+								const displayWidth = realViewWidth
+								texHeight = displayWidth * texHeight / texWidth
+								texWidth = displayWidth
+								Dummy Vec2.zero
+								SameLine!
+								Image bannerFile, Vec2 texWidth + 10, texHeight
+							if game.needsBuild
+								ImGui.TextDisabled zh and "请先在 IDE 中编译项目" or "Build in the IDE first"
+							elseif Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
+								enterDemoEntry game
+						else
+							if bannerFile and bannerTex
+								width: texWidth, height: texHeight = bannerTex
+								displayWidth = (fullWidth / 2 - paddingX) * 2 - 35
+								sizing = 0.8
 								texHeight = displayWidth * sizing * texHeight / texWidth
 								texWidth = displayWidth * sizing
-							padding = displayWidth * (1 - sizing) / 2 - 10
-							Dummy Vec2 padding, 0
-							SameLine!
-							Image bannerFile, Vec2 texWidth, texHeight
-						if Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
-							enterDemoEntry game
-					if #tests == 0 and #examples == 0
-						allEntries.thinSep!
-					NextColumn!
-				showSep = false
-				if #examples > 0
-					showExample = false
-					showExample = for :entryName in *examples
-						break true if allEntries.match entryName
-					if showExample
-						showSep = true
-						Columns 1, false
-						TextColored themeColor, zh and "示例：" or "Example:"
-						SameLine!
-						opened = if filterText? then showExample else false
-						game.exampleOpen ??= opened
-						SetNextItemOpen game.exampleOpen
-						TreeNode "#{gameName}##example-#{fileName}", ->
-							<- PushStyleVar "ItemSpacing", Vec2 20, 10
-							Columns maxColumns, false
-							for example in *examples
-								:entryName = example
-								continue unless allEntries.match entryName
-								PushID "#{gameName} #{entryName} example", ->
-									if Button entryName, Vec2 -1, 40
-										enterDemoEntry example
-									NextColumn!
-								opened = true
-						game.exampleOpen = opened
-				if #tests > 0
-					showTest = false
-					showTest = for :entryName in *tests
-						break true if allEntries.match entryName
-					if showTest
-						showSep = true
-						Columns 1, false
-						TextColored themeColor, zh and "测试：" or "Test:"
-						SameLine!
-						opened = if filterText? then showTest else false
-						game.testOpen ??= opened
-						SetNextItemOpen game.testOpen
-						TreeNode "#{gameName}##test-#{fileName}", ->
-							<- PushStyleVar "ItemSpacing", Vec2 20, 10
-							Columns maxColumns, false
-							for test in *tests
-								:entryName = test
-								continue unless allEntries.match entryName
-								PushID "#{gameName} #{entryName} test", ->
-									if Button entryName, Vec2 -1, 40
-										enterDemoEntry test
-									NextColumn!
-								opened = true
-						game.testOpen = opened
-				if showSep
-					Columns 1, false
-					allEntries.thinSep!
-					Columns columns, false
-		if #doraTools > 0
-			showTool = false
-			showTool = for {:entryName, :repo} in *doraTools
-				displayName = if repo
-					if zh then repo.title.zh else repo.title.en
-				displayName ??= entryName
-				break true if allEntries.match displayName
-			goto endEntry unless showTool
-			Columns 1, false
-			TextColored themeColor, "Dora SSR:"
-			SameLine!
-			Text zh and "开发支持" or "Development Support"
-			Separator!
-			if #doraTools > 0
-				opened = if filterText? then showTool else false
-				SetNextItemOpen toolOpen
-				TreeNode zh and "引擎工具" or "Engine Tools", ->
-					<- PushStyleVar "ItemSpacing", Vec2 20, 10
-					Columns maxColumns, false
-					for tool in *doraTools
-						:entryName, :repo = tool
-						displayName = if repo
-							if zh then repo.title.zh else repo.title.en
-						displayName ??= entryName
-						continue unless allEntries.match displayName
-						if Button displayName, Vec2 -1, 40
-							enterDemoEntry tool
+								if texWidth > 500
+									sizing = 0.6
+									texHeight = displayWidth * sizing * texHeight / texWidth
+									texWidth = displayWidth * sizing
+								padding = displayWidth * (1 - sizing) / 2 - 10
+								Dummy Vec2 padding, 0
+								SameLine!
+								Image bannerFile, Vec2 texWidth, texHeight
+							if game.needsBuild
+								ImGui.TextDisabled zh and "请先在 IDE 中编译项目" or "Build in the IDE first"
+							elseif Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
+								enterDemoEntry game
+						if App.platform in ["Windows", "macOS", "Linux"] and not windowsExport.busy and not game.needsBuild
+							if Button "#{zh and "导出 Windows ZIP" or "Export Windows ZIP"}###{fileName}", Vec2 -1, 30
+								allEntries.exportWindowsGame game, displayName
+						if #tests == 0 and #examples == 0
+							allEntries.thinSep!
 						NextColumn!
-					Columns 1, false
-					opened = true
-				toolOpen = opened
-		::endEntry::
-		unless allEntries.anyEntryMatched
-			SetNextWindowBgAlpha 0
-			SetNextWindowPos Vec2(fullWidth / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
-			Begin "Entries Not Found", displayWindowFlags, ->
+					showSep = false
+					if #examples > 0
+						showExample = false
+						showExample = for :entryName in *examples
+							break true if allEntries.match entryName
+						if showExample
+							showSep = true
+							Columns 1, false
+							TextColored themeColor, zh and "示例：" or "Example:"
+							SameLine!
+							opened = if filterText? then showExample else false
+							game.exampleOpen ??= opened
+							SetNextItemOpen game.exampleOpen
+							TreeNode "#{gameName}##example-#{fileName}", ->
+								<- PushStyleVar "ItemSpacing", Vec2 20, 10
+								Columns maxColumns, false
+								for example in *examples
+									:entryName = example
+									continue unless allEntries.match entryName
+									PushID "#{gameName} #{entryName} example", ->
+										if Button entryName, Vec2 -1, 40
+											enterDemoEntry example
+										NextColumn!
+									opened = true
+							game.exampleOpen = opened
+					if #tests > 0
+						showTest = false
+						showTest = for :entryName in *tests
+							break true if allEntries.match entryName
+						if showTest
+							showSep = true
+							Columns 1, false
+							TextColored themeColor, zh and "测试：" or "Test:"
+							SameLine!
+							opened = if filterText? then showTest else false
+							game.testOpen ??= opened
+							SetNextItemOpen game.testOpen
+							TreeNode "#{gameName}##test-#{fileName}", ->
+								<- PushStyleVar "ItemSpacing", Vec2 20, 10
+								Columns maxColumns, false
+								for test in *tests
+									:entryName = test
+									continue unless allEntries.match entryName
+									PushID "#{gameName} #{entryName} test", ->
+										if Button entryName, Vec2 -1, 40
+											enterDemoEntry test
+										NextColumn!
+									opened = true
+							game.testOpen = opened
+					if showSep
+						Columns 1, false
+						allEntries.thinSep!
+						Columns columns, false
+			if #doraTools > 0
+				showTool = false
+				showTool = for {:entryName, :repo} in *doraTools
+					displayName = if repo
+						if zh then repo.title.zh else repo.title.en
+					displayName ??= entryName
+					break true if allEntries.match displayName
+				goto endEntry unless showTool
+				Columns 1, false
+				TextColored themeColor, "Dora SSR:"
+				SameLine!
+				Text zh and "开发支持" or "Development Support"
 				Separator!
-				TextColored themeColor, zh and "多萝：" or "Dora:"
-				TextColored descColor, zh and '别担心，改变一些咒语，我们会找到新的冒险～' or 'Don\'t worry, more magic words and we\'ll find a new adventure!'
-				Separator!
-		Columns 1, false
-		Dummy Vec2 100, 80
-		ScrollWhenDraggingOnVoid!
+				if #doraTools > 0
+					opened = if filterText? then showTool else false
+					SetNextItemOpen toolOpen
+					TreeNode zh and "引擎工具" or "Engine Tools", ->
+						<- PushStyleVar "ItemSpacing", Vec2 20, 10
+						Columns maxColumns, false
+						for tool in *doraTools
+							:entryName, :repo = tool
+							displayName = if repo
+								if zh then repo.title.zh else repo.title.en
+							displayName ??= entryName
+							continue unless allEntries.match displayName
+							if Button displayName, Vec2 -1, 40
+								enterDemoEntry tool
+							NextColumn!
+						Columns 1, false
+						opened = true
+					toolOpen = opened
+			::endEntry::
+			unless allEntries.anyEntryMatched
+				SetNextWindowBgAlpha 0
+				SetNextWindowPos Vec2(fullWidth / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
+				Begin "Entries Not Found", displayWindowFlags, ->
+					Separator!
+					TextColored themeColor, zh and "多萝：" or "Dora:"
+					TextColored descColor, zh and '别担心，改变一些咒语，我们会找到新的冒险～' or 'Don\'t worry, more magic words and we\'ll find a new adventure!'
+					Separator!
+			Columns 1, false
+			Dummy Vec2 100, 80
+			ScrollWhenDraggingOnVoid!
 
 -- Keep the server and its dependencies in the same persistent module lifetime.
 -- Unloading Agent.Session while the server retains it creates two task registries:
@@ -1686,6 +1874,10 @@ unless App.platform == "Emscripten"
 	moduleCache = []
 	webStatus = oldRequire "Script.Dev.WebServer"
 	moduleCache = sceneModuleCache
+	if (App.platform == "Windows" or App.platform == "macOS") and App.webIDEEnabled
+		thread ->
+			wait -> webStatus.url ~= nil or not App.webIDEEnabled
+			emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 
 startMobileUI = ->
 	mobileFeed = oldRequire "Script.Dev.Mobile.Feed"
@@ -1739,20 +1931,28 @@ startMobileUI = ->
 		feedHost = trackMobileHost mobileFeed.startMobileFeed feedOptions
 	startMobilePlay = (entry) ->
 		return if HttpServer.wsConnectionCount > 0
+		if entry.needsBuild
+			mobileLaunchErrors[entry.id] = useChinese and "请先在 IDE 中编译项目" or "Build the project in the IDE first"
+			restartMobileFeed entry
+			return
 		originFeed = feedHost
 		remixHost\removeFromParent true if remixHost
 		remixHost = nil
 		mobileLaunchErrors[entry.id] = nil
 		entry.launchError = nil
 		playActive = true
+		playHost = nil
 		restoreMobileFeed = ->
 			return unless playActive
 			playActive = false
+			-- allClear preserves systemUI; every return path owns the play HUD cleanup.
+			playHost\removeFromParent true if playHost and playHost.parent
+			playHost = nil
 			allClear!
 			isInEntry = true
 			currentEntry = nil
 			restartMobileFeed entry
-		trackMobileHost playOverlay.startMobilePlayOverlay {
+		playHost = trackMobileHost playOverlay.startMobilePlayOverlay {
 			onExit: -> restoreMobileFeed!
 			onRuntimeError: ->
 				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，已安全返回作品卡，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again."
@@ -1776,7 +1976,7 @@ startMobileUI = ->
 				allEntries.pendingPackagePath = nil
 				return path
 			App\takeReceivedFile!
-		onSwitchMode: -> pendingUIMode = false if HttpServer.wsConnectionCount == 0
+		onSwitchMode: -> allEntries.mobileControl.pendingUIMode = false if HttpServer.wsConnectionCount == 0
 		onCurrentEntryChanged: rememberMobileFeedEntry
 		getLocalEntries: (importedProjectPath) ->
 			dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath

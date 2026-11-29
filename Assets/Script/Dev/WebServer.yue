@@ -82,7 +82,7 @@ HttpServer\post "/auth/confirm", (req) ->
 		return success: false, message: "pending", retryAfter: 2
 	return success: false, message: "invalid session"
 
-from "Utils" import LintYueGlobals, CheckTIC80Code
+from "Utils" import LintYueGlobals, CheckTIC80Code, GetProjectSearchPaths, GetProjectScriptRoot
 
 getProjectDirFromFile = (file) ->
 	:writablePath, :assetPath = Content
@@ -129,11 +129,11 @@ getProjectRootFromPath = (target, isDir = false) ->
 	return getProjectDirFromFile target, "current file does not belong to any project"
 
 invalidArguments = success: false, message: "invalid arguments"
-
+local nativeExportFormats, nativeExportInfo
 HttpServer\post "/agent/project-root", (req): invalidArguments ->
 	switch req when {body: {:path, :isDir}}
 		if projectRoot, err := getProjectRootFromPath path, isDir
-			return success: true, found: true, projectRoot: projectRoot, title: Path\getFilename projectRoot
+			return nativeExportInfo projectRoot
 		else
 			return success: true, found: false, message: err
 
@@ -782,11 +782,11 @@ HttpServer\post "/agent/session/mode", (req): invalidArguments ->
 
 HttpServer\post "/agent/session/send", (req): invalidArguments ->
 	switch req when {body: {:sessionId, :prompt}}
-		return AgentSession.sendPrompt sessionId, prompt, req.body.disabledAgentTools, req.body.workMode, req.body.llmConfigId
+		return AgentSession.sendPrompt sessionId, prompt, req.body.disabledAgentTools, req.body.workMode, req.body.llmConfigId, nil, nil, req.body.submission
 
 HttpServer\post "/agent/session/send-local", (req): invalidArguments ->
 	switch req when {body: {:sessionId, :prompt, :localAgentConfigId}}
-		return AgentSession.sendLocalPrompt sessionId, prompt, localAgentConfigId
+		return AgentSession.sendLocalPrompt sessionId, prompt, localAgentConfigId, req.body.submission
 
 HttpServer\post "/agent/session/local/new", (req): invalidArguments ->
 	switch req when {body: {:sessionId}}
@@ -1020,10 +1020,28 @@ getCompiledYueLine = (content, line, row, file, lax) ->
 	else
 		nil
 
+godotCheckAsync = (file, content, coalesce = true) ->
+	return success: false, info: {{"syntax", tostring(file), 1, 0, "Invalid Godot check request"}} unless type(file) == "string" and Content\isAbsolutePath(file) and type(content) == "string"
+	releaseAgent = AgentHost.acquire!
+	close _ = <close>: -> releaseAgent!
+	import "Agent.Tool.GodotBuild" as GodotBuild
+	project = GodotBuild.findGodotProject(Content.writablePath, file) or GodotBuild.findGodotProject(Content.assetPath, file)
+	return success: false, info: {{"syntax", file, 1, 0, "Godot file does not belong to a project with project.godot"}} unless project
+	import "Agent.Tool.GodotCheck" as GodotCheck
+	local result
+	onFulfilled = (_, value) -> result = value
+	onRejected = (_, err) -> result = success: false, info: {{"tool", file, 1, 0, tostring err}}
+	promise = GodotCheck.checkGodotFile project, file, content, coalesce
+	promise["then"] promise, onFulfilled, onRejected
+	wait -> result ~= nil
+	return result
+
 HttpServer\postSchedule "/check", (req): success: true ->
 	switch req when {body: {:file, :content}}
 		ext = Path\getExt file
-		switch ext when "tl"
+		switch ext when "gd", "tscn", "tres", "gdshader", "gdshaderinc"
+			return godotCheckAsync file, content
+		when "tl"
 			searchPath = getSearchPath file
 			if isTIC80 := CheckTIC80Code content
 				content = content\gsub "^%-%-[ \t]*tic80[ \t]*", "require(\"tic80\")"
@@ -1456,6 +1474,23 @@ HttpServer\post "/list", (req): success: false ->
 			files = nil if #files == 0
 			return success: true, :files
 
+-- All interfaces observe/control the same engine-owned update task.
+updater = require "Tools.SelfUpdater.Service"
+HttpServer\post "/engine-update/state", -> require("Script.Dev.Entry").getUpdateState!
+HttpServer\post "/engine-update/check", (req) ->
+	source = req.body and req.body.source
+	return success: false unless source == nil or source in ["AtomGit", "GitHub"]
+	success: require("Script.Dev.Entry").checkForUpdates true, source
+HttpServer\post "/engine-update/download", (req) ->
+	target = req.body and req.body.platform
+	if target ~= nil
+		return success: false unless target in ["windows-x64", "windows-x64-opengl", "windows-x64-msi", "windows-x64-opengl-msi"]
+	success: updater.downloadUpdate target
+HttpServer\post "/engine-update/cancel", -> success: updater.cancelOperation!
+HttpServer\post "/engine-update/discard", -> success: updater.discardPrepared!
+HttpServer\post "/engine-update/ignore", -> success: updater.ignoreUpdate!
+HttpServer\post "/engine-update/install", (req) -> success: updater.installUpdate(req.body and req.body.confirmed == true)
+
 HttpServer\post "/info", (req) ->
 	import "Script.Dev.Entry"
 	config = Entry.getConfig!
@@ -1467,7 +1502,7 @@ HttpServer\post "/info", (req) ->
 	return
 		platform: App.platform
 		locale: App.locale
-		version: App.version
+		version: App.version, debugging: App.debugging
 		:engineDev
 		:webProfiler
 		:drawerWidth
@@ -1487,7 +1522,7 @@ ensureLLMConfigTable = ->
 			max_tokens: true
 			reasoning_effort: true
 			custom_options: true
-			supports_function_calling: true
+			supports_function_calling: true -- Legacy column accepted but no longer used.
 			active: true
 			created_at: true
 			updated_at: true
@@ -1511,8 +1546,6 @@ ensureLLMConfigTable = ->
 				DB\exec "ALTER TABLE LLMConfig ADD COLUMN reasoning_effort TEXT NOT NULL DEFAULT ''"
 			unless existing.custom_options
 				DB\exec "ALTER TABLE LLMConfig ADD COLUMN custom_options TEXT NOT NULL DEFAULT ''"
-			unless existing.supports_function_calling
-				DB\exec "ALTER TABLE LLMConfig ADD COLUMN supports_function_calling INTEGER NOT NULL DEFAULT 1"
 		else
 			DB\exec "DROP TABLE IF EXISTS LLMConfig"
 	DB\exec [[
@@ -1578,18 +1611,18 @@ validateCustomOptions = (value) ->
 HttpServer\post "/llm/list", ->
 	ensureLLMConfigTable!
 	rows = DB\query "
-		select id, name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort, custom_options, supports_function_calling
+		select id, name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort, custom_options
 		from LLMConfig
 		order by id asc"
 	items = if rows and #rows > 0
-		for [id, name, url, model, key, contextWindow, temperature, maxTokens, reasoningEffort, customOptions, supportsFunctionCalling] in *rows
-			:id, :name, :url, :model, :key, contextWindow: normalizeContextWindow(contextWindow), temperature: normalizeTemperature(temperature), maxTokens: normalizeMaxTokens(maxTokens), reasoningEffort: normalizeReasoningEffort(reasoningEffort), customOptions: normalizeCustomOptions(customOptions), supportsFunctionCalling: supportsFunctionCalling ~= 0
+		for [id, name, url, model, key, contextWindow, temperature, maxTokens, reasoningEffort, customOptions] in *rows
+			:id, :name, :url, :model, :key, contextWindow: normalizeContextWindow(contextWindow), temperature: normalizeTemperature(temperature), maxTokens: normalizeMaxTokens(maxTokens), reasoningEffort: normalizeReasoningEffort(reasoningEffort), customOptions: normalizeCustomOptions(customOptions)
 	return success: true, :items
 
 HttpServer\post "/llm/create", (req): invalidArguments ->
 	ensureLLMConfigTable!
 	switch req when {body: body}
-		{:name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions, :supportsFunctionCalling} = body
+		{:name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions} = body
 		now = os.time!
 		if name == nil or url == nil or model == nil or key == nil
 			return invalidArguments
@@ -1604,12 +1637,11 @@ HttpServer\post "/llm/create", (req): invalidArguments ->
 		reasoningEffort = normalizeReasoningEffort reasoningEffort
 		customOptions = normalizeCustomOptions customOptions
 		return success: false, message: "customOptions must be a JSON object" unless validateCustomOptions customOptions
-		supportsFunctionCalling = if supportsFunctionCalling == false then 0 else 1
 		affected = DB\exec "
 			insert into LLMConfig (
-				name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort, custom_options, supports_function_calling, active, created_at, updated_at
+				name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort, custom_options, active, created_at, updated_at
 			) values (
-				?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+				?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
 			)", [
 			tostring name
 			tostring url
@@ -1620,7 +1652,6 @@ HttpServer\post "/llm/create", (req): invalidArguments ->
 			maxTokens
 			reasoningEffort
 			customOptions
-			supportsFunctionCalling
 			1
 			now
 			now
@@ -1633,7 +1664,7 @@ HttpServer\post "/llm/create", (req): invalidArguments ->
 HttpServer\post "/llm/update", (req): invalidArguments ->
 	ensureLLMConfigTable!
 	switch req when {body: body}
-		{:id, :name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions, :supportsFunctionCalling} = body
+		{:id, :name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions} = body
 		now = os.time!
 		id = tonumber id
 		return invalidArguments if id == nil or id <= 0 or id ~= math.floor id
@@ -1648,10 +1679,9 @@ HttpServer\post "/llm/update", (req): invalidArguments ->
 		reasoningEffort = normalizeReasoningEffort reasoningEffort
 		customOptions = normalizeCustomOptions customOptions
 		return success: false, message: "customOptions must be a JSON object" unless validateCustomOptions customOptions
-		supportsFunctionCalling = if supportsFunctionCalling == false then 0 else 1
 		affected = DB\exec "
 			update LLMConfig
-			set name = ?, url = ?, model = ?, api_key = ?, context_window = ?, temperature = ?, max_tokens = ?, reasoning_effort = ?, custom_options = ?, supports_function_calling = ?, updated_at = ?
+			set name = ?, url = ?, model = ?, api_key = ?, context_window = ?, temperature = ?, max_tokens = ?, reasoning_effort = ?, custom_options = ?, updated_at = ?
 			where id = ?", [
 			tostring name
 			tostring url
@@ -1662,7 +1692,6 @@ HttpServer\post "/llm/update", (req): invalidArguments ->
 			maxTokens
 			reasoningEffort
 			customOptions
-			supportsFunctionCalling
 			now
 			id
 		]
@@ -1718,10 +1747,11 @@ HttpServer\post "/new", (req): success: false, message: "Failed" ->
 				return success: true
 		else
 			name = Path\getName(path)\lower!
+			targetExt = Path\getExt path
 			for file in *files
 				if name == Path\getName(file)\lower!
 					ext = Path\getExt file
-					if ext not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"]
+					if targetExt not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"] or ext not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"]
 						continue
 					elseif ("d" == Path\getExt name) and (ext ~= Path\getExt path)
 						continue
@@ -1763,7 +1793,8 @@ moveAsset = (old, new) ->
 		ext = Path\getExt new
 		for file in *files
 			if name == Path\getName(file)\lower!
-				if ext not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"]
+				fileExt = Path\getExt file
+				if ext not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"] or fileExt not in ["tl", "yue", "ts", "tsx", "vs", "bl", "xml", "lua"]
 					continue
 				elseif ("d" == Path\getExt name) and (Path\getExt(file) ~= ext)
 					continue
@@ -1858,18 +1889,26 @@ HttpServer\postSchedule "/assets/batch", (req): success: false, message: "invali
 				changes[] = old: source, new: destination
 		return success: true, :changes, :affectedDirectories
 
-withProjectSearchPaths = (projectRoot, projFile, fn) ->
-	fallbackPaths = {}
-	addFallback = (dir) -> fallbackPaths[] = dir if dir and dir ~= "" and Content\exist(dir) and Content\isdir(dir)
-	if projectRoot and projectRoot ~= ""
-		addFallback Path projectRoot, "Script"
-		addFallback projectRoot
-	if projFile
+projectFallbackPaths = (projectRoot, projFile) ->
+	paths, seen = {}, {}
+	add = (dir) ->
+		if dir and dir ~= "" and not seen[dir] and Content\isdir dir
+			seen[dir] = true
+			paths[] = dir
+	addRoot = (root) ->
+		roots = GetProjectSearchPaths root
+		for index = #roots, 1, -1
+			add roots[index]
+	addRoot projectRoot
+	if projFile and projFile ~= ""
 		if projDir := getProjectDirFromFile projFile
-			addFallback Path projDir, "Script"
-			addFallback projDir
+			addRoot projDir
 		else
-			addFallback Path\getPath projFile
+			add Path\getPath projFile
+	paths
+
+withProjectSearchPaths = (projectRoot, projFile, fn) ->
+	fallbackPaths = projectFallbackPaths projectRoot, projFile
 	return fn! unless #fallbackPaths > 0
 	:searchPaths = Content
 	Content\addSearchPath dir for dir in *fallbackPaths
@@ -1934,7 +1973,7 @@ HttpServer\postSchedule "/doc/read", (req) ->
 		result.docLanguage = language
 	result
 
-HttpServer\get "/read-sync", (req): success: false ->
+readSyncFile = (req): success: false ->
 	switch req when :params
 		:path = params
 		return success: false, message: "invalid path" unless type(path) == "string" and path ~= ""
@@ -1954,29 +1993,11 @@ HttpServer\get "/read-sync", (req): success: false ->
 							return fallbackResult
 				if fileResult := readFileAt targetPath
 					return fileResult
-		fallbackPaths = []
-		fallbackCandidates = []
-		if projectRoot := req.params.projectRoot
-			if projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
-				fallbackCandidates[] = Path projectRoot, "Script"
-				fallbackCandidates[] = projectRoot
-		if projFile := req.params.projFile
-			if projDir := getProjectDirFromFile projFile
-				fallbackCandidates[] = Path projDir, "Script"
-				fallbackCandidates[] = projDir
-			else
-				projDir = Path\getPath projFile
-				fallbackCandidates[] = projDir
-		for dir in *fallbackCandidates
-			if dir and dir ~= "" and Content\exist(dir) and Content\isdir(dir)
-				exists = false
-				for fallback in *fallbackPaths
-					if fallback == dir
-						exists = true
-						break
-				fallbackPaths[] = dir unless exists
-		if readResult := readFile fallbackPaths
+		if readResult := readFile projectFallbackPaths(params.projectRoot, params.projFile)
 			return readResult
+
+HttpServer\get "/read-sync", readSyncFile
+HttpServer\post "/read-sync", (req) -> readSyncFile params: req.body
 
 addGeneratedSourceHeader = (codes, language, file, preserveTIC80 = false) ->
 	header = "-- [#{language}]: #{file}"
@@ -1991,7 +2012,6 @@ compileFileAsync = (inputFile, sourceCodes, projectRoot = nil): nil ->
 	searchPath = if projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 		file = relativeToRoot(inputFile, projectRoot) or
 			relativeToRoot(inputFile, Content.assetPath) or
-			relativeToRoot(inputFile, projectRoot) or
 			inputFile
 		Path(projectRoot, "Script", "?.lua") .. ";" .. Path projectRoot, "?.lua"
 	elseif not Content\isAbsolutePath inputFile
@@ -2020,7 +2040,9 @@ compileFileAsync = (inputFile, sourceCodes, projectRoot = nil): nil ->
 			extraGlobal = if isTIC80 then tic80APIs else nil
 			success, message = LintYueGlobals codes, globals, true, extraGlobal
 			unless success
-				resultError = message
+				diagnostics = for [name, row, column] in *message
+					"#{file}:#{row}:#{column}: unknown global '#{name}'"
+				resultError = table.concat diagnostics, "\n"
 				return
 			if codes == ""
 				resultCodes = ""
@@ -2028,28 +2050,34 @@ compileFileAsync = (inputFile, sourceCodes, projectRoot = nil): nil ->
 			resultCodes = addGeneratedSourceHeader codes, "yue", file, isTIC80
 			resultCodes
 		if not success
-			Content\remove outputFile
 			if resultCodes == nil
 				resultCodes = false
+			elseif resultCodes ~= ""
+				resultCodes = false
+				resultError = "failed to save #{outputFile}"
 	when "tl"
 		isTIC80 = CheckTIC80Code sourceCodes
 		if isTIC80
 			sourceCodes = sourceCodes\gsub "^%-%-[ \t]*tic80[ \t]*", "require(\"tic80\")"
-		if codes, err := teal.toluaAsync sourceCodes, file, searchPath
+		codes, err = teal.toluaAsync sourceCodes, file, searchPath
+		if codes
 			if isTIC80
 				codes = codes\gsub "^require%(\"tic80\"%)", "-- tic80"
 			resultCodes = addGeneratedSourceHeader codes, "tl", file, isTIC80
-			Content\saveAsync outputFile, resultCodes
+			unless Content\saveAsync outputFile, resultCodes
+				resultCodes = false
+				resultError = "failed to save #{outputFile}"
 		else
-			Content\remove outputFile
 			resultCodes = false
 			resultError = err
 	when "xml"
-		if codes, err := xml.tolua sourceCodes
+		codes, err = xml.tolua sourceCodes
+		if codes
 			resultCodes = "-- [xml]: #{file}\n#{codes}"
-			Content\saveAsync outputFile, resultCodes
+			unless Content\saveAsync outputFile, resultCodes
+				resultCodes = false
+				resultError = "failed to save #{outputFile}"
 		else
-			Content\remove outputFile
 			resultCodes = false
 			resultError = err
 	wait -> resultCodes ~= nil
@@ -2088,12 +2116,19 @@ HttpServer\postSchedule "/build", (req): success: false ->
 				else
 					success: false, :message
 		switch Path\getExt path
+			when "gd", "tscn", "tres", "gdshader", "gdshaderinc"
+				if content := Content\loadAsync path
+					result = godotCheckAsync path, content, false
+					buildSucceeded = result.success and not result.skipped
+					return success: buildSucceeded, resultCodes: "", info: result.info
 			when "tl", "yue", "xml"
 				if '' == Path\getExt Path\getName path
 					if content := Content\loadAsync path
-						if resultCodes := compileFileAsync path, content, projectRoot
+						resultCodes, compileError = compileFileAsync path, content, projectRoot
+						if resultCodes
 							buildSucceeded = true
 							return success: true, :resultCodes
+						return success: false, message: compileError or "Compilation failed"
 			when "wa"
 				if projDir := getWaProjectDirFromFile path
 					message = Wasm\buildWaAsync projDir
@@ -2119,9 +2154,9 @@ visitAssets = (path, workspace, builtin, recursive = true) ->
 	dirs = Content\getDirs path
 	for dir in *dirs
 		if workspace
-			if dir in [".upload", ".download", ".www", ".build", ".git", ".cache", "node_modules"]
+			if dir in [".upload", ".download", ".www", ".build", ".git", ".cache", ".godot", ".native-export", "node_modules"]
 				continue
-		elseif dir == ".git"
+		elseif dir == ".git" or dir == ".godot"
 			continue
 		children = [] unless children
 		dirPath = Path path, dir
@@ -2139,6 +2174,10 @@ visitAssets = (path, workspace, builtin, recursive = true) ->
 	names = {}
 	for file in *files
 		if file in [".DS_Store",]
+			continue
+		ext = Path\getExt file
+		unless extentionLevels[ext]
+			names[file] = ""
 			continue
 		name = Path\getName file
 		if ext := names[name]
@@ -2192,13 +2231,14 @@ HttpServer\post "/assets/files", (req): success: false ->
 		builtin = relativeToRoot(path, Content.assetPath) ~= nil
 		return success: false unless workspace or builtin
 		return success: false unless Content\exist(path) and Content\isdir(path)
-		globs = {"**", "!**/.DS_Store"}
+		globs = {"**", "!**/.DS_Store", "!**/.godot/**"}
 		if workspace
 			globs = {
 				"**", "!**/.DS_Store"
 				"!**/.upload/**", "!**/.download/**"
 				"!**/.www/**", "!**/.build/**"
 				"!**/.git/**", "!**/.cache/**"
+				"!**/.godot/**"
 				"!**/node_modules/**"
 			}
 		files = [Path(path, file) for file in *Content\glob(path, globs, extentionLevels)]
@@ -2280,7 +2320,11 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			if workDir
 				Entry.allClear!
 				target = Path workDir, "init"
+				runId = Entry.getCurrentEntryStatus!.runId + 1
 				success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project"
+				if success and not err and req.body.waitForFrame == true
+					import "Script.Dev.RunTransition" as RunTransition
+					success, err = RunTransition.waitForFrameAsync Entry, runId, Content\exist Path(workDir, "project.godot")
 				target = target |> Path\getPath |> Path\getName
 				return :success, :target, :err
 		else
@@ -2298,7 +2342,11 @@ HttpServer\postSchedule "/run", (req): success: false ->
 		if workDir
 			entry.workDir = workDir
 			entry.projectRoot = workDir
+		runId = Entry.getCurrentEntryStatus!.runId + 1
 		success, err = Entry.enterEntryAsync entry
+		if success and not err and req.body.waitForFrame == true
+			import "Script.Dev.RunTransition" as RunTransition
+			success, err = RunTransition.waitForFrameAsync Entry, runId, workDir and Content\exist Path(workDir, "project.godot")
 		return :success, :err
 
 HttpServer\postSchedule "/agent/preview", (req): success: false, message: "invalid call" ->
@@ -2419,7 +2467,6 @@ minifyAsync = (sourcePath, minifyPath) ->
 	files
 
 zipping = false
-
 HttpServer\postSchedule "/zip", (req): success: false ->
 	switch req when {body: {:path, :zipFile, :obfuscated}}
 		goto failed if zipping
@@ -2625,18 +2672,30 @@ HttpServer\postSchedule "/wa/create", (req): {success: false, message: "invalid 
 			return success: false, message: "failed to copy template"
 		return success: true
 
-tsBuildGlobs =
-	- "**/*.ts"
-	- "**/*.tsx"
-	- "!**/.*/**"
-	- "!**/node_modules/**"
-
 tsSnapshotGlobs =
 	- "**/*.ts"
 	- "**/*.tsx"
 	- "**/*.lua"
 	- "!**/.*/**"
 	- "!**/node_modules/**"
+	- "!**/CMakeFiles/**"
+
+luaRuntimeModules = do
+	modules = {}
+	for name in pairs _compilerRuntimeModules or {}
+		modules[] = name
+	for name in *(_loveCompilerModules and _loveCompilerModules! or {})
+		modules[] = name
+	table.sort modules
+	modules
+
+HttpServer\post "/ts/runtime-modules", -> success: true, :luaRuntimeModules, assetPath: Content.assetPath
+
+compilerDeclarationRoot = ->
+	locale = if App.locale\match '^zh' then 'zh-Hans' else 'en'
+	Path Content.assetPath, "Script", "Lib", "Dora", locale
+
+compilerDefaultLib = -> Path compilerDeclarationRoot!, "Dora.d.ts"
 
 collectTSVirtualFiles = (sourceRoot) ->
 	files = []
@@ -2648,24 +2707,38 @@ collectTSVirtualFiles = (sourceRoot) ->
 			return
 		if content := Content\load file
 			entry = file: targetFile, :content
+			entry.sourcePath = file if virtualFile and Path\getExt(file) == "ts" and Path\getExt(Path\getName(file)) == "d"
 			entry.moduleName = moduleName if moduleName and moduleName ~= ""
 			seen[targetFile] = entry
 			files[] = entry
 	if sourceRoot and Content\exist(sourceRoot) and Content\isdir(sourceRoot)
-		for subFile in *Content\glob sourceRoot, tsSnapshotGlobs
-			addFile Path sourceRoot, subFile
-		libraryRoots =
-			- Path sourceRoot, "Script", "Lib"
-			- Path sourceRoot, "Lib"
-			- Path Content.assetPath, "Script", "Lib"
-		for libraryRoot in *libraryRoots
-			if Content\exist(libraryRoot) and Content\isdir(libraryRoot)
-				for subFile in *Content\glob libraryRoot, tsSnapshotGlobs
-					file = Path libraryRoot, subFile
-					virtualFile = Path sourceRoot, subFile
-					addFile file, nil, virtualFile
-	locale = if App.locale\match '^zh' then 'zh-Hans' else 'en'
-	declarationRoot = Path Content.assetPath, "Script", "Lib", "Dora", locale
+		builtinScriptRoot = Path Content.assetPath, "Script"
+		-- Builtin scripts support both asset-root and Script-root module names.
+		builtinPrefix = if relativeToRoot(sourceRoot, builtinScriptRoot) == ""
+			"Script/"
+		elseif relativeToRoot(sourceRoot, Content.assetPath) == ""
+			""
+		else
+			nil
+		for subFile in *Content\glob(sourceRoot, tsSnapshotGlobs, nil, false)
+			file = Path sourceRoot, subFile
+			moduleName = nil
+			if builtinPrefix and Path\getExt(file) in ["ts", "tsx"] and Path\getExt(Path\getName(file)) ~= "d"
+				if relative := relativeToRoot file, builtinScriptRoot
+					moduleName = (builtinPrefix .. Path\replaceExt(relative, ""))\gsub "\\", "/"
+			addFile file, moduleName
+		libraryRoot = Path Content.assetPath, "Script", "Lib"
+		if Content\isdir libraryRoot
+			for subFile in *Content\glob(libraryRoot, tsSnapshotGlobs, nil, false)
+				addFile Path(libraryRoot, subFile), nil, Path(sourceRoot, subFile)
+	for namespace in *{"Dev", "Tools"}
+		builtinRoot = Path Content.assetPath, "Script", namespace
+		if Content\isdir builtinRoot
+			for subFile in *Content\glob(builtinRoot, tsSnapshotGlobs, nil, false)
+				file = Path builtinRoot, subFile
+				addFile file, nil, Path(sourceRoot, namespace, subFile)
+				addFile file, nil, Path(sourceRoot, "Script", namespace, subFile)
+	declarationRoot = compilerDeclarationRoot!
 	for file in *Content\getFiles declarationRoot
 		if Path\getExt(file) == "ts" and Path\getExt(Path\getName(file)) == "d"
 			fullPath = Path declarationRoot, file
@@ -2682,6 +2755,25 @@ collectTSVirtualFiles = (sourceRoot) ->
 	files
 
 supportsCompilerWebView = -> App.platform in ["Android", "macOS", "Windows"]
+projectCompilerScriptRoot = (sourceRoot) ->
+	return nil unless sourceRoot and not relativeToRoot(sourceRoot, Content.assetPath)
+	GetProjectScriptRoot sourceRoot
+
+HttpServer\postSchedule "/ts/snapshot", (req): invalidArguments ->
+	switch req when {body: {:file}}
+		return invalidArguments unless type(file) == "string" and Content\isAbsolutePath(file) and Path\getExt(file) in ["ts", "tsx"]
+		file = Path(Path\getPath(file), Path\getFilename(file))
+		snapshotRoot = getProjectDirFromFile(file) or Path\getPath(file)
+		return invalidArguments unless relativeToRoot(snapshotRoot, Content.writablePath) or relativeToRoot(snapshotRoot, Content.assetPath)
+		return
+			success: true
+			projectRoot: snapshotRoot
+			projectScriptRoot: projectCompilerScriptRoot snapshotRoot
+			files: collectTSVirtualFiles snapshotRoot
+			:luaRuntimeModules
+			assetPath: Content.assetPath
+			defaultLibFileName: compilerDefaultLib!
+
 webIDECompilerReady = false
 webIDEConnectionGeneration = 0
 tsProbeId = 0
@@ -2744,7 +2836,7 @@ transpileTSFileWithWebIDE = do
 						else
 							result = success: false, :file, message: res.message or "Compiler returned no Lua output", failureKind: if res.success then "tool" else res.failureKind
 						done = true
-		emit "AppWS", "Send", json.encode name: "TranspileTS", id: requestId, :file, :content, projectRoot: sourceRoot, :files
+		emit "AppWS", "Send", json.encode name: "TranspileTS", id: requestId, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, :luaRuntimeModules, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
 		deadline = App.runningTime + 30
 		wait -> done or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
 		listener\removeFromParent!
@@ -2850,7 +2942,11 @@ transpileTSFileWithCompiler = (file, content, sourceRoot, files, isCancelled) ->
 		:file
 		:content
 		projectRoot: sourceRoot
+		projectScriptRoot: projectCompilerScriptRoot sourceRoot
 		:files
+		:luaRuntimeModules
+		assetPath: Content.assetPath
+		defaultLibFileName: compilerDefaultLib!
 	deadline = App.runningTime + compilerBuildTimeout
 	wait -> compilerResults[jobId] or compilerFailure or App.runningTime >= deadline or (isCancelled and isCancelled!)
 	response = compilerResults[jobId]
@@ -2873,8 +2969,8 @@ compilerFailureListener\gslot "AppCompilerFailure", (message) ->
 	compilerReady = false
 
 transpileTSFile = (file, content, sourceRoot, files, isCancelled) ->
-	if supportsCompilerWebView! and not files
-		files = collectTSVirtualFiles sourceRoot or Path\getPath file
+	sourceRoot or= getProjectDirFromFile(file) or Path\getPath(file)
+	files or= collectTSVirtualFiles sourceRoot
 	if HttpServer.wsConnectionCount > 0
 		result = transpileTSFileWithWebIDE file, content, sourceRoot, files, isCancelled
 		return result if result.success or result.interrupted or result.failureKind ~= "tool" or not supportsCompilerWebView!
@@ -2882,6 +2978,41 @@ transpileTSFile = (file, content, sourceRoot, files, isCancelled) ->
 	if supportsCompilerWebView!
 		return transpileTSFileWithCompiler file, content, sourceRoot, files, isCancelled
 	success: false, :file, message: "Web IDE compiler not connected", failureKind: "tool"
+
+buildTypeScriptFiles = (files, sourceRoot, isCancelled, onResult) ->
+	messages = []
+	recordResult = (result) ->
+		messages[] = result
+		onResult result if onResult
+	fileData = {}
+	for file in *files
+		continue if "d" == Path\getExt Path\getName file
+		if content := Content\load file
+			continue if content\match "^%s*<%?xml"
+			fileData[file] = content
+			emit "AppWS", "Send", json.encode name: "UpdateFile", :file, exists: true, :content, projectRoot: sourceRoot
+		else
+			recordResult success: false, :file, message: "failed to read file"
+	if next fileData
+		snapshot = collectTSVirtualFiles sourceRoot
+		for file, content in pairs fileData
+			break if isCancelled and isCancelled!
+			recordResult transpileTSFile file, content, sourceRoot, snapshot, isCancelled
+	messages
+
+logTypeScriptBuildResult = (result) ->
+	file = result.file
+	title = relativeToRoot(file, Content.writablePath) or relativeToRoot(file, Content.assetPath) or file
+	if result.success
+		Log "Info", "Built #{title}"
+	else
+		message = result.message
+		Log "Error", if message then "Failed to build #{title}\n#{message}" else "Failed to build #{title}"
+
+buildTypeScriptBatchWithLog = (files, sourceRoot) ->
+	return {} if #files == 0
+	Log "Info", "Building TypeScript (#{#files} files)"
+	buildTypeScriptFiles files, sourceRoot, nil, logTypeScriptBuildResult
 
 HttpServer\postSchedule "/ts/build", (req): success: false ->
 	finishUpdate = AgentHost.holdSourceUpdate (req.body or {}).path
@@ -2894,33 +3025,28 @@ HttpServer\postSchedule "/ts/build", (req): success: false ->
 		sourceRoot = getProjectSourceRoot projectRoot
 		unless Content\exist path
 			return success: false, message: "path not existed"
+		isDir = Content\isdir path
+		sourceRoot or= if isDir then path else getProjectDirFromFile(path) or Path\getPath(path)
 		messages = []
-		if not Content\isdir path
-			unless Path\getExt(path) in ["ts", "tsx"]
-				return success: false, message: "expecting a TypeScript file"
-			content = Content\load path
-			unless content
-				return success: false, message: "failed to read file"
-			emit "AppWS", "Send", json.encode name: "UpdateFile", file: path, exists: true, :content, projectRoot: sourceRoot
-			if "d" ~= Path\getExt Path\getName path
-				files = collectTSVirtualFiles sourceRoot or Path\getPath path
-				messages[] = transpileTSFile path, content, sourceRoot, files
+		if not isDir
+			return success: false, message: "expecting a TypeScript file" unless Path\getExt(path) in ["ts", "tsx"]
+			messages = buildTypeScriptFiles {path}, sourceRoot, nil, logTypeScriptBuildResult
+		elseif selected := req.body.files
+			return success: false, message: "invalid TypeScript targets" unless type(selected) == "table"
+			for file in *selected
+				unless type(file) == "string" and Content\isAbsolutePath(file) and relativeToRoot(file, path) and Path\getExt(file) in ["ts", "tsx"]
+					return success: false, message: "TypeScript target must be inside the build directory"
+			messages = buildTypeScriptBatchWithLog selected, sourceRoot
 		else
-			fileData = {}
-			for subFile in *Content\glob path, tsBuildGlobs
-				file = Path path, subFile
-				if content := Content\load file
-					fileData[file] = content
-					emit "AppWS", "Send", json.encode name: "UpdateFile", :file, exists: true, :content, projectRoot: sourceRoot
-				else
-					messages[] = success: false, :file, message: "failed to read file"
-			files = collectTSVirtualFiles sourceRoot or path
-			for file, content in pairs fileData
-				continue if "d" == Path\getExt Path\getName file
-				messages[] = transpileTSFile file, content, sourceRoot, files
+			import "Agent.Tool.BuildPlan" as BuildPlan
+			for unit in *BuildPlan.planDirectoryBuild(path, sourceRoot, {"!**/.*/**"})
+				files = [file for file in *unit.files when Path\getExt(file) in ["ts", "tsx"]]
+				for result in *buildTypeScriptBatchWithLog(files, unit.projectRoot or sourceRoot)
+					messages[] = result
 		success = true
 		for item in *messages
-			success = false unless item.success
+			unless item.success
+				success = false
 		message = nil
 		message = "TypeScript compilation failed" unless success
 		buildSucceeded = success
@@ -3013,14 +3139,51 @@ status = {}
 export default status
 
 status.transpileTSFile = transpileTSFile
+status.buildTypeScriptFiles = buildTypeScriptFiles
 
-status.buildAsync = (path) ->
+HttpServer\post "/build/plan", (req): invalidArguments ->
+	switch req when {body: {:path}}
+		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath(path) and Content\isdir(path)
+		import "Agent.Tool.BuildPlan" as BuildPlan
+		project = getProjectDirFromFile Path path, "__dora_project_root_search__.lua"
+		switch req.body.mode
+			when "editor"
+				return invalidArguments unless relativeToRoot(path, Content.writablePath) or relativeToRoot(path, Content.assetPath)
+				return success: true, units: BuildPlan.planDirectoryBuild path, project, nil, extentionLevels
+			when "cli"
+				return success: true, units: BuildPlan.planDirectoryBuild path, project, {"!**/API/**", "!**/build/**", "!**/dist/**", "!**/target/**", "!**/vendor/**"}
+		return success: true, units: BuildPlan.planDirectoryBuild path, project
+
+-- Manual Web IDE builds share the Agent's editor version, import checks and lock.
+HttpServer\postSchedule "/godot/project", (req): invalidArguments ->
+	switch req when {body: {:path}}
+		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
+		releaseAgent = AgentHost.acquire!
+		close _ = <close>: -> releaseAgent!
+		import "Agent.Tool.GodotBuild" as GodotBuild
+		project = GodotBuild.findGodotProject(Content.writablePath, path) or GodotBuild.findGodotProject(Content.assetPath, path)
+		return success: true, found: false unless project
+		return success: true, found: true, projectRoot: project unless req.body.build == true
+		local result
+		promise = GodotBuild.buildGodotProject project
+		onFulfilled = (_, value) ->
+			result = value
+		onRejected = (_, err) ->
+			result = success: false, message: tostring err
+		promise["then"] promise, onFulfilled, onRejected
+		wait -> result ~= nil
+		result.found = true
+		result.projectRoot = project
+		return result
+
+status.buildAsync = (path, projectRoot = nil) ->
 	if not Content\exist path
 		return success: false, file: path, message: "file not existed"
 	switch Path\getExt path when "tl", "yue", "xml"
 		if '' == Path\getExt Path\getName path
 			if content := Content\loadAsync path
-				if resultCodes, err := compileFileAsync path, content
+				resultCodes, err = compileFileAsync path, content, projectRoot
+				if resultCodes
 					return success: true, file: path
 				else
 					return success: false, file: path, message: err
@@ -3079,7 +3242,9 @@ HttpServer\postSchedule "/git/commit-files", (req): invalidArguments ->
 		return res unless res.success
 		return success: true, status: res.status, data: res.status and res.status.data
 
-thread ->
+-- Server startup belongs to the persistent runtime, not the current game.
+-- A cold project link can clear game routines while web assets are still copying.
+Director.systemScheduler\schedule once ->
 	doraWeb = Path Content.assetPath, "www", "index.html"
 	doraReady = Path Content.appPath, ".www", "dora-ready"
 	if Content\exist(doraWeb) or Content\exist(doraWeb .. ".gz")
@@ -3131,3 +3296,158 @@ thread ->
 	else
 		status.url = nil
 		print "8866 Port not available!"
+
+nativeExportFormats = (root) ->
+	relative = relativeToRoot root, Content.writablePath
+	return nil unless relative and relative ~= ""
+	-- Reject paths that bypass the workspace via a hidden folder or traversal.
+	for part in relative\gmatch "[^/\\]+"
+		return nil if part\sub(1, 1) == "."
+	return nil if App.platform == "Web"
+	{"windows", "android"}
+
+nativeExportInfo = (projectRoot) ->
+	formats = nativeExportFormats projectRoot
+	legacy = if formats
+		switch App.platform
+			when "Windows" then "windows"
+			when "Android" then "android"
+	success: true, found: true, :projectRoot, title: Path\getFilename(projectRoot), nativeExports: formats, nativeExport: legacy, androidExportOnDevice: App.platform == "Android"
+
+
+nativeExporting = false
+exportTemplateJobs = {}
+
+exportGame = (req, signing, job) ->
+	switch req when {body: {:path, :format}}
+		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
+		formats = nativeExportFormats path
+		web = format in {"html", "http"}
+		return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
+		if signing
+			return invalidArguments unless format == "android" and App.platform in {"macOS", "Windows", "Linux", "iOS"}
+			android = req.body.android
+			return invalidArguments unless type(android) == "table" and type(android.game) == "table"
+			return invalidArguments unless type(android.password) == "string" and #android.password > 0 and #android.password <= 1024
+			return invalidArguments if android.key ~= nil and (type(android.key) ~= "string" or #android.key > 1400000)
+		elseif format == "android" and App.platform ~= "Android"
+			return success: false, message: "Use the local APK signing endpoint"
+		zh = App.locale\match "^zh"
+		local entry
+		for file in *Content\getFiles path
+			if Path\getName(file)\lower! == "init" and Path\getExt(file) in ["lua", "yue", "tl", "xml", "wasm"]
+				entry = Path path, Path\replaceExt(file, "")
+				break
+		unless entry
+			return success: false, message: zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first"
+		local template
+		if job
+			template = {
+				chooseSource: (target, message) ->
+					job.target = target
+					job.attempt = (job.attempt or 0) + 1
+					job.message = message
+					job.source = nil
+					job.progress = 0
+					expires = App.runningTime + 180
+					wait -> job.source or job.canceled or App.runningTime >= expires
+					unless job.source or job.canceled
+						error zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0
+					job.source
+				onProgress: (status) ->
+					job.progress = status.progress
+					job.target = nil if status.progress >= 1
+			}
+		title = Path\getFilename path
+		exporter = require "Script.Dev.NativeGameExport"
+		if format == "android" and not signing
+			ok, result = pcall exporter.exportAndroid, path, entry, title, template
+			return success: true if ok
+			return success: false, canceled: job and job.canceled, message: tostring result
+		import "dora.new_game_id" as newId
+		destination = Path Content.writablePath, ".download", "native-#{newId!}"
+		unless Content\mkdir destination
+			return success: false, message: zh and "无法创建导出目录" or "Could not create the export directory"
+		ok, result = pcall ->
+			if format == "windows"
+				archive = exporter.exportWindows path, entry, title, destination, template
+				return success: true, :archive
+			archive, signingKey = exporter.exportPackage format, path, entry, destination, req.body.android, template
+			success: true, :archive, :signingKey
+		return result if ok
+		Content\remove destination
+		return success: false, canceled: job and job.canceled, message: tostring result
+	invalidArguments
+
+releaseExportJob = (job, removeArchive) ->
+	exportTemplateJobs[job.id] = nil
+	if removeArchive and job.result.archive
+		Content\remove Path\getPath job.result.archive
+	job.result = nil
+
+handleNativeExport = (req, signing = false) ->
+	body = req.body
+	return invalidArguments unless type(body) == "table"
+	id = body.templateJob
+	if id ~= nil
+		return invalidArguments unless type(id) == "string" and #id == 32 and id\match "^[0-9a-f]+$"
+	if action := body.templateAction
+		job = exportTemplateJobs[id]
+		return invalidArguments unless job and job.signing == signing
+		if action == "status"
+			if result := job.result
+				if body.retainResult == true
+					-- Give the browser time to fetch the archive, including one retry.
+					unless job.read
+						job.read = true
+						job.expires = App.runningTime + 21 * 60
+				else
+					-- Legacy clients take ownership of the archive on their first read.
+					releaseExportJob job, false
+				return success: true, :result, retained: body.retainResult == true
+		elseif action == "finish"
+			return invalidArguments unless job.result and job.read
+			releaseExportJob job, true
+			return success: true
+		elseif action == "cancel" or action in ["AtomGit", "GitHub"]
+			return invalidArguments unless job.target and not job.source and not job.canceled and not job.result
+			return invalidArguments if body.templateAttempt and body.templateAttempt ~= job.attempt
+			if action == "cancel"
+				job.canceled = true
+			else
+				job.source = action
+				job.message = nil
+		else
+			return invalidArguments
+		return success: true, target: job.target, source: job.source, progress: job.progress, canceled: job.canceled, attempt: job.attempt, message: job.message
+	if existing := exportTemplateJobs[id]
+		return invalidArguments unless existing.signing == signing
+		return success: true, pending: true
+	if nativeExporting
+		zh = App.locale\match "^zh"
+		return success: false, message: zh and "正在导出游戏" or "A game export is in progress"
+	nativeExporting = true
+	unless id
+		close _ = <close>: -> nativeExporting = false
+		return exportGame req, signing
+	job = {:id, :signing}
+	exportTemplateJobs[id] = job
+	-- The export outlives the initiating HTTP request and is polled through
+	-- the same route, including its local-only policy for APK signing.
+	Director.systemScheduler\schedule once ->
+		ok, result = pcall exportGame, req, signing, job
+		req = nil
+		job.result = ok and result or {success: false, message: tostring result}
+		result = nil
+		nativeExporting = false
+		job.expires = App.runningTime + 120
+		while exportTemplateJobs[id] == job
+			remaining = job.expires - App.runningTime
+			if remaining <= 0
+				releaseExportJob job, true
+				break
+			sleep remaining
+	success: true, pending: true
+
+HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
+HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true

@@ -1,6 +1,8 @@
 // Native GL backend: Linux/Android EGL / Windows WGL. The module owns a shared context.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntimeServices.h"
+#include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
 #include "Godot/GodotBridgeOutput.h"
 #include "Godot/GodotBridgeIME.h"
@@ -48,6 +50,7 @@ DoraGodotProjectAPI projectAPI{};
 void *library=nullptr,*activeHandle=nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
+GodotRuntimeLog runtimeLog;
 void encodeFrame(bgfx::RendererType::Enum,uint32_t,void *,bool,void *);
 void shutdownInterop(bgfx::RendererType::Enum,void *);
 bool loadAPI() {
@@ -180,6 +183,13 @@ bool loadAPI() {
 #endif
     api=candidate; glAPI=extension;
 #endif // !BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_EMSCRIPTEN
+    runtimeLog.connect(godotWebLogAPI());
+#elif BX_PLATFORM_WINDOWS
+    runtimeLog.connect([](const char *name) {return GetProcAddress((HMODULE)library,name);});
+#else
+    runtimeLog.connect([](const char *name) {return dlsym(library,name);});
+#endif
     bgfx::setNativeFrameCallback(encodeFrame,nullptr);
     bgfx::setNativeShutdownCallback(shutdownInterop,nullptr);
     return true;
@@ -203,9 +213,10 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
     }
     void fail(std::string message) {
         if (message.empty()) message="Godot operation failed without a runtime diagnostic";
+        auto unreported=runtimeLog.failureText(message);
         auto self=shared_from_this();
-        SharedApplication.invokeInLogic([self,message=std::move(message)] {
-            self->error(message); Error("GodotNode: {}",message); self->close();
+        SharedApplication.invokeInLogic([self,message=std::move(message),unreported=std::move(unreported)] {
+            self->error(message); if (!unreported.empty()) Error("GodotNode: {}",unreported); self->close();
         });
     }
     bool bindTargets(const std::vector<bgfx::TextureHandle> &handles,int width,int height) {
@@ -236,6 +247,7 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
 #endif
             (uint32_t)width,(uint32_t)height,(uint32_t)buffers,
             project.c_str(),scene.c_str(),bgfx::getInternalData()->context};
+        runtimeLog.beginProject();
         self->_handle=api.open(&config);
         if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
         activeHandle=self->_handle;
@@ -261,9 +273,11 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
         if (first && !self->_reads.produced(0,first)) { self->fail("invalid initial Godot GL production"); return; }
         activeSession=self;
         if (audioAPI.read_pcm && !self->_audio.configure(audioAPI,self->_handle)) { self->fail("Godot audio stream configuration failed"); return; }
-        SharedApplication.invokeInLogic([self,width,height,first,initialOutput,initialIME,hasInitialIME] {
+        const std::string diagnostic=api.last_error(self->_handle);
+        SharedApplication.invokeInLogic([self,width,height,first,initialOutput,initialIME,hasInitialIME,diagnostic] {
             if (self->_closing) return;
             auto *node=self->node(); if (!node) { self->close(); return; }
+            self->runtimeDiagnostic(diagnostic);
             if (hasInitialIME) self->applyIME(initialIME);
             bgfx::TextureInfo info{}; bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
             for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
@@ -340,8 +354,10 @@ public:
                 }
             if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GL production"); return; }
             DoraGodotIMEState ime{};const bool imeChanged=self->queryIME(ime);
-            SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged] {
+            const std::string diagnostic=api.last_error(self->_handle);
+            SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
                 if (self->_closing || self->_generation!=generation) return;
+                self->runtimeDiagnostic(diagnostic);
                 if (imeChanged) self->applyIME(ime);
                 if (!self->_ring.publish(reservation,sequence)) { self->fail("stale Godot GL publication"); return; }
                 if (auto *node=self->node()) node->setTexture(self->_textures[reservation.slot]);
@@ -491,6 +507,7 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool en
     // Closing at consumer-end can release activeSession. Keep the callback
     // receiver alive until it has dispatched the unload acknowledgement.
     if (auto session=activeSession) session->encode(frame,end);
+    runtimeLog.pump();
 }
 void shutdownInterop(bgfx::RendererType::Enum,void *) {
     bootQueue.clear();
@@ -505,7 +522,8 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
             Info("GodotRuntime shutdown: produced={}, completed={}, gpuErrors={}",stats.produced,stats.completed,stats.gpu_errors);
             activeHandle=nullptr;
         }
-        api.shutdown(); api={}; glAPI={};
+        api.shutdown();
+        runtimeLog.disconnect(); api={}; glAPI={};
         activeSession.reset(); audioAPI={}; targetsAPI={}; outputAPI={}; imeAPI={};
 #if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
         projectAPI={};
@@ -515,5 +533,21 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
 }
 }
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node) { return std::make_shared<GLSession>(node); }
+std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content) {
+    if(!loadAPI()) return {false,loaderError};
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+#if BX_PLATFORM_EMSCRIPTEN
+    return callGodotWebService(config,file,content,operation);
+#else
+    return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
+        #if BX_PLATFORM_WINDOWS
+        return GetProcAddress(static_cast<HMODULE>(library),name);
+#else
+        return dlsym(library,name);
+#endif
+
+    });
+#endif
+}
 void shutdownGodotGLRuntime() { /* Native GL teardown runs before the host context is destroyed. */ }
 NS_DORA_END

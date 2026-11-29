@@ -17,7 +17,6 @@ def godotRuntimePackages = godotRuntimeOverride ? [rootProject.file(godotRuntime
     rootProject.file("../../../build/godot-component/android/${godotArch[it]}/release/package")
 }
 def godotRuntimePackage = godotRuntimePackages.first()
-def pythonExecutable = project.findProperty('dora.python') ?: (System.getProperty('os.name').startsWith('Windows') ? 'python' : 'python3')
 // Keep source assets intact when packaging a standalone Godot-enabled game.
 def godotAssets = rootProject.file(godotEnabled && project.findProperty('dora.godot.assets')
     ? project.findProperty('dora.godot.assets')
@@ -94,7 +93,7 @@ if (!xmakeExecutable || !new File(xmakeExecutable.toString()).isFile()) {
 def doraNdkVersion = godotEnabled ? '29.0.14206865' : '26.1.10909125'
 def prepareXmakeAndroid = tasks.register('prepareXmakeAndroid', Exec) {
 	workingDir rootProject.file('../../..')
-	commandLine xmakeExecutable, 'dora-android-prepare', '-P', rootProject.file('../../..').absolutePath, "--sdk=${android.sdkDirectory}", "--ndk-version=${doraNdkVersion}"
+	commandLine xmakeExecutable, 'android-prepare', '-P', rootProject.file('../../..').absolutePath, "--sdk=${android.sdkDirectory}", "--ndk-version=${doraNdkVersion}"
 }
 
 android {
@@ -156,7 +155,7 @@ android {
             if (godotEnabled) keepDebugSymbols += ['**/libgodot_android.so']
 		}
 		resources {
-			excludes += ['classes.dex']
+			excludes += ['classes.dex', 'META-INF/versions/9/OSGI-INF/MANIFEST.MF']
 		}
 	}
 	compileOptions {
@@ -174,7 +173,7 @@ def prepareProductionGodot = godotEnabled ? tasks.register('prepareProductionGod
             project.exec {
                 workingDir engineRoot
                 environment 'DORA_XMAKE', xmakeExecutable
-                commandLine pythonExecutable, new File(engineRoot, 'Tools/Godot/build_component.py'),
+                commandLine xmakeExecutable, 'lua', new File(engineRoot, 'Tools/Godot/build_component.lua'),
                     '--platform', 'android', '--arch', godotArch[abi], '--mode', 'release',
                     '--sdk', android.sdkDirectory, '--jobs', nativeJobs ?: '2'
             }
@@ -182,12 +181,12 @@ def prepareProductionGodot = godotEnabled ? tasks.register('prepareProductionGod
         godotRuntimePackages.each { runtime ->
             project.exec {
                 workingDir engineRoot
-                commandLine pythonExecutable, new File(engineRoot, 'Tools/Godot/verify_package.py'), runtime
+                commandLine xmakeExecutable, 'lua', new File(engineRoot, 'Tools/Godot/verify_package.lua'), runtime
             }
         }
         if (!project.findProperty('dora.godot.javaAar')) project.exec {
             workingDir engineRoot
-            commandLine pythonExecutable, new File(engineRoot, 'Tools/Godot/prepare_android_aar.py'), '--sdk', android.sdkDirectory
+            commandLine xmakeExecutable, 'lua', new File(engineRoot, 'Tools/Godot/prepare_android_aar.lua'), '--sdk', android.sdkDirectory
         }
     }
 } : null
@@ -199,11 +198,13 @@ if (!waArtifact.isFile()) {
 	logger.lifecycle('Preparing xmake-managed Android Wa runtime for Gradle Sync')
 	project.exec {
 		workingDir rootProject.file('../../..')
-		commandLine xmakeExecutable, 'dora-android-prepare', '-P', rootProject.file('../../..').absolutePath, "--sdk=${android.sdkDirectory}", "--ndk-version=${doraNdkVersion}"
+		commandLine xmakeExecutable, 'android-prepare', '-P', rootProject.file('../../..').absolutePath, "--sdk=${android.sdkDirectory}", "--ndk-version=${doraNdkVersion}"
 	}
 }
 
 dependencies {
+	implementation 'com.android.tools.build:apksig:8.6.1'
+	implementation 'org.bouncycastle:bcpkix-jdk18on:1.79'
     if (godotEnabled) {
         implementation files(godotJava).builtBy(prepareProductionGodot)
         implementation 'org.jetbrains.kotlin:kotlin-stdlib:2.1.21'
@@ -239,7 +240,7 @@ tasks.configureEach {
 		dependsOn prepareXmakeAndroid
         if (godotEnabled) dependsOn prepareProductionGodot
         if (godotEnabled) doFirst {
-            if (!godotJava.isFile()) throw new GradleException('Run Tools/Godot/prepare_android_aar.py first')
+            if (!godotJava.isFile()) throw new GradleException('Run xmake lua Tools/Godot/prepare_android_aar.lua first')
 
         }
 	}

@@ -87,6 +87,38 @@ load: function(self: Content, filename: string): string
 | --- | --- |
 | string | 读取的文件内容。 |
 
+## read
+
+**类型：** 函数。
+
+**描述：**
+
+从解压后文件中以 0 为起点的 `offset` 字节位置，最多读取 `length` 字节。支持二进制文件、ZIP 条目和 Android APK 资源。普通文件直接定位；压缩条目从头逐块解压，内存有界，但较大偏移可能较慢。内存中只保留请求范围的数据。
+
+**签名：**
+```tl
+read: function(self: Content, filename: string, offset: integer, length: integer): string
+```
+
+**参数：**
+
+| 参数 | 类型 | 描述 |
+| --- | --- | --- |
+| filename | string | 要读取的文件名。 |
+| offset | integer | 从 0 开始的非负字节偏移。 |
+| length | integer | 最多读取的非负字节数。 |
+
+**返回值：**
+
+| 类型 | 描述 |
+| --- | --- |
+| string | 二进制字符串；到末尾时可能短于请求长度。到达末尾、长度为 0、参数无效或读取失败时返回空字符串。 |
+
+**用法：**
+```lua
+local header = Content:read("image.png", 0, 24)
+```
+
 ## loadExcel
 
 **类型：** 函数。
@@ -126,6 +158,8 @@ loadExcel: function(self: Content, filename: string, sheetNames?: {string}):
 **描述：**
 
 &emsp;&emsp;保存文本内容到指定文件名的文件中。
+
+相对路径命中搜索路径或资源路径中的文件时覆盖该文件，否则保存到 writablePath 下。
 
 **签名：**
 ```tl
@@ -177,6 +211,8 @@ exist: function(self: Content, filename: string): boolean
 **描述：**
 
 &emsp;&emsp;创建具有指定路径的新目录。
+
+相对写入目标优先使用搜索路径或资源路径的命中结果，未命中时使用 writablePath。
 
 **签名：**
 ```tl
@@ -253,6 +289,8 @@ remove: function(self: Content, path: string): boolean
 
 &emsp;&emsp;复制指定路径下的单个文件或目录下的所有文件到目标路径。
 
+相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
+
 **签名：**
 ```tl
 copy: function(self: Content, srcPath: string, dstPath: string): boolean
@@ -278,6 +316,8 @@ copy: function(self: Content, srcPath: string, dstPath: string): boolean
 **描述：**
 
 &emsp;&emsp;移动指定路径下的单个文件或目录到目标路径。
+
+相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 
 **签名：**
 ```tl
@@ -495,6 +535,8 @@ loadExcelAsync: function(self: Content, filename: string, sheetNames?: {string})
 
 &emsp;&emsp;异步将指定内容保存到指定文件名的文件中。
 
+相对路径命中搜索路径或资源路径中的文件时覆盖该文件，否则保存到 writablePath 下。
+
 **签名：**
 ```tl
 saveAsync: function(self: Content, filename: string, content: string): boolean
@@ -520,6 +562,8 @@ saveAsync: function(self: Content, filename: string, content: string): boolean
 **描述：**
 
 &emsp;&emsp;异步从源路径复制文件或文件夹到目标路径。
+
+相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 
 **签名：**
 ```tl
@@ -547,6 +591,8 @@ copyAsync: function(self: Content, src: string, dst: string): boolean
 
 &emsp;&emsp;异步将指定文件夹压缩为具有指定文件名的 ZIP 归档文件。
 
+相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
+
 **签名：**
 ```tl
 zipAsync: function(self: Content, folderPath: string, zipFile: string, filter?: function(string): boolean): boolean
@@ -573,6 +619,8 @@ zipAsync: function(self: Content, folderPath: string, zipFile: string, filter?: 
 **描述：**
 
 &emsp;&emsp;异步将指定 ZIP 归档文件解压缩到指定的文件夹目录。
+
+相对源路径和目标路径优先使用搜索路径或资源路径的命中结果，未命中时回退到 writablePath。
 
 **签名：**
 ```tl
@@ -603,7 +651,7 @@ unzipAsync: function(self: Content, zipFile: string, folderPath: string, filter?
 
 **签名：**
 ```tl
-glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {string: integer}): {string}
+glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {string: integer}, followSymlinks?: boolean): {string}
 ```
 
 **参数：**
@@ -613,6 +661,7 @@ glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {
 | path | string | 要搜索的目录的路径。 |
 | globs | \{string} | 用于匹配文件名或相对路径的 glob 模式列表。示例：<br/>- 目标目录下（不包含子目录）的 .txt 文件和 .json 文件：["*.txt", "*.json"]<br/>- 目标目录下的所有文件，但排除 .txt 文件：["**", "!**.txt"] |
 | extensionLevels | \{[string]: integer} | [可选] 扩展名到优先级的映射，用于同名不同后缀时选择优先级最高的文件。 |
+| followSymlinks | boolean | 遍历时是否包含遇到的符号链接，默认为 true。 |
 
 **返回值：**
 

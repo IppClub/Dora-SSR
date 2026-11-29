@@ -413,7 +413,7 @@ function sanitizeVisionActionParamsForCompression(params: Record<string, unknown
 	const projected: Record<string, unknown> = {};
 	if (typeof params.question === "string") projected.question = params.question;
 	if (typeof params.criteria === "string") projected.criteria = params.criteria;
-	if (isArray(params.paths)) projected.imageCount = params.paths.length;
+	if (isArray(params.paths)) projected.paths = params.paths.slice(0, 3);
 	return projected;
 }
 
@@ -428,6 +428,11 @@ function projectVisionResultForCompression(content: string): string {
 	}
 	const projected: Record<string, unknown> = {};
 	if (decoded.success !== undefined) projected.success = decoded.success;
+	if (isArray(decoded.paths)) projected.paths = decoded.paths.slice(0, 3);
+	if (isArray(decoded.images)) projected.images = decoded.images.slice(0, 3).map(item => {
+		if (!isRecord(item)) return {};
+		return {path: item.path, width: item.width, height: item.height};
+	});
 	if (typeof decoded.report === "string") {
 		projected.report = truncateHistoryText(
 			decoded.report,
@@ -446,7 +451,20 @@ function projectVisionResultForCompression(content: string): string {
 	return toJson(projected, false);
 }
 
+// Tool content is a string in the provider request. Lua table iteration order
+// changes across processes, so re-encoding projected objects must sort keys.
+function encodeProjectedResult(value: unknown): string {
+	const [encoded] = AgentUtils.safeStableJsonEncode(value, false);
+	return encoded ?? toJson(value, false);
+}
+
 function projectToolResultContentForLLM(tool: string, content: string): string {
+	// read_file is normalized before persistence. Its saved bytes are already
+	// bounded and need no further projection.
+	if (tool === "read_file") return content;
+	const isEdit = tool === "edit_file" || tool === "write_file" || tool === "delete_file";
+	const needsProjection = isEdit || tool === "build" || tool === "execute_command";
+	if (!needsProjection && content.length <= AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars) return content;
 	const [decoded] = AgentUtils.safeJsonDecode(content);
 	if (!isRecord(decoded) || isArray(decoded)) {
 		return truncateHistoryText(
@@ -456,17 +474,14 @@ function projectToolResultContentForLLM(tool: string, content: string): string {
 		);
 	}
 	let projected = decoded;
-	if (tool === "edit_file" || tool === "delete_file") {
+	if (isEdit) {
 		projected = projectEditResultForLLM(decoded);
 	} else if (tool === "build") {
 		projected = projectBuildResultForLLM(decoded);
 	} else if (tool === "execute_command") {
 		projected = projectCommandResultForLLM(decoded);
 	}
-	const encoded = toJson(projected, false);
-	// read_file is already normalized once, before it enters session history.
-	// Keep that representation stable across later requests for prompt caching.
-	if (tool === "read_file") return encoded;
+	const encoded = needsProjection ? encodeProjectedResult(projected) : content;
 	if (encoded.length <= AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars) return encoded;
 	const fallback: Record<string, unknown> = {
 		success: projected.success,
@@ -478,7 +493,7 @@ function projectToolResultContentForLLM(tool: string, content: string): string {
 			`${tool} result`
 		),
 	};
-	return toJson(fallback, false);
+	return encodeProjectedResult(fallback);
 }
 export function projectMessagesForLLMContext(messages: Message[]): Message[] {
 	// Session history remains the source of truth for persistence and UI events.
@@ -487,7 +502,13 @@ export function projectMessagesForLLMContext(messages: Message[]): Message[] {
 	const projected: Message[] = [];
 	for (let i = 0; i < messages.length; i++) {
 		const message = messages[i];
-		const next: Message = { ...message };
+		const next: Message = {role: message.role, content: message.content, name: message.name,
+ tool_call_id: message.tool_call_id, reasoning_content: message.reasoning_content, tool_calls: message.tool_calls};
+ if ((message as Message & {inputKind?: string}).inputKind === "steer") {
+  next.content = `The user sent an update to the current task while you were working. Apply it together with the original goal and continue this task.
+
+${message.content ?? ""}`;
+ }
 		if (message.role === "assistant" && (!message.tool_calls || message.tool_calls.length === 0)) next.reasoning_content = undefined; // DeepSeek replays reasoning only with its tool calls.
 		if (message.role === "tool" && typeof message.content === "string") {
 			next.content = projectToolResultContentForLLM(message.name ?? "tool", message.content);
@@ -498,10 +519,58 @@ export function projectMessagesForLLMContext(messages: Message[]): Message[] {
 }
 
 export function projectMessagesForCompression(messages: Message[]): Message[] {
-	const projected = projectMessagesForLLMContext(messages);
+	// Keep task metadata for the compressor's boundary selection, not for normal requests.
+	const projected = projectMessagesForLLMContext(messages).map((message, index) => {
+		const source = messages[index] as Message & { inputId?: number; inputKind?: "prompt" | "steer"; taskId?: number; handoffId?: string; memoryContext?: boolean };
+		return { ...message, inputId: source.inputId, inputKind: source.inputKind, taskId: source.taskId, handoffId: source.handoffId, memoryContext: source.memoryContext };
+	});
+	const seenReads = new Set<string>();
+	const completedWrites = new Set<string>();
+	for (const message of messages) {
+		if (message.role !== "tool" || message.name !== "write_file" || !message.tool_call_id || typeof message.content !== "string") continue;
+		const [result] = AgentUtils.safeJsonDecode(message.content);
+		if (isRecord(result) && result.success === true && result.actualSaved !== false && result.partial !== true) {
+			completedWrites.add(message.tool_call_id);
+		}
+	}
+	let recentAssistantStart = 0;
+	let assistantCount = 0;
+	for (let i = projected.length - 1; i >= 0; i--) {
+		if (projected[i].role === "assistant" && ++assistantCount === 2) {
+			recentAssistantStart = i;
+			break;
+		}
+	}
 	const visionCallIds: Record<string, boolean> = {};
 	for (let i = 0; i < projected.length; i++) {
 		const message = projected[i];
+		const original = messages[i].content;
+		if (message.role === "tool" && typeof original === "string") {
+			if (message.name === "read_file" && original.length > 200) {
+				const [result] = AgentUtils.safeJsonDecode(original);
+				if (isRecord(result) && result.success === true && result.partial !== true) {
+					// A compression round may only take a prefix. Keep the first copy so
+					// every deduplicated read refers to evidence earlier in that prefix.
+					if (seenReads.has(original)) {
+						message.content = toJson({ duplicateRead: true }, false);
+					} else {
+						seenReads.add(original);
+					}
+				}
+			} else if (message.name === "edit_file") {
+				const [result] = AgentUtils.safeJsonDecode(original);
+				if (isRecord(result) && result.success === true && (result.partial === true
+					|| (typeof result.failedOperationCount === "number" && result.failedOperationCount > 0))) {
+					message.content = toJson({
+						...projectEditResultForLLM(result),
+						partial: true,
+						failedOperationCount: result.failedOperationCount,
+						results: result.results,
+					}, false);
+				}
+			}
+		}
+		if (message.role === "assistant" && i < recentAssistantStart) message.reasoning_content = undefined;
 		if (message.role === "tool" && typeof message.content === "string" && (
 			message.name === "analyze_image"
 			|| (typeof message.tool_call_id === "string" && visionCallIds[message.tool_call_id] === true)
@@ -520,7 +589,9 @@ export function projectMessagesForCompression(messages: Message[]): Message[] {
 			if (fn?.name === "analyze_image" && typeof toolCall.id === "string" && toolCall.id !== "") {
 				visionCallIds[toolCall.id] = true;
 			}
-			if ((fn?.name !== "edit_file" && fn?.name !== "analyze_image") || typeof fn.arguments !== "string") return toolCall;
+			if (!fn || typeof fn.arguments !== "string") return toolCall;
+			const completedWrite = fn.name === "write_file" && !!toolCall.id && completedWrites.has(toolCall.id);
+			if (fn.name !== "edit_file" && fn.name !== "analyze_image" && !completedWrite) return toolCall;
 			const [decoded] = AgentUtils.safeJsonDecode(fn.arguments);
 			if (!isRecord(decoded) || isArray(decoded)) return toolCall;
 			changed = true;

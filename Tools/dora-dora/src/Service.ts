@@ -32,7 +32,10 @@ export interface OpenFileMessage {
 	readOnly?: boolean;
 };
 
+export interface ImportIDEOpenMessage {target: string; requestId: string; root: string; entry?: string;}
+
 type ServiceEvents = {
+	ImportIDEOpen: [ImportIDEOpenMessage];
 	[WsEvent.Log]: [string];
 	[WsEvent.Profiler]: [ProfilerInfo];
 	[WsEvent.UpdateFile]: [string, boolean, string];
@@ -192,6 +195,22 @@ export const addWSCloseListener = (listener: () => void) => {
 	eventEmitter.on(WsCloseEvent, listener);
 };
 
+export const importIDEClientId = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+export const addImportIDEOpenListener = (listener: (message: ImportIDEOpenMessage) => void) => eventEmitter.on("ImportIDEOpen", listener);
+export const removeImportIDEOpenListener = (listener: (message: ImportIDEOpenMessage) => void) => eventEmitter.off("ImportIDEOpen", listener);
+export const acknowledgeImportIDEOpen = (requestId: string, success: boolean) => sendWebSocketMessage({name: "ImportIDEOpened", id: importIDEClientId, requestId, success});
+const announceImportIDE = (active = false) => sendWebSocketMessage({name: "ImportIDEClient", id: importIDEClientId, embedded: isNativeIDE(), active});
+let lastImportIDEActivity = 0;
+const announceImportIDEActivity = () => {
+	if (Date.now() - lastImportIDEActivity < 1000) return;
+	lastImportIDEActivity = Date.now(); announceImportIDE(true);
+};
+window.addEventListener("focus", announceImportIDEActivity);
+window.addEventListener("pointerdown", announceImportIDEActivity, {passive: true});
+window.addEventListener("keydown", announceImportIDEActivity);
+window.addEventListener("pagehide", () => sendWebSocketMessage({name: "ImportIDEClosed", id: importIDEClientId}));
+window.setInterval(() => announceImportIDE(), 15000);
+
 type WebSocketPayload = Record<string, unknown>;
 
 const sendWebSocketMessage = (payload: WebSocketPayload) => {
@@ -206,6 +225,10 @@ type TranspileTSQueueItem = {
 	file: string;
 	content: string;
 	projectRoot?: string;
+	projectScriptRoot?: string;
+	luaRuntimeModules?: string[];
+	assetPath?: string;
+	defaultLibFileName?: string;
 	files?: TranspileTSVirtualFile[];
 	id?: unknown;
 };
@@ -214,6 +237,7 @@ export type TranspileTSVirtualFile = {
 	file: string;
 	content: string;
 	moduleName?: string;
+	sourcePath?: string;
 };
 
 const sendTranspileTSResponse = (item: TranspileTSQueueItem, response: WebSocketPayload) => {
@@ -231,6 +255,10 @@ const handleTranspileTS = async (item: TranspileTSQueueItem) => {
 			item.content,
 			item.projectRoot,
 			item.files,
+			item.projectScriptRoot,
+			item.luaRuntimeModules,
+			item.assetPath,
+			item.defaultLibFileName,
 		);
 		if (success) {
 			sendTranspileTSResponse(item, { name: WsEvent.TranspileTS, success, file: item.file, luaCode, message: "" });
@@ -345,6 +373,16 @@ export function openWebSocket() {
 								}
 								break;
 							}
+							case "ImportIDEProbe": {
+								announceImportIDE();
+								break;
+							}
+							case "ImportIDEOpen": {
+								if (result.target === importIDEClientId && typeof result.root === "string" && typeof result.requestId === "string") {
+									eventEmitter.emit("ImportIDEOpen", result as unknown as ImportIDEOpenMessage);
+								}
+								break;
+							}
 							case WsEvent.Download: {
 								eventEmitter.emit(result.name, result.url, result.status, result.progress);
 								break;
@@ -361,17 +399,22 @@ export function openWebSocket() {
 								break;
 							}
 							case WsEvent.TranspileTS: {
-								const { file, content, projectRoot, files } = result;
+								const { file, content, projectRoot, projectScriptRoot, luaRuntimeModules, assetPath, defaultLibFileName, files } = result;
 								if (typeof file === 'string' && typeof content === 'string') {
 									void handleTranspileTS({
 										file,
 										content,
 										projectRoot: typeof projectRoot === "string" ? projectRoot : undefined,
+										projectScriptRoot: typeof projectScriptRoot === "string" ? projectScriptRoot : undefined,
+										luaRuntimeModules: Array.isArray(luaRuntimeModules) ? luaRuntimeModules.filter((name): name is string => typeof name === "string") : undefined,
+										assetPath: typeof assetPath === "string" ? assetPath : undefined,
+										defaultLibFileName: typeof defaultLibFileName === "string" ? defaultLibFileName : undefined,
 										files: Array.isArray(files) ? files.filter((entry): entry is TranspileTSVirtualFile => {
 											if (entry === null || typeof entry !== "object") return false;
 											const candidate = entry as Record<string, unknown>;
 											return typeof candidate.file === "string" && typeof candidate.content === "string"
-												&& (candidate.moduleName === undefined || typeof candidate.moduleName === "string");
+												&& (candidate.moduleName === undefined || typeof candidate.moduleName === "string")
+												&& (candidate.sourcePath === undefined || typeof candidate.sourcePath === "string");
 										}) : undefined,
 										id: result.id
 									});
@@ -387,6 +430,7 @@ export function openWebSocket() {
 				};
 				socket.onopen = () => {
 					connected = true;
+					announceImportIDE(document.hasFocus());
 					eventEmitter.emit(WsOpenEvent);
 				};
 				socket.onclose = () => {
@@ -474,30 +518,35 @@ export function addr(url: string) {
 	return url;
 };
 
-async function post<T>(url: string, data: any = {}) {
+async function post<T>(url: string, data: any = {}, signal?: AbortSignal) {
 	const response = await fetch(addr(url), {
 		method: 'POST',
 		headers: {
 			'Content-Type': 'application/json',
 		},
-		body: JSON.stringify(data)
+		body: JSON.stringify(data),
+		signal,
 	});
 	const json: T = await response.json();
 	return json;
 };
 
-function getSync<T>(url: string, params: URLSearchParams): T | null {
+function postSync<T>(url: string, data: object): T | null {
 	const xhr = new XMLHttpRequest();
-	const target = addr(url) + '?' + params.toString();
-	xhr.open('GET', target, false);
+	const target = addr(url);
+	const body = JSON.stringify(data);
+	// WebKit may omit Origin and Fetch Metadata on synchronous same-origin GET.
+	// POST provides Origin without relaxing the server's local-access policy.
+	xhr.open('POST', target, false);
+	xhr.setRequestHeader('Content-Type', 'application/json');
 	if (authRequired) {
 		const session = parseSession(localStorage.getItem('doraWebAuthSession'));
 		if (!session) throw new Error('Authentication is required before synchronous file reads');
-		const headers = createAuthHeaders(session, 'GET', new URL(target, window.location.href), new Uint8Array(),
+		const headers = createAuthHeaders(session, 'POST', new URL(target, window.location.href), new TextEncoder().encode(body),
 			!process.env.NODE_ENV || process.env.NODE_ENV === 'development');
 		for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
 	}
-	xhr.send();
+	xhr.send(body);
 	if (xhr.status === 200) {
 		try {
 			const json = JSON.parse(xhr.responseText);
@@ -507,7 +556,7 @@ function getSync<T>(url: string, params: URLSearchParams): T | null {
 			return null;
 		}
 	} else {
-		throw new Error('failed to get: ' + xhr.status);
+		throw new Error('failed to read: ' + xhr.status);
 	}
 }
 
@@ -583,9 +632,10 @@ export interface CheckRequest {
 	file: string;
 	content: string;
 };
-type CheckError = "parsing" | "syntax" | "type" | "warning" | "crash";
+type CheckError = "parsing" | "syntax" | "type" | "warning" | "crash" | "tool";
 export interface CheckResponse {
 	success: boolean;
+	skipped?: boolean;
 	info?: [CheckError, string, number, number, string][];
 };
 export const check = (req: CheckRequest) => {
@@ -636,6 +686,21 @@ export const assetFiles = (path: string) => {
 	return post<AssetFilesResponse>('/assets/files', { path });
 };
 
+export const buildTypeScript = (path: string, projectRoot?: string, files?: string[]) => {
+	return post<{
+		success: boolean;
+		message?: string;
+		messages?: { file: string; success: boolean; message?: string }[];
+	}>('/ts/build', { path, projectRoot, files });
+};
+
+export const directoryBuildPlan = (path: string) => {
+	return post<{
+		success: boolean;
+		units?: { projectRoot?: string; godot?: string; files: string[] }[];
+	}>('/build/plan', { path, mode: 'editor' });
+};
+
 export type AssetBatchOperation = "delete" | "copy" | "move";
 export interface AssetBatchChange {
 	old: string;
@@ -682,6 +747,7 @@ export interface InfoResponse {
 	locale: string;
 	version: string;
 	engineDev: boolean;
+	debugging?: boolean;
 	webProfiler: boolean;
 	drawerWidth: number;
 	webIDETourCompleted: boolean;
@@ -689,6 +755,18 @@ export interface InfoResponse {
 export const info = (req?: InfoRequest) => {
 	return post<InfoResponse>("/info", { ...req, embedded: isNativeIDE() });
 };
+
+export type TypeScriptSnapshot = {
+	projectRoot: string;
+	projectScriptRoot?: string;
+	luaRuntimeModules: string[];
+	assetPath: string;
+	defaultLibFileName: string;
+	files: TranspileTSVirtualFile[];
+};
+
+export const tsSnapshot = (file: string) =>
+	post<({ success: true } & TypeScriptSnapshot) | { success: false; message?: string }>("/ts/snapshot", { file });
 
 // LLM Config
 
@@ -703,7 +781,6 @@ export interface LLMConfigItem {
 	maxTokens: number;
 	reasoningEffort?: string;
 	customOptions?: string;
-	supportsFunctionCalling: boolean;
 };
 
 export interface LLMConfigListResponse {
@@ -721,6 +798,23 @@ export interface LLMConfigWriteResponse {
 export const listLLMConfigs = () => {
 	return post<LLMConfigListResponse>("/llm/list");
 };
+
+export async function transcribeDeepSeekVoice(key: string, wav: Blob, signal: AbortSignal): Promise<string> {
+	const body = new FormData();
+	body.append("file", wav, "speech.wav");
+	const response = await fetch("https://api.deepseek.com/v1/tools/asr", {
+		method: "POST",
+		headers: {Authorization: `Bearer ${key}`},
+		body,
+		signal,
+		credentials: "omit",
+		redirect: "error",
+	});
+	if (!response.ok) throw new Error("DeepSeek voice transcription failed");
+	const result = await response.json();
+	if (typeof result?.text !== "string") throw new Error("Invalid DeepSeek transcription response");
+	return result.text;
+}
 
 export const createLLMConfig = (item: Omit<LLMConfigItem, "id">) => {
 	return post<LLMConfigWriteResponse>("/llm/create", item);
@@ -789,12 +883,11 @@ export const readSync = (req: ReadSyncRequest) => {
 	const exts = req.exts ? req.exts.join("|") : "";
 	const projFile = req.projFile ? req.projFile : "";
 	const projectRoot = req.projectRoot ? req.projectRoot : "";
-	const params = new URLSearchParams();
-	params.set('path', path);
-	if (exts !== "") params.set('exts', exts);
-	if (projFile !== "") params.set('projFile', projFile);
-	if (projectRoot !== "") params.set('projectRoot', projectRoot);
-	return getSync<ReadSyncResponse>("/read-sync", params);
+	const data: Record<string, string> = { path };
+	if (exts !== "") data.exts = exts;
+	if (projFile !== "") data.projFile = projFile;
+	if (projectRoot !== "") data.projectRoot = projectRoot;
+	return postSync<ReadSyncResponse>("/read-sync", data);
 };
 
 // Write
@@ -815,15 +908,29 @@ export const write = (req: WriteRequest) => {
 
 export interface BuildRequest {
 	path: string;
+	projectRoot?: string;
 };
 export type BuildResponse = {
 	success: true;
 	resultCodes: string;
 } | {
 	success: false;
+	message?: string;
 };
 export const build = (req: BuildRequest) => {
 	return post<BuildResponse>("/build", req);
+};
+
+export interface GodotProjectResponse {
+	success: boolean;
+	found?: boolean;
+	projectRoot?: string;
+	message?: string;
+	messages?: { success: boolean; file: string; message?: string }[];
+}
+
+export const godotProject = (req: { path: string; build?: boolean }) => {
+	return post<GodotProjectResponse>("/godot/project", req);
 };
 
 // Rename
@@ -910,7 +1017,7 @@ export interface RunResponse {
 	err?: string;
 };
 export const run = (req: RunRequest) => {
-	return runWithNativeIDE(() => post<RunResponse>("/run", req));
+	return runWithNativeIDE(() => post<RunResponse>("/run", { ...req, waitForFrame: isNativeIDE() }));
 };
 
 export type RunStatusResponse = {
@@ -951,6 +1058,7 @@ export interface ZipRequest {
 };
 export interface ZipResponse {
 	success: boolean;
+	message?: string;
 };
 export const zip = (req: ZipRequest) => {
 	return post<ZipResponse>("/zip", req);
@@ -979,6 +1087,7 @@ export interface EditingInfo {
 		folder: boolean,
 		agentSessionId?: number,
 		workspaceView?: "agent" | "upload" | "git",
+		repositoryRoot?: string,
 		mdEditing?: boolean,
 		yarnTextEditing?: boolean,
 		bodyTextEditing?: boolean,
@@ -1399,9 +1508,52 @@ export interface AgentProjectRootResponse {
 	projectRoot?: string;
 	title?: string;
 	message?: string;
+	nativeExport?: NativeGameFormat;
+	nativeExports?: NativeGameFormat[];
+	androidExportOnDevice?: boolean;
 };
 
+export type NativeGameFormat = 'windows' | 'android';
+export type GamePackageFormat = NativeGameFormat | 'html' | 'http';
+export interface AndroidGameInfo {
+	packageName: string;
+	title: string;
+	versionName: string;
+	versionCode: number;
+}
+export type ExportTemplateSource = 'AtomGit' | 'GitHub';
+interface NativeExportResult {
+	success: boolean;
+	archive?: string;
+	signingKey?: string;
+	message?: string;
+	canceled?: boolean;
+	pending?: boolean;
+}
+export interface ExportTemplateState {
+	success: boolean;
+	target?: 'android' | 'windows-x64';
+	source?: ExportTemplateSource;
+	progress?: number;
+	canceled?: boolean;
+	result?: NativeExportResult;
+	retained?: boolean;
+	attempt?: number;
+	message?: string;
+}
+const gameExportRoute = (signing: boolean) => signing ? '/native-game/sign' : '/native-game/export';
+export const exportTemplateState = (id: string, signing: boolean, action: 'status' | ExportTemplateSource | 'cancel' | 'finish', attempt?: number) =>
+	post<ExportTemplateState>(gameExportRoute(signing), {templateJob: id, templateAction: action, templateAttempt: attempt, retainResult: action === 'status'}, AbortSignal.timeout(10000));
+export const exportGame = (path: string, format: GamePackageFormat, android?: {
+	game: AndroidGameInfo;
+	password: string;
+	key?: string;
+}, templateJob?: string) => post<NativeExportResult>(gameExportRoute(android !== undefined), {path, format, android, templateJob}, templateJob ? AbortSignal.timeout(10000) : undefined);
+
+export interface AgentPendingInput {id:number;content:string;delivery:"queue"|"steer";held:boolean;status:string}
+export interface AgentInputSubmission {delivery?:"queue"|"steer";requestId?:string;action?:"cancel"|"edit"|"steer"|"resume"|"hold"|"release";inputId?:number}
 export interface AgentSession {
+ pendingInputs?:AgentPendingInput[];
 	id: number;
 	projectRoot: string;
 	title: string;
@@ -1496,6 +1648,8 @@ export interface AgentTokenUsageMetric {
 };
 
 export interface AgentSessionMessage {
+ inputKind?:"steer";
+ afterStep?:number;
 	id: number;
 	sessionId: number;
 	taskId?: number;
@@ -1732,7 +1886,7 @@ export const agentSessionSetMode = (req: { sessionId: number; workMode: "code" |
 	}>("/agent/session/mode", req);
 };
 
-export const agentSessionSend = (req: { sessionId: number; prompt: string; llmConfigId: number; disabledAgentTools?: string[]; workMode?: "code" | "plan" }) => {
+export const agentSessionSend = (req: { sessionId: number; prompt: string; llmConfigId: number; disabledAgentTools?: string[]; workMode?: "code" | "plan"; submission?:AgentInputSubmission }) => {
 	return post<{
 		success: true;
 		sessionId: number;
@@ -1743,7 +1897,7 @@ export const agentSessionSend = (req: { sessionId: number; prompt: string; llmCo
 	}>("/agent/session/send", req);
 };
 
-export const agentSessionSendLocal = (req: {sessionId: number; prompt: string; localAgentConfigId: number}) => {
+export const agentSessionSendLocal = (req: {sessionId: number; prompt: string; localAgentConfigId: number;submission?:AgentInputSubmission}) => {
 	return post<{success: true; sessionId: number; taskId: number} | {success: false; message: string}>("/agent/session/send-local", req);
 };
 
@@ -1772,7 +1926,7 @@ export const agentSessionFinishHandoff = (req: { sessionId: number; llmConfigId:
 	}>("/agent/session/finish-handoff", req);
 };
 
-export const agentSessionResend = (req: { sessionId: number; messageId: number; prompt: string; llmConfigId: number; disabledAgentTools?: string[]; workMode?: "code" | "plan" }) => {
+export const agentSessionResend = (req: { sessionId: number; messageId: number; prompt: string; llmConfigId: number; disabledAgentTools?: string[]; workMode?: "code" | "plan"; submission?:AgentInputSubmission }) => {
 	return post<{
 		success: true;
 		sessionId: number;
@@ -1886,3 +2040,32 @@ export const addAgentSessionPatchListener = (listener: (patch: AgentSessionPatch
 export const removeAgentSessionPatchListener = (listener: (patch: AgentSessionPatch) => void) => {
 	eventEmitter.off("AgentSessionPatch", listener);
 };
+
+// Engine-owned updater. No paths or download URLs are accepted from the browser.
+export interface EngineUpdateState {
+ serial: number;
+ phase: 'idle' | 'checking' | 'available' | 'current' | 'error' | 'downloading' | 'canceling' | 'ready' | 'installing';
+ source: 'AtomGit' | 'GitHub';
+ currentVersion: string;
+ targetVersion?: string;
+ publishedAt?: string;
+ releaseUrl?: string;
+ available: boolean;
+ ignored: boolean;
+ canIgnore: boolean;
+ ignoredVersion?: string;
+ comparison?: number;
+ platform: string;
+ packagePlatform?: string;
+ packageSize?: number;
+ installSupported: boolean;
+ canDownload: boolean;
+ windows: boolean;
+ prepared: boolean;
+ checkedAt: number;
+ usedCache: boolean;
+ message: string;
+ progress?: {progress: number; message: string; source?: string};
+}
+export const engineUpdateState = () => post<EngineUpdateState>('/engine-update/state');
+export const engineUpdateAction = (action: 'check' | 'download' | 'cancel' | 'discard' | 'ignore' | 'install', data: {source?: EngineUpdateState['source']; platform?: string; confirmed?: boolean} = {}) => post<{success: boolean}>(`/engine-update/${action}`, data);

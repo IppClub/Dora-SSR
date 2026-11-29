@@ -3,6 +3,7 @@ import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { App, DB, Director, HttpServer, Node, TextAlign } from "Dora";
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
 import { AGENT_DEFAULTS } from 'Agent/Config/Defaults';
+import { LLM_PROVIDER_PRESETS } from 'Agent/Config/ProviderPresets';
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
 import { MobileButton, MobilePanelSurface } from "Dev/Mobile/Controls";
 import { createTextInput } from "Dev/Mobile/TextInput";
@@ -33,27 +34,10 @@ export interface MobileLLMManagerOptions {
 	coveredNode?: Node.Type;
 }
 
-const auxiliary = (body: string) => `{"auxiliaryOptions":${body}}`;
-export const mobileLLMPresets: MobileLLMPreset[] = [
-	{ id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-flash", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
-	{ id: "moonshot", name: "Moonshot", url: "https://api.moonshot.cn/v1/chat/completions", model: "kimi-k3.1-pro", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"low"}') },
-	{ id: "qwen", name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen3.8-max", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"enable_thinking":false}') },
-	{ id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "~anthropic/claude-sonnet-latest", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"reasoning":{"effort":"none"}}') },
-	{ id: "openai", name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-5.6", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"none"}') },
-	{ id: "aihubmix", name: "AiHubMix", url: "https://aihubmix.com/v1/chat/completions", model: "gpt-5.6-luna", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"none"}') },
-	{ id: "siliconflow", name: "SiliconFlow", url: "https://api.siliconflow.cn/v1/chat/completions", model: "deepseek-ai/DeepSeek-V4.1-Flash", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"enable_thinking":false}') },
-	{ id: "volcengine", name: "VolcEngine", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions", model: "doubao-seed-2-0-pro-260215", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
-	{ id: "volcengine-coding-plan", name: "VolcEngine Coding Plan", url: "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions", model: "ark-code-latest", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
-	{ id: "byteplus", name: "BytePlus", url: "https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions", model: "dola-seed-2-1-turbo-260628", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
-	{ id: "byteplus-coding-plan", name: "BytePlus Coding Plan", url: "https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions", model: "ark-code-latest", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}') },
-	{ id: "minimax", name: "MiniMax", url: "https://api.minimax.io/v1/chat/completions", model: "MiniMax-M3.1-Flash", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"low","thinking":{"type":"adaptive"}}') },
-	{ id: "minimax-cn", name: "MiniMax (CN)", url: "https://api.minimaxi.com/v1/chat/completions", model: "MiniMax-M3.1-Flash", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"low","thinking":{"type":"adaptive"}}') },
-	{ id: "mimo", name: "Xiaomi MiMo", url: "https://api.xiaomimimo.com/v1/chat/completions", model: "mimo-v2.6-pro", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: '{"max_tokens":null,"max_completion_tokens":64000,"top_p":0.95,"auxiliaryOptions":{"reasoning_effort":null,"thinking":{"type":"disabled"}}}' },
-	{ id: "zai", name: "ZAI", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions", model: "glm-5.3", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: '{"thinking":{"type":"enabled"},"auxiliaryOptions":{"reasoning_effort":"low","thinking":{"type":"enabled"}}}' },
-	{ id: "zai-coding-plan", name: "ZAI Coding Plan", url: "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions", model: "glm-5.3", contextWindow: 1000000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: '{"thinking":{"type":"enabled"},"auxiliaryOptions":{"reasoning_effort":"low","thinking":{"type":"enabled"}}}' },
-	{ id: "ollama", name: "Ollama", url: "http://localhost:11434/v1/chat/completions", model: "llama3.2", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"none"}') },
-	{ id: "vllm", name: "vLLM", url: "http://localhost:8000/v1/chat/completions", model: "meta-llama/Llama-3.1-8B-Instruct", contextWindow: 128000, maxTokens: AGENT_DEFAULTS.llmMaxTokens, customOptions: auxiliary('{"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}') },
-];
+export const mobileLLMPresets: MobileLLMPreset[] = LLM_PROVIDER_PRESETS.map(preset => ({
+	...preset,
+	maxTokens: AGENT_DEFAULTS.llmMaxTokens,
+}));
 
 const fontName = "sarasa-mono-sc-regular";
 const trim = (value: string) => string.match(value, "^%s*(.-)%s*$")[0] ?? "";
@@ -142,10 +126,10 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 		const name = uniqueConfigName(preset.name);
 		const affected = DB.exec(`insert into LLMConfig(
 			name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort,
-			custom_options, supports_function_calling, active, created_at, updated_at
-		) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
+			custom_options, active, created_at, updated_at
+		) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [
 			name, preset.url, preset.model, key, preset.contextWindow, 0.1, preset.maxTokens, "",
-			preset.customOptions, 1, 1, now, now,
+			preset.customOptions, 1, now, now,
 		]);
 		if (affected < 0) { error = zh ? "配置保存失败，请重试" : "Could not save the configuration"; render(); return; }
 		const rows = DB.query("select last_insert_rowid()") as unknown[][] | undefined;
@@ -227,12 +211,11 @@ interface MobileLLMConfigItem {
 	url: string;
 	model: string;
 	contextWindow: number;
-	supportsFunctionCalling: boolean;
 }
 
 function getMobileLLMConfigs(): MobileLLMConfigItem[] {
 	ensureLLMConfigTable();
-	const rows = DB.query(`select id, name, url, model, context_window, supports_function_calling
+	const rows = DB.query(`select id, name, url, model, context_window
 		from LLMConfig order by id asc`) as unknown[][] | undefined;
 	return (rows ?? []).flatMap(row => {
 		const id = tonumber(row[0]);
@@ -243,7 +226,6 @@ function getMobileLLMConfigs(): MobileLLMConfigItem[] {
 			url: tostring(row[2]),
 			model: tostring(row[3]),
 			contextWindow: tonumber(row[4]) ?? 128000,
-			supportsFunctionCalling: tonumber(row[5]) !== 0,
 		}];
 	});
 }
@@ -425,7 +407,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 					<label x={20} y={sheetHeight - 132} anchorX={0} anchorY={1} fontName={fontName} fontSize={13} text="API URL" color3={0xa8afbd} />
 					<label x={20} y={sheetHeight - 158} anchorX={0} anchorY={1} fontName={fontName} fontSize={13} text={compactText(detail.url, shortLandscape ? 72 : 42)} color3={0xf4f1e8} />
 					<label x={20} y={sheetHeight - 200} anchorX={0} anchorY={1} fontName={fontName} fontSize={13}
-						text={`${zh ? "上下文" : "Context"}  ${detail.contextWindow}   ·   Function Call  ${detail.supportsFunctionCalling ? (zh ? "支持" : "On") : (zh ? "不支持" : "Off")}`} color3={0xa8afbd} />
+						text={`${zh ? "上下文" : "Context"}  ${detail.contextWindow}`} color3={0xa8afbd} />
 					<MobileButton tag="mobile-llm-detail-key-edit" x={20} y={76} width={math.floor((contentWidth - 12) * 0.62)} text={zh ? "修改 API Key" : "Update API key"} renderOrder={10} onTapped={() => { detailMode = "key"; detailKey = ""; detailError = ""; render(); }} />
 					<MobileButton tag="mobile-llm-detail-delete" x={32 + math.floor((contentWidth - 12) * 0.62)} y={76} width={contentWidth - 12 - math.floor((contentWidth - 12) * 0.62)} text={zh ? "删除" : "Delete"} danger={true} renderOrder={10} onTapped={() => { detailMode = "delete"; detailError = ""; render(); }} />
 					<MobileButton tag="mobile-llm-detail-back" x={20} y={20} width={math.floor((contentWidth - 12) * 0.36)} text={zh ? "返回列表" : "Back"} renderOrder={10} onTapped={() => { detailId = 0; render(); }} />
@@ -441,8 +423,8 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 						const y = sheetHeight - 126 - index * 68;
 						const selected = item.id === selectedId;
 						return <node key={`${item.id}`} tag={`mobile-llm-config-${item.id}`} x={20} y={y} width={contentWidth} height={54} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={() => select(item.id)}>
-							<RoundedSurface width={contentWidth} height={54} radius={14} topColor={selected ? 0xff3a3420 : 0xff252c39} bottomColor={selected ? 0xff211d12 : 0xff171c25} borderWidth={1} borderColor={selected ? 0xffffcc33 : 0xff343b48} />
-							<draw-node x={20} y={27}><dot-shape radius={8} color={selected ? 0xffffcc33 : 0xff6f7888} /><dot-shape radius={selected ? 3 : 5} color={selected ? 0xff17130a : 0xff171c25} /></draw-node>
+							<RoundedSurface width={contentWidth} height={54} radius={14} topColor={selected ? 0xff3a3420 : 0xff2a2c2e} bottomColor={selected ? 0xff211d12 : 0xff1b1c1e} borderWidth={1} borderColor={selected ? 0xffffcc33 : 0xff393b3d} />
+							<draw-node x={20} y={27}><dot-shape radius={8} color={selected ? 0xffffcc33 : 0xff6f7888} /><dot-shape radius={selected ? 3 : 5} color={selected ? 0xff17130a : 0xff1b1c1e} /></draw-node>
 							<label x={38} y={34} anchorX={0} fontName={fontName} fontSize={15} text={compactText(item.name, shortLandscape ? 34 : 22)} color3={0xf4f1e8} />
 							<label x={38} y={15} anchorX={0} fontName={fontName} fontSize={11} text={compactText(item.model, shortLandscape ? 52 : 30)} color3={0xa8afbd} />
 							{selected ? <label x={contentWidth - 54} y={27} anchorX={1} fontName={fontName} fontSize={11} text={switchPending ? (zh ? "下一轮" : "Next") : options.taskRunning ? (zh ? "本轮" : "Running") : (zh ? "当前" : "Current")} color3={0xffcc33} /> : undefined}

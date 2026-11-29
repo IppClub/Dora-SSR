@@ -6,6 +6,22 @@ This project uses [Vite](https://vitejs.dev/) for development and builds. YarnEd
 
 In the project directory, you can run:
 
+### Frontend-only build
+
+From the repository root, run `xmake web-ide`. From this directory, use
+`pnpm build:frontend` instead. Both build the Web IDE and its shared TypeScript
+compiler dependency, minify/version the output, sync it to `Assets/www`, and
+generate compressed distribution assets. They reuse the prepared Web Player
+files and do not build Dora, Godot, or other WASM runtime components.
+
+The similarly named commands serve different purposes:
+
+| Command | Purpose |
+| --- | --- |
+| `xmake web-ide` | Build the Web IDE frontend |
+| `xmake project-gen` | Generate native Xcode/Visual Studio projects or a clangd compilation database |
+| `xmake web` | Build and stage the Web Player runtime |
+
 ### `pnpm dev` / `pnpm start`
 
 Runs the app in development mode.\
@@ -16,7 +32,8 @@ You will also see any lint errors in the console.
 
 ### `pnpm build`
 
-Full production build pipeline for Dora Dora Web IDE. It will:
+Full production build pipeline for Dora Dora Web IDE. It first prepares the Web Player runtime (which may rebuild WASM components) and
+compiles the shared TypeScript compiler dependency, then:
 
 1. Run `vite build`, including the YarnEditor page and assets
 2. Minify generated JavaScript helper outputs
@@ -39,20 +56,18 @@ You can learn more in the [Vite documentation](https://vitejs.dev/).
 
 ## Web game export
 
-Open a project file, then choose a format from **Package** in the development toolbar. Both formats save open files, compile the project, and include the Dora SSR loading screen and engine license notices. Compilation errors stop the export.
+Open a project file and use **Export** in the toolbar, or right-click the project folder and choose **Export**. For playable packages, the IDE saves open files, compiles the project, and requests the package from Dora's engine. The same engine packages games for `Dora cli export`.
 
-- **Web (HTML)** downloads `<project>-web-html.zip`. Extract the entire ZIP and double-click its root `index.html`; no server is needed. Keep the accompanying files. WASM and game resources are encoded as classic JavaScript files, verified, and passed to the player's in-memory snapshot interface. Audio uses local Blob and data URLs. This format also works on static hosting, but encoding increases package size and all resources are loaded into memory at startup.
-- **Web (HTTP Server)** downloads `<project>-web-http.zip`. Deploy the extracted directory to a static host using HTTPS (or localhost). It contains the player, binary game assets, and SHA-256 manifest; opening it through `file://` is unsupported.
+- **Export HTML** downloads `<project>-web-html.zip`. Extract the entire ZIP and open its root `index.html` directly in a modern browser. The loader verifies the packaged WASM and game resources before passing them to the player's in-memory snapshot interface. The encoded assets increase the package size and are loaded into memory at startup.
+- **Export server HTML** downloads `<project>-web-http.zip`. Deploy the complete extracted directory to a static host and open `index.html` over HTTPS or localhost. It includes a player, binary assets, and a SHA-256 manifest. Godot projects require this format and the COOP/COEP headers described in the ZIP's `README-Web.txt`.
 
-Use a modern browser with WebAssembly and Web Crypto support. HTML export isolates saved data by package directory, so moving the extracted directory changes its save location.
+The engine implementation is in [GamePackage.cpp](../../Source/Basic/GamePackage.cpp). It verifies the staged Web Player runtime, prepares the game archive, and fills the browser templates in [public/export-player](public/export-player). The Web IDE handles project preparation and the download. The browser runs the resulting game.
 
-`PlayerShell.ts` owns the exported page, loading logo, progress callbacks, and format-specific entry script. Export does not consume gallery or compiler HTML, so minification and external markup changes do not affect it. `HtmlArchive.ts` only converts package resources; `HtmlPlayer.ts` loads them in the browser. `RuntimeAdapter.ts` applies the legacy audio URL patch only when both expected runtime expressions occur exactly once; incompatible generated JavaScript is rejected instead of being partially rewritten.
+Web export uses the single-threaded `dora-preset` Web Player and requires a compiled `init.lua`. It includes browser-compatible Dora gameplay features, including LoveNode, Model3D, Jolt 3D physics, and the Rust bridge. In the Web IDE, Yue, Teal, and XML scripts compile to Lua before export. Test the resulting game in a browser to check features that depend on its security and graphics capabilities.
 
-The current export uses the single-threaded `dora-preset` Web Player and requires a compiled `init.lua`. It includes browser-compatible Dora gameplay features, including LoveNode, Model3D, Jolt 3D physics, and the Rust bridge. Yue, Teal, and XML compiler support is intentionally omitted because Web IDE exports package their generated Lua. APIs that require native host capabilities, such as the embedded HTTP server, native video playback, and dynamic Wasm loading, also remain unavailable in a standalone browser export. Test the resulting game in a browser because browser security and graphics-driver differences can still affect individual games.
+`pnpm build` prepares the Web Player runtime before building the IDE. For `pnpm dev`, first run `pnpm prepare:web-runtime`. If the runtime is missing, fails its size/SHA-256 checks, or lacks the 3D export features, preparation invokes `xmake web` and builds the single-threaded `dora-preset` player from the current local source tree. Later builds reuse the verified local cache. Rust must meet the minimum version in `Projects/Web/toolchain.env`. The generated runtime is distributed with the IDE assets. A user exporting a project uses the packaged runtime through Dora.
 
-`pnpm build` prepares the export runtime before building the IDE. For `pnpm dev`, first run `pnpm prepare:web-runtime`. If the runtime is missing, fails its size/SHA-256 checks, or lacks the 3D export features, preparation invokes `xmake dora-web` and builds the single-threaded `dora-preset` player from the current local source tree. Later builds reuse the verified local cache. Rust must meet the minimum version in `Projects/Web/toolchain.env`; newer Rust releases are accepted. Drift in other locally installed build tools is reported as a warning so the local IDE build can proceed. It does not depend on a deployed gallery. The generated runtime is excluded from Git and distributed in the IDE's static files; packaging a user's project does not upload game files or contact the gallery.
-
-After preparing the runtime, run `pnpm test:web-package` to verify both ZIP formats, independent page generation, the adapter against the actual runtime JS, local resource loading, resource hashes, excluded private files, and invalid/oversized input rejection. Browser smoke tests are still required to verify the real WASM/snapshot and audio lifecycle; the loader unit tests use a simulated DOM.
+To verify the native packaging path, start a local Dora build with the prepared IDE assets. Build a workspace project, export it with `Dora cli export html` and `Dora cli export http`, then exercise the extracted games in a browser as described in the [packaging guide](../../Docs/docs/tutorial/130.game-app-pack.mdx).
 
 Run `pnpm test:web-runtime-preparation` to check the automatic local build, cache reuse, corruption repair, ignored compiler shells, and explicit override checksum handling in an isolated temporary directory.
 
@@ -110,16 +125,16 @@ forwarded headers for authentication exemptions.
 Regression checks (from this directory):
 
 ```sh
-xmake dora-test -P ../.. --case=test_http_origin
-xmake dora-test -P ../.. --case=test_http_origin_wire
-xmake dora-test -P ../.. --suite=ui
+xmake test-suite -P ../.. --case=test_http_origin
+xmake test-suite -P ../.. --case=test_http_origin_wire
+xmake test-suite -P ../.. --suite=ui
 ```
 
 Native acceptance (graphical desktop, ports 8866/8868 free), from the repository root:
 
 ```sh
 xmake build Dora
-xmake dora-test --case=test_http_access_native -- --engine build/macosx/arm64/debug/Dora.app/Contents/MacOS/Dora --require-lan
+xmake test-suite --case=test_http_access_native -- --engine build/macosx/arm64/debug/Dora.app/Contents/MacOS/Dora --require-lan
 ```
 
 This uses isolated assets and exercises real session signatures, preflights,
@@ -168,7 +183,7 @@ forces signing after those changes. It does not grant firewall permission.
 codesign -dv build/macosx/arm64/debug/Dora.app
 /usr/bin/log show --last 5m --style compact \
   --predicate 'process == "socketfilterfw" AND eventMessage CONTAINS "Dora"'
-xmake dora-test --case=test_macos_bundle -- --bundle build/macosx/arm64/debug/Dora.app
+xmake test-suite --case=test_macos_bundle -- --bundle build/macosx/arm64/debug/Dora.app
 ```
 
 The bundle regression deliberately recreates only this generated build output;
@@ -182,7 +197,7 @@ HTTP/WS policy fixture through a non-loopback interface with `--require-lan`.
 
 ### Full native Web IDE service acceptance
 
-`xmake dora-test --case=test_webide_services` discovers every route in the real
+`xmake test-suite --case=test_webide_services` discovers every route in the real
 `WebServer.yue`, verifies its cross-origin authentication gate and empty-input
 contract, then exercises file CRUD, Unicode paths, batch operations, multipart
 upload, ZIP round trips, language services, TS/Wa builds, run/stop, preview,
@@ -202,7 +217,7 @@ printf 'disposable\n' > "$qa_root/home/.dora-webide-acceptance"
 CFFIXED_USER_HOME="$qa_root/home" \
   build/macosx/arm64/debug/Dora.app/Contents/MacOS/Dora --asset "$PWD/Assets"
 # In another terminal, use the exact qa_root printed/created above:
-xmake dora-test --case=test_webide_services -- \
+xmake test-suite --case=test_webide_services -- \
   --app-root "$qa_root/home" --report "$qa_root/services.json"
 ```
 
@@ -212,7 +227,7 @@ scenarios: both correctly require ownership of the same native runtime. Keep
 the profile and report for inspection, then close its IDE tabs and engine.
 
 For explicitly authorized paid-provider acceptance,
-`xmake dora-test --case=test_webide_paid_models -- --allow-paid` reads existing active model
+`xmake test-suite --case=test_webide_paid_models -- --allow-paid` reads existing active model
 configurations from `--config-db` in read-only mode, copies them temporarily into
 the isolated service, and verifies streamed Agent execution, a fixture file edit,
 message persistence, task completion and the resulting change set. `--model-id`

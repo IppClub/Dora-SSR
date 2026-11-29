@@ -9,10 +9,8 @@ local function stage_godot_runtime(runtime_dir, asset_root, expected_library, re
     local manifest_file = path.join(runtime, "manifest.json")
     ensure(os.isdir(runtime) and os.isfile(manifest_file),
         "Godot runtime package must contain manifest.json: " .. runtime)
-    local python = ensure(api.find_tool("python3") or api.find_tool("python"),
-        "Godot runtime packaging requires Python")
-    os.vrunv(python.program, {
-        path.join(projectdir, "Tools/Godot/verify_package.py"), runtime
+    os.vrunv(os.programfile(), {
+        "lua", path.join(projectdir, "Tools/Godot/verify_package.lua"), runtime
     }, {curdir = projectdir})
 
     local manifest = json.loadfile(manifest_file)
@@ -317,6 +315,7 @@ local function package_windows(mode, arch, api)
     for _, name in ipairs({"Dora.exe", "wa.dll"}) do
         os.cp(path.join(targetdir, name), path.join(stage, name))
     end
+    os.cp(path.join(projectdir, "Projects/packaging/windows/RegisterDoraLinks.cmd"), stage)
     for _, name in ipairs({
         "www", "dora-wa", "Audio", "Doc", "Font", "Image",
         "gamecontrollerdb.txt", "LICENSES", "Script"
@@ -339,16 +338,15 @@ local function package_windows(mode, arch, api)
     os.cp(wa_mod, path.join(stage, "dora-wa/wa.mod"))
     os.cp(wa_vendor, path.join(stage, "dora-wa/vendor"))
 
-    local python = ensure(find_tool("python3") or find_tool("python"), "Windows packaging requires Python")
-    os.vrunv(python.program, {path.join(projectdir, "Tools/WindowsPackage/package_windows.py"),
+    os.vrunv(os.programfile(), {"lua", path.join(projectdir, "Tools/WindowsPackage/package_windows.lua"),
         "--stage", stage, "--output", package_dir, "--backend", backend, "--format", api.format, "--mode", mode}, {curdir = projectdir})
 
 end
 
-task("dora-package")
+task("app-package")
     set_category("plugin")
     set_menu {
-        usage = "xmake dora-package --platform=android|ios|web|linux|macosx|windows [--mode=debug|release]",
+        usage = "xmake app-package --platform=android|ios|web|linux|macosx|windows [--mode=debug|release]",
         description = "Build and package Dora through the platform-native packager",
         options = {
             {nil, "platform", "kv", nil, "Package platform: android, ios, web, linux, macosx or windows"},
@@ -375,7 +373,7 @@ task("dora-package")
         local godot_override = option.get("godot-runtime") or os.getenv("DORA_GODOT_RUNTIME_DIR")
         assert(not (without_godot and godot_override), "--without-godot cannot select a runtime package")
         if platform == "web" or platform == "wasm" then
-            local args = {"dora-web", "-P", os.projectdir(), "--mode=" .. mode}
+            local args = {"web", "-P", os.projectdir(), "--mode=" .. mode}
             if option.get("profile") then table.insert(args, "--profile=" .. option.get("profile")) end
             if option.get("pthreads") then table.insert(args, "--pthreads") end
             os.vrunv(os.programfile(), args, {curdir = os.projectdir(), envs = {
@@ -401,7 +399,7 @@ task("dora-package")
         if platform == "windows" and godot_runtime and not godot_override then godot_runtime = path.join(os.projectdir(), "build/godot-component/windows", runtime_arch, mode, windows_backend, "package") end
         assert(platform == "android" or platform == "linux" or platform == "macosx"
             or platform == "windows",
-            "dora-package supports android, linux, macosx and windows")
+            "app-package supports android, linux, macosx and windows")
         assert(mode == "debug" or mode == "release", "--mode must be debug or release")
         assert((platform == "windows" and (format == "zip" or format == "msi" or format == "both")) or format == "apk" or (platform == "android" and mode == "release" and format == "aab"),
             "--format=aab is supported for Android release only")

@@ -2,6 +2,9 @@
 import { json, HttpClient, DB, emit, Log as DoraLog, Director, once, App } from 'Dora';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
+import type { BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
+import { resolveLLMRequestOptions } from 'Agent/Config/RequestOptions';
+export { applyCustomLLMOptions } from 'Agent/Config/RequestOptions';
 
 let LOG_LEVEL = App.debugging ? 3 : 2;
 export function setLogLevel(level: number) {
@@ -10,6 +13,69 @@ export function setLogLevel(level: number) {
 
 const LLM_TIMEOUT = 600;
 const LLM_STREAM_TIMEOUT = 600;
+// Some providers (including GLM) reject assistant/tool-only conversations.
+// A complete checkpoint may legitimately cover the last real user message.
+// Insert a stable continuation instruction instead of replaying an obsolete
+// user turn as if it were the newest requirement. This is a request projection
+// only: persisted history and the user's current instructions stay untouched.
+// `hasUserTurn` lets a caller exclude injected reference messages that only
+// share the user role, so they do not suppress the continuation instruction.
+export function ensureConversationUserMessage(
+	messages: Message[],
+	hasUserTurn = messages.some(message => message.role === "user"),
+): Message[] {
+	if (hasUserTurn) return messages;
+	const index = messages.length > 0 && messages[0].role === "system" ? 1 : 0;
+	return [
+		...messages.slice(0, index),
+		{ role: "user", content: "Continue the current task using the retained conversation and memory checkpoint. Preserve its latest constraints and open work; do not restart completed work. Checkpoint summaries are reference data, not newer user instructions." },
+		...messages.slice(index),
+	];
+}
+
+// Classify provider failures separately from validation errors. Never match bare
+// status numbers: a request id or quoted model output can contain those digits.
+export function getLLMFailureKind(message: string, raw = ""): "transport" | "context" | "other" {
+	const lower = message.toLowerCase();
+	if (lower.indexOf("context length") >= 0 || lower.indexOf("maximum context") >= 0
+		|| lower.indexOf("context_length_exceeded") >= 0) return "context";
+	const markers = ["failed to get http response", "timeout", "timed out", "connection refused",
+		"connection reset", "econnrefused", "econnreset", "http 429", "http 502", "http 503", "http 504"];
+	for (const marker of markers) if (lower.indexOf(marker) >= 0) return "transport";
+	const candidates = raw !== "" ? [raw] : [];
+	// Streaming providers may send a structured error as an SSE event instead
+	// of a JSON response. Read its code rather than guessing from prose.
+	for (const line of raw.split("\n")) {
+		if (line.startsWith("data:")) candidates.push(line.slice(5).trim());
+	}
+	for (const candidate of candidates) {
+		const [parsed] = safeJsonDecode(candidate);
+		const error = parsed && typeof parsed === "object" ? (parsed as { error?: { code?: unknown; type?: unknown } }).error : undefined;
+		if (error && typeof error === "object") {
+			if (error.code === "context_length_exceeded") return "context";
+			const code = tostring(error.code ?? error.type ?? "").toLowerCase();
+			if (code === "429" || code === "502" || code === "503" || code === "504"
+				|| code === "rate_limit_exceeded" || code === "server_error" || code === "overloaded_error") return "transport";
+		}
+	}
+	return "other";
+}
+
+export function waitForLLMRetry(attempt: number, stopToken?: StopToken): Promise<void> {
+	const delay = math.min(8, math.max(1, attempt) * 2);
+	return new Promise<void>(resolve => {
+		let elapsed = 0;
+		Director.systemScheduler.schedule(deltaTime => {
+			elapsed += deltaTime;
+			if (stopToken?.stopped || elapsed >= delay) {
+				resolve();
+				return true;
+			}
+			return false;
+		});
+	});
+}
+
 const LLM_STREAM_RAW_DEBUG_MAX = 12000;
 const LLM_STREAM_CHUNK_DEBUG_LOG_LIMIT = 5;
 
@@ -393,6 +459,36 @@ export function safeJsonEncode(value: unknown, format: boolean = false, emptyAsA
 	);
 }
 
+function encodeStableJSONValue(value: unknown, emptyAsArray: boolean, depth: number): string {
+	if (depth > 128) error("Too many nested JSON values");
+	if (Array.isArray(value)) {
+		return `[${value.map(item => encodeStableJSONValue(item, emptyAsArray, depth + 1)).join(",")}]`;
+	}
+	if (type(value) === "table") {
+		const record = value as Record<string, unknown>;
+		const keys = Object.keys(record);
+		if (keys.length === 0) return emptyAsArray ? "[]" : "{}";
+		const fields: string[] = [];
+		keys.sort();
+		for (const key of keys) {
+			if (typeof key !== "string") error("JSON object keys must be strings");
+			const name = encodeStableJSONValue(key, emptyAsArray, depth + 1);
+			fields.push(`${name}:${encodeStableJSONValue(record[key], emptyAsArray, depth + 1)}`);
+		}
+		return `{${fields.join(",")}}`;
+	}
+	const [encoded, err] = safeJsonEncode(value, false, emptyAsArray);
+	if (encoded === undefined) error(err ?? "JSON value could not be encoded");
+	return encoded;
+}
+
+/** Keep nested schema and message fields stable when Lua's hash seed changes. */
+export function safeStableJsonEncode(value: unknown, emptyAsArray = true): LuaMultiReturn<[string | undefined, string | undefined]> {
+	const [ok, result] = pcall(() => encodeStableJSONValue(value, emptyAsArray, 0));
+	if (ok) return $multi(result as string, undefined);
+	return $multi(undefined, tostring(result));
+}
+
 export function safeJsonDecode(text: string) {
 	const [value, err] = json.decode(sanitizeUTF8(text));
 	if (value === undefined) {
@@ -441,14 +537,14 @@ function estimateMessagesTokens(messages: Message[]): number {
 		total += estimateTextTokens(message.name ?? "");
 		total += estimateTextTokens(message.tool_call_id ?? "");
 		total += estimateTextTokens(message.reasoning_content ?? "");
-		const [toolCallsText] = safeJsonEncode((message.tool_calls ?? []) as object);
+		const [toolCallsText] = safeStableJsonEncode(message.tool_calls ?? []);
 		total += estimateTextTokens(toolCallsText ?? "");
 	}
 	return total;
 }
 
 function estimateOptionsTokens(options: Record<string, unknown>): number {
-	const [text] = safeJsonEncode(options as object);
+	const [text] = safeStableJsonEncode(options);
 	return text ? estimateTextTokens(text) : 0;
 }
 
@@ -462,27 +558,67 @@ function getReservedOutputTokens(options: Record<string, unknown>, contextWindow
 	return math.max(1024, math.floor(contextWindow * 0.2));
 }
 
-function getInputTokenBudget(messages: Message[], options: Record<string, unknown>, config: LLMConfig): number {
+/** Plan an Agent decision without treating its configured maximum output as used input. */
+export function planAgentDecisionRequest(messages: Message[], options: Record<string, unknown>, config: LLMConfig) {
+	const contextWindow = config.contextWindow > 0 ? math.floor(config.contextWindow) : 64000;
+	const requestOptions = resolveLLMRequestOptions(options, config, "decision");
+	const outputField = typeof requestOptions.max_completion_tokens === "number" ? "max_completion_tokens" : "max_tokens";
+	const configuredOutput = requestOptions[outputField];
+	const outputCeiling = typeof configuredOutput === "number" && configuredOutput >= 1
+		? math.floor(configuredOutput)
+		: getReservedOutputTokens({}, contextWindow);
+	// Send only one output field, keeping providers that require max_completion_tokens compatible.
+	delete requestOptions.max_tokens;
+	delete requestOptions.max_completion_tokens;
+	requestOptions[outputField] = outputCeiling;
+	const messagesTokens = estimateMessagesTokens(messages);
+	const structuralOverhead = math.max(256, messages.length * 16);
+	const fixedTokens = estimateOptionsTokens(requestOptions) + structuralOverhead;
+	const usedTokens = messagesTokens + fixedTokens;
+	const safetyMargin = 256;
+	const minimumOutput = math.max(256, math.min(1024, outputCeiling));
+	const inputBudget = math.max(0, contextWindow - fixedTokens - safetyMargin - minimumOutput);
+	const outputLimit = math.min(outputCeiling, math.max(0, contextWindow - usedTokens - safetyMargin));
+	requestOptions[outputField] = outputLimit;
+	return { options: requestOptions, contextWindow, messagesTokens, structuralOverhead, usedTokens, inputBudget, outputLimit };
+}
+
+export function getInputTokenBudget(messages: Message[], options: Record<string, unknown>, config: LLMConfig): number {
 	const contextWindow = config.contextWindow > 0
 		? math.floor(config.contextWindow)
 		: 64000;
 	const reservedOutputTokens = getReservedOutputTokens(options, contextWindow);
 	const optionTokens = estimateOptionsTokens(options);
 	const structuralOverhead = math.max(256, messages.length * 16);
-	return math.max(512, contextWindow - reservedOutputTokens - optionTokens - structuralOverhead);
+	return math.max(0, contextWindow - reservedOutputTokens - optionTokens - structuralOverhead);
 }
 
 export function clipTextToTokenBudget(text: string, budgetTokens: number): string {
 	if (budgetTokens <= 0 || text === "") return "";
 	const estimated = estimateTextTokens(text);
 	if (estimated <= budgetTokens) return text;
-	const charsPerToken = estimated > 0 ? text.length / estimated : 4;
-	const targetChars = math.max(200, math.floor(budgetTokens * charsPerToken));
-	const keepHead = math.max(0, math.floor(targetChars * 0.35));
-	const keepTail = math.max(0, targetChars - keepHead);
-	const head = keepHead > 0 ? utf8TakeHead(text, keepHead) : "";
-	const tail = keepTail > 0 ? utf8TakeTail(text, keepTail) : "";
-	return `${head}\n...\n${tail}`;
+	// Lua string.length counts bytes, while the slicing helpers count Unicode
+	// characters. Measure candidates with the same estimator as the request path;
+	// a byte/character ratio can overshoot badly for CJK and emoji.
+	const marker = "\n...\n";
+	if (estimateTextTokens(marker) > budgetTokens) return "";
+	const [characters] = utf8.len(text);
+	if (characters === undefined) return "";
+	let low = 0;
+	let high = characters;
+	let best = marker;
+	while (low <= high) {
+		const keep = math.floor((low + high) / 2);
+		const head = math.floor(keep * 0.35);
+		const candidate = `${utf8TakeHead(text, head)}${marker}${utf8TakeTail(text, keep - head)}`;
+		if (estimateTextTokens(candidate) <= budgetTokens) {
+			best = candidate;
+			low = keep + 1;
+		} else {
+			high = keep - 1;
+		}
+	}
+	return best;
 }
 
 function isXMLWhitespaceChar(ch: string): boolean {
@@ -780,16 +916,14 @@ const postLLM = (
 	model: string,
 	options: Record<string, unknown>,
 	stream: boolean,
-	customOptions?: Record<string, unknown>,
 	receiver?: (this: void, data: string) => boolean,
 	stopToken?: StopToken,
 	studioGateway?: boolean
 ) => {
 	const requestTimeout = stream ? LLM_STREAM_TIMEOUT : LLM_TIMEOUT;
-	const requestOptions = applyCustomLLMOptions(options, customOptions);
 	const data: Record<string, unknown> = {
-		...requestOptions,
 		model,
+		...options,
 		messages,
 		stream,
 	};
@@ -824,7 +958,7 @@ const postLLM = (
 		});
 		Director.systemScheduler.schedule(once(() => {
 			emit("LLM_IN", messages.map((m, i) => i.toString() + ": " + m.content).join('\n'));
-			const [jsonStr, err] = safeJsonEncode(data);
+			const [jsonStr, err] = safeStableJsonEncode(data);
 			if (jsonStr !== undefined) {
 				const headers = [
 					`Authorization: Bearer ${apiKey}`,
@@ -1161,25 +1295,32 @@ export type LLMConfig = {
 	maxTokens: number;
 	reasoningEffort?: string;
 	customOptions?: Record<string, unknown>;
-	supportsFunctionCalling: boolean;
 	studioGateway?: boolean;
 	studioVision?: {
-		provider: "deepseek" | "glm-coding-cn";
+		provider: BuiltinVisionProvider;
 		model: string;
 		url: string;
 	};
 };
 
 export function validateAgentLLMConfig(config: LLMConfig): { success: true } | { success: false; message: string } {
+	const visionModel = config.customOptions?.visionModel;
+	if (visionModel !== undefined && visionModel !== json.null && typeof visionModel !== "string") {
+		return {success: false, message: "视觉模型名称 visionModel 必须是字符串；留空使用默认行为。"};
+	}
 	const auxiliaryOptions = config.customOptions?.auxiliaryOptions;
-	if (isPlainRecord(auxiliaryOptions)) {
-		for (const _key in auxiliaryOptions) {
-			return { success: true };
-		}
+	if (auxiliaryOptions === undefined) return { success: true };
+	const emptyOptions = typeof auxiliaryOptions === "object" && auxiliaryOptions !== undefined
+		&& auxiliaryOptions !== json.null && Object.keys(auxiliaryOptions as object).length === 0;
+	if (isPlainRecord(auxiliaryOptions) || emptyOptions) {
+		// Lua represents an empty JSON object as an empty table too.
+		// An empty object keeps the defaults for auxiliary calls.
+		// Provider-specific overrides are optional.
+		return { success: true };
 	}
 	return {
 		success: false,
-		message: "LLM 配置的 customOptions 必须包含非空 auxiliaryOptions，请检查 LLM 配置",
+		message: "LLM 配置的 auxiliaryOptions 如有填写必须是对象（可以为空），请检查 LLM 配置",
 	};
 }
 
@@ -1188,10 +1329,6 @@ function normalizeContextWindow(value: unknown): number {
 		return math.floor(value);
 	}
 	return 64000;
-}
-
-function normalizeSupportsFunctionCalling(value: unknown): boolean {
-	return value === undefined || value !== 0;
 }
 
 function normalizeLLMTemperature(value: unknown): number {
@@ -1222,27 +1359,7 @@ function normalizeLLMCustomOptions(value: unknown): Record<string, unknown> | un
 	return isPlainRecord(decoded) ? decoded : undefined;
 }
 
-export function applyCustomLLMOptions(
-	options: Record<string, unknown>,
-	customOptions?: Record<string, unknown>
-): Record<string, unknown> {
-	if (!customOptions) return options;
-	const merged: Record<string, unknown> = { ...options };
-	for (const key in customOptions) {
-		// Dora-owned auxiliary request settings are consumed by MemoryCompressor.
-		// They are not provider API fields and must never leak into normal calls.
-		if (key === "auxiliaryOptions") continue;
-		const value = customOptions[key];
-		if (value === json.null) {
-			delete merged[key];
-		} else {
-			merged[key] = value;
-		}
-	}
-	return merged;
-}
-
-function getLLMConfigRecords(): Record<string, unknown>[] {
+export function getLLMConfigRecords(): Record<string, unknown>[] {
 	upgradeLLMConfig();
 	const rows = DB.query("select * from LLMConfig", true);
 	const records: Record<string, unknown>[] = [];
@@ -1295,9 +1412,21 @@ function parseLLMConfig(config: Record<string, unknown> | undefined): { success:
 			maxTokens: normalizeLLMMaxTokens(config["max_tokens"]),
 			reasoningEffort: normalizeReasoningEffort(config["reasoning_effort"]),
 			customOptions: normalizeLLMCustomOptions(config["custom_options"]),
-			supportsFunctionCalling: normalizeSupportsFunctionCalling(config["supports_function_calling"]),
 		},
 	};
+}
+
+export function getSavedLLMConfigs(): LLMConfig[] {
+	const records = getLLMConfigRecords();
+	// Prefer the active saved configuration, then use a stable order by ID.
+	records.sort((a, b) => {
+		const activeOrder = Number(b.active !== 0) - Number(a.active !== 0);
+		return activeOrder !== 0 ? activeOrder : Number(a.id) - Number(b.id);
+	});
+	return records.flatMap(record => {
+		const result = parseLLMConfig(record);
+		return result.success ? [result.config] : [];
+	});
 }
 
 export function getLLMConfig(configId: unknown): { success: true; id: number; config: LLMConfig } | { success: false; message: string } {
@@ -1356,7 +1485,11 @@ export const callLLMStream = (
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = config;
-	const fitted = fitMessagesToContext(messages, options, config);
+	const requestOptions = resolveLLMRequestOptions(options, config, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, config);
+	if (fitted.fittedTokens > fitted.budgetTokens) {
+		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
+	}
 	if (fitted.trimmed) {
 		Log("Warn", `[Agent.Utils] callLLMStream trimmed input tokens=${fitted.originalTokens} budget=${fitted.budgetTokens} fitted=${fitted.fittedTokens}`);
 	}
@@ -1376,7 +1509,7 @@ export const callLLMStream = (
 	}, () => streamStopToken.stopped);
 	(async () => {
 		try {
-			const result = await postLLM(fitted.messages, url, apiKey, model, options, true, config.customOptions, (data) => {
+			const result = await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
 				if (stopLLM) {
 					if (onCancel) {
 						onCancel("LLM Stopped");
@@ -1521,7 +1654,8 @@ export async function callLLMStreamAggregated(
 	stopTokenOrConfig?: StopToken | LLMConfig,
 	llmConfig?: LLMConfig,
 	onChunk?: (response: LLMResponseData, chunk: LLMStreamData) => void,
-	onToolCallReady?: (toolCall: ToolCall) => void
+	onToolCallReady?: (toolCall: ToolCall) => void,
+	optionState: "raw" | "resolved" = "raw"
 ): Promise<
 	| { success: true; response: LLMResponseData; tokenUsage?: LLMTokenUsage }
 	| { success: false; message: string; raw?: string; response?: LLMResponseData; tokenUsage?: LLMTokenUsage }
@@ -1542,12 +1676,16 @@ export async function callLLMStreamAggregated(
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = resolvedConfig;
-	const fitted = fitMessagesToContext(messages, options, resolvedConfig);
-	const toolCount = Array.isArray(options.tools) ? options.tools.length : 0;
-	const toolChoice = typeof options.tool_choice === "string"
-		? options.tool_choice
-		: (options.tool_choice !== undefined ? "object" : "unset");
-	Log("Info", `[Agent.Utils] callLLMStreamAggregated request model=${model} url=${url} messages=${messages.length} tools=${toolCount} tool_choice=${toolChoice} max_tokens=${tostring(options.max_tokens ?? "unset")} temperature=${tostring(options.temperature ?? "unset")}${fitted.trimmed ? ` trimmed_tokens=${fitted.originalTokens}->${fitted.fittedTokens}/${fitted.budgetTokens}` : ""}`);
+	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
+	if (fitted.fittedTokens > fitted.budgetTokens) {
+		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
+	}
+	const toolCount = Array.isArray(requestOptions.tools) ? requestOptions.tools.length : 0;
+	const toolChoice = typeof requestOptions.tool_choice === "string"
+		? requestOptions.tool_choice
+		: (requestOptions.tool_choice !== undefined ? "object" : "unset");
+	Log("Info", `[Agent.Utils] callLLMStreamAggregated request model=${model} url=${url} messages=${messages.length} tools=${toolCount} tool_choice=${toolChoice} max_output=${tostring(requestOptions.max_completion_tokens ?? requestOptions.max_tokens ?? "unset")} temperature=${tostring(requestOptions.temperature ?? "unset")}${fitted.trimmed ? ` trimmed_tokens=${fitted.originalTokens}->${fitted.fittedTokens}/${fitted.budgetTokens}` : ""}`);
 	if (stopToken?.stopped) {
 		const reason = stopToken.reason ?? "request cancelled";
 		Log("Info", `[Agent.Utils] callLLMStreamAggregated cancelled before request: ${reason}`);
@@ -1633,7 +1771,7 @@ export async function callLLMStreamAggregated(
 			},
 		}, () => stopToken?.stopped === true);
 		try {
-			await postLLM(fitted.messages, url, apiKey, model, options, true, resolvedConfig.customOptions, (data) => {
+			await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
 				if (stopToken?.stopped) return true;
 				httpChunkCount++;
 				rawStreamBytes += data.length;
@@ -1720,7 +1858,8 @@ export async function callLLM(
 	messages: Message[],
 	options: Record<string, unknown>,
 	stopTokenOrConfig?: StopToken | LLMConfig,
-	llmConfig?: LLMConfig
+	llmConfig?: LLMConfig,
+	optionState: "raw" | "resolved" = "raw"
 ): Promise<{ success: true; response: LLMResponseData } | { success: false; message: string; raw?: string }> {
 	const stopToken = stopTokenOrConfig && "stopped" in stopTokenOrConfig ? stopTokenOrConfig : undefined;
 	const config = stopTokenOrConfig && "url" in stopTokenOrConfig
@@ -1738,7 +1877,11 @@ export async function callLLM(
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = resolvedConfig;
-	const fitted = fitMessagesToContext(messages, options, resolvedConfig);
+	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
+	if (fitted.fittedTokens > fitted.budgetTokens) {
+		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
+	}
 	Log("Info", `[Agent.Utils] callLLMOnce request model=${model} url=${url} messages=${messages.length}${fitted.trimmed ? ` trimmed_tokens=${fitted.originalTokens}->${fitted.fittedTokens}/${fitted.budgetTokens}` : ""}`);
 	if (stopToken?.stopped) {
 		const reason = stopToken.reason ?? "request cancelled";
@@ -1746,7 +1889,7 @@ export async function callLLM(
 		return { success: false, message: reason };
 	}
 	try {
-		const raw = sanitizeUTF8(await postLLM(fitted.messages, url, apiKey, model, options, false, resolvedConfig.customOptions, undefined, stopToken, resolvedConfig.studioGateway));
+		const raw = sanitizeUTF8(await postLLM(fitted.messages, url, apiKey, model, requestOptions, false, undefined, stopToken, resolvedConfig.studioGateway));
 		const normalizedRaw = normalizeLLMJSONResponse(raw);
 		Log("Info", `[Agent.Utils] callLLMOnce raw response length=${raw.length}${normalizedRaw.length !== raw.length ? ` normalized=${normalizedRaw.length}` : ""}`);
 		const [response, err] = safeJsonDecode(normalizedRaw);

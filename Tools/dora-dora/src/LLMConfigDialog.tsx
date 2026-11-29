@@ -1,12 +1,14 @@
-import { Box, Button, Checkbox as MuiCheckbox, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, FormControlLabel, IconButton, InputAdornment, MenuItem, Stack, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material';
+import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, InputAdornment, MenuItem, Stack, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
+import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import { LLM_PROVIDER_PRESETS } from '../../../Assets/Script/Lib/Agent/Config/ProviderPresets';
 import * as Service from './Service';
 import { Color } from './Theme';
 import { Table, ConfigProvider, theme } from 'antd';
@@ -40,15 +42,6 @@ type LLMConfigFormState = Omit<Service.LLMConfigItem, "contextWindow" | "tempera
 const DEFAULT_CONTEXT_WINDOW = 128000;
 const DEFAULT_TEMPERATURE = 0.1;
 const DEFAULT_MAX_TOKENS = 64000;
-const DEEPSEEK_CONTEXT_WINDOW = 1_000_000;
-
-const customOptionsWithAuxiliary = (
-	auxiliaryOptions: Record<string, unknown>,
-	customOptions: Record<string, unknown> = {},
-) => JSON.stringify({
-	...customOptions,
-	auxiliaryOptions,
-}, null, 2);
 
 const emptyForm: LLMConfigFormState = {
 	id: 0,
@@ -61,13 +54,34 @@ const emptyForm: LLMConfigFormState = {
 	maxTokens: DEFAULT_MAX_TOKENS,
 	reasoningEffort: '',
 	customOptions: '',
-	supportsFunctionCalling: true,
 };
 
 const inputStyle = {
 	"& .MuiInputBase-root": {
 		backgroundColor: Color.BackgroundDark,
 	},
+	// Safari can mispaint a hidden legend inside flex layouts (MUI #46891).
+	// Keep its layout box visible; MUI's inner span remains transparent.
+	"@supports (-webkit-appearance: none)": {
+		"& .MuiOutlinedInput-notchedOutline legend": { visibility: 'visible' },
+	},
+};
+
+const ConfigHelp = ({label, text}: {label: string; text: string}) => {
+	const [open, setOpen] = useState(false);
+	return <InputAdornment position="end">
+		<Tooltip title={text} describeChild open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} enterTouchDelay={0} leaveTouchDelay={3000}>
+			<IconButton size="small" edge="end" aria-label={label} onClick={() => setOpen(true)}
+				onKeyDown={(event) => {
+					if (open && event.key === 'Escape') {
+						event.stopPropagation();
+						setOpen(false);
+					}
+				}}>
+				<HelpOutlineIcon fontSize="small" />
+			</IconButton>
+		</Tooltip>
+	</InputAdornment>;
 };
 
 const normalizeFormNumber = (value: unknown, fallback: number) => {
@@ -102,239 +116,21 @@ const parseCustomOptionsObject = (value: string): Record<string, unknown> | unde
 	}
 };
 
-const hasNonEmptyAuxiliaryOptions = (value: string) => {
+const validateAuxiliaryOptions = (value: string) => {
 	const parsed = parseCustomOptionsObject(value);
 	if (!parsed) return false;
 	const auxiliaryOptions = parsed.auxiliaryOptions;
+	if (auxiliaryOptions === undefined) return true;
 	return auxiliaryOptions !== null
 		&& typeof auxiliaryOptions === 'object'
-		&& !Array.isArray(auxiliaryOptions)
-		&& Object.keys(auxiliaryOptions).length > 0;
+		&& !Array.isArray(auxiliaryOptions);
 };
 
-// Keep mobileLLMPresets in sync; audit and provider references: Docs/design/llm-provider-templates.md.
-const BUILTIN_TEMPLATES: LLMTemplate[] = [
-	{
-		id: 'deepseek',
-		label: 'DeepSeek',
-		url: 'https://api.deepseek.com/v1/chat/completions',
-		model: 'deepseek-flash',
-		contextWindow: DEEPSEEK_CONTEXT_WINDOW,
-		maxTokens: DEFAULT_MAX_TOKENS,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'moonshot',
-		label: 'Moonshot',
-		url: 'https://api.moonshot.cn/v1/chat/completions',
-		model: 'kimi-k3.1-pro',
-		contextWindow: 1_000_000,
-		// Kimi K3.1 Pro cannot disable thinking; low is its smallest supported effort.
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-		}),
-	},
-	{
-		id: 'qwen',
-		label: 'Qwen',
-		url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-		model: 'qwen3.8-max',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			enable_thinking: false,
-		}),
-	},
-	{
-		id: 'openrouter',
-		label: 'OpenRouter',
-		url: 'https://openrouter.ai/api/v1/chat/completions',
-		model: '~anthropic/claude-sonnet-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			reasoning: { effort: 'none' },
-		}),
-	},
-	{
-		id: 'openai',
-		label: 'OpenAI',
-		url: 'https://api.openai.com/v1/chat/completions',
-		model: 'gpt-5.6',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'aihubmix',
-		label: 'AiHubMix',
-		url: 'https://aihubmix.com/v1/chat/completions',
-		model: 'gpt-5.6-luna',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'siliconflow',
-		label: 'SiliconFlow',
-		url: 'https://api.siliconflow.cn/v1/chat/completions',
-		model: 'deepseek-ai/DeepSeek-V4.1-Flash',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			enable_thinking: false,
-		}),
-	},
-	{
-		id: 'volcengine',
-		label: 'VolcEngine',
-		url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
-		model: 'doubao-seed-2-0-pro-260215',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'volcengine-coding-plan',
-		label: 'VolcEngine Coding Plan',
-		url: 'https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions',
-		model: 'ark-code-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'byteplus',
-		label: 'BytePlus',
-		url: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions',
-		model: 'dola-seed-2-1-turbo-260628',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'byteplus-coding-plan',
-		label: 'BytePlus Coding Plan',
-		url: 'https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions',
-		model: 'ark-code-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'minimax',
-		label: 'MiniMax',
-		url: 'https://api.minimax.io/v1/chat/completions',
-		model: 'MiniMax-M3.1-Flash',
-		contextWindow: 1_000_000,
-		// MiniMax M3.1 Flash always thinks; use low effort for auxiliary requests.
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'adaptive' },
-		}),
-	},
-	{
-		id: 'minimax-cn',
-		label: 'MiniMax (CN)',
-		url: 'https://api.minimaxi.com/v1/chat/completions',
-		model: 'MiniMax-M3.1-Flash',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'adaptive' },
-		}),
-	},
-	{
-		id: 'mimo',
-		label: 'Xiaomi MiMo',
-		url: 'https://api.xiaomimimo.com/v1/chat/completions',
-		model: 'mimo-v2.6-pro',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}, {
-			max_tokens: null,
-			max_completion_tokens: DEFAULT_MAX_TOKENS,
-			top_p: 0.95,
-		})
-	},
-	{
-		id: 'zai',
-		label: 'ZAI',
-		url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-		model: 'glm-5.3',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'enabled' },
-		}, {
-			thinking: { type: 'enabled' },
-		})
-	},
-	{
-		id: 'zai-coding-plan',
-		label: 'ZAI Coding Plan',
-		url: 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions',
-		model: 'glm-5.3',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'enabled' },
-		}, {
-			thinking: { type: 'enabled' },
-		})
-	},
-	{
-		id: 'ollama',
-		label: 'Ollama',
-		url: 'http://localhost:11434/v1/chat/completions',
-		model: 'llama3.2',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'vllm',
-		label: 'vLLM',
-		url: 'http://localhost:8000/v1/chat/completions',
-		model: 'meta-llama/Llama-3.1-8B-Instruct',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-			chat_template_kwargs: { enable_thinking: false },
-		}),
-	},
-];
-
-const getDefaultAuxiliaryOptions = (config?: Pick<Service.LLMConfigItem, 'url'>): Record<string, unknown> => {
-	const template = config
-		? BUILTIN_TEMPLATES.find((item) => item.url === config.url.trim())
-		: undefined;
-	const templateOptions = parseCustomOptionsObject(template?.customOptions ?? '');
-	const auxiliaryOptions = templateOptions?.auxiliaryOptions;
-	if (auxiliaryOptions !== null && typeof auxiliaryOptions === 'object' && !Array.isArray(auxiliaryOptions)) {
-		return auxiliaryOptions as Record<string, unknown>;
-	}
-	return { reasoning_effort: "minimal" };
-};
-
-const ensureAuxiliaryOptions = (
-	value: unknown,
-	config?: Pick<Service.LLMConfigItem, 'url'>,
-) => {
-	const normalized = normalizeCustomOptions(value);
-	const parsed = parseCustomOptionsObject(normalized);
-	if (!parsed || Object.prototype.hasOwnProperty.call(parsed, 'auxiliaryOptions')) return normalized;
-	return JSON.stringify({
-		...parsed,
-		auxiliaryOptions: getDefaultAuxiliaryOptions(config),
-	}, null, 2);
-};
+const BUILTIN_TEMPLATES: LLMTemplate[] = LLM_PROVIDER_PRESETS.map(({name, customOptions, ...preset}) => ({
+	...preset,
+	label: name,
+	customOptions: JSON.stringify(JSON.parse(customOptions), null, 2),
+}));
 
 type LocalAgentFormState = {
 	id: number;
@@ -435,8 +231,7 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 					temperature: normalizeFormNumber(item.temperature, DEFAULT_TEMPERATURE),
 					maxTokens: Number(item.maxTokens) > 0 ? Number(item.maxTokens) : DEFAULT_MAX_TOKENS,
 					reasoningEffort: typeof item.reasoningEffort === 'string' ? item.reasoningEffort : '',
-					customOptions: ensureAuxiliaryOptions(item.customOptions, item),
-					supportsFunctionCalling: item.supportsFunctionCalling === undefined ? true : Boolean(item.supportsFunctionCalling),
+					customOptions: normalizeCustomOptions(item.customOptions),
 				}));
 				setItems(normalized);
 			} else {
@@ -470,7 +265,6 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 			url: template.url,
 			model: template.model,
 			key: '',
-			supportsFunctionCalling: true,
 			contextWindow: template.contextWindow ?? DEFAULT_CONTEXT_WINDOW,
 			temperature: DEFAULT_TEMPERATURE,
 			maxTokens: template.maxTokens ?? DEFAULT_MAX_TOKENS,
@@ -570,8 +364,7 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 			temperature: normalizeFormNumber(item.temperature, DEFAULT_TEMPERATURE),
 			maxTokens: Number(item.maxTokens) > 0 ? Number(item.maxTokens) : DEFAULT_MAX_TOKENS,
 			reasoningEffort: typeof item.reasoningEffort === 'string' ? item.reasoningEffort : '',
-			customOptions: ensureAuxiliaryOptions(item.customOptions, item),
-			supportsFunctionCalling: item.supportsFunctionCalling === undefined ? true : Boolean(item.supportsFunctionCalling),
+			customOptions: normalizeCustomOptions(item.customOptions),
 		});
 		setShowApiKey(false);
 		setFormOpen(true);
@@ -598,7 +391,6 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 			maxTokens: Math.floor(normalizeFormNumber(form.maxTokens, DEFAULT_MAX_TOKENS)),
 			reasoningEffort: (form.reasoningEffort ?? '').trim(),
 			customOptions: normalizeCustomOptions(form.customOptions).trim(),
-			supportsFunctionCalling: form.supportsFunctionCalling !== false,
 		};
 		if (!payload.name || !payload.url || !payload.model || !payload.key) {
 			setError(t('llm.validationFailed'));
@@ -608,8 +400,13 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 			setError(t('llm.customOptionsInvalid'));
 			return;
 		}
-		if (!hasNonEmptyAuxiliaryOptions(payload.customOptions)) {
-			setError(t('llm.auxiliaryOptionsRequired'));
+		const visionModel = parseCustomOptionsObject(payload.customOptions)?.visionModel;
+		if (visionModel !== undefined && visionModel !== null && typeof visionModel !== 'string') {
+			setError(t('llm.visionModelInvalid'));
+			return;
+		}
+		if (!validateAuxiliaryOptions(payload.customOptions)) {
+			setError(t('llm.auxiliaryOptionsInvalid'));
 			return;
 		}
 		const res = mode === 'create'
@@ -630,12 +427,6 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 		{ title: t('llm.name'), dataIndex: 'name', key: 'name' },
 		{ title: t('llm.model'), dataIndex: 'model', key: 'model' },
 		{ title: t('llm.contextWindow'), dataIndex: 'contextWindow', key: 'contextWindow', width: 120 },
-		{
-			title: t('llm.functionCalling'),
-			key: 'supportsFunctionCalling',
-			width: 130,
-			render: (_, record) => record.supportsFunctionCalling ? t('llm.supported') : t('llm.unsupported'),
-		},
 		{ title: t('llm.url'), dataIndex: 'url', key: 'url' },
 		{
 			title: t('llm.actions'),
@@ -873,6 +664,7 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 						<Stack direction="row" spacing={2}>
 							<TextField
 								label={t('llm.model')}
+								slotProps={{input: {endAdornment: <ConfigHelp label={t('llm.fieldHelp', {field: t('llm.model')})} text={t('llm.functionCallingRequired')} />}}}
 								value={form.model}
 								onChange={(event) => setForm({ ...form, model: event.target.value })}
 								fullWidth
@@ -892,6 +684,20 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 								sx={inputStyle}
 							/>
 						</Stack>
+						<TextField
+							label={t('llm.visionModel')}
+							slotProps={{input: {endAdornment: <ConfigHelp label={t('llm.fieldHelp', {field: t('llm.visionModel')})} text={t('llm.visionModelHelp')} />}}}
+							value={typeof parseCustomOptionsObject(form.customOptions ?? '')?.visionModel === 'string' ? parseCustomOptionsObject(form.customOptions ?? '')!.visionModel : ''}
+							disabled={parseCustomOptionsObject(form.customOptions ?? '') === undefined}
+							onChange={(event) => {
+								const options = parseCustomOptionsObject(form.customOptions ?? '');
+								if (!options) return;
+								if (event.target.value.trim() === '') delete options.visionModel;
+								else options.visionModel = event.target.value;
+								setForm({...form, customOptions: JSON.stringify(options, null, 2)});
+							}}
+							fullWidth autoComplete="off" size="small" sx={inputStyle}
+						/>
 						<Stack direction="row" spacing={2}>
 							<TextField
 								label={t('llm.temperature')}
@@ -925,17 +731,9 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 								sx={inputStyle}
 							/>
 						</Stack>
-						<FormControlLabel
-							control={
-								<MuiCheckbox
-									checked={form.supportsFunctionCalling !== false}
-									onChange={(event) => setForm({ ...form, supportsFunctionCalling: event.target.checked })}
-								/>
-							}
-							label={t('llm.functionCalling')}
-						/>
 						<TextField
 							label={t('llm.customOptions')}
+							slotProps={{input: {endAdornment: <ConfigHelp label={t('llm.fieldHelp', {field: t('llm.customOptions')})} text={t('llm.customOptionsHelp')} />}}}
 							value={form.customOptions ?? ''}
 							onChange={(event) => setForm({ ...form, customOptions: event.target.value })}
 							fullWidth

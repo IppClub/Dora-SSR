@@ -1,3 +1,4 @@
+import {AgentReasoning, hasAgentStepCard} from '@dora-studio/agent-ui';
 import React from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -11,15 +12,18 @@ import { MacScrollbar } from 'mac-scrollbar';
 import { useTranslation } from 'react-i18next';
 import type { AgentChangeSetSummary, AgentCheckpointDiffFile, AgentCheckpointItem, AgentSessionStep } from './Service';
 import { Color } from './Theme';
+import Info from './Info';
 import AgentChangeSetSummaryCard from './AgentChangeSetSummary';
 import { recordAgentRowRender } from './AgentRenderDiagnostics';
 import Markdown from './Markdown';
 import AgentVisionEvidence from './AgentVisionEvidence';
+import AgentMessageList from './AgentMessageList';
 import './github-markdown-dark.css';
 
 const AgentFileDiff = React.lazy(() => import('./AgentFileDiff'));
 
 interface AgentStepListProps {
+ steeringMessages?: import('./Service').AgentSessionMessage[];
 	steps: AgentSessionStep[];
 	checkpointMap: Map<number, AgentCheckpointItem>;
 	diffs: Record<number, AgentCheckpointDiffFile[]>;
@@ -546,7 +550,7 @@ function AgentStepListBody(props: AgentStepListProps) {
 				const toolProgress = getToolProgress(step);
 				const executeCommandDetails = getExecuteCommandDetails(step);
 				const hasReasoning = step.reasoningContent.trim() !== "";
-				const primaryContent = step.reason || (hasReasoning ? step.reasoningContent : "");
+				const primaryContent = step.reason;
 				const handoffMeta = getSubAgentHandoffMeta(step);
 				const visiblePrimaryContent = step.tool === "sub_agent_handoff" ? "" : primaryContent;
 					// A completed visual answer replaces the agent's reasoning text.
@@ -555,18 +559,19 @@ function AgentStepListBody(props: AgentStepListProps) {
 					&& (step.result.report as string).trim() !== "";
 				const suppressedPrimaryContent = visiblePrimaryContent !== "" && hasVisionAnswer ? "" : visiblePrimaryContent;
 				const listedSubAgents = getListedSubAgents(step);
+				const checkpointSummary = step.tool === "context_handoff" && typeof step.params?.summary === "string"
+					? step.params.summary : "";
 				const historyEntryPreview = step.tool === "compress_memory" && typeof step.result?.historyEntryPreview === "string"
 					? step.result.historyEntryPreview
 					: "";
 				const localAgentTranscript = step.tool === "local_agent_message" && typeof step.result?.transcript === "string"
 					? step.result.transcript
 					: "";
-				const isSystemStep = step.tool === "compress_memory" || step.tool === "merge_memory" || step.tool === "sub_agent_handoff";
-				const hasCompletedToolOutcome = step.status === "FAILED"
-					&& !isSystemStep
-					&& step.result?.success === false
-					&& step.result?.interrupted !== true;
-				const toolFailureMessage = hasCompletedToolOutcome && typeof step.result?.message === "string"
+				const isSystemStep = step.tool === "context_handoff" || step.tool === "compress_memory" || step.tool === "merge_memory" || step.tool === "sub_agent_handoff";
+				const toolFailureMessage = Info.debugging === true && step.status === "FAILED"
+					&& (!isSystemStep || step.tool === "context_handoff")
+					&& step.result?.success === false && step.result?.interrupted !== true
+					&& typeof step.result.message === "string"
 					? step.result.message.trim()
 					: "";
 				return (
@@ -594,19 +599,20 @@ function AgentStepListBody(props: AgentStepListProps) {
 									color: isSystemStep ? "rgb(255,214,153)" : Color.TextPrimary,
 								}}
 							/>
-							{step.status !== "DONE" && !hasCompletedToolOutcome ? (
+							{step.status !== "DONE" ? (
 								<Chip size="small" label={step.status} variant="outlined" sx={{ borderColor: Color.Line, color: Color.TextSecondary }} />
 							) : null}
 						</Stack>
+						{hasReasoning ? <AgentReasoning content={step.reasoningContent} label={t("agent.reasoning")} /> : null}
 						{questionnaireSummary ? (
-							<Typography sx={{ color: Color.TextPrimary, fontSize: 16, lineHeight: 1.65, mt: 1 }}>
+							<Typography sx={{ color: Color.TextPrimary, fontSize: 16, lineHeight: 1.65, mt: hasReasoning ? 0.25 : 1 }}>
 								{questionnaireSummary.title}
 							</Typography>
 						) : null}
 						{suppressedPrimaryContent !== "" ? (
 							<Box
 								sx={{
-									mt: 1,
+									mt: hasReasoning ? 0.25 : 1,
 									padding: 0,
 									width: '100%',
 									maxWidth: '100%',
@@ -622,6 +628,14 @@ function AgentStepListBody(props: AgentStepListProps) {
 								}}
 							>
 								<Markdown content={suppressedPrimaryContent} contentPadding={0} inheritTypography />
+							</Box>
+						) : null}
+						{checkpointSummary !== "" ? (
+							<Box component="details" sx={{ mt: 1, color: Color.TextSecondary, overflowWrap: 'anywhere' }}>
+								<summary style={{ cursor: 'pointer' }}>{t("agent.checkpointSummary")}</summary>
+								<Box sx={{ maxHeight: 360, overflow: 'auto', mt: 1 }}>
+									<Markdown content={checkpointSummary} contentPadding={0} inheritTypography />
+								</Box>
 							</Box>
 						) : null}
 						{historyEntryPreview !== "" ? (
@@ -1091,6 +1105,8 @@ function LocalAgentEventRows({step}: {step: AgentSessionStep}) {
 const AgentStepRow = React.memo(function AgentStepRow(props: AgentStepRowProps) {
 	const { step, ...listProps } = props;
 	const renderCount = recordAgentRowRender("step", step.id);
+	const {t} = useTranslation();
+	if (!hasAgentStepCard(step)) return <AgentReasoning content={step.reasoningContent} label={t("agent.reasoning")} />;
 	const localAgentEvents = getLocalAgentDisplayEvents(step);
 	return (
 		<Box
@@ -1105,6 +1121,18 @@ const AgentStepRow = React.memo(function AgentStepRow(props: AgentStepRowProps) 
 });
 
 function AgentStepList(props: AgentStepListProps) {
+ if (props.steeringMessages?.length) {
+  const groups: React.ReactNode[] = [];
+  let previous = -1;
+  for (const message of props.steeringMessages) {
+   const boundary = message.afterStep ?? 0;
+   const items = props.steps.filter(step=>step.step>previous&&step.step<=boundary);
+   groups.push(<React.Fragment key={`guide-${message.id}`}><AgentStepList {...props} steps={items} steeringMessages={undefined}/><AgentMessageList messages={[message]}/></React.Fragment>);
+   previous=boundary;
+  }
+  groups.push(<AgentStepList key="tail" {...props} steps={props.steps.filter(step=>step.step>previous)} steeringMessages={undefined}/>);
+  return <Stack spacing={2}>{groups}</Stack>;
+ }
 	const { steps, ...rowProps } = props;
 	return (
 		<Stack spacing={2}>

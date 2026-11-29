@@ -51,6 +51,12 @@ public:
     static bool requiresRuntimeShutdown() noexcept;
     // GPU/backend capability only; does not load or validate the runtime library.
     static std::string getUnsupportedReason();
+    // In-process Godot compiler, completed on the Dora logic thread. JSON uses
+    // the Web IDE check response schema; false reports a host/capability error.
+    static void checkCodeAsync(String project, String file, String content, const std::function<void(bool,std::string)> &callback);
+    static void importAssetAsync(String project, String file, String options, const std::function<void(bool,std::string)> &callback);
+    static void inspectRuntimeSceneAsync(String project, String options, const std::function<void(bool,std::string)> &callback);
+    static void inspectSceneAsync(String project, String file, String options, const std::function<void(bool,std::string)> &callback);
     static GodotNode *create(String projectPath, String sceneFile = Slice::Empty, int width = 640, int height = 360, int buffers = 3);
     friend class Object;
 protected:
@@ -92,6 +98,10 @@ protected:
         }
     }
     void running(bool value) { if (auto *target = node()) target->_running = value; }
+    // A script error is observable by Agent previews without stopping manual play.
+    void runtimeDiagnostic(const std::string &message) {
+        if (!message.empty()) { if (auto *target = node()) target->_lastError = message; }
+    }
     void error(const std::string &message) {
         if (auto *target = node()) { target->_lastError = message; target->_running = false; }
     }

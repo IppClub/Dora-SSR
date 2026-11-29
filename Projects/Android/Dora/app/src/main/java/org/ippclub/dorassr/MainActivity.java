@@ -2,6 +2,7 @@ package org.ippclub.dorassr;
 
 import org.libsdl.app.SDLActivity;
 
+import android.Manifest;
 import android.app.DownloadManager;
 import android.animation.ValueAnimator;
 import android.content.ActivityNotFoundException;
@@ -10,6 +11,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Insets;
@@ -45,6 +47,7 @@ import android.view.WindowInsetsController;
 import android.webkit.ConsoleMessage;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.ValueCallback;
 import android.webkit.WebResourceError;
@@ -64,6 +67,7 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import androidx.annotation.Keep;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.InputStream;
 import java.io.FileInputStream;
@@ -76,6 +80,9 @@ import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.net.URL;
+import javax.net.ssl.HttpsURLConnection;
 
 import org.json.JSONObject;
 
@@ -88,10 +95,65 @@ public class MainActivity extends SDLActivity {
 	private static final int REQUEST_FILE_CHOOSER = 2001;
 	private static final int REQUEST_GAME_FILE = 2002;
 	private static final int REQUEST_SAVE_GAME = 2003;
+	private static final int REQUEST_IDE_MICROPHONE = 2004;
 	private static final long MAX_GAME_BYTES = 256L * 1024 * 1024;
+	private static final Map<Long, HttpsURLConnection> remixVoiceUploads = new ConcurrentHashMap<>();
+	@Keep
+	private static native boolean nativeRemixVoiceUploadCancelled(long requestId);
+
+	@Keep
+	private static byte[] postRemixVoice(long requestId, String authorization, String contentType, byte[] body) {
+		HttpsURLConnection connection = null;
+		try {
+			connection = (HttpsURLConnection) new URL("https://api.deepseek.com/v1/tools/asr").openConnection();
+			remixVoiceUploads.put(requestId, connection);
+			if (nativeRemixVoiceUploadCancelled(requestId)) return null;
+			connection.setInstanceFollowRedirects(false);
+			connection.setUseCaches(false);
+			connection.setConnectTimeout(15_000);
+			connection.setReadTimeout(45_000);
+			connection.setRequestMethod("POST");
+			connection.setRequestProperty("Authorization", authorization);
+			connection.setRequestProperty("Content-Type", contentType);
+			connection.setFixedLengthStreamingMode(body.length);
+			connection.setDoOutput(true);
+			try (OutputStream output = connection.getOutputStream()) { output.write(body); }
+			int status = connection.getResponseCode();
+			if (status != 200) {
+				Log.i(TAG, "DeepSeek Remix transcription failed: HTTP status " + status);
+				return null;
+			}
+			try (InputStream input = connection.getInputStream()) {
+				ByteArrayOutputStream response = new ByteArrayOutputStream();
+				byte[] buffer = new byte[4096];
+				for (int read; (read = input.read(buffer)) != -1;) {
+					if (response.size() + read > 256 * 1024 || nativeRemixVoiceUploadCancelled(requestId)) return null;
+					response.write(buffer, 0, read);
+				}
+				return response.toByteArray();
+			}
+		} catch (IOException error) {
+			if (!nativeRemixVoiceUploadCancelled(requestId)) {
+				Log.i(TAG, "DeepSeek Remix transcription failed: " + error.getClass().getSimpleName());
+			}
+			return null;
+		} finally {
+			remixVoiceUploads.remove(requestId);
+			if (connection != null) connection.disconnect();
+		}
+	}
+
+	@Keep
+	private static void cancelRemixVoiceUpload(long requestId) {
+		HttpsURLConnection connection = remixVoiceUploads.get(requestId);
+		if (connection != null) connection.disconnect();
+	}
+
 	private static final ExecutorService gameFileWorker = Executors.newSingleThreadExecutor();
 	private static native void nativeReceiveFile(String path, boolean picked);
+	private static native boolean nativeOpenProjectLink(String link);
 	private String pendingGameExport;
+	private GameExportDialog gameApkExport;
 
 	private static native void nativeSetPath(String path);
 	private static native void nativeSetScreenDensity(float density);
@@ -106,6 +168,8 @@ public class MainActivity extends SDLActivity {
 	private Button reloadButton;
 	private FrameLayout ideContainer;
 	private WebView ideWebView;
+	private PermissionRequest pendingIdeMicrophoneRequest;
+	private boolean requestingIdeMicrophone;
 	private WebView compilerWebView;
 	private String compilerWebViewPath;
 	private TextView ideStatusView;
@@ -140,16 +204,60 @@ public class MainActivity extends SDLActivity {
 	private volatile float safeInsetTop;
 	private volatile float safeInsetRight;
 	private volatile float safeInsetBottom;
-	public static String waBuild(String path) { return Wa.waBuild(path); }
-	public static String waFormat(String path) { return Wa.waFormat(path); }
-	public static long waGitStartClone(String url, String path, String branch, String token, long depth) { return Wa.waGitStartClone(url, path, branch, token, depth); }
-	public static long waGitStartPull(String path, String branch, String token, boolean force) { return Wa.waGitStartPull(path, branch, token, force); }
-	public static long waGitRun(String repoPath, String command, String optionsJSON) { return Wa.waGitRun(repoPath, command, optionsJSON); }
-	public static String waGitPoll(long jobId) { return Wa.waGitPoll(jobId); }
-	public static boolean waGitCancel(long jobId) { return Wa.waGitCancel(jobId); }
-	public static boolean waGitDispose(long jobId) { return Wa.waGitDispose(jobId); }
+	private static final class WaSupport {
+		static final boolean AVAILABLE = load();
+
+		private static boolean load() {
+			try {
+				Wa.touch();
+				return true;
+			} catch (LinkageError error) {
+				// Standalone games can run Wasm without the developer tool library.
+				return false;
+			}
+		}
+	}
+
+	public static String waBuild(String path) {
+		return WaSupport.AVAILABLE ? Wa.waBuild(path) : "Wa compilation is unavailable. Build the project in Dora before exporting.";
+	}
+
+	public static String waFormat(String path) {
+		return WaSupport.AVAILABLE ? Wa.waFormat(path) : "";
+	}
+
+	public static long waGitStartClone(String url, String path, String branch, String token, long depth) {
+		return WaSupport.AVAILABLE ? Wa.waGitStartClone(url, path, branch, token, depth) : 0;
+	}
+
+	public static long waGitStartPull(String path, String branch, String token, boolean force) {
+		return WaSupport.AVAILABLE ? Wa.waGitStartPull(path, branch, token, force) : 0;
+	}
+
+	public static long waGitRun(String repoPath, String command, String optionsJSON) {
+		return WaSupport.AVAILABLE ? Wa.waGitRun(repoPath, command, optionsJSON) : 0;
+	}
+
+	public static String waGitPoll(long jobId) {
+		return WaSupport.AVAILABLE ? Wa.waGitPoll(jobId) : "{\"state\":\"error\",\"error\":\"Git is unavailable in this build\"}";
+	}
+
+	public static boolean waGitCancel(long jobId) {
+		return WaSupport.AVAILABLE && Wa.waGitCancel(jobId);
+	}
+
+	public static boolean waGitDispose(long jobId) {
+		return WaSupport.AVAILABLE && Wa.waGitDispose(jobId);
+	}
 	@Override
 	protected void onCreate(final Bundle savedInstanceState) {
+		Intent launchIntent = getIntent();
+		// SDL treats the data URI's path as a dropped file during onCreate.
+		// Project links belong to the import queue, not the ZIP/file inbox.
+		if (launchIntent != null && Intent.ACTION_VIEW.equals(launchIntent.getAction())
+			&& launchIntent.getData() != null && "dora-ssr".equals(launchIntent.getData().getScheme())) {
+			setIntent(new Intent(this, MainActivity.class));
+		}
 		super.onCreate(savedInstanceState);
 		vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
 		configureEdgeToEdgeWindow();
@@ -163,7 +271,7 @@ public class MainActivity extends SDLActivity {
 		MainActivity.nativeSetScreenDensity(this.getResources().getDisplayMetrics().density);
 		MainActivity.nativeSetMainActivityClass(MainActivity.class);
 		hideSystemUI();
-		receiveGameIntent(getIntent());
+		receiveGameIntent(launchIntent);
 	}
 
 	@Override
@@ -178,6 +286,17 @@ public class MainActivity extends SDLActivity {
 		Uri uri = null;
 		if (Intent.ACTION_VIEW.equals(intent.getAction())) uri = intent.getData();
 		else if (Intent.ACTION_SEND.equals(intent.getAction())) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+		if (uri != null && Intent.ACTION_VIEW.equals(intent.getAction()) && "dora-ssr".equals(uri.getScheme())) {
+			// Queue the original encoded URI: the shared native parser validates
+			// and decodes it once, including during SDL's cold startup.
+			if (!nativeOpenProjectLink(uri.toString())) {
+				showToast(gameText("无法打开此项目链接", "Could not open this project link"));
+			}
+			// New clicks still arrive through onNewIntent; recreation must not
+			// replay this delivery and unexpectedly restart the running program.
+			setIntent(new Intent(this, MainActivity.class));
+			return;
+		}
 		if (uri != null && ("content".equals(uri.getScheme()) || "file".equals(uri.getScheme()))) {
 			copyGameFile(uri, false);
 			// Do not replay the original delivery after activity recreation.
@@ -250,12 +369,37 @@ public class MainActivity extends SDLActivity {
 	}
 
 	@Keep
+	public boolean hasGameApkTemplate(boolean needsGodot) {
+		String[] splits = getApplicationInfo().splitSourceDirs;
+		if (splits != null && splits.length > 0) return false;
+		try {
+			return GameApk.isTemplateAvailable(new File(getApplicationInfo().sourceDir), needsGodot);
+		} catch (IOException error) {
+			return false;
+		}
+	}
+
+	@Keep // Called by name from the native Android export bridge.
+	public void exportGameApk(String path, String id, String title, boolean needsGodot) {
+		runOnUiThread(() -> {
+			if (gameApkExport == null) gameApkExport = new GameExportDialog(this, gameFileWorker);
+			gameApkExport.open(path, id, title, needsGodot);
+		});
+	}
+
+	private static String gameFileMimeType(String path) {
+		if (path.endsWith(".apk")) return "application/vnd.android.package-archive";
+		if (path.endsWith(".p12")) return "application/x-pkcs12";
+		return "application/zip";
+	}
+
+	@Keep
 	public void shareGameFile(String path) {
 		runOnUiThread(() -> {
 			try {
 				Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".FileProvider", new File(path));
 				Intent intent = new Intent(Intent.ACTION_SEND);
-				intent.setType("application/zip");
+				intent.setType(gameFileMimeType(path));
 				intent.putExtra(Intent.EXTRA_STREAM, uri);
 				intent.setClipData(ClipData.newRawUri("Game package", uri));
 				intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
@@ -268,14 +412,18 @@ public class MainActivity extends SDLActivity {
 
 	@Keep
 	public void saveGameFile(String path) {
+		saveGameFile(path, new File(path).getName());
+	}
+
+	void saveGameFile(String path, String filename) {
 		runOnUiThread(() -> {
 			if (pendingGameExport != null) return;
 			try {
 				pendingGameExport = path;
 				Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
 				intent.addCategory(Intent.CATEGORY_OPENABLE);
-				intent.setType("application/zip");
-				intent.putExtra(Intent.EXTRA_TITLE, new File(path).getName());
+				intent.setType(gameFileMimeType(path));
+				intent.putExtra(Intent.EXTRA_TITLE, filename);
 				startActivityForResult(intent, REQUEST_SAVE_GAME);
 			} catch (ActivityNotFoundException error) {
 				pendingGameExport = null;
@@ -477,6 +625,7 @@ public class MainActivity extends SDLActivity {
 
 	@Override
 	protected void onDestroy() {
+		finishIdeMicrophoneRequest(false);
 		if (vibrator != null) {
 			vibrator.cancel();
 		}
@@ -610,7 +759,8 @@ public class MainActivity extends SDLActivity {
 		sideMenu.setPadding(dp(8), dp(8), dp(8), dp(8));
 		sideMenu.setAlpha(0.0f);
 		GradientDrawable menuBg = new GradientDrawable();
-		menuBg.setColor(0x882B2B2B);
+		menuBg.setColor(getColor(R.color.ide_panel));
+		menuBg.setStroke(dp(1), getColor(R.color.ide_divider));
 		menuBg.setCornerRadii(new float[] {
 			0, 0, dp(18), dp(18), dp(18), dp(18), 0, 0
 		});
@@ -647,7 +797,7 @@ public class MainActivity extends SDLActivity {
 		sideHandleButton.setId(View.generateViewId());
 		sideHandleButton.setAllCaps(false);
 		sideHandleButton.setText("I\nD\nE");
-		sideHandleButton.setTextColor(0xE6FFFFFF);
+		sideHandleButton.setTextColor(getColor(R.color.ide_text));
 		sideHandleButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
 		sideHandleButton.setPadding(dp(1), dp(10), dp(1), dp(10));
 		sideHandleButton.setAlpha(0.24f);
@@ -661,7 +811,7 @@ public class MainActivity extends SDLActivity {
 			sideHandleButton.setLetterSpacing(0.08f);
 		}
 		GradientDrawable buttonBg = new GradientDrawable();
-		buttonBg.setColor(0xCC353535);
+		buttonBg.setColor(getColor(R.color.ide_surface_raised));
 		buttonBg.setCornerRadii(new float[] {
 			0, 0, dp(16), dp(16), dp(16), dp(16), 0, 0
 		});
@@ -714,6 +864,32 @@ public class MainActivity extends SDLActivity {
 		}, "DoraIDERun");
 		WebView.setWebContentsDebuggingEnabled(false);
 		ideWebView.setWebChromeClient(new WebChromeClient() {
+			@Override
+			public void onPermissionRequest(PermissionRequest request) {
+				String[] resources = request.getResources();
+				if (!canGrantIdeMicrophone(request)
+					|| resources.length != 1 || !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resources[0])) {
+					request.deny();
+					return;
+				}
+				if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+					request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+					return;
+				}
+				if (requestingIdeMicrophone) {
+					request.deny();
+					return;
+				}
+				pendingIdeMicrophoneRequest = request;
+				requestingIdeMicrophone = true;
+				requestPermissions(new String[] {Manifest.permission.RECORD_AUDIO}, REQUEST_IDE_MICROPHONE);
+			}
+
+			@Override
+			public void onPermissionRequestCanceled(PermissionRequest request) {
+				if (pendingIdeMicrophoneRequest == request) pendingIdeMicrophoneRequest = null;
+			}
+
 			@Override
 			public boolean onCreateWindow(WebView view, boolean isDialog, boolean isUserGesture,
 				android.os.Message resultMsg) {
@@ -936,6 +1112,35 @@ public class MainActivity extends SDLActivity {
 			null);
 	}
 
+	private boolean canGrantIdeMicrophone(PermissionRequest request) {
+		if (!ideEnabled || ideWebView == null || !ideVisible) return false;
+		Uri origin = request.getOrigin();
+		return "http".equals(origin.getScheme()) && "127.0.0.1".equals(origin.getHost())
+			&& origin.getPort() == 8866
+			&& (WEB_IDE_URL.equals(ideWebView.getUrl()) || (WEB_IDE_URL + "/").equals(ideWebView.getUrl()));
+	}
+
+	private void finishIdeMicrophoneRequest(boolean granted) {
+		PermissionRequest request = pendingIdeMicrophoneRequest;
+		pendingIdeMicrophoneRequest = null;
+		if (request == null) return;
+		if (granted && canGrantIdeMicrophone(request)) {
+			request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
+		} else {
+			request.deny();
+		}
+	}
+
+	@Override
+	public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
+		if (requestCode == REQUEST_IDE_MICROPHONE) {
+			requestingIdeMicrophone = false;
+			finishIdeMicrophoneRequest(grantResults.length == 1 && grantResults[0] == PackageManager.PERMISSION_GRANTED);
+			return;
+		}
+		super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+	}
+
 	private boolean isInternalIdeUrl(Uri uri) {
 		if (uri == null) {
 			return false;
@@ -970,7 +1175,7 @@ public class MainActivity extends SDLActivity {
 		}
 	}
 
-	private void showToast(String message) {
+	void showToast(String message) {
 		uiHandler.post(() -> Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show());
 	}
 
@@ -1014,7 +1219,6 @@ public class MainActivity extends SDLActivity {
 		Button button = new Button(this);
 		button.setAllCaps(false);
 		button.setText(text);
-		button.setTextColor(0xF2FFFFFF);
 		button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
 		button.setGravity(Gravity.CENTER);
 		button.setMinWidth(0);
@@ -1040,10 +1244,10 @@ public class MainActivity extends SDLActivity {
 
 	private void applyOverlayButtonStyle(Button button, boolean primary) {
 		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(primary ? 0xFF3B3B3B : 0xFF363636);
+		bg.setColor(getColor(primary ? R.color.ide_accent_muted : R.color.ide_surface_raised));
 		bg.setCornerRadius(dp(6));
 		button.setBackground(bg);
-		button.setTextColor(0xF2FFFFFF);
+		button.setTextColor(getColor(primary ? R.color.ide_accent : R.color.ide_text));
 	}
 
 	private void toggleSideMenu() {
@@ -1212,6 +1416,7 @@ public class MainActivity extends SDLActivity {
 		enqueueIdeInputAction(this::showEngineAfterCancel);
 	}
 	private void showEngineAfterCancel() {
+		finishIdeMicrophoneRequest(false);
 		if (ideVisible) nativeIDEInputFocus(false);
 		ideVisible = false;
 		if (ideContainer != null) {
@@ -1292,6 +1497,11 @@ public class MainActivity extends SDLActivity {
 			else nativeReceiveFile("", true);
 			return;
 		}
+		if (requestCode == GameExportDialog.REQUEST_SIGNING_KEY) {
+			if (gameApkExport != null) gameApkExport.onSigningKeyPicked(
+					resultCode == RESULT_OK && data != null ? data.getData() : null);
+			return;
+		}
 		if (requestCode == REQUEST_SAVE_GAME) {
 			String source = pendingGameExport;
 			pendingGameExport = null;
@@ -1304,9 +1514,9 @@ public class MainActivity extends SDLActivity {
 						byte[] buffer = new byte[65536];
 						int count;
 						while ((count = input.read(buffer)) != -1) output.write(buffer, 0, count);
-						showToast(gameText("作品包已保存", "Game package saved"));
+						showToast(gameText("文件已保存", "File saved"));
 					} catch (Exception error) {
-						showToast(gameText("作品包保存失败", "Could not save game package"));
+						showToast(gameText("保存文件失败", "Could not save file"));
 					}
 				});
 			}

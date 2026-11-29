@@ -8,6 +8,7 @@ local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__ArraySome = ____lualib.__TS__ArraySome -- 1
 local __TS__ArrayFilter = ____lualib.__TS__ArrayFilter -- 1
+local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
 local ____exports = {} -- 1
 local ____Dora = require("Dora") -- 2
 local Path = ____Dora.Path -- 2
@@ -118,293 +119,325 @@ local function getFinishMessage(input) -- 81
 end -- 81
 function ____exports.validateAgentToolInput(tool, input) -- 91
 	local value = __TS__ObjectAssign({}, input) -- 92
-	if tool == "finish" then -- 92
-		local message = getFinishMessage(value) -- 94
-		if message == "" then -- 94
-			return {success = false, message = "finish requires params.message"} -- 95
-		end -- 95
-		local completion = AgentUtils.normalizeAgentCompletionReport(value) -- 96
-		value.message = message -- 97
-		value.outcome = completion.outcome -- 98
-		value.validation = completion.validation -- 99
-		value.knownIssues = completion.knownIssues -- 100
-		value.assumptions = completion.assumptions -- 101
-		value.learningCandidates = completion.learningCandidates -- 102
-		return {success = true, value = value} -- 103
-	end -- 103
-	if tool == "ask_user" then -- 103
-		local normalized = normalizeQuestionnaire(value) -- 106
-		return normalized.success and ({success = true, value = normalized.schema}) or normalized -- 107
-	end -- 107
-	if tool == "read_file" then -- 107
-		local hasReads = value.reads ~= nil -- 112
-		local hasPath = value.path ~= nil -- 113
-		if not hasReads and not hasPath then -- 113
-			return {success = false, message = "read_file requires path or reads"} -- 115
-		end -- 115
-		if not hasPath and (value.startLine ~= nil or value.endLine ~= nil) then -- 115
-			return {success = false, message = "read_file startLine/endLine require a top-level path"} -- 118
+	if tool == "ask_user" then -- 92
+		local normalized = normalizeQuestionnaire(value) -- 94
+		return normalized.success and ({success = true, value = normalized.schema}) or normalized -- 95
+	end -- 95
+	if tool == "read_file" then -- 95
+		local hasReads = value.reads ~= nil -- 100
+		local hasPath = value.path ~= nil -- 101
+		if not hasReads and not hasPath then -- 101
+			return {success = false, message = "read_file requires path or reads"} -- 103
+		end -- 103
+		if not hasPath and (value.startLine ~= nil or value.endLine ~= nil) then -- 103
+			return {success = false, message = "read_file startLine/endLine require a top-level path"} -- 106
+		end -- 106
+		local reads = {} -- 108
+		if hasPath then -- 108
+			local normalized = normalizeReadRange(value) -- 110
+			if normalized.success == false then -- 110
+				return normalized -- 111
+			end -- 111
+			reads[#reads + 1] = normalized.value -- 112
+		end -- 112
+		if hasReads then -- 112
+			if not __TS__ArrayIsArray(value.reads) or #value.reads < 1 then -- 112
+				return {success = false, message = "read_file reads must be a non-empty array"} -- 116
+			end -- 116
+			do -- 116
+				local i = 0 -- 118
+				while i < #value.reads do -- 118
+					local normalized = normalizeReadRange(value.reads[i + 1], i) -- 119
+					if normalized.success == false then -- 119
+						return normalized -- 120
+					end -- 120
+					reads[#reads + 1] = normalized.value -- 121
+					i = i + 1 -- 118
+				end -- 118
+			end -- 118
 		end -- 118
-		local reads = {} -- 120
-		if hasPath then -- 120
-			local normalized = normalizeReadRange(value) -- 122
-			if normalized.success == false then -- 122
-				return normalized -- 123
-			end -- 123
-			reads[#reads + 1] = normalized.value -- 124
-		end -- 124
-		if hasReads then -- 124
-			if not __TS__ArrayIsArray(value.reads) or #value.reads < 1 then -- 124
-				return {success = false, message = "read_file reads must be a non-empty array"} -- 128
-			end -- 128
-			do -- 128
-				local i = 0 -- 130
-				while i < #value.reads do -- 130
-					local normalized = normalizeReadRange(value.reads[i + 1], i) -- 131
-					if normalized.success == false then -- 131
-						return normalized -- 132
-					end -- 132
-					reads[#reads + 1] = normalized.value -- 133
-					i = i + 1 -- 130
-				end -- 130
-			end -- 130
-		end -- 130
-		if not hasReads then -- 130
-			value.path = reads[1].path -- 137
-			value.startLine = reads[1].startLine -- 138
-			value.endLine = reads[1].endLine -- 139
-			return {success = true, value = value} -- 140
-		end -- 140
-		value.path = nil -- 142
-		value.startLine = nil -- 143
-		value.endLine = nil -- 144
-		value.reads = reads -- 145
-		return {success = true, value = value} -- 146
-	end -- 146
-	if tool == "edit_file" then -- 146
-		local hasBatch = __TS__ArrayIsArray(value.edits) -- 149
-		local hasLegacyPayload = value.old_str ~= nil or value.new_str ~= nil -- 150
-		if hasBatch and hasLegacyPayload or not hasBatch and not hasLegacyPayload then -- 150
-			return {success = false, message = "edit_file requires path + old_str + new_str, edits, or path + edits; do not mix edits with top-level old_str/new_str"} -- 152
-		end -- 152
-		local edits = ____exports.getAgentFileEditInputs(value) -- 154
-		if #edits < 1 then -- 154
-			return {success = false, message = "edit_file edits must not be empty"} -- 156
-		end -- 156
-		if not hasBatch then -- 156
-			if edits[1].path == "" then -- 156
-				return {success = false, message = "edit_file requires path"} -- 159
-			end -- 159
-			if edits[1].oldStr == edits[1].newStr then -- 159
-				return {success = false, message = "edit_file requires old_str and new_str to differ"} -- 160
-			end -- 160
+		if not hasReads then -- 118
+			value.path = reads[1].path -- 125
+			value.startLine = reads[1].startLine -- 126
+			value.endLine = reads[1].endLine -- 127
+			return {success = true, value = value} -- 128
+		end -- 128
+		value.path = nil -- 130
+		value.startLine = nil -- 131
+		value.endLine = nil -- 132
+		value.reads = reads -- 133
+		return {success = true, value = value} -- 134
+	end -- 134
+	if tool == "write_file" then -- 134
+		if __TS__ArrayIsArray(value.edits) then -- 134
+			return {success = false, message = "write_file does not support batch edits"} -- 137
+		end -- 137
+		if value.delete == true then -- 137
+			return {success = false, message = "write_file cannot delete; use edit_file delete"} -- 138
+		end -- 138
+		if value.old_str ~= nil then -- 138
+			return {success = false, message = "write_file does not take old_str; it writes the complete file"} -- 139
+		end -- 139
+		local path = type(value.path) == "string" and __TS__StringTrim(value.path) or "" -- 140
+		if path == "" then -- 140
+			return {success = false, message = "write_file requires path"} -- 141
+		end -- 141
+		value.path = path -- 142
+		value.new_str = type(value.new_str) == "string" and value.new_str or "" -- 143
+		return {success = true, value = value} -- 144
+	end -- 144
+	if tool == "edit_file" then -- 144
+		if value.delete == true then -- 144
+			if __TS__ArrayIsArray(value.edits) then -- 144
+				return {success = false, message = "edit_file delete cannot be combined with edits; call delete separately"} -- 149
+			end -- 149
+			if value.old_str ~= nil or value.new_str ~= nil then -- 149
+				return {success = false, message = "edit_file delete cannot be combined with old_str/new_str"} -- 150
+			end -- 150
+			local target = getDecisionPath(value) -- 151
+			if target == "" then -- 151
+				return {success = false, message = "edit_file delete requires path"} -- 152
+			end -- 152
+			value.path = target -- 153
+			value.target_file = nil -- 154
+			return {success = true, value = value} -- 155
+		end -- 155
+		local hasBatch = __TS__ArrayIsArray(value.edits) -- 157
+		local hasLegacyPayload = value.old_str ~= nil or value.new_str ~= nil -- 158
+		if hasBatch and hasLegacyPayload or not hasBatch and not hasLegacyPayload then -- 158
+			return {success = false, message = "edit_file requires path + old_str + new_str, edits, or path + edits; do not mix edits with top-level old_str/new_str"} -- 160
 		end -- 160
-		if hasBatch then -- 160
-			value.edits = __TS__ArrayMap( -- 163
-				edits, -- 163
-				function(____, edit) return {path = edit.path, old_str = edit.oldStr, new_str = edit.newStr} end -- 163
-			) -- 163
-		else -- 163
-			value.path = edits[1].path -- 165
-			value.old_str = edits[1].oldStr -- 166
-			value.new_str = edits[1].newStr -- 167
-		end -- 167
-		return {success = true, value = value} -- 169
-	end -- 169
-	if tool == "delete_file" then -- 169
-		local target = getDecisionPath(value) -- 172
-		if target == "" then -- 172
-			return {success = false, message = "delete_file requires target_file"} -- 173
-		end -- 173
-		value.target_file = target -- 174
-		return {success = true, value = value} -- 175
-	end -- 175
-	if tool == "grep_files" or tool == "search_dora_doc" then -- 175
-		local pattern = type(value.pattern) == "string" and __TS__StringTrim(value.pattern) or "" -- 178
-		if pattern == "" then -- 178
-			return {success = false, message = tool .. " requires pattern"} -- 179
+		local edits = ____exports.getAgentFileEditInputs(value) -- 162
+		if #edits < 1 then -- 162
+			return {success = false, message = "edit_file edits must not be empty"} -- 164
+		end -- 164
+		if not hasBatch then -- 164
+			if edits[1].path == "" then -- 164
+				return {success = false, message = "edit_file requires path"} -- 167
+			end -- 167
+			if edits[1].oldStr == "" then -- 167
+				return {success = false, message = "edit_file requires a non-empty old_str anchor; use write_file to create or rewrite a whole file"} -- 168
+			end -- 168
+			if edits[1].oldStr == edits[1].newStr then -- 168
+				return {success = false, message = "edit_file requires old_str and new_str to differ"} -- 169
+			end -- 169
+		end -- 169
+		if hasBatch then -- 169
+			do -- 169
+				local i = 0 -- 172
+				while i < #edits do -- 172
+					if edits[i + 1].oldStr == "" then -- 172
+						return {success = false, message = "batch entry requires non-empty old_str; use write_file for whole-file creation or rewrite"} -- 173
+					end -- 173
+					i = i + 1 -- 172
+				end -- 172
+			end -- 172
+			value.edits = __TS__ArrayMap( -- 175
+				edits, -- 175
+				function(____, edit) return {path = edit.path, old_str = edit.oldStr, new_str = edit.newStr} end -- 175
+			) -- 175
+		else -- 175
+			value.path = edits[1].path -- 177
+			value.old_str = edits[1].oldStr -- 178
+			value.new_str = edits[1].newStr -- 179
 		end -- 179
-		value.pattern = pattern -- 180
-		if tool == "grep_files" then -- 180
-			value.limit = clampInteger(value.limit, AgentConfig.AGENT_LIMITS.searchFilesLimitDefault, 1) -- 182
-			value.offset = clampInteger(value.offset, 0, 0) -- 183
-		else -- 183
-			local docType = type(value.docType) == "string" and value.docType or "dora-api" -- 185
-			if docType ~= "dora-api" and docType ~= "dora-tutorial" and docType ~= "love-api" and docType ~= "tic80-api" then -- 185
-				return {success = false, message = "search_dora_doc requires docType: dora-tutorial, dora-api, love-api, or tic80-api"} -- 187
-			end -- 187
-			value.docType = docType -- 189
-			value.limit = clampInteger(value.limit, 8, 1, AgentConfig.AGENT_LIMITS.searchDoraDocLimitMax) -- 190
-		end -- 190
-		return {success = true, value = value} -- 192
-	end -- 192
-	if tool == "glob_files" then -- 192
-		value.maxEntries = clampInteger(value.maxEntries, AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault, 1) -- 195
-		return {success = true, value = value} -- 196
-	end -- 196
-	if tool == "build" then -- 196
-		local hasPaths = value.paths ~= nil -- 199
-		local hasPath = value.path ~= nil -- 200
-		if not hasPaths and not hasPath then -- 200
-			return {success = false, message = "build requires paths or path"} -- 201
-		end -- 201
-		local paths = {} -- 202
-		if hasPath then -- 202
-			local path = type(value.path) == "string" and __TS__StringTrim(value.path) or "" -- 204
-			if path == "" then -- 204
-				return {success = false, message = "build path must be non-empty"} -- 205
-			end -- 205
-			paths[#paths + 1] = path -- 206
-		end -- 206
-		if hasPaths then -- 206
-			if not __TS__ArrayIsArray(value.paths) then -- 206
-				return {success = false, message = "build paths must be a non-empty array"} -- 209
-			end -- 209
-			local arrayPaths = __TS__ArrayMap( -- 210
-				value.paths, -- 210
-				function(____, item) return type(item) == "string" and __TS__StringTrim(item) or "" end -- 210
-			) -- 210
-			if #arrayPaths < 1 or __TS__ArraySome( -- 210
-				arrayPaths, -- 211
-				function(____, path) return path == "" end -- 211
-			) then -- 211
-				return {success = false, message = "build paths must contain non-empty paths"} -- 212
+		return {success = true, value = value} -- 181
+	end -- 181
+	if tool == "grep_files" or tool == "search_dora_doc" then -- 181
+		local pattern = type(value.pattern) == "string" and __TS__StringTrim(value.pattern) or "" -- 184
+		if pattern == "" and tool == "search_dora_doc" then -- 184
+			return {success = false, message = tool .. " requires pattern"} -- 185
+		end -- 185
+		local ____temp_5 -- 186
+		if pattern == "" then -- 186
+			____temp_5 = nil -- 186
+		else -- 186
+			____temp_5 = pattern -- 186
+		end -- 186
+		value.pattern = ____temp_5 -- 186
+		if tool == "grep_files" then -- 186
+			value.limit = clampInteger(value.limit, AgentConfig.AGENT_LIMITS.searchFilesLimitDefault, 1) -- 188
+			value.offset = clampInteger(value.offset, 0, 0) -- 189
+			value.maxEntries = clampInteger(value.maxEntries, AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault, 1) -- 190
+		else -- 190
+			local docType = type(value.docType) == "string" and value.docType or "dora-api" -- 192
+			if docType ~= "dora-api" and docType ~= "dora-tutorial" and docType ~= "love-api" and docType ~= "tic80-api" and docType ~= "godot-api" then -- 192
+				return {success = false, message = "search_dora_doc requires docType: dora-tutorial, dora-api, love-api, tic80-api, or godot-api"} -- 194
+			end -- 194
+			value.docType = docType -- 196
+			value.limit = clampInteger(value.limit, 8, 1, AgentConfig.AGENT_LIMITS.searchDoraDocLimitMax) -- 197
+		end -- 197
+		return {success = true, value = value} -- 199
+	end -- 199
+	if tool == "build" then -- 199
+		local hasPaths = value.paths ~= nil -- 202
+		local hasPath = value.path ~= nil -- 203
+		if not hasPaths and not hasPath then -- 203
+			return {success = false, message = "build requires paths or path"} -- 204
+		end -- 204
+		local paths = {} -- 205
+		if hasPath then -- 205
+			local path = type(value.path) == "string" and __TS__StringTrim(value.path) or "" -- 207
+			if path == "" then -- 207
+				return {success = false, message = "build path must be non-empty"} -- 208
+			end -- 208
+			paths[#paths + 1] = path -- 209
+		end -- 209
+		if hasPaths then -- 209
+			if not __TS__ArrayIsArray(value.paths) then -- 209
+				return {success = false, message = "build paths must be a non-empty array"} -- 212
 			end -- 212
-			do -- 212
-				local i = 0 -- 214
-				while i < #arrayPaths do -- 214
-					paths[#paths + 1] = arrayPaths[i + 1] -- 214
-					i = i + 1 -- 214
-				end -- 214
-			end -- 214
-		end -- 214
-		value.path = nil -- 216
-		value.paths = paths -- 217
-		return {success = true, value = value} -- 218
-	end -- 218
-	if tool == "fetch_url" then -- 218
-		local url = type(value.url) == "string" and __TS__StringTrim(value.url) or "" -- 221
-		local target = type(value.target) == "string" and __TS__StringTrim(value.target) or "" -- 222
-		if url == "" then -- 222
-			return {success = false, message = "fetch_url requires url"} -- 223
-		end -- 223
-		if target == "" then -- 223
-			return {success = false, message = "fetch_url requires target"} -- 224
-		end -- 224
-		value.url = url -- 225
-		value.target = target -- 226
-		return {success = true, value = value} -- 227
-	end -- 227
-	if tool == "analyze_image" then -- 227
-		local function imageExt(path) -- 230
-			local ext = string.lower(Path:getExt(path)) -- 231
-			return ext == "png" or ext == "jpg" or ext == "jpeg" -- 232
-		end -- 230
-		if not __TS__ArrayIsArray(value.paths) or #value.paths < 1 or #value.paths > 3 or __TS__ArraySome( -- 230
+			local arrayPaths = __TS__ArrayMap( -- 213
+				value.paths, -- 213
+				function(____, item) return type(item) == "string" and __TS__StringTrim(item) or "" end -- 213
+			) -- 213
+			if #arrayPaths < 1 or __TS__ArraySome( -- 213
+				arrayPaths, -- 214
+				function(____, path) return path == "" end -- 214
+			) then -- 214
+				return {success = false, message = "build paths must contain non-empty paths"} -- 215
+			end -- 215
+			do -- 215
+				local i = 0 -- 217
+				while i < #arrayPaths do -- 217
+					paths[#paths + 1] = arrayPaths[i + 1] -- 217
+					i = i + 1 -- 217
+				end -- 217
+			end -- 217
+		end -- 217
+		value.path = nil -- 219
+		value.paths = paths -- 220
+		return {success = true, value = value} -- 221
+	end -- 221
+	if tool == "analyze_image" then -- 221
+		if not __TS__ArrayIsArray(value.paths) then -- 221
+			return {success = false, message = "analyze_image paths must be a JSON array, e.g. [\"preview.png\"]; do not JSON-stringify the array"} -- 225
+		end -- 225
+		local function imageExt(path) -- 227
+			local ext = string.lower(Path:getExt(path)) -- 228
+			return ext == "png" or ext == "jpg" or ext == "jpeg" -- 229
+		end -- 227
+		if #value.paths < 1 or #value.paths > 3 or __TS__ArraySome( -- 227
+			value.paths, -- 231
+			function(____, item) return type(item) ~= "string" or __TS__StringTrim(item) == "" or not isValidWorkspacePath(__TS__StringTrim(item)) or not imageExt(__TS__StringTrim(item)) end -- 231
+		) then -- 231
+			return {success = false, message = "analyze_image requires 1–3 project-relative PNG/JPEG image paths"} -- 232
+		end -- 232
+		value.paths = __TS__ArrayMap( -- 234
 			value.paths, -- 234
-			function(____, item) return type(item) ~= "string" or __TS__StringTrim(item) == "" or not isValidWorkspacePath(__TS__StringTrim(item)) or not imageExt(__TS__StringTrim(item)) end -- 234
-		) then -- 234
-			return {success = false, message = "analyze_image requires 1–3 project-relative PNG/JPEG image paths"} -- 235
-		end -- 235
-		value.paths = __TS__ArrayMap( -- 237
-			value.paths, -- 237
-			function(____, item) return __TS__StringTrim(item) end -- 237
-		) -- 237
-		for ____, name in ipairs({"question", "criteria", "context"}) do -- 238
-			do -- 238
-				local text = value[name] -- 239
-				if (name == "criteria" or name == "context") and text == nil then -- 239
-					goto __continue76 -- 240
+			function(____, item) return __TS__StringTrim(item) end -- 234
+		) -- 234
+		for ____, name in ipairs({"question", "criteria", "context"}) do -- 235
+			do -- 235
+				local text = value[name] -- 236
+				if (name == "criteria" or name == "context") and text == nil then -- 236
+					goto __continue82 -- 237
+				end -- 237
+				if type(text) ~= "string" or name == "question" and __TS__StringTrim(text) == "" then -- 237
+					return {success = false, message = name .. " must be valid text"} -- 238
+				end -- 238
+				local length = utf8.len(text) -- 239
+				if length == nil or length > 4000 then -- 239
+					return {success = false, message = name .. " must contain at most 4000 Unicode characters"} -- 240
 				end -- 240
-				if type(text) ~= "string" or name == "question" and __TS__StringTrim(text) == "" then -- 240
-					return {success = false, message = name .. " must be valid text"} -- 241
-				end -- 241
-				local length = utf8.len(text) -- 242
-				if length == nil or length > 4000 then -- 242
-					return {success = false, message = name .. " must contain at most 4000 Unicode characters"} -- 243
-				end -- 243
-			end -- 243
-			::__continue76:: -- 243
-		end -- 243
-		return {success = true, value = value} -- 245
-	end -- 245
-	if tool == "execute_command" then -- 245
-		local mode = type(value.mode) == "string" and __TS__StringTrim(value.mode) or "" -- 248
-		if mode ~= "lua" and mode ~= "git" then -- 248
-			return {success = false, message = "execute_command requires mode: lua or git"} -- 249
-		end -- 249
-		value.mode = mode -- 250
-		if mode == "lua" then -- 250
-			local code = type(value.code) == "string" and value.code or "" -- 252
-			if __TS__StringTrim(code) == "" then -- 252
-				return {success = false, message = "execute_command lua mode requires code"} -- 253
-			end -- 253
-			value.code = code -- 254
-		else -- 254
-			local command = type(value.command) == "string" and __TS__StringTrim(value.command) or "" -- 256
-			if command == "" then -- 256
-				return {success = false, message = "execute_command git mode requires command"} -- 257
-			end -- 257
-			value.command = command -- 258
-			if type(value.cwd) == "string" then -- 258
-				value.cwd = __TS__StringTrim(value.cwd) -- 259
-			end -- 259
-		end -- 259
-		value.timeoutSeconds = clampInteger(value.timeoutSeconds, mode == "lua" and 30 or 600, 1, mode == "lua" and 600 or 1800) -- 261
-		return {success = true, value = value} -- 262
-	end -- 262
-	if tool == "list_sub_agents" then -- 262
-		if type(value.status) == "string" and __TS__StringTrim(value.status) ~= "" then -- 262
-			value.status = __TS__StringTrim(value.status) -- 265
-		end -- 265
-		value.limit = clampInteger(value.limit, 5, 1) -- 266
-		value.offset = clampInteger(value.offset, 0, 0) -- 267
-		if type(value.query) == "string" then -- 267
-			value.query = __TS__StringTrim(value.query) -- 268
-		end -- 268
-		return {success = true, value = value} -- 269
-	end -- 269
-	if tool == "spawn_sub_agent" then -- 269
-		local prompt = type(value.prompt) == "string" and __TS__StringTrim(value.prompt) or "" -- 272
-		local title = type(value.title) == "string" and __TS__StringTrim(value.title) or "" -- 273
-		if prompt == "" then -- 273
-			return {success = false, message = "spawn_sub_agent requires prompt"} -- 274
-		end -- 274
-		if title == "" then -- 274
-			return {success = false, message = "spawn_sub_agent requires title"} -- 275
-		end -- 275
-		value.prompt = prompt -- 276
-		value.title = title -- 277
-		if type(value.expectedOutput) == "string" then -- 277
-			value.expectedOutput = __TS__StringTrim(value.expectedOutput) -- 278
-		end -- 278
-		if __TS__ArrayIsArray(value.filesHint) then -- 278
-			value.filesHint = __TS__ArrayMap( -- 280
-				__TS__ArrayFilter( -- 280
-					value.filesHint, -- 280
-					function(____, item) return type(item) == "string" end -- 280
-				), -- 280
-				function(____, item) return AgentUtils.sanitizeUTF8(item) end -- 280
-			) -- 280
-		end -- 280
-		return {success = true, value = value} -- 282
-	end -- 282
-	return {success = true, value = value} -- 284
+			end -- 240
+			::__continue82:: -- 240
+		end -- 240
+		return {success = true, value = value} -- 242
+	end -- 242
+	if tool == "execute_command" then -- 242
+		local mode = type(value.mode) == "string" and __TS__StringTrim(value.mode) or "" -- 245
+		if mode ~= "lua" and mode ~= "git" then -- 245
+			return {success = false, message = "execute_command requires mode: lua or git"} -- 246
+		end -- 246
+		value.mode = mode -- 247
+		if mode == "lua" then -- 247
+			local code = type(value.code) == "string" and value.code or "" -- 249
+			if __TS__StringTrim(code) == "" then -- 249
+				return {success = false, message = "execute_command lua mode requires code"} -- 250
+			end -- 250
+			value.code = code -- 251
+		else -- 251
+			local command = type(value.command) == "string" and __TS__StringTrim(value.command) or "" -- 253
+			if command == "" then -- 253
+				return {success = false, message = "execute_command git mode requires command"} -- 254
+			end -- 254
+			value.command = command -- 255
+			if type(value.cwd) == "string" then -- 255
+				value.cwd = __TS__StringTrim(value.cwd) -- 256
+			end -- 256
+		end -- 256
+		value.timeoutSeconds = clampInteger(value.timeoutSeconds, mode == "lua" and 30 or 600, 1, mode == "lua" and 600 or 1800) -- 258
+		return {success = true, value = value} -- 259
+	end -- 259
+	if tool == "spawn_agent" then -- 259
+		local prompt = type(value.prompt) == "string" and __TS__StringTrim(value.prompt) or "" -- 262
+		if prompt ~= "" then -- 262
+			if value.status ~= nil or value.limit ~= nil or value.offset ~= nil or value.query ~= nil then -- 262
+				return {success = false, message = "spawn_agent spawn form cannot combine the list filters (status/limit/offset/query)"} -- 266
+			end -- 266
+			local title = type(value.title) == "string" and __TS__StringTrim(value.title) or "" -- 268
+			if title == "" then -- 268
+				return {success = false, message = "spawn_agent spawn form requires title"} -- 269
+			end -- 269
+			value.prompt = prompt -- 270
+			value.title = title -- 271
+			if type(value.expectedOutput) == "string" then -- 271
+				value.expectedOutput = __TS__StringTrim(value.expectedOutput) -- 272
+			end -- 272
+			if __TS__ArrayIsArray(value.filesHint) then -- 272
+				value.filesHint = __TS__ArrayMap( -- 274
+					__TS__ArrayFilter( -- 274
+						value.filesHint, -- 274
+						function(____, item) return type(item) == "string" end -- 274
+					), -- 274
+					function(____, item) return AgentUtils.sanitizeUTF8(item) end -- 274
+				) -- 274
+			end -- 274
+			local agentType = type(value.agentType) == "string" and __TS__StringTrim(value.agentType) or "" -- 276
+			if agentType ~= "" then -- 276
+				if __TS__ArrayIndexOf({ -- 276
+					"audio", -- 278
+					"visual", -- 278
+					"level", -- 278
+					"test", -- 278
+					"general" -- 278
+				}, agentType) < 0 then -- 278
+					return {success = false, message = "spawn_agent agentType must be one of audio/visual/level/test/general"} -- 279
+				end -- 279
+				value.agentType = agentType -- 281
+			else -- 281
+				value.agentType = nil -- 283
+			end -- 283
+		else -- 283
+			if value.title ~= nil or value.expectedOutput ~= nil or value.filesHint ~= nil or value.agentType ~= nil then -- 283
+				return {success = false, message = "spawn_agent list form cannot carry spawn fields (title/expectedOutput/filesHint/agentType)"} -- 288
+			end -- 288
+			value.prompt = nil -- 290
+			value.title = nil -- 291
+			if type(value.status) == "string" and __TS__StringTrim(value.status) ~= "" then -- 291
+				value.status = __TS__StringTrim(value.status) -- 292
+			end -- 292
+			value.limit = clampInteger(value.limit, 5, 1) -- 293
+			value.offset = clampInteger(value.offset, 0, 0) -- 294
+			if type(value.query) == "string" then -- 294
+				value.query = __TS__StringTrim(value.query) -- 295
+			end -- 295
+		end -- 295
+		return {success = true, value = value} -- 297
+	end -- 297
+	return {success = true, value = value} -- 299
 end -- 91
-____exports.AGENT_TOOL_VALIDATORS = { -- 287
-	read_file = function(value) return ____exports.validateAgentToolInput("read_file", value) end, -- 288
-	edit_file = function(value) return ____exports.validateAgentToolInput("edit_file", value) end, -- 289
-	delete_file = function(value) return ____exports.validateAgentToolInput("delete_file", value) end, -- 290
-	grep_files = function(value) return ____exports.validateAgentToolInput("grep_files", value) end, -- 291
-	search_dora_doc = function(value) return ____exports.validateAgentToolInput("search_dora_doc", value) end, -- 292
-	glob_files = function(value) return ____exports.validateAgentToolInput("glob_files", value) end, -- 293
-	build = function(value) return ____exports.validateAgentToolInput("build", value) end, -- 294
-	fetch_url = function(value) return ____exports.validateAgentToolInput("fetch_url", value) end, -- 295
-	analyze_image = function(value) return ____exports.validateAgentToolInput("analyze_image", value) end, -- 296
-	execute_command = function(value) return ____exports.validateAgentToolInput("execute_command", value) end, -- 297
-	list_sub_agents = function(value) return ____exports.validateAgentToolInput("list_sub_agents", value) end, -- 298
-	spawn_sub_agent = function(value) return ____exports.validateAgentToolInput("spawn_sub_agent", value) end, -- 299
-	ask_user = function(value) return ____exports.validateAgentToolInput("ask_user", value) end, -- 300
-	finish = function(value) return ____exports.validateAgentToolInput("finish", value) end -- 301
-} -- 301
-return ____exports -- 301
+____exports.AGENT_TOOL_VALIDATORS = { -- 302
+	analyze_image = function(value) return ____exports.validateAgentToolInput("analyze_image", value) end, -- 303
+	read_file = function(value) return ____exports.validateAgentToolInput("read_file", value) end, -- 304
+	edit_file = function(value) return ____exports.validateAgentToolInput("edit_file", value) end, -- 305
+	write_file = function(value) return ____exports.validateAgentToolInput("write_file", value) end, -- 306
+	grep_files = function(value) return ____exports.validateAgentToolInput("grep_files", value) end, -- 307
+	search_dora_doc = function(value) return ____exports.validateAgentToolInput("search_dora_doc", value) end, -- 308
+	build = function(value) return ____exports.validateAgentToolInput("build", value) end, -- 309
+	execute_command = function(value) return ____exports.validateAgentToolInput("execute_command", value) end, -- 310
+	spawn_agent = function(value) return ____exports.validateAgentToolInput("spawn_agent", value) end, -- 311
+	ask_user = function(value) return ____exports.validateAgentToolInput("ask_user", value) end -- 312
+} -- 312
+return ____exports -- 312

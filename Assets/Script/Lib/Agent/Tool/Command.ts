@@ -10,9 +10,14 @@ import { executeGitCommand } from 'Agent/Tool/GitCommand';
 import { createOperationId } from 'Agent/Tool/Operation';
 import { refreshWorkspaceTree } from 'Agent/Tool/WebIDESync';
 import { isValidWorkspacePath, type DoraDocLanguage } from 'Agent/Tool/Workspace';
+import { createGodotRuntimeSceneInjection, type GodotRuntimeSceneResult } from 'Agent/Tool/GodotRuntimeScene';
+import { createGodotSceneInjection, type GodotSceneResult } from 'Agent/Tool/GodotScene';
+import { createGodotImportInjection, type GodotImportBatchResult } from 'Agent/Tool/GodotImport';
+import { fetchUrl } from 'Agent/Tool/Fetch';
+import { WEB_REQUEST_TIMEOUT_SECONDS, readWebPage, searchWeb } from 'Agent/Tool/DeepSeekWeb';
 import { createCommandContent } from 'Agent/Tool/CommandContent';
 
-import { acquireEntryLease, recordEntryLeaseRun, ownsEntryLease, releaseEntryLease, type DevEntryModule } from 'Agent/Tool/EntryLease';
+import { acquireEntryLease, canClearEntryAfterCommand, recordEntryLeaseRun, ownsEntryLease, releaseEntryLease, type DevEntryModule } from 'Agent/Tool/EntryLease';
 import { createPreviewGameInjection, type CommandPreviewGameResult } from 'Agent/Tool/CommandPreview';
 import {
 	getVisionBudgetState,
@@ -45,7 +50,11 @@ function executeStudioLuaCommand(req: {
 	// transporting wrapped calls to the generic Lua Player would make the
 	// injected previewGame function disappear.
 	const usesPreviewGame=string.match(req.code,"%f[%a_]previewGame%f[^%w_]%s*%(")[0]!==undefined;
-	if (typeof _studio_agent_tool_begin !== "function" || usesPreviewGame) return undefined;
+	const usesGodotImport=string.match(req.code,"%f[%a_]importGodotAssets%f[^%w_]")[0]!==undefined;
+	const usesNetworkCommand = ["fetch", "web_search", "read_url"].some(name =>
+		string.match(req.code, `%f[%a_]${name}%f[^%w_]`)[0] !== undefined
+	);
+	if (typeof _studio_agent_tool_begin !== "function" || usesNetworkCommand || usesPreviewGame || usesGodotImport || (string.match(req.code,"%f[%a_]inspectGodotScene%f[^%w_]")[0]!==undefined || string.match(req.code,"%f[%a_]inspectGodotRuntimeScene%f[^%w_]")[0]!==undefined)) return undefined;
 	const onProgress=req.onProgress;
 	const isCancelled=req.isCancelled;
 	return new Promise(resolve => {
@@ -96,6 +105,30 @@ function executeStudioLuaCommand(req: {
 }
 
 
+type CommandPrint = (this: void, ...values: unknown[]) => void;
+
+const entryPrintSinks: Array<{ print: CommandPrint; ownsRun: () => boolean }> = [];
+let currentCommandPrint: CommandPrint | undefined;
+let defaultPrint: CommandPrint | undefined;
+const routeCommandPrint: CommandPrint = (...values) => {
+	const sink = currentCommandPrint ?? entryPrintSinks.find(item => item.ownsRun())?.print ?? defaultPrint;
+	sink?.(...values);
+};
+
+function captureRuntimePrint(print: CommandPrint, ownsRun: () => boolean): () => void {
+	if (entryPrintSinks.length === 0) {
+		defaultPrint = _G["print"] as CommandPrint;
+		_G["print"] = routeCommandPrint;
+	}
+	const sink = { print, ownsRun };
+	entryPrintSinks.push(sink);
+	return () => {
+		const index = entryPrintSinks.indexOf(sink);
+		if (index >= 0) entryPrintSinks.splice(index, 1);
+		if (entryPrintSinks.length === 0 && _G["print"] === routeCommandPrint && defaultPrint !== undefined) _G["print"] = defaultPrint;
+	};
+}
+
 function executeLuaCommand(req: {
 	workDir: string;
 	docLanguage?: DoraDocLanguage;
@@ -122,6 +155,38 @@ function executeLuaCommand(req: {
 	let persistedVisionUsage: VisionTaskUsage | undefined;
 	let capturedBatches = 0;
 	let capturedFrames = 0;
+	let commandClosed = false;
+	const startedAt = App.runningTime;
+	let deadline = startedAt + req.timeoutSeconds;
+	let waitingForDownload = false;
+	let downloadWaitSeconds = 0;
+	const isNetworkCancelled = () => commandClosed || req.isCancelled?.() === true;
+	const waitForNetwork = <T>(operation: Promise<T>, timeout?: number): T => {
+		const waitingSince = App.runningTime;
+		waitingForDownload = timeout === undefined;
+		if (timeout !== undefined) {
+			deadline = math.max(deadline, waitingSince + timeout + 5);
+		}
+		let result: { value: T } | undefined;
+		let failed = false;
+		operation.then(value => { result = { value }; }, () => { failed = true; });
+		while (result === undefined && !failed && !isNetworkCancelled()) sleep();
+		if (waitingForDownload) {
+			// Download waiting has its own inactivity timer and does not spend the Lua time budget.
+			waitingForDownload = false;
+			const waited = App.runningTime - waitingSince;
+			downloadWaitSeconds += waited;
+			deadline += waited;
+		}
+		if (result === undefined) error("Network command failed or was cancelled");
+		return result.value;
+	};
+	// Each command observes current compiled project dependencies, even when a
+	// previous command or another project used the same Lua module aliases.
+	const refreshedProjectModules: Record<string, boolean> = {};
+	const godotSceneResults: GodotSceneResult[] = [];
+	const godotRuntimeSceneResults: GodotRuntimeSceneResult[] = [];
+	const godotImportResults: GodotImportBatchResult[] = [];
 	let lastPreviewResult: CommandPreviewGameResult | undefined;
 	let previewCleanup: (() => void) | undefined;
 	let restorePrint: (() => void) | undefined;
@@ -147,7 +212,7 @@ function executeLuaCommand(req: {
 		return {success: true, budget: getVisionBudgetState(currentVisionUsage())};
 	};
 	const acquireEntryRuntime = () => {
-		acquireEntryLease(req.operationId, entry);
+		acquireEntryLease(req.operationId, entry, isNetworkCancelled);
 		ownsEntryRuntime = true;
 	};
 	const stopOwnedEntry = (): string | undefined => {
@@ -221,10 +286,41 @@ function executeLuaCommand(req: {
 	const scopedContent = createCommandContent(req.workDir, req.docLanguage);
 	const env = setmetatable({
 		projectDir: req.workDir,
+		fetch: (url: unknown, target: unknown) => waitForNetwork(fetchUrl({
+			workDir: req.workDir,
+			url: typeof url === "string" ? url : "",
+			target: typeof target === "string" ? target : "",
+			isCancelled: isNetworkCancelled,
+			onProgress: progress => req.onProgress?.({ ...progress, mode: "lua", operationId: req.operationId, stage: "download" }),
+		})),
+		web_search: (query: unknown, count?: unknown) => waitForNetwork(searchWeb(query, count, isNetworkCancelled), WEB_REQUEST_TIMEOUT_SECONDS),
+		read_url: (url: unknown) => waitForNetwork(readWebPage(url, isNetworkCancelled), WEB_REQUEST_TIMEOUT_SECONDS),
+		inspectGodotRuntimeScene: createGodotRuntimeSceneInjection({
+			workDir: req.workDir,
+			isCancelled: () => commandClosed || req.isCancelled?.() === true,
+			print: capturePrint,
+			onResult: result => {godotRuntimeSceneResults.push(result);},
+		}),
+		inspectGodotScene: createGodotSceneInjection({
+			workDir: req.workDir,
+			isCancelled: () => commandClosed || req.isCancelled?.() === true,
+			print: capturePrint,
+			onResult: result => {godotSceneResults.push(result);},
+		}),
+		importGodotAssets: createGodotImportInjection({
+			workDir: req.workDir,
+			isCancelled: () => commandClosed || req.isCancelled?.() === true,
+			print: capturePrint,
+			onResult: result => {
+				godotImportResults.push(result);
+				if (result.importedCount > 0) contentAccessed = true;
+			},
+		}),
+
 		previewGame: createPreviewGameInjection({
 			workDir: req.workDir,
 			operationId: req.operationId,
-			isCancelled: req.isCancelled,
+			isCancelled: isNetworkCancelled,
 			print: line => capturePrint(line),
 			reserveCapture,
 			registerCleanup: cleanup => { previewCleanup = cleanup; },
@@ -268,6 +364,20 @@ function executeLuaCommand(req: {
 			luaPackage.path = `${Path(req.workDir, "?.lua")};${Path(req.workDir, "?", "init.lua")};${previousPath}`;
 			Content.searchPaths = scopedSearchPaths;
 			try {
+				const refreshDependency = (name: string): void => {
+					const canonical = name.split("/").join(".");
+					if (refreshedProjectModules[canonical] || canonical.indexOf("..") >= 0 || name.indexOf("/") === 0) return;
+					const relative = canonical.split(".").join("/");
+					let file = Path(req.workDir, relative + ".lua");
+					if (!Content.exist(file)) file = Path(req.workDir, relative, "init.lua");
+					if (!Content.exist(file)) return; // Never invalidate engine/runtime modules outside this project.
+					refreshedProjectModules[canonical] = true;
+					luaPackage.loaded[canonical] = undefined;
+					luaPackage.loaded[relative] = undefined;
+					const source = Content.load(file) as string;
+					for (const [dependency] of string.gmatch(source, "require%s*%(%s*[\"']([^\"']+)[\"']%s*%)")) refreshDependency(dependency);
+				};
+				for (const name of reloadModules) refreshDependency(name);
 				for (let i = 0; i < reloadModules.length; i++) {
 					const reloadName = reloadModules[i];
 					luaPackage.loaded[reloadName] = undefined;
@@ -344,12 +454,12 @@ function executeLuaCommand(req: {
 	return new Promise(resolve => {
 		let settled = false;
 		let commandRoutine: Dora.Job | undefined;
-		const startedAt = App.runningTime;
 		const onProgress = req.onProgress;
 		const isCancelled = req.isCancelled;
 		const finish = (result: ExecuteCommandResult) => {
 			if (settled) return;
 			settled = true;
+			commandClosed = true;
 			let cleanupError: string | undefined;
 			const cleanup = previewCleanup;
 			previewCleanup = undefined;
@@ -358,7 +468,7 @@ function executeLuaCommand(req: {
 			restorePrint?.();
 			restorePrint = undefined;
 			if (!result.success && (result.interrupted === true || result.phase === "timeout")
-				&& (!entry.getCurrentEntryStatus().running || ownsEntryLease(req.operationId, entry))) {
+				&& canClearEntryAfterCommand(req.operationId, entry)) {
 				try {
 					entry.allClear();
 				} catch (e) {
@@ -377,6 +487,9 @@ function executeLuaCommand(req: {
 				frameCount: lastPreviewResult.frames?.length,
 			} : undefined;
 			const visionFields = {
+				...(godotRuntimeSceneResults.length > 0 ? {godotRuntimeScenes: godotRuntimeSceneResults} : {}),
+				...(godotSceneResults.length > 0 ? {godotScenes: godotSceneResults} : {}),
+				...(godotImportResults.length > 0 ? {godotImports: godotImportResults} : {}),
 				...(previewGame ? {previewGame} : {}),
 				...(capturedBatches > 0 ? {
 					visionCapture: {batchCount: capturedBatches, frameCount: capturedFrames},
@@ -395,6 +508,21 @@ function executeLuaCommand(req: {
 					cleanupError,
 					...visionFields,
 				});
+				return;
+			}
+			if (result.success && godotRuntimeSceneResults.some(scene => !scene.success)) {
+				resolve({success: false, mode: "lua", output: result.output,
+					message: "inspectGodotRuntimeScene failed; inspect godotRuntimeScenes for diagnostics", phase: "execute", ...visionFields});
+				return;
+			}
+			if (result.success && godotSceneResults.some(scene => !scene.success)) {
+				resolve({success: false, mode: "lua", output: result.output,
+					message: "inspectGodotScene failed; inspect godotScenes for diagnostics", phase: "execute", ...visionFields});
+				return;
+			}
+			if (result.success && godotImportResults.some(batch => !batch.success)) {
+				resolve({success: false, mode: "lua", output: result.output,
+					message: "importGodotAssets failed; inspect godotImports for per-file results", phase: "execute", ...visionFields});
 				return;
 			}
 			if (result.success && lastPreviewResult && !lastPreviewResult.success) {
@@ -433,11 +561,9 @@ function executeLuaCommand(req: {
 					message: "Lua command running",
 				});
 			}
-			const previousGlobalPrint = _G["print"];
-			restorePrint = () => { if (_G["print"] === capturePrint) _G["print"] = previousGlobalPrint; };
+			restorePrint = captureRuntimePrint(capturePrint, () => ownsEntryLease(req.operationId, entry));
 			const [previousHook, previousHookMask, previousHookCount] = debug.gethook();
 			let frameTimedOut = false, watchdogMessage: string | undefined;
-			_G["print"] = capturePrint;
 			debug.sethook(() => {
 				watchdogMessage ??= checkEntryWatchdog();
 				if (watchdogMessage !== undefined) error(watchdogMessage);
@@ -456,7 +582,6 @@ function executeLuaCommand(req: {
 			} else {
 				debug.sethook();
 			}
-			_G["print"] = previousGlobalPrint;
 			if (!ok) {
 				finish({
 					success: false,
@@ -495,12 +620,12 @@ function executeLuaCommand(req: {
 				});
 				return true;
 			}
-			if (App.runningTime - startedAt >= req.timeoutSeconds) {
+			if (!waitingForDownload && App.runningTime >= deadline) {
 				finish({
 					success: false,
 					mode: "lua",
 					output: truncateCommandOutput(output.join("\n")),
-					message: `Lua command timed out after ${tostring(req.timeoutSeconds)} seconds`,
+					message: `Lua command timed out after ${tostring(math.max(1, math.floor(deadline - startedAt - downloadWaitSeconds + 0.5)))} seconds`,
 					phase: "timeout",
 				});
 				return true;
@@ -515,7 +640,10 @@ function executeLuaCommand(req: {
 				});
 				return true;
 			}
+			const previousCommandPrint = currentCommandPrint;
+			currentCommandPrint = capturePrint;
 			const [resumeSuccess, resumeResult] = coroutine.resume(commandRoutine);
+			currentCommandPrint = previousCommandPrint;
 			if (!resumeSuccess) {
 				finish({
 					success: false,

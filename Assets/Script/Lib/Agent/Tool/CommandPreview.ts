@@ -7,6 +7,7 @@ import { isValidWorkspacePath, ensureDirPath } from 'Agent/Tool/Workspace';
 import { PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS, PREVIEW_GAME_TIMEOUT_SECONDS } from 'Agent/Tool/ToolBudgets';
 import { safeJsonDecode, safeJsonEncode } from 'Agent/Utils';
 import type { VisionBudgetState } from 'Agent/Tool/VisionBudget';
+import { findGodotProject } from 'Agent/Tool/GodotBuild';
 
 export interface CommandPreviewFrame {
 	path: string;
@@ -20,7 +21,6 @@ export interface CommandPreviewGameResult {
 	files?: string[];
 	frames?: CommandPreviewFrame[];
 	message?: string;
-	interruptedUserRun?: boolean;
 	visionBudget?: VisionBudgetState;
 }
 
@@ -60,7 +60,7 @@ export function pruneVisionCaptures(dir: string, keep = COMMAND_VISION_MAX_FILES
 /**
  * The previewGame function injected into execute_command's Lua sandbox.
  * It owns the game exclusively, captures 1-3 frames at the requested
- * seconds after startup, saves them under .agent/vision in the project
+ * seconds after runtime readiness, saves them under .agent/vision in the project
  * and returns the project-relative paths. Runs synchronously on the
  * command coroutine; frame callbacks are awaited with sleep() polling.
  */
@@ -149,15 +149,11 @@ export function createPreviewGameInjection(req: {
 		// Read the callback first so TypeScript-to-Lua does not emit a method call
 		// that passes req as an unexpected first argument.
 		const reserveCapture = req.reserveCapture;
-		const reservation = reserveCapture ? reserveCapture(times.length) : undefined;
-		if (reservation && !reservation.success) {
-			return complete({success: false, message: reservation.message ?? "Vision capture budget exhausted", visionBudget: reservation.budget});
-		}
 		const cancelled = () => req.isCancelled?.() === true;
-		const start = App.runningTime;
+		let start = 0;
 		let scope = false;
 		let leased = false;
-		let interruptedUserRun = false;
+		let reservation: ReturnType<NonNullable<typeof reserveCapture>> | undefined;
 		req.registerCleanup?.(() => {
 			if (scope) { scope = false; Director.endGameCapture(); }
 			if (leased) {
@@ -168,15 +164,23 @@ export function createPreviewGameInjection(req: {
 		});
 		const files: string[] = [];
 		const frames: CommandPreviewFrame[] = [];
+		let monitor: ((this: void) => LuaMultiReturn<[boolean, string | undefined]>) | undefined;
 		let result: CommandPreviewGameResult = {success: false, message: "previewGame did not complete"};
 		const check = () => {
 			if (cancelled()) error("previewGame cancelled");
-			if (!ownsEntryLease(req.operationId, entry)) error("previewGame lost ownership of the running game");
+			if (!ownsEntryLease(req.operationId, entry)) error("The preview entry was stopped or replaced before capture completed");
 			if (App.runningTime - start > PREVIEW_GAME_TIMEOUT_SECONDS) error("previewGame timed out");
+			if (monitor !== undefined) {
+				const [ok, message] = monitor();
+				if (!ok) error(message ?? "Game failed during preview");
+			}
 		};
 		try {
-			interruptedUserRun = acquireEntryLease(req.operationId, entry);
+			acquireEntryLease(req.operationId, entry, cancelled);
 			leased = true;
+			reservation = reserveCapture?.(times.length);
+			if (reservation && !reservation.success) error(reservation.message ?? "Vision capture budget exhausted");
+			start = App.runningTime;
 			entry.allClear();
 			scope = Director.beginGameCapture();
 			if (!scope) error("Game capture is unavailable or busy");
@@ -206,6 +210,19 @@ export function createPreviewGameInjection(req: {
 					debug.sethook();
 				}
 			}
+			const transition = require("Script.Dev.RunTransition") as {
+				waitForFrameAsync(this: void, entry: DevEntryModule, runId: number, expectGodot: boolean, checkPreview: (this: void) => void):
+					LuaMultiReturn<[boolean, string | undefined, ((this: void) => LuaMultiReturn<[boolean, string | undefined]>) | undefined]>;
+			};
+			const runId = entry.getCurrentEntryStatus().runId;
+			if (runId === undefined) error("previewGame entry has no run identity");
+			const [ready, startupError, checkRun] = transition.waitForFrameAsync(entry, runId,
+				findGodotProject(req.workDir, full) !== undefined, () => {
+					check();
+					if (App.runningTime - start > PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS) error("previewGame startup exceeded the startup time budget");
+				});
+			if (!ready) error(startupError ?? "Game did not produce its first frame");
+			monitor = checkRun;
 			const started = App.runningTime;
 			for (const time of times) {
 				while (App.runningTime - started < time) {
@@ -241,17 +258,16 @@ export function createPreviewGameInjection(req: {
 			const cleanupError = releaseEntryLease(req.operationId, entry);
 			leased = false;
 			if (cleanupError) error(cleanupError);
-			result = {success: true, files, frames, interruptedUserRun, visionBudget: reservation?.budget};
+			result = {success: true, files, frames, visionBudget: reservation?.budget};
 		} catch (e) {
-			result = {success: false, files, message: tostring(e), interruptedUserRun, visionBudget: reservation?.budget};
+			result = {success: false, files, frames, message: tostring(e), visionBudget: reservation?.budget};
 		} finally {
 			if (scope) Director.endGameCapture();
 			if (leased) {
 				const cleanupError = releaseEntryLease(req.operationId, entry);
 				if (cleanupError !== undefined) {
-					result = result.success
-						? {success: false, files, message: cleanupError, interruptedUserRun}
-						: {success: false, files, message: `${result.message ?? "previewGame failed"}; ${cleanupError}`, interruptedUserRun};
+					result = {...result, success: false, files, frames, message: result.success
+						? cleanupError : `${result.message ?? "previewGame failed"}; ${cleanupError}`};
 				}
 			}
 		}

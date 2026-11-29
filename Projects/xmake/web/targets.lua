@@ -28,7 +28,7 @@ end
 local function files(t, c, list, options)
     for _, source in ipairs(list) do
         if source:startswith("@testweb@") then
-            c.ensure(c.testweb, "test targets require xmake dora-web --tests")
+            c.ensure(c.testweb, "test targets require xmake web --tests")
             source = source:gsub("@testweb@", c.testweb)
         end
         t:add("files", path.absolute(source, c.root), options)
@@ -63,7 +63,7 @@ end
 local function linkflag(t, c, flag)
     flag = flag:gsub("@root@", c.root):gsub("@web@", c.web):gsub("@out@", c.out)
     if flag:find("@testweb@", 1, true) then
-        c.ensure(c.testweb, "test assets require xmake dora-web --tests")
+        c.ensure(c.testweb, "test assets require xmake web --tests")
         flag = flag:gsub("@testweb@", c.testweb)
     end
     local option, argument = flag:match("^(%-%-[%w%-]+) (.+)$")
@@ -110,7 +110,8 @@ target("dora-web-engine")
         engine_flags(t, c)
         local sources = api.import("Projects.xmake.manifests.engine", {rootdir = c.root, anonymous = true})().sources
         local excluded = { ["Source/Lua/LuaFromXml.cpp"] = not c.studio_agent_host,
-            ["Source/Lua/LuaBinding.cpp"] = true, ["Source/Lua/LuaCode.cpp"] = true,
+            ["Source/Basic/GamePackage.cpp"] = true, ["Source/Basic/AndroidGamePackage.cpp"] = true,
+            ["Source/Lua/LuaBinding.cpp"] = true, ["Source/Lua/LuaRemixVoice.cpp"] = true, ["Source/Lua/LuaCode.cpp"] = true,
             ["Source/Lua/TealCompiler.cpp"] = true, ["Source/Lua/LuaManual.cpp"] = true,
             ["Source/Wasm/WasmRuntime.cpp"] = true }
         for _, s in ipairs(sources) do
@@ -135,6 +136,7 @@ target("dora-web-engine")
             end
         end
         files(t, c, {"Source/Lua/LuaBindingWeb.cpp", "Source/Lua/LuaCodeWeb.cpp"}, {always_added = true})
+        if c.studio_agent_host then files(t, c, {"Source/Lua/Xml/DoraTag.cpp"}) end
         files(t, c, {"Source/Wasm/CallStack.cpp", "Source/Web/WebTaskQueue.cpp", "Source/Web/WebAssetLoader.cpp", "Source/Web/WebHttp.cpp",
             "Source/Lua/LuaManual.cpp", "Source/Web/WebXrtNetwork.cpp", "Source/3rdParty/soloud/backend/sdl2_static/soloud_sdl2_static.cpp",
             "Source/3rdParty/LuaSocket/src/compat.c", "Source/3rdParty/LuaSocket/src/mime.c"})

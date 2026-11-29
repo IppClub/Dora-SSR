@@ -7,389 +7,395 @@ local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local __TS__AsyncAwaiter = ____lualib.__TS__AsyncAwaiter -- 1
 local __TS__Await = ____lualib.__TS__Await -- 1
 local __TS__StringSplit = ____lualib.__TS__StringSplit -- 1
+local __TS__StringStartsWith = ____lualib.__TS__StringStartsWith -- 1
 local __TS__StringSlice = ____lualib.__TS__StringSlice -- 1
+local __TS__ArraySome = ____lualib.__TS__ArraySome -- 1
+local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
 local __TS__ArrayFilter = ____lualib.__TS__ArrayFilter -- 1
 local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
-local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
 local ____exports = {} -- 1
-local ____VisionAnalysis = require("Agent.Tool.VisionAnalysis") -- 2
-local analyzeImage = ____VisionAnalysis.analyzeImage -- 2
-local AgentConfig = require("Agent.Config.Defaults") -- 3
-local ____Questionnaire = require("Agent.Runtime.Questionnaire") -- 4
-local normalizeQuestionnaire = ____Questionnaire.normalizeQuestionnaire -- 4
-local AgentRuntimePolicy = require("Agent.Runtime.Policy") -- 5
-local ____Guards = require("Agent.Tool.Guards") -- 6
-local getAgentFileEditPlanGuardDenial = ____Guards.getAgentFileEditPlanGuardDenial -- 6
-local ____Validation = require("Agent.Tool.Validation") -- 7
-local getAgentFileEditInputs = ____Validation.getAgentFileEditInputs -- 7
-local AgentUtils = require("Agent.Utils") -- 8
-local Tools = require("Agent.Tools") -- 9
-local function readOneFile(context, input) -- 12
-	local ____input_startLine_0 = input.startLine -- 13
-	if ____input_startLine_0 == nil then -- 13
-		____input_startLine_0 = 1 -- 13
-	end -- 13
-	local startLine = __TS__Number(____input_startLine_0) -- 13
-	local ____temp_1 -- 14
-	if input.endLine == nil then -- 14
-		____temp_1 = nil -- 14
-	else -- 14
-		____temp_1 = __TS__Number(input.endLine) -- 14
+local editFile -- 1
+local ____VisionAnalysis = require("Agent.Tool.VisionAnalysis") -- 1
+local analyzeImage = ____VisionAnalysis.analyzeImage -- 1
+local AgentConfig = require("Agent.Config.Defaults") -- 4
+local ____Questionnaire = require("Agent.Runtime.Questionnaire") -- 5
+local normalizeQuestionnaire = ____Questionnaire.normalizeQuestionnaire -- 5
+local AgentRuntimePolicy = require("Agent.Runtime.Policy") -- 6
+local ____Guards = require("Agent.Tool.Guards") -- 7
+local getAgentFileEditPlanGuardDenial = ____Guards.getAgentFileEditPlanGuardDenial -- 7
+local ____Validation = require("Agent.Tool.Validation") -- 8
+local getAgentFileEditInputs = ____Validation.getAgentFileEditInputs -- 8
+local AgentUtils = require("Agent.Utils") -- 9
+local Tools = require("Agent.Tools") -- 10
+local function readOneFile(context, input) -- 13
+	local ____input_startLine_0 = input.startLine -- 14
+	if ____input_startLine_0 == nil then -- 14
+		____input_startLine_0 = 1 -- 14
 	end -- 14
-	local endLine = ____temp_1 -- 14
-	local effectiveEndLine = endLine or startLine + AgentConfig.AGENT_LIMITS.readFileDefaultLimit - 1 -- 15
-	local clippedAfterCompression = false -- 16
-	if context.workflow.resumeNarrowReadMode == true and startLine > 0 and effectiveEndLine >= startLine and effectiveEndLine - startLine + 1 > 160 then -- 16
-		endLine = startLine + 159 -- 23
-		clippedAfterCompression = true -- 24
-	end -- 24
-	local path = type(input.path) == "string" and input.path or "" -- 26
-	if __TS__StringTrim(path) == "" then -- 26
-		return {success = false, message = "missing path"} -- 28
-	end -- 28
-	local output = Tools.readFile( -- 30
-		context.workingDir, -- 31
-		path, -- 32
-		startLine, -- 33
-		endLine, -- 34
-		context.useChineseResponse and "zh" or "en" -- 35
-	) -- 35
-	if clippedAfterCompression and endLine ~= nil and output.success == true then -- 35
-		output.clipped = true -- 38
-		output.message = context.useChineseResponse and ((((("压缩恢复阶段已自动截取为第 " .. tostring(startLine)) .. "-") .. tostring(endLine)) .. " 行（最多 160 行）。如仍需后续内容，请从第 ") .. tostring(endLine + 1)) .. " 行继续窄读。" or ((((("The post-compression read was clipped to lines " .. tostring(startLine)) .. "-") .. tostring(endLine)) .. " (160 lines maximum). Continue narrowly from line ") .. tostring(endLine + 1)) .. " only if needed." -- 39
-	end -- 39
-	return output -- 43
-end -- 12
-local function readFile(context, input) -- 46
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 46
-		if __TS__ArrayIsArray(input.reads) then -- 46
-			local reads = input.reads -- 48
-			local results = {} -- 49
-			local succeeded = 0 -- 50
-			do -- 50
-				local i = 0 -- 51
-				while i < #reads do -- 51
-					local item = reads[i + 1] -- 52
-					local output = readOneFile(context, item) -- 53
-					if output.success == true then -- 53
-						succeeded = succeeded + 1 -- 54
-					end -- 54
-					results[#results + 1] = __TS__ObjectAssign({index = i, path = item.path}, output) -- 55
-					i = i + 1 -- 51
-				end -- 51
-			end -- 51
-			return ____awaiter_resolve(nil, {output = { -- 51
-				success = succeeded == #results, -- 58
-				partial = succeeded > 0 and succeeded < #results, -- 59
-				mode = "batch", -- 60
-				readCount = #results, -- 61
-				succeededReadCount = succeeded, -- 62
-				failedReadCount = #results - succeeded, -- 63
-				results = results -- 64
-			}}) -- 64
-		end -- 64
-		return ____awaiter_resolve( -- 64
-			nil, -- 64
-			{output = readOneFile(context, input)} -- 67
-		) -- 67
-	end) -- 67
-end -- 46
-local function grepFiles(context, input) -- 70
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 70
-		local ____Tools_searchFiles_17 = Tools.searchFiles -- 71
-		local ____context_workingDir_8 = context.workingDir -- 72
-		local ____temp_9 = input.path or "" -- 73
-		local ____temp_10 = context.useChineseResponse and "zh" or "en" -- 74
-		local ____temp_11 = input.pattern or "" -- 75
-		local ____input_globs_12 = input.globs -- 76
-		local ____input_useRegex_13 = input.useRegex -- 77
-		local ____input_caseSensitive_14 = input.caseSensitive -- 78
-		local ____AgentConfig_AGENT_LIMITS_searchPreviewContext_15 = AgentConfig.AGENT_LIMITS.searchPreviewContext -- 80
-		local ____math_max_4 = math.max -- 81
-		local ____math_floor_3 = math.floor -- 81
-		local ____input_limit_2 = input.limit -- 81
-		if ____input_limit_2 == nil then -- 81
-			____input_limit_2 = AgentConfig.AGENT_LIMITS.searchFilesLimitDefault -- 81
-		end -- 81
-		local ____math_max_4_result_16 = ____math_max_4( -- 81
-			1, -- 81
-			____math_floor_3(__TS__Number(____input_limit_2)) -- 81
-		) -- 81
-		local ____math_max_7 = math.max -- 82
-		local ____math_floor_6 = math.floor -- 82
-		local ____input_offset_5 = input.offset -- 82
-		if ____input_offset_5 == nil then -- 82
-			____input_offset_5 = 0 -- 82
-		end -- 82
-		local output = __TS__Await(____Tools_searchFiles_17({ -- 71
-			workDir = ____context_workingDir_8, -- 72
-			path = ____temp_9, -- 73
-			docLanguage = ____temp_10, -- 74
-			pattern = ____temp_11, -- 75
-			globs = ____input_globs_12, -- 76
-			useRegex = ____input_useRegex_13, -- 77
-			caseSensitive = ____input_caseSensitive_14, -- 78
-			includeContent = true, -- 79
-			contentWindow = ____AgentConfig_AGENT_LIMITS_searchPreviewContext_15, -- 80
-			limit = ____math_max_4_result_16, -- 81
-			offset = ____math_max_7( -- 82
-				0, -- 82
-				____math_floor_6(__TS__Number(____input_offset_5)) -- 82
-			), -- 82
-			groupByFile = input.groupByFile == true -- 83
-		})) -- 83
-		return ____awaiter_resolve(nil, {output = output}) -- 83
-	end) -- 83
-end -- 70
-local function globFiles(context, input) -- 88
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 88
-		local ____Tools_listFiles_24 = Tools.listFiles -- 89
-		local ____context_workingDir_21 = context.workingDir -- 90
-		local ____temp_22 = input.path or "" -- 91
-		local ____input_globs_23 = input.globs -- 92
-		local ____math_max_20 = math.max -- 93
-		local ____math_floor_19 = math.floor -- 93
-		local ____input_maxEntries_18 = input.maxEntries -- 93
-		if ____input_maxEntries_18 == nil then -- 93
-			____input_maxEntries_18 = AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault -- 93
-		end -- 93
-		local output = ____Tools_listFiles_24({ -- 89
-			workDir = ____context_workingDir_21, -- 90
-			path = ____temp_22, -- 91
-			globs = ____input_globs_23, -- 92
-			maxEntries = ____math_max_20( -- 93
-				1, -- 93
-				____math_floor_19(__TS__Number(____input_maxEntries_18)) -- 93
-			), -- 93
-			preferSourceVariants = false -- 93
-		}) -- 93
-		return ____awaiter_resolve(nil, {output = output}) -- 93
-	end) -- 93
-end -- 88
-local function searchDoraDoc(context, input) -- 98
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 98
-		context.workflow.apiSearchesSinceBuild = (context.workflow.apiSearchesSinceBuild or 0) + 1 -- 99
-		local ____Tools_searchDoraDoc_33 = Tools.searchDoraDoc -- 100
-		local ____temp_29 = input.pattern or "" -- 101
-		local ____temp_30 = input.docType or "dora-api" -- 102
-		local ____temp_31 = context.useChineseResponse and "zh" or "en" -- 103
-		local ____temp_32 = input.programmingLanguage or "ts" -- 104
-		local ____math_min_28 = math.min -- 105
-		local ____AgentConfig_AGENT_LIMITS_searchDoraDocLimitMax_27 = AgentConfig.AGENT_LIMITS.searchDoraDocLimitMax -- 105
-		local ____math_max_26 = math.max -- 105
-		local ____input_limit_25 = input.limit -- 105
-		if ____input_limit_25 == nil then -- 105
-			____input_limit_25 = 8 -- 105
-		end -- 105
-		local output = __TS__Await(____Tools_searchDoraDoc_33({ -- 100
-			pattern = ____temp_29, -- 101
-			docType = ____temp_30, -- 102
-			docLanguage = ____temp_31, -- 103
-			programmingLanguage = ____temp_32, -- 104
-			limit = ____math_min_28( -- 105
-				____AgentConfig_AGENT_LIMITS_searchDoraDocLimitMax_27, -- 105
-				____math_max_26( -- 105
-					1, -- 105
-					__TS__Number(____input_limit_25) -- 105
-				) -- 105
-			), -- 105
-			useRegex = input.useRegex, -- 106
-			caseSensitive = false, -- 107
-			includeContent = true, -- 108
-			contentWindow = AgentConfig.AGENT_LIMITS.searchPreviewContext -- 109
-		})) -- 109
-		return ____awaiter_resolve(nil, {output = output}) -- 109
-	end) -- 109
-end -- 98
-local function build(context, input) -- 114
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 114
-		local paths = input.paths -- 115
-		local results = {} -- 116
-		local rawResults = {} -- 117
-		local callFailureMessages = {} -- 118
-		local succeeded = 0 -- 119
-		do -- 119
-			local i = 0 -- 120
-			while i < #paths do -- 120
-				local result -- 121
-				local ____try = __TS__AsyncAwaiter(function() -- 121
-					result = __TS__Await(Tools.build({ -- 123
-						workDir = context.workingDir, -- 124
-						path = paths[i + 1], -- 125
-						isCancelled = function() return context.cancellation:isCancelled() end -- 126
-					})) -- 126
-				end) -- 126
-				____try = ____try.catch( -- 126
-					____try, -- 126
-					function(____, err) -- 126
-						return __TS__AsyncAwaiter(function() -- 126
-							result = { -- 129
-								success = false, -- 129
-								failureKind = "tool", -- 129
-								message = tostring(err) -- 129
-							} -- 129
-						end) -- 129
-					end -- 129
-				) -- 129
-				__TS__Await(____try) -- 122
-				if result.success then -- 122
-					succeeded = succeeded + 1 -- 131
-				elseif result.failureKind == "tool" then -- 131
-					callFailureMessages[#callFailureMessages + 1] = result.message -- 132
-				end -- 132
-				rawResults[#rawResults + 1] = result -- 133
-				results[#results + 1] = __TS__ObjectAssign({index = i, path = paths[i + 1]}, result) -- 134
-				if context.cancellation:isCancelled() then -- 134
-					break -- 135
-				end -- 135
-				i = i + 1 -- 120
-			end -- 120
-		end -- 120
-		local output = { -- 137
-			success = succeeded == #paths, -- 138
-			partial = succeeded > 0 and succeeded < #paths, -- 139
-			mode = "batch", -- 140
-			requestedBuildCount = #paths, -- 141
-			buildCount = #results, -- 142
-			succeededBuildCount = succeeded, -- 143
-			failedBuildCount = #results - succeeded, -- 144
-			skippedBuildCount = #paths - #results, -- 145
-			results = results -- 146
-		} -- 146
-		context.workflow.unbuiltEdits = false -- 150
-		context.workflow.editsSinceBuild = 0 -- 151
-		context.workflow.editedPathsSinceBuild = {} -- 152
-		context.workflow.hasBuilt = true -- 153
-		context.workflow.lastBuildSucceeded = output.success == true -- 154
-		if output.success == true and context.workflow.freshProjectBuildPending == true then -- 154
-			context.workflow.freshProjectBuildPending = false -- 156
-		end -- 156
-		context.workflow.apiSearchesSinceBuild = 0 -- 158
-		context.workflow.buildRepairPending = false -- 159
-		if output.success ~= true then -- 159
-			do -- 159
-				local r = 0 -- 161
-				while r < #rawResults do -- 161
-					local messages = rawResults[r + 1].messages -- 162
-					do -- 162
-						local i = 0 -- 163
-						while i < (messages and #messages or 0) do -- 163
-							if messages[i + 1].success == false and messages[i + 1].file ~= "" then -- 163
-								context.workflow.buildRepairPending = true -- 165
-								break -- 166
-							end -- 166
-							i = i + 1 -- 163
-						end -- 163
-					end -- 163
-					r = r + 1 -- 161
-				end -- 161
-			end -- 161
-		end -- 161
-		if output.success == true and context.workflow.failedTestNeedsBuild == true and context.workflow.failedTestHasSourceEdit == true then -- 161
-			context.workflow.failedTestNeedsBuild = false -- 172
-			context.workflow.failedTestHasSourceEdit = false -- 173
-		end -- 173
-		if #callFailureMessages > 0 then -- 173
-			error(table.concat(callFailureMessages, "; ")) -- 176
-		end -- 176
-		return ____awaiter_resolve(nil, {output = output}) -- 176
-	end) -- 176
-end -- 114
-local function fetchUrl(context, input) -- 181
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 181
-		local output = __TS__Await(Tools.fetchUrl({ -- 182
-			workDir = context.workingDir, -- 183
-			url = type(input.url) == "string" and input.url or "", -- 184
-			target = type(input.target) == "string" and input.target or "", -- 185
-			isCancelled = function() return context.cancellation:isCancelled() end, -- 186
-			onProgress = function(____, progress) return context:emitProgress(__TS__ObjectAssign({success = false}, progress)) end -- 187
-		})) -- 187
-		return ____awaiter_resolve(nil, {output = output}) -- 187
-	end) -- 187
-end -- 181
-local function updateDeterministicTestState(context, output) -- 192
-	local deterministicFailure = false -- 193
-	local deterministicPass = false -- 194
-	local outputLines = __TS__StringSplit(output, "\n") -- 195
-	do -- 195
-		local i = 0 -- 196
-		while i < #outputLines and not deterministicFailure do -- 196
-			local line = string.lower(__TS__StringTrim(outputLines[i + 1])) -- 197
-			if line == "passed" then -- 197
-				deterministicPass = true -- 198
-			end -- 198
-			if line == "failed" then -- 198
-				deterministicFailure = true -- 200
-				break -- 201
-			end -- 201
-			local searchFrom = 0 -- 203
-			while searchFrom < #line do -- 203
-				local failedIndex = (string.find( -- 205
-					line, -- 205
-					"failed", -- 205
-					math.max(searchFrom + 1, 1), -- 205
-					true -- 205
-				) or 0) - 1 -- 205
-				if failedIndex < 0 then -- 205
-					break -- 206
-				end -- 206
-				local after = failedIndex + #"failed" -- 207
-				while after < #line do -- 207
-					local ch = __TS__StringSlice(line, after, after + 1) -- 209
-					if ch ~= " " and ch ~= "\t" and ch ~= ":" and ch ~= "=" then -- 209
-						break -- 210
-					end -- 210
-					after = after + 1 -- 211
-				end -- 211
-				local afterEnd = after -- 213
-				while afterEnd < #line do -- 213
-					local ch = __TS__StringSlice(line, afterEnd, afterEnd + 1) -- 215
-					if ch < "0" or ch > "9" then -- 215
-						break -- 216
-					end -- 216
-					afterEnd = afterEnd + 1 -- 217
-				end -- 217
-				local count -- 219
-				if afterEnd > after then -- 219
-					count = __TS__Number(__TS__StringSlice(line, after, afterEnd)) -- 221
-				else -- 221
-					local before = failedIndex - 1 -- 223
-					while before >= 0 do -- 223
-						local ch = __TS__StringSlice(line, before, before + 1) -- 225
-						if ch ~= " " and ch ~= "\t" and ch ~= ":" and ch ~= "=" then -- 225
-							break -- 226
-						end -- 226
-						before = before - 1 -- 227
-					end -- 227
-					local beforeEnd = before + 1 -- 229
-					while before >= 0 do -- 229
-						local ch = __TS__StringSlice(line, before, before + 1) -- 231
-						if ch < "0" or ch > "9" then -- 231
-							break -- 232
-						end -- 232
-						before = before - 1 -- 233
-					end -- 233
-					if beforeEnd > before + 1 then -- 233
-						count = __TS__Number(__TS__StringSlice(line, before + 1, beforeEnd)) -- 235
-					end -- 235
-				end -- 235
-				if count ~= nil and count > 0 then -- 235
-					deterministicFailure = true -- 238
-					break -- 239
-				end -- 239
-				searchFrom = failedIndex + #"failed" -- 241
-			end -- 241
-			i = i + 1 -- 196
-		end -- 196
-	end -- 196
-	if deterministicFailure then -- 196
-		context.workflow.failedTestNeedsBuild = true -- 245
-		context.workflow.failedTestHasSourceEdit = false -- 246
-	elseif deterministicPass then -- 246
-		context.workflow.failedTestNeedsBuild = false -- 248
-		context.workflow.failedTestHasSourceEdit = false -- 249
-	end -- 249
-end -- 192
+	local startLine = __TS__Number(____input_startLine_0) -- 14
+	local ____temp_1 -- 15
+	if input.endLine == nil then -- 15
+		____temp_1 = nil -- 15
+	else -- 15
+		____temp_1 = __TS__Number(input.endLine) -- 15
+	end -- 15
+	local endLine = ____temp_1 -- 15
+	local effectiveEndLine = endLine or startLine + AgentConfig.AGENT_LIMITS.readFileDefaultLimit - 1 -- 16
+	local clippedAfterCompression = false -- 17
+	if context.workflow.resumeNarrowReadMode == true and startLine > 0 and effectiveEndLine >= startLine and effectiveEndLine - startLine + 1 > 160 then -- 17
+		endLine = startLine + 159 -- 24
+		clippedAfterCompression = true -- 25
+	end -- 25
+	local path = type(input.path) == "string" and input.path or "" -- 27
+	if __TS__StringTrim(path) == "" then -- 27
+		return {success = false, message = "missing path"} -- 29
+	end -- 29
+	local output = Tools.readFile( -- 31
+		context.workingDir, -- 32
+		path, -- 33
+		startLine, -- 34
+		endLine, -- 35
+		context.useChineseResponse and "zh" or "en" -- 36
+	) -- 36
+	if clippedAfterCompression and endLine ~= nil and output.success == true then -- 36
+		output.clipped = true -- 39
+		output.message = context.useChineseResponse and ((((("压缩恢复阶段已自动截取为第 " .. tostring(startLine)) .. "-") .. tostring(endLine)) .. " 行（最多 160 行）。如仍需后续内容，请从第 ") .. tostring(endLine + 1)) .. " 行继续窄读。" or ((((("The post-compression read was clipped to lines " .. tostring(startLine)) .. "-") .. tostring(endLine)) .. " (160 lines maximum). Continue narrowly from line ") .. tostring(endLine + 1)) .. " only if needed." -- 40
+	end -- 40
+	return output -- 44
+end -- 13
+local function readFile(context, input) -- 47
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 47
+		if __TS__ArrayIsArray(input.reads) then -- 47
+			local reads = input.reads -- 49
+			local results = {} -- 50
+			local succeeded = 0 -- 51
+			do -- 51
+				local i = 0 -- 52
+				while i < #reads do -- 52
+					local item = reads[i + 1] -- 53
+					local output = readOneFile(context, item) -- 54
+					if output.success == true then -- 54
+						succeeded = succeeded + 1 -- 55
+					end -- 55
+					results[#results + 1] = __TS__ObjectAssign({index = i, path = item.path}, output) -- 56
+					i = i + 1 -- 52
+				end -- 52
+			end -- 52
+			return ____awaiter_resolve(nil, {output = { -- 52
+				success = succeeded == #results, -- 59
+				partial = succeeded > 0 and succeeded < #results, -- 60
+				mode = "batch", -- 61
+				readCount = #results, -- 62
+				succeededReadCount = succeeded, -- 63
+				failedReadCount = #results - succeeded, -- 64
+				results = results -- 65
+			}}) -- 65
+		end -- 65
+		return ____awaiter_resolve( -- 65
+			nil, -- 65
+			{output = readOneFile(context, input)} -- 68
+		) -- 68
+	end) -- 68
+end -- 47
+local function writeFile(context, input) -- 71
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 71
+		return ____awaiter_resolve( -- 71
+			nil, -- 71
+			editFile(context, {path = input.path, old_str = "", new_str = input.new_str}) -- 74
+		) -- 74
+	end) -- 74
+end -- 71
+local function grepFiles(context, input) -- 77
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 77
+		local pattern = type(input.pattern) == "string" and __TS__StringTrim(input.pattern) or "" -- 78
+		if pattern == "" then -- 78
+			local ____Tools_listFiles_8 = Tools.listFiles -- 81
+			local ____context_workingDir_5 = context.workingDir -- 82
+			local ____temp_6 = input.path or "" -- 83
+			local ____input_globs_7 = input.globs -- 84
+			local ____math_max_4 = math.max -- 85
+			local ____math_floor_3 = math.floor -- 85
+			local ____input_maxEntries_2 = input.maxEntries -- 85
+			if ____input_maxEntries_2 == nil then -- 85
+				____input_maxEntries_2 = AgentConfig.AGENT_LIMITS.listFilesMaxEntriesDefault -- 85
+			end -- 85
+			local listed = ____Tools_listFiles_8({ -- 81
+				workDir = ____context_workingDir_5, -- 82
+				path = ____temp_6, -- 83
+				globs = ____input_globs_7, -- 84
+				maxEntries = ____math_max_4( -- 85
+					1, -- 85
+					____math_floor_3(__TS__Number(____input_maxEntries_2)) -- 85
+				), -- 85
+				preferSourceVariants = false -- 85
+			}) -- 85
+			return ____awaiter_resolve(nil, {output = listed}) -- 85
+		end -- 85
+		local ____Tools_searchFiles_24 = Tools.searchFiles -- 89
+		local ____context_workingDir_15 = context.workingDir -- 90
+		local ____temp_16 = input.path or "" -- 91
+		local ____temp_17 = context.useChineseResponse and "zh" or "en" -- 92
+		local ____pattern_18 = pattern -- 93
+		local ____input_globs_19 = input.globs -- 94
+		local ____input_useRegex_20 = input.useRegex -- 95
+		local ____input_caseSensitive_21 = input.caseSensitive -- 96
+		local ____AgentConfig_AGENT_LIMITS_searchPreviewContext_22 = AgentConfig.AGENT_LIMITS.searchPreviewContext -- 98
+		local ____math_max_11 = math.max -- 99
+		local ____math_floor_10 = math.floor -- 99
+		local ____input_limit_9 = input.limit -- 99
+		if ____input_limit_9 == nil then -- 99
+			____input_limit_9 = AgentConfig.AGENT_LIMITS.searchFilesLimitDefault -- 99
+		end -- 99
+		local ____math_max_11_result_23 = ____math_max_11( -- 99
+			1, -- 99
+			____math_floor_10(__TS__Number(____input_limit_9)) -- 99
+		) -- 99
+		local ____math_max_14 = math.max -- 100
+		local ____math_floor_13 = math.floor -- 100
+		local ____input_offset_12 = input.offset -- 100
+		if ____input_offset_12 == nil then -- 100
+			____input_offset_12 = 0 -- 100
+		end -- 100
+		local output = __TS__Await(____Tools_searchFiles_24({ -- 89
+			workDir = ____context_workingDir_15, -- 90
+			path = ____temp_16, -- 91
+			docLanguage = ____temp_17, -- 92
+			pattern = ____pattern_18, -- 93
+			globs = ____input_globs_19, -- 94
+			useRegex = ____input_useRegex_20, -- 95
+			caseSensitive = ____input_caseSensitive_21, -- 96
+			includeContent = true, -- 97
+			contentWindow = ____AgentConfig_AGENT_LIMITS_searchPreviewContext_22, -- 98
+			limit = ____math_max_11_result_23, -- 99
+			offset = ____math_max_14( -- 100
+				0, -- 100
+				____math_floor_13(__TS__Number(____input_offset_12)) -- 100
+			), -- 100
+			groupByFile = input.groupByFile == true -- 101
+		})) -- 101
+		return ____awaiter_resolve(nil, {output = output}) -- 101
+	end) -- 101
+end -- 77
+local function searchDoraDoc(context, input) -- 106
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 106
+		context.workflow.apiSearchesSinceBuild = (context.workflow.apiSearchesSinceBuild or 0) + 1 -- 107
+		local ____Tools_searchDoraDoc_33 = Tools.searchDoraDoc -- 108
+		local ____temp_29 = input.pattern or "" -- 109
+		local ____temp_30 = input.docType or "dora-api" -- 110
+		local ____temp_31 = context.useChineseResponse and "zh" or "en" -- 111
+		local ____temp_32 = input.programmingLanguage or (input.docType == "godot-api" and "gdscript" or "ts") -- 112
+		local ____math_min_28 = math.min -- 113
+		local ____AgentConfig_AGENT_LIMITS_searchDoraDocLimitMax_27 = AgentConfig.AGENT_LIMITS.searchDoraDocLimitMax -- 113
+		local ____math_max_26 = math.max -- 113
+		local ____input_limit_25 = input.limit -- 113
+		if ____input_limit_25 == nil then -- 113
+			____input_limit_25 = 8 -- 113
+		end -- 113
+		local output = __TS__Await(____Tools_searchDoraDoc_33({ -- 108
+			pattern = ____temp_29, -- 109
+			docType = ____temp_30, -- 110
+			docLanguage = ____temp_31, -- 111
+			programmingLanguage = ____temp_32, -- 112
+			limit = ____math_min_28( -- 113
+				____AgentConfig_AGENT_LIMITS_searchDoraDocLimitMax_27, -- 113
+				____math_max_26( -- 113
+					1, -- 113
+					__TS__Number(____input_limit_25) -- 113
+				) -- 113
+			), -- 113
+			useRegex = input.useRegex, -- 114
+			caseSensitive = false, -- 115
+			includeContent = true, -- 116
+			contentWindow = AgentConfig.AGENT_LIMITS.searchPreviewContext -- 117
+		})) -- 117
+		return ____awaiter_resolve(nil, {output = output}) -- 117
+	end) -- 117
+end -- 106
+local function build(context, input) -- 122
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 122
+		local paths = input.paths -- 123
+		local results = {} -- 124
+		local rawResults = {} -- 125
+		local callFailureMessages = {} -- 126
+		local succeeded = 0 -- 127
+		do -- 127
+			local i = 0 -- 128
+			while i < #paths do -- 128
+				local result -- 129
+				local ____try = __TS__AsyncAwaiter(function() -- 129
+					result = __TS__Await(Tools.build({ -- 131
+						workDir = context.workingDir, -- 132
+						path = paths[i + 1], -- 133
+						isCancelled = function() return context.cancellation:isCancelled() end -- 134
+					})) -- 134
+				end) -- 134
+				____try = ____try.catch( -- 134
+					____try, -- 134
+					function(____, err) -- 134
+						return __TS__AsyncAwaiter(function() -- 134
+							result = { -- 137
+								success = false, -- 137
+								failureKind = "tool", -- 137
+								message = tostring(err) -- 137
+							} -- 137
+						end) -- 137
+					end -- 137
+				) -- 137
+				__TS__Await(____try) -- 130
+				if result.success then -- 130
+					succeeded = succeeded + 1 -- 139
+				else -- 139
+					local ____temp_36 = result.failureKind == "tool" -- 142
+					if ____temp_36 then -- 142
+						local ____opt_34 = result.messages -- 142
+						____temp_36 = (____opt_34 and #____opt_34 or 0) == 0 -- 142
+					end -- 142
+					if ____temp_36 then -- 142
+						callFailureMessages[#callFailureMessages + 1] = result.message -- 142
+					end -- 142
+				end -- 142
+				rawResults[#rawResults + 1] = result -- 143
+				results[#results + 1] = __TS__ObjectAssign({index = i, path = paths[i + 1]}, result) -- 144
+				if context.cancellation:isCancelled() then -- 144
+					break -- 145
+				end -- 145
+				i = i + 1 -- 128
+			end -- 128
+		end -- 128
+		local output = { -- 147
+			success = succeeded == #paths, -- 148
+			partial = succeeded > 0 and succeeded < #paths, -- 149
+			mode = "batch", -- 150
+			requestedBuildCount = #paths, -- 151
+			buildCount = #results, -- 152
+			succeededBuildCount = succeeded, -- 153
+			failedBuildCount = #results - succeeded, -- 154
+			skippedBuildCount = #paths - #results, -- 155
+			results = results -- 156
+		} -- 156
+		context.workflow.unbuiltEdits = false -- 160
+		context.workflow.editsSinceBuild = 0 -- 161
+		context.workflow.editedPathsSinceBuild = {} -- 162
+		context.workflow.hasBuilt = true -- 163
+		context.workflow.lastBuildSucceeded = output.success == true -- 164
+		if output.success == true and context.workflow.freshProjectBuildPending == true then -- 164
+			context.workflow.freshProjectBuildPending = false -- 166
+		end -- 166
+		context.workflow.apiSearchesSinceBuild = 0 -- 168
+		context.workflow.buildRepairPending = false -- 169
+		if output.success ~= true then -- 169
+			do -- 169
+				local r = 0 -- 171
+				while r < #rawResults do -- 171
+					local messages = rawResults[r + 1].messages -- 172
+					do -- 172
+						local i = 0 -- 173
+						while i < (messages and #messages or 0) do -- 173
+							if messages[i + 1].success == false and messages[i + 1].file ~= "" then -- 173
+								context.workflow.buildRepairPending = true -- 175
+								break -- 176
+							end -- 176
+							i = i + 1 -- 173
+						end -- 173
+					end -- 173
+					r = r + 1 -- 171
+				end -- 171
+			end -- 171
+		end -- 171
+		if output.success == true and context.workflow.failedTestNeedsBuild == true and context.workflow.failedTestHasSourceEdit == true then -- 171
+			context.workflow.failedTestNeedsBuild = false -- 182
+			context.workflow.failedTestHasSourceEdit = false -- 183
+		end -- 183
+		if #callFailureMessages > 0 then -- 183
+			error(table.concat(callFailureMessages, "; ")) -- 186
+		end -- 186
+		return ____awaiter_resolve(nil, {output = output}) -- 186
+	end) -- 186
+end -- 122
+local function updateDeterministicTestState(context, output) -- 191
+	local deterministicFailure = false -- 192
+	local deterministicPass = false -- 193
+	local outputLines = __TS__StringSplit(output, "\n") -- 194
+	do -- 194
+		local i = 0 -- 195
+		while i < #outputLines and not deterministicFailure do -- 195
+			local line = string.lower(__TS__StringTrim(outputLines[i + 1])) -- 196
+			if line == "passed" or line == "overall: passed" then -- 196
+				deterministicPass = true -- 197
+			end -- 197
+			if line == "failed" or line == "overall: failed" or __TS__StringStartsWith(line, "[selfcheck] fail ") then -- 197
+				deterministicFailure = true -- 199
+				break -- 200
+			end -- 200
+			local searchFrom = 0 -- 202
+			while searchFrom < #line do -- 202
+				local failedIndex = (string.find( -- 204
+					line, -- 204
+					"failed", -- 204
+					math.max(searchFrom + 1, 1), -- 204
+					true -- 204
+				) or 0) - 1 -- 204
+				if failedIndex < 0 then -- 204
+					break -- 205
+				end -- 205
+				local after = failedIndex + #"failed" -- 206
+				while after < #line do -- 206
+					local ch = __TS__StringSlice(line, after, after + 1) -- 208
+					if ch ~= " " and ch ~= "\t" and ch ~= ":" and ch ~= "=" then -- 208
+						break -- 209
+					end -- 209
+					after = after + 1 -- 210
+				end -- 210
+				local afterEnd = after -- 212
+				while afterEnd < #line do -- 212
+					local ch = __TS__StringSlice(line, afterEnd, afterEnd + 1) -- 214
+					if ch < "0" or ch > "9" then -- 214
+						break -- 215
+					end -- 215
+					afterEnd = afterEnd + 1 -- 216
+				end -- 216
+				local count -- 218
+				if afterEnd > after then -- 218
+					count = __TS__Number(__TS__StringSlice(line, after, afterEnd)) -- 220
+				else -- 220
+					local before = failedIndex - 1 -- 222
+					while before >= 0 do -- 222
+						local ch = __TS__StringSlice(line, before, before + 1) -- 224
+						if ch ~= " " and ch ~= "\t" and ch ~= ":" and ch ~= "=" then -- 224
+							break -- 225
+						end -- 225
+						before = before - 1 -- 226
+					end -- 226
+					local beforeEnd = before + 1 -- 228
+					while before >= 0 do -- 228
+						local ch = __TS__StringSlice(line, before, before + 1) -- 230
+						if ch < "0" or ch > "9" then -- 230
+							break -- 231
+						end -- 231
+						before = before - 1 -- 232
+					end -- 232
+					if beforeEnd > before + 1 then -- 232
+						count = __TS__Number(__TS__StringSlice(line, before + 1, beforeEnd)) -- 234
+					end -- 234
+				end -- 234
+				if count ~= nil and count > 0 then -- 234
+					deterministicFailure = true -- 237
+					break -- 238
+				end -- 238
+				searchFrom = failedIndex + #"failed" -- 240
+			end -- 240
+			i = i + 1 -- 195
+		end -- 195
+	end -- 195
+	if deterministicFailure then -- 195
+		context.workflow.failedTestNeedsBuild = true -- 244
+		context.workflow.failedTestHasSourceEdit = false -- 245
+	elseif deterministicPass then -- 245
+		context.workflow.failedTestNeedsBuild = false -- 247
+		context.workflow.failedTestHasSourceEdit = false -- 248
+	end -- 248
+	return deterministicFailure -- 250
+end -- 191
 local function executeCommand(context, input) -- 253
 	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 253
 		local mode = type(input.mode) == "string" and input.mode or "" -- 254
@@ -405,409 +411,401 @@ local function executeCommand(context, input) -- 253
 			isCancelled = function() return context.cancellation:isCancelled() end, -- 264
 			onProgress = function(____, progress) return context:emitProgress(__TS__ObjectAssign({success = false}, progress)) end -- 265
 		})) -- 265
-		if output.success and mode == "lua" then -- 265
-			updateDeterministicTestState(context, output.output) -- 268
-		end -- 268
-		return ____awaiter_resolve(nil, {output = output}) -- 268
-	end) -- 268
+		local ____opt_39 = output.godotImports -- 265
+		if ____opt_39 and __TS__ArraySome( -- 265
+			output.godotImports, -- 267
+			function(____, batch) return batch.importedCount > 0 end -- 267
+		) then -- 267
+			context.workflow.unbuiltEdits = true -- 268
+			context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + 1 -- 269
+		end -- 269
+		if output.success and mode == "lua" and updateDeterministicTestState(context, output.output) then -- 269
+			return ____awaiter_resolve( -- 269
+				nil, -- 269
+				{output = __TS__ObjectAssign({}, output, {success = false, code = "TEST_FAILED", message = "The Lua test reported a failure. See its output for details."})} -- 272
+			) -- 272
+		end -- 272
+		return ____awaiter_resolve(nil, {output = output}) -- 272
+	end) -- 272
 end -- 253
-local function editFile(context, input) -- 290
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 290
-		local operations = getAgentFileEditInputs(input) -- 291
-		local isBatch = __TS__ArrayIsArray(input.edits) -- 292
-		if #operations == 0 then -- 292
-			return ____awaiter_resolve(nil, {output = {success = false, message = "missing edit operations"}}) -- 292
-		end -- 292
-		local staged = {} -- 294
-		local results = {} -- 295
-		local successfulOperations = {} -- 296
-		local function failOperation(index, path, code, message) -- 297
-			results[#results + 1] = { -- 298
-				index = index, -- 298
-				path = path, -- 298
-				success = false, -- 298
-				code = code, -- 298
-				message = message -- 298
-			} -- 298
-		end -- 297
-		do -- 297
-			local i = 0 -- 301
-			while i < #operations do -- 301
-				do -- 301
-					local operation = operations[i + 1] -- 302
-					local path = AgentRuntimePolicy.normalizeAgentPath(operation.path) -- 303
-					if path == "" then -- 303
-						failOperation(i, path, "INVALID_EDIT", "path is required") -- 305
-						goto __continue64 -- 306
-					end -- 306
-					if operation.oldStr == operation.newStr then -- 306
-						failOperation(i, path, "INVALID_EDIT", "old_str and new_str must differ") -- 309
-						goto __continue64 -- 310
-					end -- 310
-					local stagedIndex = -1 -- 312
-					do -- 312
-						local j = 0 -- 313
-						while j < #staged do -- 313
-							if staged[j + 1].path == path then -- 313
-								stagedIndex = j -- 315
-								break -- 316
-							end -- 316
-							j = j + 1 -- 313
-						end -- 313
-					end -- 313
-					if stagedIndex < 0 then -- 313
-						local targetState = Tools.inspectWorkspaceTextTarget(context.workingDir, path) -- 320
-						if not targetState.success then -- 320
-							failOperation(i, path, "INVALID_EDIT_TARGET", targetState.message) -- 322
-							goto __continue64 -- 323
-						end -- 323
-						staged[#staged + 1] = { -- 325
-							path = path, -- 326
-							initialExists = targetState.exists, -- 327
-							exists = targetState.exists, -- 328
-							content = targetState.content, -- 329
-							changed = false -- 330
-						} -- 330
-						stagedIndex = #staged - 1 -- 332
-					end -- 332
-					local target = staged[stagedIndex + 1] -- 334
-					local guardDenial = getAgentFileEditPlanGuardDenial(context, operation) -- 335
-					if guardDenial ~= nil then -- 335
-						failOperation(i, path, guardDenial.code, guardDenial.message) -- 337
-						goto __continue64 -- 338
-					end -- 338
-					local mode = "" -- 340
-					if operation.oldStr == "" then -- 340
-						if target.exists and AgentRuntimePolicy.containsWholeFileDuplicate(target.content, operation.newStr) then -- 340
-							failOperation(i, path, "DUPLICATE_WHOLE_FILE", "rewrite rejected: the complete current file appears more than once in the replacement for " .. path) -- 343
-							goto __continue64 -- 344
-						end -- 344
-						mode = target.exists and "overwrite" or "create" -- 346
-						target.exists = true -- 347
-						target.content = operation.newStr -- 348
-					else -- 348
-						if not target.exists then -- 348
-							failOperation(i, path, "FILE_NOT_FOUND", ("read file failed: " .. path) .. " does not exist; use old_str=\"\" to create it earlier in the batch") -- 351
-							goto __continue64 -- 352
-						end -- 352
-						local normalizedContent = AgentRuntimePolicy.normalizeLineEndings(target.content) -- 354
-						local normalizedOldStr = AgentRuntimePolicy.normalizeLineEndings(operation.oldStr) -- 355
-						local normalizedNewStr = AgentRuntimePolicy.normalizeLineEndings(operation.newStr) -- 356
-						local occurrences = AgentRuntimePolicy.countOccurrences(normalizedContent, normalizedOldStr) -- 357
-						if occurrences == 0 then -- 357
-							local indentTolerant = AgentUtils.findIndentTolerantReplacement(normalizedContent, normalizedOldStr, normalizedNewStr) -- 359
-							if not indentTolerant.success then -- 359
-								failOperation(i, path, "TEXT_NOT_FOUND", indentTolerant.message) -- 361
-								goto __continue64 -- 362
-							end -- 362
-							target.content = indentTolerant.content -- 364
-							mode = "replace_indent_tolerant" -- 365
-						else -- 365
-							if occurrences > 1 then -- 365
-								failOperation( -- 368
-									i, -- 368
-									path, -- 368
-									"AMBIGUOUS_MATCH", -- 368
-									((("old_str appears " .. tostring(occurrences)) .. " times in ") .. path) .. ". Provide more context to identify one target." -- 368
-								) -- 368
-								goto __continue64 -- 369
-							end -- 369
-							target.content = AgentUtils.replaceFirst(normalizedContent, normalizedOldStr, normalizedNewStr) -- 371
-							mode = "replace" -- 372
-						end -- 372
-					end -- 372
-					target.changed = true -- 375
-					results[#results + 1] = {index = i, path = path, success = true, mode = mode} -- 376
-					successfulOperations[#successfulOperations + 1] = operation -- 377
-				end -- 377
-				::__continue64:: -- 377
-				i = i + 1 -- 301
+editFile = function(context, input) -- 294
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 294
+		if input.delete == true then -- 294
+			local targetFile = type(input.path) == "string" and input.path or "" -- 297
+			if __TS__StringTrim(targetFile) == "" then -- 297
+				return ____awaiter_resolve(nil, {output = {success = false, message = "delete requires path"}}) -- 297
+			end -- 297
+			local normalizedTargetFile = AgentRuntimePolicy.normalizeAgentPath(targetFile) -- 299
+			local requiresBuild = AgentRuntimePolicy.requiresAgentBuildForPath(normalizedTargetFile) -- 300
+			local result = Tools.deleteFile(context.taskId, context.workingDir, targetFile, {summary = "edit_file delete: " .. targetFile, toolName = "edit_file"}) -- 301
+			if not result.success then -- 301
+				return ____awaiter_resolve(nil, {output = result}) -- 301
 			end -- 301
-		end -- 301
-		local changedTargets = __TS__ArrayFilter( -- 380
-			staged, -- 380
-			function(____, item) return item.changed end -- 380
-		) -- 380
-		if #changedTargets == 0 then -- 380
-			local firstFailure = results[1] -- 382
-			return ____awaiter_resolve(nil, {output = isBatch and ({ -- 382
-				success = false, -- 385
-				changed = false, -- 386
-				mode = "batch", -- 387
-				operationCount = #operations, -- 388
-				succeededOperationCount = 0, -- 389
-				failedOperationCount = #results, -- 390
-				results = results, -- 391
-				actualSaved = false -- 392
-			}) or ({success = false, code = firstFailure and firstFailure.code, message = firstFailure and firstFailure.message or "edit failed", actualSaved = false})}) -- 392
-		end -- 392
-		local changes = __TS__ArrayMap( -- 402
-			changedTargets, -- 402
-			function(____, item) return {path = item.path, op = item.initialExists and "write" or "create", content = item.content} end -- 402
-		) -- 402
-		local applyRes = Tools.applyFileChanges( -- 407
-			context.taskId, -- 407
-			context.workingDir, -- 407
-			changes, -- 407
-			{ -- 407
-				summary = isBatch and ((((("batch edit " .. tostring(#successfulOperations)) .. "/") .. tostring(#operations)) .. " operations across ") .. tostring(#changedTargets)) .. " files via edit_file" or ((tostring(results[1].mode) .. " ") .. changedTargets[1].path) .. " via edit_file", -- 408
-				toolName = "edit_file" -- 411
-			} -- 411
-		) -- 411
-		if not applyRes.success then -- 411
-			return ____awaiter_resolve( -- 411
-				nil, -- 411
-				{output = __TS__ObjectAssign({success = false, message = ((isBatch and "batch edit" or "write file") .. " failed: ") .. applyRes.message, actualSaved = false}, isBatch and ({results = results}) or ({}))} -- 414
-			) -- 414
-		end -- 414
-		local files = __TS__ArrayMap( -- 417
-			changes, -- 417
-			function(____, change) return {path = change.path, op = change.op} end -- 417
-		) -- 417
-		local output -- 418
-		if not isBatch then -- 418
-			output = AgentRuntimePolicy.successfulEditResult(context.workingDir, changedTargets[1].path, { -- 420
-				success = true, -- 421
-				changed = true, -- 422
-				mode = results[1].mode, -- 423
-				checkpointId = applyRes.checkpointId, -- 424
-				checkpointSeq = applyRes.checkpointSeq, -- 425
-				files = files -- 426
-			}) -- 426
-		else -- 426
-			local totalCharacters = 0 -- 429
-			local actualSaved = true -- 430
-			for ____, item in ipairs(changedTargets) do -- 431
-				local current = Tools.readFileRaw(context.workingDir, item.path) -- 432
-				if not current.success or current.content ~= item.content then -- 432
-					actualSaved = false -- 433
-				end -- 433
-				if current.success then -- 433
-					totalCharacters = totalCharacters + #current.content -- 434
-				end -- 434
-			end -- 434
-			output = { -- 436
-				success = true, -- 437
-				changed = true, -- 438
-				mode = "batch", -- 439
-				operationCount = #operations, -- 440
-				succeededOperationCount = #successfulOperations, -- 441
-				failedOperationCount = #operations - #successfulOperations, -- 442
-				partial = #successfulOperations < #operations, -- 443
-				fileCount = #changedTargets, -- 444
-				checkpointId = applyRes.checkpointId, -- 445
-				checkpointSeq = applyRes.checkpointSeq, -- 446
-				files = files, -- 447
-				results = results, -- 448
-				actualSaved = actualSaved, -- 449
-				actualSavedCharacters = totalCharacters, -- 450
-				currentFileExists = actualSaved, -- 451
-				currentCharacters = totalCharacters, -- 452
-				currentState = actualSaved and ((((("saved " .. tostring(#successfulOperations)) .. "/") .. tostring(#operations)) .. " operations across ") .. tostring(#changedTargets)) .. " files" or "one or more batch file states could not be verified after commit" -- 453
-			} -- 453
+			if requiresBuild then -- 301
+				context.workflow.unbuiltEdits = true -- 307
+				context.workflow.lastBuildSucceeded = false -- 308
+				if context.workflow.failedTestNeedsBuild == true then -- 308
+					context.workflow.failedTestHasSourceEdit = true -- 309
+				end -- 309
+				local editedPaths = context.workflow.editedPathsSinceBuild or ({}) -- 310
+				if __TS__ArrayIndexOf(editedPaths, normalizedTargetFile) < 0 then -- 310
+					editedPaths[#editedPaths + 1] = normalizedTargetFile -- 311
+				end -- 311
+				context.workflow.editedPathsSinceBuild = editedPaths -- 312
+				context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + 1 -- 313
+			end -- 313
+			local ____result_checkpointed_42 = result.checkpointed -- 320
+			local ____result_reversible_43 = result.reversible -- 321
+			local ____result_binary_44 = result.binary -- 322
+			local ____temp_45 = result.checkpointed and result.checkpointId or nil -- 323
+			local ____temp_46 = result.checkpointed and result.checkpointSeq or nil -- 324
+			local ____result_checkpointed_41 -- 325
+			if result.checkpointed then -- 325
+				____result_checkpointed_41 = nil -- 325
+			else -- 325
+				____result_checkpointed_41 = result.message -- 325
+			end -- 325
+			return ____awaiter_resolve(nil, {output = { -- 325
+				success = true, -- 317
+				changed = true, -- 318
+				mode = "delete", -- 319
+				checkpointed = ____result_checkpointed_42, -- 320
+				reversible = ____result_reversible_43, -- 321
+				binary = ____result_binary_44, -- 322
+				checkpointId = ____temp_45, -- 323
+				checkpointSeq = ____temp_46, -- 324
+				message = ____result_checkpointed_41, -- 325
+				files = {{path = targetFile, op = "delete"}} -- 326
+			}}) -- 326
+		end -- 326
+		local operations = getAgentFileEditInputs(input) -- 330
+		local isBatch = __TS__ArrayIsArray(input.edits) -- 331
+		if #operations == 0 then -- 331
+			return ____awaiter_resolve(nil, {output = {success = false, message = "missing edit operations"}}) -- 331
+		end -- 331
+		local staged = {} -- 333
+		local results = {} -- 334
+		local successfulOperations = {} -- 335
+		local function failOperation(index, path, code, message) -- 336
+			results[#results + 1] = { -- 337
+				index = index, -- 337
+				path = path, -- 337
+				success = false, -- 337
+				code = code, -- 337
+				message = message -- 337
+			} -- 337
+		end -- 336
+		do -- 336
+			local i = 0 -- 340
+			while i < #operations do -- 340
+				do -- 340
+					local operation = operations[i + 1] -- 341
+					local path = AgentRuntimePolicy.normalizeAgentPath(operation.path) -- 342
+					if path == "" then -- 342
+						failOperation(i, path, "INVALID_EDIT", "path is required") -- 344
+						goto __continue70 -- 345
+					end -- 345
+					if operation.oldStr == operation.newStr then -- 345
+						failOperation(i, path, "INVALID_EDIT", "old_str and new_str must differ") -- 348
+						goto __continue70 -- 349
+					end -- 349
+					local stagedIndex = -1 -- 351
+					do -- 351
+						local j = 0 -- 352
+						while j < #staged do -- 352
+							if staged[j + 1].path == path then -- 352
+								stagedIndex = j -- 354
+								break -- 355
+							end -- 355
+							j = j + 1 -- 352
+						end -- 352
+					end -- 352
+					if stagedIndex < 0 then -- 352
+						local targetState = Tools.inspectWorkspaceTextTarget(context.workingDir, path) -- 359
+						if not targetState.success then -- 359
+							failOperation(i, path, "INVALID_EDIT_TARGET", targetState.message) -- 361
+							goto __continue70 -- 362
+						end -- 362
+						staged[#staged + 1] = { -- 364
+							path = path, -- 365
+							initialExists = targetState.exists, -- 366
+							exists = targetState.exists, -- 367
+							content = targetState.content, -- 368
+							changed = false -- 369
+						} -- 369
+						stagedIndex = #staged - 1 -- 371
+					end -- 371
+					local target = staged[stagedIndex + 1] -- 373
+					local guardDenial = getAgentFileEditPlanGuardDenial(context, operation) -- 374
+					if guardDenial ~= nil then -- 374
+						failOperation(i, path, guardDenial.code, guardDenial.message) -- 376
+						goto __continue70 -- 377
+					end -- 377
+					local mode = "" -- 379
+					if operation.oldStr == "" then -- 379
+						if target.exists and AgentRuntimePolicy.containsWholeFileDuplicate(target.content, operation.newStr) then -- 379
+							failOperation(i, path, "DUPLICATE_WHOLE_FILE", "rewrite rejected: the complete current file appears more than once in the replacement for " .. path) -- 382
+							goto __continue70 -- 383
+						end -- 383
+						mode = target.exists and "overwrite" or "create" -- 385
+						target.exists = true -- 386
+						target.content = operation.newStr -- 387
+					else -- 387
+						if not target.exists then -- 387
+							failOperation(i, path, "FILE_NOT_FOUND", ("read file failed: " .. path) .. " does not exist; use old_str=\"\" to create it earlier in the batch") -- 390
+							goto __continue70 -- 391
+						end -- 391
+						local normalizedContent = AgentRuntimePolicy.normalizeLineEndings(target.content) -- 393
+						local normalizedOldStr = AgentRuntimePolicy.normalizeLineEndings(operation.oldStr) -- 394
+						local normalizedNewStr = AgentRuntimePolicy.normalizeLineEndings(operation.newStr) -- 395
+						local occurrences = AgentRuntimePolicy.countOccurrences(normalizedContent, normalizedOldStr) -- 396
+						if occurrences == 0 then -- 396
+							local indentTolerant = AgentUtils.findIndentTolerantReplacement(normalizedContent, normalizedOldStr, normalizedNewStr) -- 398
+							if not indentTolerant.success then -- 398
+								failOperation(i, path, "TEXT_NOT_FOUND", ((indentTolerant.message .. ". Read the current ") .. path) .. " around the target before retrying with exact text.") -- 400
+								goto __continue70 -- 401
+							end -- 401
+							target.content = indentTolerant.content -- 403
+							mode = "replace_indent_tolerant" -- 404
+						else -- 404
+							if occurrences > 1 then -- 404
+								failOperation( -- 407
+									i, -- 407
+									path, -- 407
+									"AMBIGUOUS_MATCH", -- 407
+									((("old_str appears " .. tostring(occurrences)) .. " times in ") .. path) .. ". Provide more context to identify one target." -- 407
+								) -- 407
+								goto __continue70 -- 408
+							end -- 408
+							target.content = AgentUtils.replaceFirst(normalizedContent, normalizedOldStr, normalizedNewStr) -- 410
+							mode = "replace" -- 411
+						end -- 411
+					end -- 411
+					target.changed = true -- 414
+					results[#results + 1] = {index = i, path = path, success = true, mode = mode} -- 415
+					successfulOperations[#successfulOperations + 1] = operation -- 416
+				end -- 416
+				::__continue70:: -- 416
+				i = i + 1 -- 340
+			end -- 340
+		end -- 340
+		local changedTargets = __TS__ArrayFilter( -- 419
+			staged, -- 419
+			function(____, item) return item.changed end -- 419
+		) -- 419
+		if #changedTargets == 0 then -- 419
+			local firstFailure = results[1] -- 421
+			return ____awaiter_resolve(nil, {output = isBatch and ({ -- 421
+				success = false, -- 424
+				changed = false, -- 425
+				mode = "batch", -- 426
+				operationCount = #operations, -- 427
+				succeededOperationCount = 0, -- 428
+				failedOperationCount = #results, -- 429
+				results = results, -- 430
+				actualSaved = false -- 431
+			}) or ({success = false, code = firstFailure and firstFailure.code, message = firstFailure and firstFailure.message or "edit failed", actualSaved = false})}) -- 431
+		end -- 431
+		local changes = __TS__ArrayMap( -- 441
+			changedTargets, -- 441
+			function(____, item) return {path = item.path, op = item.initialExists and "write" or "create", content = item.content} end -- 441
+		) -- 441
+		local applyRes = Tools.applyFileChanges( -- 446
+			context.taskId, -- 446
+			context.workingDir, -- 446
+			changes, -- 446
+			{ -- 446
+				summary = isBatch and ((((("batch edit " .. tostring(#successfulOperations)) .. "/") .. tostring(#operations)) .. " operations across ") .. tostring(#changedTargets)) .. " files via edit_file" or ((tostring(results[1].mode) .. " ") .. changedTargets[1].path) .. " via edit_file", -- 447
+				toolName = "edit_file" -- 450
+			} -- 450
+		) -- 450
+		if not applyRes.success then -- 450
+			return ____awaiter_resolve( -- 450
+				nil, -- 450
+				{output = __TS__ObjectAssign({success = false, message = ((isBatch and "batch edit" or "write file") .. " failed: ") .. applyRes.message, actualSaved = false}, isBatch and ({results = results}) or ({}))} -- 453
+			) -- 453
 		end -- 453
-		local authoredOperations = 0 -- 459
-		local editedPaths = context.workflow.editedPathsSinceBuild or ({}) -- 460
-		for ____, operation in ipairs(successfulOperations) do -- 461
-			do -- 461
-				local path = AgentRuntimePolicy.normalizeAgentPath(operation.path) -- 462
-				if AgentRuntimePolicy.isAgentInternalDocumentPath(path) then -- 462
-					goto __continue92 -- 463
-				end -- 463
-				authoredOperations = authoredOperations + 1 -- 464
-				if __TS__ArrayIndexOf(editedPaths, path) < 0 then -- 464
-					editedPaths[#editedPaths + 1] = path -- 465
-				end -- 465
-			end -- 465
-			::__continue92:: -- 465
-		end -- 465
-		if authoredOperations > 0 then -- 465
-			context.workflow.unbuiltEdits = true -- 468
-			context.workflow.lastBuildSucceeded = false -- 469
-			if context.workflow.failedTestNeedsBuild == true then -- 469
-				context.workflow.failedTestHasSourceEdit = true -- 470
-			end -- 470
-			context.workflow.editedPathsSinceBuild = editedPaths -- 471
-			context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + authoredOperations -- 472
-		end -- 472
-		return ____awaiter_resolve(nil, {output = output}) -- 472
-	end) -- 472
-end -- 290
-local function deleteFile(context, input) -- 477
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 477
-		local targetFile = type(input.target_file) == "string" and input.target_file or "" -- 478
-		if __TS__StringTrim(targetFile) == "" then -- 478
-			return ____awaiter_resolve(nil, {output = {success = false, message = "missing target_file"}}) -- 478
-		end -- 478
-		local normalizedTargetFile = AgentRuntimePolicy.normalizeAgentPath(targetFile) -- 480
-		local isInternalDocumentEdit = AgentRuntimePolicy.isAgentInternalDocumentPath(normalizedTargetFile) -- 481
-		local result = Tools.deleteFile(context.taskId, context.workingDir, targetFile, {summary = "delete_file: " .. targetFile, toolName = "delete_file"}) -- 482
-		if not result.success then -- 482
-			return ____awaiter_resolve(nil, {output = result}) -- 482
-		end -- 482
-		if not isInternalDocumentEdit then -- 482
-			context.workflow.unbuiltEdits = true -- 488
-			context.workflow.lastBuildSucceeded = false -- 489
-			if context.workflow.failedTestNeedsBuild == true then -- 489
-				context.workflow.failedTestHasSourceEdit = true -- 490
-			end -- 490
-			local editedPaths = context.workflow.editedPathsSinceBuild or ({}) -- 491
-			if __TS__ArrayIndexOf(editedPaths, normalizedTargetFile) < 0 then -- 491
-				editedPaths[#editedPaths + 1] = normalizedTargetFile -- 492
-			end -- 492
-			context.workflow.editedPathsSinceBuild = editedPaths -- 493
-			context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + 1 -- 494
-		end -- 494
-		local ____result_checkpointed_41 = result.checkpointed -- 501
-		local ____result_reversible_42 = result.reversible -- 502
-		local ____result_binary_43 = result.binary -- 503
-		local ____temp_44 = result.checkpointed and result.checkpointId or nil -- 504
-		local ____temp_45 = result.checkpointed and result.checkpointSeq or nil -- 505
-		local ____result_checkpointed_40 -- 506
-		if result.checkpointed then -- 506
-			____result_checkpointed_40 = nil -- 506
-		else -- 506
-			____result_checkpointed_40 = result.message -- 506
-		end -- 506
-		return ____awaiter_resolve(nil, {output = { -- 506
-			success = true, -- 498
-			changed = true, -- 499
-			mode = "delete", -- 500
-			checkpointed = ____result_checkpointed_41, -- 501
-			reversible = ____result_reversible_42, -- 502
-			binary = ____result_binary_43, -- 503
-			checkpointId = ____temp_44, -- 504
-			checkpointSeq = ____temp_45, -- 505
-			message = ____result_checkpointed_40, -- 506
-			files = {{path = targetFile, op = "delete"}} -- 507
-		}}) -- 507
-	end) -- 507
-end -- 477
-local function askUser(context, input) -- 512
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 512
-		if context.services.publishQuestionnaire == nil then -- 512
-			return ____awaiter_resolve(nil, {output = {success = false, message = "ask_user is not available in this runtime"}}) -- 512
-		end -- 512
-		if context.sessionId == nil or context.sessionId <= 0 then -- 512
-			return ____awaiter_resolve(nil, {output = {success = false, message = "ask_user requires a session"}}) -- 512
-		end -- 512
-		local normalized = normalizeQuestionnaire(input) -- 519
-		if not normalized.success then -- 519
-			return ____awaiter_resolve(nil, {output = normalized}) -- 519
-		end -- 519
-		local result = __TS__Await(context.services:publishQuestionnaire({sessionId = context.sessionId, taskId = context.taskId, step = context.step, schema = normalized.schema})) -- 521
-		if not result.success then -- 521
-			return ____awaiter_resolve(nil, {output = result}) -- 521
-		end -- 521
-		context.workflow.waitingQuestionnaireId = result.questionnaireId -- 528
-		return ____awaiter_resolve(nil, {output = {success = true, waitingForUser = true, questionnaireId = result.questionnaireId}, control = {waitForUser = true, questionnaireId = result.questionnaireId}}) -- 528
-	end) -- 528
-end -- 512
-local function spawnSubAgent(context, input) -- 535
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 535
-		if context.services.spawnSubAgent == nil then -- 535
-			return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_sub_agent is not available in this runtime"}}) -- 535
-		end -- 535
-		if context.sessionId == nil or context.sessionId <= 0 then -- 535
-			return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_sub_agent requires a parent session"}}) -- 535
-		end -- 535
-		local filesHint = __TS__ArrayIsArray(input.filesHint) and __TS__ArrayFilter( -- 542
-			input.filesHint, -- 543
-			function(____, item) return type(item) == "string" end -- 543
-		) or nil -- 543
-		local result = __TS__Await(context.services:spawnSubAgent({ -- 545
-			parentSessionId = context.sessionId, -- 546
-			projectRoot = context.workingDir, -- 547
-			title = type(input.title) == "string" and input.title or "Sub", -- 548
-			prompt = type(input.prompt) == "string" and input.prompt or "", -- 549
-			expectedOutput = type(input.expectedOutput) == "string" and input.expectedOutput or nil, -- 550
-			filesHint = filesHint, -- 551
-			disabledAgentTools = context.disabledAgentTools -- 552
-		})) -- 552
-		if not result.success then -- 552
-			return ____awaiter_resolve(nil, {output = result}) -- 552
-		end -- 552
-		context.workflow.hasSpawnedSubAgentThisTask = true -- 555
-		return ____awaiter_resolve(nil, {output = { -- 555
-			success = true, -- 558
-			sessionId = result.sessionId, -- 559
-			taskId = result.taskId, -- 560
-			title = result.title, -- 561
-			hint = "Dispatch any other intended independent sub-agents, do only bounded foreground work that does not depend on them, then finish this turn. Do not call list_sub_agents; results arrive as asynchronous handoffs." -- 562
-		}, control = {spawnedSubAgent = true}}) -- 562
-	end) -- 562
-end -- 535
-local function listSubAgents(context, input) -- 568
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 568
-		if context.services.listSubAgents == nil then -- 568
-			return ____awaiter_resolve(nil, {output = {success = false, message = "list_sub_agents is not available in this runtime"}}) -- 568
-		end -- 568
-		if context.sessionId == nil or context.sessionId <= 0 then -- 568
-			return ____awaiter_resolve(nil, {output = {success = false, message = "list_sub_agents requires a current session"}}) -- 568
-		end -- 568
-		local result = __TS__Await(context.services:listSubAgents({ -- 575
-			sessionId = context.sessionId, -- 576
-			projectRoot = context.workingDir, -- 577
-			status = type(input.status) == "string" and input.status or nil, -- 578
-			limit = type(input.limit) == "number" and input.limit or nil, -- 579
-			offset = type(input.offset) == "number" and input.offset or nil, -- 580
-			query = type(input.query) == "string" and input.query or nil -- 581
-		})) -- 581
-		return ____awaiter_resolve(nil, {output = result}) -- 581
-	end) -- 581
-end -- 568
-local function finish(_context, input) -- 586
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 586
-		local message = type(input.message) == "string" and __TS__StringTrim(input.message) or "" -- 587
-		return ____awaiter_resolve( -- 587
-			nil, -- 587
-			{ -- 588
-				output = {success = true, message = message}, -- 589
-				control = { -- 590
-					concludeTask = true, -- 591
-					finalMessage = message, -- 592
-					completion = AgentUtils.normalizeAgentCompletionReport(input) -- 593
-				} -- 593
-			} -- 593
-		) -- 593
-	end) -- 593
-end -- 586
-local function analyzeImageHandler(context, input) -- 598
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 598
-		local visionContext = context.visionTaskContext or "" -- 599
-		if type(input.context) == "string" and __TS__StringTrim(input.context) ~= "" then -- 599
-			visionContext = visionContext == "" and input.context or (visionContext .. "\n\n") .. input.context -- 601
-		end -- 601
-		return ____awaiter_resolve( -- 601
-			nil, -- 601
-			{output = __TS__Await(analyzeImage({ -- 603
-				workingDir = context.workingDir, -- 604
-				taskId = context.taskId, -- 605
-				sessionId = context.sessionId, -- 606
-				binding = context.visionBinding, -- 607
-				paths = input.paths, -- 608
-				question = input.question, -- 609
-				criteria = input.criteria, -- 610
-				context = visionContext, -- 611
-				isCancelled = function() return context.cancellation:isCancelled() end -- 612
-			}))} -- 612
-		) -- 612
-	end) -- 612
-end -- 598
-____exports.AGENT_TOOL_HANDLERS = { -- 616
-	read_file = readFile, -- 617
-	grep_files = grepFiles, -- 618
-	glob_files = globFiles, -- 619
-	search_dora_doc = searchDoraDoc, -- 620
-	build = build, -- 621
-	fetch_url = fetchUrl, -- 622
-	execute_command = executeCommand, -- 623
-	analyze_image = analyzeImageHandler, -- 624
-	edit_file = editFile, -- 625
-	delete_file = deleteFile, -- 626
-	ask_user = askUser, -- 627
-	spawn_sub_agent = spawnSubAgent, -- 628
-	list_sub_agents = listSubAgents, -- 629
-	finish = finish -- 630
-} -- 630
-return ____exports -- 630
+		local files = __TS__ArrayMap( -- 456
+			changes, -- 456
+			function(____, change) return {path = change.path, op = change.op} end -- 456
+		) -- 456
+		local output -- 457
+		if not isBatch then -- 457
+			output = AgentRuntimePolicy.successfulEditResult(context.workingDir, changedTargets[1].path, { -- 459
+				success = true, -- 460
+				changed = true, -- 461
+				mode = results[1].mode, -- 462
+				checkpointId = applyRes.checkpointId, -- 463
+				checkpointSeq = applyRes.checkpointSeq, -- 464
+				files = files -- 465
+			}) -- 465
+		else -- 465
+			local totalCharacters = 0 -- 468
+			local actualSaved = true -- 469
+			for ____, item in ipairs(changedTargets) do -- 470
+				local current = Tools.readFileRaw(context.workingDir, item.path) -- 471
+				if not current.success or current.content ~= item.content then -- 471
+					actualSaved = false -- 472
+				end -- 472
+				if current.success then -- 472
+					totalCharacters = totalCharacters + #current.content -- 473
+				end -- 473
+			end -- 473
+			output = { -- 475
+				success = true, -- 476
+				changed = true, -- 477
+				mode = "batch", -- 478
+				operationCount = #operations, -- 479
+				succeededOperationCount = #successfulOperations, -- 480
+				failedOperationCount = #operations - #successfulOperations, -- 481
+				partial = #successfulOperations < #operations, -- 482
+				fileCount = #changedTargets, -- 483
+				checkpointId = applyRes.checkpointId, -- 484
+				checkpointSeq = applyRes.checkpointSeq, -- 485
+				files = files, -- 486
+				results = results, -- 487
+				actualSaved = actualSaved, -- 488
+				actualSavedCharacters = totalCharacters, -- 489
+				currentFileExists = actualSaved, -- 490
+				currentCharacters = totalCharacters, -- 491
+				currentState = actualSaved and ((((("saved " .. tostring(#successfulOperations)) .. "/") .. tostring(#operations)) .. " operations across ") .. tostring(#changedTargets)) .. " files" or "one or more batch file states could not be verified after commit" -- 492
+			} -- 492
+		end -- 492
+		local authoredOperations = 0 -- 498
+		local editedPaths = context.workflow.editedPathsSinceBuild or ({}) -- 499
+		for ____, operation in ipairs(successfulOperations) do -- 500
+			do -- 500
+				local path = AgentRuntimePolicy.normalizeAgentPath(operation.path) -- 501
+				if not AgentRuntimePolicy.requiresAgentBuildForPath(path) then -- 501
+					goto __continue98 -- 502
+				end -- 502
+				authoredOperations = authoredOperations + 1 -- 503
+				if __TS__ArrayIndexOf(editedPaths, path) < 0 then -- 503
+					editedPaths[#editedPaths + 1] = path -- 504
+				end -- 504
+			end -- 504
+			::__continue98:: -- 504
+		end -- 504
+		if authoredOperations > 0 then -- 504
+			context.workflow.unbuiltEdits = true -- 507
+			context.workflow.lastBuildSucceeded = false -- 508
+			if context.workflow.failedTestNeedsBuild == true then -- 508
+				context.workflow.failedTestHasSourceEdit = true -- 509
+			end -- 509
+			context.workflow.editedPathsSinceBuild = editedPaths -- 510
+			context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + authoredOperations -- 511
+		end -- 511
+		return ____awaiter_resolve(nil, {output = output}) -- 511
+	end) -- 511
+end -- 294
+local function askUser(context, input) -- 516
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 516
+		if context.services.publishQuestionnaire == nil then -- 516
+			return ____awaiter_resolve(nil, {output = {success = false, message = "ask_user is not available in this runtime"}}) -- 516
+		end -- 516
+		if context.sessionId == nil or context.sessionId <= 0 then -- 516
+			return ____awaiter_resolve(nil, {output = {success = false, message = "ask_user requires a session"}}) -- 516
+		end -- 516
+		local normalized = normalizeQuestionnaire(input) -- 523
+		if not normalized.success then -- 523
+			return ____awaiter_resolve(nil, {output = normalized}) -- 523
+		end -- 523
+		local result = __TS__Await(context.services:publishQuestionnaire({sessionId = context.sessionId, taskId = context.taskId, step = context.step, schema = normalized.schema})) -- 525
+		if not result.success then -- 525
+			return ____awaiter_resolve(nil, {output = result}) -- 525
+		end -- 525
+		context.workflow.waitingQuestionnaireId = result.questionnaireId -- 532
+		return ____awaiter_resolve(nil, {output = {success = true, waitingForUser = true, questionnaireId = result.questionnaireId}, control = {waitForUser = true, questionnaireId = result.questionnaireId}}) -- 532
+	end) -- 532
+end -- 516
+local function spawnAgent(context, input) -- 539
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 539
+		local prompt = type(input.prompt) == "string" and __TS__StringTrim(input.prompt) or "" -- 540
+		if prompt == "" then -- 540
+			if context.workflow.hasSpawnedSubAgentThisTask == true then -- 540
+				return ____awaiter_resolve(nil, {output = {success = false, message = "Sub-agent results arrive asynchronously as handoffs; listing is rejected for the rest of this task after a successful spawn. Finish this turn instead."}}) -- 540
+			end -- 540
+			if context.services.listSubAgents == nil then -- 540
+				return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_agent listing is not available in this runtime"}}) -- 540
+			end -- 540
+			if context.sessionId == nil or context.sessionId <= 0 then -- 540
+				return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_agent listing requires a current session"}}) -- 540
+			end -- 540
+			local result = __TS__Await(context.services:listSubAgents({ -- 552
+				sessionId = context.sessionId, -- 553
+				projectRoot = context.workingDir, -- 554
+				status = type(input.status) == "string" and input.status or nil, -- 555
+				limit = type(input.limit) == "number" and input.limit or nil, -- 556
+				offset = type(input.offset) == "number" and input.offset or nil, -- 557
+				query = type(input.query) == "string" and input.query or nil -- 558
+			})) -- 558
+			return ____awaiter_resolve(nil, {output = result}) -- 558
+		end -- 558
+		if context.services.spawnSubAgent == nil then -- 558
+			return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_agent dispatch is not available in this runtime"}}) -- 558
+		end -- 558
+		if context.sessionId == nil or context.sessionId <= 0 then -- 558
+			return ____awaiter_resolve(nil, {output = {success = false, message = "spawn_agent dispatch requires a parent session"}}) -- 558
+		end -- 558
+		local filesHint = __TS__ArrayIsArray(input.filesHint) and __TS__ArrayFilter( -- 569
+			input.filesHint, -- 570
+			function(____, item) return type(item) == "string" end -- 570
+		) or nil -- 570
+		local result = __TS__Await(context.services:spawnSubAgent({ -- 572
+			parentSessionId = context.sessionId, -- 573
+			projectRoot = context.workingDir, -- 574
+			title = type(input.title) == "string" and input.title or "Sub", -- 575
+			prompt = prompt, -- 576
+			expectedOutput = type(input.expectedOutput) == "string" and input.expectedOutput or nil, -- 577
+			filesHint = filesHint, -- 578
+			agentType = type(input.agentType) == "string" and input.agentType ~= "" and input.agentType or nil, -- 579
+			disabledAgentTools = context.disabledAgentTools -- 580
+		})) -- 580
+		if not result.success then -- 580
+			return ____awaiter_resolve(nil, {output = result}) -- 580
+		end -- 580
+		context.workflow.hasSpawnedSubAgentThisTask = true -- 583
+		return ____awaiter_resolve(nil, {output = { -- 583
+			success = true, -- 586
+			sessionId = result.sessionId, -- 587
+			taskId = result.taskId, -- 588
+			title = result.title, -- 589
+			hint = "Dispatch any other intended independent sub-agents, do only bounded foreground work that does not depend on them, then finish this turn. Do not use the listing form in this task; results arrive as asynchronous handoffs." -- 590
+		}, control = {spawnedSubAgent = true}}) -- 590
+	end) -- 590
+end -- 539
+local function analyzeImageHandler(context, input) -- 596
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 596
+		local visionContext = context.visionTaskContext or "" -- 597
+		if type(input.context) == "string" and __TS__StringTrim(input.context) ~= "" then -- 597
+			visionContext = visionContext == "" and input.context or (visionContext .. "\n\n") .. input.context -- 599
+		end -- 599
+		return ____awaiter_resolve( -- 599
+			nil, -- 599
+			{output = __TS__Await(analyzeImage({ -- 601
+				workingDir = context.workingDir, -- 602
+				taskId = context.taskId, -- 603
+				sessionId = context.sessionId, -- 604
+				binding = context.visionBinding, -- 605
+				paths = input.paths, -- 606
+				question = input.question, -- 607
+				criteria = input.criteria, -- 608
+				context = visionContext, -- 609
+				isCancelled = function() return context.cancellation:isCancelled() end -- 610
+			}))} -- 610
+		) -- 610
+	end) -- 610
+end -- 596
+____exports.AGENT_TOOL_HANDLERS = { -- 614
+	read_file = readFile, -- 615
+	analyze_image = analyzeImageHandler, -- 616
+	grep_files = grepFiles, -- 617
+	search_dora_doc = searchDoraDoc, -- 618
+	build = build, -- 619
+	execute_command = executeCommand, -- 620
+	edit_file = editFile, -- 621
+	write_file = writeFile, -- 622
+	ask_user = askUser, -- 623
+	spawn_agent = spawnAgent -- 624
+} -- 624
+return ____exports -- 624
