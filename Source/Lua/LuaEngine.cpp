@@ -22,6 +22,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Lua/LuaFromXml.h"
 #include "Lua/LuaHandler.h"
 #include "Lua/LuaManual.h"
+#if !BX_PLATFORM_EMSCRIPTEN
+#include "Lua/LuaRemixVoice.h"
+#endif
 #include "Node/Node.h"
 #include "Render/View.h"
 #include "Shader/ShaderCompiler.h"
@@ -32,6 +35,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "3rdParty/LuaSocket/LuaScripts.h"
 #include "yarnflow/yarn_compiler.h"
 
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID
+#include <random>
+#endif
+
 extern "C" {
 int luaopen_yue(lua_State* L);
 int luaopen_colibc_json(lua_State* L);
@@ -40,6 +47,14 @@ int luaopen_mime_core(lua_State* L);
 int luaopen_socket_core(lua_State* L);
 #endif
 } // extern "C"
+
+#if !BX_PLATFORM_EMSCRIPTEN
+int luaopen_dora_game_package(lua_State* L);
+#endif
+#if BX_PLATFORM_ANDROID
+int doraAndroidExportGame(lua_State* state);
+int doraAndroidHasExportTemplate(lua_State* state);
+#endif
 
 NS_DORA_BEGIN
 
@@ -54,6 +69,7 @@ static void pushYue(lua_State* L, String name) {
 	lua_insert(L, -4); // item package loaded yue
 	lua_pop(L, 3); // item
 }
+
 
 static void pushOptions(lua_State* L, int lineOffset) {
 	lua_newtable(L);
@@ -495,29 +511,78 @@ end
 return bit32
 )lua";
 
-static int dora_register_builtin_modules(lua_State* L) {
 #if !BX_PLATFORM_EMSCRIPTEN
-	luaL_requiref(L, "socket.core", luaopen_socket_core, 0);
-	lua_pop(L, 1);
-#endif
-	luaL_requiref(L, "mime.core", luaopen_mime_core, 0);
-	lua_pop(L, 1);
-	luaL_requiref(L, "dora.https", luaopen_dora_https, 0);
-	lua_pop(L, 1);
-	for (const auto& script : DoraLuaSocketScripts::scripts) {
-		dora_preload_lua_module(L, script);
+static int dora_new_game_id(lua_State* L) {
+	try {
+		std::random_device random;
+		constexpr char hex[] = "0123456789abcdef";
+		char id[32];
+		for (size_t offset = 0; offset < sizeof(id); offset += 8) {
+			auto value = random();
+			for (size_t i = 0; i < 8; ++i) {
+				id[offset + i] = hex[value & 15];
+				value >>= 4;
+			}
+		}
+		lua_pushlstring(L, id, sizeof(id));
+		return 1;
+	} catch (...) {
+		return luaL_error(L, "could not generate a game ID");
 	}
+}
+
+#endif
+
+#ifndef DORA_WEB_MINIMAL
+static int dora_love_compiler_modules(lua_State* L) {
+	lua_newtable(L);
+	lua_Integer index = 0;
+#define DORA_LOVE_MODULE(name, loader) \
+	lua_pushliteral(L, name); \
+	lua_seti(L, -2, ++index);
+#include "Love/PreloadModules.inc"
+#undef DORA_LOVE_MODULE
+	return 1;
+}
+#endif
+
+static int dora_open_bit32(lua_State* L) {
 	if (luaL_loadbufferx(L, bit32Source.data(), bit32Source.size(), "@dora-builtin/bit32.lua", "t") != LUA_OK) {
 		return lua_error(L);
 	}
 	lua_call(L, 0, 1);
-	lua_pushvalue(L, -1);
-	lua_setglobal(L, "bit32");
-	lua_getglobal(L, "package");
-	lua_getfield(L, -1, "loaded");
-	lua_pushvalue(L, -3);
-	lua_setfield(L, -2, "bit32");
-	lua_pop(L, 3);
+	return 1;
+}
+
+static int dora_register_builtin_modules(lua_State* L) {
+#if !BX_PLATFORM_EMSCRIPTEN
+	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+	lua_pushcfunction(L, dora_new_game_id);
+	lua_setfield(L, -2, "dora.new_game_id");
+	lua_pop(L, 1);
+#endif
+#if BX_PLATFORM_ANDROID
+	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+	lua_pushcfunction(L, doraAndroidExportGame);
+	lua_setfield(L, -2, "dora.android_game_export");
+	lua_pushcfunction(L, doraAndroidHasExportTemplate);
+	lua_setfield(L, -2, "dora.android_has_export_template");
+	lua_pop(L, 1);
+#endif
+#define DORA_LUA_MODULE(name, loader, global) \
+	luaL_requiref(L, name, loader, global); \
+	lua_pop(L, 1);
+#if BX_PLATFORM_EMSCRIPTEN
+#define DORA_NATIVE_LUA_MODULE(name, loader, global)
+#else
+#define DORA_NATIVE_LUA_MODULE(name, loader, global) DORA_LUA_MODULE(name, loader, global)
+#endif
+#include "Lua/BuiltinModuleProviders.inc"
+#undef DORA_NATIVE_LUA_MODULE
+#undef DORA_LUA_MODULE
+	for (const auto& script : DoraLuaSocketScripts::scripts) {
+		dora_preload_lua_module(L, script);
+	}
 	return 0;
 }
 
@@ -899,6 +964,13 @@ static int dora_check_xml(lua_State* L) {
 	return 2;
 }
 
+static int dora_xml_is_dora_tag(lua_State* L) {
+	size_t len = 0;
+	const char* name = luaL_checklstring(L, 1, &len);
+	lua_pushboolean(L, DoraTag::shared().hasElement(Slice{name, len}));
+	return 1;
+}
+
 static int dora_xml_to_lua(lua_State* L) {
 	size_t len = 0;
 	const char* str = luaL_checklstring(L, 1, &len);
@@ -1227,6 +1299,13 @@ void dora_open_threaded_compiler(void* state) {
 	lua_pop(L, 1);
 }
 
+static Async& yueCompilerWorker() {
+	// The recursive Yue compiler can exceed the default stack of a pool worker.
+	constexpr uint32_t stackSize = 4 * 1024 * 1024;
+	static auto worker = SharedAsyncThread.newThread(stackSize);
+	return *worker;
+}
+
 static int dora_yue_check_async(lua_State* L) {
 	size_t len = 0;
 	const char* str = luaL_checklstring(L, 1, &len);
@@ -1241,7 +1320,7 @@ static int dora_yue_check_async(lua_State* L) {
 		tolua_error(L, "#ferror in function 'yue.checkAsync'.", &err);
 	}
 	Ref<LuaHandler> handler(LuaHandler::create(tolua_ref_function(L, 4)));
-	SharedAsyncThread.run([codes = codes.toString(), searchPath = searchPath.toString(), lax]() {
+	yueCompilerWorker().run([codes = codes.toString(), searchPath = searchPath.toString(), lax]() {
 		yue::YueConfig config;
 		config.implicitReturnRoot = true;
 		config.reserveLineNumber = true;
@@ -1329,7 +1408,7 @@ static int dora_yue_compile(lua_State* L) {
 				auto input = std::make_shared<std::tuple<
 					std::string, std::string, OwnArray<uint8_t>, size_t>>(
 					src, dest, std::move(codes), size);
-				SharedAsyncThread.run(
+			yueCompilerWorker().run(
 					[input, src, searchPath]() {
 						yue::YueConfig config;
 						config.implicitReturnRoot = true;
@@ -1520,6 +1599,7 @@ LuaEngine::LuaEngine()
 	tolua_module(L, "xml", 0);
 	tolua_beginmodule(L, "xml");
 	tolua_function(L, "tolua", dora_xml_to_lua);
+	tolua_function(L, "isDoraTag", dora_xml_is_dora_tag);
 	tolua_endmodule(L);
 #endif
 	tolua_beginmodule(L, "Director");
@@ -1683,6 +1763,7 @@ LuaEngine::LuaEngine()
 		tolua_function(L, "ubox", dora_ubox);
 		tolua_function(L, "emit", dora_emit);
 		tolua_function(L, "yarncompile", dora_yarn_compile);
+		tolua_function(L, "_loveCompilerModules", dora_love_compiler_modules);
 		tolua_function(L, "bgfxProbeDraw", dora_bgfx_probe_draw);
 		tolua_function(L, "bgfxProbeClearRed", dora_bgfx_probe_clear_red);
 
@@ -1883,6 +1964,7 @@ LuaEngine::LuaEngine()
 		{
 			tolua_function(L, "dostring", dora_do_xml);
 			tolua_function(L, "tolua", dora_xml_to_lua);
+			tolua_function(L, "isDoraTag", dora_xml_is_dora_tag);
 			tolua_function(L, "complete", dora_complete_xml);
 			tolua_function(L, "check", dora_check_xml);
 		}

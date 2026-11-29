@@ -4,6 +4,8 @@ export interface VirtualFile {
   readonly file: string;
   readonly content: string;
   readonly moduleName?: string;
+  /** Physical source path when the file is mounted at a different snapshot path. */
+  readonly sourcePath?: string;
 }
 
 /** Canonical in-memory paths, independent of the machine's operating system. */
@@ -26,17 +28,23 @@ function absolutePath(path: string, root: string): string {
     ? normalized : normalizePath(`${root}/${normalized}`);
 }
 
+export const studioCompilerResourcesPath = "declarations/compiler.json";
+export const runtimeModulesResource = "runtime-modules.json";
+
 export function doraCompilerOptions<L extends string, I extends string>(
   ts: typeof TS,
   luaTarget: L,
   luaLibImport: I,
-): TS.CompilerOptions & { luaTarget: L; luaLibImport: I; noHeader: boolean; noImplicitSelf: boolean; noImplicitGlobalVariables: boolean; luaExternalModules: string[] } {
+  runtimeModules: readonly string[] = [],
+  runtimeDeclarationRoot?: string,
+): TS.CompilerOptions & { luaTarget: L; luaLibImport: I; noHeader: boolean; noImplicitSelf: boolean; noImplicitGlobalVariables: boolean; luaExternalModules: string[]; luaRuntimeDeclarationRoot?: string } {
   return {
     strict: true,
     jsx: ts.JsxEmit.React,
     luaTarget,
     luaLibImport,
-    luaExternalModules: ["Dora"],
+    luaExternalModules: [...runtimeModules],
+    ...(runtimeDeclarationRoot ? { luaRuntimeDeclarationRoot: normalizePath(runtimeDeclarationRoot) } : {}),
     noHeader: true,
     sourceMap: true,
     noImplicitSelf: true,
@@ -52,8 +60,19 @@ export interface SnapshotProgramInput {
   readonly projectRoot: string;
   readonly files: readonly VirtualFile[];
   readonly options: TS.CompilerOptions;
+  readonly projectScriptRoot?: string;
+  /** Engine-owned declarations supplied as package resources when compiling offline. */
+  readonly declarationAssetRoot?: string;
   /** Exact path to the supplied Dora declaration, never an ambient disk lookup. */
   readonly defaultLibFileName: string;
+}
+
+export function resolveDoraModule(
+  ts: typeof TS, name: string, containingFile: string, options: TS.CompilerOptions, host: TS.ModuleResolutionHost,
+): TS.ResolvedModuleFull | undefined {
+  const resolved = ts.resolveModuleName(name, containingFile, options, host).resolvedModule;
+  if (resolved || name.startsWith(".") || name.startsWith("/") || /^[A-Za-z]:/.test(name)) return resolved;
+  return ts.resolveModuleName(`${name}/index`, containingFile, options, host).resolvedModule;
 }
 
 /** All reads are closed over a copied snapshot; there is no fallback provider. */
@@ -65,10 +84,20 @@ export function createSnapshotProgram(ts: typeof TS, input: SnapshotProgramInput
   const files = new Map<string, string>();
   const aliases = new Map<string, string>();
   const directories = new Set<string>();
+  const runtimeRoot = input.declarationAssetRoot ??
+    (input.options as TS.CompilerOptions & { luaRuntimeDeclarationRoot?: string }).luaRuntimeDeclarationRoot;
+  const runtimePrefix = runtimeRoot && normalizePath(runtimeRoot).replace(/\/$/, "") + "/";
+  const declarationCandidates = new Map<string, string>();
+  const luaRuntimeDeclarationFiles: string[] = [];
   for (const source of input.files) {
     const file = absolutePath(source.file, root);
     if (files.has(file)) throw new Error(`Duplicate compiler file: ${file}`);
     files.set(file, source.content);
+    const origin = source.sourcePath ? normalizePath(source.sourcePath) : file;
+    if (runtimePrefix && runtimeRoot && file.endsWith(".d.ts") && origin.startsWith(runtimePrefix)) {
+      if (source.sourcePath && !input.declarationAssetRoot) luaRuntimeDeclarationFiles.push(file);
+      if (source.content.includes("module")) declarationCandidates.set(origin, file);
+    }
     if (source.moduleName) {
       const prior = aliases.get(source.moduleName);
       if (prior && prior !== file) throw new Error(`Ambiguous module alias: ${source.moduleName}`);
@@ -80,15 +109,41 @@ export function createSnapshotProgram(ts: typeof TS, input: SnapshotProgramInput
       dir = dir.slice(0, dir.lastIndexOf("/"));
     }
   }
-  const paths = { ...input.options.paths };
-  for (const [alias, file] of aliases) {
-    const from = root.split("/");
-    const to = file.split("/");
-    while (from.length && to.length && from[0] === to[0]) { from.shift(); to.shift(); }
-    paths[alias] = [[...from.map(() => ".."), ...to].join("/")];
-  }
-  const options = { ...input.options, paths, baseUrl: root, rootDir: root };
+  const luaProjectModuleRoot = input.projectScriptRoot && normalizePath(input.projectScriptRoot);
+  const paths = {
+    ...(luaProjectModuleRoot ? { "*": [`${luaProjectModuleRoot}/*`, "*"] } : {}),
+    ...input.options.paths,
+    ...Object.fromEntries([...aliases].map(([alias, file]) => [alias, [file]])),
+  };
+  const options = { ...input.options, paths, baseUrl: root, rootDir: root, luaProjectModuleRoot, luaRuntimeDeclarationFiles };
   const outputs = new Map<string, string>();
+  const parsed = new Map<string, TS.SourceFile>();
+  const readSource = (path: string) => {
+    const file = absolutePath(path, root);
+    const cached = parsed.get(file);
+    if (cached) return cached;
+    const content = files.get(file);
+    if (content === undefined) return undefined;
+    const source = ts.createSourceFile(file, content, ts.ScriptTarget.ESNext, false);
+    parsed.set(file, source);
+    return source;
+  };
+  let ambientDeclarations: Map<string, string> | undefined;
+  const resolveAmbientDeclaration = (name: string) => {
+    if (!ambientDeclarations) {
+      ambientDeclarations = new Map();
+      for (const file of declarationCandidates.values()) {
+        const source = readSource(file);
+        if (!source || ts.isExternalModule(source)) continue;
+        for (const statement of source.statements) {
+          if (ts.isModuleDeclaration(statement) && ts.isStringLiteral(statement.name)) {
+            ambientDeclarations.set(statement.name.text, file);
+          }
+        }
+      }
+    }
+    return ambientDeclarations.get(name);
+  };
   const host: TS.CompilerHost = {
     getCurrentDirectory: () => root,
     getCanonicalFileName: normalizePath,
@@ -99,15 +154,11 @@ export function createSnapshotProgram(ts: typeof TS, input: SnapshotProgramInput
     directoryExists: path => directories.has(absolutePath(path, root)),
     readFile: path => files.get(absolutePath(path, root)),
     writeFile: (path, content) => { outputs.set(normalizePath(path), content); },
-    getSourceFile: path => {
-      const file = absolutePath(path, root);
-      const content = files.get(file);
-      return content === undefined ? undefined : ts.createSourceFile(file, content, ts.ScriptTarget.ESNext, false);
-    },
+    getSourceFile: readSource,
     resolveModuleNames: (names, containingFile) => names.map(name => {
-      const resolved = ts.resolveModuleName(name, containingFile, options, host).resolvedModule;
+      const resolved = resolveDoraModule(ts, name, containingFile, options, host);
       if (resolved || name.startsWith(".") || name.startsWith("/") || /^[A-Za-z]:/.test(name)) return resolved;
-      const file = aliases.get(name);
+      const file = aliases.get(name) ?? resolveAmbientDeclaration(name);
       if (!file) return undefined;
       return {
         resolvedFileName: file,

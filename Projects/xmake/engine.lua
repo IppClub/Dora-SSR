@@ -1,4 +1,6 @@
 local DORA_ROOT = os.projectdir()
+local macos_minver = "12.0"
+local ios_minver = "13.0"
 local function rootpath(relative)
     return path.join(DORA_ROOT, relative)
 end
@@ -31,6 +33,31 @@ local dora_includedirs = {
 if is_plat("windows") then
     add_requires("dora-webview2 1.0.2903.40")
 end
+if is_plat("macosx", "linux", "windows", "iphoneos") then
+    local crypto_configs = {shared = false}
+    if is_plat("macosx", "iphoneos") then
+        -- Package toolchains do not inherit Dora's target_minver. Keep the
+        -- static crypto objects deployable to the same OS versions as Dora.
+        local arch = get_config("arch") or os.arch()
+        local sdk = is_plat("macosx") and ("macos" .. macos_minver)
+            or ("ios" .. ios_minver .. (get_config("appledev") == "simulator" and "-simulator" or ""))
+        local target = "--target=" .. arch .. "-apple-" .. sdk
+        crypto_configs.cflags = {target}
+        crypto_configs.asflags = {target}
+    end
+    add_requires("openssl3 3.5.7", {system = false, configs = crypto_configs})
+end
+
+-- The source corpus is generated, not checked in as a second Godot snapshot.
+-- Build it before native bundles/package staging enumerate Assets/Doc.
+target("dora-godot-docs")
+    set_kind("phony")
+    set_default(false)
+    on_build(function ()
+        import("Tools.Godot.generate_api_docs", {rootdir = DORA_ROOT}).generate(
+            rootpath("Source/3rdParty/Godot"), rootpath("Assets/Doc/godot-api"))
+    end)
+target_end()
 
 target("Dora")
     local csharp_native = os.getenv("DORA_BUILD_CSHARP_NATIVE") == "1"
@@ -38,9 +65,14 @@ target("Dora")
     if is_plat("android") then
         set_basename("main")
     end
-    -- IDE solutions must select the runnable engine for Build/Run; native
-    -- CLI entrypoints still name Dora explicitly rather than build every tool.
-    set_default(os.getenv("XMAKE_IN_PROJECT_GENERATOR") and true or false)
+    -- Native xmake build/run select the engine; auxiliary tools stay opt-in.
+    set_default(true)
+    if has_config("dora_godot_runtime") then add_deps("dora-godot-docs", {inherit = false}) end
+    if is_plat("macosx", "linux", "windows") then
+        on_run(function (target)
+            import("Projects.xmake.tools.native_run", {rootdir = DORA_ROOT, anonymous = true})(target)
+        end)
+    end
     -- The legacy CMake build kept compiler extensions enabled. GNU C11 is
     -- required by genuine C units such as the amalgamated Vorbis sources
     -- (alloca is a compiler extension there); it does not turn them into C++.
@@ -61,9 +93,17 @@ target("Dora")
     end
     add_includedirs(table.unpack(dora_includedirs))
     add_defines("WITH_SDL2_STATIC", "d_m3HasWASI", "SPDLOG_FMT_EXTERNAL")
+    if is_plat("macosx", "linux", "windows", "iphoneos") then
+        add_packages("openssl3")
+        add_defines("DORA_APK_EXPORT=1")
+    end
     add_defines(has_config("dora_native_tests") and "DORA_TEST=1" or "DORA_TEST=0")
 
     on_load(function (target)
+        if os.host() == "windows" and os.arch() ~= "arm64"
+            and (os.getenv("PROCESSOR_IDENTIFIER") or ""):find("ARM", 1, true) then
+            raise("Windows ARM64 requires native ARM64 xmake; install the official ARM64 distribution instead of emulated x64 xmake")
+        end
         assert(not csharp_native or target:is_plat("windows"), "The C# native host currently supports Windows only")
         import("core.project.config")
         local function godot_test(relative)
@@ -157,7 +197,7 @@ target("Dora")
             import("Projects.xmake.tools.macos_bundle", {rootdir = DORA_ROOT})(target)
         end)
         set_values("xcode.bundle_identifier", "IppClub.DoraSSR")
-        set_toolchains("xcode", {target_minver = "12.0"})
+        set_toolchains("xcode", {target_minver = macos_minver})
         add_files(rootpath("Projects/macOS/Dora/Info.plist"), rootpath("Projects/macOS/Dora/Assets.xcassets"))
         add_files(rootpath("Source/Basic/Application.mm"), rootpath("Source/Basic/Content.mm"))
         add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
@@ -208,7 +248,7 @@ target("Dora")
         set_autogendir(rootpath("build/.gens/" .. ios_cache .. apple_device))
         add_rules("xcode.application")
         set_values("xcode.bundle_identifier", godot_test and "org.ippclub.dorassr.godotprototype.ios" or "IppClub.DoraSSR")
-        set_toolchains("xcode", {target_minver = godot_test and "14.0" or "13.0"})
+        set_toolchains("xcode", {target_minver = godot_test and "14.0" or ios_minver})
         add_files(
             rootpath("Projects/iOS/Dora/Info.plist"),
             rootpath("Projects/iOS/Dora/Assets.xcassets"),
@@ -331,6 +371,9 @@ target("Dora")
             get_config("toolchain") == "mingw" and "libdora_runtime.a" or "dora_runtime.lib"))
         if get_config("toolchain") == "mingw" then
             add_syslinks("winpthread")
+        else
+            -- Rust std uses WaitOnAddress/WakeByAddress for Windows synchronization.
+            add_syslinks("synchronization")
         end
         add_syslinks(
             "advapi32", "bcrypt", "crypt32", "dbghelp", "gdi32", "imm32",

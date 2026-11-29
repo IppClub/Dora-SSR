@@ -1,3 +1,4 @@
+import {isImeKeyEvent,preventImeSubmit} from '@dora-studio/agent-ui';
 /* Copyright (c) 2017-2026 Li Jin <dragon-fly@qq.com>
 
 Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
@@ -8,7 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 import { LazyLog } from 'react-lazylog';
 import * as Service from './Service';
-import { FormEvent, memo, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, memo, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Box, Button, Dialog, DialogActions, DialogContent, FormControl, TextField, Tooltip } from '@mui/material';
 import useMediaQuery from '@mui/material/useMediaQuery';
 import { useTranslation } from 'react-i18next';
@@ -29,12 +30,14 @@ import Info from './Info';
 import { LogFixRequest, buildLogFixMessage, logFixLineClassName } from './LogFix';
 import LogFixPanel from './LogFixPanel';
 import { useBatchedLog } from './useBatchedLog';
+import { diagnosticLinkPattern } from './GodotDiagnostics';
 
 export interface LogViewProps {
 	openName: string | null;
 	height: number;
 	onClose: () => void;
 	onFixLog?: (request: LogFixRequest) => void;
+	onOpenFile?: (file: string, row: number, column: number) => void;
 	allowBackgroundInteraction?: boolean;
 };
 
@@ -98,6 +101,24 @@ const transitionProps = {
 
 const LogView = memo((props: LogViewProps) => {
 	const { t } = useTranslation();
+	const formatLogPart = useCallback((text: string) => {
+		const parts: ReactNode[] = [];
+		let offset = 0;
+		for (const match of text.matchAll(diagnosticLinkPattern)) {
+			parts.push(<span key={`text-${offset}`}>{formatPart(text.slice(offset, match.index))}</span>);
+			try {
+				const file = decodeURIComponent(match[1]);
+				const row = Math.max(1, Number(match[2]));
+				const column = Math.max(1, Number(match[3]));
+				parts.push(<button key={`link-${match.index}`} type="button" style={{ font: 'inherit', color: '#80bfff', cursor: 'pointer', background: 'none', border: 0, padding: 0, textDecoration: 'underline' }} onClick={() => props.onOpenFile?.(file, row, column)}>{file}:{row}</button>);
+			} catch {
+				parts.push(match[0]);
+			}
+			offset = match.index! + match[0].length;
+		}
+		parts.push(<span key={`text-${offset}`}>{formatPart(text.slice(offset))}</span>);
+		return <span>{parts}</span>;
+	}, [props.onOpenFile]);
 	const compactLayout = useMediaQuery('(max-width: 760px), (max-height: 520px)');
 	const portraitLayout = useMediaQuery('(max-width: 760px) and (orientation: portrait)');
 	const logContainerRef = useRef<HTMLDivElement | null>(null);
@@ -195,6 +216,7 @@ const LogView = memo((props: LogViewProps) => {
 	};
 
 	const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+		if (isImeKeyEvent(event.nativeEvent)) return;
 		if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
 			event.preventDefault();
 			let newIndex = historyIndex;
@@ -214,8 +236,13 @@ const LogView = memo((props: LogViewProps) => {
 	};
 
 	const onToggleProfiler = () => {
-		Service.command({ code: `Director.profilerSending = ${toggleProfiler ? 'false' : 'true'}`, log: false }).then(() => {
-			setToggleProfiler(!toggleProfiler);
+		const enabled = !toggleProfiler;
+		Service.command({ code: `Director.profilerSending = ${enabled ? 'true' : 'false'}`, log: false }).then((res) => {
+			if (!res.success) return;
+			// Closing the dialog unmounts it. Keep the cached preference current
+			// so the next mount does not restore the initial /info response.
+			Info.webProfiler = enabled;
+			setToggleProfiler(enabled);
 		}).catch((err) => {
 			console.error(err);
 		});
@@ -626,7 +653,6 @@ const LogView = memo((props: LogViewProps) => {
 		memoryItems = [];
 	}
 
-	const consoleMinHeight = props.height * 0.3;
 	const showLogPanel = !toggleProfiler || !compactLayout;
 
 	return <Entry>
@@ -656,7 +682,7 @@ const LogView = memo((props: LogViewProps) => {
 				transition: transitionProps,
 				paper: {
 					sx: {
-						height: compactLayout ? "var(--dora-viewport-height, 100dvh)" : "auto",
+						height: compactLayout ? "var(--dora-viewport-height, 100dvh)" : props.height,
 						maxHeight: compactLayout ? "var(--dora-viewport-height, 100dvh)" : undefined,
 						m: compactLayout ? 0 : undefined,
 						overflow: "hidden",
@@ -667,9 +693,8 @@ const LogView = memo((props: LogViewProps) => {
 			<DialogContent sx={{
 				display: "flex",
 				flexDirection: "column",
-				flex: compactLayout ? "1 1 auto" : "0 0 auto",
+				flex: "1 1 auto",
 				width: "100%",
-				height: compactLayout ? "auto" : props.height,
 				minHeight: 0,
 				overflow: "hidden",
 				m: 0,
@@ -681,13 +706,15 @@ const LogView = memo((props: LogViewProps) => {
 					sx={{
 						display: toggleProfiler ? "flex" : "none",
 						flexDirection: "column",
-						flex: compactLayout ? "1 1 auto" : "0 0 auto",
+						flex: compactLayout ? "1 1 auto" : "7 1 0",
 						minHeight: 0,
 					}}
 				>
 					<Box sx={{
 						width: "100%",
-						height: compactLayout ? "100%" : props.height - consoleMinHeight - 1,
+						display: "flex",
+						flexDirection: "column",
+						flex: "1 1 0",
 						minHeight: 0,
 						background: Color.BackgroundDark,
 					}}>
@@ -774,9 +801,8 @@ const LogView = memo((props: LogViewProps) => {
 						position: "relative",
 						display: showLogPanel ? "block" : "none",
 						flex: toggleProfiler && !compactLayout
-							? `0 0 ${consoleMinHeight}px`
+							? "3 1 0"
 							: "1 1 auto",
-						height: toggleProfiler && !compactLayout ? consoleMinHeight : "auto",
 						minHeight: 0,
 						overflow: "hidden",
 					}}
@@ -791,7 +817,7 @@ const LogView = memo((props: LogViewProps) => {
 							color: Color.TextSecondary,
 							background: Color.BackgroundDark,
 						}}
-						formatPart={formatPart}
+						formatPart={formatLogPart}
 						lineClassName={logFixLineClassName}
 						rowHeight={22}
 						extraLines={5}
@@ -902,6 +928,7 @@ const LogView = memo((props: LogViewProps) => {
 				}}
 			>
 				<form
+					onKeyDownCapture={preventImeSubmit}
 					noValidate
 					autoComplete="off"
 					style={{

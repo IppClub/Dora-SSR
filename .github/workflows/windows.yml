@@ -58,13 +58,14 @@ jobs:
           fi
           echo "Using MinGW64 gcc: ${mingw64_gcc}"
           echo "${mingw64_bin}" >> "${GITHUB_PATH}"
-          echo "CC=${mingw64_gcc}" >> "${GITHUB_ENV}"
+          echo "DORA_WA_CC=${mingw64_gcc}" >> "${GITHUB_ENV}"
       - name: Record xmake version
         run: xmake --version
       - name: Windows build
         run: |
           Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
-          xmake f -y -p windows -a x64 -m debug
+          xmake f -y -v -p windows -a x64 -m debug
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake build Dora
 
       - name: Retain failed Godot component build logs

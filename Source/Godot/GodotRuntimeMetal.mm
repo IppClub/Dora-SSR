@@ -1,9 +1,12 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntimeServices.h"
+#include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
 #include "Godot/GodotBridgeOutput.h"
 #include "Godot/GodotBridgeProject.h"
+#include "Godot/GodotBridgeCheck.h"
 #include "Godot/GodotBridgeIME.h"
 #include "Godot/GodotBridgeViewport.h"
 #include "Godot/GodotBridgeMetalTargets.h"
@@ -15,6 +18,7 @@
 #import <Metal/Metal.h>
 #include <dlfcn.h>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 
 NS_DORA_BEGIN
@@ -41,6 +45,7 @@ DoraGodotMetalTargetsAPI metalTargetsAPI{};
 void *library = nullptr, *activeHandle = nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
+GodotRuntimeLog runtimeLog;
 void encodeFrame(bgfx::RendererType::Enum, uint32_t, void *, bool, void *);
 bool loadAPI() {
     if (api.open) return true;
@@ -114,6 +119,7 @@ bool loadAPI() {
         }
     }
     api = candidate;
+    runtimeLog.connect([](const char *name) {return dlsym(library,name);});
     bgfx::setNativeFrameCallback(encodeFrame, nullptr);
     return true;
 }
@@ -134,16 +140,28 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
     bool _ready=false,_started=false;
     std::atomic<bool> _closing{false}, _requestedPaused{false};
     std::atomic<uint64_t> _consumers{0}, _gpuErrors{0};
+    using StartupClock = std::chrono::steady_clock;
+    StartupClock::time_point _startupTime;
+    bool _traceStartup = std::getenv("DORA_GODOT_TRACE_STARTUP") != nullptr;
+    void traceStartup(const char* phase, StartupClock::time_point started) const {
+        if (_traceStartup) {
+            const auto now = StartupClock::now();
+            Info("Godot Metal startup {}: {:.2f} ms (total {:.2f} ms)", phase,
+                std::chrono::duration<double, std::milli>(now - started).count(),
+                std::chrono::duration<double, std::milli>(now - _startupTime).count());
+        }
+    }
     bool queryIME(DoraGodotIMEState &state) {
         state={sizeof(state),0,0,0,0};
         return imeAPI.get_state && imeAPI.get_state(_handle,&state) && acceptIMEState(state);
     }
     void fail(std::string message) {
         if (message.empty()) message="Godot operation failed without a runtime diagnostic";
+        auto unreported=runtimeLog.failureText(message);
         auto self=shared_from_this();
-        SharedApplication.invokeInLogic([self,message=std::move(message)] {
+        SharedApplication.invokeInLogic([self,message=std::move(message),unreported=std::move(unreported)] {
             self->error(message);
-            Error("GodotNode: {}",message);
+            if (!unreported.empty()) Error("GodotNode: {}",unreported);
             self->close();
         });
     }
@@ -152,13 +170,18 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
         auto self=shared_from_this();
         @autoreleasepool {
             if (self->_closing) return;
+            self->traceStartup("boot dispatched", self->_startupTime);
             DoraGodotConfig config{sizeof(config),DORA_GODOT_METAL,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,
                 project.c_str(),scene.c_str(),bgfx::getInternalData()->context};
+            runtimeLog.beginProject();
+            auto phase = StartupClock::now();
             self->_handle=api.open(&config);
+            self->traceStartup("open project", phase);
             if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
             activeHandle=self->_handle;
             if (self->_closing) return;
             uint64_t nativeTargets[DORA_GODOT_MAX_BUFFERS]{};
+            phase = StartupClock::now();
             for (int i=0;i<buffers;++i) nativeTargets[i]=uint64_t(bgfx::getNativeTexture(handles[i]));
             if (!metalTargetsAPI.bind(self->_handle,width,height,nativeTargets,buffers)) { self->fail(api.last_error(self->_handle));return; }
             for (int i=0;i<buffers;++i) {
@@ -168,7 +191,10 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
                 if ((uintptr_t)slot.texture!=nativeTargets[i]) { self->fail("Godot returned a different Metal host target"); return; }
             }
             api.set_paused(self->_handle,self->_requestedPaused.load());
+            self->traceStartup("bind targets", phase);
+            phase = StartupClock::now();
             const uint64_t first=api.advance(self->_handle,0,0);
+            self->traceStartup("submit first frame", phase);
             DoraGodotIMEState initialIME{};const bool hasInitialIME=self->queryIME(initialIME);
             DoraGodotOutputSize initialOutput{};initialOutput.size=sizeof(initialOutput);
             if (!first && !(outputAPI.get_size && outputAPI.get_size(self->_handle,&initialOutput) && initialOutput.resize_pending
@@ -178,11 +204,16 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
             }
             if (first && !self->_reads.produced(0,first)) { self->fail("invalid initial Godot GPU production"); return; }
             activeSession=self;
+            phase = StartupClock::now();
             if (audioAPI.read_pcm && !self->_audio.configure(audioAPI,self->_handle)) { self->fail("Godot audio stream configuration failed"); return; }
-            SharedApplication.invokeInLogic([self,width,height,first,initialOutput,initialIME,hasInitialIME] {
+            const std::string diagnostic=api.last_error(self->_handle);
+            self->traceStartup("audio setup", phase);
+            const auto publish = StartupClock::now();
+            SharedApplication.invokeInLogic([self,width,height,first,initialOutput,initialIME,hasInitialIME,diagnostic,publish] {
                 if (self->_closing) return;
                 auto *node=self->node();
                 if (!node) { self->close(); return; }
+                self->runtimeDiagnostic(diagnostic);
                 if (hasInitialIME) self->applyIME(initialIME);
                 bgfx::TextureInfo info{}; bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
                 for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
@@ -199,6 +230,7 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
                 node->setTexture(self->_textures[0]);
                 node->setTextureRect({0,0,(float)width,(float)height});
                 self->running(true);
+                self->traceStartup("publish texture", publish);
             });
         }
     }
@@ -214,6 +246,7 @@ public:
         if (!clientReserved.compare_exchange_strong(free,true)) { error("Godot already has an active node"); return false; }
         if (bgfx::getRendererType()!=bgfx::RendererType::Metal) { clientReserved=false; error("Godot requires the Metal renderer on macOS"); return false; }
         _width=width; _height=height;
+        _startupTime = StartupClock::now();
         _ownsReservation=true;
         _buffers=buffers; _ring.configure(buffers); _reads.configure(buffers);
         for (int i=0;i<buffers;++i) _pendingHandles.push_back(bgfx::createTexture2D(width,height,false,1,bgfx::TextureFormat::RGBA8,BGFX_TEXTURE_RT|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
@@ -222,7 +255,9 @@ public:
         const auto handles=_pendingHandles;
         SharedApplication.invokeInRender([self,project,scene,width,height,buffers,resourceFrame,handles] {
             if (self->_closing) return;
+            const auto phase = StartupClock::now();
             if (!loadAPI()) { self->fail(loaderError); return; }
+            self->traceStartup("load library API", phase);
             bootQueue.schedule(resourceFrame,[self,project,scene,width,height,buffers,handles] {
                 self->boot(project,scene,width,height,buffers,handles);
             });
@@ -266,8 +301,10 @@ public:
                 }
                 if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GPU publication"); return; }
                 DoraGodotIMEState ime{};const bool imeChanged=self->queryIME(ime);
-                SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged] {
+                const std::string diagnostic=api.last_error(self->_handle);
+                SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
                     if (self->_closing || self->_generation!=generation) return;
+                    self->runtimeDiagnostic(diagnostic);
                     if (imeChanged) self->applyIME(ime);
                     if (!self->_ring.publish(reservation,sequence)) { self->fail("stale Godot producer publication"); return; }
                     if (auto *node=self->node()) node->setTexture(self->_textures[reservation.slot]);
@@ -447,9 +484,17 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *native,b
     if (renderer!=bgfx::RendererType::Metal) return;
     if (!end) bootQueue.drain(frame);
     if (activeSession) activeSession->encode(native,frame,end);
+    runtimeLog.pump();
 }
 }
 std::shared_ptr<GodotSession> createGodotMetalSession(GodotNode *node) { return std::make_shared<MetalSession>(node); }
+std::pair<bool,std::string> callGodotMetalService(int operation,const std::string &project,const std::string &file,const std::string &content) {
+    if(!loadAPI()) return {false,loaderError};
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_METAL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
+        return dlsym(library,name);
+    });
+}
 void shutdownGodotMetalRuntime() {
     bootQueue.clear();
     bgfx::setNativeFrameCallback(nullptr,nullptr);
@@ -462,6 +507,7 @@ void shutdownGodotMetalRuntime() {
             activeHandle=nullptr;
         }
         api.shutdown();
+        runtimeLog.disconnect();
         activeSession.reset();
     }
     clientReserved=false;

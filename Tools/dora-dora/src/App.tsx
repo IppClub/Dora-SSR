@@ -23,6 +23,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { AlertColor, Button, Collapse, DialogActions, DialogContent, DialogContentText, InputAdornment, TextField, Container, Link, Typography, Checkbox, FormControlLabel, Tooltip, Stack, MenuItem } from '@mui/material';
 import NewFileDialog, { DoraFileType } from './NewFileDialog';
 import logo from './logo.svg';
+import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
 import { uploadFile } from './UploadFile';
@@ -39,7 +40,8 @@ import FirstProjectTour, {
 	type FirstProjectTourStep as FirstProjectTourStepValue,
 } from './FirstProjectTour';
 import { useTranslation } from 'react-i18next';
-import { Image, Splitter } from 'antd';
+import { Splitter } from 'antd';
+import TextureSeamChecker from './TextureSeamChecker';
 import type { YarnEditorData } from './YarnEditor';
 import * as Yarn from './YarnConvert';
 import type { CodeWireData } from './CodeWire';
@@ -76,6 +78,9 @@ import { getResourceTreeReconcileDirectories } from './ResourceTreeSync';
 import AudioPreviewCard from './AudioPreviewCard';
 import {useWebPackage} from './WebPackage/useWebPackage';
 import ExportDialog from './WebPackage/ExportDialog';
+import { getGodotProjectTemplate, isGodotProjectType, type GodotProjectType } from './GodotProjectTemplate';
+import { godotFileTypes, getGodotFileTemplate, getGodotFileLanguage, type GodotFileType } from './GodotFiles';
+import { formatGodotDiagnostics } from './GodotDiagnostics';
 
 const SpinePlayer = React.lazy(() => import('./SpinePlayer'));
 const Markdown = React.lazy(() => import('./Markdown'));
@@ -134,6 +139,7 @@ const areEditingInfosEqual = (a: Service.EditingInfo | null, b: Service.EditingI
 		if (fileA.folder !== fileB.folder) return false;
 		if (fileA.agentSessionId !== fileB.agentSessionId) return false;
 		if (fileA.workspaceView !== fileB.workspaceView) return false;
+		if (fileA.repositoryRoot !== fileB.repositoryRoot) return false;
 
 		if (fileA.position && fileB.position) {
 			if (fileA.position.lineNumber !== fileB.position.lineNumber) return false;
@@ -429,6 +435,7 @@ interface EditingFile {
 	agentSessionId?: number;
 	agentInitialPrompt?: string;
 	workspaceView?: "agent" | "upload" | "git";
+	repositoryRoot?: string;
 };
 
 interface Modified {
@@ -437,12 +444,13 @@ interface Modified {
 	blocklyCode?: string;
 };
 
-type FolderProjectType = "TypeScript" | "TSX" | "Teal" | "Lua" | "YueScript";
+type FolderProjectType = "TypeScript" | "TSX" | "Teal" | "Lua" | "YueScript" | GodotProjectType;
 
-const folderProjectTypes: FolderProjectType[] = ["TypeScript", "TSX", "Teal", "Lua", "YueScript"];
+const folderProjectTypes: FolderProjectType[] = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Godot 2D", "Godot 3D"];
 
 const getFolderProjectExtension = (type: FolderProjectType) => {
 	switch (type) {
+		case "Godot 2D": case "Godot 3D":
 		case "TypeScript": return ".ts";
 		case "TSX": return ".tsx";
 		case "Teal": return ".tl";
@@ -721,6 +729,7 @@ const getAlertAccentColor = (type: AlertColor) => {
 };
 
 export default function PersistentDrawerLeft() {
+	const [engineUpdateOpen, setEngineUpdateOpen] = useState(false);
 	const { t } = useTranslation();
 	const [alerts, setAlerts] = useState<{
 		msg: string,
@@ -770,6 +779,7 @@ export default function PersistentDrawerLeft() {
 			ext: string,
 			project?: boolean,
 			projectType?: FolderProjectType,
+			godotFileType?: GodotFileType,
 		} | null>(null);
 	const [firstProjectTourOpen, setFirstProjectTourOpen] = useState(false);
 	const [firstProjectTourCurrent, setFirstProjectTourCurrent] = useState<FirstProjectTourStepValue>(FirstProjectTourStep.Welcome);
@@ -1571,33 +1581,24 @@ export default function PersistentDrawerLeft() {
 		return true;
 	}, [persistFirstProjectTourCompletion]);
 
-	const openProjectWorkspaceTab = useCallback((projectPath: string, workspaceView: "upload" | "git" = "upload") => {
-		const normalizedTitle = path.basename(projectPath);
-		const existingIndex = files.findIndex(file => file.key === projectPath);
-		if (existingIndex >= 0) {
-			const updatedFile: EditingFile = {
-				...files[existingIndex],
-				title: normalizedTitle,
-				folder: true,
-				workspaceView,
-			};
-			setFiles(prev => prev.map((file, index) => index === existingIndex ? updatedFile : file));
-			switchTab(existingIndex, updatedFile);
-			return;
+	const openProjectWorkspaceTab = useCallback(async (projectPath: string, workspaceView: "upload" | "git" = "upload", entryPath?: string, repositoryRoot = projectPath) => {
+		const rootRes = await Service.agentProjectRoot({path: entryPath ?? projectPath, isDir: entryPath === undefined});
+		if (!rootRes.success) throw new Error(rootRes.message ?? "Could not identify the project");
+		const tabKey = rootRes.found && rootRes.projectRoot ? rootRes.projectRoot : projectPath;
+		let agentSessionId = files.find(file => file.key === tabKey)?.agentSessionId;
+		if (rootRes.found && rootRes.projectRoot && agentSessionId === undefined) {
+			const result = await Service.agentSessionCreate({projectRoot: rootRes.projectRoot, title: rootRes.title});
+			if (!result.success) throw new Error(result.message ?? "Could not open the project workspace");
+			agentSessionId = result.session.id;
 		}
-		const newFile: EditingFile = {
-			key: projectPath,
-			title: normalizedTitle,
-			content: "",
-			contentModified: null,
-			folder: true,
-			status: "normal",
-			onMount: () => { },
-			workspaceView,
-		};
 		setFiles(prev => {
-			const next = [...prev, newFile];
-			switchTab(next.length - 1, newFile);
+			const existingIndex = prev.findIndex(file => file.key === tabKey);
+			const file: EditingFile = {
+				...(existingIndex >= 0 ? prev[existingIndex] : {content: "", contentModified: null, status: "normal" as const, onMount: () => {}}),
+				key: tabKey, title: path.basename(tabKey), folder: true, workspaceView, agentSessionId, repositoryRoot,
+			};
+			const next = existingIndex >= 0 ? prev.map((old, index) => index === existingIndex ? file : old) : [...prev, file];
+			switchTab(existingIndex >= 0 ? existingIndex : next.length - 1, file);
 			return next;
 		});
 	}, [files, switchTab]);
@@ -2309,6 +2310,7 @@ export default function PersistentDrawerLeft() {
 				newFile.particleTextEditing = file.particleTextEditing;
 				newFile.readOnly = file.readOnly;
 				newFile.agentSessionId = file.agentSessionId;
+				newFile.repositoryRoot = file.repositoryRoot;
 				newFile.workspaceView = file.workspaceView ?? (file.agentSessionId !== undefined ? "agent" : (file.folder ? "upload" : undefined));
 				newFile.sortIndex = i;
 				return newFile;
@@ -2817,6 +2819,15 @@ export default function PersistentDrawerLeft() {
 			key = path.join(key, "init");
 			asProj = true;
 		}
+		if (getGodotFileLanguage(key) !== undefined) {
+			const project = await Service.godotProject({ path: key });
+			if (!project.success || !project.found || !project.projectRoot) {
+				addAlert(project.message ?? t("alert.buildProjectNoRoot"), "error");
+				return;
+			}
+			key = path.join(project.projectRoot, "init");
+			asProj = true;
+		}
 		const ext = path.extname(key).toLowerCase();
 		if ((ext === ".model" || ext === ".par") && !asProj) {
 			addAlert(t("alert.modelRunCurrentUnsupported", { title }), "info");
@@ -2887,6 +2898,7 @@ export default function PersistentDrawerLeft() {
 	}, [addAlert, files, getRunningAgentSessionForProject, tabIndex, t, selectedNode, isEditorActioning]);
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
+		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
 		Service.run({ file: entry.file, asProj: entry.asProj }).then((res) => {
 			if (res.success) {
 				addAlert(t("alert.run", { title: res.target ?? entry.name }), "success");
@@ -3321,9 +3333,60 @@ export default function PersistentDrawerLeft() {
 
 	const buildTreeData = useCallback(async (data: TreeDataType, quiet = false) => {
 		const { key } = data;
+		if (checkFileReadonly(key, false)) return false;
 		let built = false;
 		let succeeded = true;
-		const buildFile = async (key: string, buildFolder: boolean) => {
+		const godotProjects = new Map<string, boolean>();
+		const checkGodot = async (target: string) => {
+			try {
+				const project = await Service.godotProject({ path: target });
+				if (!project.success) throw new Error(project.message ?? "Cannot locate Godot project");
+				if (!project.found || !project.projectRoot) {
+					if (getGodotFileLanguage(target) !== undefined) throw new Error("Godot file does not belong to a project with project.godot");
+					return true;
+				}
+				built = true;
+				const previous = godotProjects.get(project.projectRoot);
+				if (previous !== undefined) return previous;
+				const result = await Service.godotProject({ path: target, build: true });
+				godotProjects.set(project.projectRoot, result.success);
+				if (!result.success) {
+					succeeded = false;
+				Service.addLog(`[error] ${project.projectRoot}\n${formatGodotDiagnostics(result.message ?? "Godot build failed", project.projectRoot)}\n`);
+					if (!quiet) setOpenLog({ title: t("menu.build") + " " + data.title, stopOnClose: false });
+				}
+				return result.success;
+			} catch (error) {
+				succeeded = false;
+				Service.addLog(`[error] ${error instanceof Error ? error.message : String(error)}\n`);
+				if (!quiet) setOpenLog({ title: t("menu.build") + " " + data.title, stopOnClose: false });
+				return false;
+			}
+		};
+		const buildTypeScript = async (target: string, projectRoot?: string, selectedFiles?: string[]) => {
+			built = true;
+			const result = await Service.buildTypeScript(target, projectRoot, selectedFiles);
+			succeeded &&= result.success;
+			if (!result.success && !result.messages?.length) {
+				Service.addLog(`[error] ${result.message ?? target}\n`);
+			}
+			let generatedFile = false;
+			for (const item of result.messages ?? []) {
+				if (!item.success) continue;
+				generatedFile = true;
+				const output = path.join(path.dirname(item.file), path.basename(item.file, path.extname(item.file)) + ".lua");
+				const tab = files.find(file => path.relative(file.key, output) === "" && file.contentModified === null);
+				if (!tab) continue;
+				const generated = await Service.read({ path: output });
+				if (generated.success) {
+					tab.content = generated.content;
+					monaco.editor.getModel(monaco.Uri.file(output))?.setValue(generated.content);
+				}
+			}
+			return { success: result.success, generatedFile };
+		};
+		const buildFile = async (key: string, buildFolder: boolean, projectRoot?: string) => {
+			if (key.split(/[\\/]/).some(part => part === '.godot' || part === '.agent')) return;
 			const preferLog = buildFolder;
 			if (checkFileReadonly(key, false)) { succeeded = false; return; }
 			let title: string;
@@ -3339,6 +3402,7 @@ export default function PersistentDrawerLeft() {
 			const luaFile = path.join(dir, name + ".lua");
 			const fileInTab = files.find(f => path.relative(f.key, luaFile) === "");
 			try {
+				if (getGodotFileLanguage(key) !== undefined && !await checkGodot(key)) return;
 				if (ext === '.wa' && !buildFolder) {
 					built = true;
 					setIsWaSaving(true);
@@ -3384,51 +3448,16 @@ export default function PersistentDrawerLeft() {
 						setIsWaSaving(false);
 					}
 				} else if ((ext === '.ts' || ext === '.tsx') && !key.toLocaleLowerCase().endsWith(".d.ts")) {
-					built = true;
-					const res = await Service.read({ path: key });
-					if (!res.success || res.content === undefined) succeeded = false;
-					if (res.success && res.content !== undefined) {
-						if (/^[\s\n\r]*<\?xml/.test(res.content)) {
-							return;
-						}
-						const { transpileTypescript, addDiagnosticToLog } = await import('./TranspileTS');
-						const { luaCode, diagnostics } = await transpileTypescript(key, res.content);
-						if (diagnostics.length > 0) {
-							succeeded = false;
-							await addDiagnosticToLog(key, diagnostics);
-							if (!preferLog) {
-								addAlert(t("alert.failedCompile", { title }), "warning");
-							}
-							return;
-						}
-						if (luaCode === undefined) succeeded = false;
-						if (luaCode !== undefined) {
-							if (fileInTab !== undefined) {
-								fileInTab.content = luaCode;
-								const model = monaco.editor.getModel(monaco.Uri.file(luaFile));
-								if (model) {
-									model.setValue(luaCode);
-								}
-							}
-							const res = await Service.write({ path: luaFile, content: luaCode });
-							if (!res.success) succeeded = false;
-							if (res.success) {
-								if (preferLog) {
-									Service.command({ code: `Log "Info", "Built ${title.replace(/[\\"]/g, "\\$&")}"`, log: false });
-								} else {
-									addAlert(t("alert.build", { title }), "success");
-								}
-							} else {
-								if (preferLog) {
-									Service.command({ code: `Log "Error", "Failed to save ${title.replace(/[\\"]/g, "\\$&")}"`, log: false });
-								} else {
-									addAlert(t("alert.saveCurrent"), "error");
-								}
-							}
+					const result = await buildTypeScript(key, projectRoot);
+					if (!preferLog) {
+						if (!result.success) {
+							addAlert(t("alert.failedCompile", { title }), "warning");
+						} else if (result.generatedFile) {
+							addAlert(t("alert.build", { title }), "success");
 						}
 					}
 				} else if (ext === '.yue' || ext === '.tl' || ext === '.xml') {
-					const res = await Service.build({ path: key });
+					const res = await Service.build({ path: key, projectRoot });
 					if (!res.success) succeeded = false;
 					built = true;
 					if (res.success) {
@@ -3448,9 +3477,9 @@ export default function PersistentDrawerLeft() {
 							}, 10);
 						}
 					} else {
-						if (preferLog) {
-							Service.command({ code: `Log "Error", "Failed to build ${title.replace(/[\\"]/g, "\\$&")}"`, log: false });
-						} else {
+						const failure = res.message ? `Failed to build ${title}\n${res.message}` : `Failed to build ${title}`;
+						Service.addLog(`[error] ${failure}\n`);
+						if (!preferLog) {
 							addAlert(t("alert.failedCompile", { title }), "warning");
 						}
 					}
@@ -3480,23 +3509,52 @@ export default function PersistentDrawerLeft() {
 			}
 			isSaving = true;
 			try {
-				const listRes = await Service.assetFiles(data.key);
-				if (!listRes.success) succeeded = false;
-				if (listRes.success) {
-					for (const file of listRes.files) {
-						await buildFile(file, true);
+				if (!await checkGodot(key)) return false;
+				const plan = await Service.directoryBuildPlan(key);
+				if (!plan.success) succeeded = false;
+				for (const unit of Array.isArray(plan.units) ? plan.units : []) {
+					try {
+						if (unit.projectRoot) {
+							const running = await getRunningAgentSessionForProject(unit.projectRoot);
+							if (!running.success || running.session) {
+								succeeded = false;
+								Service.addLog(`[error] ${running.success
+									? t("alert.buildProjectAgentRunning", { title: running.session?.title })
+									: running.message}\n`);
+								continue;
+							}
+						}
+						if (unit.godot && !await checkGodot(unit.godot)) continue;
+						const ts = unit.projectRoot
+							? unit.files.filter(file => /(?<!\.d)\.tsx?$/i.test(file) && !checkFileReadonly(file, false))
+							: [];
+						const batched = new Set(ts);
+						for (const file of unit.files) {
+							if (!batched.has(file) && getGodotFileLanguage(file) === undefined) {
+								await buildFile(file, true, unit.projectRoot);
+							}
+						}
+						if (unit.projectRoot && ts.length > 0) {
+							await buildTypeScript(unit.projectRoot, unit.projectRoot, ts);
+						}
+					} catch (error) {
+						succeeded = false;
+						Service.addLog(`[error] ${unit.projectRoot ?? key}: ${String(error)}\n`);
+						}
 					}
-				}
 				await new Promise(resolve => setTimeout(resolve, 100));
-				Service.command({ code: `Log "Info", "${t(built ? "alert.buildDone" : "alert.noBuild", { title }).replace(/[\\"]/g, "\\$&")}"`, log: false });
+				const summary = t(!succeeded ? "alert.failedCompile" : built ? "alert.buildDone" : "alert.noBuild", { title });
+				Service.command({ code: `Log "${succeeded ? 'Info' : 'Error'}", "${summary.replace(/[\\"]/g, "\\$&")}"`, log: false });
 			} finally {
 				isSaving = false;
 			}
 		} else {
+			if (!await checkGodot(key)) return false;
 			await buildFile(key, false);
+			if (succeeded && getGodotFileLanguage(key) !== undefined) addAlert(t("alert.build", { title: data.title }), "success");
 		}
 		return succeeded;
-	}, [addAlert, checkFileReadonly, files, t]);
+	}, [addAlert, checkFileReadonly, files, getRunningAgentSessionForProject, t]);
 
 	const webPackageAction = useWebPackage({
 		currentFile,
@@ -3843,7 +3901,8 @@ export default function PersistentDrawerLeft() {
 	}, [addAlert, buildTreeData, refreshTreeDirectory, t, files, deleteFile, treeData, openFileInTab, onEditorDidMount, switchTab, openAgentSessionTab, firstProjectTourOpen, firstProjectTourCurrent, webPackageAction]);
 
 	const onNewFileClose = (item?: DoraFileType) => {
-		let ext: string | null = null;
+		const godotType = godotFileTypes.find(type => type.name === item);
+		let ext: string | null = godotType?.extension ?? null;
 		switch (item) {
 			case "Lua": ext = ".lua"; break;
 			case "Teal": ext = ".tl"; break;
@@ -3868,6 +3927,7 @@ export default function PersistentDrawerLeft() {
 				name: "",
 				ext,
 				projectType: ext === "" ? "TypeScript" : undefined,
+				godotFileType: godotType?.name,
 			});
 			if (
 				item === "Folder"
@@ -4069,13 +4129,19 @@ export default function PersistentDrawerLeft() {
 				const folder = fileInfo.title === "file.newFolder";
 				const template = getNewFileTemplate(ext);
 				let { content } = template;
+				content = getGodotFileTemplate(ext, trimmedName, fileInfo.godotFileType) ?? content;
 				const { position } = template;
 				if (ext === ".model") {
 					content = writeLegacyModel(createEmptyActionDocument(newFile, `${trimmedName}.clip`));
 				}
 				const initExt = folder && fileInfo.project ? getFolderProjectExtension(fileInfo.projectType ?? "TypeScript") : null;
 				const initFile = initExt ? path.join(newFile, `init${initExt}`) : null;
-				const initTemplate = initExt ? getNewFileTemplate(initExt) : null;
+				const projectType = fileInfo.projectType ?? "TypeScript";
+				const godotFiles = folder && fileInfo.project && isGodotProjectType(projectType)
+					? getGodotProjectTemplate(projectType, trimmedName) : null;
+				const initTemplate = godotFiles
+					? { content: godotFiles.find(file => file.name === "init.ts")!.content, position: undefined }
+					: initExt ? getNewFileTemplate(initExt) : null;
 				(async () => {
 					// Prepare the cartridge before creating a placeholder, and finish writing
 					// it before opening the editor (which may immediately request the file).
@@ -4103,21 +4169,20 @@ export default function PersistentDrawerLeft() {
 							throw error;
 						}
 					}
-					if (initFile !== null && initTemplate !== null) {
-						const initRes = await Service.newFile({
-							path: initFile,
-							content: initTemplate.content,
-							folder: false
-						});
-						if (!initRes.success) {
-							addAlert(t(`alert.new${initRes.message}`), "error");
+					const projectFiles = godotFiles ?? (initFile !== null && initTemplate !== null
+						? [{ name: path.basename(initFile), content: initTemplate.content }] : []);
+					for (const file of projectFiles) {
+						const filePath = path.join(newFile, file.name);
+						const fileRes = await Service.newFile({ path: filePath, content: file.content, folder: false });
+						if (!fileRes.success) {
+							addAlert(t(`alert.new${fileRes.message}`), "error");
+							await refreshTreeDirectory(dir, true);
 							callbacks?.onFailed?.();
 							return;
 						}
+						updateCachedFileSearch(filePath, true);
 					}
-					if (initFile !== null) {
-						updateCachedFileSearch(initFile, true);
-					} else if (!folder) {
+					if (!folder) {
 						updateCachedFileSearch(newFile, true);
 					}
 					await refreshTreeDirectory(dir, true);
@@ -4554,10 +4619,13 @@ export default function PersistentDrawerLeft() {
 			return;
 		}
 		switch (ext) {
-			case ".lua": case ".tl": case ".yue": case ".xml": break;
+			case ".lua": case ".tl": case ".yue": case ".xml":
+			case ".gd": case ".tscn": case ".tres": case ".gdshader": case ".gdshaderinc": break;
 			default: return;
 		}
+		const checkedVersion = model.getVersionId();
 		Service.check({ file: file.key, content }).then((res) => {
+			if (res.skipped || model.isDisposed() || model.getVersionId() !== checkedVersion) return;
 			let status: TabStatus = "normal";
 			const markers: Monaco.editor.IMarkerData[] = [];
 			if (!res.success && res.info !== undefined) {
@@ -4569,6 +4637,7 @@ export default function PersistentDrawerLeft() {
 						switch (errType) {
 							case "parsing":
 							case "syntax":
+							case "tool":
 							case "type":
 								status = "error";
 								severity = monaco.MarkerSeverity.Error;
@@ -4609,6 +4678,7 @@ export default function PersistentDrawerLeft() {
 					switch (errType) {
 						case "parsing":
 						case "syntax":
+						case "tool":
 						case "type":
 							status = "error";
 							markers.push({
@@ -5088,13 +5158,13 @@ export default function PersistentDrawerLeft() {
 		const editingInfo: Service.EditingInfo = {
 			index: tabIndex ?? 0,
 			files: files.map(f => {
-				const { key, title, mdEditing, yarnTextEditing, bodyTextEditing, particleTextEditing, editor, readOnly, agentSessionId, workspaceView } = f;
+				const { key, title, mdEditing, yarnTextEditing, bodyTextEditing, particleTextEditing, editor, readOnly, agentSessionId, workspaceView, repositoryRoot } = f;
 				let { position } = f;
 				const { folder = false } = f;
 				if (position === undefined && editor !== undefined) {
 					position = editor.getPosition() ?? undefined;
 				}
-				return { key, title, mdEditing, yarnTextEditing, bodyTextEditing, particleTextEditing, position, readOnly, folder, agentSessionId, workspaceView };
+				return { key, title, mdEditing, yarnTextEditing, bodyTextEditing, particleTextEditing, position, readOnly, folder, agentSessionId, workspaceView, repositoryRoot };
 			})
 		};
 		if (areEditingInfosEqual(editingInfo, lastEditingInfo)) {
@@ -5242,9 +5312,38 @@ export default function PersistentDrawerLeft() {
 		openFileInTab(targetPath, path.basename(targetPath), false);
 	}, [openFileInTab]);
 
+	const [importedProjectChoices, setImportedProjectChoices] = useState<{root: string; projects: string[]} | null>(null);
+	useEffect(() => {
+		const openImportedProject = async (message: Service.ImportIDEOpenMessage) => {
+			try {
+				if (!await loadAssets()) throw new Error("Could not refresh the workspace");
+				await revealTreeNode(message.root);
+				const root = await Service.agentProjectRoot({path: message.root, isDir: true});
+				if (!root.success) throw new Error(root.message);
+				if (root.found && root.projectRoot === message.root) {
+					await openProjectWorkspaceTab(message.root, "git");
+				} else {
+					const entries = await Service.entryList(true);
+					if (!entries.success) throw new Error("Could not find imported projects");
+					const projects = [...new Set(entries.games.filter(entry => entry.asProj && isPathWithin(entry.file, message.root)).map(entry => path.dirname(entry.file)))];
+					if (projects.length === 1) await openProjectWorkspaceTab(projects[0], "git", undefined, message.root);
+					else if (projects.length > 1) {
+						await openProjectWorkspaceTab(message.root, "git");
+						setImportedProjectChoices({root: message.root, projects});
+					} else await openProjectWorkspaceTab(message.root, "git", message.entry);
+				}
+				Service.acknowledgeImportIDEOpen(message.requestId, true);
+			} catch {
+				Service.acknowledgeImportIDEOpen(message.requestId, false);
+			}
+		};
+		Service.addImportIDEOpenListener(openImportedProject);
+		return () => { Service.removeImportIDEOpenListener(openImportedProject); };
+	}, [loadAssets, revealTreeNode, openProjectWorkspaceTab]);
+
 	const onGitOpenProject = useCallback((projectPath: string) => {
-		openProjectWorkspaceTab(projectPath, "git");
-	}, [openProjectWorkspaceTab]);
+		void openProjectWorkspaceTab(projectPath, "git").catch(error => addAlert(String(error), "error"));
+	}, [addAlert, openProjectWorkspaceTab]);
 
 	return (
 		<Entry>
@@ -5291,9 +5390,22 @@ export default function PersistentDrawerLeft() {
 					height={editorHeight * 0.9}
 					onClose={onCloseLog}
 					onFixLog={onFixLog}
+					onOpenFile={(file, row, col) => {
+						setOpenLog(null);
+						setJumpToFile({ key: file, title: path.basename(file), row, col });
+					}}
 					allowBackgroundInteraction={false}
 				/>
 			) : null}
+			<Dialog open={importedProjectChoices !== null} onClose={() => setImportedProjectChoices(null)} maxWidth="sm" fullWidth>
+				<DialogTitle>{Info.locale.startsWith("zh") ? "选择要打开的 Dora 工程" : "Choose a Dora project"}</DialogTitle>
+				<DialogContent><Stack spacing={1}>
+					{importedProjectChoices?.projects.map(project => <Button key={project} title={project} sx={{justifyContent: "flex-start", textTransform: "none"}} onClick={() => {
+						void openProjectWorkspaceTab(project, "git", undefined, importedProjectChoices.root).then(() => setImportedProjectChoices(null)).catch(error => addAlert(String(error), "error"));
+					}}>{path.relative(importedProjectChoices.root, project) || path.basename(project)}</Button>)}
+				</Stack></DialogContent>
+				<DialogActions><Button onClick={() => setImportedProjectChoices(null)}>{t("menu.close")}</Button></DialogActions>
+			</Dialog>
 			<Dialog
 				maxWidth="lg"
 				open={popupInfo !== null}
@@ -5690,6 +5802,7 @@ export default function PersistentDrawerLeft() {
 							background: Color.BackgroundDark,
 							borderBottom: `0.5px solid ${Color.Line}`
 						}}>
+							<EngineUpdate open={engineUpdateOpen} onOpen={() => setEngineUpdateOpen(true)} onClose={() => setEngineUpdateOpen(false)} saveBeforeInstall={saveAllTabs}>
 							<Tooltip title={t("menu.version", { version: Info.version ?? "" })}>
 								<a
 									href={Info.locale.match(/^zh/) ? 'https://ippclub.gitee.io/Dora-SSR/zh-Hans/docs/api/intro' : 'https://dora-ssr.net/docs/api/intro'}
@@ -5719,6 +5832,7 @@ export default function PersistentDrawerLeft() {
 									)}
 								</a>
 							</Tooltip>
+							</EngineUpdate>
 							<Stack direction="row" spacing={1} alignItems="center">
 								<Tooltip title={t("menu.explorer")}>
 									<IconButton
@@ -5971,6 +6085,8 @@ export default function PersistentDrawerLeft() {
 									title={file.title}
 									height={editorHeight}
 									uploadPath={file.key}
+									repositoryRoot={file.repositoryRoot}
+									repositoryDisplayPath={file.repositoryRoot ? getWorkspaceDisplayPath(file.repositoryRoot) : undefined}
 									displayPath={getWorkspaceDisplayPath(file.key)}
 									isWorkspaceRoot={file.key === writablePath}
 									agentSessionId={file.agentSessionId}
@@ -5989,7 +6105,7 @@ export default function PersistentDrawerLeft() {
 							</Main>;
 						}
 						const ext = file.folder ? "" : path.extname(file.title);
-						let language: "lua" | "tl" | "yue" | "typescript" | "xml" | "markdown" | "wa" | "yarn" | "ini" | "txt" | null = null;
+						let language: string | null = null;
 						let image = false;
 						let spine = false;
 						let yarn = false;
@@ -6032,7 +6148,7 @@ export default function PersistentDrawerLeft() {
 							case ".tic": tic80 = true; break;
 							case ".model": actionModel = true; break;
 							default:
-								if (!file.folder) language = "txt";
+								if (!file.folder) language = getGodotFileLanguage(file.title) ?? "txt";
 								break
 						}
 						const markdown = language === "markdown";
@@ -6334,17 +6450,13 @@ export default function PersistentDrawerLeft() {
 								</div> : null
 							}
 							{image ?
-								<MacScrollbar skin='dark' style={{ height: editorHeight }}>
-									<Container maxWidth="lg">
-										<DrawerHeader />
-										<Image src={
-											appendCacheKey(
-												Service.addr("/" + toUrlPath(path.relative(parentPath, file.key), path)),
-												file.previewVersion,
-											)
-										} preview={false} />
-									</Container>
-								</MacScrollbar> : null
+								<TextureSeamChecker
+									height={editorHeight}
+									src={appendCacheKey(
+										Service.addr("/" + toUrlPath(path.relative(parentPath, file.key), path)),
+										file.previewVersion,
+									)}
+								/> : null
 							}
 							{(() => {
 								if (spine && tabIndex === index) {
@@ -6489,6 +6601,8 @@ export default function PersistentDrawerLeft() {
 											title={file.title}
 											height={editorHeight}
 											uploadPath={file.key}
+											repositoryRoot={file.repositoryRoot}
+											repositoryDisplayPath={file.repositoryRoot ? getWorkspaceDisplayPath(file.repositoryRoot) : undefined}
 											isWorkspaceRoot={file.key === writablePath}
 											displayPath={getWorkspaceDisplayPath(file.key, true)}
 											agentInitialPrompt={file.agentInitialPrompt}

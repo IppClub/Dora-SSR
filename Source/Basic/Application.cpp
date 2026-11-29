@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Basic/Application.h"
+#include "Basic/ProjectLink.h"
 #include "Basic/IDEInput.h"
 
 #include "Basic/AutoreleasePool.h"
@@ -31,6 +32,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "SDL_syswm.h"
 #if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 #include "Basic/GuiInstance.h"
+#if BX_PLATFORM_WINDOWS
+#include "Basic/WindowsGame.h"
+#include "Basic/WindowsUpdate.h"
+#endif
 #if BX_PLATFORM_OSX
 namespace Dora {
 void activateGuiWindowMac(SDL_Window* window);
@@ -54,6 +59,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #include <emscripten/html5.h>
 #endif
 
+#include <algorithm>
 #include <chrono>
 #include <deque>
 #include <mutex>
@@ -70,14 +76,18 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID
 
 #define DORA_VERSION "1.10.2"_slice
-#define DORA_REVISION "1"_slice
+#define DORA_REVISION "13"_slice
 
 namespace {
-#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX) && !defined(DORA_AS_LIB)
+#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
+bool registerDoraUrlHandler();
+std::string getDoraUrlHandlerState();
+#endif
+#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 Dora::GuiInstance* guiInstance = nullptr;
 
-void activateGuiWindow(SDL_Window* window, const std::string& activationToken) {
-	(void)activationToken;
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX
+void activateGuiWindow(SDL_Window* window) {
 #if BX_PLATFORM_OSX
 	Dora::activateGuiWindowMac(window);
 #else
@@ -108,6 +118,7 @@ void activateGuiWindow(SDL_Window* window, const std::string& activationToken) {
 	}
 #endif
 }
+#endif
 #endif
 #if (BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 // Standalone POSIX applications only. The watchdog deliberately lives until
@@ -166,6 +177,8 @@ private:
 
 std::mutex receivedFileMutex;
 std::deque<std::string> receivedFiles;
+std::mutex openProjectMutex;
+std::deque<std::string> openProjects;
 #if BX_PLATFORM_EMSCRIPTEN
 void setWebRuntimeState(const char* state, const char* detail = "") {
 	// The page owns lifecycle UI even when main runs on a pthread. Synchronous
@@ -224,6 +237,16 @@ JNIEXPORT jstring JNICALL Java_org_ippclub_dorassr_MainActivity_nativeGetInstall
 extern "C" int Android_JNI_SendMessage(int command, int param);
 extern "C" JNIEnv* Android_JNI_GetEnv();
 
+extern "C" JNIEXPORT jboolean JNICALL Java_org_ippclub_dorassr_MainActivity_nativeOpenProjectLink(JNIEnv* env, jclass, jstring value) {
+	if (!value) return JNI_FALSE;
+	const char* link = env->GetStringUTFChars(value, nullptr);
+	if (!link) return JNI_FALSE;
+	// This queue does not require the Application singleton or SDL to be ready.
+	const bool accepted = Dora::Application::queueOpenProjectLink(link);
+	env->ReleaseStringUTFChars(value, link);
+	return accepted ? JNI_TRUE : JNI_FALSE;
+}
+
 extern "C" JNIEXPORT void JNICALL Java_org_ippclub_dorassr_MainActivity_nativeReceiveFile(JNIEnv* env, jclass, jstring value, jboolean picked) {
 	const jchar* text = env->GetStringChars(value, nullptr);
 	std::string path = text ? CodeCvt::utf16to8(std::u16string(r_cast<const char16_t*>(text), env->GetStringLength(value))) : "";
@@ -256,6 +279,62 @@ static bool androidFileAction(const char* name, const std::string& path) {
 	if (clazz) env->DeleteLocalRef(clazz);
 	env->DeleteLocalRef(activity);
 	return success;
+}
+
+int doraAndroidHasExportTemplate(lua_State* state) {
+	JNIEnv* env = Android_JNI_GetEnv();
+	bool available = false;
+	if (env) {
+		auto activity = r_cast<jobject>(SDL_AndroidGetActivity());
+		if (activity) {
+			auto clazz = env->GetObjectClass(activity);
+			auto method = clazz ? env->GetMethodID(clazz, "hasGameApkTemplate", "(Z)Z") : nullptr;
+			if (method) available = env->CallBooleanMethod(activity, method, lua_toboolean(state, 1) ? JNI_TRUE : JNI_FALSE) == JNI_TRUE;
+			if (env->ExceptionCheck()) {
+				env->ExceptionClear();
+				available = false;
+			}
+			if (clazz) env->DeleteLocalRef(clazz);
+			env->DeleteLocalRef(activity);
+		}
+	}
+	lua_pushboolean(state, available);
+	return 1;
+}
+
+// Internal editor integration. The Java activity owns the dialog and worker.
+int doraAndroidExportGame(lua_State* state) {
+	const char* values[] = {luaL_checkstring(state, 1), luaL_checkstring(state, 2), luaL_checkstring(state, 3)};
+	JNIEnv* env = Android_JNI_GetEnv();
+	if (!env) {
+		lua_pushboolean(state, false);
+		return 1;
+	}
+	auto activity = r_cast<jobject>(SDL_AndroidGetActivity());
+	bool dispatched = false;
+	if (activity) {
+		auto clazz = env->GetObjectClass(activity);
+		auto method = clazz ? env->GetMethodID(clazz, "exportGameApk",
+			"(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Z)V") : nullptr;
+		if (method) {
+			jstring args[3]{};
+			for (size_t i = 0; i < 3; ++i) {
+				auto utf16 = CodeCvt::utf8to16(values[i]);
+				args[i] = env->NewString(r_cast<const jchar*>(utf16.data()), s_cast<jsize>(utf16.size()));
+				if (!args[i]) break;
+			}
+			if (args[2]) {
+				env->CallVoidMethod(activity, method, args[0], args[1], args[2], lua_toboolean(state, 4) ? JNI_TRUE : JNI_FALSE);
+				dispatched = !env->ExceptionCheck();
+			}
+			for (auto arg : args) if (arg) env->DeleteLocalRef(arg);
+		}
+		if (env->ExceptionCheck()) env->ExceptionClear();
+		if (clazz) env->DeleteLocalRef(clazz);
+		env->DeleteLocalRef(activity);
+	}
+	lua_pushboolean(state, dispatched);
+	return 1;
 }
 
 static void setAndroidAppWebView(const std::string& path, bool visible) {
@@ -1133,7 +1212,12 @@ bool Application::isDevMode() const noexcept {
 
 #if !BX_PLATFORM_OSX && !BX_PLATFORM_IOS
 std::string Application::getExecutablePath() const {
-#if BX_PLATFORM_ANDROID
+#if BX_PLATFORM_WINDOWS
+	std::wstring path(32768, L'\0');
+	const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+	if (length == 0 || length >= path.size()) return {};
+	return CodeCvt::utf16to8(std::u16string(r_cast<const char16_t*>(path.data()), length));
+#elif BX_PLATFORM_ANDROID
 	char path[2048] = {};
 	const ssize_t length = readlink("/proc/self/exe", path, sizeof(path));
 	return length > 0 && length < s_cast<ssize_t>(sizeof(path))
@@ -1305,10 +1389,20 @@ int Application::run(MainFunc mainFunc) {
 			signalQuitPosted = SDL_PushEvent(&quitEvent) > 0;
 		}
 #endif
-#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX) && !defined(DORA_AS_LIB)
-		std::string activationToken;
-		if (guiInstance && guiInstance->takeActivationRequest(activationToken)) {
-			activateGuiWindow(_sdlWindow, activationToken);
+#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
+		std::string projectLink;
+		if (guiInstance && guiInstance->takeActivationRequest(projectLink)) {
+			if (!projectLink.empty()) queueOpenProjectLink(projectLink);
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX
+			activateGuiWindow(_sdlWindow);
+#else
+			if (!projectLink.empty()) {
+				// Raising an iconic X11 window does not restore it. Only project
+				// links restore the GUI; ordinary duplicate launches keep their policy.
+				if (SDL_GetWindowFlags(_sdlWindow) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(_sdlWindow);
+				SDL_RaiseWindow(_sdlWindow);
+			}
+#endif
 		}
 #endif
 		// do render staff and swap buffers
@@ -1338,7 +1432,11 @@ int Application::run(MainFunc mainFunc) {
 			bool suppressKeyboardEvent = false;
 			switch (event.type) {
 				case SDL_DROPFILE:
-					queueReceivedFile(event.drop.file ? event.drop.file : "");
+					if (event.drop.file) {
+						const std::string_view value(event.drop.file);
+						if (value.compare(0, 9, "dora-ssr:") == 0) queueOpenProjectLink(value);
+						else queueReceivedFile(event.drop.file);
+					}
 					SDL_free(event.drop.file);
 					continue;
 
@@ -1761,20 +1859,38 @@ int Application::mainLogic(Application* app) {
 	}
 
 	SharedPoolManager.push();
+#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
+	// Operations are requested by Dev Entry, never by generic engine startup.
+	Ref<Listener> urlHandlerListener{Listener::create("AppURLHandler"s, [](Event* event) {
+		std::string action;
+		if (!event->get(action)) return;
+		if (action != "query" && action != "register") return;
+		const auto state = action == "register" && !registerDoraUrlHandler()
+			? "error"s : getDoraUrlHandlerState();
+		Event::send("AppURLHandlerState"sv, state);
+	})};
+#endif
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 	app->_appWebViewListener = Listener::create("AppWebView"s, [app](Event* event) {
 		std::string path;
 		bool visible = false;
-		if (event->get(path, visible)) {
-#if BX_PLATFORM_ANDROID
-			setAndroidAppWebView(path, visible);
-#else
-			app->invokeInRender([app, path, visible]() {
-				if (path == "/compiler.html") app->setCompilerWebView(path, visible);
-				else if (path.starts_with("/ide/")) app->setIDEWebView(path.substr(5));
-			});
-#endif
+		if (event->getArgsCount() == 1) {
+			if (!event->get(path) || path != "/ide/hide") return;
+		} else if (!event->get(path, visible)) {
+			return;
 		}
+#if BX_PLATFORM_ANDROID
+		setAndroidAppWebView(path, visible);
+#else
+		if (path == "/ide/prepare-game-frames") {
+			SharedDirector.prepareIDEGameFrames();
+			return;
+		}
+		app->invokeInRender([app, path, visible]() {
+			if (path == "/compiler.html") app->setCompilerWebView(path, visible);
+			else if (path.starts_with("/ide/")) app->setIDEWebView(path.substr(5));
+		});
+#endif
 	});
 #endif // BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 	if (!SharedDirector.init()) {
@@ -1843,6 +1959,15 @@ int Application::mainLogic(Application* app) {
 			}
 		}
 
+		std::string projectId;
+		{
+			std::lock_guard<std::mutex> lock(openProjectMutex);
+			if (!openProjects.empty()) {
+				projectId = std::move(openProjects.front());
+				openProjects.pop_front();
+			}
+		}
+		if (!projectId.empty()) Event::send("RepositoryImport"sv, projectId);
 		SharedDirector.doLogic();
 
 		app->_logicTime = app->getElapsedTime() - startTime;
@@ -1882,6 +2007,9 @@ int Application::mainLogic(Application* app) {
 
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 	app->_appWebViewListener = nullptr;
+#endif
+#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
+	urlHandlerListener = nullptr;
 #endif
 #ifdef DORA_AS_LIB
 	bgfx::shutdown();
@@ -2254,43 +2382,14 @@ void Application::install(String path) {
 		if (!install(file)) return;
 	}
 
-	STARTUPINFOW si;
-	PROCESS_INFORMATION pi;
-	ZeroMemory(&si, sizeof(si));
-	si.cb = sizeof(si);
-	ZeroMemory(&pi, sizeof(pi));
-
-	auto getCommand = [&]() -> std::wstring {
-		std::string command = '"' + Path::concat({assetPath, "Dora.exe"}) + '"';
-		if (command.empty()) return {};
-		int len = MultiByteToWideChar(CP_UTF8, 0, command.c_str(), -1, NULL, 0);
-		if (len == 0) return {};
-		std::wstring wideStr(len, L'0');
-		if (MultiByteToWideChar(CP_UTF8, 0, command.c_str(), -1, &wideStr[0], len) == 0) {
-			wideStr.clear();
-			return wideStr;
-		}
-		return wideStr;
-	};
-
-	auto command = getCommand();
-	if (command.empty() || !CreateProcessW(NULL,
-			command.data(),
-			NULL,
-			NULL,
-			FALSE,
-			0,
-			NULL,
-			NULL,
-			&si,
-			&pi)) {
-		Error("Application.install() failed to start the updated Windows application, error code: {}", GetLastError());
+	if (!launchWindowsUpdateRestart(
+			fs::u8path(Path::concat({assetPath, "Dora.exe"})).wstring(),
+			fs::u8path(assetPath).wstring(), GetCurrentProcessId())) {
+		Error("Application.install() failed to schedule the updated Windows application, error code: {}", GetLastError());
 		rollbackInstalled();
 		restoreBackup();
 		return;
 	}
-	CloseHandle(pi.hProcess);
-	CloseHandle(pi.hThread);
 	Application::setDevMode(false);
 	Application::shutdown();
 #elif BX_PLATFORM_OSX && !defined(DORA_AS_LIB)
@@ -2500,6 +2599,15 @@ void Application::queueReceivedFile(std::string path) {
 	if (receivedFiles.size() < 16) receivedFiles.push_back(std::move(path));
 }
 
+bool Application::queueOpenProjectLink(std::string_view link) {
+	const auto repository = projectRepository(link);
+	if (repository.empty()) return false;
+	std::lock_guard<std::mutex> lock(openProjectMutex);
+	if (openProjects.size() >= 16) return false;
+	openProjects.emplace_back(repository);
+	return true;
+}
+
 std::string Application::takeReceivedFile() {
 	std::lock_guard<std::mutex> lock(receivedFileMutex);
 	if (receivedFiles.empty()) return "";
@@ -2590,10 +2698,20 @@ extern "C" int dora_libgodot_metal_probe_finish();
 
 #ifndef DORA_AS_LIB
 namespace {
-int runGuiApplication() {
+int runGuiApplication(int argc, char* argv[]) {
+	std::string projectLink;
+	for (int i = 1; i < argc && projectLink.empty(); ++i) {
+		if (!Dora::projectRepository(argv[i]).empty()) projectLink = argv[i];
+	}
 #if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
+#if BX_PLATFORM_WINDOWS
+	const auto& gameId = Dora::windowsGameId();
+	if (!gameId.empty()) projectLink.clear();
+	Dora::GuiInstance instance(gameId.empty() ? "dora-ssr-gui" : "dora-game-" + gameId);
+#else
 	Dora::GuiInstance instance;
-	const auto result = instance.acquire();
+#endif
+	const auto result = instance.acquire(projectLink);
 	if (result != Dora::GuiInstance::Result::Primary) {
 		const bool notified = result == Dora::GuiInstance::Result::Notified;
 		const bool existing = notified || result == Dora::GuiInstance::Result::Existing;
@@ -2618,10 +2736,20 @@ int runGuiApplication() {
 		if (existing) return 0;
 		return 1;
 	}
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX
 	guiInstance = &instance;
 #endif
+	if (!projectLink.empty()) {
+#if BX_PLATFORM_WINDOWS
+		// Shell protocol activation may start in System32. Load the packaged assets beside Dora.exe.
+		char* basePath = SDL_GetBasePath();
+		if (!basePath) return 1;
+		std::error_code error;
+		std::filesystem::current_path(std::filesystem::u8path(basePath), error);
+		SDL_free(basePath);
+		if (error) return 1;
 #endif
+		Dora::Application::queueOpenProjectLink(projectLink);
+	}
 #if (BX_PLATFORM_OSX || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID) && defined(DORA_GODOT_NODE_TEST)
     int exitCode = SharedApplication.run(dora_godot_node_test_main);
     if (!exitCode) exitCode = dora_godot_node_test_finish();
@@ -2638,7 +2766,7 @@ int runGuiApplication() {
 	Dora::Web::stopTaskQueue();
 #endif
 	Dora::Life::destroy(Slice::Empty);
-#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX) && !defined(DORA_AS_LIB)
+#if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 	guiInstance = nullptr;
 #endif
 	return exitCode;
@@ -2661,7 +2789,7 @@ int main(int argc, char* argv[]) {
 	DORA_UNUSED_PARAM(argc);
 	DORA_UNUSED_PARAM(argv);
 #endif
-	return runGuiApplication();
+	return runGuiApplication(argc, argv);
 }
 #endif // !DORA_AS_LIB
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
@@ -2695,6 +2823,44 @@ NS_DORA_END
 #endif // DORA_WIN_CONSOLE
 
 #ifndef DORA_AS_LIB
+namespace {
+std::string getDoraUrlHandlerState() {
+	std::wstring command(32768, L'\0');
+	DWORD bytes = static_cast<DWORD>(command.size() * sizeof(wchar_t));
+	const auto result = RegGetValueW(HKEY_CLASSES_ROOT, L"dora-ssr\\shell\\open\\command", nullptr,
+		RRF_RT_REG_SZ, nullptr, command.data(), &bytes);
+	if (result == ERROR_FILE_NOT_FOUND || result == ERROR_PATH_NOT_FOUND) return "missing";
+	if (result != ERROR_SUCCESS) return "error";
+	int argc = 0;
+	auto argv = CommandLineToArgvW(command.c_str(), &argc);
+	if (!argv) return "error";
+	std::wstring target = argc > 0 ? argv[0] : L"";
+	LocalFree(argv);
+	const auto attributes = GetFileAttributesW(target.c_str());
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_DIRECTORY)) return "missing";
+	std::wstring current(32768, L'\0');
+	const auto length = GetModuleFileNameW(nullptr, current.data(), static_cast<DWORD>(current.size()));
+	if (!length || length >= current.size()) return "error";
+	current.resize(length);
+	return _wcsicmp(target.c_str(), current.c_str()) == 0 ? "current" : "other";
+}
+bool registerDoraUrlHandler() {
+	std::wstring executable(32768, L'\0');
+	const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+	if (length == 0 || length >= executable.size()) return false;
+	executable.resize(length);
+	constexpr auto key = L"Software\\Classes\\dora-ssr";
+	constexpr auto commandKey = L"Software\\Classes\\dora-ssr\\shell\\open\\command";
+	const std::wstring command = L"\"" + executable + L"\" \"%1\"";
+	constexpr wchar_t label[] = L"URL:Dora SSR";
+	constexpr wchar_t empty[] = L"";
+	return RegSetKeyValueW(HKEY_CURRENT_USER, commandKey, nullptr, REG_SZ, command.c_str(),
+			   static_cast<DWORD>((command.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS
+		&& RegSetKeyValueW(HKEY_CURRENT_USER, key, nullptr, REG_SZ, label, sizeof(label)) == ERROR_SUCCESS
+		&& RegSetKeyValueW(HKEY_CURRENT_USER, key, L"URL Protocol", REG_SZ, empty, sizeof(empty)) == ERROR_SUCCESS;
+}
+}
+
 int CALLBACK WinMain(
 	_In_ HINSTANCE hInstance,
 	_In_ HINSTANCE hPrevInstance,
@@ -2728,7 +2894,9 @@ int CALLBACK WinMain(
 		Dora::Life::destroy(Slice::Empty);
 		return exitCode;
 	}
-	return runGuiApplication();
+	if (argvStorage.size() == 2 && argvStorage[1] == "--register-url-handler")
+		return registerDoraUrlHandler() ? 0 : 1;
+	return runGuiApplication(argc, argv.data());
 }
 #endif // !DORA_AS_LIB
 

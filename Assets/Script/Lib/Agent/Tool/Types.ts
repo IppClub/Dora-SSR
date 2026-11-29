@@ -3,25 +3,21 @@ import type { VisionBinding } from 'Agent/Tool/VisionBinding';
 import type { AgentCompletionReport, StopToken } from 'Agent/Utils';
 import type { JsonSchema, JsonSchemaObject } from 'Agent/Tool/JsonSchema';
 
-export type AgentDecisionMode = "tool_calling" | "xml";
 export type AgentRole = "main" | "sub";
 export type AgentWorkMode = "code" | "plan";
 
 export type AgentToolName =
+	| "context_handoff"
+	| "analyze_image"
 	| "read_file"
 	| "edit_file"
-	| "delete_file"
+	| "write_file"
 	| "grep_files"
 	| "search_dora_doc"
-	| "glob_files"
 	| "build"
-	| "fetch_url"
 	| "execute_command"
-	| "analyze_image"
-	| "list_sub_agents"
-	| "spawn_sub_agent"
-	| "ask_user"
-	| "finish";
+	| "spawn_agent"
+	| "ask_user";
 
 export interface AgentToolSchemaContext {
 	searchDoraDocLimitMax: number;
@@ -110,6 +106,7 @@ export interface AgentToolSpawnRequest {
 	prompt: string;
 	expectedOutput?: string;
 	filesHint?: string[];
+	agentType?: string;
 	disabledAgentTools?: AgentToolName[];
 }
 
@@ -183,7 +180,7 @@ export interface AgentToolWorkflowState {
 	freshProjectBuildPending?: boolean;
 	/** The only short code file found when freshProjectBuildPending was detected. */
 	freshProjectCodeFile?: string;
-	/** A successful spawn makes list_sub_agents a discouraged polling path for this task. */
+	/** A successful spawn makes the spawn_agent list form a discouraged polling path for this task. */
 	hasSpawnedSubAgentThisTask?: boolean;
 	/** Number of foreground tool batches completed after the first successful spawn. */
 	delegatedForegroundBatches?: number;

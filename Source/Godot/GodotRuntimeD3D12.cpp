@@ -2,6 +2,8 @@
 // and deliberately conservative CPU fence waits before bgfx samples a slot.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntimeServices.h"
+#include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
 #include "Godot/GodotBridgeD3D12.h"
 #include "Godot/GodotBridgeOutput.h"
@@ -29,6 +31,7 @@ HMODULE library=nullptr;
 void *activeHandle=nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
+GodotRuntimeLog runtimeLog;
 std::vector<ID3D12Resource *> retiredResources;
 
 void encodeFrame(bgfx::RendererType::Enum,uint32_t,void *,bool,void *);
@@ -70,6 +73,7 @@ bool loadAPI() {
     loadExtension(library,"dora_godot_get_audio_api",DORA_GODOT_AUDIO_ABI_VERSION,audioAPI);
     loadExtension(library,"dora_godot_get_output_api",DORA_GODOT_OUTPUT_ABI_VERSION,outputAPI);
     loadExtension(library,"dora_godot_get_ime_api",DORA_GODOT_IME_ABI_VERSION,imeAPI);
+    runtimeLog.connect([](const char *name) {return GetProcAddress(library,name);});
     bgfx::setNativeFrameCallback(encodeFrame,nullptr);
     bgfx::setNativeShutdownCallback(shutdownInterop,nullptr);
     return true;
@@ -92,9 +96,10 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
 
     void fail(std::string message) {
         if (message.empty()) message="Godot D3D12 operation failed without a runtime diagnostic";
+        auto unreported=runtimeLog.failureText(message);
         auto self=shared_from_this();
-        SharedApplication.invokeInLogic([self,message=std::move(message)] {
-            self->error(message);Error("GodotNode: {}",message);self->close();
+        SharedApplication.invokeInLogic([self,message=std::move(message),unreported=std::move(unreported)] {
+            self->error(message);if (!unreported.empty()) Error("GodotNode: {}",unreported);self->close();
         });
     }
     bool allocateShared(ID3D12Device *device,std::vector<SharedSlot> &slots,uint32_t width,uint32_t height) {
@@ -157,8 +162,10 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         if (!publishToLogic) return true;
         DoraGodotIMEState ime{};const bool imeChanged=queryIME(ime);
         auto self=shared_from_this();
-        SharedApplication.invokeInLogic([self,slot,ime,imeChanged] {
+        const std::string diagnostic=api.last_error(_handle);
+        SharedApplication.invokeInLogic([self,slot,ime,imeChanged,diagnostic] {
             if (self->_closing || !self->_ready) return;
+            self->runtimeDiagnostic(diagnostic);
             if (imeChanged) self->applyIME(ime);
             if (auto *target=self->node()) target->setTexture(self->_textures[slot]);
         });
@@ -176,6 +183,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         }
         DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,_width,_height,_buffers,
             project.c_str(),scene.c_str(),device};
+        runtimeLog.beginProject();
         _handle=api.open(&config);
         if (!_handle) { fail(api.last_error(nullptr));return; }
         activeHandle=_handle;
@@ -189,9 +197,11 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         DoraGodotIMEState initialIME{};const bool hasInitialIME=queryIME(initialIME);
         if (audioAPI.read_pcm && !_audio.configure(audioAPI,_handle)) { fail("Godot D3D12 audio configuration failed");return; }
         auto self=shared_from_this();
-        SharedApplication.invokeInLogic([self,initialIME,hasInitialIME] {
+        const std::string diagnostic=api.last_error(_handle);
+        SharedApplication.invokeInLogic([self,initialIME,hasInitialIME,diagnostic] {
             if (self->_closing) return;
             auto *target=self->node();if (!target) { self->close();return; }
+            self->runtimeDiagnostic(diagnostic);
             bgfx::TextureInfo info{};bgfx::calcTextureSize(info,self->_width,self->_height,1,false,false,1,bgfx::TextureFormat::RGBA8);
             for (auto &slot:self->_slots) self->_textures.emplace_back(Texture2D::create(slot.wrapper,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
             self->_ready=true;self->_next=1%self->_buffers;
@@ -333,6 +343,7 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool en
     if (!end) bootQueue.drain(frame);
     auto session=activeSession;
     if (session) session->encode(end);
+    runtimeLog.pump();
 }
 void shutdownInterop(bgfx::RendererType::Enum renderer,void *) {
     if (renderer!=bgfx::RendererType::Direct3D12) return;
@@ -344,6 +355,7 @@ void shutdownInterop(bgfx::RendererType::Enum renderer,void *) {
         }
         if (activeSession) activeSession->retireForShutdown();
         api.shutdown();
+        runtimeLog.disconnect();
     }
     activeSession.reset();api={};targetsAPI={};audioAPI={};outputAPI={};imeAPI={};clientReserved=false;
     for (auto *resource:retiredResources) resource->Release();
@@ -353,5 +365,12 @@ void shutdownInterop(bgfx::RendererType::Enum renderer,void *) {
 }
 }
 std::shared_ptr<GodotSession> createGodotD3D12Session(GodotNode *node) { return std::make_shared<D3D12Session>(node); }
+std::pair<bool,std::string> callGodotD3D12Service(int operation,const std::string &project,const std::string &file,const std::string &content) {
+    if(!loadAPI()) return {false,loaderError};
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
+        return GetProcAddress(library,name);
+    });
+}
 void shutdownGodotD3D12Runtime() { /* Native teardown runs through bgfx before its D3D12 device is released. */ }
 NS_DORA_END

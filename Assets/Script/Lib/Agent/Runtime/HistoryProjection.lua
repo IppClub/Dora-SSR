@@ -6,18 +6,20 @@ local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__ArraySlice = ____lualib.__TS__ArraySlice -- 1
 local __TS__ArraySort = ____lualib.__TS__ArraySort -- 1
 local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
+local Set = ____lualib.Set -- 1
+local __TS__New = ____lualib.__TS__New -- 1
 local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
 local __TS__ArrayPush = ____lualib.__TS__ArrayPush -- 1
 local ____exports = {} -- 1
 local AgentUtils = require("Agent.Utils") -- 2
 local AgentConfig = require("Agent.Config.Defaults") -- 4
 --- Frontend lifecycle stays on the step; the model receives only the build outcome.
-function ____exports.projectBuildResultForModel(result, execution) -- 602
-	if execution ~= nil and execution.status ~= "DONE" or result.failureKind == "tool" or type(result.code) == "string" then -- 602
-		return {message = "Build tool call failed: " .. (type(result.message) == "string" and result.message or "unknown failure")} -- 604
-	end -- 604
-	return result -- 606
-end -- 602
+function ____exports.projectBuildResultForModel(result, execution) -- 673
+	if execution ~= nil and execution.status ~= "DONE" or result.failureKind == "tool" or type(result.code) == "string" then -- 673
+		return {message = "Build tool call failed: " .. (type(result.message) == "string" and result.message or "unknown failure")} -- 675
+	end -- 675
+	return result -- 677
+end -- 673
 local function isRecord(value) -- 7
 	return type(value) == "table" -- 8
 end -- 7
@@ -466,7 +468,7 @@ local function sanitizeVisionActionParamsForCompression(params) -- 412
 		projected.criteria = params.criteria -- 415
 	end -- 415
 	if isArray(params.paths) then -- 415
-		projected.imageCount = #params.paths -- 416
+		projected.paths = __TS__ArraySlice(params.paths, 0, 3) -- 416
 	end -- 416
 	return projected -- 417
 end -- 412
@@ -479,207 +481,315 @@ local function projectVisionResultForCompression(content) -- 420
 	if decoded.success ~= nil then -- 429
 		projected.success = decoded.success -- 430
 	end -- 430
-	if type(decoded.report) == "string" then -- 430
-		projected.report = truncateHistoryText(decoded.report, AgentConfig.AGENT_LIMITS.compressionVisionReportMaxChars, "vision report") -- 432
+	if isArray(decoded.paths) then -- 430
+		projected.paths = __TS__ArraySlice(decoded.paths, 0, 3) -- 431
+	end -- 431
+	if isArray(decoded.images) then -- 431
+		projected.images = __TS__ArrayMap( -- 432
+			__TS__ArraySlice(decoded.images, 0, 3), -- 432
+			function(____, item) -- 432
+				if not isRecord(item) then -- 432
+					return {} -- 433
+				end -- 433
+				return {path = item.path, width = item.width, height = item.height} -- 434
+			end -- 432
+		) -- 432
 	end -- 432
-	if type(decoded.message) == "string" then -- 432
-		projected.message = truncateHistoryText(decoded.message, AgentConfig.AGENT_LIMITS.llmHistoryEditResultMessageMaxChars, "vision message") -- 439
-	end -- 439
-	if decoded.cancelled ~= nil then -- 439
-		projected.cancelled = decoded.cancelled -- 445
-	end -- 445
-	return ____exports.toJson(projected, false) -- 446
+	if type(decoded.report) == "string" then -- 432
+		projected.report = truncateHistoryText(decoded.report, AgentConfig.AGENT_LIMITS.compressionVisionReportMaxChars, "vision report") -- 437
+	end -- 437
+	if type(decoded.message) == "string" then -- 437
+		projected.message = truncateHistoryText(decoded.message, AgentConfig.AGENT_LIMITS.llmHistoryEditResultMessageMaxChars, "vision message") -- 444
+	end -- 444
+	if decoded.cancelled ~= nil then -- 444
+		projected.cancelled = decoded.cancelled -- 450
+	end -- 450
+	return ____exports.toJson(projected, false) -- 451
 end -- 420
-local function projectToolResultContentForLLM(tool, content) -- 449
-	local decoded = AgentUtils.safeJsonDecode(content) -- 450
-	if not isRecord(decoded) or isArray(decoded) then -- 450
-		return truncateHistoryText(content, AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars, tool .. " result") -- 452
-	end -- 452
-	local projected = decoded -- 458
-	if tool == "edit_file" or tool == "delete_file" then -- 458
-		projected = projectEditResultForLLM(decoded) -- 460
-	elseif tool == "build" then -- 460
-		projected = projectBuildResultForLLM(decoded) -- 462
-	elseif tool == "execute_command" then -- 462
-		projected = projectCommandResultForLLM(decoded) -- 464
+local function encodeProjectedResult(value) -- 456
+	local encoded = AgentUtils.safeStableJsonEncode(value, false) -- 457
+	return encoded or ____exports.toJson(value, false) -- 458
+end -- 456
+local function projectToolResultContentForLLM(tool, content) -- 461
+	if tool == "read_file" then -- 461
+		return content -- 464
 	end -- 464
-	local encoded = ____exports.toJson(projected, false) -- 466
-	if tool == "read_file" then -- 466
-		return encoded -- 469
-	end -- 469
-	if #encoded <= AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars then -- 469
-		return encoded -- 470
+	local isEdit = tool == "edit_file" or tool == "write_file" or tool == "delete_file" -- 465
+	local needsProjection = isEdit or tool == "build" or tool == "execute_command" -- 466
+	if not needsProjection and #content <= AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars then -- 466
+		return content -- 467
+	end -- 467
+	local decoded = AgentUtils.safeJsonDecode(content) -- 468
+	if not isRecord(decoded) or isArray(decoded) then -- 468
+		return truncateHistoryText(content, AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars, tool .. " result") -- 470
 	end -- 470
-	local fallback = { -- 471
-		success = projected.success, -- 472
-		llmHistoryTruncated = true, -- 473
-		originalChars = #encoded, -- 474
-		preview = truncateHistoryText( -- 475
-			encoded, -- 476
-			math.floor(AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars * 0.45), -- 477
-			tool .. " result" -- 478
-		) -- 478
-	} -- 478
-	return ____exports.toJson(fallback, false) -- 481
-end -- 449
-function ____exports.projectMessagesForLLMContext(messages) -- 483
-	local projected = {} -- 487
-	do -- 487
-		local i = 0 -- 488
-		while i < #messages do -- 488
-			local message = messages[i + 1] -- 489
-			local next = __TS__ObjectAssign({}, message) -- 490
-			if message.role == "assistant" and (not message.tool_calls or #message.tool_calls == 0) then -- 490
-				next.reasoning_content = nil -- 491
-			end -- 491
-			if message.role == "tool" and type(message.content) == "string" then -- 491
-				next.content = projectToolResultContentForLLM(message.name or "tool", message.content) -- 493
-			end -- 493
-			projected[#projected + 1] = next -- 495
-			i = i + 1 -- 488
-		end -- 488
-	end -- 488
-	return projected -- 497
-end -- 483
-function ____exports.projectMessagesForCompression(messages) -- 500
-	local projected = ____exports.projectMessagesForLLMContext(messages) -- 501
-	local visionCallIds = {} -- 502
+	local projected = decoded -- 476
+	if isEdit then -- 476
+		projected = projectEditResultForLLM(decoded) -- 478
+	elseif tool == "build" then -- 478
+		projected = projectBuildResultForLLM(decoded) -- 480
+	elseif tool == "execute_command" then -- 480
+		projected = projectCommandResultForLLM(decoded) -- 482
+	end -- 482
+	local encoded = needsProjection and encodeProjectedResult(projected) or content -- 484
+	if #encoded <= AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars then -- 484
+		return encoded -- 485
+	end -- 485
+	local fallback = { -- 486
+		success = projected.success, -- 487
+		llmHistoryTruncated = true, -- 488
+		originalChars = #encoded, -- 489
+		preview = truncateHistoryText( -- 490
+			encoded, -- 491
+			math.floor(AgentConfig.AGENT_LIMITS.llmHistoryToolResultMaxChars * 0.45), -- 492
+			tool .. " result" -- 493
+		) -- 493
+	} -- 493
+	return encodeProjectedResult(fallback) -- 496
+end -- 461
+function ____exports.projectMessagesForLLMContext(messages) -- 498
+	local projected = {} -- 502
 	do -- 502
 		local i = 0 -- 503
-		while i < #projected do -- 503
-			do -- 503
-				local message = projected[i + 1] -- 504
-				if message.role == "tool" and type(message.content) == "string" and (message.name == "analyze_image" or type(message.tool_call_id) == "string" and visionCallIds[message.tool_call_id] == true) then -- 504
-					local ____opt_0 = messages[i + 1] -- 504
-					local rawOriginalContent = ____opt_0 and ____opt_0.content -- 511
-					local originalContent = type(rawOriginalContent) == "string" and rawOriginalContent or message.content -- 512
-					projected[i + 1] = __TS__ObjectAssign( -- 513
-						{}, -- 513
-						message, -- 513
-						{content = projectVisionResultForCompression(originalContent)} -- 513
-					) -- 513
-					goto __continue137 -- 514
-				end -- 514
-				if message.role ~= "assistant" or not message.tool_calls or #message.tool_calls == 0 then -- 514
-					goto __continue137 -- 516
-				end -- 516
-				local changed = false -- 517
-				local toolCalls = __TS__ArrayMap( -- 518
-					message.tool_calls, -- 518
-					function(____, toolCall) -- 518
-						local fn = toolCall["function"] -- 519
-						if (fn and fn.name) == "analyze_image" and type(toolCall.id) == "string" and toolCall.id ~= "" then -- 519
-							visionCallIds[toolCall.id] = true -- 521
-						end -- 521
-						if (fn and fn.name) ~= "edit_file" and (fn and fn.name) ~= "analyze_image" or type(fn.arguments) ~= "string" then -- 521
-							return toolCall -- 523
-						end -- 523
-						local decoded = AgentUtils.safeJsonDecode(fn.arguments) -- 524
-						if not isRecord(decoded) or isArray(decoded) then -- 524
-							return toolCall -- 525
-						end -- 525
-						changed = true -- 526
-						return __TS__ObjectAssign( -- 527
-							{}, -- 527
-							toolCall, -- 528
-							{["function"] = __TS__ObjectAssign( -- 527
-								{}, -- 529
-								fn, -- 530
-								{arguments = ____exports.toJson( -- 529
-									fn.name == "analyze_image" and sanitizeVisionActionParamsForCompression(decoded) or ____exports.sanitizeActionParamsForHistory("edit_file", decoded), -- 531
-									false -- 533
-								)} -- 533
-							)} -- 533
-						) -- 533
-					end -- 518
-				) -- 518
-				if changed then -- 518
-					projected[i + 1] = __TS__ObjectAssign({}, message, {tool_calls = toolCalls}) -- 537
-				end -- 537
-			end -- 537
-			::__continue137:: -- 537
+		while i < #messages do -- 503
+			local message = messages[i + 1] -- 504
+			local next = { -- 505
+				role = message.role, -- 505
+				content = message.content, -- 505
+				name = message.name, -- 505
+				tool_call_id = message.tool_call_id, -- 506
+				reasoning_content = message.reasoning_content, -- 506
+				tool_calls = message.tool_calls -- 506
+			} -- 506
+			if message.inputKind == "steer" then -- 506
+				next.content = "The user sent an update to the current task while you were working. Apply it together with the original goal and continue this task.\n\n" .. (message.content or "") -- 508
+			end -- 508
+			if message.role == "assistant" and (not message.tool_calls or #message.tool_calls == 0) then -- 508
+				next.reasoning_content = nil -- 512
+			end -- 512
+			if message.role == "tool" and type(message.content) == "string" then -- 512
+				next.content = projectToolResultContentForLLM(message.name or "tool", message.content) -- 514
+			end -- 514
+			projected[#projected + 1] = next -- 516
 			i = i + 1 -- 503
 		end -- 503
 	end -- 503
-	return projected -- 539
-end -- 500
-function ____exports.sanitizeMessagesForLLMInput(messages) -- 542
-	local sanitized = {} -- 543
-	local droppedAssistantToolCalls = 0 -- 544
-	local droppedToolResults = 0 -- 545
-	do -- 545
-		local i = 0 -- 546
-		while i < #messages do -- 546
-			do -- 546
-				local message = messages[i + 1] -- 547
-				if message.role == "assistant" and message.tool_calls and #message.tool_calls > 0 then -- 547
-					local requiredIds = {} -- 549
-					do -- 549
-						local j = 0 -- 550
-						while j < #message.tool_calls do -- 550
-							local toolCall = message.tool_calls[j + 1] -- 551
-							local id = type(toolCall and toolCall.id) == "string" and toolCall.id or "" -- 552
-							if id ~= "" and __TS__ArrayIndexOf(requiredIds, id) < 0 then -- 552
-								requiredIds[#requiredIds + 1] = id -- 554
-							end -- 554
-							j = j + 1 -- 550
-						end -- 550
-					end -- 550
-					if #requiredIds == 0 then -- 550
-						sanitized[#sanitized + 1] = message -- 558
-						goto __continue147 -- 559
-					end -- 559
-					local matchedIds = {} -- 561
-					local matchedTools = {} -- 562
-					local j = i + 1 -- 563
-					while j < #messages do -- 563
-						local toolMessage = messages[j + 1] -- 565
-						if toolMessage.role ~= "tool" then -- 565
-							break -- 566
-						end -- 566
-						local toolCallId = type(toolMessage.tool_call_id) == "string" and toolMessage.tool_call_id or "" -- 567
-						if toolCallId ~= "" and __TS__ArrayIndexOf(requiredIds, toolCallId) >= 0 and matchedIds[toolCallId] ~= true then -- 567
-							matchedIds[toolCallId] = true -- 569
-							matchedTools[#matchedTools + 1] = toolMessage -- 570
-						else -- 570
-							droppedToolResults = droppedToolResults + 1 -- 572
-						end -- 572
-						j = j + 1 -- 574
-					end -- 574
-					local complete = true -- 576
-					do -- 576
-						local j = 0 -- 577
-						while j < #requiredIds do -- 577
-							if matchedIds[requiredIds[j + 1]] ~= true then -- 577
-								complete = false -- 579
-								break -- 580
-							end -- 580
-							j = j + 1 -- 577
-						end -- 577
-					end -- 577
-					if complete then -- 577
-						__TS__ArrayPush( -- 584
-							sanitized, -- 584
-							message, -- 584
-							table.unpack(matchedTools) -- 584
-						) -- 584
-					else -- 584
-						droppedAssistantToolCalls = droppedAssistantToolCalls + 1 -- 586
-						droppedToolResults = droppedToolResults + #matchedTools -- 587
+	return projected -- 518
+end -- 498
+function ____exports.projectMessagesForCompression(messages) -- 521
+	local projected = __TS__ArrayMap( -- 523
+		____exports.projectMessagesForLLMContext(messages), -- 523
+		function(____, message, index) -- 523
+			local source = messages[index + 1] -- 524
+			return __TS__ObjectAssign({}, message, { -- 525
+				inputId = source.inputId, -- 525
+				inputKind = source.inputKind, -- 525
+				taskId = source.taskId, -- 525
+				handoffId = source.handoffId, -- 525
+				memoryContext = source.memoryContext -- 525
+			}) -- 525
+		end -- 523
+	) -- 523
+	local seenReads = __TS__New(Set) -- 527
+	local completedWrites = __TS__New(Set) -- 528
+	for ____, message in ipairs(messages) do -- 529
+		do -- 529
+			if message.role ~= "tool" or message.name ~= "write_file" or not message.tool_call_id or type(message.content) ~= "string" then -- 529
+				goto __continue144 -- 530
+			end -- 530
+			local result = AgentUtils.safeJsonDecode(message.content) -- 531
+			if isRecord(result) and result.success == true and result.actualSaved ~= false and result.partial ~= true then -- 531
+				completedWrites:add(message.tool_call_id) -- 533
+			end -- 533
+		end -- 533
+		::__continue144:: -- 533
+	end -- 533
+	local recentAssistantStart = 0 -- 536
+	local assistantCount = 0 -- 537
+	do -- 537
+		local i = #projected - 1 -- 538
+		while i >= 0 do -- 538
+			local ____temp_0 = projected[i + 1].role == "assistant" -- 539
+			if ____temp_0 then -- 539
+				assistantCount = assistantCount + 1 -- 539
+				____temp_0 = assistantCount == 2 -- 539
+			end -- 539
+			if ____temp_0 then -- 539
+				recentAssistantStart = i -- 540
+				break -- 541
+			end -- 541
+			i = i - 1 -- 538
+		end -- 538
+	end -- 538
+	local visionCallIds = {} -- 544
+	do -- 544
+		local i = 0 -- 545
+		while i < #projected do -- 545
+			do -- 545
+				local message = projected[i + 1] -- 546
+				local original = messages[i + 1].content -- 547
+				if message.role == "tool" and type(original) == "string" then -- 547
+					if message.name == "read_file" and #original > 200 then -- 547
+						local result = AgentUtils.safeJsonDecode(original) -- 550
+						if isRecord(result) and result.success == true and result.partial ~= true then -- 550
+							if seenReads:has(original) then -- 550
+								message.content = ____exports.toJson({duplicateRead = true}, false) -- 555
+							else -- 555
+								seenReads:add(original) -- 557
+							end -- 557
+						end -- 557
+					elseif message.name == "edit_file" then -- 557
+						local result = AgentUtils.safeJsonDecode(original) -- 561
+						if isRecord(result) and result.success == true and (result.partial == true or type(result.failedOperationCount) == "number" and result.failedOperationCount > 0) then -- 561
+							message.content = ____exports.toJson( -- 564
+								__TS__ObjectAssign( -- 564
+									{}, -- 564
+									projectEditResultForLLM(result), -- 565
+									{partial = true, failedOperationCount = result.failedOperationCount, results = result.results} -- 564
+								), -- 564
+								false -- 569
+							) -- 569
+						end -- 569
+					end -- 569
+				end -- 569
+				if message.role == "assistant" and i < recentAssistantStart then -- 569
+					message.reasoning_content = nil -- 573
+				end -- 573
+				if message.role == "tool" and type(message.content) == "string" and (message.name == "analyze_image" or type(message.tool_call_id) == "string" and visionCallIds[message.tool_call_id] == true) then -- 573
+					local ____opt_1 = messages[i + 1] -- 573
+					local rawOriginalContent = ____opt_1 and ____opt_1.content -- 580
+					local originalContent = type(rawOriginalContent) == "string" and rawOriginalContent or message.content -- 581
+					projected[i + 1] = __TS__ObjectAssign( -- 582
+						{}, -- 582
+						message, -- 582
+						{content = projectVisionResultForCompression(originalContent)} -- 582
+					) -- 582
+					goto __continue152 -- 583
+				end -- 583
+				if message.role ~= "assistant" or not message.tool_calls or #message.tool_calls == 0 then -- 583
+					goto __continue152 -- 585
+				end -- 585
+				local changed = false -- 586
+				local toolCalls = __TS__ArrayMap( -- 587
+					message.tool_calls, -- 587
+					function(____, toolCall) -- 587
+						local fn = toolCall["function"] -- 588
+						if (fn and fn.name) == "analyze_image" and type(toolCall.id) == "string" and toolCall.id ~= "" then -- 588
+							visionCallIds[toolCall.id] = true -- 590
+						end -- 590
+						if not fn or type(fn.arguments) ~= "string" then -- 590
+							return toolCall -- 592
+						end -- 592
+						local completedWrite = fn.name == "write_file" and not not toolCall.id and completedWrites:has(toolCall.id) -- 593
+						if fn.name ~= "edit_file" and fn.name ~= "analyze_image" and not completedWrite then -- 593
+							return toolCall -- 594
+						end -- 594
+						local decoded = AgentUtils.safeJsonDecode(fn.arguments) -- 595
+						if not isRecord(decoded) or isArray(decoded) then -- 595
+							return toolCall -- 596
+						end -- 596
+						changed = true -- 597
+						return __TS__ObjectAssign( -- 598
+							{}, -- 598
+							toolCall, -- 599
+							{["function"] = __TS__ObjectAssign( -- 598
+								{}, -- 600
+								fn, -- 601
+								{arguments = ____exports.toJson( -- 600
+									fn.name == "analyze_image" and sanitizeVisionActionParamsForCompression(decoded) or ____exports.sanitizeActionParamsForHistory("edit_file", decoded), -- 602
+									false -- 604
+								)} -- 604
+							)} -- 604
+						) -- 604
 					end -- 587
-					i = j - 1 -- 589
-					goto __continue147 -- 590
-				end -- 590
-				if message.role == "tool" then -- 590
-					droppedToolResults = droppedToolResults + 1 -- 593
-					goto __continue147 -- 594
-				end -- 594
-				sanitized[#sanitized + 1] = message -- 596
-			end -- 596
-			::__continue147:: -- 596
-			i = i + 1 -- 546
-		end -- 546
-	end -- 546
-	return sanitized -- 598
-end -- 542
-return ____exports -- 542
+				) -- 587
+				if changed then -- 587
+					projected[i + 1] = __TS__ObjectAssign({}, message, {tool_calls = toolCalls}) -- 608
+				end -- 608
+			end -- 608
+			::__continue152:: -- 608
+			i = i + 1 -- 545
+		end -- 545
+	end -- 545
+	return projected -- 610
+end -- 521
+function ____exports.sanitizeMessagesForLLMInput(messages) -- 613
+	local sanitized = {} -- 614
+	local droppedAssistantToolCalls = 0 -- 615
+	local droppedToolResults = 0 -- 616
+	do -- 616
+		local i = 0 -- 617
+		while i < #messages do -- 617
+			do -- 617
+				local message = messages[i + 1] -- 618
+				if message.role == "assistant" and message.tool_calls and #message.tool_calls > 0 then -- 618
+					local requiredIds = {} -- 620
+					do -- 620
+						local j = 0 -- 621
+						while j < #message.tool_calls do -- 621
+							local toolCall = message.tool_calls[j + 1] -- 622
+							local id = type(toolCall and toolCall.id) == "string" and toolCall.id or "" -- 623
+							if id ~= "" and __TS__ArrayIndexOf(requiredIds, id) < 0 then -- 623
+								requiredIds[#requiredIds + 1] = id -- 625
+							end -- 625
+							j = j + 1 -- 621
+						end -- 621
+					end -- 621
+					if #requiredIds == 0 then -- 621
+						sanitized[#sanitized + 1] = message -- 629
+						goto __continue171 -- 630
+					end -- 630
+					local matchedIds = {} -- 632
+					local matchedTools = {} -- 633
+					local j = i + 1 -- 634
+					while j < #messages do -- 634
+						local toolMessage = messages[j + 1] -- 636
+						if toolMessage.role ~= "tool" then -- 636
+							break -- 637
+						end -- 637
+						local toolCallId = type(toolMessage.tool_call_id) == "string" and toolMessage.tool_call_id or "" -- 638
+						if toolCallId ~= "" and __TS__ArrayIndexOf(requiredIds, toolCallId) >= 0 and matchedIds[toolCallId] ~= true then -- 638
+							matchedIds[toolCallId] = true -- 640
+							matchedTools[#matchedTools + 1] = toolMessage -- 641
+						else -- 641
+							droppedToolResults = droppedToolResults + 1 -- 643
+						end -- 643
+						j = j + 1 -- 645
+					end -- 645
+					local complete = true -- 647
+					do -- 647
+						local j = 0 -- 648
+						while j < #requiredIds do -- 648
+							if matchedIds[requiredIds[j + 1]] ~= true then -- 648
+								complete = false -- 650
+								break -- 651
+							end -- 651
+							j = j + 1 -- 648
+						end -- 648
+					end -- 648
+					if complete then -- 648
+						__TS__ArrayPush( -- 655
+							sanitized, -- 655
+							message, -- 655
+							table.unpack(matchedTools) -- 655
+						) -- 655
+					else -- 655
+						droppedAssistantToolCalls = droppedAssistantToolCalls + 1 -- 657
+						droppedToolResults = droppedToolResults + #matchedTools -- 658
+					end -- 658
+					i = j - 1 -- 660
+					goto __continue171 -- 661
+				end -- 661
+				if message.role == "tool" then -- 661
+					droppedToolResults = droppedToolResults + 1 -- 664
+					goto __continue171 -- 665
+				end -- 665
+				sanitized[#sanitized + 1] = message -- 667
+			end -- 667
+			::__continue171:: -- 667
+			i = i + 1 -- 617
+		end -- 617
+	end -- 617
+	return sanitized -- 669
+end -- 613
+return ____exports -- 613

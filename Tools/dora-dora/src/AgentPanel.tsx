@@ -1,3 +1,4 @@
+import {AgentReasoning, hasAgentStepCard} from '@dora-studio/agent-ui';
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -18,7 +19,9 @@ import { MacScrollbar } from 'mac-scrollbar';
 import { useTranslation } from 'react-i18next';
 import { BsArrowDown } from 'react-icons/bs';
 import AgentMessageList from './AgentMessageList';
+import {AgentAttachmentProjectContext} from './AgentMessageAttachments';
 import AgentComposer from './AgentComposer';
+import {uploadAgentAttachment} from './AgentAttachments';
 import AgentStepList from './AgentStepList';
 import AgentChangeSetSummaryCard from './AgentChangeSetSummary';
 import AgentQuestionnaire from './AgentQuestionnaire';
@@ -92,8 +95,6 @@ function getFiniteNumber(value: unknown): number | undefined {
 export default function AgentPanel(props: AgentPanelProps) {
 	const HISTORY_VISIBLE_ROUNDS = 10;
 	const CURRENT_STEPS_VISIBLE_COUNT = 80;
-	const FETCH_URL_TOOL = "fetch_url";
-	const EXECUTE_COMMAND_TOOL = "execute_command";
 	const { t } = useTranslation();
 	const { active = true, compact = false, sessionId, projectRoot, title, height, showHeader = true, initialPrompt, addAlert, onInitialPromptConsumed, onRollbackComplete, onOpenFile, onOpenLLMConfig } = props;
 	const [initialSnapshot] = useState(() => getAgentSessionSnapshot(sessionId));
@@ -103,6 +104,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 	);
 	const [prompt, setPrompt] = useState("");
 	const [loading, setLoading] = useState(false);
+	const [changingWorkMode, setChangingWorkMode] = useState(false);
 	const [stoppingTaskId, setStoppingTaskId] = useState<number | null>(null);
 	const [continueLoadingTaskId, setContinueLoadingTaskId] = useState<number | null>(null);
 	const [finishHandoffLoadingTaskId, setFinishHandoffLoadingTaskId] = useState<number | null>(null);
@@ -141,10 +143,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 	const selectedLLMConfigIdRef = React.useRef(selectedLLMConfigId);
 	const [selectedBackendId, setSelectedBackendId] = useState<string>(() => window.localStorage.getItem(AGENT_BACKEND_STORAGE_KEY) ?? (selectedLLMConfigId ? `llm:${selectedLLMConfigId}` : ''));
 	const selectedBackendIdRef = React.useRef(selectedBackendId);
-	// Engine-side Lua/Git commands are bounded by the Agent command sandbox and
-	// are required for real build/runtime validation. Keep network fetch opt-in,
-	// but make local validation available in every new main session.
-	const [disabledAgentTools, setDisabledAgentTools] = useState<string[]>([FETCH_URL_TOOL]);
 	const scrollRef = React.useRef<HTMLElement | null>(null);
 	const contentRef = React.useRef<HTMLDivElement | null>(null);
 	const isFollowingOutputRef = React.useRef(true);
@@ -210,24 +208,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 			return a.id - b.id;
 		});
 	}, [relatedSessions]);
-	const fetchUrlEnabled = disabledAgentTools.indexOf(FETCH_URL_TOOL) < 0;
-	const executeCommandEnabled = disabledAgentTools.indexOf(EXECUTE_COMMAND_TOOL) < 0;
-	const setFetchUrlEnabled = React.useCallback((enabled: boolean) => {
-		setDisabledAgentTools(prev => {
-			const disabled = prev.indexOf(FETCH_URL_TOOL) >= 0;
-			if (enabled && disabled) return prev.filter(tool => tool !== FETCH_URL_TOOL);
-			if (!enabled && !disabled) return [...prev, FETCH_URL_TOOL];
-			return prev;
-		});
-	}, []);
-	const setExecuteCommandEnabled = React.useCallback((enabled: boolean) => {
-		setDisabledAgentTools(prev => {
-			const disabled = prev.indexOf(EXECUTE_COMMAND_TOOL) >= 0;
-			if (enabled && disabled) return prev.filter(tool => tool !== EXECUTE_COMMAND_TOOL);
-			if (!enabled && !disabled) return [...prev, EXECUTE_COMMAND_TOOL];
-			return prev;
-		});
-	}, []);
 
 	const tabLabelMap = useMemo(() => {
 		const map = new Map<number, string>();
@@ -341,6 +321,15 @@ export default function AgentPanel(props: AgentPanelProps) {
 		...llmConfigs.map(item => ({id: `llm:${item.id}`, name: item.name})),
 		...localAgentConfigs.map(item => ({id: `local:${item.id}`, name: `${item.name} · Local`})),
 	], [llmConfigs, localAgentConfigs]);
+
+	// Prefer the selected DeepSeek configuration, or use another official
+	// DeepSeek configuration when the composer is set to a different model.
+	const voiceConfigs = llmConfigs.filter(({url,key}) => key.trim() &&
+		/^https:\/\/api\.deepseek\.com\/(?:v1\/)?chat\/completions\/*$/.test(url.trim()));
+	const voiceKey = (voiceConfigs.find(item => `llm:${item.id}` === selectedBackendId) ?? voiceConfigs[0])?.key.trim();
+	const transcribeVoice = useMemo(() => voiceKey
+		? (wav: Blob, signal: AbortSignal) => Service.transcribeDeepSeekVoice(voiceKey, wav, signal)
+		: undefined, [voiceKey]);
 
 	const newLocalSession = React.useCallback(async () => {
 		if (resettingLocalSession || session?.currentTaskStatus === "RUNNING") return;
@@ -576,7 +565,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 	const lastStep = steps[steps.length - 1];
 	const latestUserMessageId = useMemo(() => {
 		for (let i = messages.length - 1; i >= 0; i--) {
-			if (messages[i].role === "user") {
+			if (messages[i].role === "user" && messages[i].inputKind !== "steer") {
 				return messages[i].id;
 			}
 		}
@@ -642,6 +631,9 @@ export default function AgentPanel(props: AgentPanelProps) {
 		if (!taskId) return steps;
 		return steps.filter(step => step.taskId === taskId);
 	}, [session?.currentTaskId, steps]);
+	const tailStep = latestSteps[latestSteps.length - 1];
+	const activeReasoningStep = session?.currentTaskStatus === "RUNNING" && tailStep?.status === "RUNNING" && !hasAgentStepCard(tailStep) ? tailStep : undefined;
+	const displaySteps = useMemo(() => latestSteps.filter(step => step !== activeReasoningStep && (hasAgentStepCard(step) || step.reasoningContent.trim() !== "")), [latestSteps, activeReasoningStep]);
 	const currentTaskUsesLocalAgent = useMemo(
 		() => latestSteps.some(step => step.tool === "local_agent_message"),
 		[latestSteps],
@@ -682,7 +674,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 		}
 		return {
 			historyMessages: messages.filter(message => message.taskId !== activeTaskId),
-			currentPromptMessages: messages.filter(message => message.taskId === activeTaskId && message.role === "user"),
+			currentPromptMessages: messages.filter(message => message.taskId === activeTaskId && message.role === "user" && message.inputKind !== "steer"),
 			currentSummaryMessages: messages.filter(message => message.taskId === activeTaskId && message.role === "assistant"),
 		};
 	}, [activeTaskId, messages]);
@@ -772,11 +764,11 @@ export default function AgentPanel(props: AgentPanelProps) {
 
 	const currentStepWindow = useMemo(() => {
 		return getAgentTailRenderWindow(
-			latestSteps,
+			displaySteps,
 			visibleCurrentStepCount,
 			CURRENT_STEPS_VISIBLE_COUNT,
 		);
-	}, [latestSteps, visibleCurrentStepCount]);
+	}, [displaySteps, visibleCurrentStepCount]);
 
 	const currentTaskChangeSet = useMemo<Service.AgentChangeSetSummary | null>(() => {
 		if (!activeTaskId || checkpoints.length === 0) return null;
@@ -874,8 +866,8 @@ export default function AgentPanel(props: AgentPanelProps) {
 		return true;
 	}, [addAlert, projectRoot, t]);
 
-	const sendPromptText = React.useCallback(async (text: string, targetSessionId = selectedSessionId, requestedWorkMode = workMode) => {
-		if (text === "" || loading || continueLoadingTaskId !== null) return;
+	const sendPromptText = React.useCallback(async (text: string, targetSessionId = selectedSessionId, requestedWorkMode = workMode, submission?: Service.AgentInputSubmission) => {
+		if ((!text && !submission?.action) || loading || changingWorkMode || continueLoadingTaskId !== null) return;
 		setLoading(true);
 		try {
 			const backendId = selectedBackendIdRef.current;
@@ -889,8 +881,8 @@ export default function AgentPanel(props: AgentPanelProps) {
 				return;
 			}
 			const res = localId !== undefined
-				? await Service.agentSessionSendLocal({sessionId: targetSessionId, prompt: text, localAgentConfigId: localId})
-				: await Service.agentSessionSend({sessionId: targetSessionId, prompt: text, llmConfigId: llmConfigId!, disabledAgentTools, workMode: requestedWorkMode});
+				? await Service.agentSessionSendLocal({sessionId: targetSessionId, prompt: text, localAgentConfigId: localId, submission})
+				: await Service.agentSessionSend({sessionId: targetSessionId, prompt: text, llmConfigId: llmConfigId!, workMode: requestedWorkMode, submission});
 			if (!res.success) {
 				if (res.message.includes("LLM config")) {
 					setLLMConfigMissing(true);
@@ -901,16 +893,15 @@ export default function AgentPanel(props: AgentPanelProps) {
 				return;
 			}
 			setLLMConfigMissing(false);
-			setPrompt("");
 			await refresh(true, targetSessionId);
 			return true;
 		} finally {
 			setLoading(false);
 		}
-	}, [addAlert, resolveLLMConfigId, continueLoadingTaskId, loading, disabledAgentTools, refresh, selectedSessionId, stopProjectRunBeforeAgent, t, workMode]);
+	}, [addAlert, resolveLLMConfigId, continueLoadingTaskId, loading, changingWorkMode, refresh, selectedSessionId, stopProjectRunBeforeAgent, t, workMode]);
 
 	const resendPromptText = React.useCallback(async (message: Service.AgentSessionMessage, text: string) => {
-		if (text === "" || loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING") return false;
+		if (text === "" || loading || changingWorkMode || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING") return false;
 		setLoading(true);
 		try {
 			const llmConfigId = await resolveLLMConfigId();
@@ -927,7 +918,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 				messageId: message.id,
 				prompt: text,
 				llmConfigId,
-				disabledAgentTools,
 				workMode,
 			});
 			if (!res.success) {
@@ -945,7 +935,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 		} finally {
 			setLoading(false);
 		}
-	}, [addAlert, resolveLLMConfigId, continueLoadingTaskId, loading, disabledAgentTools, refresh, selectedSessionId, session?.currentTaskStatus, stopProjectRunBeforeAgent, t, workMode]);
+	}, [addAlert, resolveLLMConfigId, continueLoadingTaskId, loading, changingWorkMode, refresh, selectedSessionId, session?.currentTaskStatus, stopProjectRunBeforeAgent, t, workMode]);
 
 	const submitQuestionnaire = React.useCallback(async (answers: Service.AgentQuestionnaireAnswer[]) => {
 		if (!pendingQuestionnaire || questionnaireSubmitting) return;
@@ -1004,9 +994,9 @@ export default function AgentPanel(props: AgentPanelProps) {
 	}, [addAlert, resolveLLMConfigId, pendingQuestionnaire, questionnaireSubmitting, refresh, selectedSessionId, t]);
 
 	const changeWorkMode = React.useCallback(async (planMode: boolean) => {
-		if (loading || session?.currentTaskStatus === "RUNNING" || session?.currentTaskStatus === "WAITING_USER") return;
+		if (loading || changingWorkMode || session?.currentTaskStatus === "RUNNING" || session?.currentTaskStatus === "WAITING_USER") return;
 		const nextMode = planMode ? "plan" : "code";
-		setLoading(true);
+		setChangingWorkMode(true);
 		try {
 			const res = await Service.agentSessionSetMode({ sessionId: selectedSessionId, workMode: nextMode });
 			if (!res.success) {
@@ -1016,12 +1006,12 @@ export default function AgentPanel(props: AgentPanelProps) {
 			setSession(res.session);
 			setWorkMode(res.session.workMode);
 		} finally {
-			setLoading(false);
+			setChangingWorkMode(false);
 		}
-	}, [addAlert, loading, selectedSessionId, session?.currentTaskStatus]);
+	}, [addAlert, changingWorkMode, loading, selectedSessionId, session?.currentTaskStatus]);
 
 	const startDevelopment = React.useCallback(async () => {
-		if (loading || session?.currentTaskStatus === "RUNNING" || session?.currentTaskStatus === "WAITING_USER") return;
+		if (loading || changingWorkMode || session?.currentTaskStatus === "RUNNING" || session?.currentTaskStatus === "WAITING_USER") return;
 		const modeResult = await Service.agentSessionSetMode({ sessionId: selectedSessionId, workMode: "code" });
 		if (!modeResult.success) {
 			addAlert?.(modeResult.message, "error");
@@ -1030,11 +1020,13 @@ export default function AgentPanel(props: AgentPanelProps) {
 		setSession(modeResult.session);
 		setWorkMode("code");
 		await sendPromptText(t("agent.plan.startPrompt"), selectedSessionId, "code");
-	}, [addAlert, loading, selectedSessionId, sendPromptText, session?.currentTaskStatus, t]);
+	}, [addAlert, changingWorkMode, loading, selectedSessionId, sendPromptText, session?.currentTaskStatus, t]);
 
-	const onSend = async () => {
-		const text = prompt.trim();
-		await sendPromptText(text, selectedSessionId);
+	const onSend = async (delivery?: "queue"|"steer", submittedText?:string, requestId?:string) => {
+		const text = submittedText ?? prompt.trim();
+		// Attachment drafts are managed by the composer after uploads finish.
+		if (submittedText === undefined && text !== "") setPrompt("");
+		return Boolean(await sendPromptText(text, selectedSessionId, workMode, {delivery,requestId:requestId??crypto.randomUUID()}));
 	};
 
 	useEffect(() => {
@@ -1052,7 +1044,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 
 	const onContinueTask = async () => {
 		const taskId = continuableTaskId;
-		if (!taskId || loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING") return;
+		if (!taskId || loading || changingWorkMode || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING") return;
 		setContinueLoadingTaskId(taskId);
 		try {
 			const llmConfigId = await resolveLLMConfigId();
@@ -1067,7 +1059,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 			const res = await Service.agentSessionContinue({
 				sessionId: selectedSessionId,
 				llmConfigId,
-				disabledAgentTools,
 			});
 			if (!res.success) {
 				if (res.message.includes("LLM config")) {
@@ -1250,6 +1241,33 @@ export default function AgentPanel(props: AgentPanelProps) {
 			);
 		});
 	}, [orderedRelatedSessions, selectedSessionId, selectSession, tabLabelMap]);
+	const showDevelopmentActionSlot = hasActivePlan && session?.kind === "main"
+		&& visibleSummaryMessages.length > 0 && !showSummaryShimmer;
+	const developmentAction = showDevelopmentActionSlot ? (
+		<Button
+			size="small"
+			variant="outlined"
+			disabled={workMode !== "plan" || loading || changingWorkMode || session.currentTaskStatus === "RUNNING" || session.currentTaskStatus === "WAITING_USER"}
+			onClick={() => void startDevelopment()}
+			sx={{
+				// Reserve the action's height so toggling the mode cannot move the transcript.
+				visibility: workMode === "plan" ? "visible" : "hidden",
+				color: Color.TextSecondary,
+				borderColor: Color.Line,
+				borderRadius: 999,
+				"&.Mui-disabled": {
+					color: Color.TextSecondary,
+					borderColor: Color.Line,
+				},
+				"&:hover": {
+					borderColor: Color.Line,
+					backgroundColor: "rgba(255,255,255,0.03)",
+				},
+			}}
+		>
+			{t("agent.plan.start")}
+		</Button>
+	) : null;
 	const isSessionHydrating = hydratingSessionId === selectedSessionId;
 	const showEmptyState = !isSessionHydrating
 		&& messages.length === 0
@@ -1259,6 +1277,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 	const emptyStateMinHeight = Math.max(260, height - 390);
 
 	return (
+        <AgentAttachmentProjectContext.Provider value={projectRoot}>
 		<Box
 			data-agent-session-id={session?.id}
 			data-agent-task-status={session?.currentTaskStatus ?? session?.status}
@@ -1454,7 +1473,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 								<AgentMessageList
 									messages={visibleHistoryMessages}
 									editableMessageId={localBackendSelected ? undefined : latestUserMessageId}
-									editDisabled={loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING"}
+									editDisabled={loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING" || (session?.pendingInputs?.length??0)>0}
 									onResendPrompt={resendPromptText}
 								/>
 							</Box>
@@ -1464,12 +1483,12 @@ export default function AgentPanel(props: AgentPanelProps) {
 								<AgentMessageList
 									messages={messageGroups.currentPromptMessages}
 									editableMessageId={localBackendSelected ? undefined : latestUserMessageId}
-									editDisabled={loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING"}
+									editDisabled={loading || continueLoadingTaskId !== null || session?.currentTaskStatus === "RUNNING" || (session?.pendingInputs?.length??0)>0}
 									onResendPrompt={resendPromptText}
 								/>
 							</Box>
 						) : null}
-						{latestSteps.length > 0 ? (
+						{displaySteps.length > 0 ? (
 							<Box>
 								<Typography variant="overline" sx={{ color: Color.TextSecondary, letterSpacing: "0.08em", display: "block", mb: 1.25 }}>{t("agent.steps")}</Typography>
 								{currentStepWindow.hiddenCount > 0 ? (
@@ -1495,6 +1514,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 								) : null}
 								<AgentStepList
 									steps={currentStepWindow.items}
+                                    steeringMessages={messages.filter(message=>message.taskId===session?.currentTaskId&&message.inputKind==='steer')}
 									checkpointMap={checkpointMap}
 									diffs={diffs}
 									taskDiffs={taskDiffs}
@@ -1593,78 +1613,15 @@ export default function AgentPanel(props: AgentPanelProps) {
 											</Button>
 										) : null}
 										{finishHandoffLoadingTaskId === continuableTaskId ? <CircularProgress size={16} /> : null}
-										{workMode === "plan" && hasActivePlan && session?.kind === "main" && visibleSummaryMessages.length > 0 && !showSummaryShimmer ? (
-											<Button
-												size="small"
-												variant="outlined"
-												disabled={loading || session.currentTaskStatus === "RUNNING" || session.currentTaskStatus === "WAITING_USER"}
-												onClick={() => void startDevelopment()}
-												sx={{
-													color: Color.TextSecondary,
-													borderColor: Color.Line,
-													borderRadius: 999,
-													"&.Mui-disabled": {
-														color: Color.TextSecondary,
-														borderColor: Color.Line,
-													},
-													"&:hover": {
-														borderColor: Color.Line,
-														backgroundColor: "rgba(255,255,255,0.03)",
-													},
-												}}
-											>
-												{t("agent.plan.start")}
-											</Button>
-										) : null}
+										{developmentAction}
 									</Stack>
 								) : null}
 								{showSummaryShimmer ? (
-									<Typography
-										data-agent-thinking="true"
-										variant="body1"
-										sx={{
-											mt: visibleSummaryMessages.length > 0 ? 1.5 : 0,
-											color: "rgba(255,255,255,0.45)",
-											display: "inline-block",
-											fontWeight: 500,
-											backgroundImage: "linear-gradient(90deg, rgba(255,255,255,0.28) 0%, rgba(255,255,255,0.92) 45%, rgba(255,255,255,0.28) 100%)",
-											backgroundSize: "200% 100%",
-											backgroundClip: "text",
-											WebkitBackgroundClip: "text",
-											WebkitTextFillColor: "transparent",
-											animation: "agent-summary-shimmer 5s linear infinite",
-											"@keyframes agent-summary-shimmer": {
-												"0%": { backgroundPosition: "200% 0" },
-												"100%": { backgroundPosition: "-200% 0" },
-											},
-										}}
-									>
-										{t("agent.thinking")}
-									</Typography>
+									<AgentReasoning key={activeReasoningStep?.id ?? "waiting"} active content={activeReasoningStep?.reasoningContent ?? ""} thinkingLabel={t("agent.thinking")} label={t("agent.reasoning")} />
 								) : null}
-								{workMode === "plan" && hasActivePlan && session?.kind === "main" && visibleSummaryMessages.length > 0 && !showSummaryShimmer && !continuableTaskId ? (
+								{developmentAction && !continuableTaskId ? (
 									<Stack direction="row" spacing={1} alignItems="center" sx={{ mt: 1.5 }}>
-										<Button
-											size="small"
-											variant="outlined"
-											disabled={loading || session.currentTaskStatus === "RUNNING" || session.currentTaskStatus === "WAITING_USER"}
-											onClick={() => void startDevelopment()}
-											sx={{
-												color: Color.TextSecondary,
-												borderColor: Color.Line,
-												borderRadius: 999,
-												"&.Mui-disabled": {
-													color: Color.TextSecondary,
-													borderColor: Color.Line,
-												},
-												"&:hover": {
-													borderColor: Color.Line,
-													backgroundColor: "rgba(255,255,255,0.03)",
-												},
-											}}
-										>
-											{t("agent.plan.start")}
-										</Button>
+										{developmentAction}
 									</Stack>
 								) : null}
 							</Box>
@@ -1717,7 +1674,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 				<AgentComposer
 					compact={compact}
 					prompt={prompt}
-					loading={loading || continueLoadingTaskId !== null || finishHandoffLoadingTaskId !== null || stoppingTaskId !== null}
+					loading={loading || changingWorkMode || continueLoadingTaskId !== null || finishHandoffLoadingTaskId !== null || stoppingTaskId !== null}
 						running={session?.currentTaskStatus === "RUNNING"}
 						stopping={stoppingTaskId !== null}
 						canStop={session?.currentTaskStatus === "RUNNING" && session?.currentTaskFinalizing !== true && stoppingTaskId === null}
@@ -1729,18 +1686,20 @@ export default function AgentPanel(props: AgentPanelProps) {
 					newSessionLabel={localBackendSelected ? t("agent.newSession") : undefined}
 					newSessionLoading={localBackendSelected && resettingLocalSession}
 					newSessionDisabled={localBackendSelected && (resettingLocalSession || session?.currentTaskStatus === "RUNNING")}
-					fetchUrlEnabled={!localBackendSelected && fetchUrlEnabled}
-					executeCommandEnabled={!localBackendSelected && executeCommandEnabled}
 					planMode={!localBackendSelected && workMode === "plan"}
 					llmConfigs={backendChoices}
+					transcribeVoice={transcribeVoice}
+					onVoiceAlert={addAlert}
 					llmConfigId={selectedBackendId || undefined}
 					onPromptChange={setPrompt}
-					onSend={() => void onSend()}
-					onStop={() => void onStop()}
-					onNewSession={localBackendSelected ? () => void newLocalSession() : undefined}
-					onFetchUrlEnabledChange={session?.kind === "main" && !localBackendSelected ? setFetchUrlEnabled : undefined}
-					onExecuteCommandEnabledChange={session?.kind === "main" && !localBackendSelected ? setExecuteCommandEnabled : undefined}
-					onPlanModeChange={session?.kind === "main" && !localBackendSelected ? value => void changeWorkMode(value) : undefined}
+                    pendingInputs={session?.pendingInputs??[]} canSteer={!localBackendSelected}
+                    onInputAction={async(command,content)=>{const accepted=await sendPromptText(content??"",selectedSessionId,workMode,{...command,requestId:crypto.randomUUID()});if(!accepted)throw new Error("队列操作未完成，请刷新后重试");}}
+					attachmentScopeKey={`${projectRoot}:${selectedSessionId}`}
+                    onUploadAttachment={(file,id,signal)=>uploadAgentAttachment(projectRoot,file,id,signal)}
+                    onSend={onSend}
+					onStop={onStop}
+					onNewSession={localBackendSelected ? newLocalSession : undefined}
+					onPlanModeChange={session?.kind === "main" && !localBackendSelected ? changeWorkMode : undefined}
 					onLLMConfigChange={selectLLMConfig}
 				/>
 			</>}
@@ -1798,5 +1757,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 				</Tooltip>
 			) : null}
 		</Box>
+        </AgentAttachmentProjectContext.Provider>
 	);
 }

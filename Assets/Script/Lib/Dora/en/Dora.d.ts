@@ -2766,6 +2766,7 @@ const enum NodeEvent {
 	ButtonPressed = "ButtonPressed",
 	Axis = "Axis",
 	AnimationEnd = "AnimationEnd",
+	VideoEnd = "VideoEnd",
 	BodyEnter = "BodyEnter",
 	BodyLeave = "BodyLeave",
 	ContactStart = "ContactStart",
@@ -2950,6 +2951,9 @@ interface NodeEventHandlerMap {
 	 * @param target The Playable instance that the animation was played on.
 	*/
 	AnimationEnd(this: void, animationName: string, target: Playable): void;
+
+	/** Fires once when a non-looping VideoNode naturally finishes playback, including its embedded audio. */
+	VideoEnd(this: void): void;
 
 	/**
 	 * Triggers when a Body object collides with a sensor object.
@@ -4422,6 +4426,16 @@ class Content {
 	load(filename: string): string;
 
 	/**
+	 * Reads a byte range without loading the entire file. Supports binary files, ZIP entries and APK assets.
+	 * Compressed entries are decoded from the beginning with bounded memory; large offsets can be slow.
+	 * @param filename The file to read.
+	 * @param offset Zero-based, nonnegative integer byte offset in the uncompressed file.
+	 * @param length Maximum byte count. Must be a nonnegative integer.
+	 * @returns Binary data, possibly shorter at EOF. Empty for EOF, zero length, invalid arguments or read failure.
+	 */
+	read(filename: string, offset: number, length: number): string;
+
+	/**
 	 * Loads the content of an Excel file with the specified filename and optional sheet names.
 	 * @param filename The name of the Excel file to load.
 	 * @param sheetNames An array of strings representing the names of the sheets to load. If not provided, all sheets will be loaded.
@@ -4433,6 +4447,7 @@ class Content {
 
 	/**
 	 * Saves the specified content to a file with the specified filename.
+	 * Relative paths overwrite a file found in the search/asset paths; otherwise they are saved under writablePath.
 	 * @param filename The name of the file to save.
 	 * @param content The content to save to the file.
 	 * @returns `true` if the content saves to file successfully, `false` otherwise.
@@ -4448,6 +4463,7 @@ class Content {
 
 	/**
 	 * Creates a new directory with the specified path.
+	 * Relative write targets use search/asset matches, or writablePath when unmatched.
 	 * @param path The path of the directory to create.
 	 * @returns `true` if the directory was created, `false` otherwise.
 	 */
@@ -4469,6 +4485,7 @@ class Content {
 
 	/**
 	 * Copies the file or directory in the specified path to target path.
+	 * Relative source and destination paths use search/asset matches, falling back to writablePath.
 	 * @param srcPath The path of the file or directory to copy.
 	 * @param dstPath The path to copy files to.
 	 * @returns `true` if the file or directory was copied to target path, `false` otherwise.
@@ -4477,6 +4494,7 @@ class Content {
 
 	/**
 	 * Moves the file or directory in the specified path to target path.
+	 * Relative source and destination paths use search/asset matches, falling back to writablePath.
 	 * @param srcPath The path of the file or directory to move.
 	 * @param dstPath The path to move files to.
 	 * @returns `true` if the file or directory was moved to target path, `false` otherwise.
@@ -4542,6 +4560,7 @@ class Content {
 
 	/**
 	 * Asynchronously saves the specified content to a file with the specified filename.
+	 * Relative paths overwrite a file found in the search/asset paths; otherwise they are saved under writablePath.
 	 * @param filename The name of the file to save.
 	 * @param content The content to save to the file.
 	 * @returns `true` if the content was saved successfully, `false` otherwise.
@@ -4550,6 +4569,7 @@ class Content {
 
 	/**
 	 * Asynchronously copies a file or a folder from the source path to the destination path.
+	 * Relative source and destination paths use search/asset matches, falling back to writablePath.
 	 * @param src The path of the file or folder to copy.
 	 * @param dst The destination path of the copied files.
 	 * @returns `true` if the file or folder was copied successfully, `false` otherwise.
@@ -4558,6 +4578,7 @@ class Content {
 
 	/**
 	 * Asynchronously compresses the specified folder to a ZIP archive with the specified filename.
+	 * Relative source and destination paths use search/asset matches, falling back to writablePath.
 	 * @param folderPath The path of the folder to compress, should be under the asset writable path.
 	 * @param zipFile The name of the ZIP archive to create.
 	 * @param filter A function to filter the files to include in the archive. The function takes a filename as input and returns a boolean indicating whether to include the file. If not provided, all files will be included.
@@ -4567,6 +4588,7 @@ class Content {
 
 	/**
 	 * Asynchronously decompresses a ZIP archive to the specified folder.
+	 * Relative source and destination paths use search/asset matches, falling back to writablePath.
 	 * @param zipFile The name of the ZIP archive to decompress, should be a file under the asset writable path.
 	 * @param folderPath The path of the folder to decompress to, should be under the asset writable path.
 	 * @param filter A function to filter the files to include in the archive. The function takes a filename as input and returns a boolean indicating whether to include the file. If not provided, all files will be included.
@@ -4582,9 +4604,10 @@ class Content {
 	 * - All .txt and .json files in the directory (not including subdirectories): ["*.txt", "*.json"]
 	 * - All files in the directory, but exclude .txt files: ["**", "!**.txt"]
 	 * @param extensionLevels Optional map from extension to priority level for selecting the preferred file when files share the same basename.
+	 * @param followSymlinks Whether to include symbolic links encountered during traversal. Defaults to true.
 	 * @returns An array of the names of all files in the specified directory and its subdirectories.
 	 */
-	glob(path: string, globs: string[], extensionLevels?: Record<string, number>): string[];
+	glob(path: string, globs: string[], extensionLevels?: Record<string, number>, followSymlinks?: boolean): string[];
 
 	/**
 	 * Asynchronously searches files and returns the match results. Should be run in a thread.
@@ -7386,7 +7409,7 @@ class Label extends Node {
 
 	/**
 	 * The alpha threshold value. Pixels with alpha values below this value will not be drawn.
-	 * Only works with `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_spritealphatest")`.
+	 * Only works with `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_fontalphatest")`.
 	 */
 	alphaRef: number;
 
@@ -7448,6 +7471,7 @@ class Label extends Node {
 
 	/**
 	 * The sprite effect used to render the text.
+	 * Custom text shaders read glyph coverage from the R8 texture red channel.
 	 */
 	effect: SpriteEffect;
 
@@ -8423,6 +8447,9 @@ export {audioSourceClass as AudioSource};
 class VideoNode extends Sprite {
 	private constructor();
 
+	/** Registers a callback for the natural end of non-looping playback, including embedded audio. */
+	onVideoEnd(callback: (this: void) => void): void;
+
 	/** Pauses the video and embedded audio playback. */
 	pause(): void;
 
@@ -8596,6 +8623,14 @@ class GodotNode extends Sprite {
 }
 export namespace GodotNode { export type Type = GodotNode; }
 interface GodotNodeClass {
+    /** Checks in-memory GDScript or text resources using the bundled runtime; never launches an external editor or runs a scene. Callback returns host availability and a JSON check result (or host error). */
+    checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
+    importAssetAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Read an active matching project without script getters/calls. options/result are bounded JSON; no game is started or restarted. */
+    inspectRuntimeSceneAsync(project: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Read saved .tscn metadata through the bundled runtime without loading resources or executing scripts. options/result are JSON. */
+    inspectSceneAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Returns an empty string if the GPU/backend is supported, otherwise a reason. Call after renderer initialization; does not validate the runtime library. */
     getUnsupportedReason(this: void): string;
     /**
@@ -8972,6 +9007,7 @@ interface HttpClient {
 	getAsync(url: string, timeout?: number): string | undefined;
 	/**
 	 * Starts a non-blocking file download.
+	 * Relative write targets use search/asset matches, or writablePath when unmatched.
 	 * @param url The URL of the file to download.
 	 * @param fullPath The full path where the downloaded file should be saved.
 	 * @param timeout [optional] The timeout in seconds for the download. Defaults to 30.
@@ -8981,6 +9017,7 @@ interface HttpClient {
 	download(url: string, fullPath: string, timeout?: number, progress?: (this: void, interrupted: boolean, current: number, total: number) => boolean): number;
 	/**
 	 * Downloads a file and waits until it finishes. This method must be called from a coroutine/thread.
+	 * Relative write targets use search/asset matches, or writablePath when unmatched.
 	 * @param url The URL of the file to download.
 	 * @param fullPath The full path where the downloaded file should be saved.
 	 * @param timeout [optional] The timeout in seconds for the download. Defaults to 30.

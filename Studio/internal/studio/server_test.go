@@ -21,10 +21,27 @@ import (
 
 const testOrigin = "https://studio.test"
 
-func TestXYWHSoftUsesXMLAgentDecisions(t *testing.T) {
-	config, vision := profile("xywhsoft")
-	if config["contextWindow"] != 128000 || config["maxTokens"] != 8192 || config["supportsFunctionCalling"] != false || vision != nil {
-		t.Fatalf("unexpected XYWH Soft profile: %#v, vision=%#v", config, vision)
+func TestModelProfilesOmitLegacyDecisionMode(t *testing.T) {
+	for _, provider := range []string{"deepseek", "zai", "openai", "custom"} {
+		config, _ := agentProviderProfile(provider)
+		if _, exists := config["supportsFunctionCalling"]; exists {
+			t.Fatalf("%s profile still exposes the removed XML decision switch", provider)
+		}
+	}
+}
+
+func TestOpenAIAgentProfileUsesCompletionTokenLimit(t *testing.T) {
+	config, _ := agentProviderProfile("openai")
+	options := config["customOptions"].(map[string]any)
+	if value, present := options["max_tokens"]; !present || value != nil {
+		t.Fatal("OpenAI must explicitly remove max_tokens")
+	}
+	if options["max_completion_tokens"] != config["maxTokens"] {
+		t.Fatal("OpenAI must use the configured limit as max_completion_tokens")
+	}
+	auxiliary := options["auxiliaryOptions"].(map[string]any)
+	if len(auxiliary) != 1 || auxiliary["reasoning_effort"] != "none" {
+		t.Fatal("OpenAI auxiliary overrides must inherit the output field and limit")
 	}
 }
 
