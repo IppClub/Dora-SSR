@@ -1,4 +1,4 @@
-import {isStudioVisionModel} from '../../../../Assets/Script/Lib/Agent/Config/ProviderProfiles';
+import {isDefaultVisionModel} from '../../../../Assets/Script/Lib/Agent/Config/ProviderProfiles';
 import {installAgentFrameHost} from './agent-frame-host';
 import {createAgentWasmSource, type AgentHostModule} from './agent-wasm-source';
 import {persistStoppedAgent} from './agent-persist-stopped';
@@ -170,7 +170,7 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
       if(page?.version!==1||page.grantId!==grantId||!config||typeof config!=='object'||Array.isArray(config)||config.url!==expectedURL||config.apiKey!=='studio-agent'||config.studioGateway!==true||typeof config.model!=='string'||!config.model||!Number.isSafeInteger(config.maxTokens)||config.maxTokens<1||config.maxTokens>65536||!config.customOptions?.auxiliaryOptions)throw new Error('Invalid Agent model binding');
       const vision=config.studioVision;
       if(vision!==undefined&&(!vision||typeof vision!=='object'||Array.isArray(vision)||vision.url!==expectedVisionURL||
-        !isStudioVisionModel(vision.provider,vision.model)))throw new Error('Invalid Agent vision binding');
+        !isDefaultVisionModel(vision.provider,vision.model)))throw new Error('Invalid Agent vision binding');
       operation.throwIfAborted();return config as Record<string,unknown>;
   };
   const sendPrompt=async(prompt:string,grantId:string,requestId:string,options:AgentPromptOptions,signal:AbortSignal):Promise<number>=>{

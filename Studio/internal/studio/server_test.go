@@ -30,6 +30,21 @@ func TestModelProfilesOmitLegacyDecisionMode(t *testing.T) {
 	}
 }
 
+func TestOpenAIAgentProfileUsesCompletionTokenLimit(t *testing.T) {
+	config, _ := agentProviderProfile("openai")
+	options := config["customOptions"].(map[string]any)
+	if value, present := options["max_tokens"]; !present || value != nil {
+		t.Fatal("OpenAI must explicitly remove max_tokens")
+	}
+	if options["max_completion_tokens"] != config["maxTokens"] {
+		t.Fatal("OpenAI must use the configured limit as max_completion_tokens")
+	}
+	auxiliary := options["auxiliaryOptions"].(map[string]any)
+	if len(auxiliary) != 1 || auxiliary["reasoning_effort"] != "none" {
+		t.Fatal("OpenAI auxiliary overrides must inherit the output field and limit")
+	}
+}
+
 type testApp struct {
 	store  *Store
 	server *httptest.Server
