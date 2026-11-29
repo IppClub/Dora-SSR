@@ -7,7 +7,7 @@ local __TS__ArrayIncludes = ____lualib.__TS__ArrayIncludes -- 1
 local ____exports = {} -- 1
 local ____ProviderProfiles = require("Agent.Config.ProviderProfiles") -- 3
 local FIXED_VISION_ROUTES = ____ProviderProfiles.FIXED_VISION_ROUTES -- 3
-local isStudioVisionModel = ____ProviderProfiles.isStudioVisionModel -- 3
+local isDefaultVisionModel = ____ProviderProfiles.isDefaultVisionModel -- 3
 do -- 3
 	local ____ProviderProfiles = require("Agent.Config.ProviderProfiles") -- 5
 	____exports.VISION_PROFILE_VERSION = ____ProviderProfiles.VISION_PROFILE_VERSION -- 5
@@ -23,7 +23,7 @@ function ____exports.resolveVisionBinding(config) -- 17
 		if not vision or config.apiKey ~= "studio-agent" then -- 20
 			return nil -- 21
 		end -- 21
-		if not isStudioVisionModel(vision.provider, vision.model) then -- 21
+		if not isDefaultVisionModel(vision.provider, vision.model) then -- 21
 			return nil -- 22
 		end -- 22
 		local url = string.gsub( -- 23

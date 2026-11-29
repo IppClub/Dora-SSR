@@ -9,7 +9,6 @@ func agentProviderProfile(provider string) (map[string]any, map[string]any) {
 		"maxTokens":     8192,
 		"customOptions": map[string]any{
 			"auxiliaryOptions": map[string]any{
-				"max_tokens":       8192,
 				"reasoning_effort": nil,
 				"thinking":         map[string]string{"type": "disabled"},
 			},
@@ -25,10 +24,10 @@ func agentProviderProfile(provider string) (map[string]any, map[string]any) {
 		vision = map[string]any{"provider": "glm-coding-cn", "model": "glm-5.3-flash"}
 	case "openai":
 		base["customOptions"] = map[string]any{
+			"max_tokens":            nil,
+			"max_completion_tokens": base["maxTokens"],
 			"auxiliaryOptions": map[string]any{
-				"max_tokens":            nil,
-				"max_completion_tokens": 8192,
-				"reasoning_effort":      "none",
+				"reasoning_effort": "none",
 			},
 		}
 	}

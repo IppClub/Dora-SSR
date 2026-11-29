@@ -2,8 +2,9 @@
 import { json, HttpClient, DB, emit, Log as DoraLog, Director, once, App } from 'Dora';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
-import type { StudioVisionProvider } from 'Agent/Config/ProviderProfiles';
-export { FAST_GLM_TOOL_DECISION_OPTIONS, useFastGlmToolDecision } from 'Agent/Config/ProviderProfiles';
+import type { BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
+import { resolveLLMRequestOptions } from 'Agent/Config/RequestOptions';
+export { applyCustomLLMOptions } from 'Agent/Config/RequestOptions';
 
 let LOG_LEVEL = App.debugging ? 3 : 2;
 export function setLogLevel(level: number) {
@@ -560,7 +561,7 @@ function getReservedOutputTokens(options: Record<string, unknown>, contextWindow
 /** Plan an Agent decision without treating its configured maximum output as used input. */
 export function planAgentDecisionRequest(messages: Message[], options: Record<string, unknown>, config: LLMConfig) {
 	const contextWindow = config.contextWindow > 0 ? math.floor(config.contextWindow) : 64000;
-	const requestOptions = { ...applyCustomLLMOptions(options, config.customOptions) };
+	const requestOptions = resolveLLMRequestOptions(options, config, "decision");
 	const outputField = typeof requestOptions.max_completion_tokens === "number" ? "max_completion_tokens" : "max_tokens";
 	const configuredOutput = requestOptions[outputField];
 	const outputCeiling = typeof configuredOutput === "number" && configuredOutput >= 1
@@ -915,16 +916,14 @@ const postLLM = (
 	model: string,
 	options: Record<string, unknown>,
 	stream: boolean,
-	customOptions?: Record<string, unknown>,
 	receiver?: (this: void, data: string) => boolean,
 	stopToken?: StopToken,
 	studioGateway?: boolean
 ) => {
 	const requestTimeout = stream ? LLM_STREAM_TIMEOUT : LLM_TIMEOUT;
-	const requestOptions = applyCustomLLMOptions(options, customOptions);
 	const data: Record<string, unknown> = {
 		model,
-		...requestOptions,
+		...options,
 		messages,
 		stream,
 	};
@@ -1298,7 +1297,7 @@ export type LLMConfig = {
 	customOptions?: Record<string, unknown>;
 	studioGateway?: boolean;
 	studioVision?: {
-		provider: StudioVisionProvider;
+		provider: BuiltinVisionProvider;
 		model: string;
 		url: string;
 	};
@@ -1358,28 +1357,6 @@ function normalizeLLMCustomOptions(value: unknown): Record<string, unknown> | un
 	if (text === "") return undefined;
 	const [decoded] = safeJsonDecode(text);
 	return isPlainRecord(decoded) ? decoded : undefined;
-}
-
-export function applyCustomLLMOptions(
-	options: Record<string, unknown>,
-	customOptions?: Record<string, unknown>
-): Record<string, unknown> {
-	if (!customOptions) return options;
-	const merged: Record<string, unknown> = { ...options };
-	for (const key in customOptions) {
-		// Dora-owned auxiliary request settings are consumed by MemoryCompressor.
-		// They are not provider API fields and must never leak into normal calls.
-		if (key === "auxiliaryOptions" || key === "visionModel") continue;
-		// Agent requests supply a capability-filtered tool schema.
-		if (key === "tools" && options.tools !== undefined) continue;
-		const value = customOptions[key];
-		if (value === json.null) {
-			delete merged[key];
-		} else {
-			merged[key] = value;
-		}
-	}
-	return merged;
 }
 
 export function getLLMConfigRecords(): Record<string, unknown>[] {
@@ -1508,7 +1485,8 @@ export const callLLMStream = (
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = config;
-	const fitted = fitMessagesToContext(messages, options, config);
+	const requestOptions = resolveLLMRequestOptions(options, config, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, config);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
 		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
 	}
@@ -1531,7 +1509,7 @@ export const callLLMStream = (
 	}, () => streamStopToken.stopped);
 	(async () => {
 		try {
-			const result = await postLLM(fitted.messages, url, apiKey, model, options, true, config.customOptions, (data) => {
+			const result = await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
 				if (stopLLM) {
 					if (onCancel) {
 						onCancel("LLM Stopped");
@@ -1676,7 +1654,8 @@ export async function callLLMStreamAggregated(
 	stopTokenOrConfig?: StopToken | LLMConfig,
 	llmConfig?: LLMConfig,
 	onChunk?: (response: LLMResponseData, chunk: LLMStreamData) => void,
-	onToolCallReady?: (toolCall: ToolCall) => void
+	onToolCallReady?: (toolCall: ToolCall) => void,
+	optionState: "raw" | "resolved" = "raw"
 ): Promise<
 	| { success: true; response: LLMResponseData; tokenUsage?: LLMTokenUsage }
 	| { success: false; message: string; raw?: string; response?: LLMResponseData; tokenUsage?: LLMTokenUsage }
@@ -1697,15 +1676,16 @@ export async function callLLMStreamAggregated(
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = resolvedConfig;
-	const fitted = fitMessagesToContext(messages, options, resolvedConfig);
+	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
 		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
 	}
-	const toolCount = Array.isArray(options.tools) ? options.tools.length : 0;
-	const toolChoice = typeof options.tool_choice === "string"
-		? options.tool_choice
-		: (options.tool_choice !== undefined ? "object" : "unset");
-	Log("Info", `[Agent.Utils] callLLMStreamAggregated request model=${model} url=${url} messages=${messages.length} tools=${toolCount} tool_choice=${toolChoice} max_tokens=${tostring(options.max_tokens ?? "unset")} temperature=${tostring(options.temperature ?? "unset")}${fitted.trimmed ? ` trimmed_tokens=${fitted.originalTokens}->${fitted.fittedTokens}/${fitted.budgetTokens}` : ""}`);
+	const toolCount = Array.isArray(requestOptions.tools) ? requestOptions.tools.length : 0;
+	const toolChoice = typeof requestOptions.tool_choice === "string"
+		? requestOptions.tool_choice
+		: (requestOptions.tool_choice !== undefined ? "object" : "unset");
+	Log("Info", `[Agent.Utils] callLLMStreamAggregated request model=${model} url=${url} messages=${messages.length} tools=${toolCount} tool_choice=${toolChoice} max_output=${tostring(requestOptions.max_completion_tokens ?? requestOptions.max_tokens ?? "unset")} temperature=${tostring(requestOptions.temperature ?? "unset")}${fitted.trimmed ? ` trimmed_tokens=${fitted.originalTokens}->${fitted.fittedTokens}/${fitted.budgetTokens}` : ""}`);
 	if (stopToken?.stopped) {
 		const reason = stopToken.reason ?? "request cancelled";
 		Log("Info", `[Agent.Utils] callLLMStreamAggregated cancelled before request: ${reason}`);
@@ -1791,7 +1771,7 @@ export async function callLLMStreamAggregated(
 			},
 		}, () => stopToken?.stopped === true);
 		try {
-			await postLLM(fitted.messages, url, apiKey, model, options, true, resolvedConfig.customOptions, (data) => {
+			await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
 				if (stopToken?.stopped) return true;
 				httpChunkCount++;
 				rawStreamBytes += data.length;
@@ -1878,7 +1858,8 @@ export async function callLLM(
 	messages: Message[],
 	options: Record<string, unknown>,
 	stopTokenOrConfig?: StopToken | LLMConfig,
-	llmConfig?: LLMConfig
+	llmConfig?: LLMConfig,
+	optionState: "raw" | "resolved" = "raw"
 ): Promise<{ success: true; response: LLMResponseData } | { success: false; message: string; raw?: string }> {
 	const stopToken = stopTokenOrConfig && "stopped" in stopTokenOrConfig ? stopTokenOrConfig : undefined;
 	const config = stopTokenOrConfig && "url" in stopTokenOrConfig
@@ -1896,7 +1877,8 @@ export async function callLLM(
 		return { success: false, message: "no active LLM config" };
 	}
 	const { url, model, apiKey } = resolvedConfig;
-	const fitted = fitMessagesToContext(messages, options, resolvedConfig);
+	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
+	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
 		return { success: false, message: "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow." };
 	}
@@ -1907,7 +1889,7 @@ export async function callLLM(
 		return { success: false, message: reason };
 	}
 	try {
-		const raw = sanitizeUTF8(await postLLM(fitted.messages, url, apiKey, model, options, false, resolvedConfig.customOptions, undefined, stopToken, resolvedConfig.studioGateway));
+		const raw = sanitizeUTF8(await postLLM(fitted.messages, url, apiKey, model, requestOptions, false, undefined, stopToken, resolvedConfig.studioGateway));
 		const normalizedRaw = normalizeLLMJSONResponse(raw);
 		Log("Info", `[Agent.Utils] callLLMOnce raw response length=${raw.length}${normalizedRaw.length !== raw.length ? ` normalized=${normalizedRaw.length}` : ""}`);
 		const [response, err] = safeJsonDecode(normalizedRaw);
