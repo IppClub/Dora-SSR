@@ -48,6 +48,8 @@ namespace fs = std::filesystem;
 #include "SDL.h"
 
 #include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <thread>
 
@@ -1640,13 +1642,24 @@ void Content::clearPathCache() {
 }
 
 static std::string getPrefPath() {
-	#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
+#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
 	const auto& gameId = windowsGameId();
 	const auto appName = gameId.empty() ? DORA_DEFAULT_APP_NAME : "DoraGame-" + gameId;
 	char* prefPath = SDL_GetPrefPath(DORA_DEFAULT_ORG_NAME, appName.c_str());
 #else
 	char* prefPath = SDL_GetPrefPath(DORA_DEFAULT_ORG_NAME, DORA_DEFAULT_APP_NAME);
 #endif
+	if (!prefPath) {
+		// Content is still being constructed, so the file logger is unavailable.
+		char message[1024];
+		std::snprintf(message, sizeof(message), "Dora could not open its preferences directory.\n\n%s", SDL_GetError());
+		std::fprintf(stderr, "%s\n", message);
+		std::fflush(stderr);
+#if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Dora SSR", message, nullptr);
+#endif
+		std::_Exit(EXIT_FAILURE);
+	}
 	std::string appPath = prefPath;
 	trimTrailingSlashes(appPath);
 	SDL_free(prefPath);
