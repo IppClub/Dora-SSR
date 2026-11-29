@@ -59,9 +59,6 @@ local ipairs <const> = ipairs -- 11
 local threadLoop <const> = threadLoop -- 11
 local Keyboard <const> = Keyboard -- 11
 local coroutine <const> = coroutine -- 11
-local OpenPopup <const> = OpenPopup -- 11
-local BeginPopupModal <const> = BeginPopupModal -- 11
-local CloseCurrentPopup <const> = CloseCurrentPopup -- 11
 local rawset <const> = rawset -- 11
 local getmetatable <const> = getmetatable -- 11
 App.idled = true -- 13
@@ -2740,11 +2737,11 @@ do -- 1541
 											if state then -- 1676
 												if not state.opened then -- 1677
 													state.opened = true -- 1678
-													OpenPopup(popup) -- 1679
+													ImGui.OpenPopup(popup) -- 1679
 												end -- 1677
 											end -- 1676
 										end -- 1676
-										BeginPopupModal(popup, { -- 1680
+										ImGui.BeginPopupModal(popup, { -- 1680
 											"AlwaysAutoResize" -- 1680
 										}, function() -- 1680
 											local state = windowsExport.template -- 1681
@@ -2783,11 +2780,11 @@ do -- 1541
 													end -- 1699
 													if Button(zh and "取消" or "Cancel") then -- 1702
 														state.canceled = true -- 1703
-														return CloseCurrentPopup() -- 1704
+														return ImGui.CloseCurrentPopup() -- 1704
 													end -- 1702
 												end -- 1684
 											else -- 1706
-												return CloseCurrentPopup() -- 1706
+												return ImGui.CloseCurrentPopup() -- 1706
 											end -- 1681
 										end) -- 1680
 									end -- 1672
