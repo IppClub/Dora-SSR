@@ -5,8 +5,8 @@ local __TS__StringStartsWith = ____lualib.__TS__StringStartsWith -- 1
 local __TS__StringIncludes = ____lualib.__TS__StringIncludes -- 1
 local ____exports = {} -- 1
 --- Increment when a fixed vision route or its request profile changes.
-____exports.VISION_PROFILE_VERSION = 8 -- 5
-____exports.VISION_UNAVAILABLE_MESSAGE = "没有可用的视觉配置。请在 Agent 设置中填写当前配置的视觉模型，或保存受支持的官方 DeepSeek / GLM Coding Plan 配置。" -- 7
+____exports.VISION_PROFILE_VERSION = 9 -- 5
+____exports.VISION_UNAVAILABLE_MESSAGE = "没有可用的视觉配置。请在 Agent 设置中填写当前配置的视觉模型，或保存受支持的官方 DeepSeek / AtomRouter deepseek-flash / GLM Coding Plan 配置。" -- 7
 --- Default routes stay fixed; an explicit model opts into the current configured endpoint.
 function ____exports.resolveVisionBinding(config) -- 19
 	if __TS__StringTrim(config.apiKey) == "" then -- 19
@@ -54,39 +54,48 @@ function ____exports.resolveVisionBinding(config) -- 19
 			customModel = customModel ~= "" -- 35
 		} -- 35
 	end -- 35
-	if url == "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions" then -- 35
+	if url == "https://atomrouter.osgame.org/v1/chat/completions" and customModel == "" and config.model == "deepseek-flash" then -- 35
 		return { -- 38
-			provider = "glm-coding-cn", -- 38
-			model = customModel ~= "" and customModel or "glm-5.3-flash", -- 38
+			provider = "deepseek", -- 38
+			model = "deepseek-flash", -- 38
 			url = url, -- 38
 			apiKey = config.apiKey, -- 38
-			customModel = customModel ~= "" -- 38
+			customModel = false -- 38
 		} -- 38
 	end -- 38
-	if customModel ~= "" and (__TS__StringStartsWith(url, "https://") or __TS__StringStartsWith(url, "http://")) then -- 38
+	if url == "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions" then -- 38
 		return { -- 41
-			provider = "custom", -- 41
-			model = customModel, -- 41
-			url = __TS__StringTrim(config.url), -- 41
+			provider = "glm-coding-cn", -- 41
+			model = customModel ~= "" and customModel or "glm-5.3-flash", -- 41
+			url = url, -- 41
 			apiKey = config.apiKey, -- 41
-			customModel = true -- 41
+			customModel = customModel ~= "" -- 41
 		} -- 41
 	end -- 41
-	return nil -- 43
+	if customModel ~= "" and (__TS__StringStartsWith(url, "https://") or __TS__StringStartsWith(url, "http://")) then -- 41
+		return { -- 44
+			provider = "custom", -- 44
+			model = customModel, -- 44
+			url = __TS__StringTrim(config.url), -- 44
+			apiKey = config.apiKey, -- 44
+			customModel = true -- 44
+		} -- 44
+	end -- 44
+	return nil -- 46
 end -- 19
-function ____exports.resolveTaskVisionBinding(config, getSavedConfigs) -- 46
-	local current = ____exports.resolveVisionBinding(config) -- 47
-	local ____opt_2 = config.customOptions -- 47
-	local customModel = ____opt_2 and ____opt_2.visionModel -- 48
-	if current or config.studioGateway or type(customModel) == "string" and __TS__StringTrim(customModel) ~= "" then -- 48
-		return current -- 50
-	end -- 50
-	for ____, candidate in ipairs(getSavedConfigs()) do -- 52
-		local binding = ____exports.resolveVisionBinding(candidate) -- 53
-		if binding and binding.provider ~= "custom" then -- 53
-			return binding -- 54
-		end -- 54
-	end -- 54
-	return nil -- 56
-end -- 46
-return ____exports -- 46
+function ____exports.resolveTaskVisionBinding(config, getSavedConfigs) -- 49
+	local current = ____exports.resolveVisionBinding(config) -- 50
+	local ____opt_2 = config.customOptions -- 50
+	local customModel = ____opt_2 and ____opt_2.visionModel -- 51
+	if current or config.studioGateway or type(customModel) == "string" and __TS__StringTrim(customModel) ~= "" then -- 51
+		return current -- 53
+	end -- 53
+	for ____, candidate in ipairs(getSavedConfigs()) do -- 55
+		local binding = ____exports.resolveVisionBinding(candidate) -- 56
+		if binding and binding.provider ~= "custom" then -- 56
+			return binding -- 57
+		end -- 57
+	end -- 57
+	return nil -- 59
+end -- 49
+return ____exports -- 49
