@@ -8,7 +8,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
-import { LLM_PROVIDER_PRESETS } from '../../../Assets/Script/Lib/Agent/Config/ProviderProfiles';
+import { LLM_PROVIDER_PRESETS } from '../../../Assets/Script/Lib/Agent/Config/ProviderPresets';
 import * as Service from './Service';
 import { Color } from './Theme';
 import { Table, ConfigProvider, theme } from 'antd';

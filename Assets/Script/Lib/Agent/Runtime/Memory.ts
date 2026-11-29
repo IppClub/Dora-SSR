@@ -1,14 +1,13 @@
 // @preview-file off clear
 import { App, Content, Path } from 'Dora';
 import { parseToolHandoff } from 'Agent/Runtime/PrefixHandoff';
-import { AGENT_DEFAULTS } from 'Agent/Config/Defaults';
-import { Message, applyCustomLLMOptions, callLLM, Log, getInputTokenBudget, fitMessagesToContext, clipTextToTokenBudget, extractLLMTokenUsage, parseXMLObjectFromText, getLLMFailureKind, waitForLLMRetry, safeJsonDecode, safeJsonEncode, sanitizeUTF8 } from 'Agent/Utils';
+import { buildRawLLMOptions, resolveLLMRequestOptions } from 'Agent/Config/RequestOptions';
+import { Message, callLLM, Log, getInputTokenBudget, fitMessagesToContext, clipTextToTokenBudget, extractLLMTokenUsage, parseXMLObjectFromText, getLLMFailureKind, waitForLLMRetry, safeJsonDecode, safeJsonEncode, sanitizeUTF8 } from 'Agent/Utils';
 import { getActiveLLMConfig } from 'Agent/Utils';
 import type { LLMConfig, LLMTokenUsage, StopToken } from 'Agent/Utils';
 import { sendWebIDEFileUpdate } from 'Agent/Tool/WebIDESync';
 import { AGENT_TOOL_DEFINITIONS_DETAILED, MAIN_AGENT_TOOL_DEFINITIONS_DETAILED } from 'Agent/Tool/Registry';
 
-const MEMORY_DEFAULT_LLM_TEMPERATURE = 0.1;
 const MEMORY_DEFAULT_CONTEXT_WINDOW = 64000;
 const AGENT_MEMORY_CONTEXT_MIN_TOKENS = 1200;
 const AGENT_MEMORY_CONTEXT_WINDOW_RATIO = 0.08;
@@ -46,45 +45,6 @@ const MEMORY_COMPRESSION_TOOLS = [{
 		},
 	},
 }];
-
-function buildMemoryLLMOptions(llmConfig: LLMConfig, overrides?: Record<string, unknown>): Record<string, unknown> {
-	const options: Record<string, unknown> = {
-		temperature: llmConfig.temperature ?? MEMORY_DEFAULT_LLM_TEMPERATURE,
-		max_tokens: llmConfig.maxTokens ?? AGENT_DEFAULTS.llmMaxTokens,
-	};
-	if (llmConfig.reasoningEffort) {
-		options.reasoning_effort = llmConfig.reasoningEffort;
-	}
-	const merged = {
-		...options,
-		...(overrides ?? {}),
-	};
-	if (typeof merged.reasoning_effort !== "string" || merged.reasoning_effort.trim() === "") {
-		delete merged.reasoning_effort;
-	} else {
-		merged.reasoning_effort = merged.reasoning_effort.trim();
-	}
-	return merged;
-}
-
-function getAuxiliaryLLMOptions(llmConfig: LLMConfig): Record<string, unknown> {
-	const value = llmConfig.customOptions?.auxiliaryOptions;
-	if (!isRecord(value)) return {};
-	const options = { ...value };
-	// Output budget belongs to the main configuration, including its provider
-	// field selection. Ignore legacy auxiliary budgets; keep reasoning options.
-	delete options.max_tokens;
-	delete options.max_completion_tokens;
-	return options;
-}
-
-function buildCompressionLLMConfig(llmConfig: LLMConfig): LLMConfig {
-	// All provider options were resolved before retries. Applying them again at
-	// the HTTP boundary can restore fields intentionally removed by compression.
-	const resolved = { ...llmConfig };
-	delete resolved.customOptions;
-	return resolved;
-}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object";
@@ -1499,17 +1459,9 @@ export class MemoryCompressor {
 		return this.config.promptPack;
 	}
 
-	private getCompressionOptions(llmOptions: Record<string, unknown>): Record<string, unknown> {
-		const options = applyCustomLLMOptions({
-			...applyCustomLLMOptions(llmOptions, this.config.llmConfig.customOptions),
-			reasoning_effort: "minimal",
-		}, getAuxiliaryLLMOptions(this.config.llmConfig));
-		if (typeof options.max_completion_tokens === "number") delete options.max_tokens;
-		return options;
-	}
 
 	canFitSharedPrefixCheckpoint(shared: NonNullable<MemoryCompressionContext["sharedPrefix"]>, llmOptions: Record<string, unknown>): boolean {
-		const request = this.prepareSharedPrefixCheckpoint(shared, this.getCompressionOptions(llmOptions));
+		const request = this.prepareSharedPrefixCheckpoint(shared, resolveLLMRequestOptions(llmOptions, this.config.llmConfig, "auxiliary"));
 		return request !== undefined && request.fits;
 	}
 
@@ -1530,7 +1482,7 @@ export class MemoryCompressor {
 		const toCompress = messages;
 		if (toCompress.length === 0) return undefined;
 		const currentMemory = this.storage.readMemory();
-		const compressionLLMOptions = this.getCompressionOptions(llmOptions);
+		const compressionLLMOptions = resolveLLMRequestOptions(llmOptions, this.config.llmConfig, "auxiliary");
 		let chunk: AgentConversationMessage[] = [];
 		let prefixFallbackReason: string | undefined;
 		try {
@@ -1623,7 +1575,6 @@ export class MemoryCompressor {
 		const directive = 'Create a checkpoint for the next model continuing this task. Preserve current scope and corrections, latest values, necessary paths, actual validation state and first open next action. Separate observed facts from hypotheses. Saved source changes do not prove build/runtime success. Do not redo completed work. Current user instructions and later tool results outrank the checkpoint. Call context_handoff with three nonempty fields. Other development calls will run normally and their results remain active.';
 		const messages: Message[] = [...shared.messages, { role: 'user', content: directive }];
 		const options: Record<string, unknown> = { ...llmOptions, tools: shared.options.tools };
-		delete options.tool_choice;
 		const field = typeof options.max_completion_tokens === "number" ? "max_completion_tokens" : "max_tokens";
 		const configuredLimit = options[field];
 		options[field] = typeof configuredLimit === "number" && configuredLimit > 0
@@ -1643,7 +1594,7 @@ export class MemoryCompressor {
 		const { messages, options, fits } = request;
 		if (!fits) return { success: false, memoryUpdate: currentMemory, compressedCount: 0, error: 'Shared prefix plus checkpoint directive exceeds the input budget' };
 		context.onInput?.('memory_compression_handoff', messages, options);
-		const response = await callLLM(messages, options, context.stopToken, buildCompressionLLMConfig(this.config.llmConfig));
+		const response = await callLLM(messages, options, context.stopToken, this.config.llmConfig, "resolved");
 		if (context.stopToken?.stopped) throw new Error('Memory compression cancelled');
 		if (!response.success) {
 			context.onOutput?.('memory_compression_handoff', response.raw ?? response.message, { success: false });
@@ -1904,16 +1855,14 @@ export class MemoryCompressor {
 				...llmOptions,
 				tools: MEMORY_COMPRESSION_TOOLS,
 			};
-			// Some OpenAI-compatible providers reject forced tool_choice. Keep tools enabled,
-			// but repair invalid non-tool responses and fall back to XML below.
-			delete (requestOptions as Record<string, unknown>).tool_choice;
 			this.ensureCompressionRequestFits(messages, requestOptions);
 			context?.onInput?.("memory_compression_tool_calling", messages, requestOptions);
 			const response = await callLLM(
 				messages,
 				requestOptions,
 				context?.stopToken,
-				buildCompressionLLMConfig(this.config.llmConfig)
+				this.config.llmConfig,
+				"resolved"
 			);
 
 			if (context?.stopToken?.stopped) throw new Error("Memory compression cancelled");
@@ -2034,7 +1983,8 @@ export class MemoryCompressor {
 				requestMessages,
 				llmOptions,
 				context?.stopToken,
-				buildCompressionLLMConfig(this.config.llmConfig)
+				this.config.llmConfig,
+				"resolved"
 			);
 
 			if (context?.stopToken?.stopped) throw new Error("Memory compression cancelled");
@@ -2252,7 +2202,7 @@ export async function compactSessionMemoryScope(options: {
 	let messages = persistedSession.messages;
 	let lastConsolidatedIndex = persistedSession.lastConsolidatedIndex;
 	let carryMessageIndex = persistedSession.carryMessageIndex;
-	const llmOptions = buildMemoryLLMOptions(llmConfigRes.config, options.llmOptions);
+	const llmOptions = buildRawLLMOptions(llmConfigRes.config, options.llmOptions);
 	while (lastConsolidatedIndex < messages.length) {
 		const activeMessages: AgentConversationMessage[] = [];
 		if (

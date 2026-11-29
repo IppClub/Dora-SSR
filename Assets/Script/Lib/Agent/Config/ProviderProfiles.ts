@@ -1,7 +1,4 @@
 // @preview-file off clear
-// Shared by the Lua Agent runtime and the browser settings. Keep this module
-// independent of platform APIs so both TypeScript toolchains can load it.
-
 const DEEPSEEK_ORIGIN = "https://api.deepseek.com";
 const DEEPSEEK_COMPLETIONS = DEEPSEEK_ORIGIN + "/v1/chat/completions";
 const DEEPSEEK_CHAT_URLS = [DEEPSEEK_ORIGIN + "/chat/completions", DEEPSEEK_COMPLETIONS];
@@ -30,23 +27,18 @@ export function resolveOfficialDeepSeekKey(config: {url: string; apiKey: string;
 	return key === "" ? undefined : key;
 }
 
-export type StudioVisionProvider = "deepseek" | "glm-coding-cn";
-export type VisionProvider = StudioVisionProvider | "custom";
+export type BuiltinVisionProvider = "deepseek" | "glm-coding-cn";
+export type VisionProvider = BuiltinVisionProvider | "custom";
 
-// Managed gateway bindings are issued and enforced independently by Studio.
-const STUDIO_VISION_MODELS: Record<StudioVisionProvider, string> = {
-	deepseek: DEEPSEEK_FLASH,
-	"glm-coding-cn": GLM_FLASH,
-};
-
-export function isStudioVisionModel(provider: unknown, model: unknown): provider is StudioVisionProvider {
-	return (provider === "deepseek" || provider === "glm-coding-cn") && model === STUDIO_VISION_MODELS[provider];
+export function isDefaultVisionModel(provider: unknown, model: unknown): provider is BuiltinVisionProvider {
+	return (provider === "deepseek" && model === DEEPSEEK_FLASH)
+		|| (provider === "glm-coding-cn" && model === GLM_FLASH);
 }
 
 interface FixedVisionRoute {
 	chatUrls: readonly string[];
 	url: string;
-	provider: StudioVisionProvider;
+	provider: BuiltinVisionProvider;
 	model: string;
 	// A route limited to this chat model only applies without a vision override.
 	chatModel?: string;
@@ -76,47 +68,3 @@ export const VISION_REQUEST_PROFILES: Record<VisionProvider, {options: Record<st
 		headers: [],
 	},
 };
-
-interface LLMProviderPreset {
-	id: string;
-	name: string;
-	url: string;
-	model: string;
-	contextWindow: number;
-	customOptions: string;
-}
-
-// JSON strings preserve explicit null overrides in both JavaScript and Lua.
-const auxiliary = (body: string) => `{"auxiliaryOptions":${body}}`;
-const disabledThinking = auxiliary('{"reasoning_effort":null,"thinking":{"type":"disabled"}}');
-const disabledEffort = auxiliary('{"reasoning_effort":"none"}');
-const qwenAuxiliary = auxiliary('{"reasoning_effort":null,"enable_thinking":false}');
-const minimaxAuxiliary = auxiliary('{"reasoning_effort":"low","thinking":{"type":"adaptive"}}');
-const zaiOptions = '{"thinking":{"type":"enabled"},"auxiliaryOptions":{"reasoning_effort":"low","thinking":{"type":"enabled"}}}';
-
-export const LLM_PROVIDER_PRESETS: readonly LLMProviderPreset[] = [
-	{id: "deepseek", name: "DeepSeek", url: DEEPSEEK_COMPLETIONS, model: DEEPSEEK_FLASH, contextWindow: 1_000_000, customOptions: disabledThinking},
-	{id: "atomrouter", name: "AtomRouter", url: ATOMROUTER_COMPLETIONS, model: DEEPSEEK_FLASH, contextWindow: 1_000_000, customOptions: disabledThinking},
-	// Kimi K3.1 Pro cannot disable thinking. Low is its smallest supported effort.
-	{id: "moonshot", name: "Moonshot", url: "https://api.moonshot.cn/v1/chat/completions", model: "kimi-k3.1-pro", contextWindow: 1_000_000, customOptions: auxiliary('{"reasoning_effort":"low"}')},
-	{id: "qwen", name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen3.8-max", contextWindow: 1_000_000, customOptions: qwenAuxiliary},
-	{id: "openrouter", name: "OpenRouter", url: "https://openrouter.ai/api/v1/chat/completions", model: "~anthropic/claude-sonnet-latest", contextWindow: 128_000, customOptions: auxiliary('{"reasoning_effort":null,"reasoning":{"effort":"none"}}')},
-	{id: "openai", name: "OpenAI", url: "https://api.openai.com/v1/chat/completions", model: "gpt-5.6", contextWindow: 128_000, customOptions: disabledEffort},
-	{id: "aihubmix", name: "AiHubMix", url: "https://aihubmix.com/v1/chat/completions", model: "gpt-5.6-luna", contextWindow: 128_000, customOptions: disabledEffort},
-	{id: "siliconflow", name: "SiliconFlow", url: "https://api.siliconflow.cn/v1/chat/completions", model: "deepseek-ai/DeepSeek-V4.1-Flash", contextWindow: 128_000, customOptions: qwenAuxiliary},
-	{id: "volcengine", name: "VolcEngine", url: "https://ark.cn-beijing.volces.com/api/v3/chat/completions", model: "deepseek-v4-1-flash-261017", contextWindow: 128_000, customOptions: disabledThinking},
-	{id: "volcengine-coding-plan", name: "VolcEngine Coding Plan", url: "https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions", model: "ark-code-latest", contextWindow: 128_000, customOptions: disabledThinking},
-	{id: "byteplus", name: "BytePlus", url: "https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions", model: "dola-seed-2-1-turbo-260628", contextWindow: 128_000, customOptions: disabledThinking},
-	{id: "byteplus-coding-plan", name: "BytePlus Coding Plan", url: "https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions", model: "ark-code-latest", contextWindow: 128_000, customOptions: disabledThinking},
-	// MiniMax M3.1 Flash always thinks. Use low effort for auxiliary requests.
-	{id: "minimax", name: "MiniMax", url: "https://api.minimax.io/v1/chat/completions", model: "MiniMax-M3.1-Flash", contextWindow: 1_000_000, customOptions: minimaxAuxiliary},
-	{id: "minimax-cn", name: "MiniMax (CN)", url: "https://api.minimaxi.com/v1/chat/completions", model: "MiniMax-M3.1-Flash", contextWindow: 1_000_000, customOptions: minimaxAuxiliary},
-	{
-		id: "mimo", name: "Xiaomi MiMo", url: "https://api.xiaomimimo.com/v1/chat/completions", model: "mimo-v2.6-pro", contextWindow: 1_000_000,
-		customOptions: '{"max_tokens":null,"max_completion_tokens":64000,"top_p":0.95,"auxiliaryOptions":{"reasoning_effort":null,"thinking":{"type":"disabled"}}}',
-	},
-	{id: "zai", name: "ZAI", url: "https://open.bigmodel.cn/api/paas/v4/chat/completions", model: "glm-5.3", contextWindow: 1_000_000, customOptions: zaiOptions},
-	{id: "zai-coding-plan", name: "ZAI Coding Plan", url: GLM_CODING_COMPLETIONS, model: "glm-5.3", contextWindow: 1_000_000, customOptions: zaiOptions},
-	{id: "ollama", name: "Ollama", url: "http://localhost:11434/v1/chat/completions", model: "llama3.2", contextWindow: 128_000, customOptions: disabledEffort},
-	{id: "vllm", name: "vLLM", url: "http://localhost:8000/v1/chat/completions", model: "meta-llama/Llama-3.1-8B-Instruct", contextWindow: 128_000, customOptions: auxiliary('{"reasoning_effort":"none","chat_template_kwargs":{"enable_thinking":false}}')},
-];

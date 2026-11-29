@@ -3,7 +3,7 @@ import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { App, DB, Director, HttpServer, Node, TextAlign } from "Dora";
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
 import { AGENT_DEFAULTS } from 'Agent/Config/Defaults';
-import { LLM_PROVIDER_PRESETS } from 'Agent/Config/ProviderProfiles';
+import { LLM_PROVIDER_PRESETS } from 'Agent/Config/ProviderPresets';
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
 import { MobileButton, MobilePanelSurface } from "Dev/Mobile/Controls";
 import { createTextInput } from "Dev/Mobile/TextInput";

@@ -2,7 +2,7 @@
 
 核查日期：2026-11-05。范围为 Web IDE 的 `LLMConfigDialog.tsx` 和移动端的 `LLMSetup.tsx`（及其生成 Lua）。模板用于新增配置或主动套用模板；不自动覆盖数据库中已有配置。
 
-Web IDE 和移动端现在共用 `Assets/Script/Lib/Agent/Config/ProviderProfiles.ts`。更新模板、直连视觉路由或 DeepSeek 工具的官方端点时，先改这份配置。Studio 托管网关的默认参数和授权视觉模型由 `Studio/internal/studio/agent_provider_profiles.go` 管理。
+Web IDE 和移动端现在共用 `Assets/Script/Lib/Agent/Config/ProviderPresets.ts`。Agent 的直连视觉路由和 DeepSeek 工具的凭据规则由 `ProviderProfiles.ts` 管理。Studio 浏览器宿主复用 Agent 的默认视觉模型规则来校验网关返回的绑定。Studio 托管网关的默认参数和授权视觉模型由 `Studio/internal/studio/agent_provider_profiles.go` 管理。
 
 ## 本次更新
 

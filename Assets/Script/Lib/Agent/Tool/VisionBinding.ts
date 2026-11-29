@@ -1,6 +1,6 @@
 // @preview-file off clear
 import type { LLMConfig } from 'Agent/Utils';
-import { FIXED_VISION_ROUTES, isStudioVisionModel, type VisionProvider } from 'Agent/Config/ProviderProfiles';
+import { FIXED_VISION_ROUTES, isDefaultVisionModel, type VisionProvider } from 'Agent/Config/ProviderProfiles';
 
 export { VISION_PROFILE_VERSION, VISION_UNAVAILABLE_MESSAGE } from 'Agent/Config/ProviderProfiles';
 
@@ -19,7 +19,7 @@ export function resolveVisionBinding(config: LLMConfig): VisionBinding | undefin
 	if (config.studioGateway === true) {
 		const vision = config.studioVision;
 		if (!vision || config.apiKey !== "studio-agent") return undefined;
-		if (!isStudioVisionModel(vision.provider, vision.model)) return undefined;
+		if (!isDefaultVisionModel(vision.provider, vision.model)) return undefined;
 		const [url] = string.gsub(vision.url.trim(), "/+$", "");
 		if (!url.startsWith("https://") || !url.includes("/agent-host/") || !url.includes("/vision/")) return undefined;
 		return { provider: vision.provider, model: vision.model, url, apiKey: config.apiKey, studioGateway: true };
