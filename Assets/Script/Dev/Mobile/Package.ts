@@ -1,5 +1,7 @@
 import { App, Content, Path, json } from "Dora";
+import { projectFileAllowed } from "Script/Dev/ExportPolicy";
 import type { FeedEntry } from "Dev/Mobile/FeedModel";
+import type { UpdateProgress, UpdateSource } from "Script/Tools/SelfUpdater/UpdateSync";
 
 const manifestName = "dora-package.json";
 const maxPackageBytes = 256 * 1024 * 1024;
@@ -16,14 +18,7 @@ export interface PackagePreview {
 }
 
 export function packageFileAllowed(file: string): boolean {
-	const name = string.gsub(file, "\\", "/")[0];
-	if (name.startsWith("/") || name.indexOf(":") >= 0) return false;
-	const parts = name.split("/");
-	if (parts.some(part => part === ".." || part === "." || part === "")) return false;
-	if (name === ".dora/repo.json" || name === ".dora/banner.jpg" || name === ".dora/banner.png") return true;
-	return !parts.some(part => part.startsWith(".") || part === "node_modules" || part === "__MACOSX"
-		|| part.toLowerCase() === "credentials.json" || part.toLowerCase() === "config.db")
-		&& !name.toLowerCase().endsWith(".log");
+	return projectFileAllowed(file, true);
 }
 
 function fail(zh: string, en: string): never {
@@ -170,6 +165,36 @@ export function exportPackage(entry: Pick<FeedEntry, "title" | "workDir" | "file
 		const [bytes] = Content.getAttr(path);
 		if (bytes === undefined || bytes > maxPackageBytes) fail("作品包不能超过 256 MB", "Package exceeds 256 MB");
 		return { path, bytes };
+	} catch (e) {
+		Content.remove(stage);
+		throw e;
+	}
+}
+
+export type PlayableFormat = "windows" | "android" | "html" | "http";
+export type ExportTemplateOptions = {
+	chooseSource: (this: void, target: "windows-x64" | "android", errorMessage?: string) => UpdateSource | undefined;
+	onProgress: (this: void, status: UpdateProgress) => void;
+};
+
+/** Call in a Dora coroutine. Android hands off to its native signing dialog. */
+export function exportPlayable(format: PlayableFormat, root: string, entry: string, title: string, template: ExportTemplateOptions): string | undefined {
+	const exporter = require("Script.Dev.NativeGameExport") as {
+		exportAndroid: (this: void, root: string, entry: string, title: string, template: ExportTemplateOptions) => void;
+		exportWindows: (this: void, root: string, entry: string, title: string, stage: string, template: ExportTemplateOptions) => string;
+		exportPackage: (this: void, format: "html" | "http", root: string, entry: string, stage: string) => LuaMultiReturn<[string]>;
+	};
+	if (format === "android") {
+		exporter.exportAndroid(root, entry, title, template);
+		return undefined;
+	}
+	const stage = newStage();
+	try {
+		if (format === "windows") return exporter.exportWindows(root, entry, title, stage, template);
+		const [archive] = exporter.exportPackage(format, root, entry, stage);
+		const output = Path(stage, `${cleanName(title)}-web-${format}.zip`);
+		if (!Content.move(archive, output)) fail("无法保存游戏 ZIP", "Could not save the game ZIP");
+		return output;
 	} catch (e) {
 		Content.remove(stage);
 		throw e;

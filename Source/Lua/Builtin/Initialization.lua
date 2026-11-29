@@ -426,14 +426,14 @@ do
 
 	local Content_glob = Content.glob
 	local Dictionary = Dora.Dictionary
-	Content.glob = function(self, path, globs, extensionLevels)
+	Content.glob = function(self, path, globs, extensionLevels, followSymlinks)
 		local dict = Dictionary()
 		if extensionLevels then
 			for k, v in pairs(extensionLevels) do
 				dict[k] = v
 			end
 		end
-		return Content_glob(self, path, globs, dict)
+		return Content_glob(self, path, globs, dict, followSymlinks)
 	end
 
 	local Content_searchFilesAsync = Content.searchFilesAsync
@@ -953,6 +953,9 @@ do
 	registerCommonEvent(Dora.Particle, "Finished")
 
 	registerCommonEvent(Dora.Playable, "AnimationEnd")
+	if Dora.VideoNode then
+		registerCommonEvent(Dora.VideoNode, "VideoEnd")
+	end
 
 	registerCommonEvent(Dora.Body, "BodyEnter")
 	registerCommonEvent(Dora.Body, "BodyLeave")
@@ -1496,6 +1499,17 @@ do
 		Dora[k] = v
 	end
 	setmetatable(package.loaded, {__index = Dora})
+
+	-- Record the engine environment before a project can load its own modules.
+	local compilerModules = {}
+	for _, modules in ipairs({package.loaded, package.preload, Dora}) do
+		for name, value in pairs(modules) do
+			if type(name) == "string" and value then
+				compilerModules[name] = true
+			end
+		end
+	end
+	Dora._compilerRuntimeModules = compilerModules
 
 	local globals = {} -- available global value storage
 	_G.globals = globals

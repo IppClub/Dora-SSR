@@ -820,6 +820,9 @@ class AudioSource extends Node {
 class VideoNode extends Sprite {
 	ref?: Ref<Dora.VideoNode.Type>;
 
+	/** 非循环播放自然结束且内嵌音轨播完时触发。 */
+	onVideoEnd?(this: void): void;
+
 	/**
 	 * 包含 Theora 视频流的 Ogg（`.ogv`）文件路径。VideoNode 通过 Dora Content
 	 * 读取，支持 Theora 4:2:0/4:2:2/4:4:4 软件解码，并自动同步播放内嵌 Vorbis 音轨。
@@ -885,7 +888,7 @@ class Label extends Node {
 
 	/**
 	 * Alpha 阈值。透明度低于此值的像素将不会被绘制。
-	 * 仅在 `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_spritealphatest")` 时有效。
+	 * 仅在 `label.effect = SpriteEffect("builtin:vs_sprite", "builtin:fs_fontalphatest")` 时有效。
 	 */
 	alphaRef?: number;
 

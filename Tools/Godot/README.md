@@ -3,7 +3,7 @@
 当前升级候选为 Godot **4.7.2-stable**，macOS arm64 Metal、Linux ARM64 EGL Release（virgl）与 x64 EGL Release（QEMU/llvmpipe）最小项目切换验收已通过；新版状态见 [TRACKING.md](TRACKING.md)。下文既有多平台运行记录属于 4.6 基线，不能直接视为 4.7.2 已通过。导入/导出使用匹配的 4.7 编辑器，当前固定 4.7.2。
 
 
-测试、验证与诊断程序已迁至 Dora-Example 的 `Test/Godot`，旧 Metal 原型位于 `Test/LibGodotMetalProbe`。生产构建与包/SDK完整性校验仍由本目录维护。运行本文测试命令前，先从引擎根目录执行 `xmake dora-test-deps --env-file=/path/to/test-env`，或设置 `DORA_TEST_REPO=/absolute/path/to/Dora-Example`；Python/Shell 测试使用 `DORA_ENGINE_ROOT` 指向当前引擎，未设置时从引擎工作目录解析。统一轻量入口为 `xmake dora-test --repo=/path/to/Dora-Example --suite=godot-contract`。
+测试、验证与诊断程序已迁至 Dora-Example 的 `Test/Godot`，旧 Metal 原型位于 `Test/LibGodotMetalProbe`。生产构建与包/SDK完整性校验仍由本目录维护。运行本文测试命令前，先从引擎根目录执行 `xmake test-deps --env-file=/path/to/test-env`，或设置 `DORA_TEST_REPO=/absolute/path/to/Dora-Example`；Python/Shell 测试使用 `DORA_ENGINE_ROOT` 指向当前引擎，未设置时从引擎工作目录解析。统一轻量入口为 `xmake test-suite --repo=/path/to/Dora-Example --suite=godot-contract`。
 
 第三方依赖采用完整独立LibGodot模式：保留Godot各平台原有依赖实现，Dora分别构建自己的版本；库共享开关和codec函数表实验已移除，历史见归档（`history/2026-11-03-library-sharing-removed/README.md`）。
 
@@ -23,9 +23,9 @@ Web PCM 更新（2026-10-29）：宿主与 Godot 运行在同一 window 线程�
 
 ## 默认正式组件（Dora 1.10.0）
 
-Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake dora-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 为 arm64、Windows 为 x64/WGL，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
+Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 为 arm64、Windows 为 x64/WGL，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
 
-Android 的默认 Gradle APK/AAB包含各选定ABI的Godot运行库及vendor Java AAR；原生库按ABI串行构建，正式库采用Release。`xmake dora-web` 默认包含WebGL2桥接和独立Godot JS/WASM。`xmake dora-studio` 同时生成专用Agent引擎和pthread游戏Player，`Studio/pnpm build`也会执行此步骤。Studio准备、打包和Go静态服务均包含Godot资源及通知；Godot内容要求COOP/COEP，普通Dora离线HTML不初始化Godot。
+Android 的默认 Gradle APK/AAB包含各选定ABI的Godot运行库及vendor Java AAR；原生库按ABI串行构建，正式库采用Release。`xmake web` 默认包含WebGL2桥接和独立Godot JS/WASM。`xmake studio` 同时生成专用Agent引擎和pthread游戏Player，`Studio/pnpm build`也会执行此步骤。Studio准备、打包和Go静态服务均包含Godot资源及通知；Godot内容要求COOP/COEP，普通Dora离线HTML不初始化Godot。
 
 iOS默认arm64包嵌入`DoraGodot.framework`，Dora Apple2/Godot Apple4门槛保持不变；包含运行库不代表已完成iOS正向渲染验收。需要旧架构或明确裁剪时，桌面用`--dora_godot_runtime=n`、打包用`--without-godot`、Android用`-Pdora.godot=false`、Web用`DORA_WEB_GODOT=0`。`--godot-runtime`仅用于显式替换经过验证且模式/架构/后端匹配的包。
 
@@ -117,7 +117,7 @@ python3 $DORA_TEST_REPO/Test/Godot/tests/with_weston.py --logs /absolute/path/to
 运行库部署包校验：
 
 ```sh
-python3 Tools/Godot/verify_package.py /absolute/path/to/runtime-package
+xmake lua Tools/Godot/verify_package.lua /absolute/path/to/runtime-package
 python3 $DORA_TEST_REPO/Test/Godot/tests/package_integrity.py
 ```
 
@@ -140,7 +140,7 @@ $DORA_TEST_REPO/Test/Godot/test_macos.sh
 $DORA_TEST_REPO/Test/LibGodotMetalProbe/test_matrix.sh
 ```
 
-需要 Xcode、xmake、Python 3 和 Pillow。运行库从 `Source/3rdParty/Godot` 的固定 vendor 源码构建，prepare 入口只读校验；构建依赖缓存、动态库和测试包位于 `build/`（外部 SDK/工具链保持原安装位置）。第一个命令构建完整标准模块的 Godot 运行时和可选 Dora 测试入口，开启 Metal API Validation，检查动画、暂停/恢复、输入、场景重载和节点移除后重建。第二个命令对原始条码原型执行 2/3/4 缓冲的真实 GPU 回归，包含消费者积压。
+构建需要 Xcode 和 xmake 3.x；下面 Dora-Example 的外部验收程序另需 Python 3 和 Pillow。运行库从 `Source/3rdParty/Godot` 的固定 vendor 源码构建，prepare 入口只读校验；构建依赖缓存、动态库和测试包位于 `build/`（外部 SDK/工具链保持原安装位置）。第一个命令构建完整标准模块的 Godot 运行时和可选 Dora 测试入口，开启 Metal API Validation，检查动画、暂停/恢复、输入、场景重载和节点移除后重建。第二个命令对原始条码原型执行 2/3/4 缓冲的真实 GPU 回归，包含消费者积压。
 
 报告分别位于：
 
@@ -272,13 +272,13 @@ GPU 纹理与 fence 协议。`tests/particle_key.py` 单独检查材质键的填
 
 ```sh
 DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh
-xmake dora-package --platform=macosx --arch=arm64 --mode=release \
+xmake app-package --platform=macosx --arch=arm64 --mode=release \
   --godot-runtime="$PWD/build/godot-runtime/release/package"
 ```
 
 macOS Godot整合1.0限定Apple Silicon，默认输出arm64包；显式`--without-godot --arch=universal`可构建原有Dora-only universal包。Windows Godot包使用`--arch=x64`，Linux使用与运行库清单一致的`--arch=x86_64`或`--arch=arm64`。未传`--godot-runtime`时，自动构建并打包正式Godot组件。
 
-Windows优化运行库使用`python Tools/Godot/build_windows_runtime.py --target template_release --arch x86_64`；Linux使用`DORA_GODOT_TARGET=template_release Tools/Godot/build_linux_runtime.sh`。Debug仍是两个入口的默认值，Release应使用独立build目录，避免把旧目标的产物误当成当前包。
+Windows优化运行库使用`xmake lua Tools/Godot/build_windows_runtime.lua --target template_release --arch x86_64`；Linux使用`DORA_GODOT_TARGET=template_release Tools/Godot/build_linux_runtime.sh`。Debug仍是两个入口的默认值，Release应使用独立build目录，避免把旧目标的产物误当成当前包。
 
 Linux在隔离或离线构建机上可用`DORA_APPIMAGETOOL=/absolute/path/to/appimagetool-<host-arch>.AppImage`显式指定已校验的主机架构工具，并用`DORA_APPIMAGE_RUNTIME=/absolute/path/to/runtime-<target-arch>`固定目标架构的AppImage runtime；未设置时仍由工具使用缓存或网络获取缺失项。交叉打包时工具自身架构必须匹配构建主机，输出架构由`--arch`决定。普通Linux随包测试可重复传`--runner`为目标二进制增加执行前缀；报告会保留该前缀，转译或模拟执行不能冒充原生硬件验收。
 
@@ -345,13 +345,13 @@ DORA_GODOT_TEST_AUDIO=1 DORA_GODOT_TEST_ALIASES=1 $DORA_TEST_REPO/Test/Godot/tes
 Android 优化运行库使用独立输出，不覆盖默认 Debug 包：
 
 ```sh
-python3 Tools/Godot/build_android_runtime.py --sdk "$ANDROID_HOME" --target template_release --arch arm64 --jobs 2
+xmake lua Tools/Godot/build_android_runtime.lua --sdk "$ANDROID_HOME" --target template_release --arch arm64 --jobs 2
 ```
 
 Android arm64 Release 默认使用原生 xmake；可隔离原生包与日志：
 
 ```sh
-python3 Tools/Godot/build_android_runtime.py --sdk "$ANDROID_HOME" \
+xmake lua Tools/Godot/build_android_runtime.lua --sdk "$ANDROID_HOME" \
   --target template_release --arch arm64 --jobs 4 \
   --build-dir build/godot-android-xmake/release-arm64
 ```
@@ -365,7 +365,7 @@ Debug / Release 和 arm64、arm32、x86_64 均使用原生 xmake；`auto` 仅为
 Java/resources 默认从 vendor 源码构建，使用固定上游 Gradle/AGP/Kotlin 配置，不触发 SCons 或原生编译：
 
 ```sh
-python3 Tools/Godot/prepare_android_aar.py --sdk "$ANDROID_HOME" \
+xmake lua Tools/Godot/prepare_android_aar.lua --sdk "$ANDROID_HOME" \
   --vendor-build-dir build/godot-android-xmake/vendor-java \
   --output build/godot-android-xmake/java
 ```
@@ -501,7 +501,7 @@ Godot 对象泄漏警告。Linux EGL 与 Windows WGL 的音频 ABI 2 实际运�
 
 ## Linux EGL 验证
 
-在 Linux 主机安装 C++20 编译器、EGL/GLES3 开发头文件和 Python 3/venv 后运行：
+在 Linux 主机安装 C++20 编译器、EGL/GLES3 开发头文件和 xmake 3.x 后运行；Dora-Example 的外部验收程序另需 Python：
 
 ```sh
 $DORA_TEST_REPO/Test/Godot/tests/gl/run.sh
@@ -625,10 +625,10 @@ Metal 驱动提供。Windows Dora 节点的源码项目与导入 PCK 两组测�
 以编译节点的透明度处理着色器及其他自定义效果。GLSL 优化器的 C 源文件按 C11
 编译，以保留与 C++ 调用方匹配的 C 符号。渲染器不匹配时，节点构造会直接失败。
 
-在具备 Visual C++ / Python / xmake 环境的 Windows 主机上：
+在具备 Visual C++ / xmake 3.x 环境的 Windows 主机上（外部 Python 验收工具按需安装）：
 
 ```powershell
-python Tools/Godot/build_windows_runtime.py
+xmake lua Tools/Godot/build_windows_runtime.lua
 python $DORA_TEST_REPO/Test/Godot/test_windows.py --skip-build
 ```
 
@@ -636,7 +636,7 @@ WGL x64 Release 默认选择原生 xmake 构建入口。
 Linux 交叉构建示例（需要 xmake 3.x 和 MinGW-w64 SDK；旧版 xmake 会在配置前被明确拒绝，可用 `--xmake /path/to/xmake` 指定工具）：
 
 ```sh
-python3 Tools/Godot/build_windows_runtime.py \
+xmake lua Tools/Godot/build_windows_runtime.lua \
   --target template_release --backend WGL --arch x86_64 \
   --xmake-sdk /usr --xmake-cross x86_64-w64-mingw32-
 ```
@@ -688,14 +688,14 @@ Windows宿主按构建环境只编入一种Godot桥接。默认是WGL；设置
 Godot D3D12运行库需要Godot NIR依赖；先按上游脚本安装，再显式给出目录：
 
 ```powershell
-python Tools/Godot/build_windows_runtime.py --backend D3D12 `
+xmake lua Tools/Godot/build_windows_runtime.lua --backend D3D12 `
   --mesa-libs C:\path\to\godot-nir --arch x86_64
 ```
 
 D3D12 也只通过原生 xmake 构建；本轮不做 D3D12 动态渲染验收：
 
 ```powershell
-python Tools/Godot/build_windows_runtime.py --backend D3D12 `
+xmake lua Tools/Godot/build_windows_runtime.lua --backend D3D12 `
   --builder xmake --target template_release --arch x86_64 `
   --mesa-libs C:\path\to\godot-nir
 ```
@@ -770,7 +770,7 @@ ARM 虚拟机没有为窗口暴露传统 IMM32 context，因此这证明自动�
 Linux 上可用 MinGW 交叉编译运行库：
 
 ```sh
-python3 Tools/Godot/build_windows_runtime.py --jobs 2
+xmake lua Tools/Godot/build_windows_runtime.lua --jobs 2
 python3 $DORA_TEST_REPO/Test/Godot/tests/wgl/build.py --godot-source Source/3rdParty/Godot --dora-objects
 ```
 
@@ -944,9 +944,9 @@ SDL/EGL、主循环和音频设备。Godot 不创建 Android 渲染视图，双�
 准备 xmake 3.x 与上述工具链后执行（不需要 SCons/venv）：
 
 ```sh
-python3 Tools/Godot/prepare_android_aar.py
+xmake lua Tools/Godot/prepare_android_aar.lua
 python3 $DORA_TEST_REPO/Test/Godot/prepare_android_test_assets.py
-python3 Tools/Godot/build_android_runtime.py --sdk "$ANDROID_HOME" --jobs 2
+xmake lua Tools/Godot/build_android_runtime.lua --sdk "$ANDROID_HOME" --jobs 2
 Projects/Android/Dora/gradlew -p Projects/Android/Dora :app:assembleDebug \
   -Pdora.godot=true -Pandroid.experimental.lint.version=8.9.3 -Pdora.godot.test=true -Pdora.android.abis=arm64-v8a \
   -Pdora.android.jobs=2 --max-workers=2 --no-daemon
@@ -1078,9 +1078,9 @@ Dora ABI。标准 Godot 模块保持启用；当前包没有额外的 iOS 原生
 iOS Debug / Release 均使用原生 xmake，不把 archive/framework 构建成功作为动态渲染通过：
 
 ```sh
-python3 Tools/Godot/build_ios_runtime.py --device simulator --target template_release \
+xmake lua Tools/Godot/build_ios_runtime.lua --device simulator --target template_release \
   --builder xmake --jobs 4 --build-dir build/godot-ios-xmake/simulator
-python3 Tools/Godot/link_ios_runtime.py --device simulator \
+xmake lua Tools/Godot/link_ios_runtime.lua --device simulator \
   --build-dir build/godot-ios-xmake/simulator
 ```
 
@@ -1099,8 +1099,8 @@ SDK 路径逐文件展开，重复 include 保留首次位置；该检查不代�
 xmake Debug 构建和宿主用例：
 
 ```sh
-python3 Tools/Godot/build_ios_runtime.py --device simulator --jobs 2
-python3 Tools/Godot/link_ios_runtime.py --device simulator
+xmake lua Tools/Godot/build_ios_runtime.lua --device simulator --jobs 2
+xmake lua Tools/Godot/link_ios_runtime.lua --device simulator
 python3 $DORA_TEST_REPO/Test/Godot/build_ios_host.py --device simulator --jobs 2
 # 从 xcrun simctl list 中选择已启动的专用测试模拟器 UDID。
 python3 $DORA_TEST_REPO/Test/Godot/tests/ios/run_node.py --udid YOUR_TEST_SIMULATOR_UDID \
@@ -1174,13 +1174,13 @@ Godot 双引擎上验收。该全量状态探针也未做性能验收。
 Debug / Release 均使用原生 xmake；不安装或调用 SCons：
 
 ```sh
-python3 Tools/Godot/build_web_runtime.py --target template_release \
+xmake lua Tools/Godot/build_web_runtime.lua --target template_release \
   --jobs 4 --build-dir build/godot-web-xmake/release
 ```
 
 该入口要求 xmake 3.x；使用 Dora 管理的 Emscripten SDK，报告记录目标实际编译器，
 不采用调用端 PATH 的版本推测。对象/生成物/JS/WASM 位于独立 `build/godot-xmake/web/wasm32`，
-封包放在指定目录的 `package`。允许上游 Python 生成器，不调用 SCons 编译。
+封包放在指定目录的 `package`。自有构建与代码生成入口均使用 Lua，不调用 SCons 编译；Emscripten 等三方工具内部的 Python 保持原样。
 当前源码及链接已接入，构建和浏览器验收状态以 [TRACKING.md](TRACKING.md) 为准。
 排查原生 Wasm trap 时可设置 `DORA_GODOT_WEB_PROFILE_FUNCTIONS=1` 保留函数名；
 这会使用诊断链接设置。正常构建不设置该变量，诊断包与验收候选分开保存。
@@ -1191,7 +1191,7 @@ python3 Tools/Godot/build_web_runtime.py --target template_release \
 以下为 xmake Debug 构建和独立消费端用例：
 
 ```sh
-python3 Tools/Godot/build_web_runtime.py --jobs 2
+xmake lua Tools/Godot/build_web_runtime.lua --jobs 2
 python3 $DORA_TEST_REPO/Test/Godot/tests/web/run_runtime.py --buffers 2 --output build/godot-web/runtime-matrix-2
 python3 $DORA_TEST_REPO/Test/Godot/tests/web/run_runtime.py --buffers 3 --output build/godot-web/runtime-matrix-3
 python3 $DORA_TEST_REPO/Test/Godot/tests/web/run_runtime.py --buffers 4 --output build/godot-web/runtime-matrix-4
@@ -1236,13 +1236,13 @@ Emscripten 的主线程阻塞诊断原文保留在 `browser_errors` / `browser_d
 Godot与Dora的Release分别构建，运行库默认仍输出Debug包；Release不会覆盖该包：
 
 ```sh
-python3 Tools/Godot/build_web_runtime.py --target template_release --jobs 2
+xmake lua Tools/Godot/build_web_runtime.lua --target template_release --jobs 2
 DORA_WEB_GODOT=1 DORA_WEB_GODOT_DIAGNOSTICS=0 \
 DORA_WEB_GODOT_RUNTIME_DIR="$PWD/build/godot-web/release/package" \
 DORA_WEB_BUILD_DIR="$PWD/build/godot-web/release-build" \
 DORA_WEB_PACKAGE_DIR="$PWD/build/godot-web/release-probe" \
 DORA_WEB_PLAYER_PACKAGE_DIR="$PWD/build/godot-web/release-player" \
-DORA_WEB_BUILD_LOVE_PROBE=0 xmake dora-web -P "$PWD" --mode=release --profile=dora-preset --jobs=2
+DORA_WEB_BUILD_LOVE_PROBE=0 xmake web -P "$PWD" --mode=release --profile=dora-preset --jobs=2
 ```
 
 `dora-preset`是默认交付配置，包含Dora Demo通常启用的模块。`core`只用于明确需要最小宿主的裁剪场景，不能用其验收结果替代默认配置。
@@ -1254,12 +1254,12 @@ DORA_WEB_BUILD_LOVE_PROBE=0 xmake dora-web -P "$PWD" --mode=release --profile=do
 原Debug实验命令保留如下：
 
 ```sh
-python3 Tools/Godot/build_web_runtime.py --jobs 2
+xmake lua Tools/Godot/build_web_runtime.lua --jobs 2
 DORA_WEB_GODOT=1 DORA_WEB_GODOT_DIAGNOSTICS=1 \
 DORA_WEB_BUILD_DIR="$PWD/build/godot-web/dora-build" \
 DORA_WEB_PACKAGE_DIR="$PWD/build/godot-web/dora-probe" \
 DORA_WEB_PLAYER_PACKAGE_DIR="$PWD/build/godot-web/dora-player" \
-DORA_WEB_BUILD_LOVE_PROBE=0 xmake dora-web --mode=debug --profile=core --jobs=2
+DORA_WEB_BUILD_LOVE_PROBE=0 xmake web --mode=debug --profile=core --jobs=2
 python3 $DORA_TEST_REPO/Test/Godot/tests/web/run_node_matrix.py
 ```
 
@@ -1434,7 +1434,7 @@ python3 $DORA_TEST_REPO/Test/Godot/tests/bindings/run_ownership_failure_macos.py
 
 预期模块失败码为2，必须完成原生生命周期清理且无对象泄漏、GPU错误或pending；GUI既有实例激活、崩溃或缺少预期故障均不算通过。Wa用例故意将Sprite转换导入改为缺失名称，触发创建节点之后的懒链接失败。
 
-macOS嵌入运行库对dora-metal显示后端固定使用Godot已有的lazy着色器库加载：首次使用时同步编译，避免初始化故障快速退出后仍遗留Metal库编译回调。iOS本来采用该策略。渲染能力不减少，首次使用着色器的耗时可能改变；这不是修复Godot所有异步编译路径的声明。prepare.py与包清单记录该配置及实际驱动源码哈希。
+macOS嵌入运行库对dora-metal显示后端固定使用Godot已有的lazy着色器库加载：首次使用时同步编译，避免初始化故障快速退出后仍遗留Metal库编译回调。iOS本来采用该策略。渲染能力不减少，首次使用着色器的耗时可能改变；这不是修复Godot所有异步编译路径的声明。prepare.lua与包清单记录该配置及实际驱动源码哈希。
 
 ### Linux 显式转译下的功能回归
 
@@ -1580,3 +1580,92 @@ python3 "$DORA_TEST_REPO/Test/Godot/tests/android/run_warm_cache.py" \
 ```
 
 入口保持严格校验失败码，要求两次是不同应用进程、暖启动前缓存哈希与冷退出后完全一致，并读取专用userdebug模拟器的实际GLSC binary内容保存证据。可选`--probe`仅生成明确失败的补充诊断，不能通过验收；不重复启动、不改驱动能力或cache开关。结束后由任务所有者归档证据、卸载本轮测试APK并关闭模拟器。实际长度保存的CPU回归为`Test/Godot/test_shader_cache_binary.py --output /fresh/length --baseline-ref b206381f2`，不替代真实binary恢复验证。
+
+## 内置素材导入与跨平台检查
+
+桌面 `execute_command` 的 Lua 注入函数 `importGodotAssets` 直接调用内置 LibGodot，不执行 Godot 命令行，也不启动场景、Autoload 或用户脚本。先停止正在运行的 Godot 工程，然后调用：
+
+```lua
+local result = importGodotAssets({project=".", paths={"art/player.png", "audio/jump.wav", "models/player.glb"}, force=false})
+assert(result.success)
+```
+
+路径相对于 Agent 工作区，素材必须位于所选 Godot 工程内。首批支持 PNG/JPEG/WebP/SVG/BMP/TGA、WAV/MP3/Ogg Vorbis、TTF/OTF/WOFF/WOFF2 和 glTF/GLB，支持按文件设置图片 mipmap、WAV 循环和 MP3/Ogg 循环及起点（见下文）。字体、模型保持默认导入设置。图片保存为无损 PortableCompressedTexture2D，音频和字体保存为 Godot 原生资源，模型保存为 PackedScene。模型始终重新导入，以覆盖外部纹理／buffer 的变化。其他模型格式、自定义编辑器导入插件及已有编辑器导入配置暂不支持；明确返回失败并保留原配置。
+
+函数返回并打印批量结果，也附加到 `execute_command.godotImports`；任一批次失败会使命令失败，没有新增独立 Agent tool。每个文件返回 `success/status/path/output/message`。服务写入 `.godot/imported`、原素材旁的 `.import` 及 UID 缓存，不改原素材。普通素材按源文件、产物 SHA-256 及有效设置的规范化哈希判定缓存；`force` 可按保留的设置重新导入。`.import` 使用标准 Godot importer 标识，附加 `[dora]` 区域记录缓存所有权，官方编辑器可以从原素材重新导入。版本管理保留 `.import`，忽略 `.godot`。成功导入后仍需 `build` 和预览，导入不代表代码或画面验证成功。
+
+公共实现位于 `runtime_check.h`、`runtime_import.h`、`runtime_check_boot.h` 和 `runtime_service_api.inc`。宿主的线程调度统一在 `GodotNode.cpp`，ABI 加载与结果复制统一在 `GodotRuntimeServices.h`。Metal、WGL/EGL/GLES、D3D12 只提供设备／上下文及符号解析适配；Web 另外复制独立 WASM 堆之间的字符串和工程资源。检查入口覆盖 macOS/iOS、Windows WGL/D3D12、Linux/Android GL 和 WebGL；素材导入只开放 macOS、Windows、Linux。旧 runtime 缺少扩展时报告能力错误，不回退外部进程。Dora Studio 不提供 Godot 开发支持。
+
+测试位于 Dora-Example：`Test/Godot/tests/services/import_macos.mm`（真实 LibGodot 导入、缓存、资源 preload、检查与项目生命周期），`Test/Godot/tests/web/test_compiler_bridge.mjs`（跨堆传输及异常清理），以及 `Test/Agent/test_godot_import_runtime.py`（execute_command 注入函数与模型结果）。其他平台仍需在对应设备／CI 执行，macOS 验收不能替代这些平台的运行验证。
+
+## 静态场景查询
+
+`execute_command` 的 Lua 环境注入 `inspectGodotScene`，不新增 Agent tool：
+
+```lua
+local scene = inspectGodotScene({path="main.tscn"})
+assert(scene.success)
+local player = inspectGodotScene({path="main.tscn", nodePath="Player", maxNodes=32, maxProperties=32})
+```
+
+文件路径相对于工作区；默认查找文件最近的 Godot 工程，也可显式指定 `project`。直接调用内置 runtime 的版本化 `GodotBridgeScene` API，各后端共用 `runtime_scene.h`。使用 Godot VariantParser 的元数据模式：资源引用用原生空 Resource 占位，不调用 ResourceLoader，不构造场景节点，不运行 GDScript／自定义 Resource／Autoload，不切换工程设置。查询线程的诊断与游戏运行错误隔离，其他工作线程的真实游戏错误仍会记录。`Object(...)` 明确拒绝；类型容器保留原始值而不加载其脚本来验证类型。元数据模式的改动不影响普通 Godot 资源解析。
+
+返回 `nodes/resources/subresources/connections`、总数、警告和截断标记；脚本、实例场景及嵌套资源值保留引用和类型。节点属性是源文件实际写入的属性，继承／实例场景不展开，脚本导出定义、默认值与运行时属性不推测，查询成功也不代表构建验证通过。`nodePath` 是节点相对路径，根为 `.`，不是文件路径；它只过滤节点，资源声明和信号连接仍提供场景级信息。结果自动打印并附加到命令的 `godotScenes`；失败会使命令失败。查询不标记源码为待构建。
+
+默认返回至多 128 个节点、每个节点／子资源 64 个属性；允许 `maxNodes=1..512`、`maxProperties=0..128`。外部资源、子资源和信号连接各返回至多 128 项。源文件上限 2 MiB、8192 节；嵌套解析上限 64 层，报告值上限 8 层，每个集合最多 64 项、字符串最多 2048 字符，整体值预算 4096；不完整输出标记 `truncated`。超过 256 KiB 的报告明确失败，应收窄 `nodePath` 或减少返回节点／属性。二进制 `.scn` 与 Dora Studio 暂不支持。
+
+Web 桥接为查询建立独立的临时元数据镜像，只复制当前场景／工程配置正文，其他文件仅建立存在标记，不覆盖运行中工程的文件；查询结束或失败后回收镜像。不会跟随源符号链接。桌面版在原路径上只读查询，拒绝越出工程的目标路径。
+
+Dora-Example 测试：`Test/Godot/tests/services/run_scene_macos.py` 验证真实 runtime 查询、类型值／引用／连接、限制、源码保持、脚本与 Autoload 不执行，以及查询其他工程时活动工程不变；`Test/Agent/test_godot_scene_runtime.py` 验证真实编译器及注入函数、失败传递、工具集合不变；`Test/Godot/tests/web/test_scene_bridge.mjs` 验证 Web 独立堆与活动文件隔离、部分写入回滚。跨平台桥接仍需在目标平台运行验收。
+
+## Godot 错误日志转发
+
+内置 runtime 的错误、警告以及 GDScript `printerr()` 通过可选的 `GodotBridgeLog` API 接入 Dora 原有日志通道，以 `[Godot]` 为前缀。原生日志窗口、Web IDE 和 `cli agent log` 读取同一份 Dora 日志；不新增 Agent tool。Godot 错误回调提供的文件、行号、函数名会保留，`printerr()` 仅包含原始文本；普通 `print()` 和完整脚本堆栈不在本次转发范围内。
+
+各后端共用 `runtime_log.h` 和宿主 `GodotRuntimeLog.h`。Godot 回调只写线程安全的有界队列，宿主在渲染线程取出后调用 Dora 日志入口，不在 Godot 全局日志锁内回调宿主。队列最多保留 128 条、每条最多 8192 字节，UTF-8 截断不拆字符；溢出后输出丢弃条数。每帧最多取出 129 条，防止持续输出阻塞宿主。警告不会改变 `lastError`，错误继续遵循原有首错记录和停止行为；已转发的错误摘要不再由 `GodotNode` 重复输出。
+
+日志捕获覆盖工程启动、运行及卸载。编译／导入／静态场景查询的调用线程诊断保留在服务结果中，其他线程上的真实运行错误仍可转发。Web 通过标量入口复制独立 WASM 堆之间的日志文本和级别；原生桥接头不传递 Godot／STL 对象。旧库缺少扩展时仍保持原有 `lastError` 行为，重新构建宿主和运行库后启用新日志流。
+
+Dora-Example 测试：`Test/Godot/test_runtime_logs.py` 覆盖生产队列和宿主转发的并发、隔离、级别、UTF-8／容量限制、去重和旧库回退；`Test/Godot/tests/web/test_log_bridge.mjs` 覆盖跨堆复制及关闭后的取出；二者已接入协议 CI。`Test/Godot/test_native_runtime_logs.py --engine /path/to/Dora --library /path/to/libdora_godot.dylib --output /fresh/output` 在临时用户目录启动真实宿主，通过内置 runtime 触发错误／警告／stderr／卸载输出，再从 Web IDE 使用的 `/log` 接口核对内容、级别和去重。真实运行验收需要目标系统的图形环境，交叉语法检查不能替代设备运行。
+
+## 按文件指定导入设置
+
+```lua
+local result = importGodotAssets({
+	project=".",
+	paths={"art/player.png", "audio/music.ogg", "audio/jump.wav"},
+	settings={
+		["art/player.png"]={mipmaps=true},
+		["audio/music.ogg"]={loop=true, loopOffsetSeconds=0.5},
+		["audio/jump.wav"]={loop=false},
+	},
+})
+assert(result.success)
+```
+
+`settings` 的键必须与 `paths` 中的路径完全一致；每个值是该文件的增量设置，不传时沿用此前由 Dora 保存的设置。图片支持 `mipmaps` 布尔值（默认 false）；WAV 支持 `loop` 布尔值，不指定时保留 WAV 内嵌循环点，显式 true 使用整段向前循环。MP3/Ogg 支持 `loop`（默认 false）与 `loopOffsetSeconds`（默认 0，有限非负秒数；启用循环时必须小于音频长度）。字体和模型暂无可配置项。未知字段、错误类型和不适用于文件类型的设置明确失败，不忽略。Godot 4 的纹理过滤／重复由节点、材质或项目的采样设置控制，不属于图片导入参数。
+
+有效设置附加在逐文件结果的 `settings` 中，同时保存在 `.import` 的 `[dora]` 区域，并同步相应的标准 `[params]` 参数；不修改已有编辑器管理的 `.import`。部分设置与历史值合并，发送默认值可将某一项恢复默认。设置变化会使缓存失效，即使源文件未变也重新导入；相同设置或省略设置可命中缓存。旧 Dora 产物尚无设置记录时按原来的默认行为处理。
+
+宿主请求导入 API v2，以防旧 runtime 静默忽略设置；缺少该版本时要求重建 runtime，不启动外部编辑器。新版 runtime 仍接受旧的 v1 调用，保留默认导入调用兼容性。测试新增了设置缓存／合并／force、非法参数保留原产物和元数据、实际资源重载后的 mipmap／WAV／MP3／Ogg 循环属性，以及真实 execute_command 注入函数的设置结果与失败传递。
+
+### Read-only live scene snapshots
+
+`GodotNode.inspectRuntimeSceneAsync(project, optionsJson, callback)` uses the optional
+`dora_godot_get_runtime_scene_api` ABI v1, shared across renderer backends. It runs
+on the runtime owner/render thread and only inspects an already active matching
+project. Old libraries report a capability error. No external Godot process,
+resource loading, project switch, input injection or script invocation is used.
+
+Agent Lua exposes `inspectGodotRuntimeScene({project=".", nodePath="Main",
+properties={"position", "script:hp", "script:won"}, maxNodes=128})` inside
+`execute_command`; results also populate `godotRuntimeScenes`. Native state uses
+an explicit type/property allowlist. Optional nodeType filters exact native class
+names while retaining the traversal bound. GDScript instance backing storage is read
+without `Object::get`, `_get`, script getters, property-list hooks or expression
+evaluation. Static/computed members, objects and containers are unavailable.
+Reports include typed values and explicit truncation. Query/node/property/string,
+traversal and response limits are enforced in the native runtime, not only Lua.
+
+Native regression: `Dora-Example/Test/Godot/tests/services/run_live_scene_macos.py`.
+Registered Agent injection regression: `Test/Agent/test_godot_live_scene_runtime.py`.

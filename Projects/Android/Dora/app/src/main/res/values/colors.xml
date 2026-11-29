@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="colorPrimary">#3F51B5</color>
-    <color name="colorPrimaryDark">#303F9F</color>
-    <color name="colorAccent">#FF4081</color>
+    <!-- Keep this palette aligned with Tools/dora-dora/src/Theme.ts. -->
+    <color name="ide_background">#1D1D1D</color>
+    <color name="ide_panel">#161616</color>
+    <color name="ide_surface_raised">#242424</color>
+    <color name="ide_text">#EEEEEE</color>
+    <color name="ide_text_secondary">#88EEEEEE</color>
+    <color name="ide_disabled_text">#9A9A9A</color>
+    <color name="ide_accent">#FAC03D</color>
+    <color name="ide_accent_muted">#1FFAC03D</color>
+    <color name="ide_divider">#20FFFFFF</color>
+    <color name="ide_error">#F44336</color>
 </resources>

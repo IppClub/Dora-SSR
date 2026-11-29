@@ -11,6 +11,7 @@ import * as AgentConfig from 'Agent/Config/Defaults';
 import * as AgentToolRegistry from 'Agent/Tool/Registry';
 import * as AgentRuntimePolicy from 'Agent/Runtime/Policy';
 import * as LocalAgent from 'Agent/Runtime/LocalAgent';
+import * as TeamWake from 'Agent/Runtime/TeamWake';
 import * as Tools from 'Agent/Tools';
 import {
 	TABLE_SESSION,
@@ -23,8 +24,10 @@ import {
 	getSessionOperableTaskIds,
 	requireAgentStorage,
 } from 'Agent/Storage/Database';
-import { DualLayerStorage } from 'Agent/Runtime/Memory';
-import { Log, getLLMConfig, normalizeAgentCompletionReport, safeJsonDecode, safeJsonEncode, sanitizeUTF8, validateAgentLLMConfig } from 'Agent/Utils';
+import * as InputInbox from 'Agent/Runtime/InputInbox';
+import type { InputSubmission } from 'Agent/Runtime/InputInbox';
+import { DualLayerStorage, isTaskInstruction } from 'Agent/Runtime/Memory';
+import { Log, clipTextToTokenBudget, getLLMConfig, normalizeAgentCompletionReport, safeJsonDecode, safeJsonEncode, sanitizeUTF8, validateAgentLLMConfig } from 'Agent/Utils';
 import type { LLMConfig, StopToken } from 'Agent/Utils';
 import type { AgentToolName } from 'Agent/Tool/Registry';
 import type { AgentWorkMode } from 'Agent/Tool/Registry';
@@ -37,7 +40,9 @@ export type AgentSessionKind = "main" | "sub";
 export type AgentMessageRole = "user" | "assistant";
 export type AgentStepStatus = "PENDING" | "RUNNING" | "DONE" | "FAILED" | "STOPPED";
 
+export interface AgentPendingInputItem {id: number; content: string; delivery: "queue" | "steer"; held: boolean; status: string}
 export interface AgentSessionItem {
+ pendingInputs?: AgentPendingInputItem[];
 	id: number;
 	projectRoot: string;
 	title: string;
@@ -72,6 +77,8 @@ export interface AgentSessionMessageItem {
 	role: AgentMessageRole;
 	content: string;
 	displayContent?: string;
+ inputKind?: "steer";
+ afterStep?: number;
 	createdAt: number;
 	updatedAt: number;
 }
@@ -277,7 +284,6 @@ export type AgentRunningSubAgentListResult = {
 const QUESTIONNAIRE_DIR = ".agent/questionnaire";
 const PENDING_QUESTIONNAIRE_FILE = "pending.json";
 const SPAWN_INFO_FILE = "SPAWN.json";
-const RESULT_FILE = "RESULT.md";
 const PENDING_HANDOFF_DIR = "pending-handoffs";
 const MAX_CONCURRENT_SUB_AGENTS = 4;
 const SUB_AGENT_MEMORY_ENTRY_MAX_CHARS = 1200;
@@ -321,6 +327,7 @@ interface PendingSubAgentHandoffItem {
 	expectedOutput?: string;
 	filesHint?: string[];
 	success?: boolean;
+	status?: "DONE" | "FAILED" | "STOPPED";
 	resultFilePath?: string;
 	artifactDir?: string;
 	finishedAt?: string;
@@ -329,9 +336,161 @@ interface PendingSubAgentHandoffItem {
 	memoryEntry?: AgentSubAgentMemoryEntryItem;
 	completion?: AgentCompletionReport;
 	createdAt: string;
+	sequence?: number;
 }
 
 const activeStopTokens: Record<number, StopToken> = {};
+// Keep the input controller in one table: this module is close to Lua's 200-local limit.
+// Pending bindings are process-local; the durable inbox never contains model credentials.
+const followup = {
+	activeRuns: {} as Record<number, number>,
+	pendingWakes: 0 as number,
+	configs: {} as Record<number, LLMConfig>,
+	recovered: {} as Record<number, boolean>,
+	bindings: {} as Record<number, {llmConfig?: LLMConfig; llmConfigId?: unknown; localAgentConfigId?: number}>,
+	publish: undefined as unknown as (this:void,sessionId: number)=>void,
+	recover: undefined as unknown as (this:void,session: AgentSessionItem)=>void,
+	delivered: undefined as unknown as (this:void,sessionId: number,taskId: number,inputId: number,step: number)=>void,
+	dispatch: undefined as unknown as (this:void,sessionId: number)=>AgentSessionSendResult | undefined,
+	settle: undefined as unknown as (this:void,sessionId: number,taskId: number,succeeded: boolean)=>void,
+	submit: undefined as unknown as (this:void,sessionId: number,prompt: string,options: Record<string,unknown>,binding: {llmConfig?: LLMConfig;llmConfigId?: unknown;localAgentConfigId?: number},submission?: InputSubmission)=>AgentSessionSendResult
+};
+
+// Model bindings live only in the running host. Credentials and grant URLs never enter the inbox.
+
+followup.publish = (sessionId: number):void => {
+	emitAgentSessionPatch(sessionId,{session:getSessionItem(sessionId)});
+};
+followup.recover = (session: AgentSessionItem):void => {
+	if (followup.recovered[session.id] || followup.activeRuns[session.id]) return;
+	followup.recovered[session.id] = true;
+	const storage = new DualLayerStorage(session.projectRoot,session.memoryScope);
+	const history = storage.readSessionState().messages;
+	for (const input of InputInbox.listInputs(session.id)) {
+		const message = history.find(item => item.inputId === input.id);
+		if (message) followup.delivered(session.id,message.taskId ?? session.currentTaskId ?? 0,input.id,message.afterStep ?? 0);
+	}
+	InputInbox.recoverInputs(session.id);
+};
+followup.delivered = (sessionId: number,taskId: number,inputId: number,step: number):void => {
+	const input = InputInbox.getInput(sessionId,inputId);
+	if (!input || input.status === "delivered") return;
+	const receipt = queryOne("SELECT message_id FROM agent.AgentSessionInput WHERE id=?",[inputId]);
+	let messageId = typeof receipt?.[0] === "number" && receipt[0] > 0 ? receipt[0] : undefined;
+	if (!messageId) {
+		if (!DB.transaction([
+			[`INSERT INTO ${TABLE_MESSAGE}(session_id,task_id,role,content,display_content,created_at,updated_at) VALUES(?,?,'user',?,'',?,?)`,[[sessionId,taskId,input.content,now(),now()]]],
+			["UPDATE agent.AgentSessionInput SET message_id=last_insert_rowid(),delivered_step=?,status='delivered' WHERE id=?",[[step,inputId]]],
+		])) throw new Error("failed to commit input display");
+		const saved = queryOne("SELECT message_id FROM agent.AgentSessionInput WHERE id=?",[inputId]);
+		messageId = saved?.[0] as number;
+	} else InputInbox.markDelivered(inputId,messageId,step);
+	delete followup.configs[inputId];
+	emitAgentSessionPatch(sessionId,{session:getSessionItem(sessionId),message:getMessageItem(messageId)});
+};
+followup.dispatch = (sessionId: number):AgentSessionSendResult | undefined => {
+	const session = getSessionItem(sessionId);
+	if (!session || followup.activeRuns[sessionId] !== undefined || session.currentTaskFinalizing || getPendingQuestionnaire(sessionId)
+		|| isProjectTaskAdmissionClosed(session.projectRoot) || session.currentTaskStatus === "RUNNING") return undefined;
+	const input = InputInbox.listInputs(sessionId)[0];
+	if (input === undefined) {delete followup.bindings[sessionId];return undefined;}
+	if (input.held || input.status !== "pending") return undefined;
+	const binding = followup.bindings[sessionId];
+	if (binding === undefined) {InputInbox.holdInputs(sessionId);followup.publish(sessionId);return undefined;}
+	const options = input.options;
+	let result: AgentSessionSendResult;
+	if (typeof options.localAgentConfigId === "number") {
+		result = startLocalPrompt(sessionId,input.content,options.localAgentConfigId,input.id);
+	} else {
+		result = startImmediatePrompt(sessionId,input.content,options.disabledAgentTools,options.workMode,
+			options.llmConfigId ?? binding.llmConfigId,followup.configs[input.id] ?? binding.llmConfig,options.maxSteps,input.id);
+	}
+	if (!result.success) {InputInbox.holdInputs(sessionId);followup.publish(sessionId);}
+	return result;
+};
+followup.settle = (sessionId: number,taskId: number,succeeded: boolean):void => {
+	if (followup.activeRuns[sessionId] !== taskId) return;
+	delete followup.activeRuns[sessionId];
+	if (!succeeded) InputInbox.holdInputs(sessionId);
+	else {
+		// Guides left at a step limit become queued follow-ups; they are never lost.
+		DB.exec("UPDATE agent.AgentSessionInput SET delivery='queue' WHERE session_id=? AND status='pending'",[sessionId]);
+	}
+	followup.publish(sessionId);
+	if (succeeded) {
+		followup.pendingWakes++;
+		Director.systemScheduler.schedule(()=>{try{followup.dispatch(sessionId);}finally{followup.pendingWakes--;}return true;});
+	}
+};
+export function sendPrompt(sessionId: number, prompt: string, disabledAgentTools?: unknown, workMode?: unknown,
+	llmConfigId?: unknown, llmConfig?: LLMConfig, maxSteps?: unknown, submission?: InputSubmission): AgentSessionSendResult {
+	return followup.submit(sessionId,prompt,{disabledAgentTools,workMode,llmConfigId,maxSteps},
+		{llmConfig,llmConfigId},submission);
+}
+export function sendLocalPrompt(sessionId: number, prompt: string, localAgentConfigId: unknown, submission?: InputSubmission): AgentSessionSendResult {
+	if (getSessionItem(sessionId)?.kind !== "main") return {success:false,message:"local Agent only supports main sessions"};
+	const id = tonumber(localAgentConfigId);
+	if (!id) return {success:false,message:"invalid local Agent config"};
+	return followup.submit(sessionId,prompt,{localAgentConfigId:id},{localAgentConfigId:id},submission);
+}
+followup.submit = (sessionId: number,prompt: string,options: Record<string,unknown>,binding: {llmConfig?: LLMConfig;llmConfigId?: unknown;localAgentConfigId?: number},submission?: InputSubmission):AgentSessionSendResult => {
+	if (submission !== undefined && typeof submission !== "object") return {success:false,message:"invalid input submission"};
+	const session = getSessionItem(sessionId);
+	if (!session) return {success:false,message:"session not found"};
+	if (isProjectTaskAdmissionClosed(session.projectRoot)) return {success:false,message:"project task admission is closed"};
+	if (session.kind !== "main") return startImmediatePrompt(sessionId,prompt,options.disabledAgentTools,options.workMode,options.llmConfigId,binding.llmConfig,options.maxSteps);
+	if (submission?.delivery !== undefined && submission.delivery !== "steer" && submission.delivery !== "queue") return {success:false,message:"invalid input delivery"};
+	if (submission?.requestId !== undefined && (typeof submission.requestId !== "string" || submission.requestId.length > 128 || submission.requestId === "")) return {success:false,message:"invalid input request ID"};
+	try {
+		followup.recover(session);
+		followup.bindings[sessionId] = binding;
+		if (submission?.action) {
+			if (submission.action === "resume" && binding.llmConfig) {
+				for (const item of InputInbox.listInputs(sessionId)) followup.configs[item.id] = binding.llmConfig;
+			}
+			InputInbox.mutateInput(sessionId,submission,normalizePromptTextSafe(prompt));
+			if (submission.action === "cancel" && submission.inputId !== undefined) delete followup.configs[submission.inputId];
+			followup.publish(sessionId);
+			const next = followup.dispatch(sessionId);
+			return next ?? {success:true,sessionId,taskId:session.currentTaskId ?? 0};
+		}
+		if (getPendingQuestionnaire(sessionId)) return {success:false,message:"complete the pending questionnaire before sending another prompt"};
+		if (binding.localAgentConfigId !== undefined) {
+			const config = LocalAgent.getConfig(binding.localAgentConfigId);
+			if (!config?.verifiedAt) return {success:false,message:"local Agent config is not verified"};
+		} else {
+			const resolved = binding.llmConfig ? {success:true as const,config:binding.llmConfig} : getLLMConfig(binding.llmConfigId);
+			if (!resolved.success) return {success:false,message:resolved.message};
+			const valid = validateAgentLLMConfig(resolved.config);
+			if (!valid.success) return valid;
+		}
+		const content = normalizePromptTextSafe(prompt);
+		if (content === "") return {success:false,message:"prompt is empty"};
+		const pending = InputInbox.listInputs(sessionId);
+		// A normal prompt starts a task directly. The inbox is reserved for
+		// messages sent while a task is running/finalizing or a queue is waiting.
+		if (followup.activeRuns[sessionId] === undefined && session.currentTaskStatus !== "RUNNING"
+			&& !session.currentTaskFinalizing && pending.length === 0) {
+			return binding.localAgentConfigId !== undefined
+				? startLocalPrompt(sessionId,content,binding.localAgentConfigId)
+				: startImmediatePrompt(sessionId,content,options.disabledAgentTools,options.workMode,
+					options.llmConfigId,binding.llmConfig,options.maxSteps);
+		}
+		const requestId = submission?.requestId ?? `input-${sessionId}-${os.time()}-${math.random(1,1000000000)}`;
+		const isActive = followup.activeRuns[sessionId] !== undefined && !activeStopTokens[session.currentTaskId ?? -1]?.stopped;
+		const delivery = content !== "/clear" && content !== "/compact" && isActive && !binding.localAgentConfigId && submission?.delivery === "steer" ? "steer" : "queue";
+		const wasPaused = pending.some(item=>item.held);
+		const input = InputInbox.admitInput(sessionId,content,delivery,requestId,options,delivery === "steer" ? session.currentTaskId : undefined);
+		if (wasPaused && delivery === "queue") InputInbox.holdInputs(sessionId);
+		if (input.status === "delivered" || input.status === "cancelled") return {success:true,sessionId,taskId:input.taskId ?? session.currentTaskId ?? 0};
+		if (binding.llmConfig) followup.configs[input.id] = binding.llmConfig;
+		const next = followup.dispatch(sessionId);
+		// A new task publishes its prompt in the conversation as it starts. Only
+		// publish the inbox separately when the message actually has to wait.
+		if (!next) followup.publish(sessionId);
+		return next ?? {success:true,sessionId,taskId:session.currentTaskId ?? 0};
+	} catch (error) {return {success:false,message:tostring(error)};}
+};
 const activeLocalAgentControls: Record<number, LocalAgent.LocalAgentRunControl> = {};
 const finalizingSubSessionTaskIds: Record<number, boolean> = {};
 let activePromptRuns = 0;
@@ -357,7 +516,7 @@ function scheduleStreamFlush() {
 
 /** Runtime ownership, including asynchronous completion after task status changes. */
 export function isRuntimeIdle(): boolean {
-	return activePromptRuns === 0
+	return followup.pendingWakes === 0 && activePromptRuns === 0
 		&& Object.keys(activeStopTokens).length === 0
 		&& Object.keys(activeLocalAgentControls).length === 0
 		&& Object.keys(finalizingSubSessionTaskIds).length === 0;
@@ -643,7 +802,7 @@ function rowToSession(row: unknown[]): AgentSessionItem {
 		currentTaskFinalizing: typeof row[8] === "number" && row[8] > 0 && finalizingSubSessionTaskIds[row[8]] === true,
 		createdAt: row[10] as number,
 		updatedAt: row[11] as number,
-		metrics: decodeJsonObject(toStr(row[12])) as AgentMetricsItem | undefined,
+		metrics: decodeSessionMetrics(toStr(row[12])),
 		workMode: toStr(row[13]) === "plan" ? "plan" : "code",
 	};
 }
@@ -660,6 +819,8 @@ function rowToMessage(row: unknown[]): AgentSessionMessageItem {
 	};
 	const displayContent = toStr(row[5]);
 	if (displayContent !== "") message.displayContent = displayContent;
+ const receipt = queryOne("SELECT delivery,delivered_step FROM agent.AgentSessionInput WHERE message_id=? AND status='delivered'",[message.id]);
+ if (receipt?.[0] === "steer") {message.inputKind="steer";message.afterStep=typeof receipt[1] === "number" ? receipt[1] : 0;}
 	return message;
 }
 
@@ -842,7 +1003,11 @@ function normalizeDisabledAgentTools(value: unknown): AgentToolName[] {
 	if (!Array.isArray(value)) return [];
 	const tools: AgentToolName[] = [];
 	for (let i = 0; i < value.length; i++) {
-		const name = value[i];
+		let name = value[i];
+		if (name === "edit_file" && tools.indexOf("write_file") < 0) tools.push("write_file");
+		if (name === "delete_file") name = "edit_file";
+		if (name === "glob_files") name = "grep_files";
+		if (name === "spawn_sub_agent" || name === "list_sub_agents") name = "spawn_agent";
 		if (typeof name !== "string" || !AgentToolRegistry.isKnownToolName(name)) continue;
 		if (tools.indexOf(name) < 0) tools.push(name);
 	}
@@ -862,9 +1027,19 @@ function getSessionRow(sessionId: number) {
 	);
 }
 
+function getPendingSessionInputs(sessionId: number): AgentPendingInputItem[] {
+ // Delivering inputs already belong to the live conversation. Keep their
+ // durable receipts internally until the runtime acknowledges them.
+ return InputInbox.listInputs(sessionId).filter(item=>item.status !== "delivering")
+  .map(item=>({id:item.id,content:item.content,delivery:item.delivery,held:item.held,status:item.status}));
+}
+
 function getSessionItem(sessionId: number): AgentSessionItem | undefined {
 	const row = getSessionRow(sessionId);
-	return row ? rowToSession(row) : undefined;
+	if (!row) return undefined;
+ const session = rowToSession(row);
+ session.pendingInputs = getPendingSessionInputs(session.id);
+ return session;
 }
 
 function getTaskPrompt(taskId: number): string | undefined {
@@ -883,7 +1058,10 @@ function getLatestMainSessionByProjectRoot(projectRoot: string): AgentSessionIte
 		LIMIT 1`,
 		[projectRoot],
 	);
-	return row ? rowToSession(row) : undefined;
+	if (!row) return undefined;
+ const session = rowToSession(row);
+ session.pendingInputs = getPendingSessionInputs(session.id);
+ return session;
 }
 
 function countRunningSubSessions(rootSessionId: number): number {
@@ -905,6 +1083,10 @@ function countRunningSubSessions(rootSessionId: number): number {
 }
 
 function deleteSessionRecords(sessionId: number, preserveArtifacts = false) {
+ for (const input of InputInbox.listInputs(sessionId,true)) delete followup.configs[input.id];
+ DB.exec("DELETE FROM agent.AgentSessionInput WHERE session_id=?",[sessionId]);
+ delete followup.bindings[sessionId];
+ delete followup.recovered[sessionId];
 	streamUpdates.clear(sessionId);
 	const session = getSessionItem(sessionId);
 	const taskRows = queryRows(
@@ -1073,14 +1255,6 @@ function getArtifactDir(projectRoot: string, memoryScope: string): string {
 	return Path(projectRoot, getArtifactRelativeDir(memoryScope));
 }
 
-function getResultRelativePath(memoryScope: string): string {
-	return Path(getArtifactRelativeDir(memoryScope), RESULT_FILE);
-}
-
-function getResultPath(projectRoot: string, memoryScope: string): string {
-	return Path(projectRoot, getResultRelativePath(memoryScope));
-}
-
 function readSubAgentResultSummary(projectRoot: string, resultFilePath: string): string {
 	if (resultFilePath === "") return "";
 	const path = Path(projectRoot, resultFilePath);
@@ -1192,7 +1366,7 @@ function writeSubAgentResultFile(session: AgentSessionItem, record: SubAgentResu
 		"## Summary",
 		resultText !== "" ? resultText : "(empty)",
 	];
-	const path = getResultPath(session.projectRoot, session.memoryScope);
+	const path = Path(session.projectRoot, record.resultFilePath);
 	const content = `${lines.join("\n")}\n`;
 	if (!Content.save(path, content)) {
 		return false;
@@ -1249,84 +1423,166 @@ function listSubAgentResultRecords(projectRoot: string, rootSessionId: number): 
 	return items;
 }
 
-function getPendingHandoffDir(projectRoot: string, memoryScope: string): string {
-	return Path(projectRoot, ".agent", memoryScope, PENDING_HANDOFF_DIR);
-}
-
-function writePendingHandoff(projectRoot: string, memoryScope: string, value: PendingSubAgentHandoffItem): boolean {
-	const dir = getPendingHandoffDir(projectRoot, memoryScope);
-	if (!Content.exist(dir)) {
-		ensureDirRecursive(dir);
-	}
-	const path = Path(dir, `${value.id}.json`);
-	const [text] = safeJsonEncode(value as unknown as object);
-	if (!text) return false;
-	const content = `${text}\n`;
-	if (!Content.save(path, content)) return false;
-	Tools.sendWebIDEFileUpdate(path, true, content);
-	return true;
-}
-
-function listPendingHandoffs(projectRoot: string, memoryScope: string): PendingSubAgentHandoffItem[] {
-	const dir = getPendingHandoffDir(projectRoot, memoryScope);
-	if (!Content.exist(dir) || !Content.isdir(dir)) return [];
-	const items: PendingSubAgentHandoffItem[] = [];
-	for (const rawPath of Content.getFiles(dir)) {
-		const path = Content.isAbsolutePath(rawPath) ? rawPath : Path(dir, rawPath);
-		if (!path.endsWith(".json") || !Content.exist(path)) continue;
-		const text = Content.load(path);
-		if (typeof text !== "string" || text.trim() === "") continue;
-		const [obj] = safeJsonDecode(text);
-		if (!obj || Array.isArray(obj) || type(obj) !== "table") continue;
-		const value = obj as AnyTable;
-		const sourceTaskId = tonumber(value.sourceTaskId);
-		const sourceSessionId = tonumber(value.sourceSessionId);
-		const id = sanitizeUTF8(toStr(value.id));
-		const sourceTitle = sanitizeUTF8(toStr(value.sourceTitle));
-		const message = sanitizeUTF8(toStr(value.message));
-		const prompt = sanitizeUTF8(toStr(value.prompt));
-		const goal = sanitizeUTF8(toStr(value.goal));
-		const createdAt = sanitizeUTF8(toStr(value.createdAt));
-		if (!(sourceTaskId && sourceTaskId > 0) || !(sourceSessionId && sourceSessionId > 0) || id === "" || createdAt === "") {
-			continue;
+// Separate receipts let the UI and model consume the same queued report independently.
+const handoffs = {
+	dir(projectRoot: string, memoryScope: string): string {
+		return Path(projectRoot, ".agent", memoryScope, PENDING_HANDOFF_DIR);
+	},
+	write(projectRoot: string, memoryScope: string, value: PendingSubAgentHandoffItem): boolean {
+		const dir = handoffs.dir(projectRoot, memoryScope);
+		if (!Content.exist(dir)) {
+			ensureDirRecursive(dir);
 		}
-		items.push({
-			id,
-			sourceSessionId,
-			sourceTitle,
-			sourceTaskId,
-			message,
-			prompt,
-			goal,
-			expectedOutput: sanitizeUTF8(toStr(value.expectedOutput)),
-			filesHint: Array.isArray(value.filesHint)
-				? value.filesHint.filter(item => typeof item === "string").map(item => sanitizeUTF8(item as string))
-				: [],
-			success: value.success === true,
-			resultFilePath: sanitizeUTF8(toStr(value.resultFilePath)),
-			artifactDir: sanitizeUTF8(toStr(value.artifactDir)),
-			finishedAt: sanitizeUTF8(toStr(value.finishedAt)),
-			changeSet: decodeChangeSetSummary(value.changeSet),
-			handoffEvidence: decodeHandoffEvidence(value.handoffEvidence),
-			memoryEntry: decodeSubAgentMemoryEntry(value.memoryEntry),
-			completion: value.completion && !Array.isArray(value.completion) && type(value.completion) === "table"
-				? normalizeAgentCompletionReport(value.completion)
-				: undefined,
-			createdAt,
+		const path = Path(dir, `${value.id}.json`);
+		if (Content.exist(path)) return true;
+		let sequence = 1;
+		for (const pending of handoffs.list(projectRoot, memoryScope)) {
+			sequence = math.max(sequence, (pending.sequence ?? 0) + 1);
+		}
+		const [text] = safeJsonEncode({ ...value, sequence });
+		if (!text) return false;
+		const content = `${text}\n`;
+		const tempPath = `${path}.tmp`;
+		if (!Content.save(tempPath, content) || !Content.move(tempPath, path)) {
+			Content.remove(tempPath);
+			return false;
+		}
+		Tools.sendWebIDEFileUpdate(path, true, content);
+		return true;
+	},
+	list(projectRoot: string, memoryScope: string): PendingSubAgentHandoffItem[] {
+		const dir = handoffs.dir(projectRoot, memoryScope);
+		if (!Content.exist(dir) || !Content.isdir(dir)) return [];
+		const items: PendingSubAgentHandoffItem[] = [];
+		for (const rawPath of Content.getFiles(dir)) {
+			const path = Content.isAbsolutePath(rawPath) ? rawPath : Path(dir, rawPath);
+			if (!path.endsWith(".json") || !Content.exist(path)) continue;
+			const text = Content.load(path);
+			if (typeof text !== "string" || text.trim() === "") continue;
+			const [obj] = safeJsonDecode(text);
+			if (!obj || Array.isArray(obj) || type(obj) !== "table") continue;
+			const value = obj as AnyTable;
+			const sourceTaskId = tonumber(value.sourceTaskId);
+			const sourceSessionId = tonumber(value.sourceSessionId);
+			const id = sanitizeUTF8(toStr(value.id));
+			const sourceTitle = sanitizeUTF8(toStr(value.sourceTitle));
+			const message = sanitizeUTF8(toStr(value.message));
+			const prompt = sanitizeUTF8(toStr(value.prompt));
+			const goal = sanitizeUTF8(toStr(value.goal));
+			const createdAt = sanitizeUTF8(toStr(value.createdAt));
+			if (!(sourceTaskId && sourceTaskId > 0) || !(sourceSessionId && sourceSessionId > 0) || id === ""
+				|| Path.getFilename(path) !== `${id}.json` || createdAt === "") {
+				continue;
+			}
+			items.push({
+				id,
+				sourceSessionId,
+				sourceTitle,
+				sourceTaskId,
+				message,
+				prompt,
+				goal,
+				expectedOutput: sanitizeUTF8(toStr(value.expectedOutput)),
+				filesHint: Array.isArray(value.filesHint)
+					? value.filesHint.filter(item => typeof item === "string").map(item => sanitizeUTF8(item as string))
+					: [],
+				success: value.success === true,
+				status: value.status === "DONE" || value.status === "STOPPED" || value.status === "FAILED" ? value.status : undefined,
+				resultFilePath: sanitizeUTF8(toStr(value.resultFilePath)),
+				artifactDir: sanitizeUTF8(toStr(value.artifactDir)),
+				finishedAt: sanitizeUTF8(toStr(value.finishedAt)),
+				changeSet: decodeChangeSetSummary(value.changeSet),
+				handoffEvidence: decodeHandoffEvidence(value.handoffEvidence),
+				memoryEntry: decodeSubAgentMemoryEntry(value.memoryEntry),
+				completion: value.completion && !Array.isArray(value.completion) && type(value.completion) === "table"
+					? normalizeAgentCompletionReport(value.completion)
+					: undefined,
+				createdAt,
+				sequence: typeof value.sequence === "number" ? value.sequence : undefined,
+			});
+		}
+		items.sort((a, b) => {
+			const bySequence = (a.sequence ?? 0) - (b.sequence ?? 0);
+			if (bySequence !== 0) return bySequence;
+			const left = `${a.createdAt}:${a.id}`;
+			const right = `${b.createdAt}:${b.id}`;
+			return left < right ? -1 : (left > right ? 1 : 0);
 		});
-	}
-	items.sort((a, b) => a.id < b.id ? -1 : (a.id > b.id ? 1 : 0));
-	return items;
-}
-
-function deletePendingHandoff(projectRoot: string, memoryScope: string, id: string): void {
-	const path = Path(getPendingHandoffDir(projectRoot, memoryScope), `${id}.json`);
-	if (Content.exist(path)) {
-		if (Content.remove(path)) {
-			Tools.sendWebIDEFileUpdate(path, false, "");
+		return items;
+	},
+	remove(projectRoot: string, memoryScope: string, id: string): void {
+		const path = Path(handoffs.dir(projectRoot, memoryScope), `${id}.json`);
+		if (Content.exist(path)) {
+			if (Content.remove(path)) {
+				Tools.sendWebIDEFileUpdate(path, false, "");
+			}
 		}
-	}
-}
+	},
+	receipt(session: AgentSessionItem, id: string, sink: "model" | "timeline"): string {
+		return Path(handoffs.dir(session.projectRoot, session.memoryScope), `${id}.${sink}`);
+	},
+	mark(session: AgentSessionItem, id: string, sink: "model" | "timeline"): boolean {
+		const receipt = handoffs.receipt(session, id, sink);
+		if (!Content.exist(receipt) && !Content.save(receipt, "delivered")) return false;
+		const model = handoffs.receipt(session, id, "model");
+		const timeline = handoffs.receipt(session, id, "timeline");
+		if (Content.exist(model) && Content.exist(timeline)) {
+			handoffs.remove(session.projectRoot, session.memoryScope, id);
+			const path = Path(handoffs.dir(session.projectRoot, session.memoryScope), `${id}.json`);
+			if (!Content.exist(path)) {
+				Content.remove(model);
+				Content.remove(timeline);
+			}
+		}
+		return true;
+	},
+	pending(session: AgentSessionItem) {
+		return handoffs.list(session.projectRoot, session.memoryScope)
+			.filter(item => !Content.exist(handoffs.receipt(session, item.id, "model")))
+			.map(item => {
+				const result = encodeJson({
+					sourceSessionId: item.sourceSessionId,
+					sourceTaskId: item.sourceTaskId,
+					title: clipTextToTokenBudget(item.sourceTitle, 64),
+					status: item.status ?? (item.success === true ? "DONE" : (item.completion?.outcome === "partial" ? "STOPPED" : "FAILED")),
+					outcome: item.completion?.outcome,
+					summary: clipTextToTokenBudget(item.message, 450),
+					changedFiles: item.handoffEvidence?.modifiedFiles.slice(0, 8)
+						.map(path => clipTextToTokenBudget(path, 64)),
+					lastBuild: item.handoffEvidence?.lastBuild?.result,
+					validation: item.completion?.validation.slice(0, 5).map(entry => ({
+						kind: entry.kind,
+						result: entry.result,
+						evidence: entry.evidence.slice(0, 2).map(text => clipTextToTokenBudget(text, 64)),
+					})),
+					openIssues: item.completion?.knownIssues.slice(0, 4).map(text => clipTextToTokenBudget(text, 80)),
+					resultFilePath: item.resultFilePath,
+				}).split("<").join("\\u003c");
+				return {
+					id: `sub_${item.sourceSessionId}_${item.sourceTaskId}`,
+					queueId: item.id,
+					content: `<sub-agent-handoff>\n${result}\n</sub-agent-handoff>`,
+				};
+			});
+	},
+	timelinePublished(session: AgentSessionItem, item: PendingSubAgentHandoffItem): boolean {
+		if (!Content.exist(handoffs.receipt(session, item.id, "timeline"))
+			&& !handoffs.hasTimelineStep(session.id, item.sourceTaskId)) return false;
+		if (!handoffs.mark(session, item.id, "timeline")) {
+			Log("Warn", `[AgentSession] failed to acknowledge sub-agent handoff timeline id=${item.id}`);
+		}
+		return true;
+	},
+	hasTimelineStep(sessionId: number, sourceTaskId: number): boolean {
+		return queryOne(
+			`SELECT id FROM ${TABLE_STEP}
+			WHERE session_id = ? AND tool = 'sub_agent_handoff'
+				AND json_extract(result_json, '$.sourceTaskId') = ?
+			LIMIT 1`,
+			[sessionId, sourceTaskId],
+		) !== undefined;
+	},
+};
 
 function normalizePromptText(prompt: string): string {
 	return truncateAgentUserPrompt(prompt ?? "").trim();
@@ -1379,7 +1635,7 @@ function normalizeSessionRuntimeState(session: AgentSessionItem): AgentSessionIt
 	}
 	const pendingToolRows = queryRows(
 		`SELECT id, result_json FROM ${TABLE_STEP}
-		WHERE session_id = ? AND task_id = ? AND tool IN (?, ?, ?, ?) AND status IN ('PENDING', 'RUNNING')`,
+		WHERE session_id = ? AND task_id = ? AND tool IN (?, ?, ?) AND status IN ('PENDING', 'RUNNING')`,
 		[session.id, session.currentTaskId, "fetch_url", "execute_command", "analyze_image"],
 	) ?? [];
 	if (pendingToolRows.length > 0) {
@@ -1428,6 +1684,26 @@ function setSessionState(sessionId: number, status: AgentSessionStatus, currentT
 			sessionId,
 		],
 	);
+}
+
+function decodeSessionMetrics(text: string): AgentMetricsItem | undefined {
+	const metrics = decodeJsonObject(text) as AgentMetricsItem | undefined;
+	const context = metrics?.context;
+	if (context?.source === "llm_input_estimate" && typeof context.maxTokens === "number" && context.maxTokens > 0
+		&& typeof context.messagesTokens === "number") {
+		const usedTokens = context.messagesTokens + (context.optionsTokens ?? 0)
+			+ (context.toolDefinitionsTokens ?? 0) + (context.structuralOverhead ?? 0);
+		return {
+			...metrics,
+			context: {
+				...context,
+				usedTokens,
+				ratio: math.max(0, math.min(1, usedTokens / context.maxTokens)),
+				source: "llm_input_only_estimate",
+			},
+		};
+	}
+	return metrics;
 }
 
 function mergeAgentMetrics(current: AgentMetricsItem | undefined, next: AgentMetricsItem): AgentMetricsItem {
@@ -1578,14 +1854,17 @@ function truncatePersistedSessionBeforeLatestUserPrompt(session: AgentSessionIte
 	const persisted = storage.readSessionState();
 	let userIndex = -1;
 	for (let i = persisted.messages.length - 1; i >= 0; i--) {
-		if (persisted.messages[i].role === "user") {
+		if (isTaskInstruction(persisted.messages[i])) {
 			userIndex = i;
 			break;
 		}
 	}
 	if (userIndex < 0) return;
-	const messages = persisted.messages.slice(0, userIndex);
-	const lastConsolidatedIndex = math.min(persisted.lastConsolidatedIndex, messages.length);
+	const messages = [
+		...persisted.messages.slice(0, userIndex),
+		...persisted.messages.slice(userIndex + 1).filter(message => message.handoffId !== undefined),
+	];
+	const lastConsolidatedIndex = math.min(persisted.lastConsolidatedIndex, userIndex);
 	const carryMessageIndex = typeof persisted.carryMessageIndex === "number"
 		&& persisted.carryMessageIndex >= 0
 		&& persisted.carryMessageIndex < lastConsolidatedIndex
@@ -1866,23 +2145,14 @@ function emitSessionDeletedPatch(sessionId: number, rootSessionId: number, proje
 
 function flushPendingSubAgentHandoffs(rootSession: AgentSessionItem): void {
 	if (rootSession.kind !== "main") return;
-	if (rootSession.currentTaskStatus === "RUNNING" && rootSession.currentTaskId && activeStopTokens[rootSession.currentTaskId]) {
+	if (rootSession.currentTaskStatus === "RUNNING") {
 		return;
 	}
-	const items = listPendingHandoffs(rootSession.projectRoot, rootSession.memoryScope);
+	const items = handoffs.list(rootSession.projectRoot, rootSession.memoryScope)
+		.filter(item => !handoffs.timelinePublished(rootSession, item));
 	if (items.length === 0) return;
-	let handoffTaskId = 0;
-	const previousTaskId = rootSession.currentTaskId;
-	const currentTaskPrompt = rootSession.currentTaskId ? getTaskPrompt(rootSession.currentTaskId) : undefined;
-	if (
-		rootSession.currentTaskId
-		&& rootSession.currentTaskId > 0
-		&& rootSession.currentTaskStatus !== "RUNNING"
-		&& typeof currentTaskPrompt === "string"
-		&& currentTaskPrompt.startsWith("[sub_agent_handoff]")
-	) {
-		handoffTaskId = rootSession.currentTaskId;
-	} else {
+	let handoffTaskId = rootSession.currentTaskStatus === "DONE" ? rootSession.currentTaskId : undefined;
+	if (handoffTaskId === undefined) {
 		const taskRes = Tools.createTask(`[sub_agent_handoff] ${tostring(items.length)} item(s)`, "code");
 		if (!taskRes.success) {
 			Log("Warn", `[AgentSession] failed to create sub-agent handoff task for root=${rootSession.id}: ${taskRes.message}`);
@@ -1890,10 +2160,10 @@ function flushPendingSubAgentHandoffs(rootSession: AgentSessionItem): void {
 		}
 		handoffTaskId = taskRes.taskId;
 		Tools.setTaskStatus(handoffTaskId, "DONE");
-		setSessionState(rootSession.id, "DONE", handoffTaskId, "DONE");
-		emitAgentSessionPatch(rootSession.id, {
-			session: getSessionItem(rootSession.id),
-		});
+		if (rootSession.currentTaskId === undefined) {
+			setSessionState(rootSession.id, "DONE", handoffTaskId, "DONE");
+			emitAgentSessionPatch(rootSession.id, { session: getSessionItem(rootSession.id) });
+		}
 	}
 	for (let i = 0; i < items.length; i++) {
 		const item = items[i];
@@ -1907,6 +2177,7 @@ function flushPendingSubAgentHandoffs(rootSession: AgentSessionItem): void {
 				sourceTitle: item.sourceTitle,
 				sourceTaskId: item.sourceTaskId,
 				success: item.success === true,
+				status: item.status,
 				summary: item.message,
 				resultFilePath: item.resultFilePath ?? "",
 				artifactDir: item.artifactDir ?? "",
@@ -1934,13 +2205,12 @@ function flushPendingSubAgentHandoffs(rootSession: AgentSessionItem): void {
 		);
 		if (step) {
 			emitAgentSessionPatch(rootSession.id, { step });
-			deletePendingHandoff(rootSession.projectRoot, rootSession.memoryScope, item.id);
+			if (!handoffs.mark(rootSession, item.id, "timeline")) {
+				Log("Warn", `[AgentSession] failed to acknowledge sub-agent handoff timeline id=${item.id}`);
+			}
 		} else {
 			Log("Warn", `[AgentSession] failed to persist sub-agent handoff reference owner=${handoffTaskId} target=${item.sourceTaskId}`);
 		}
-	}
-	if (previousTaskId && previousTaskId !== handoffTaskId) {
-		cleanupTaskHeavyData(previousTaskId);
 	}
 }
 
@@ -2141,8 +2411,9 @@ function applyEvent(sessionId: number, event: AgentRuntimeEvent) {
 					removedStepIds,
 				});
 			}
-			if (session && session.kind === "main") {
-				flushPendingSubAgentHandoffs(session);
+			const updatedSession = getSessionItem(sessionId);
+			if (updatedSession?.kind === "main") {
+				flushPendingSubAgentHandoffs(updatedSession);
 			}
 			break;
 		}
@@ -2216,6 +2487,7 @@ async function spawnSubAgentSession(request: {
 	prompt: string;
 	expectedOutput?: string;
 	filesHint?: string[];
+	agentType?: string;
 	disabledAgentTools?: AgentToolName[];
 	llmConfig?: LLMConfig;
 }): Promise<
@@ -2260,6 +2532,17 @@ async function spawnSubAgentSession(request: {
 	if (runningSubSessionCount >= MAX_CONCURRENT_SUB_AGENTS) {
 		return { success: false, message: "已达到子代理并发上限，暂无法派出新的代理。" };
 	}
+	const agentType = typeof request.agentType === "string" ? request.agentType.trim() : "";
+	let subPrompt = normalizedPrompt;
+	if (agentType !== "" && agentType !== "general") {
+		const wakeContext = TeamWake.buildTeamWakeContext(parentSession.projectRoot, agentType);
+		if (wakeContext !== "") {
+			subPrompt = `${wakeContext}\n\n---\n\n# Task\n${normalizedPrompt}`;
+			Log("Info", `[AgentSession] team wake context type=${agentType} added_len=${subPrompt.length - normalizedPrompt.length}`);
+		} else {
+			Log("Info", `[AgentSession] team wake context type=${agentType} empty (no team files yet)`);
+		}
+	}
 	const created = createSubSession(parentSessionId, request.title);
 	if (!created.success) {
 		return created;
@@ -2273,6 +2556,7 @@ async function spawnSubAgentSession(request: {
 		goal: normalizedTitle !== "" ? normalizedTitle : request.title,
 		expectedOutput: request.expectedOutput ?? "",
 		filesHint: request.filesHint ?? [],
+		agentType,
 		status: "RUNNING",
 		success: false,
 		resultFilePath: "",
@@ -2283,7 +2567,7 @@ async function spawnSubAgentSession(request: {
 		finishedAt: "",
 		finishedAtTs: 0,
 	});
-	const sent = sendPrompt(created.session.id, normalizedPrompt, request.disabledAgentTools, undefined, undefined, request.llmConfig);
+	const sent = sendPrompt(created.session.id, subPrompt, request.disabledAgentTools, undefined, undefined, request.llmConfig);
 	if (!sent.success) {
 		return { success: false, message: sent.message };
 	}
@@ -2336,8 +2620,10 @@ export function getSession(sessionId: number, view?: { recentRounds: number; cur
 	if (!session) {
 		return { success: false, message: "session not found" };
 	}
+	if (followup.activeRuns[sessionId] === undefined) followup.recover(session);
 	const restored = restorePendingQuestionnaireState(session);
 	const normalizedSession = normalizeSessionRuntimeState(restored.session);
+ normalizedSession.pendingInputs = getSessionItem(sessionId)?.pendingInputs;
 	const relatedSessions = listRelatedSessions(sessionId);
 	sanitizeStoredSteps(sessionId);
 	let firstMessageId = 0;
@@ -2345,8 +2631,9 @@ export function getSession(sessionId: number, view?: { recentRounds: number; cur
 	if (view) {
 		const limit = math.max(1, math.min(1000, math.floor(view.recentRounds)));
 		const requests = queryRows(
-			`SELECT id FROM ${TABLE_MESSAGE} WHERE session_id = ? AND role = 'user'
-			ORDER BY id DESC LIMIT ?`, [sessionId, limit + 1],
+			`SELECT m.id FROM ${TABLE_MESSAGE} AS m WHERE m.session_id = ? AND m.role = 'user'
+    AND NOT EXISTS (SELECT 1 FROM agent.AgentSessionInput i WHERE i.message_id=m.id AND i.delivery='steer')
+			ORDER BY m.id DESC LIMIT ?`, [sessionId, limit + 1],
 		) ?? [];
 		if (requests.length > limit) {
 			firstMessageId = requests[limit - 1][0] as number;
@@ -2404,15 +2691,13 @@ export function setWorkMode(sessionId: number, workMode: unknown) {
 	return { success: true as const, session: updated ?? { ...normalizedSession, workMode } };
 }
 
-function appendSubAgentHandoffStep(session: AgentSessionItem, taskId: number, result: SubAgentResultRecord, summary: string): void {
+function appendSubAgentHandoffStep(session: AgentSessionItem, taskId: number, result: SubAgentResultRecord, summary: string): boolean {
 	const rootSession = getRootSessionItem(session.id);
-	if (!rootSession) return;
+	if (!rootSession) return false;
 	const changeSet = result.changeSet ?? getTaskChangeSetSummary(taskId);
 	const createdAt = os.date("!%Y-%m-%dT%H:%M:%SZ");
-	const [cleanedTime1] = string.gsub(createdAt, "[-:]", "");
-	const [cleanedTime2] = string.gsub(cleanedTime1, "%.%d+Z$", "Z");
-	const queueResult = writePendingHandoff(rootSession.projectRoot, rootSession.memoryScope, {
-		id: `${cleanedTime2}_sub_${tostring(session.id)}_${tostring(taskId)}`,
+	const queueResult = handoffs.write(rootSession.projectRoot, rootSession.memoryScope, {
+		id: `sub_${session.id}_${taskId}`,
 		sourceSessionId: session.id,
 		sourceTitle: session.title,
 		sourceTaskId: taskId,
@@ -2422,6 +2707,7 @@ function appendSubAgentHandoffStep(session: AgentSessionItem, taskId: number, re
 		expectedOutput: result.expectedOutput ?? "",
 		filesHint: result.filesHint ?? [],
 		success: result.success,
+		status: result.status,
 		resultFilePath: result.resultFilePath,
 		artifactDir: result.artifactDir,
 		finishedAt: result.finishedAt,
@@ -2433,7 +2719,7 @@ function appendSubAgentHandoffStep(session: AgentSessionItem, taskId: number, re
 	});
 	if (!queueResult) {
 		Log("Warn", `[AgentSession] failed to queue sub-agent handoff root=${rootSession.id} source=${session.id}`);
-		return;
+		return false;
 	}
 	if (rootSession.currentTaskId && rootSession.currentTaskId > 0) {
 		addTaskReference(rootSession.currentTaskId, taskId);
@@ -2441,6 +2727,7 @@ function appendSubAgentHandoffStep(session: AgentSessionItem, taskId: number, re
 	if (!(rootSession.currentTaskStatus === "RUNNING" && rootSession.currentTaskId && activeStopTokens[rootSession.currentTaskId])) {
 		flushPendingSubAgentHandoffs(rootSession);
 	}
+	return true;
 }
 
 async function finalizeSubSession(
@@ -2449,7 +2736,8 @@ async function finalizeSubSession(
 	success: boolean,
 	message: string,
 	completion?: AgentCompletionReport,
-	forceHandoff = false
+	forceHandoff = false,
+	stopped = false
 ): Promise<{ success: true } | { success: false; message: string }> {
 	const rootSessionId = getSessionRootId(session);
 	const rootSession = getRootSessionItem(session.id);
@@ -2462,11 +2750,19 @@ async function finalizeSubSession(
 	const resultText = sanitizeUTF8(message);
 	const changeSet = getTaskChangeSetSummary(taskId);
 	const handoffEvidence = getTaskHandoffEvidence(taskId, changeSet);
+	// Engine-generated handoff: outcome from telemetry, not model self-report.
 	let completionReport = completion ?? normalizeAgentCompletionReport({
-		outcome: success ? "completed" : (forceHandoff ? "partial" : "blocked"),
-		knownIssues: success ? [] : [resultText !== "" ? resultText : "The sub-agent handoff summary could not be completed."],
+		outcome: handoffEvidence.lastBuild?.result === "passed" ? "completed" : "partial",
+		knownIssues: [],
 	});
 	completionReport = reconcileCompletionWithHandoffEvidence(completionReport, handoffEvidence);
+	if (!success && completionReport.outcome === "completed" && !forceHandoff) {
+		completionReport = normalizeAgentCompletionReport({
+			...completionReport,
+			outcome: "blocked",
+			knownIssues: [resultText !== "" ? resultText : "The sub-agent did not complete."],
+		});
+	}
 	if (forceHandoff && !success && completionReport.outcome !== "partial") {
 		completionReport = normalizeAgentCompletionReport({
 			...completionReport,
@@ -2479,7 +2775,7 @@ async function finalizeSubSession(
 	const completed = success && completionReport.outcome === "completed";
 	const recordStatus: SubAgentResultRecord["status"] = completed
 		? "DONE"
-		: (completionReport.outcome === "partial" ? "STOPPED" : "FAILED");
+		: (stopped || completionReport.outcome === "partial" ? "STOPPED" : "FAILED");
 	const record: SubAgentResultRecord = {
 		sessionId: session.id,
 		rootSessionId,
@@ -2491,7 +2787,7 @@ async function finalizeSubSession(
 		filesHint: spawnInfo?.filesHint ?? [],
 		status: recordStatus,
 		success: completed,
-		resultFilePath: getResultRelativePath(session.memoryScope),
+		resultFilePath: Path(getArtifactRelativeDir(session.memoryScope), `RESULT-${taskId}.md`),
 		artifactDir: getArtifactRelativeDir(session.memoryScope),
 		sourceTaskId: taskId,
 		createdAt: spawnInfo?.createdAt ?? finishedAt,
@@ -2532,8 +2828,10 @@ async function finalizeSubSession(
 	})) {
 		return { success: false, message: "failed to persist sub session spawn info" };
 	}
+	if (!appendSubAgentHandoffStep(session, taskId, record, resultText)) {
+		return { success: false, message: "failed to queue sub-agent handoff" };
+	}
 	if (success || forceHandoff) {
-		appendSubAgentHandoffStep(session, taskId, record, resultText);
 		deleteSessionRecords(session.id, true);
 		emitSessionDeletedPatch(session.id, rootSessionId, rootSession.projectRoot);
 	}
@@ -2573,7 +2871,7 @@ function stopClearedSubSession(session: AgentSessionItem, taskId: number): { suc
 	return { success: true };
 }
 
-export function sendPrompt(sessionId: number, prompt: string, disabledAgentTools?: unknown, workMode?: unknown, llmConfigId?: unknown, llmConfig?: LLMConfig, maxSteps?: unknown): AgentSessionSendResult {
+function startImmediatePrompt(sessionId: number, prompt: string, disabledAgentTools?: unknown, workMode?: unknown, llmConfigId?: unknown, llmConfig?: LLMConfig, maxSteps?: unknown, inputId?: number): AgentSessionSendResult {
 	const session = getSessionItem(sessionId);
 	if (session && isProjectTaskAdmissionClosed(session.projectRoot)) return { success: false, message: "project task admission is closed" };
 	if (!session) {
@@ -2609,10 +2907,10 @@ export function sendPrompt(sessionId: number, prompt: string, disabledAgentTools
 		session.workMode = nextWorkMode;
 	}
 	const boundedMaxSteps=typeof maxSteps==="number"&&maxSteps>=1&&maxSteps<=AgentConfig.AGENT_DEFAULTS.maxSteps?math.floor(maxSteps):undefined;
-	return startPromptTask(session, normalizedPrompt, undefined, normalizeDisabledAgentTools(disabledAgentTools), { workMode: nextWorkMode, llmConfigId, llmConfig, maxSteps:boundedMaxSteps });
+	return startPromptTask(session, normalizedPrompt, undefined, normalizeDisabledAgentTools(disabledAgentTools), { workMode: nextWorkMode, llmConfigId, llmConfig, maxSteps:boundedMaxSteps, inputId });
 }
 
-export function sendLocalPrompt(sessionId: number, prompt: string, localAgentConfigId: unknown): AgentSessionSendResult {
+function startLocalPrompt(sessionId: number, prompt: string, localAgentConfigId: unknown, inputId?: number): AgentSessionSendResult {
 	const session = getSessionItem(sessionId);
 	if (!session) return { success: false, message: "session not found" };
 	if (session.kind !== "main") return { success: false, message: "local Agent only supports main sessions" };
@@ -2627,6 +2925,8 @@ export function sendLocalPrompt(sessionId: number, prompt: string, localAgentCon
 	if (!taskRes.success) return taskRes;
 	const taskId = taskRes.taskId;
 	const messageId = insertMessage(session.id, "user", normalizedPrompt, taskId);
+ if (inputId !== undefined) {InputInbox.markDelivering(inputId,taskId);InputInbox.markDelivered(inputId,messageId);}
+ followup.activeRuns[sessionId] = taskId;
 	Tools.setTaskStatus(taskId, "RUNNING");
 	setSessionState(session.id, "RUNNING", taskId, "RUNNING");
 	upsertStep(session.id, taskId, 1, "local_agent_message", {
@@ -2684,12 +2984,13 @@ export function sendLocalPrompt(sessionId: number, prompt: string, localAgentCon
 			result: {provider: config.provider, events, transcript, exitCode: result.exitCode, resumeId: result.resumeId, message: result.message},
 		});
 		emitAgentSessionPatch(session.id, {session: getSessionItem(session.id), step: getStepItem(session.id, taskId, 1)});
+  followup.settle(sessionId,taskId,result.success && !result.stopped);
 	});
 	if (!completedSynchronously) activeLocalAgentControls[taskId] = control;
 	return { success: true, sessionId: session.id, taskId };
 }
 
-export function continuePrompt(sessionId: number, disabledAgentTools?: unknown, llmConfigId?: unknown): AgentSessionSendResult {
+export function continuePrompt(sessionId: number, disabledAgentTools?: unknown, llmConfigId?: unknown, llmConfig?: LLMConfig): AgentSessionSendResult {
 	const session = getSessionItem(sessionId);
 	if (session && isProjectTaskAdmissionClosed(session.projectRoot)) return { success: false, message: "project task admission is closed" };
 	if (!session) {
@@ -2708,8 +3009,13 @@ export function continuePrompt(sessionId: number, disabledAgentTools?: unknown, 
 	if (session.currentTaskId === undefined) {
 		return { success: false, message: "session task not found" };
 	}
+	const resolved = llmConfig ? {success:true as const,config:llmConfig} : getLLMConfig(llmConfigId);
+	if (!resolved.success) return {success:false,message:resolved.message};
+	followup.recover(session);
+	const previousBinding = followup.bindings[sessionId];
+	followup.bindings[sessionId] = {llmConfig:resolved.config,llmConfigId};
 	const taskId = session.currentTaskId;
-	return startPromptTask(
+	const result = startPromptTask(
 		session,
 		"",
 		undefined,
@@ -2725,11 +3031,22 @@ export function continuePrompt(sessionId: number, disabledAgentTools?: unknown, 
 			// would make a task that stopped at maxSteps fail again immediately.
 			initialAgentStepCount: 0,
 			llmConfigId,
+			llmConfig: resolved.config,
 		},
 	);
+	if (result.success) {
+		// The existing task's Continue action also restores its follow-ups.
+		// A stop/failure still keeps them held until this explicit user action.
+		for (const input of InputInbox.listInputs(sessionId)) followup.configs[input.id] = resolved.config;
+		InputInbox.mutateInput(sessionId,{action:"resume"},"");
+		followup.publish(sessionId);
+	} else if (previousBinding !== undefined) followup.bindings[sessionId] = previousBinding;
+	else delete followup.bindings[sessionId];
+	return result;
 }
 
 interface PromptTaskOptions {
+ inputId?: number;
 	maxSteps?: number;
 	forceSubAgentHandoff?: boolean;
 	workMode?: AgentWorkMode;
@@ -2771,6 +3088,8 @@ function startPromptTask(
 		removeContinuableTaskSummary(session);
 	}
 	const taskId = taskRes.taskId;
+ if (options?.inputId !== undefined) InputInbox.markDelivering(options.inputId,taskId);
+ followup.activeRuns[session.id] = taskId;
 	const previousTaskId = options?.existingTaskId === undefined ? session.currentTaskId : undefined;
 	const useChineseResponse = getDefaultUseChineseResponse();
 	let promptMessageId: number | undefined;
@@ -2780,6 +3099,10 @@ function startPromptTask(
 	} else if (options?.resumeConversation !== true && options?.persistUserMessage !== false) {
 		promptMessageId = insertMessage(session.id, "user", normalizedPrompt, taskId, options?.displayContent);
 	}
+ if (options?.inputId !== undefined && promptMessageId !== undefined) {
+  if (DB.exec("UPDATE agent.AgentSessionInput SET message_id=? WHERE id=?",[promptMessageId,options.inputId]) < 0) throw new Error("failed to link input display");
+  if (normalizedPrompt === "/clear" || normalizedPrompt === "/compact") InputInbox.markDelivered(options.inputId,promptMessageId);
+ }
 	const stopToken: StopToken = { stopped: false };
 	activeStopTokens[taskId] = stopToken;
 	setSessionState(session.id, "RUNNING", taskId, "RUNNING");
@@ -2791,11 +3114,28 @@ function startPromptTask(
 		...(promptMessageId !== undefined ? {message: getMessageItem(promptMessageId)} : {}),
 	});
 	if (previousTaskId && previousTaskId !== taskId) {
+		if (session.kind === "main") {
+			// Recover a timeline receipt before cleanup can remove the old step.
+			for (const item of handoffs.list(session.projectRoot, session.memoryScope)) {
+				handoffs.timelinePublished(session, item);
+			}
+		}
 		cleanupTaskHeavyData(previousTaskId);
 	}
 	activePromptRuns++;
 	runCodingAgent({
 		prompt: normalizedPrompt,
+  inputId: options?.inputId,
+  inputSource: {
+   pending: () => InputInbox.listInputs(session.id).filter(item=>item.delivery === "steer" && !item.held && item.status === "pending").map(item=>({id:item.id,content:item.content})),
+   delivered: (id,step) => followup.delivered(session.id,taskId,id,step),
+  },
+		handoffSource: session.kind === "main" ? {
+			pending: () => handoffs.pending(session),
+			delivered: id => {
+				if (!handoffs.mark(session, id, "model")) throw new Error("failed to acknowledge sub-agent handoff");
+			},
+		} : undefined,
 		resumeConversation: options?.resumeConversation,
 		resumeTask: options?.existingTaskId !== undefined,
 		initialStep: options?.initialStep,
@@ -2845,7 +3185,8 @@ function startPromptTask(
 					result.success,
 					result.message,
 					result.completion,
-					options?.forceSubAgentHandoff === true
+					options?.forceSubAgentHandoff === true,
+					stopToken.stopped === true
 				);
 				if (!finalized.success) {
 					Log("Warn", `[AgentSession] sub session finalize failed session=${nextSession.id} error=${finalized.message}`);
@@ -2853,7 +3194,7 @@ function startPromptTask(
 				const finalizedSession = getSessionItem(session.id);
 				if (finalizedSession) {
 					const stopped = stopToken.stopped === true;
-					const finalStatus: AgentSessionStatus = result.success
+					const finalStatus: AgentSessionStatus = result.success && finalized.success
 						? "DONE"
 						: (stopped ? "STOPPED" : "FAILED");
 					setSessionState(session.id, finalStatus, taskId, finalStatus);
@@ -2881,6 +3222,7 @@ function startPromptTask(
 			}
 		} finally {
 			activePromptRuns--;
+   followup.settle(session.id,taskId,result.success && !result.waitingForUser && !stopToken.stopped);
 		}
 	});
 	return { success: true, sessionId: session.id, taskId };
@@ -2907,11 +3249,10 @@ export function finishSubSessionHandoff(sessionId: number, llmConfigId?: unknown
 	if (normalizedSession.currentTaskStatus !== "STOPPED" && normalizedSession.currentTaskStatus !== "FAILED") {
 		return { success: false, message: "only stopped or failed sub-agent sessions can be ended with handoff" };
 	}
-	const disabledAgentTools = AgentToolRegistry.getAllowedToolsForRole("sub")
-		.filter(tool => tool !== "finish");
+	const disabledAgentTools = AgentToolRegistry.getAllowedToolsForRole("sub");
 	const prompt = getDefaultUseChineseResponse()
-		? "请结束当前子任务并立即交接已有工作。不要继续实现、读取、搜索、构建或验证。请只调用 finish：根据当前会话中已有的真实证据，总结已完成内容、文件变更、验证状态和剩余问题；未完成时将 outcome 设为 partial，不要把未验证内容写成已完成。"
-		: "End this sub task now and hand off the work already completed. Do not continue implementation, reading, searching, building, or validation. Call finish only: summarize completed work, file changes, validation status, and remaining issues from evidence already present in this session. Use outcome partial when unfinished, and do not claim unverified work as complete.";
+		? "请结束当前子任务并给出最终总结。不要再调用任何工具；用纯文本如实总结已完成内容、文件变更、验证状态和剩余问题。"
+		: "End this sub task now and hand off the work already completed. Do not continue implementation, reading, searching, building, or validation. Use plain text only, without tools, to summarize completed work, file changes, validation status, and remaining issues from evidence already present in this session. Use outcome partial when unfinished, and do not claim unverified work as complete.";
 	return startPromptTask(session, prompt, undefined, disabledAgentTools, {
 		maxSteps: 1,
 		forceSubAgentHandoff: true,
@@ -2925,6 +3266,7 @@ export function resendPrompt(sessionId: number, messageId: number, prompt: strin
 	if (!session) {
 		return { success: false, message: "session not found" };
 	}
+ if (InputInbox.listInputs(sessionId).length > 0) return {success:false,message:"finish or remove pending messages before editing task history"};
 	if (getPendingQuestionnaire(sessionId)) return { success: false, message: "complete the pending questionnaire before resending a prompt" };
 	if (session.currentTaskFinalizing === true || (session.currentTaskId !== undefined && finalizingSubSessionTaskIds[session.currentTaskId] === true)) {
 		return { success: false, message: "session task is finalizing" };
@@ -2937,9 +3279,10 @@ export function resendPrompt(sessionId: number, messageId: number, prompt: strin
 		return { success: false, message: "message not found" };
 	}
 	const latestUserRow = queryOne(
-		`SELECT id FROM ${TABLE_MESSAGE}
-		WHERE session_id = ? AND role = ?
-		ORDER BY id DESC LIMIT 1`,
+		`SELECT m.id FROM ${TABLE_MESSAGE} AS m
+  WHERE m.session_id = ? AND m.role = ? AND NOT EXISTS (
+   SELECT 1 FROM agent.AgentSessionInput i WHERE i.message_id=m.id AND i.delivery='steer')
+  ORDER BY m.id DESC LIMIT 1`,
 		[sessionId, "user"],
 	);
 	const latestUserMessageId = latestUserRow && typeof latestUserRow[0] === "number" ? latestUserRow[0] as number : 0;
@@ -3228,6 +3571,8 @@ export function respondQuestionnaire(sessionId: number, questionnaireId: number,
 }
 
 export function stopSessionTask(sessionId: number) {
+ InputInbox.holdInputs(sessionId);
+ followup.publish(sessionId);
 	const session = getSessionItem(sessionId);
 	if (!session || session.currentTaskId === undefined) {
 		return { success: false as const, message: "session task not found" };

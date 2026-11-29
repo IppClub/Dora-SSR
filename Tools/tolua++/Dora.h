@@ -287,9 +287,10 @@ class Content
 	tolua_outside void Content_getDirs @ getDirs(String path);
 	tolua_outside void Content_getFiles @ getFiles(String path);
 	tolua_outside void Content_getAllFiles @ getAllFiles(String path);
-	tolua_outside void Content_glob @ glob(String path, Slice globs[tolua_len], Dictionary* extensionLevels = nullptr);
+	tolua_outside void Content_glob @ glob(String path, Slice globs[tolua_len], Dictionary* extensionLevels = nullptr, bool followSymlinks = true);
 	tolua_outside void Content_getAttr @ getAttr(String filename);
 	tolua_outside void Content_loadFile @ load(String filename);
+	string read(String filename, int64_t offset, int64_t length);
 	static tolua_outside Content* Content_shared @ create();
 };
 
@@ -1486,6 +1487,10 @@ class TIC80Node : public Sprite
 class GodotNode : public Sprite
 {
     static std::string getUnsupportedReason();
+    static void checkCodeAsync(String project, String file, String content, tolua_function_void callback);
+    static void importAssetAsync(String project, String file, String options, tolua_function_void callback);
+    static void inspectRuntimeSceneAsync(String project, String options, tolua_function_void callback);
+    static void inspectSceneAsync(String project, String file, String options, tolua_function_void callback);
     tolua_readonly tolua_property__common String projectPath;
     tolua_readonly tolua_property__common String sceneFile;
     tolua_readonly tolua_property__common String lastError;

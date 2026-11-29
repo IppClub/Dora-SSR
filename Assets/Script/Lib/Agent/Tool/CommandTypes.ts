@@ -1,4 +1,7 @@
 // @preview-file off clear
+import type { GodotRuntimeSceneResult } from 'Agent/Tool/GodotRuntimeScene';
+import type { GodotSceneResult } from 'Agent/Tool/GodotScene';
+import type { GodotImportBatchResult } from 'Agent/Tool/GodotImport';
 export type ExecuteCommandMode = "lua" | "git";
 
 export type ExecuteCommandProgress = {
@@ -14,6 +17,12 @@ export type ExecuteCommandProgress = {
 };
 
 export type ExecuteCommandVisionFields = {
+	/** Read-only live scene snapshots, without invoking script getters. */
+	godotRuntimeScenes?: GodotRuntimeSceneResult[];
+	/** Read-only authored .tscn metadata from the bundled Godot runtime. */
+	godotScenes?: GodotSceneResult[];
+	/** Embedded import batches, including failures the Lua snippet did not print. */
+	godotImports?: GodotImportBatchResult[];
 	/** Capture attempts reserved by previewGame in this command. */
 	visionCapture?: {batchCount: number; frameCount: number};
 	/** Persisted task usage plus the current command's reserved captures. */

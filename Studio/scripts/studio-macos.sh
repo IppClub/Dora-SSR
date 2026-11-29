@@ -176,7 +176,7 @@ dev_logs() {
 valid_runtime() {
 	local directory=$1
 	[[ -s "$directory/godot/manifest.json" && -s "$directory/godot/dora-godot.wasm" ]] || return 1
-	python3 "$ROOT_DIR/Tools/Godot/verify_package.py" "$directory/godot" >/dev/null || return 1
+	xmake lua "$ROOT_DIR/Tools/Godot/verify_package.lua" "$directory/godot" >/dev/null || return 1
 	[[ -s "$directory/studio-runtime.json" && -s "$directory/dora-web-features.json" && -s "$directory/index.html" \
 		&& -s "$directory/dora-player-runtime.js" && -s "$directory/dora-player-runtime.wasm" && -s "$directory/dora-player-runtime.data" ]] || return 1
 	node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));if(f.profile!=="dora-preset"||f.godot!==true||f.engineVersion!==require(process.argv[2]).version||!f.engineBuild)process.exit(1)' "$directory/studio-runtime.json" "$STUDIO_DIR/package.json"
@@ -188,7 +188,7 @@ valid_runtime() {
 valid_agent_engine() {
 	local directory=$1
 	[[ -s "$directory/godot/manifest.json" && -s "$directory/godot/dora-godot.wasm" ]] || return 1
-	python3 "$ROOT_DIR/Tools/Godot/verify_package.py" "$directory/godot" >/dev/null || return 1
+	xmake lua "$ROOT_DIR/Tools/Godot/verify_package.lua" "$directory/godot" >/dev/null || return 1
 	[[ -s "$directory/dora-web-features.json" && -s "$directory/dora-player-runtime.js" && -s "$directory/dora-player-runtime.wasm" ]] || return 1
 	node -e 'const f=JSON.parse(require("node:fs").readFileSync(process.argv[1],"utf8"));if(f.studioAgentHost!==true||f.activeProfile!=="dora-preset"||f.modules?.godotNode!==true||f.modules?.musicGenerator!==true||f.modules?.rustBridge!==true)process.exit(1)' "$directory/dora-web-features.json"
 	node -e 'const b=require("node:fs").readFileSync(process.argv[1]);if(!b.includes(Buffer.from("Audio.renderMusicAsync should be run in a thread")))process.exit(1)' "$directory/dora-player-runtime.wasm"
@@ -201,7 +201,7 @@ prepare_engines() {
 	runtime="${STUDIO_PACKAGE_RUNTIME_DIR:-$ROOT_DIR/build/studio-runtime}"
 	if [[ "${STUDIO_PACKAGE_REBUILD_ENGINES:-0}" == 1 ]] || ! valid_agent_engine "$agent_engine"; then
 		info 'Building the dedicated Studio Agent Web engine...'
-		(cd "$ROOT_DIR" && xmake dora-studio)
+		(cd "$ROOT_DIR" && xmake studio)
 		agent_engine="$ROOT_DIR/result/dora-studio-agent-engine"
 	fi
 	if [[ "${STUDIO_PACKAGE_REBUILD_ENGINES:-0}" == 1 ]] || ! valid_runtime "$runtime"; then
@@ -220,7 +220,7 @@ prepare_engines() {
 			DORA_WEB_PROFILE=dora-preset DORA_WEB_FEATURE_YUE=OFF DORA_WEB_FEATURE_MUSIC=ON \
 			DORA_WEB_FEATURE_PHYSICS_2D=ON DORA_WEB_FEATURE_ENTITY=ON DORA_WEB_FEATURE_PLATFORMER=ON \
 			DORA_WEB_FEATURE_BUILTIN_LIBS=ON DORA_WEB_FEATURE_ML=ON DORA_WEB_FEATURE_LOVE=ON DORA_WEB_FEATURE_MODEL_3D=ON \
-			xmake dora-web
+			xmake web
 		)
 		(cd "$STUDIO_DIR" && STUDIO_RUNTIME_DIR="$source_player" node apps/web/scripts/prepare-runtime.mjs)
 		runtime="$ROOT_DIR/build/studio-runtime"

@@ -88,6 +88,38 @@ load: function(self: Content, filename: string): string
 | --- | --- |
 | string | The content of the loaded file. |
 
+## read
+
+**Type:** Function.
+
+**Description:**
+
+Reads at most `length` bytes starting at a zero-based `offset` in the uncompressed file. Supports binary files, ZIP entries and Android APK assets. Ordinary files are positioned directly; compressed entries are decoded from the beginning with bounded memory, so large offsets can be slow. Only the requested range is retained in memory.
+
+**Signature:**
+```tl
+read: function(self: Content, filename: string, offset: integer, length: integer): string
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| filename | string | The file to read. |
+| offset | integer | Nonnegative byte offset, starting from 0. |
+| length | integer | Maximum number of bytes to read; must be nonnegative. |
+
+**Returns:**
+
+| Return Type | Description |
+| --- | --- |
+| string | Binary data, possibly shorter at EOF. Empty for EOF, zero length, invalid arguments or read failure. |
+
+**Usage:**
+```lua
+local header = Content:read("image.png", 0, 24)
+```
+
 ## loadExcel
 
 **Type:** Function.
@@ -127,6 +159,8 @@ loadExcel: function(self: Content, filename: string, sheetNames?: {string}):
 **Description:**
 
 &emsp;&emsp;Saves the specified content to a file with the specified filename.
+
+Relative paths overwrite a file found in the search/asset paths; otherwise they are saved under writablePath.
 
 **Signature:**
 ```tl
@@ -178,6 +212,8 @@ exist: function(self: Content, filename: string): boolean
 **Description:**
 
 &emsp;&emsp;Creates a new directory with the specified path.
+
+Relative write targets use search/asset matches, or writablePath when unmatched.
 
 **Signature:**
 ```tl
@@ -254,6 +290,8 @@ remove: function(self: Content, path: string): boolean
 
 &emsp;&emsp;Copies the file or directory in the specified path to target path.
 
+Relative source and destination paths use search/asset matches, falling back to writablePath.
+
 **Signature:**
 ```tl
 copy: function(self: Content, srcPath: string, dstPath: string): boolean
@@ -279,6 +317,8 @@ copy: function(self: Content, srcPath: string, dstPath: string): boolean
 **Description:**
 
 &emsp;&emsp;Moves the file or directory in the specified path to target path.
+
+Relative source and destination paths use search/asset matches, falling back to writablePath.
 
 **Signature:**
 ```tl
@@ -496,6 +536,8 @@ loadExcelAsync: function(self: Content, filename: string, sheetNames?: {string})
 
 &emsp;&emsp;Asynchronously saves the specified content to a file with the specified filename.
 
+Relative paths overwrite a file found in the search/asset paths; otherwise they are saved under writablePath.
+
 **Signature:**
 ```tl
 saveAsync: function(self: Content, filename: string, content: string): boolean
@@ -521,6 +563,8 @@ saveAsync: function(self: Content, filename: string, content: string): boolean
 **Description:**
 
 &emsp;&emsp;Asynchronously copies a file or a folder from the source path to the destination path.
+
+Relative source and destination paths use search/asset matches, falling back to writablePath.
 
 **Signature:**
 ```tl
@@ -548,6 +592,8 @@ copyAsync: function(self: Content, src: string, dst: string): boolean
 
 &emsp;&emsp;Asynchronously compresses the specified folder to a ZIP archive with the specified filename.
 
+Relative source and destination paths use search/asset matches, falling back to writablePath.
+
 **Signature:**
 ```tl
 zipAsync: function(self: Content, folderPath: string, zipFile: string, filter?: function(string): boolean): boolean
@@ -574,6 +620,8 @@ zipAsync: function(self: Content, folderPath: string, zipFile: string, filter?: 
 **Description:**
 
 &emsp;&emsp;Asynchronously decompresses a ZIP archive to the specified folder.
+
+Relative source and destination paths use search/asset matches, falling back to writablePath.
 
 **Signature:**
 ```tl
@@ -604,7 +652,7 @@ unzipAsync: function(self: Content, zipFile: string, folderPath: string, filter?
 
 **Signature:**
 ```tl
-glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {string: integer}): {string}
+glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {string: integer}, followSymlinks?: boolean): {string}
 ```
 
 **Parameters:**
@@ -614,6 +662,7 @@ glob: function(self: Content, path: string, globs: {string}, extensionLevels?: {
 | path | string | The path of the directory to search. |
 | globs | \{string} | The glob pattern array used to filter matching filenames or relative paths. Example:<br/>- All .txt and .json files in the directory (not including subdirectories): ["*.txt", "*.json"]<br/>- All files in the directory, but exclude .txt files: ["**", "!**.txt"] |
 | extensionLevels | \{[string]: integer} | [optional] A map from extension to priority level for picking the preferred file when the same basename appears with different extensions. |
+| followSymlinks | boolean | Whether to include symbolic links encountered during traversal. Defaults to true. |
 
 **Returns:**
 
