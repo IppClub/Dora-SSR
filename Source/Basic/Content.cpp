@@ -45,6 +45,7 @@ namespace fs = std::filesystem;
 #include "SDL.h"
 
 #include <atomic>
+#include <cstdio>
 #include <cstring>
 #include <thread>
 
@@ -1578,6 +1579,11 @@ void Content::clearPathCache() {
 
 static std::string getPrefPath() {
 	char* prefPath = SDL_GetPrefPath(DORA_DEFAULT_ORG_NAME, DORA_DEFAULT_APP_NAME);
+	if (!prefPath) {
+		// The logger resolves its path through Content, so it cannot report this yet.
+		std::fprintf(stderr, "Dora: failed to get the preferences directory: %s\n", SDL_GetError());
+		return {};
+	}
 	std::string appPath = prefPath;
 	trimTrailingSlashes(appPath);
 	SDL_free(prefPath);
