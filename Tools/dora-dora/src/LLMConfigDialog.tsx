@@ -149,6 +149,18 @@ const BUILTIN_TEMPLATES: LLMTemplate[] = [
 		}),
 	},
 	{
+		id: 'atomrouter',
+		label: 'AtomRouter',
+		url: 'https://atomrouter.osgame.org/v1/chat/completions',
+		model: 'deepseek-flash',
+		contextWindow: DEEPSEEK_CONTEXT_WINDOW,
+		maxTokens: DEFAULT_MAX_TOKENS,
+		customOptions: customOptionsWithAuxiliary({
+			reasoning_effort: null,
+			thinking: { type: 'disabled' },
+		}),
+	},
+	{
 		id: 'moonshot',
 		label: 'Moonshot',
 		url: 'https://api.moonshot.cn/v1/chat/completions',
