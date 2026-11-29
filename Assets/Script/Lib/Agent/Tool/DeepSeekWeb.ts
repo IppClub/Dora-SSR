@@ -1,31 +1,19 @@
 // @preview-file off clear
 import { App, Director, HttpClient, once } from 'Dora';
-import { clipTextToTokenBudget, safeJsonDecode, safeJsonEncode, getActiveLLMConfig, getLLMConfigRecords, type LLMConfig } from 'Agent/Utils';
+import { clipTextToTokenBudget, safeJsonDecode, safeJsonEncode, getActiveLLMConfig, getLLMConfigRecords } from 'Agent/Utils';
 import { isSafePublicHttpUrl } from 'Agent/Tool/NetworkSafety';
+import { DEEPSEEK_WEB_TOOLS_URL, resolveOfficialDeepSeekKey } from 'Agent/Config/ProviderProfiles';
 
-const DEEPSEEK_ORIGIN = "https://api.deepseek.com";
 export const WEB_REQUEST_TIMEOUT_SECONDS = 30;
-
-function isOfficialEndpoint(url: string): boolean {
-	return url === DEEPSEEK_ORIGIN + "/chat/completions" || url === DEEPSEEK_ORIGIN + "/v1/chat/completions";
-}
-
-function resolveDeepSeekWebApiKey(config: LLMConfig): string | undefined {
-	if (config.studioGateway) return undefined;
-	const [url] = string.gsub(config.url.trim(), "/+$", "");
-	if (!isOfficialEndpoint(url)) return undefined;
-	const apiKey = config.apiKey.trim();
-	return apiKey !== "" ? apiKey : undefined;
-}
 
 function findApiKey(): string | undefined {
 	const active = getActiveLLMConfig();
-	const activeKey = active.success ? resolveDeepSeekWebApiKey(active.config) : undefined;
+	const activeKey = active.success ? resolveOfficialDeepSeekKey(active.config) : undefined;
 	if (activeKey !== undefined) return activeKey;
 	for (const record of getLLMConfigRecords()) {
 		if (typeof record.url !== "string" || typeof record.api_key !== "string") continue;
-		const [url] = string.gsub(record.url.trim(), "/+$", "");
-		if (isOfficialEndpoint(url) && record.api_key.trim() !== "") return record.api_key.trim();
+		const key = resolveOfficialDeepSeekKey({url: record.url, apiKey: record.api_key});
+		if (key !== undefined) return key;
 	}
 	return undefined;
 }
@@ -57,7 +45,7 @@ async function request(
 				responseReady = true;
 				return;
 			}
-			requestId = HttpClient.post(`${DEEPSEEK_ORIGIN}/v1/tools/${endpoint}`, headers, body, WEB_REQUEST_TIMEOUT_SECONDS, data => {
+			requestId = HttpClient.post(`${DEEPSEEK_WEB_TOOLS_URL}/${endpoint}`, headers, body, WEB_REQUEST_TIMEOUT_SECONDS, data => {
 				if (finished) return;
 				// Resume the Lua promise on the engine scheduler, including in WebAssembly.
 				response = data;

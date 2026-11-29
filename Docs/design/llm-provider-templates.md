@@ -2,6 +2,8 @@
 
 核查日期：2026-11-05。范围为 Web IDE 的 `LLMConfigDialog.tsx` 和移动端的 `LLMSetup.tsx`（及其生成 Lua）。模板用于新增配置或主动套用模板；不自动覆盖数据库中已有配置。
 
+Web IDE 和移动端现在共用 `Assets/Script/Lib/Agent/Config/ProviderProfiles.ts`。更新模板、直连视觉路由或 DeepSeek 工具的官方端点时，先改这份配置。Studio 托管网关的默认参数和授权视觉模型由 `Studio/internal/studio/agent_provider_profiles.go` 管理。
+
 ## 本次更新
 
 | 模板 | 默认模型 | 参数调整 |
@@ -21,7 +23,7 @@ GLM-5.3 和 MiniMax-M3.1-Flash 均不能关闭思考，不能沿用旧模板的�
 - OpenAI 保留 `gpt-5.6`。GPT-6 系列虽有更新，但官方要求带工具的 Chat Completions 工作流迁往 Responses API；当前 Agent 使用 Chat Completions，不能仅改模型名完成升级。
 - AiHubMix 保留 `gpt-5.6-luna`；官方供应商目录仍列出此模型，未将上游新模型在中转服务的协议兼容性视为已验证。
 - OpenRouter 保留 `~anthropic/claude-sonnet-latest`，该别名已自动跟随 Sonnet 家族最新版。
-- VolcEngine 保留 `doubao-seed-2-0-pro-260215`。新版 `doubao-seed-2-1-pro-260915` 默认启用思考摘要，官方要求多轮工具调用回传 `encrypted_content`；当前 Agent 尚未实现该字段的接收与回传，需先完成协议适配。
+- VolcEngine 的标准 Chat API 模板改用 `deepseek-v4-1-flash-261017`，沿用 128,000 上下文和辅助请求关闭思考。使用火山方舟的模型 ID 和 API 密钥。[火山方舟模型列表](https://docs.volcengine.com/docs/ark/model-list?lang=zh)
 - VolcEngine / BytePlus Coding Plan 保留 `ark-code-latest`，不固定套餐路由后的具体模型。
 - BytePlus 保留 `dola-seed-2-1-turbo-260628`，官方当前文档仍使用该 ID，支持辅助请求关闭思考。
 - Ollama / vLLM 的模型是本地部署示例，实际需与用户已安装或正在服务的模型一致，未自动升级示例名称。

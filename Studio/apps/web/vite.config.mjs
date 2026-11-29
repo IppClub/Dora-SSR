@@ -1,5 +1,6 @@
-import { defineConfig } from 'vite';
+import { defineConfig, searchForWorkspaceRoot } from 'vite';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 const headers = { 'Cross-Origin-Opener-Policy': 'same-origin', 'Cross-Origin-Embedder-Policy': 'require-corp' };
 const apiTarget=process.env.STUDIO_API_URL;
 const tls=process.env.STUDIO_TLS_KEY&&process.env.STUDIO_TLS_CERT?{key:readFileSync(process.env.STUDIO_TLS_KEY),cert:readFileSync(process.env.STUDIO_TLS_CERT)}:undefined;
@@ -14,4 +15,7 @@ if(!engineBuild){
 export default defineConfig({ publicDir: '.generated',
   resolve: { dedupe: ['react', 'react-dom'] },
   define:{'import.meta.env.VITE_DORA_ENGINE_BUILD':JSON.stringify(engineBuild??'')},
-  server: { port: 8898, strictPort: true, headers, https:tls, proxy }, preview: { headers, https:tls, proxy } });
+  server: { port: 8898, strictPort: true, headers, https:tls, proxy, fs:{allow:[
+    searchForWorkspaceRoot(process.cwd()),
+    fileURLToPath(new URL('../../../Assets/Script/Lib/Agent/Config/ProviderProfiles.ts',import.meta.url)),
+  ]} }, preview: { headers, https:tls, proxy } });

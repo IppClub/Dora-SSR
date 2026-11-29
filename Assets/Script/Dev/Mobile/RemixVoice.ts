@@ -1,5 +1,6 @@
 import { App } from "Dora";
 import { safeJsonDecode, type LLMConfig } from "Agent/Utils";
+import { resolveOfficialDeepSeekKey } from "Agent/Config/ProviderProfiles";
 
 type NativePhase = "opening" | "recording" | "transcribing" | "complete" | "error";
 type VoicePhase = "idle" | "opening" | "waiting" | "recording" | "transcribing";
@@ -24,11 +25,7 @@ const [available, native] = pcall(() => require("dora.remix_voice") as NativeVoi
 const recorder = available && type((native as NativeVoice).start) === "function" ? native as NativeVoice : undefined;
 
 export function remixVoiceKey(config: LLMConfig): string | undefined {
-	if (!recorder || config.studioGateway) return undefined;
-	const url = string.gsub(config.url.trim(), "/+$", "")[0];
-	if (url !== "https://api.deepseek.com/chat/completions" && url !== "https://api.deepseek.com/v1/chat/completions") return undefined;
-	const key = config.apiKey.trim();
-	return key !== "" ? key : undefined;
+	return recorder ? resolveOfficialDeepSeekKey(config) : undefined;
 }
 
 export function createRemixVoice(
