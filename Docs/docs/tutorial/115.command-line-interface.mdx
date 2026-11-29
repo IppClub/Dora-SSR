@@ -50,7 +50,7 @@ Dora cli log
 Dora cli log -n 100
 ```
 
-`log` prints the latest 100 log lines by default. Use `-n` to choose another positive line count.
+`log` prints the latest 20 log lines by default. Use `-n` to choose another positive line count.
 
 ## 2. Command Reference
 
@@ -82,6 +82,7 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
+JSON output: --json on build, buildrun, run, stop, status, log, and export
 ```
 
 Use `-h` or `--help` after a grouped command for details:
@@ -94,6 +95,41 @@ Dora cli rust run --help
 ```
 
 The `agent` commands use the isolated Agent engine: `status` reports its state, `reload` reloads it, `preview` runs a project and captures screenshots at specified times, `command` reads a Lua or Git request from a JSON file, and `log` reads the service log. These commands return JSON on stdout. Agent runtime operations are separate from the interactive runtime controlled by ordinary `run` and `stop`.
+
+## JSON output and exit codes {#json-output}
+
+Use `--json` with `build`, `buildrun`, `run`, `stop`, `status`, `log`, and `export` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.
+
+```sh
+Dora cli build -p ./MyGame --json
+Dora cli status --json
+Dora cli export windows -p ./MyGame --json
+```
+
+A directory build with nothing to compile, such as a Lua-only project, succeeds and reports `skipped: true`. An explicitly requested missing or unsupported file still fails.
+
+```json
+{"success":true,"command":"build","result":{"attempted":0,"failed":0,"skipped":true}}
+```
+
+| Command | Result |
+| --- | --- |
+| `build` | Build summary with `attempted` and `failed` build target counts, `skipped` on successful builds, and `diagnostics` when available. One target can cover multiple TypeScript files. A failure can include a partial summary. |
+| `buildrun` | The build summary in `build` and launch details in `run`. If the build fails, the launch is skipped and the response includes the build summary when available. |
+| `run` | `target` reported by the launcher or requested by the CLI. |
+| `stop` | `stopped: false` is a successful no-op when no project is running. |
+| `status` | Service details, including `version`, `platform`, `writablePath`, and `running`. An unreachable service is a failure. |
+| `log` | The requested log tail in `log`. |
+| `export` | `format` and the absolute `output` path, plus `signingKeyPath` when an Android signing key is generated. |
+
+Use the error code to decide how to handle a failure. Compiler and runtime messages may contain multiple lines.
+
+| Error code | Meaning |
+| --- | --- |
+| `INVALID_ARGUMENT`, `INVALID_PROJECT`, `INVALID_TARGET` | Invalid command arguments, project path, or explicit build target. |
+| `DORA_SERVICE_UNAVAILABLE`, `HTTP_ERROR`, `INVALID_RESPONSE` | Transport failure, unsuccessful HTTP response, or unexpected response from the service. |
+| `BUILD_FAILED`, `RUN_FAILED`, `STOP_FAILED`, `STATUS_FAILED`, `LOG_FAILED`, `EXPORT_FAILED` | An operation failed after the request was validated. |
+| `CLI_ERROR` | An unexpected CLI error. |
 
 ## Export a Game {#export-a-game}
 
