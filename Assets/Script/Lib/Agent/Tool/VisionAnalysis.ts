@@ -3,6 +3,7 @@ import { App, Content, Director, HttpClient, once } from 'Dora';
 const mime = require("mime") as { b64(this: void, value: string): LuaMultiReturn<[string | undefined, string | undefined]> };
 import { createStudioModelRequestId, safeJsonEncode } from 'Agent/Utils';
 import { VISION_PROFILE_VERSION, VISION_UNAVAILABLE_MESSAGE, type VisionBinding } from 'Agent/Tool/VisionBinding';
+import { VISION_REQUEST_PROFILES } from 'Agent/Config/ProviderProfiles';
 import { inspectImage } from 'Agent/Tool/VisionAssets';
 import { resolveWorkspaceFilePath } from 'Agent/Tool/Workspace';
 import { ANALYZE_IMAGE_HTTP_TIMEOUT_SECONDS } from 'Agent/Tool/ToolBudgets';
@@ -79,14 +80,14 @@ export async function analyzeImage(req: AnalyzeImageRequest): Promise<Record<str
 			content.push({type:"text",text:`Image ${i+1}; ${paths[i]}${inspected.width !== undefined ? `; ${inspected.width}x${inspected.height}` : ""}`});
 			content.push({type:"image_url",image_url:{url:(inspected.format==="jpeg"?"data:image/jpeg;base64,":"data:image/png;base64,")+encoded}});
 		}
-		const body={model:binding.model,stream:false,max_tokens:binding.provider==="glm-coding-cn"?8192:4096,...(binding.provider!=="custom"?{thinking:{type:binding.provider==="deepseek"?"disabled":"enabled"}}:{}),
-			...(binding.provider==="glm-coding-cn"?{reasoning_effort:"low",temperature:0.1,top_p:0.6}:{}),
+		const profile = VISION_REQUEST_PROFILES[binding.provider];
+		const body={model:binding.model,stream:false,...profile.options,
 			messages:[{role:"system",content:VISION_INSPECTION_SYSTEM_PROMPT},{role:"user",content}]};
 		const [json]=safeJsonEncode(body);
 		if (!json) error("Unable to encode vision request");
 		const headers=[`Authorization: Bearer ${binding.apiKey}`,"Content-Type: application/json"];
 		if (binding.studioGateway) headers.push(`X-Studio-Model-Request-Id: ${createStudioModelRequestId()}`);
-		if (binding.provider==="glm-coding-cn") headers.push("X-Title: 4.5V MCP Local","Accept-Language: en-US,en");
+		for (const header of profile.headers) headers.push(header);
 		// Never pass this payload through the text model's debug/history machinery.
 		const raw=await new Promise<string>((resolve,reject)=>{
 			let settled=false, requestId=0, responseReady=false;

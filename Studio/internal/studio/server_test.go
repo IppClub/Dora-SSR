@@ -23,7 +23,7 @@ const testOrigin = "https://studio.test"
 
 func TestModelProfilesOmitLegacyDecisionMode(t *testing.T) {
 	for _, provider := range []string{"deepseek", "zai", "openai", "custom"} {
-		config, _ := profile(provider)
+		config, _ := agentProviderProfile(provider)
 		if _, exists := config["supportsFunctionCalling"]; exists {
 			t.Fatalf("%s profile still exposes the removed XML decision switch", provider)
 		}

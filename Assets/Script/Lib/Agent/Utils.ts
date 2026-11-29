@@ -2,6 +2,8 @@
 import { json, HttpClient, DB, emit, Log as DoraLog, Director, once, App } from 'Dora';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
+import type { StudioVisionProvider } from 'Agent/Config/ProviderProfiles';
+export { FAST_GLM_TOOL_DECISION_OPTIONS, useFastGlmToolDecision } from 'Agent/Config/ProviderProfiles';
 
 let LOG_LEVEL = App.debugging ? 3 : 2;
 export function setLogLevel(level: number) {
@@ -10,14 +12,6 @@ export function setLogLevel(level: number) {
 
 const LLM_TIMEOUT = 600;
 const LLM_STREAM_TIMEOUT = 600;
-// Keep the tool-decision default aligned with supported GLM generations.
-// Explicit user/provider reasoning settings still take precedence at transport.
-export function useFastGlmToolDecision(model: string, options: Record<string, unknown>): boolean {
-	const name = model.toLowerCase();
-	return (name.includes("glm-5.2") || name.includes("glm-5.3"))
-		&& (typeof options.reasoning_effort !== "string" || options.reasoning_effort.trim() === "");
-}
-
 // Some providers (including GLM) reject assistant/tool-only conversations.
 // A complete checkpoint may legitimately cover the last real user message.
 // Insert a stable continuation instruction instead of replaying an obsolete
@@ -1304,7 +1298,7 @@ export type LLMConfig = {
 	customOptions?: Record<string, unknown>;
 	studioGateway?: boolean;
 	studioVision?: {
-		provider: "deepseek" | "glm-coding-cn";
+		provider: StudioVisionProvider;
 		model: string;
 		url: string;
 	};
