@@ -5,7 +5,7 @@ local __TS__StringStartsWith = ____lualib.__TS__StringStartsWith -- 1
 local __TS__StringIncludes = ____lualib.__TS__StringIncludes -- 1
 local ____exports = {} -- 1
 --- Increment when a fixed vision route or its request profile changes.
-____exports.VISION_PROFILE_VERSION = 8 -- 5
+____exports.VISION_PROFILE_VERSION = 9 -- 5
 ____exports.VISION_UNAVAILABLE_MESSAGE = "没有可用的视觉配置。请在 Agent 设置中填写当前配置的视觉模型，或保存受支持的官方 DeepSeek / AtomRouter deepseek-flash / GLM Coding Plan 配置。" -- 7
 --- Default routes stay fixed; an explicit model opts into the current configured endpoint.
 function ____exports.resolveVisionBinding(config) -- 19
@@ -54,13 +54,13 @@ function ____exports.resolveVisionBinding(config) -- 19
 			customModel = customModel ~= "" -- 35
 		} -- 35
 	end -- 35
-	if url == "https://atomrouter.osgame.org/v1/chat/completions" and (customModel ~= "" or config.model == "deepseek-flash") then -- 35
+	if url == "https://atomrouter.osgame.org/v1/chat/completions" and customModel == "" and config.model == "deepseek-flash" then -- 35
 		return { -- 38
 			provider = "deepseek", -- 38
-			model = customModel ~= "" and customModel or "deepseek-flash", -- 38
+			model = "deepseek-flash", -- 38
 			url = url, -- 38
 			apiKey = config.apiKey, -- 38
-			customModel = customModel ~= "" -- 38
+			customModel = false -- 38
 		} -- 38
 	end -- 38
 	if url == "https://open.bigmodel.cn/api/coding/paas/v4/chat/completions" then -- 38
