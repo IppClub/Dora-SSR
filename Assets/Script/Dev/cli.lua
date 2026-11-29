@@ -41,12 +41,28 @@ local apiFiles = {
 	["mime.d.ts"] = true,
 }
 
-local function fail(message)
-	error(message, 0)
+local commandError = {
+	__tostring = function(err) return err.message end,
+}
+
+local function fail(message, code)
+	if getmetatable(message) == commandError then error(message, 0) end
+	error(setmetatable({message = tostring(message), code = code or "CLI_ERROR"}, commandError), 0)
 end
 
-local function help()
-	print([[
+local function errorCode(err)
+	return getmetatable(err) == commandError and err.code or "CLI_ERROR"
+end
+
+local function invalidArgument(message)
+	fail(message, "INVALID_ARGUMENT")
+end
+
+local function printText(options, message)
+	if not options.json then print(message) end
+end
+
+local helpText = [[
 Usage: dora cli <command> [options]
 
 Commands:
@@ -72,11 +88,11 @@ Commands:
 	rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
+JSON output: --json on build, buildrun, run, stop, status, log, and export
 
 Recursive builds honor .dora-no-build. An empty file or comments alone skip
 the entire directory. Relative paths on separate lines skip those entries.
-]])
-end
+]]
 
 local function agentHelp()
 	print([[
@@ -110,9 +126,8 @@ local function isHelpArg(arg)
 	return arg == "-h" or arg == "--help"
 end
 
-local function exportHelp()
-	print([[
-Usage: dora cli export <windows|android|html|http> [-p project] [-o output]
+local exportHelpText = [[
+Usage: dora cli export <windows|android|html|http> [-p project] [-o output] [--json]
 
 Export a built project in the running local Dora workspace.
 Without -o or --output, write to the project's .dora/export directory.
@@ -128,8 +143,7 @@ Android options:
 
 Set DORA_ANDROID_KEY_PASSWORD and choose exactly one signing key option.
 Connection options: --host (loopback only), --port, --timeout (default: 600)
-]])
-end
+]]
 
 local function toolchainHelp(kind, action)
 	if kind == "ts" then
@@ -319,14 +333,57 @@ local function parseNumberList(value, option)
 	local result = {}
 	for part in tostring(value):gmatch("[^,]+") do
 		local number = tonumber(part)
-		if number == nil then fail(option .. " expects comma-separated numbers") end
+		if number == nil then invalidArgument(option .. " expects comma-separated numbers") end
 		result[#result + 1] = number
 	end
-	if #result == 0 then fail(option .. " expects at least one number") end
+	if #result == 0 then invalidArgument(option .. " expects at least one number") end
 	return result
 end
 
-local function parseOptions(args, index, extra)
+local valueOptions = {
+	["-p"] = "project", ["--project"] = "project",
+	["--host"] = "host",
+	["--port"] = "port",
+	["--timeout"] = "timeout",
+	["-n"] = "logLines",
+	["-l"] = "language", ["--language"] = "language",
+	["--entry"] = "entry",
+	["-f"] = "files", ["--file"] = "files",
+	["--lang"] = "lang",
+	["--source"] = "docType", ["--doc-source"] = "docType",
+	["--code"] = "docCode",
+	["--start"] = "startLine", ["--start-line"] = "startLine",
+	["--end"] = "endLine", ["--end-line"] = "endLine",
+	["--capture-at"] = "captureAtSeconds",
+	["--queue-timeout"] = "queueTimeoutSeconds",
+	["--input"] = "commandInput",
+}
+
+local flagOptions = {
+	["--json"] = "json",
+	["--run"] = "runAfterUpload",
+	["--fix"] = "fix",
+}
+
+local numberOptions = {
+	port = true,
+	timeout = true,
+	logLines = true,
+	startLine = true,
+	endLine = true,
+	queueTimeoutSeconds = true,
+}
+
+local function valueOption(arg, extra)
+	return valueOptions[arg] or (extra and extra[arg])
+end
+
+local function hasOptionValue(args, index, extra)
+	local value = args[index + 1]
+	return value ~= nil and not (valueOption(value, extra) or flagOptions[value] or isHelpArg(value))
+end
+
+local function parseOptionsExact(args, index, extra)
 	local configuredTimeout = tonumber(CLI.env("DORA_TIMEOUT", ""))
 	local options = {
 		host = CLI.env("DORA_HOST", defaultHost),
@@ -353,123 +410,52 @@ local function parseOptions(args, index, extra)
 	}
 	while index <= #args do
 		local arg = args[index]
-		if arg == "-p" or arg == "--project" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.project = CLI.absolute(args[index])
-			index = index + 1
-		elseif arg == "--host" then
-			index = index + 1
-			if index > #args then fail("--host expects a value") end
-			options.host = args[index]
-			index = index + 1
-		elseif arg == "--port" then
-			index = index + 1
-			if index > #args then fail("--port expects a value") end
-			options.port = tonumber(args[index]) or fail("--port expects a number")
-			index = index + 1
-		elseif arg == "--timeout" then
-			index = index + 1
-			if index > #args then fail("--timeout expects a value") end
-			options.timeout = tonumber(args[index]) or fail("--timeout expects a number")
-			options.timeoutProvided = true
-			index = index + 1
-		elseif arg == "-n" then
-			index = index + 1
-			if index > #args then fail("-n expects a value") end
-			options.logLines = tonumber(args[index]) or fail("-n expects a number")
-			index = index + 1
-		elseif arg == "-l" or arg == "--language" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.language = args[index]
-			options.languageProvided = true
-			index = index + 1
-		elseif arg == "--entry" then
-			index = index + 1
-			if index > #args then fail("--entry expects a value") end
-			options.entry = args[index]
-			index = index + 1
-		elseif arg == "-f" or arg == "--file" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.files[#options.files + 1] = args[index]
-			index = index + 1
-		elseif arg == "--lang" then
-			index = index + 1
-			if index > #args then fail("--lang expects a value") end
-			options.lang = args[index]
-			options.langProvided = true
-			index = index + 1
-		elseif arg == "--source" or arg == "--doc-source" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.docType = args[index]
-			index = index + 1
-		elseif arg == "--code" then
-			index = index + 1
-			if index > #args then fail("--code expects a value") end
-			options.docCode = args[index]
-			index = index + 1
-		elseif arg == "--start" or arg == "--start-line" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.startLine = tonumber(args[index]) or fail(arg .. " expects a number")
-			index = index + 1
-		elseif arg == "--end" or arg == "--end-line" then
-			index = index + 1
-			if index > #args then fail(arg .. " expects a value") end
-			options.endLine = tonumber(args[index]) or fail(arg .. " expects a number")
-			index = index + 1
-		elseif arg == "--json" then
-			options.json = true
-			index = index + 1
-		elseif arg == "--capture-at" then
-			index = index + 1
-			if index > #args then fail("--capture-at expects a value") end
-			options.captureAtSeconds = parseNumberList(args[index], "--capture-at")
-			index = index + 1
-		elseif arg == "--queue-timeout" then
-			index = index + 1
-			if index > #args then fail("--queue-timeout expects a value") end
-			options.queueTimeoutSeconds = tonumber(args[index]) or fail("--queue-timeout expects a number")
-			index = index + 1
-		elseif arg == "--input" then
-			index = index + 1
-			if index > #args then fail("--input expects a value") end
-			options.commandInput = args[index]
-			index = index + 1
-		elseif arg == "--run" then
-			options.runAfterUpload = true
-			index = index + 1
-		elseif arg == "--fix" then
-			options.fix = true
-			index = index + 1
-		elseif extra and extra[arg] then
-			if index == #args then fail(arg .. " expects a value") end
-			options[extra[arg]] = args[index + 1]
+		local key = valueOption(arg, extra)
+		if key then
+			if not hasOptionValue(args, index, extra) then invalidArgument(arg .. " expects a value") end
+			local value = args[index + 1]
+			if numberOptions[key] then
+				value = tonumber(value) or invalidArgument(arg .. " expects a number")
+			elseif key == "project" then
+				value = CLI.absolute(value)
+			elseif key == "captureAtSeconds" then
+				value = parseNumberList(value, arg)
+			end
+			if key == "files" then
+				options.files[#options.files + 1] = value
+			else
+				options[key] = value
+			end
+			if key == "language" or key == "timeout" then
+				options[key .. "Provided"] = true
+			end
 			index = index + 2
+		elseif flagOptions[arg] then
+			options[flagOptions[arg]] = true
+			index = index + 1
 		else
-			break
+			invalidArgument("Unexpected argument: " .. tostring(arg))
 		end
-	end
-	return options, index
-end
-
-local function parseOptionsExact(args, index, extra)
-	local options, nextIndex = parseOptions(args, index, extra)
-	if nextIndex <= #args then
-		fail("Unexpected argument: " .. tostring(args[nextIndex]))
 	end
 	return options
 end
 
+-- Discover the output mode before parsing so usage errors follow the same contract.
+local function wantsJson(args, index, extra)
+	while index <= #args do
+		local arg = args[index]
+		if arg == "--json" then return true end
+		index = index + ((valueOption(arg, extra) and hasOptionValue(args, index, extra)) and 2 or 1)
+	end
+	return false
+end
+
 local function ensureProject(options)
 	if not CLI.exists(options.project) then
-		fail("Project directory does not exist: " .. options.project)
+		fail("Project directory does not exist: " .. options.project, "INVALID_PROJECT")
 	end
 	if not CLI.isDir(options.project) then
-		fail("Project path is not a directory: " .. options.project)
+		fail("Project path is not a directory: " .. options.project, "INVALID_PROJECT")
 	end
 	return options.project
 end
@@ -507,28 +493,37 @@ local function baseUrl(options)
 	return "http://" .. options.host .. ":" .. tostring(options.port)
 end
 
+local function isLocalHost(host)
+	return host == "127.0.0.1" or host == "localhost" or host == "::1"
+end
+
 local function tryPostJson(options, path, data, timeout)
 	local body = json.encode(data or {})
 	local res = CLI.http("POST", baseUrl(options) .. path, {["Content-Type"] = "application/json", ["Sec-Fetch-Site"] = "same-origin"}, body, timeout or options.timeout)
-	if res.netStatus ~= 0 or res.statusCode < 200 or res.statusCode >= 400 then
-		return nil, ("Request failed: %s%s (network=%s, http=%d)"):format(baseUrl(options), path, res.netStatusName, res.statusCode)
+	if res.netStatus ~= 0 or res.statusCode < 200 or res.statusCode >= 300 then
+		local code = (res.netStatus ~= 0) and "DORA_SERVICE_UNAVAILABLE" or "HTTP_ERROR"
+		return nil, ("Request failed: %s%s (network=%s, http=%d)"):format(baseUrl(options), path, res.netStatusName, res.statusCode), code
 	end
-	local decoded, err = json.decode(res.body)
-	if decoded == nil then
-		return nil, "Invalid JSON response from " .. path .. ": " .. tostring(err)
+	local ok, decoded, err = pcall(json.decode, res.body)
+	if not ok or type(decoded) ~= "table" then
+		local message = ok and (err or "expected an object") or decoded
+		return nil, "Invalid JSON response from " .. path .. ": " .. tostring(message), "INVALID_RESPONSE"
 	end
 	return decoded
 end
 
 local function postJson(options, path, data, timeout)
-	local decoded, err = tryPostJson(options, path, data, timeout)
-	if decoded == nil then fail(err) end
+	local decoded, err, code = tryPostJson(options, path, data, timeout)
+	if decoded == nil then fail(err, code) end
 	return decoded
 end
 
-local function expectSuccess(doc, prefix)
-	if type(doc) ~= "table" or doc.success ~= true then
-		fail(prefix .. " " .. tostring(doc and (doc.message or doc.err) or "Unknown error."))
+local function expectSuccess(doc, prefix, code)
+	if type(doc.success) ~= "boolean" then
+		fail(prefix .. " Invalid service response.", "INVALID_RESPONSE")
+	end
+	if not doc.success then
+		fail(prefix .. " " .. tostring(doc.message or doc.err or "Unknown error."), code)
 	end
 end
 
@@ -550,7 +545,7 @@ local function buildFileKinds(lang)
 	elseif lang == "yue" or lang == "tl" or lang == "xml" or lang == "wa" or lang == "yarn" then
 		return {lang}
 	else
-		fail("Unsupported build language: " .. tostring(lang))
+		invalidArgument("Unsupported build language: " .. tostring(lang))
 	end
 end
 
@@ -559,7 +554,7 @@ local function inferBuildKind(project, target)
 		local ext = extension(target)
 		if ext == "ts" or ext == "tsx" then return "ts" end
 		if ext == "yue" or ext == "tl" or ext == "xml" or ext == "wa" or ext == "yarn" then return ext end
-		fail("Cannot infer build language from file extension: " .. target)
+		fail("Cannot infer build language from file extension: " .. target, "INVALID_TARGET")
 	end
 	return "all"
 end
@@ -568,7 +563,7 @@ local function buildTs(options, project, target, files)
 	local buildTarget = resolve(project, target or "")
 	local isDirectory = CLI.isDir(buildTarget)
 	local timeout = not options.timeoutProvided and isDirectory and 300 or options.timeout
-	print("Compiling Dora SSR TypeScript project: " .. buildTarget)
+	printText(options, "Compiling Dora SSR TypeScript project: " .. buildTarget)
 	local doc = postJson(options, "/ts/build", {
 		path = buildTarget:gsub("\\", "/"),
 		projectRoot = (files and project or typescriptRootFor(project, buildTarget, isDirectory)):gsub("\\", "/"),
@@ -576,33 +571,38 @@ local function buildTs(options, project, target, files)
 	}, timeout)
 	if type(doc.messages) == "table" then
 		for _, item in ipairs(doc.messages) do
+			if type(item) ~= "table" then fail("Invalid TypeScript diagnostics.", "INVALID_RESPONSE") end
+			if options.buildResult then
+				local diagnostics = options.buildResult.diagnostics
+				diagnostics[#diagnostics + 1] = item
+			end
 			if item.success and item.file then
-				print("[info] " .. item.file .. " built.")
+				printText(options, "[info] " .. item.file .. " built.")
 			elseif item.message then
-				print("[error] " .. item.message)
+				printText(options, "[error] " .. item.message)
 			end
 		end
 	end
-	expectSuccess(doc, "Compilation failed.")
-	print("Compilation complete.")
+	expectSuccess(doc, "Compilation failed.", "BUILD_FAILED")
+	printText(options, "Compilation complete.")
 end
 
 local function buildScriptFile(options, project, kind, target)
 	local defaults = {yue = "init.yue", tl = "init.tl", xml = "init.xml"}
 	local source = resolve(project, target and target ~= "" and target or defaults[kind])
 	if extension(source) ~= kind then
-		fail(("%s build expects a .%s file: %s"):format(kind, kind, source))
+		fail(("%s build expects a .%s file: %s"):format(kind, kind, source), "INVALID_TARGET")
 	end
 	if not buildableSource(source, kind) then
 		fail(("%s build does not accept definition files: %s"):format(kind, source))
 	end
-	print("Compiling Dora SSR " .. kind .. " file: " .. source)
+	printText(options, "Compiling Dora SSR " .. kind .. " file: " .. source)
 	local doc = postJson(options, "/build", {
 		path = serverPath(source),
 		projectRoot = projectRootFor(project, source, false):gsub("\\", "/"),
 	})
-	expectSuccess(doc, "Compilation failed.")
-	print("Compilation complete.")
+	expectSuccess(doc, "Compilation failed.", "BUILD_FAILED")
+	printText(options, "Compilation complete.")
 end
 
 local function updateWaVendor(options, project)
@@ -614,20 +614,20 @@ end
 
 local function buildWa(options, project, target)
 	local buildTarget = resolve(project, target or "")
-	print("Compiling Dora SSR Wa project: " .. buildTarget)
+	printText(options, "Compiling Dora SSR Wa project: " .. buildTarget)
 	local doc = postJson(options, "/build", {path = buildTarget:gsub("\\", "/")})
-	expectSuccess(doc, "Compilation failed.")
-	print("Compilation complete.")
+	expectSuccess(doc, "Compilation failed.", "BUILD_FAILED")
+	printText(options, "Compilation complete.")
 end
 
 local function checkYarn(options, project, target)
 	local source = resolve(project, target or "")
 	if extension(source) ~= "yarn" then
-		fail("Yarn check expects a .yarn file: " .. source)
+		fail("Yarn check expects a .yarn file: " .. source, "INVALID_TARGET")
 	end
 	local content, err = CLI.readFile(source)
-	if content == nil then fail(err) end
-	print("Checking Dora SSR Yarn file: " .. source)
+	if content == nil then fail(err, "BUILD_FAILED") end
+	printText(options, "Checking Dora SSR Yarn file: " .. source)
 	local doc = postJson(options, "/yarn/check-file", {code = content})
 	if type(doc) ~= "table" or doc.success ~= true then
 		local parts = {source}
@@ -638,9 +638,9 @@ local function checkYarn(options, project, target)
 			parts[#parts + 1] = location
 		end
 		local message = doc and (doc.message or doc.err) or "Unknown error."
-		fail("Yarn check failed: " .. table.concat(parts, ": ") .. ": " .. tostring(message))
+		fail("Yarn check failed: " .. table.concat(parts, ": ") .. ": " .. tostring(message), "BUILD_FAILED")
 	end
-	print("Yarn check complete.")
+	printText(options, "Yarn check complete.")
 end
 
 local function isWaProject(project)
@@ -714,30 +714,48 @@ local function buildOne(options, project, kind, target)
 	elseif kind == "yue" or kind == "tl" or kind == "xml" then
 		buildScriptFile(options, project, kind, target)
 	else
-		fail("Unsupported build language: " .. tostring(kind))
+		invalidArgument("Unsupported build language: " .. tostring(kind))
 	end
 end
 
+local function attemptBuild(options, target, build, ...)
+	local result = options.buildResult
+	result.attempted = result.attempted + 1
+	result.skipped = false
+	local ok, err = pcall(build, options, ...)
+	if not ok then
+		local diagnostics = result.diagnostics
+		diagnostics[#diagnostics + 1] = {success = false, file = target, code = errorCode(err), message = tostring(err)}
+		result.failed = result.failed + 1
+	end
+	return ok, err
+end
+
 local function buildDirectory(options, project, directory)
-	local plan = postJson(options, "/build/plan", {path = directory:gsub("\\", "/"), mode = "cli"})
-	expectSuccess(plan, "Could not plan directory build.")
 	local kinds = {}
 	for _, kind in ipairs(buildFileKinds(options.lang)) do kinds[kind] = true end
-	local attempted, failures = 0, 0
-	local function attempt(fn, ...)
-		attempted = attempted + 1
-		local ok, err = pcall(fn, ...)
+	local plan = postJson(options, "/build/plan", {path = directory:gsub("\\", "/"), mode = "cli"})
+	expectSuccess(plan, "Could not plan directory build.", "BUILD_FAILED")
+	if type(plan.units) ~= "table" then fail("Invalid build plan response.", "INVALID_RESPONSE") end
+	local result = options.buildResult
+	local attempted, failed = result.attempted, result.failed
+	local firstErrorCode
+	local function attempt(target, build, ...)
+		local ok, err = attemptBuild(options, target, build, ...)
 		if not ok then
-			failures = failures + 1
-			io.stderr:write(tostring(err) .. "\n")
+			firstErrorCode = firstErrorCode or errorCode(err)
+			if not options.json then io.stderr:write(tostring(err) .. "\n") end
 		end
 	end
-	for _, unit in ipairs(plan.units or {}) do
+	for _, unit in ipairs(plan.units) do
+		if type(unit) ~= "table" or type(unit.files) ~= "table" then
+			fail("Invalid build plan unit.", "INVALID_RESPONSE")
+		end
 		local root = unit.projectRoot or project
 		local tsFiles, waTarget = {}, nil
 		if unit.godot and options.lang == "all" then
-			attempt(function()
-				expectSuccess(postJson(options, "/godot/project", {path = unit.godot, build = true}), "Godot build failed.")
+			attempt(unit.godot, function()
+				expectSuccess(postJson(options, "/godot/project", {path = unit.godot, build = true}), "Godot build failed.", "BUILD_FAILED")
 			end)
 		end
 		for _, file in ipairs(unit.files) do
@@ -748,32 +766,46 @@ local function buildDirectory(options, project, directory)
 				elseif unit.projectRoot and (kind == "ts" or kind == "tsx") then
 					tsFiles[#tsFiles + 1] = file:gsub("\\", "/")
 				else
-					attempt(buildOne, options, root, inferBuildKind(root, file), file)
+					attempt(file, buildOne, root, inferBuildKind(root, file), file)
 				end
 			end
 		end
-		if waTarget then attempt(buildWa, options, root, waTarget) end
-		if #tsFiles > 0 then attempt(buildTs, options, root, root, tsFiles) end
+		if waTarget then attempt(waTarget, buildWa, root, waTarget) end
+		if #tsFiles > 0 then attempt(root, buildTs, root, root, tsFiles) end
 	end
-	if attempted == 0 then fail("No supported source files found for --lang " .. tostring(options.lang) .. ".") end
-	if failures > 0 then fail(tostring(failures) .. " build target(s) failed.") end
+	if result.attempted == attempted then printText(options, "No supported source files found for --lang " .. tostring(options.lang) .. ".") end
+	local failures = result.failed - failed
+	if failures > 0 then fail(tostring(failures) .. " build target(s) failed.", firstErrorCode) end
 end
 
 local function runBuild(options)
 	local project = ensureProject(options)
+	buildFileKinds(options.lang)
 	if #options.files > 0 then
 		for _, target in ipairs(options.files) do
+			if target == "" then invalidArgument("--file expects a path") end
 			target = resolve(project, target)
 			if CLI.isDir(target) then
 				buildDirectory(options, project, target)
 			else
+				if isLocalHost(options.host) and not CLI.isFile(target) then
+					fail("Build file does not exist: " .. target, "INVALID_TARGET")
+				end
 				local kind = options.lang == "all" and inferBuildKind(project, target) or options.lang
-				buildOne(options, project, kind, target)
+				if not buildableSource(target, kind) then fail("Cannot build definition file: " .. target, "INVALID_TARGET") end
+				if kind == "ts" and extension(target) ~= "ts" and extension(target) ~= "tsx" then
+					fail("TypeScript build expects a .ts or .tsx file: " .. target, "INVALID_TARGET")
+				end
+				if kind == "wa" and extension(target) ~= "wa" then fail("Wa build expects a .wa file: " .. target, "INVALID_TARGET") end
+				local ok, err = attemptBuild(options, target, buildOne, project, kind, target)
+				if not ok then error(err, 0) end
 			end
 		end
-		return
+	else
+		buildDirectory(options, project, project)
 	end
-	buildDirectory(options, project, project)
+	options.buildResult.skipped = options.buildResult.attempted == 0
+	return options.buildResult
 end
 
 local findLatestWasm
@@ -783,9 +815,13 @@ local function runProject(options)
 	local project = ensureProject(options)
 	local asProject = options.entry == "init.lua"
 	if asProject and isWaProject(project) then
-		buildWa(options, project)
-		runLocalFile(options, findLatestWasm("wa", project))
-		return
+		if options.buildResult then
+			local ok, err = attemptBuild(options, project, buildWa, project)
+			if not ok then error(err, 0) end
+		else
+			buildWa(options, project)
+		end
+		return runLocalFile(options, findLatestWasm("wa", project, options.json))
 	end
 	local runFile = asProject and pathJoin(project, "__dora_project_root_search__.lua") or resolve(project, options.entry)
 	local doc = postJson(options, "/run", {
@@ -793,31 +829,28 @@ local function runProject(options)
 		asProj = asProject,
 		projectRoot = projectRootFor(project, runFile, false):gsub("\\", "/"),
 	})
-	expectSuccess(doc, "Failed to run project at " .. project .. ".")
-	print("Start running " .. tostring(doc.target or options.entry) .. "...")
+	expectSuccess(doc, "Failed to run project at " .. project .. ".", "RUN_FAILED")
+	local target = doc.target or options.entry
+	printText(options, "Start running " .. tostring(target) .. "...")
+	return {target = target}
 end
 
 local function runBuildRun(options)
 	local project = ensureProject(options)
-	if options.entry == "init.lua" and #options.files == 0 and options.lang == "all" and isWaProject(project) then
-		runProject(options)
-		return
+	if not (options.entry == "init.lua" and #options.files == 0 and options.lang == "all" and isWaProject(project)) then
+		runBuild(options)
 	end
-	runBuild(options)
-	runProject(options)
+	return {build = options.buildResult, run = runProject(options)}
 end
 
 local function stopProject(options)
 	local doc = postJson(options, "/stop", {})
-	if type(doc) == "table" and doc.success == true then
-		print("Stopped running.")
-	else
-		print("No running project.")
+	if type(doc.success) ~= "boolean" then fail("Invalid stop response.", "INVALID_RESPONSE") end
+	if not doc.success and (doc.message or doc.err) then
+		expectSuccess(doc, "Stop failed.", "STOP_FAILED")
 	end
-end
-
-local function isLocalHost(host)
-	return host == "127.0.0.1" or host == "localhost" or host == "::1"
+	printText(options, doc.success and "Stopped running." or "No running project.")
+	return {stopped = doc.success}
 end
 
 local exportOptions = {
@@ -834,30 +867,30 @@ local exportOptions = {
 local function androidExportJob(options, project)
 	local id = options.packageName or ""
 	if #id > 200 or not id:find(".", 1, true) or id:find("..", 1, true) or id:sub(-1) == "." then
-		fail("--package-name expects an Android package name such as org.example.game")
+		invalidArgument("--package-name expects an Android package name such as org.example.game")
 	end
 	for part in (id .. "."):gmatch("(.-)%.") do
-		if not part:match("^[A-Za-z][A-Za-z0-9_]*$") then fail("Invalid Android package name: " .. id) end
+		if not part:match("^[A-Za-z][A-Za-z0-9_]*$") then invalidArgument("Invalid Android package name: " .. id) end
 	end
 	local title = (options.title or filename(project)):match("^%s*(.-)%s*$")
 	local versionName = (options.versionName or "1.0.0"):match("^%s*(.-)%s*$")
-	if title == "" or versionName == "" then fail("Android title and display version cannot be empty") end
+	if title == "" or versionName == "" then invalidArgument("Android title and display version cannot be empty") end
 	local code = options.versionCode or "1"
 	if not code:match("^[1-9][0-9]*$") or tonumber(code) > 2147483647 then
-		fail("--version-code expects an integer from 1 to 2147483647")
+		invalidArgument("--version-code expects an integer from 1 to 2147483647")
 	end
-	if (options.key == nil) == (options.newKey == nil) then fail("Specify exactly one of --key and --new-key") end
+	if (options.key == nil) == (options.newKey == nil) then invalidArgument("Specify exactly one of --key and --new-key") end
 	local password = CLI.env("DORA_ANDROID_KEY_PASSWORD", "")
-	if password == "" then fail("Set DORA_ANDROID_KEY_PASSWORD to the PKCS#12 signing password") end
+	if password == "" then invalidArgument("Set DORA_ANDROID_KEY_PASSWORD to the PKCS#12 signing password") end
 	local key = options.key and CLI.absolute(options.key)
 	local newKey = options.newKey and CLI.absolute(options.newKey)
-	if key and not CLI.isFile(key) then fail("Signing key does not exist: " .. key) end
-	if newKey and CLI.exists(newKey) then fail("Signing key already exists: " .. newKey) end
+	if key and not CLI.isFile(key) then invalidArgument("Signing key does not exist: " .. key) end
+	if newKey and CLI.exists(newKey) then invalidArgument("Signing key already exists: " .. newKey) end
 	local encoded
 	if key then
 		local file <close> = assert(io.open(key, "rb"))
 		local bytes = file:read(1024 * 1024 + 1)
-		if not bytes or #bytes > 1024 * 1024 then fail("Invalid or oversized PKCS#12 signing key") end
+		if not bytes or #bytes > 1024 * 1024 then invalidArgument("Invalid or oversized PKCS#12 signing key") end
 		encoded = require("mime").b64(bytes)
 	end
 	local signing = {game = {packageName = id, title = title, versionName = versionName, versionCode = tonumber(code)}, password = password, key = encoded}
@@ -866,7 +899,7 @@ end
 
 local function copyExportArchive(archive, output, stage)
 	local created, mkdirError = CLI.mkdirs(dirname(output))
-	if not created then fail(mkdirError) end
+	if not created then fail(mkdirError, "EXPORT_FAILED") end
 	local temporary = pathJoin(dirname(output), ".dora-export-" .. filename(stage) .. ".tmp")
 	local ok, err = pcall(function()
 		local source <close> = assert(io.open(archive, "rb"))
@@ -874,7 +907,7 @@ local function copyExportArchive(archive, output, stage)
 		while true do
 			local bytes, readError = source:read(1024 * 1024)
 			if not bytes then
-				if readError then fail(readError) end
+				if readError then fail(readError, "EXPORT_FAILED") end
 				break
 			end
 			assert(target:write(bytes))
@@ -885,62 +918,62 @@ local function copyExportArchive(archive, output, stage)
 	if ok then ok, err = os.rename(temporary, output) end
 	if not ok then
 		os.remove(temporary)
-		fail(err)
+		fail(err, "EXPORT_FAILED")
 	end
 end
 
-local function runExport(args)
-	local format = args[2]
-	if not format or isHelpArg(format) or isHelpArg(args[3]) then
-		exportHelp()
-		return format and 0 or 1
-	end
+local function runExport(options, format)
+	if not format then invalidArgument("Missing export format.") end
 	local web = format == "html" or format == "http"
-	if not web and format ~= "windows" and format ~= "android" then fail("Unsupported export format: " .. format) end
-	local options = parseOptionsExact(args, 3, exportOptions)
-	if not isLocalHost(options.host) then fail("Export requires a local Dora service") end
+	if not web and format ~= "windows" and format ~= "android" then invalidArgument("Unsupported export format: " .. format) end
+	if not isLocalHost(options.host) then invalidArgument("Export requires a local Dora service") end
 	local project = ensureProject(options)
 	local signing, newKey, key
 	if format == "android" then
 		signing, newKey, key = androidExportJob(options, project)
 	elseif options.packageName or options.title or options.versionName or options.versionCode or options.key or options.newKey then
-		fail("Package name, title, version and signing options apply to Android exports")
+		invalidArgument("Package name, title, version and signing options apply to Android exports")
 	end
-	if options.output and options.output == "" then fail("--output expects a file path") end
+	if options.output and options.output == "" then invalidArgument("--output expects a file path") end
 	local output = options.output and CLI.absolute(options.output)
-	if output and CLI.exists(output) then fail("Output already exists: " .. output) end
-	if output and (output == key or output == newKey) then fail("The APK and signing key must use different paths") end
+	if output and CLI.exists(output) then fail("Output already exists: " .. output, "EXPORT_FAILED") end
+	if output and (output == key or output == newKey) then invalidArgument("The APK and signing key must use different paths") end
 	local status = postJson(options, "/status", {})
+	expectSuccess(status, "Could not read the Dora workspace.", "EXPORT_FAILED")
+	if type(status.writablePath) ~= "string" or status.writablePath == "" then
+		fail("The local Dora service did not return a writable path.", "INVALID_RESPONSE")
+	end
 	local relative = relativeToRoot(project, status.writablePath)
 	if not relative or relative == "" or ("/" .. relative):find("/.", 1, true) then
-		fail("Choose a project inside the Dora workspace: " .. tostring(status.writablePath))
+		fail("Choose a project inside the Dora workspace: " .. tostring(status.writablePath), "INVALID_PROJECT")
 	end
 	if not output and format ~= "windows" then
 		local name = signing and (signing.game.packageName .. "-" .. signing.game.versionCode .. ".apk")
 			or (filename(project) .. "-web-" .. format .. ".zip")
 		output = pathJoin(project, ".dora", "export", name)
 	end
-	if output and output == newKey then fail("The APK and signing key must use different paths") end
-	if output and CLI.exists(output) then fail("Output already exists: " .. output) end
+	if output and output == newKey then invalidArgument("The APK and signing key must use different paths") end
+	if output and CLI.exists(output) then fail("Output already exists: " .. output, "EXPORT_FAILED") end
 	local result = postJson(options, signing and "/native-game/sign" or "/native-game/export",
 		{path = project, format = format, android = signing}, options.timeoutProvided and options.timeout or 600)
-	expectSuccess(result, "Export failed.")
-	local stage = result.archive and dirname(result.archive)
+	expectSuccess(result, "Export failed.", "EXPORT_FAILED")
+	local stage = type(result.archive) == "string" and dirname(result.archive)
 	local stagePath = stage and relativeToRoot(stage, status.writablePath)
-	if not stagePath or not stagePath:match("^%.download/native%-%x+$") then fail("The local Dora service did not return an export archive") end
+	if not stagePath or not stagePath:match("^%.download/native%-%x+$") then fail("The local Dora service did not return an export archive", "INVALID_RESPONSE") end
 	local ok, err = pcall(function()
 		output = output or pathJoin(project, ".dora", "export", filename(result.archive))
-		if CLI.exists(output) then fail("Output already exists: " .. output) end
+		if CLI.exists(output) then fail("Output already exists: " .. output, "EXPORT_FAILED") end
 		if newKey then
-			if not result.signingKey then fail("Dora did not generate the APK signing key") end
+			if not result.signingKey then fail("Dora did not generate the APK signing key", "INVALID_RESPONSE") end
 			assert(require("dora.game_package").writeKey(newKey, result.signingKey))
-			print("Signing key saved to " .. newKey)
+			printText(options, "Signing key saved to " .. newKey)
 		end
 		copyExportArchive(result.archive, output, stage)
 	end)
 	pcall(tryPostJson, options, "/delete", {path = stage})
-	if not ok then fail(err) end
-	print("Exported " .. output)
+	if not ok then fail(err, "EXPORT_FAILED") end
+	printText(options, "Exported " .. output)
+	return {format = format, output = output, signingKeyPath = newKey}
 end
 
 local function shellQuote(value)
@@ -1055,13 +1088,15 @@ local function printDoctorProject(options)
 end
 
 local function runLog(options)
-	local count = options.logLines or 20
-	if count < 1 or count ~= math.floor(count) then
-		fail("-n expects a positive integer")
+	local count = math.tointeger(options.logLines or 20)
+	if not count or count < 1 then
+		invalidArgument("-n expects a positive integer")
 	end
 	local doc = postJson(options, "/log", {count = count})
-	expectSuccess(doc, "Log failed.")
-	io.write(tostring(doc.log or ""))
+	expectSuccess(doc, "Log failed.", "LOG_FAILED")
+	if type(doc.log) ~= "string" then fail("Invalid log response.", "INVALID_RESPONSE") end
+	if not options.json then io.write(doc.log) end
+	return {log = doc.log}
 end
 
 local function printAgentResult(doc)
@@ -1255,6 +1290,38 @@ local function runDocCommand(args)
 	end
 end
 
+local function printServiceStatus(doc, diagnose)
+	print("Dora SSR: " .. tostring(doc.version or "unknown") .. " on " .. tostring(doc.platform or "unknown"))
+	print("Web IDE URL: " .. tostring(doc.url or "unavailable"))
+	print("Web IDE connected: " .. statusText(doc.webIDEConnected) .. " (" .. tostring(doc.wsConnectionCount or 0) .. ")")
+	if diagnose then
+		printDoctorField("Asset path", doc.assetPath)
+		printDoctorField("Writable path", doc.writablePath)
+		printDoctorField("App path", doc.appPath)
+	end
+	if type(doc.running) == "table" and doc.running.running then
+		print("Running: " .. tostring(doc.running.kind or "file") .. " " .. tostring(doc.running.fileName or doc.running.entryName or ""))
+	else
+		print("Running: no")
+	end
+end
+
+local function runStatus(options)
+	if options.fix then invalidArgument("Use doctor --fix to repair the service.") end
+	printText(options, "Checking Dora SSR service at " .. baseUrl(options) .. "...")
+	local doc, err, code = tryPostJson(options, "/status", {}, math.min(options.timeout, 2))
+	if doc == nil then
+		printText(options, "Native engine: no")
+		fail(err, code)
+	end
+	expectSuccess(doc, "Status failed.", "STATUS_FAILED")
+	if not options.json then
+		print("Native engine: yes")
+		printServiceStatus(doc, false)
+	end
+	return doc
+end
+
 local function runDoctor(options, diagnose)
 	if diagnose then
 		printDoctorCliContext(options)
@@ -1293,19 +1360,7 @@ local function runDoctor(options, diagnose)
 	if diagnose then
 		print("Service:")
 	end
-	print("Dora SSR: " .. tostring(doc.version or "unknown") .. " on " .. tostring(doc.platform or "unknown"))
-	print("Web IDE URL: " .. tostring(doc.url or "unavailable"))
-	print("Web IDE connected: " .. statusText(doc.webIDEConnected) .. " (" .. tostring(doc.wsConnectionCount or 0) .. ")")
-	if diagnose then
-		printDoctorField("Asset path", doc.assetPath)
-		printDoctorField("Writable path", doc.writablePath)
-		printDoctorField("App path", doc.appPath)
-	end
-	if type(doc.running) == "table" and doc.running.running then
-		print("Running: " .. tostring(doc.running.kind or "file") .. " " .. tostring(doc.running.fileName or doc.running.entryName or ""))
-	else
-		print("Running: no")
-	end
+	printServiceStatus(doc, diagnose)
 	if diagnose then
 		print("Tooling:")
 		print("Wa template: " .. statusText(doc.waTemplateReady))
@@ -1418,7 +1473,7 @@ local function buildWasm(kind, project)
 	print("Compilation complete.")
 end
 
-findLatestWasm = function(kind, project)
+findLatestWasm = function(kind, project, quiet)
 	local latest, latestTime = nil, 0
 	local buildDirs = kind == "rust"
 		and {pathJoin(project, "target/wasm32-wasip1/release")}
@@ -1443,9 +1498,9 @@ findLatestWasm = function(kind, project)
 		scan(dir)
 	end
 	if latest == nil then
-		fail("No .wasm file found in " .. table.concat(buildDirs, " or ") .. ".")
+		fail("No .wasm file found in " .. table.concat(buildDirs, " or ") .. ".", "BUILD_FAILED")
 	end
-	print("Found .wasm file: " .. latest)
+	if not quiet then print("Found .wasm file: " .. latest) end
 	return latest
 end
 
@@ -1485,8 +1540,9 @@ local function runRemoteFile(options, remoteFile)
 end
 
 runLocalFile = function(options, file)
-	expectSuccess(postJson(options, "/run", {file = file, asProj = false}), "Failed to run file " .. file)
-	print("Started running.")
+	expectSuccess(postJson(options, "/run", {file = file, asProj = false}), "Failed to run file " .. file, "RUN_FAILED")
+	printText(options, "Started running.")
+	return {target = file}
 end
 
 local function runToolchainCommand(kind, args)
@@ -1525,57 +1581,110 @@ local function runToolchainCommand(kind, args)
 	end
 end
 
+local nativeCommands = {
+	build = runBuild,
+	buildrun = runBuildRun,
+	run = runProject,
+	stop = stopProject,
+	status = runStatus,
+	log = runLog,
+	export = runExport,
+}
+
+local function runNativeCommand(args, command, handler)
+	local index, format, extra, jsonOutput = 2, nil, nil, false
+	local usage = helpText
+	if command == "export" then
+		usage, extra = exportHelpText, exportOptions
+		if args[index] == "--json" then
+			jsonOutput = true
+			index = index + 1
+		end
+		if not isHelpArg(args[index]) then
+			format = args[index]
+			index = index + 1
+		end
+	end
+	jsonOutput = jsonOutput or wantsJson(args, index, extra)
+	local firstOption = index + (args[index] == "--json" and 1 or 0)
+	if isHelpArg(args[firstOption]) then
+		if jsonOutput then
+			print(json.encode({success = true, command = command, result = {help = usage}}))
+		else
+			print(usage)
+		end
+		return 0
+	end
+	if command == "export" and format == nil and not jsonOutput then
+		print(usage)
+		return 1
+	end
+
+	local options
+	local ok, result = pcall(function()
+		options = parseOptionsExact(args, index, extra)
+		options.json = jsonOutput
+		local port = math.tointeger(options.port)
+		if not port or port < 1 or port > 65535 then invalidArgument("--port expects an integer from 1 to 65535") end
+		options.port = port
+		if not (options.timeout >= 0 and options.timeout <= 0xffffffff / 1000) then
+			invalidArgument("--timeout expects a non-negative number of seconds that fits in the HTTP timeout")
+		end
+		if command == "build" or command == "buildrun" then
+			options.buildResult = {attempted = 0, failed = 0, diagnostics = {}}
+		end
+		return handler(options, format)
+	end)
+	local build = options and options.buildResult
+	if build and #build.diagnostics == 0 then build.diagnostics = nil end
+
+	if jsonOutput then
+		local response = {success = ok, command = command}
+		if ok then
+			response.result = result
+		else
+			response.code = errorCode(result)
+			response.message = tostring(result)
+			response.result = command == "buildrun" and build and {build = build} or build
+		end
+		print(json.encode(response))
+	elseif not ok then
+		io.stderr:write(tostring(result) .. "\n")
+	end
+	return ok and 0 or 1
+end
+
 local function main()
 	local args = CLI.args
-	if #args < 1 or args[1] == "-h" or args[1] == "--help" then
-		help()
+	if #args < 1 or isHelpArg(args[1]) then
+		print(helpText)
 		return #args < 1 and 1 or 0
 	end
 	local command = args[1]
-	if command == "agent" then
+	local handler = nativeCommands[command]
+	if handler then
+		return runNativeCommand(args, command, handler)
+	elseif command == "agent" then
 		return runAgentCommand(args)
-	elseif command == "build" then
-		local options = parseOptionsExact(args, 2)
-		runBuild(options)
-	elseif command == "run" then
-		local options = parseOptionsExact(args, 2)
-		runProject(options)
-	elseif command == "buildrun" then
-		local options = parseOptionsExact(args, 2)
-		runBuildRun(options)
-	elseif command == "export" then
-		return runExport(args)
-	elseif command == "stop" then
-		local options = parseOptionsExact(args, 2)
-		stopProject(options)
-	elseif command == "status" then
-		local options = parseOptionsExact(args, 2)
-		runDoctor(options, false)
 	elseif command == "doctor" then
-		local options = parseOptionsExact(args, 2)
-		runDoctor(options, true)
-	elseif command == "log" then
-		local options = parseOptionsExact(args, 2)
-		runLog(options)
+		runDoctor(parseOptionsExact(args, 2), true)
 	elseif command == "doc" then
 		runDocCommand(args)
 	elseif command == "rust" or command == "wa" or command == "ts" then
 		runToolchainCommand(command, args)
 	else
-		help()
+		print(helpText)
 		return 1
 	end
 	return 0
 end
 
-local ok, result = xpcall(main, function(err)
-	return tostring(err)
-end)
+local ok, result = pcall(main)
 if not ok then
 	if CLI.args[1] == "agent" then
-		print(json.encode({success = false, code = "CLI_ERROR", message = result}))
+		print(json.encode({success = false, code = "CLI_ERROR", message = tostring(result)}))
 	else
-		io.stderr:write(result .. "\n")
+		io.stderr:write(tostring(result) .. "\n")
 	end
 	return 1
 end
