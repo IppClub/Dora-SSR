@@ -4,6 +4,8 @@
 
 &emsp;&emsp;Represents an HTTP server that can handle requests and serve files.
 
+Every HTTP handler receives a `Request` whose boolean `localAccess` field indicates whether the server classified the request as local.
+
 ## localIP
 
 **Type:** Readonly Field.
@@ -147,7 +149,7 @@ post: function(
 
 **Description:**
 
-&emsp;&emsp;Registers a handler function for handling POST requests in a coroutine. The request includes a boolean `localAccess` field set by the server.
+&emsp;&emsp;Registers a handler function for handling POST requests in a coroutine.
 
 **Signature:**
 ```tl

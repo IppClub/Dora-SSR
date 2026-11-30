@@ -1,6 +1,9 @@
 -- 代表一个HTTP请求对象。
 local record Request
 
+	-- 服务端是否将此请求判定为本机请求。
+	const localAccess: boolean
+
 	-- 包含请求头信息的表。
 	headers: {string: string}
 
@@ -9,9 +12,6 @@ local record Request
 
 	-- 请求的内容体。
 	body: table | string
-
-	-- 服务端是否将请求判定为本机请求。仅在 postSchedule 的处理函数中提供。
-	localAccess: boolean | nil
 end
 
 -- 代表一个HTTP服务器，可以处理请求和传输文件。

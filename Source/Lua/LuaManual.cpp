@@ -3362,6 +3362,12 @@ tolua_lerror:
 #endif
 }
 
+static void pushHttpRequestTable(lua_State* L, const HttpServer::Request& request) {
+	lua_newtable(L);
+	lua_pushboolean(L, request.localAccess);
+	lua_setfield(L, -2, "localAccess");
+}
+
 int HttpServer_get(lua_State* L) {
 	/* 1 self, 2 pattern, 3 handler */
 #ifndef TOLUA_RELEASE
@@ -3384,7 +3390,7 @@ int HttpServer_get(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3469,7 +3475,7 @@ int HttpServer_post(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3566,9 +3572,7 @@ int HttpServer_postSchedule(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 4);
-			lua_pushboolean(L, req.local);
-			lua_setfield(L, -2, "localAccess");
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3685,7 +3689,7 @@ int HttpServer_upload(lua_State* L) {
 				auto L = SharedLuaEngine.getState();
 				int top = lua_gettop(L);
 				DEFER(lua_settop(L, top));
-				lua_createtable(L, 0, 0);
+				pushHttpRequestTable(L, req);
 				lua_pushliteral(L, "params");
 				lua_createtable(L, 0, 0);
 				std::string key;
@@ -3713,7 +3717,7 @@ int HttpServer_upload(lua_State* L) {
 				auto L = SharedLuaEngine.getState();
 				int top = lua_gettop(L);
 				DEFER(lua_settop(L, top));
-				lua_createtable(L, 0, 0);
+				pushHttpRequestTable(L, req);
 				lua_pushliteral(L, "params");
 				lua_createtable(L, 0, 0);
 				std::string key;

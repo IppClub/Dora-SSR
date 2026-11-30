@@ -8835,6 +8835,8 @@ export const tolua: tolua;
  * The HTTP request object.
  */
 interface Request {
+	/** Whether the server classified this request as local. */
+	readonly localAccess: boolean;
 	/** A table containing the request headers. */
 	headers: {string: string}
 	/** A table containing request parameters (e.g. URL query parameters). */
@@ -8913,11 +8915,10 @@ interface HttpServer {
 	 * Registers a handler function in a coroutine for POST requests.
 	 * @param pattern The URL pattern to match.
 	 * @param handler The handler function to call when the pattern is matched. The function should return a LuaTable containing the response data which can be serialized to JSON. And the function will be run in a coroutine.
-	 * The request's localAccess field is true if the server classified the request as local.
 	 */
 	postSchedule(
 		pattern: string,
-		handler: (this: void, req: Request & {readonly localAccess: boolean}) => LuaTable
+		handler: (this: void, req: Request) => LuaTable
 	): void;
 	/**
 	 * Registers a handler function for multipart POST requests as file uploads.
