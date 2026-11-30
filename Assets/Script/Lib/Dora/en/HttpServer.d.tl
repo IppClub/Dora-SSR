@@ -1,6 +1,9 @@
 -- The HTTP request object.
 local record Request
 
+	-- Whether the server classified this request as local.
+	const localAccess: boolean
+
 	-- A table containing the request headers.
 	headers: {string: string}
 
@@ -9,9 +12,6 @@ local record Request
 
 	-- The body of the request.
 	body: table | string
-
-	-- Whether the server classified the request as local. Available in postSchedule handlers.
-	localAccess: boolean | nil
 end
 
 -- Represents an HTTP server that can handle requests and serve files.
