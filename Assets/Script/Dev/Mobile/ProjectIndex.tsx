@@ -57,6 +57,7 @@ export function ProjectIndex(props: {
 	width: number;
 	height: number;
 	zh: boolean;
+	discoverEmptyTitle?: string;
 	refreshing?: boolean;
 	refreshStatus?: string;
 	onRefresh?(): void;
@@ -121,7 +122,7 @@ export function ProjectIndex(props: {
 			}
 		}
 		if (groups.length === 0) {
-			addLabel(scroll.view, discover ? (props.zh ? "暂无发现作品" : "No discovered games yet") : (props.zh ? "还没有本地作品" : "No local games yet"), 14, 0xff777e8c,
+			addLabel(scroll.view, discover ? props.discoverEmptyTitle ?? (props.zh ? "暂无发现作品" : "No discovered games yet") : (props.zh ? "还没有本地作品" : "No local games yet"), 14, 0xff777e8c,
 				listWidth / 2, listHeight / 2, Vec2(0.5, 0.5));
 		}
 		scroll.resetSize(listWidth, listHeight, listWidth, total);

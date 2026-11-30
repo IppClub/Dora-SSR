@@ -172,9 +172,6 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let discover = getDiscoverEntries();
 	let local = getLocalEntries();
 
-	if (discover.length === 0) {
-		discoverError = zh ? "资源目录暂不可用" : "Catalog is unavailable";
-	}
 	const initialLocation = resolveFeedLocation(local, discover, returnEntry);
 	tab = initialLocation.tab;
 	index = initialLocation.index;
@@ -504,6 +501,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const data = entries();
 		index = normalizeFeedIndex(index, data.length);
 		const item = current();
+		const discoverEmptyTitle = catalogSyncing ? (zh ? "正在获取作品…" : "Loading games…")
+			: discoverError !== "" ? (zh ? "作品目录加载失败" : "Could not load games")
+			: (zh ? "暂无移动作品" : "No mobile games yet");
 		rememberCurrent();
 		const coverWidth = wide ? math.min(usableWidth * 0.54, 680) : usableWidth - 32;
 		const baseCoverHeight = wide
@@ -636,10 +636,10 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						textWidth={infoWidth} alignment={TextAlign.Left} color3={item.launchError !== undefined ? 0xff6b6b : 0xa8afbd} />}
 			</node> : <node>
 				<label x={left + usableWidth / 2} y={bottom + usableHeight / 2 + 20} fontName={fontName} fontSize={22}
-					text={tab === "discover" ? (zh ? "暂无移动作品" : "No mobile games yet") : (zh ? "没有可运行的本地作品" : "No runnable local games")}
+					text={tab === "discover" ? discoverEmptyTitle : (zh ? "没有可运行的本地作品" : "No runnable local games")}
 					color3={0xf4f1e8} />
 				<label x={left + usableWidth / 2} y={bottom + usableHeight / 2 - 28} fontName={fontName} fontSize={14}
-					text={tab === "discover" && discoverError !== "" ? discoverError : (zh ? "切换标签或稍后重试" : "Switch tabs or retry later")}
+					text={tab === "discover" ? discoverError : (zh ? "切换标签或稍后重试" : "Switch tabs or retry later")}
 					textWidth={usableWidth - 48} color3={tab === "discover" && discoverError !== "" ? 0xff6b6b : 0xa8afbd} />
 			</node>}
 			{!createOpen && !item && tab === "local" ? <node>
@@ -647,7 +647,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				<MobileButton tag="mobile-empty-import" x={left + 32 + (usableWidth - 52) / 2} y={bottom + 24} width={(usableWidth - 52) / 2} text={zh ? "导入作品包" : "Import package"} fontSize={15} primary={true} onTapped={() => openPackage("add", undefined, true)} />
 			</node> : undefined}
 			{!item && tab === "discover" && syncDiscover ? <MobileButton tag="mobile-feed-empty-index" x={left + (usableWidth - 160) / 2} y={bottom + 24} width={160}
-				text={zh ? "作品目录" : "Game index"} onTapped={openProjectIndex} /> : undefined}
+				text={discoverError !== "" ? (zh ? "重试" : "Retry") : (zh ? "作品目录" : "Game index")}
+				onTapped={() => { if (discoverError !== "") refreshDiscover(true); else openProjectIndex(); }} /> : undefined}
 			<node tag="mobile-feed-header" order={headerRenderOrder} visible={!syncConfirmation}>
     {Updater.getState().available ? <MobileButton tag="mobile-engine-update" x={left + usableWidth - (updateHeaderExtra > 0 ? 56 : 136)} y={bottom + usableHeight - 56 + landscapeTopLift} width={44} height={44} text="↑" fontSize={23} onTapped={openUpdate} /> : undefined}
 				{options.onSwitchMode ? <node tag="mobile-ui-mode-switch" x={left + 12} y={bottom + usableHeight - 58 + landscapeTopLift} width={72} height={48}
@@ -755,7 +756,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			})() : undefined}
 			</node>
 			{projectIndexOpen ? <ProjectIndex entries={entries()} kind={tab} current={current()} x={left} y={bottom} width={usableWidth} height={usableHeight} zh={zh}
-				refreshing={catalogSyncing} refreshStatus={catalogStatus}
+				discoverEmptyTitle={discoverEmptyTitle} refreshing={catalogSyncing} refreshStatus={catalogStatus}
 				onRefresh={syncDiscover ? () => refreshDiscover(true) : undefined}
 				onStatusReady={update => { catalogStatusView = update; }}
 				onClose={() => { projectIndexOpen = false; render(); }}
@@ -842,27 +843,21 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		if (!syncDiscover || catalogSyncing || !isActive()) return;
 		catalogSyncing = true;
 		catalogStatus = zh ? "正在同步资源目录…" : "Syncing Catalog…";
-		if (discover.length === 0) {
-			discoverError = catalogStatus;
-		}
+		discoverError = "";
 		render();
 		syncDiscover(message => {
 			if (!isActive()) return;
 			catalogStatus = message;
 			catalogStatusView?.(message);
-			if (projectIndexOpen || discover.length > 0) return;
-			discoverError = message;
-			render();
 		}, (success, message) => {
 			if (!isActive()) return;
 			catalogSyncing = false;
 			catalogStatus = success ? (zh ? "目录已更新" : "Catalog updated") : ((zh ? "刷新失败：" : "Refresh failed: ") + (message ?? (zh ? "请重试" : "Try again")));
 			const selected = force ? current() : returnEntry ?? rememberedEntries[tab] ?? current();
 			const previousCount = discover.length;
-			discover = getDiscoverEntries();
-			discoverError = success
-				? (discover.length === 0 ? (zh ? "目录中暂无可运行作品" : "No runnable Catalog games") : "")
-				: (message ?? (zh ? "资源目录同步失败" : "Catalog sync failed"));
+			const refreshed = getDiscoverEntries();
+			if (success || refreshed.length > 0) discover = refreshed;
+			discoverError = success ? "" : message !== undefined && message !== "" ? message : (zh ? "资源目录同步失败" : "Catalog sync failed");
 			// A catalog refresh updates the current list; it must not navigate to
 			// Local when the old Discover entry disappeared or matches an installed copy.
 			if (!force && !projectIndexOpen) tab = resolveDiscoverRefreshTab(tab, userSelectedTab, previousCount, discover.length, local.length);
@@ -874,7 +869,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			render();
 		}, force);
 	};
-	render();
-	refreshDiscover(false);
+	if (syncDiscover) refreshDiscover(false);
+	else render();
 	return host;
 }
