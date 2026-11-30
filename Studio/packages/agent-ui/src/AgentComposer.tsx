@@ -17,10 +17,10 @@ import CloseIcon from '@mui/icons-material/Close';
 import {AgentFileCard} from './AgentFileCard';
 import ChecklistIcon from '@mui/icons-material/Checklist';
 import {BsFillSendFill,BsStopFill} from 'react-icons/bs';
-import {AgentColor as Color,agentTheme} from './agent-theme';
+import {AgentColor as Color,agentAccent,agentInk,agentTheme} from './agent-theme';
 import {AGENT_COMPOSER_MAX_WIDTH,agentInputSurface,agentTextAreaStyle} from './AgentInputStyle';
 
-const CONTEXT_USAGE_LOW_COLOR='rgba(255,255,255,0.42)';
+const CONTEXT_USAGE_LOW_COLOR=agentInk(42);
 
 export type AgentModelChoice={id:string|number;name:string};
 export type AgentActualUsage={inputTokens:number;outputTokens:number;cachedInputTokens?:number;requestCount?:number};
@@ -63,8 +63,8 @@ function ContextUsageRing({compact=false,contextRatio,usedTokens=0,maxTokens=640
   const copy={...defaultLabels,...labels};
   const ratio=Math.max(0,Math.min(1,contextRatio??(maxTokens>0?usedTokens/maxTokens:0)));
   const percent=Math.round(ratio*100),hasUsage=usedTokens>0||contextRatio!==undefined;
-  const color=hasUsage?Color.Theme+'cc':CONTEXT_USAGE_LOW_COLOR;
-  const trackColor=hasUsage?'rgba(255,255,255,0.12)':'rgba(255,255,255,0.08)';
+  const color=hasUsage?agentAccent(80):CONTEXT_USAGE_LOW_COLOR;
+  const trackColor=hasUsage?agentInk(12):agentInk(8);
   const contextTitle=copy.contextUsage(formatCompactNumber(usedTokens),formatCompactNumber(maxTokens),percent);
   const actualTitle=actualUsage?copy.actualUsage(actualUsage):'';
   const title=actualTitle?`${contextTitle}\n${actualTitle}`:contextTitle;
@@ -145,7 +145,7 @@ function ComposerContent(props:SharedAgentComposerProps){
   };
   const [modelMenuOpen,setModelMenuOpen]=React.useState(false),[modelTooltipOpen,setModelTooltipOpen]=React.useState(false);
   React.useLayoutEffect(()=>{const textarea=textAreaRef.current;if(!textarea)return;textarea.style.height='0px';const maxHeight=compact?160:220;textarea.style.height=`${Math.max(compact?44:64,Math.min(textarea.scrollHeight,maxHeight))}px`;textarea.style.overflowY=textarea.scrollHeight>maxHeight?'auto':'hidden';},[compact,prompt]);
-  const toolButtonSx=(enabled:boolean)=>({height:compact?28:30,minWidth:0,px:1,borderRadius:1.5,backgroundColor:enabled?Color.ThemeMuted:'transparent',color:enabled?Color.Theme:Color.TextSecondary,'&:hover':{backgroundColor:enabled?`${Color.Theme}2a`:Color.SurfaceHover},'&.Mui-disabled':{backgroundColor:enabled?Color.ThemeMuted:'transparent',color:enabled?`${Color.Theme}aa`:'rgba(255,255,255,0.3)',opacity:1}});
+  const toolButtonSx=(enabled:boolean)=>({height:compact?28:30,minWidth:0,px:1,borderRadius:1.5,backgroundColor:enabled?Color.ThemeMuted:'transparent',color:enabled?Color.Theme:Color.TextSecondary,'&:hover':{backgroundColor:enabled?agentAccent(16.47):Color.SurfaceHover},'&.Mui-disabled':{backgroundColor:enabled?Color.ThemeMuted:'transparent',color:enabled?agentAccent(66.67):agentInk(30),opacity:1}});
   const submit=(guide=false)=>{
     if(voiceActive||actionDisabled||sendingRef.current)return;
     return runAction(async()=>{
@@ -174,14 +174,14 @@ function ComposerContent(props:SharedAgentComposerProps){
       finally{if(uploadAbortRef.current===abort){uploadAbortRef.current=undefined;sendingRef.current=false;setUploading(false);}}
     });
   };
-  return <Box data-agent-composer-compact={compact?'true':'false'} sx={{px:compact?1.25:2,pt:compact?0.5:1,pb:compact?0.75:2,backgroundColor:Color.Background,flexShrink:0,'& textarea::placeholder':{color:'#666',opacity:1}}}>
+  return <Box data-agent-composer-compact={compact?'true':'false'} sx={{px:compact?1.25:2,pt:compact?0.5:1,pb:compact?0.75:2,backgroundColor:Color.Background,flexShrink:0,'& textarea::placeholder':{color:'var(--studio-text-muted, #666)',opacity:1}}}>
     <AgentFollowupQueue {...(props.pendingInputs?{pendingInputs:props.pendingInputs}:{})} {...(props.onInputAction?{onInputAction:props.onInputAction}:{})} canSteer={props.canSteer!==false} compact={compact} onActionComplete={focusPrompt}/>
     <Box sx={{width:'100%',maxWidth:AGENT_COMPOSER_MAX_WIDTH,mx:'auto',...agentInputSurface(compact)}}>
       {attachments.length>0?<Box role="list" aria-label={copy.attachmentList} sx={{display:'flex',gap:1,p:1,flexWrap:'wrap',alignItems:'flex-start'}}>{attachments.map(a=><Box key={a.id} role="listitem" sx={{position:'relative',flexShrink:0,...(a.preview?{width:120,height:120,borderRadius:2,overflow:'hidden'}:{})}}>
         {a.preview?<Box component="img" src={a.preview} alt={a.file.name} sx={{width:'100%',height:'100%',objectFit:'cover',display:'block'}}/>:<AgentFileCard name={a.file.name} size={a.file.size}/>}
         <IconButton size="small" aria-label={copy.removeAttachment(a.file.name)} disabled={uploading} onClick={()=>{if(a.preview)URL.revokeObjectURL(a.preview);setAttachments(current=>current.filter(item=>item.id!==a.id));focusPrompt();}} sx={{position:'absolute',top:4,right:4,width:24,height:24,color:Color.TextSecondary,backgroundColor:'transparent','&:hover':{backgroundColor:Color.SurfaceHover}}}><CloseIcon sx={{fontSize:14}}/></IconButton>
       </Box>)}</Box>:null}
-      {attachmentError?<Box role="alert" sx={{color:'#f44336',px:2,pt:1,fontSize:12}}>{attachmentError}</Box>:null}
+      {attachmentError?<Box role="alert" sx={{color:'var(--studio-danger, #f44336)',px:2,pt:1,fontSize:12}}>{attachmentError}</Box>:null}
       <textarea onPaste={event=>{const files=Array.from(event.clipboardData.files);if(files.length&&props.onUploadAttachment){event.preventDefault();addFiles(files);}}} ref={textAreaRef} aria-label={props.ariaLabel??'Agent 描述'} value={prompt} maxLength={maxLength} disabled={disabledInput} onChange={event=>props.onPromptChange(event.target.value.slice(0,maxLength))} onCompositionStart={()=>{isComposingRef.current=true;}} onCompositionEnd={event=>{isComposingRef.current=false;props.onPromptChange(event.currentTarget.value);}} onKeyDown={event=>{if(isComposingRef.current||isImeKeyEvent(event.nativeEvent))return;if(event.key==='Escape'&&voiceActive){event.preventDefault();voice.cancel();return;}if(event.key==='Escape'&&running&&canStop&&!stopping){event.preventDefault();void runAction(()=>props.onStop?.());return;}if(event.key==='Enter'&&!event.shiftKey&&!event.altKey){event.preventDefault();submit(isMac?event.metaKey:event.ctrlKey);}}} placeholder={planMode?copy.planPromptPlaceholder:copy.promptPlaceholder} style={agentTextAreaStyle(compact)}/>
       {voiceLabels&&voice.phase!=='idle'?<Box sx={{
         display:'grid',gridTemplateColumns:`${actionSize}px minmax(0, 1fr) ${actionSize}px`,
@@ -213,12 +213,12 @@ function ComposerContent(props:SharedAgentComposerProps){
           {props.onPlanModeChange?<Tooltip title={copy.planModeToggle}><span><Button size="small" startIcon={<ChecklistIcon sx={{fontSize:'16px !important'}}/>} onClick={()=>void runAction(()=>props.onPlanModeChange?.(!planMode))} disabled={toolToggleDisabled} aria-pressed={planMode} sx={toolButtonSx(planMode)}>{planMode?copy.planMode:copy.planModeInactive}</Button></span></Tooltip>:null}
         </Stack>
         <Stack direction="row" spacing={1} alignItems="center" sx={{flexShrink:0}}>
-          {props.status?<Box component="span" sx={{maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:'#888',fontSize:10}}>{props.status}</Box>:null}
+          {props.status?<Box component="span" sx={{maxWidth:220,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',color:'var(--studio-text-muted, #888)',fontSize:10}}>{props.status}</Box>:null}
           <ContextUsageRing compact={compact} {...(props.contextRatio===undefined?{}:{contextRatio:props.contextRatio})} {...(props.usedTokens===undefined?{}:{usedTokens:props.usedTokens})} {...(props.maxTokens===undefined?{}:{maxTokens:props.maxTokens})} {...(props.actualUsage===undefined?{}:{actualUsage:props.actualUsage})} {...(props.labels===undefined?{}:{labels:props.labels})}/>
-          <Tooltip title={copy.modelForNextRun} disableFocusListener open={modelTooltipOpen&&!modelMenuOpen} onOpen={()=>{if(!modelMenuOpen)setModelTooltipOpen(true);}} onClose={()=>setModelTooltipOpen(false)}><Select value={selectedModel?String(selectedModel.id):''} displayEmpty disabled={!models.length||!props.onModelChange} onOpen={()=>{setModelTooltipOpen(false);setModelMenuOpen(true);}} onClose={()=>{setModelMenuOpen(false);focusPrompt();}} onChange={event=>{const item=models.find(model=>String(model.id)===String(event.target.value));if(item)props.onModelChange?.(item.id);}} renderValue={()=>selectedModel?.name??copy.selectModel} variant="standard" disableUnderline size="small" MenuProps={{disableRestoreFocus:true,PaperProps:{sx:{minWidth:120,borderRadius:'6px',backgroundColor:Color.Background,backgroundImage:'none',border:`1px solid ${Color.Line}`}}}} inputProps={{'aria-label':copy.modelForNextRun}} sx={{maxWidth:compact?140:180,minWidth:compact?76:96,fontSize:12,color:Color.TextSecondary,'& .MuiSelect-select':{py:0.25,pr:'22px !important'},'& .MuiSelect-icon':{color:Color.TextSecondary}}}>{models.map(item=><MenuItem key={String(item.id)} value={String(item.id)}>{item.name}</MenuItem>)}</Select></Tooltip>
+          <Tooltip title={copy.modelForNextRun} disableFocusListener open={modelTooltipOpen&&!modelMenuOpen} onOpen={()=>{if(!modelMenuOpen)setModelTooltipOpen(true);}} onClose={()=>setModelTooltipOpen(false)}><Select value={selectedModel?String(selectedModel.id):''} displayEmpty disabled={!models.length||!props.onModelChange} onOpen={()=>{setModelTooltipOpen(false);setModelMenuOpen(true);}} onClose={()=>{setModelMenuOpen(false);focusPrompt();}} onChange={event=>{const item=models.find(model=>String(model.id)===String(event.target.value));if(item)props.onModelChange?.(item.id);}} renderValue={()=>selectedModel?.name??copy.selectModel} variant="standard" disableUnderline size="small" MenuProps={{disableRestoreFocus:true,PaperProps:{sx:{minWidth:120,borderRadius:'6px',backgroundColor:Color.Background,color:Color.TextPrimary,backgroundImage:'none',border:`1px solid ${Color.Line}`}}}} inputProps={{'aria-label':copy.modelForNextRun}} sx={{maxWidth:compact?140:180,minWidth:compact?76:96,fontSize:12,color:Color.TextSecondary,'& .MuiSelect-select':{py:0.25,pr:'22px !important'},'& .MuiSelect-icon':{color:Color.TextSecondary}}}>{models.map(item=><MenuItem key={String(item.id)} value={String(item.id)}>{item.name}</MenuItem>)}</Select></Tooltip>
           {voiceLabels&&!voiceActive?<Tooltip title={voiceLabels.start}><span><IconButton size="small" aria-label={voiceLabels.start} disabled={disabled||loading||uploading} onClick={()=>void voice.start()} sx={voiceButtonSx}><MicNoneIcon sx={{fontSize:18}}/></IconButton></span></Tooltip>:null}
-          {showStop?<Tooltip title={`${copy.stop} · Esc`}><span><IconButton aria-label={stopping?copy.stopping:copy.stop} onClick={()=>void runAction(()=>props.onStop?.())} disabled={!canStop||stopping} sx={{width:actionSize,height:actionSize,borderRadius:1.75,backgroundColor:`${Color.Warning}20`,color:Color.Warning,'&:hover':{backgroundColor:`${Color.Warning}32`},'&.Mui-disabled':{backgroundColor:stopping?`${Color.Theme}14`:Color.DisabledBackground,color:stopping?Color.Theme:Color.DisabledText}}}>{stopping?<CircularProgress color="inherit" size={18} thickness={5}/>:<BsStopFill size={18}/>}</IconButton></span></Tooltip>:
-          <Tooltip title={running&&props.canSteer!==false?`Enter 排队 · ${modifierLabel}+Enter 引导 · Shift+Enter 换行`:`${copy.send} · Enter，Shift+Enter 换行`}><span><IconButton aria-label={sendLabel} onClick={()=>submit()} disabled={actionDisabled||voiceActive} sx={{width:actionSize,height:actionSize,borderRadius:1.75,backgroundColor:Color.Theme,color:Color.BackgroundDark,'&:hover':{backgroundColor:'#ffd15f'}}}><>{uploading?<CircularProgress color="inherit" size={16}/>:<BsFillSendFill size={16}/>}</></IconButton></span></Tooltip>}
+          {showStop?<Tooltip title={`${copy.stop} · Esc`}><span><IconButton aria-label={stopping?copy.stopping:copy.stop} onClick={()=>void runAction(()=>props.onStop?.())} disabled={!canStop||stopping} sx={{width:actionSize,height:actionSize,borderRadius:1.75,backgroundColor:`color-mix(in srgb, ${Color.Warning} 12.55%, transparent)`,color:Color.Warning,'&:hover':{backgroundColor:`color-mix(in srgb, ${Color.Warning} 19.61%, transparent)`},'&.Mui-disabled':{backgroundColor:stopping?agentAccent(7.84):Color.DisabledBackground,color:stopping?Color.Theme:Color.DisabledText}}}>{stopping?<CircularProgress color="inherit" size={18} thickness={5}/>:<BsStopFill size={18}/>}</IconButton></span></Tooltip>:
+          <Tooltip title={running&&props.canSteer!==false?`Enter 排队 · ${modifierLabel}+Enter 引导 · Shift+Enter 换行`:`${copy.send} · Enter，Shift+Enter 换行`}><span><IconButton aria-label={sendLabel} onClick={()=>submit()} disabled={actionDisabled||voiceActive} sx={{width:actionSize,height:actionSize,borderRadius:1.75,backgroundColor:Color.Fill,color:Color.OnFill,'&:hover':{backgroundColor:Color.FillHover}}}><>{uploading?<CircularProgress color="inherit" size={16}/>:<BsFillSendFill size={16}/>}</></IconButton></span></Tooltip>}
         </Stack>
       </Stack>
     </Box>

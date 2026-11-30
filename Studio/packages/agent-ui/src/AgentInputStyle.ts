@@ -1,5 +1,5 @@
 import type {CSSProperties} from 'react';
-import {AgentColor as Color} from './agent-theme';
+import {AgentColor as Color,agentAccent} from './agent-theme';
 
 export const AGENT_COMPOSER_MAX_WIDTH=980;
 
@@ -9,7 +9,7 @@ export const agentInputSurface=(compact=false)=>({
   backgroundColor:Color.BackgroundDark,
   overflow:'hidden',
   transition:'border-color 140ms ease',
-  '&:focus-within':{borderColor:`${Color.Theme}88`},
+  '&:focus-within':{borderColor:agentAccent(53.33)},
 });
 
 /** Keep draft and queued-message editing consistent across browser defaults. */

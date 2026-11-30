@@ -1,7 +1,7 @@
 import {authoredProjectFiles,generatedLuaSourcePath,type Diagnostic,type ProjectSnapshot} from '@dora-studio/contracts';
 type PreparedSnapshot = {snapshot:ProjectSnapshot; diagnostics:Diagnostic[]};
 type Result = ({success:true} & PreparedSnapshot) | {success:false; message:string; interrupted?:boolean; diagnostics?:Diagnostic[]};
-export class TealBuildError extends Error {
+export class ScriptBuildError extends Error {
   constructor(message:string, readonly diagnostics:readonly Diagnostic[]) { super(message); }
 }
 type API = {
@@ -26,7 +26,7 @@ export async function prepareTealSnapshot(snapshot:ProjectSnapshot, signal:Abort
     if (!result.interrupted && !diagnostics.some(item => item.severity === 'error')) {
       diagnostics.push({severity:'error', code:'script-build', message:result.message});
     }
-    throw new TealBuildError(result.message, diagnostics);
+    throw new ScriptBuildError(result.message, diagnostics);
   }
   return result;
 }

@@ -8,6 +8,11 @@ on:
     branches: [ main ]
     paths:
       - 'Docs/**'
+      - 'Studio/**'
+      - 'Assets/Script/**'
+      - 'Assets/Doc/skills/**'
+      - 'Tools/dora-rust/**'
+      - 'Tools/dora-dora/src/**'
       - 'Source/**'
       - 'Projects/Web/**'
       - 'xmake.lua'
@@ -18,6 +23,11 @@ on:
     branches: [ main ]
     paths:
       - 'Docs/**'
+      - 'Studio/**'
+      - 'Assets/Script/**'
+      - 'Assets/Doc/skills/**'
+      - 'Tools/dora-rust/**'
+      - 'Tools/dora-dora/src/**'
       - 'Source/**'
       - 'Projects/Web/**'
       - 'xmake.lua'
@@ -35,7 +45,7 @@ jobs:
   # Always build — serves as CI check on PRs, and feeds the deploy job.
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
     permissions:
       contents: read
     env:
@@ -62,7 +72,9 @@ jobs:
         with:
           node-version: '22.14.0'
           cache: 'pnpm'
-          cache-dependency-path: 'Docs/pnpm-lock.yaml'
+          cache-dependency-path: |
+            Docs/pnpm-lock.yaml
+            Studio/pnpm-lock.yaml
       - name: Resolve Dora-Example tests once
         run: xmake test-deps --env-file="$GITHUB_ENV"
       - name: Build shared Web Player and all latest demos
@@ -70,13 +82,49 @@ jobs:
           xmake gallery
           xmake test-suite --case=test_web_audio_worklet -- build/web
           xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo
+      - name: Build the static Studio and its dedicated Agent engine
+        run: |
+          pnpm --dir Studio install --frozen-lockfile
+          pnpm --dir Docs run build:studio
       - name: Build docs
         run: |
           cd Docs
           pnpm install --frozen-lockfile
           pnpm build
-      - name: Verify deployed gallery assets
-        run: xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
+      - name: Verify deployed gallery and Studio assets
+        run: |
+          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          gallery = Path('Docs/build/play')
+          for game in json.loads((gallery / 'catalog.json').read_text())['games']:
+              editor_file = game['remix']['editorFile']
+              original = Path('build/Dora-Demo') / game['title'] / editor_file
+              with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
+                  assert source.read(editor_file) == original.read_bytes(), game['id']
+                  assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
+          PY
+          for module in init FlightModel FlightArt Tests; do
+            for ext in ts lua; do
+              unzip -p Docs/build/play/games/cloud-cruise/source.zip "$module.$ext" | cmp - "build/Dora-Demo/Cloud Cruise/$module.$ext"
+            done
+          done
+          test -s Docs/build/play/games/fruit-2048/cover.jpg
+          cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Demo/Returning Home/Image/banner.jpg'
+          for page in Docs/build/studio/index.html Docs/build/zh-Hans/studio/index.html; do
+            grep -q '<nav [^>]*class="[^"]*navbar' "$page"
+          done
+          cmp Docs/static/studio/app.html Docs/build/studio/app.html
+          test -s Docs/build/studio/compiler/worker.js
+          test -s Docs/build/studio/declarations/compiler.json
+          test -s Docs/build/studio/agent-host/assets.json
+          test -s Docs/build/studio/agent-host/static.html
+          unzip -tq Docs/build/studio/agent-host/compiler.zip
+          unzip -tq Docs/build/studio/agent-host/support.zip
+          diff -qr Docs/static/studio/agent-host Docs/build/studio/agent-host
       - name: Upload artifact
         if: github.event_name != 'pull_request' && github.repository == 'IppClub/Dora-SSR'
         uses: actions/upload-pages-artifact@v3
