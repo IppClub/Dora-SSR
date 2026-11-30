@@ -133,7 +133,7 @@ Use the error code to decide how to handle a failure. Compiler and runtime messa
 
 ## Export a Game {#export-a-game}
 
-Start Dora normally on the same computer. The export command connects to its loopback HTTP service and packages the project without a browser. Use a project folder inside the Dora workspace and build any source scripts before exporting. Web exports require a root `init.lua`, which Dora produces when compiling a supported script entry point such as `init.ts`. See the [packaging guide](./130.game-app-pack.mdx) for runtime templates and distribution.
+Start Dora normally on the same computer. The export command connects to its loopback HTTP service and packages the project without a browser. Build any source scripts before exporting; the project may live outside the Dora workspace. Web exports require a root `init.lua`, which Dora produces when compiling a supported script entry point such as `init.ts`. See the [packaging guide](./130.game-app-pack.mdx) for runtime templates and distribution.
 
 ```sh
 Dora cli export --help
