@@ -41,13 +41,14 @@ if (process.argv[2] !== '--with-sdk') {
     STUDIO_COMPILER_RUNTIME_DIR: path.join(gallery, player),
   }};
   execFileSync(pnpm, ['--filter', '@dora-studio/web^...', 'run', 'build'], options);
-  execFileSync(pnpm, ['run', 'build:agent-host'], options);
   const base = process.env.GITEE === undefined ? '/studio/' : '/Dora-SSR/studio/';
   const output = path.join(docs, 'static/studio');
   execFileSync(pnpm, ['--filter', '@dora-studio/web', 'run', 'build', '--base', base,
     '--outDir', output, '--emptyOutDir'], options);
   // Docusaurus supplies the localized /studio/ page and its site navigation.
   renameSync(path.join(output, 'index.html'), path.join(output, 'app.html'));
+  // The web build prepares the Teal and Yarn workers also used by the Agent host.
+  execFileSync(pnpm, ['run', 'build:agent-host'], options);
   const {buildStaticAgent} = await import('../../Studio/scripts/build-static-agent.mjs');
   await buildStaticAgent(hostOutput, path.join(output, 'agent-host'), engineVersion, process.env.EMSDK_PYTHON);
 }
