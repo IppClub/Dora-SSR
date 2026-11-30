@@ -8133,7 +8133,7 @@ exportGame = function(req, signing, job) -- 3326
 				if not (type(path) == "string" and Content:isAbsolutePath(path)) then -- 3328
 					return invalidArguments -- 3328
 				end -- 3328
-				local formats = nativeExportFormats(path, req.body.mode == "cli") -- 3329
+				local formats = nativeExportFormats(path, req.localAccess == true and req.body.mode == "cli") -- 3329
 				local web -- 3330
 				web = ("html" == format or "http" == format) -- 3330
 				if not (formats and (web or (#formats > 0 and _anon_func_19(format, formats))) and isProjectRootDir(path)) then -- 3331

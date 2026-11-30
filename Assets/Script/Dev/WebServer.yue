@@ -3326,7 +3326,7 @@ exportTemplateJobs = {}
 exportGame = (req, signing, job) ->
 	switch req when {body: {:path, :format}}
 		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
-		formats = nativeExportFormats path, req.body.mode == "cli"
+		formats = nativeExportFormats path, req.localAccess == true and req.body.mode == "cli"
 		web = format in {"html", "http"}
 		return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
 		if signing
