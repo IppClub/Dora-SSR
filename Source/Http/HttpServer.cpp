@@ -1230,8 +1230,9 @@ bool HttpServer::start(int port) {
 			return true;
 		}
 		auto request = make_request(nativeRequest);
+		request.local = access == HttpPolicy::Access::Local;
 		auto path = request.path.toString();
-		if (path == "/native-game/sign" && access != HttpPolicy::Access::Local) {
+		if (path == "/native-game/sign" && !request.local) {
 			set_response(nativeResponse, 403, R"({"success":false,"message":"APK signing requires a loopback connection to Dora"})"s, "application/json"s);
 			return true;
 		}
