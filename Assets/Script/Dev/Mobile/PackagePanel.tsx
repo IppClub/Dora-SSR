@@ -208,7 +208,7 @@ export function startPackagePanel(options: {
 				<NativePanelSurface width={width} height={height} />
 				<label x={20} y={height - titleTop} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={22} text={title} textWidth={width - 40} alignment={TextAlign.Left} />
 				{detail === "" ? undefined : <label tag="mobile-package-detail" ref={detailRef} x={20} y={height - detailTop} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={14} text={detail} color3={0xa8afbd} textWidth={width - 40} alignment={TextAlign.Left} />}
-				{templateError && statusHeight > statusRoom ? <custom-node x={width / 2} y={height - messageTop - statusRoom / 2} onCreate={() => {
+				{statusHeight > statusRoom ? <custom-node x={width / 2} y={height - messageTop - statusRoom / 2} onCreate={() => {
 					const viewportWidth = width - 40;
 					const textWidth = viewportWidth - 16;
 					const area = ScrollArea({width: viewportWidth, height: statusRoom, viewWidth: viewportWidth, viewHeight: textHeight(status, 14, textWidth), paddingX: 0, paddingY: 0});

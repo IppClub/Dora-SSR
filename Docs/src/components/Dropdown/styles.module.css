@@ -7,6 +7,9 @@
 .dropdownTrigger {
 	display: flex;
 	align-items: center;
+	font: inherit;
+	border: 0;
+	background: transparent;
 	cursor: pointer;
 	padding: 0.5rem 0.75rem;
 	border-radius: var(--ifm-global-radius);
@@ -25,7 +28,7 @@
 	transition: transform 0.2s;
 }
 
-.dropdown:hover .dropdownArrow {
+.dropdownTrigger[aria-expanded="true"] .dropdownArrow {
 	transform: rotate(180deg);
 }
 
@@ -56,7 +59,8 @@
 	transition: background-color 0.2s;
 }
 
-.dropdownItem:hover {
+.dropdownItem:hover,
+.dropdownItem:focus-visible {
 	text-decoration: none;
 	background-color: var(--ifm-hover-overlay);
 	color: var(--ifm-color-primary);

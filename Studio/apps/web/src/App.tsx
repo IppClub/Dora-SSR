@@ -144,7 +144,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   },[project?.snapshot.projectId,project?.snapshot.revision,dirty,busy,selected]);
   useEffect(()=>{
     setChosenGrantId('');setGrantChoices([]);setGrantFailed(false);
-    if(!accountId)return;
+    if(!accountId){setGrantLoading(false);return;}
     const abort=new AbortController();let active=true;setGrantLoading(true);
     void (async()=>{
       const choices:ModelGrantChoice[]=[];let after='',pages=0;
@@ -729,22 +729,34 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     try {
       const authoredFiles=authoredProjectFiles(snapshot.files);
       const needsScriptPreflight = authoredFiles.some(file => file.kind === 'text' && (file.path.endsWith('.lua') || (file.path.endsWith('.tl') && !file.path.endsWith('.d.tl'))));
-      const compilerSnapshot = needsScriptPreflight ? await prepareTealSnapshot(snapshot, controller.signal) : snapshot;
+      const preflight = needsScriptPreflight
+        ? await prepareTealSnapshot(snapshot, controller.signal)
+        : {snapshot, diagnostics: []};
       const response = await fetch(assetURL(studioCompilerResourcesPath), { signal: controller.signal });
       if (!response.ok) throw new Error(t('projects.declarationFailed', { path: studioCompilerResourcesPath }));
       const declarations = await response.json();
       if (current !== generation.current) return;
       const result = await compiler.current.compile({ version: 1, sessionId: session.current, projectId: snapshot.projectId,
         revision: snapshot.revision, requestId, buildId: crypto.randomUUID(), compilerVersion: 'dora-tstl-0.1.0-ts5.9.3',
-        type: 'compile', snapshot:compilerSnapshot, declarations, options: {}, timeoutMs: 30000 }, controller.signal);
+        type: 'compile', snapshot:preflight.snapshot, declarations, options: {}, timeoutMs: 30000 }, controller.signal);
       if (result.type === 'compiled' && needsScriptPreflight) {
         const composite = {...result.artifact,compilerVersion:result.artifact.compilerVersion + '+teal-0.15.3+dora'};
         const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(serializeArtifactContent(composite)));
         Object.assign(result.artifact,composite,{sha256:[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('')});
       }
       if (current !== generation.current) return;
-      if (result.type === 'compiled') { const warnings=result.diagnostics.filter(item=>item.severity==='warning').length;setArtifact(result.artifact); setDiagnostics(result.diagnostics); setBuildStatus(warnings?['projects.buildSuccessWarnings', {files: result.artifact.files.length, warnings}]:['projects.buildSuccess', {files: result.artifact.files.length}]); }
-      else if (result.type === 'compileFailed') { setDiagnostics(result.diagnostics); setBuildStatus(['projects.buildFailed']); }
+      if (result.type === 'compiled' || result.type === 'compileFailed') {
+        const diagnostics = [...preflight.diagnostics, ...result.diagnostics];
+        setDiagnostics(diagnostics);
+        if (result.type === 'compiled') {
+          setArtifact(result.artifact);
+          const files = result.artifact.files.length;
+          const warnings = diagnostics.filter(item => item.severity === 'warning').length;
+          setBuildStatus(warnings ? ['projects.buildSuccessWarnings', {files, warnings}] : ['projects.buildSuccess', {files}]);
+        } else {
+          setBuildStatus(['projects.buildFailed']);
+        }
+      }
       else if (result.type === 'cancelled') setBuildStatus(['projects.buildCanceled']);
       else { setBuildStatus(['projects.buildIncomplete']); setError(result.message); }
     } catch (e) { if (current === generation.current) { setError(t => describeError(t, e)); setBuildStatus([e instanceof TealBuildError?'projects.buildFailed':'projects.buildIncomplete']); if (e instanceof TealBuildError) setDiagnostics(e.diagnostics); } }
@@ -832,13 +844,13 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
         {error&&<div className="floating-alert warning" role="alert"><i aria-hidden="true">!</i><span>{typeof error === 'function' ? error(t) : error}</span><div>{dirty&&<button disabled={busy} onClick={()=>void save(true)}>{t('projects.saveCopy')}</button>}<button aria-label={t('projects.closeError')} onClick={()=>setError('')}>×</button></div></div>}
       </div>}
       {!draft || !project ? <section className="welcome"><div className="eyebrow">{t('projects.welcomeEyebrow')}</div><h1>{t('projects.welcomeFirstLine')}<br/>{t('projects.welcomeSecondLine')}<span>{t('projects.welcomeEmphasis')}</span></h1><p>{t('projects.welcomeDescription')}</p><form onKeyDownCapture={preventImeSubmit} className="idea-form" onSubmit={e=>{e.preventDefault();void createFromIdea();}}><label htmlFor="game-idea">{t('projects.gameIdea')}</label><textarea id="game-idea" value={idea} maxLength={5000} onChange={e=>setIdea(e.target.value)} placeholder={t('projects.ideaExample')}/>
-        <div className="idea-model-select"><label htmlFor="game-model">{t('projects.creationModel')}</label><div><select id="game-model" aria-label={t('projects.creationModel')} value={selectedGrantId} disabled={!accountId||busy||!!modelGrantId} onChange={event=>setChosenGrantId(event.target.value)}><option value="">{t('projects.selectAuthorizedModel')}</option>{grantChoices.filter(item=>item.enabled).map(item=><option key={item.grantId} value={item.grantId}>{item.label} · {item.model}</option>)}</select><button type="button" disabled={!accountId||grantLoading||busy} onClick={()=>setGrantRefresh(value=>value+1)}>{t('projects.refresh')}</button></div><small>{grantLoading?t('projects.loadingGrants'):grantFailed?t('projects.grantsFailed'):!grantChoices.some(item=>item.enabled)?t('projects.noGrants'):t('projects.modelPolicy')}</small></div>
+        <div className="idea-model-select"><label htmlFor="game-model">{t('projects.creationModel')}</label><div><select id="game-model" aria-label={t('projects.creationModel')} value={selectedGrantId} disabled={!accountId||busy||!!modelGrantId} onChange={event=>setChosenGrantId(event.target.value)}><option value="">{t('projects.selectAuthorizedModel')}</option>{grantChoices.filter(item=>item.enabled).map(item=><option key={item.grantId} value={item.grantId}>{item.label} · {item.model}</option>)}</select><button type="button" disabled={!accountId||grantLoading||busy} onClick={()=>setGrantRefresh(value=>value+1)}>{t('projects.refresh')}</button></div>{accountId&&<small>{grantLoading?t('projects.loadingGrants'):grantFailed?t('projects.grantsFailed'):!grantChoices.some(item=>item.enabled)?t('projects.noGrants'):t('projects.modelPolicy')}</small>}</div>
         <div className="idea-form-footer"><span>{ideaAvailability}</span><button className="primary" disabled={!ready||busy||!accountId||!agentHostOrigin||grantLoading||grantFailed||!selectedGrantId||!idea.trim()}>{preparingIdea?t('projects.creatingWithAgent'):t('projects.createWithAgent')}</button></div></form><div className="welcome-card"><span>✦</span><div><strong>{t('projects.poweredByAgent')}</strong><p>{t('projects.agentWorkflow')}</p></div></div><p className="hint">{t('projects.welcomeImportHint')}</p></section> : <>
         <div className="project-header"><div><h1>{agentConnecting&&<i className="project-agent-spinner" aria-hidden="true"/>}{project.name}</h1><span role="status">{busy ? t('projects.working') : dirty ? t('projects.unsaved') : t('projects.updatedOn', {date: updatedTime(project.updatedAt)})}</span></div><div className="actions"><button className={projectInfoAttention?'attention':''} aria-expanded={projectInfoOpen} onClick={()=>setProjectInfoOpen(true)}>{t(projectInfoAttention?'projects.projectInfoAttention':'projects.projectInfo')}</button><button disabled={busy} onClick={() => void downloadProject()}>{t('projects.downloadZip')}</button><button disabled={busy} onClick={() => void save(true)}>{t('projects.saveCopy')}</button><button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{t('projects.saveProject')}</button></div></div>
         <div ref={workbench} className="studio-workbench" data-workspace-view={workspaceView} style={{'--preview-pane-ratio':`${splitRatio*100}%`} as CSSProperties}>
           <section className="preview-pane" aria-label={t('projects.playtestArea')}>
             <RuntimePreview ref={agentPreview} key={draft.projectId} artifact={artifact} resolveArtifact={()=>resolveWorkspaceRuntimeArtifact(draft,artifact)} controls={<button className="compile-button" onClick={compiling ? cancel : () => void compile()}>{compiling ? t('projects.cancelCompile') : t('projects.compileProject')}</button>}/>
-            <div className="build-status" role="status">{t(...buildStatus)}{artifact && <span>SHA-256 {artifact.sha256.slice(0, 10)}…</span>}</div>
+            <div className="build-status" role="status">{t(...buildStatus)}{artifact && (buildStatus[0] === 'projects.buildSuccess' || buildStatus[0] === 'projects.buildSuccessWarnings') && <span>SHA-256 {artifact.sha256.slice(0, 10)}…</span>}</div>
           </section>
           <div className="workbench-resizer" role="separator" aria-label={t('projects.resizeWorkbench')} aria-orientation="vertical" aria-valuemin={25} aria-valuemax={72} aria-valuenow={Math.round(splitRatio*100)} tabIndex={0} onPointerDown={beginSplitResize} onKeyDown={resizeWithKeyboard} onDoubleClick={()=>setRememberedSplit(.45)}/>
           <section className="workspace-pane" aria-label={t('projects.workspaceArea')}>

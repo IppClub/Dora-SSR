@@ -461,7 +461,7 @@ function ____exports.startPackagePanel(options) -- 11
 		end -- 210
 		__TS__SparseArrayPush(____array_49, ____temp_27) -- 210
 		local ____temp_30 -- 211
-		if templateError and statusHeight > statusRoom then -- 211
+		if statusHeight > statusRoom then -- 211
 			____temp_30 = React.createElement( -- 211
 				"custom-node", -- 211
 				{ -- 211
