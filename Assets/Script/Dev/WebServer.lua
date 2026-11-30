@@ -8045,352 +8045,357 @@ Director.systemScheduler:schedule(once(function() -- 3247
 		return print("8866 Port not available!") -- 3298
 	end -- 3291
 end)) -- 3247
-nativeExportFormats = function(root) -- 3300
-	local relative = relativeToRoot(root, Content.writablePath) -- 3301
-	if not (relative and relative ~= "") then -- 3302
-		return nil -- 3302
-	end -- 3302
-	for part in relative:gmatch("[^/\\]+") do -- 3304
-		if part:sub(1, 1) == "." then -- 3305
-			return nil -- 3305
-		end -- 3305
+nativeExportFormats = function(root, cli) -- 3300
+	if App.platform == "Web" then -- 3301
+		return nil -- 3301
+	end -- 3301
+	root = Path(root, "") -- 3302
+	local relative = relativeToRoot(root, Content.writablePath) -- 3303
+	if relative == "" then -- 3304
+		return nil -- 3305
 	end -- 3304
-	if App.platform == "Web" then -- 3306
-		return nil -- 3306
+	if relative then -- 3306
+		for part in relative:gmatch("[^/\\]+") do -- 3308
+			if part:sub(1, 1) == "." then -- 3309
+				return nil -- 3309
+			end -- 3309
+		end -- 3308
+	elseif not cli then -- 3310
+		return nil -- 3311
 	end -- 3306
-	return { -- 3307
-		"windows", -- 3307
-		"android" -- 3307
-	} -- 3307
+	return { -- 3312
+		"windows", -- 3312
+		"android" -- 3312
+	} -- 3312
 end -- 3300
-nativeExportInfo = function(projectRoot) -- 3309
-	local formats = nativeExportFormats(projectRoot) -- 3310
-	local legacy -- 3311
-	if formats then -- 3311
-		local _exp_0 = App.platform -- 3312
-		if "Windows" == _exp_0 then -- 3313
-			legacy = "windows" -- 3313
-		elseif "Android" == _exp_0 then -- 3314
-			legacy = "android" -- 3314
-		end -- 3312
-	end -- 3311
-	return { -- 3315
-		success = true, -- 3315
-		found = true, -- 3315
-		projectRoot = projectRoot, -- 3315
-		title = Path:getFilename(projectRoot), -- 3315
-		nativeExports = formats, -- 3315
-		nativeExport = legacy, -- 3315
-		androidExportOnDevice = App.platform == "Android" -- 3315
-	} -- 3315
-end -- 3309
-local nativeExporting = false -- 3318
-local exportTemplateJobs = { } -- 3319
-local _anon_func_19 = function(format, formats) -- 3326
-	for _index_0 = 1, #formats do -- 3326
-		if formats[_index_0] == format then -- 3326
-			return true -- 3326
-		end -- 3326
-	end -- 3326
-	return false -- 3326
-end -- 3326
-local _anon_func_20 = function() -- 3328
-	local _val_0 = App.platform -- 3328
-	return "macOS" == _val_0 or "Windows" == _val_0 or "Linux" == _val_0 or "iOS" == _val_0 -- 3328
-end -- 3328
-local _anon_func_21 = function(file) -- 3338
-	local _val_0 = Path:getExt(file) -- 3338
-	return "lua" == _val_0 or "yue" == _val_0 or "tl" == _val_0 or "xml" == _val_0 or "wasm" == _val_0 -- 3338
-end -- 3338
-local exportGame -- 3321
-exportGame = function(req, signing, job) -- 3321
-	do -- 3322
-		local _type_0 = type(req) -- 3322
-		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 3322
-		if _tab_0 then -- 3322
-			local path -- 3322
-			do -- 3322
-				local _obj_0 = req.body -- 3322
-				local _type_1 = type(_obj_0) -- 3322
-				if "table" == _type_1 or "userdata" == _type_1 then -- 3322
-					path = _obj_0.path -- 3322
-				end -- 3322
-			end -- 3322
-			local format -- 3322
-			do -- 3322
-				local _obj_0 = req.body -- 3322
-				local _type_1 = type(_obj_0) -- 3322
-				if "table" == _type_1 or "userdata" == _type_1 then -- 3322
-					format = _obj_0.format -- 3322
-				end -- 3322
-			end -- 3322
-			if path ~= nil and format ~= nil then -- 3322
-				if not (type(path) == "string" and Content:isAbsolutePath(path)) then -- 3323
-					return invalidArguments -- 3323
-				end -- 3323
-				local formats = nativeExportFormats(path) -- 3324
-				local web -- 3325
-				web = ("html" == format or "http" == format) -- 3325
-				if not (formats and (web or (#formats > 0 and _anon_func_19(format, formats))) and isProjectRootDir(path)) then -- 3326
-					return invalidArguments -- 3326
-				end -- 3326
-				if signing then -- 3327
-					if not (format == "android" and _anon_func_20()) then -- 3328
-						return invalidArguments -- 3328
-					end -- 3328
-					local android = req.body.android -- 3329
-					if not (type(android) == "table" and type(android.game) == "table") then -- 3330
-						return invalidArguments -- 3330
-					end -- 3330
-					if not (type(android.password) == "string" and #android.password > 0 and #android.password <= 1024) then -- 3331
-						return invalidArguments -- 3331
-					end -- 3331
-					if android.key ~= nil and (type(android.key) ~= "string" or #android.key > 1400000) then -- 3332
-						return invalidArguments -- 3332
-					end -- 3332
-				elseif format == "android" and App.platform ~= "Android" then -- 3333
-					return { -- 3334
-						success = false, -- 3334
-						message = "Use the local APK signing endpoint" -- 3334
-					} -- 3334
+nativeExportInfo = function(projectRoot) -- 3314
+	local formats = nativeExportFormats(projectRoot) -- 3315
+	local legacy -- 3316
+	if formats then -- 3316
+		local _exp_0 = App.platform -- 3317
+		if "Windows" == _exp_0 then -- 3318
+			legacy = "windows" -- 3318
+		elseif "Android" == _exp_0 then -- 3319
+			legacy = "android" -- 3319
+		end -- 3317
+	end -- 3316
+	return { -- 3320
+		success = true, -- 3320
+		found = true, -- 3320
+		projectRoot = projectRoot, -- 3320
+		title = Path:getFilename(projectRoot), -- 3320
+		nativeExports = formats, -- 3320
+		nativeExport = legacy, -- 3320
+		androidExportOnDevice = App.platform == "Android" -- 3320
+	} -- 3320
+end -- 3314
+local nativeExporting = false -- 3323
+local exportTemplateJobs = { } -- 3324
+local _anon_func_19 = function(format, formats) -- 3331
+	for _index_0 = 1, #formats do -- 3331
+		if formats[_index_0] == format then -- 3331
+			return true -- 3331
+		end -- 3331
+	end -- 3331
+	return false -- 3331
+end -- 3331
+local _anon_func_20 = function() -- 3333
+	local _val_0 = App.platform -- 3333
+	return "macOS" == _val_0 or "Windows" == _val_0 or "Linux" == _val_0 or "iOS" == _val_0 -- 3333
+end -- 3333
+local _anon_func_21 = function(file) -- 3343
+	local _val_0 = Path:getExt(file) -- 3343
+	return "lua" == _val_0 or "yue" == _val_0 or "tl" == _val_0 or "xml" == _val_0 or "wasm" == _val_0 -- 3343
+end -- 3343
+local exportGame -- 3326
+exportGame = function(req, signing, job) -- 3326
+	do -- 3327
+		local _type_0 = type(req) -- 3327
+		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 3327
+		if _tab_0 then -- 3327
+			local path -- 3327
+			do -- 3327
+				local _obj_0 = req.body -- 3327
+				local _type_1 = type(_obj_0) -- 3327
+				if "table" == _type_1 or "userdata" == _type_1 then -- 3327
+					path = _obj_0.path -- 3327
 				end -- 3327
-				local zh = App.locale:match("^zh") -- 3335
-				local entry -- 3336
-				local _list_0 = Content:getFiles(path) -- 3337
-				for _index_0 = 1, #_list_0 do -- 3337
-					local file = _list_0[_index_0] -- 3337
-					if Path:getName(file):lower() == "init" and _anon_func_21(file) then -- 3338
-						entry = Path(path, Path:replaceExt(file, "")) -- 3339
-						break -- 3340
-					end -- 3338
-				end -- 3337
-				if not entry then -- 3341
-					return { -- 3342
-						success = false, -- 3342
-						message = zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first" -- 3342
-					} -- 3342
-				end -- 3341
-				local template -- 3343
-				if job then -- 3344
-					template = { -- 3346
-						chooseSource = function(target, message) -- 3346
-							job.target = target -- 3347
-							job.attempt = (job.attempt or 0) + 1 -- 3348
-							job.message = message -- 3349
-							job.source = nil -- 3350
-							job.progress = 0 -- 3351
-							local expires = App.runningTime + 180 -- 3352
-							wait(function() -- 3353
-								return job.source or job.canceled or App.runningTime >= expires -- 3353
-							end) -- 3353
-							if not (job.source or job.canceled) then -- 3354
-								error(zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0) -- 3355
-							end -- 3354
-							return job.source -- 3356
-						end, -- 3346
-						onProgress = function(status) -- 3357
-							job.progress = status.progress -- 3358
-							if status.progress >= 1 then -- 3359
-								job.target = nil -- 3359
+			end -- 3327
+			local format -- 3327
+			do -- 3327
+				local _obj_0 = req.body -- 3327
+				local _type_1 = type(_obj_0) -- 3327
+				if "table" == _type_1 or "userdata" == _type_1 then -- 3327
+					format = _obj_0.format -- 3327
+				end -- 3327
+			end -- 3327
+			if path ~= nil and format ~= nil then -- 3327
+				if not (type(path) == "string" and Content:isAbsolutePath(path)) then -- 3328
+					return invalidArguments -- 3328
+				end -- 3328
+				local formats = nativeExportFormats(path, req.localAccess == true and req.body.mode == "cli") -- 3329
+				local web -- 3330
+				web = ("html" == format or "http" == format) -- 3330
+				if not (formats and (web or (#formats > 0 and _anon_func_19(format, formats))) and isProjectRootDir(path)) then -- 3331
+					return invalidArguments -- 3331
+				end -- 3331
+				if signing then -- 3332
+					if not (format == "android" and _anon_func_20()) then -- 3333
+						return invalidArguments -- 3333
+					end -- 3333
+					local android = req.body.android -- 3334
+					if not (type(android) == "table" and type(android.game) == "table") then -- 3335
+						return invalidArguments -- 3335
+					end -- 3335
+					if not (type(android.password) == "string" and #android.password > 0 and #android.password <= 1024) then -- 3336
+						return invalidArguments -- 3336
+					end -- 3336
+					if android.key ~= nil and (type(android.key) ~= "string" or #android.key > 1400000) then -- 3337
+						return invalidArguments -- 3337
+					end -- 3337
+				elseif format == "android" and App.platform ~= "Android" then -- 3338
+					return { -- 3339
+						success = false, -- 3339
+						message = "Use the local APK signing endpoint" -- 3339
+					} -- 3339
+				end -- 3332
+				local zh = App.locale:match("^zh") -- 3340
+				local entry -- 3341
+				local _list_0 = Content:getFiles(path) -- 3342
+				for _index_0 = 1, #_list_0 do -- 3342
+					local file = _list_0[_index_0] -- 3342
+					if Path:getName(file):lower() == "init" and _anon_func_21(file) then -- 3343
+						entry = Path(path, Path:replaceExt(file, "")) -- 3344
+						break -- 3345
+					end -- 3343
+				end -- 3342
+				if not entry then -- 3346
+					return { -- 3347
+						success = false, -- 3347
+						message = zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first" -- 3347
+					} -- 3347
+				end -- 3346
+				local template -- 3348
+				if job then -- 3349
+					template = { -- 3351
+						chooseSource = function(target, message) -- 3351
+							job.target = target -- 3352
+							job.attempt = (job.attempt or 0) + 1 -- 3353
+							job.message = message -- 3354
+							job.source = nil -- 3355
+							job.progress = 0 -- 3356
+							local expires = App.runningTime + 180 -- 3357
+							wait(function() -- 3358
+								return job.source or job.canceled or App.runningTime >= expires -- 3358
+							end) -- 3358
+							if not (job.source or job.canceled) then -- 3359
+								error(zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0) -- 3360
 							end -- 3359
-						end -- 3357
-					} -- 3345
-				end -- 3344
-				local title = Path:getFilename(path) -- 3361
-				local exporter = require("Script.Dev.NativeGameExport") -- 3362
-				if format == "android" and not signing then -- 3363
-					local ok, result = pcall(exporter.exportAndroid, path, entry, title, template) -- 3364
-					if ok then -- 3365
-						return { -- 3365
-							success = true -- 3365
-						} -- 3365
-					end -- 3365
-					return { -- 3366
-						success = false, -- 3366
-						canceled = job and job.canceled, -- 3366
-						message = tostring(result) -- 3366
-					} -- 3366
-				end -- 3363
-				local newId = require("dora.new_game_id") -- 3367
-				local destination = Path(Content.writablePath, ".download", "native-" .. tostring(newId())) -- 3368
-				if not Content:mkdir(destination) then -- 3369
-					return { -- 3370
-						success = false, -- 3370
-						message = zh and "无法创建导出目录" or "Could not create the export directory" -- 3370
-					} -- 3370
-				end -- 3369
-				local ok, result = pcall(function() -- 3371
-					if format == "windows" then -- 3372
-						local archive = exporter.exportWindows(path, entry, title, destination, template) -- 3373
-						return { -- 3374
-							success = true, -- 3374
-							archive = archive -- 3374
-						} -- 3374
-					end -- 3372
-					local archive, signingKey = exporter.exportPackage(format, path, entry, destination, req.body.android, template) -- 3375
-					return { -- 3376
-						success = true, -- 3376
-						archive = archive, -- 3376
-						signingKey = signingKey -- 3376
-					} -- 3376
-				end) -- 3371
-				if ok then -- 3377
-					return result -- 3377
-				end -- 3377
-				Content:remove(destination) -- 3378
-				return { -- 3379
-					success = false, -- 3379
-					canceled = job and job.canceled, -- 3379
-					message = tostring(result) -- 3379
-				} -- 3379
-			end -- 3322
-		end -- 3322
-	end -- 3322
-	return invalidArguments -- 3380
-end -- 3321
-local releaseExportJob -- 3382
-releaseExportJob = function(job, removeArchive) -- 3382
-	exportTemplateJobs[job.id] = nil -- 3383
-	if removeArchive and job.result.archive then -- 3384
-		Content:remove(Path:getPath(job.result.archive)) -- 3385
-	end -- 3384
-	job.result = nil -- 3386
-end -- 3382
-local handleNativeExport -- 3388
-handleNativeExport = function(req, signing) -- 3388
-	if signing == nil then -- 3388
-		signing = false -- 3388
-	end -- 3388
-	local body = req.body -- 3389
-	if not (type(body) == "table") then -- 3390
-		return invalidArguments -- 3390
-	end -- 3390
-	local id = body.templateJob -- 3391
-	if id ~= nil then -- 3392
-		if not (type(id) == "string" and #id == 32 and id:match("^[0-9a-f]+$")) then -- 3393
-			return invalidArguments -- 3393
-		end -- 3393
-	end -- 3392
-	do -- 3394
-		local action = body.templateAction -- 3394
-		if action then -- 3394
-			local job = exportTemplateJobs[id] -- 3395
-			if not (job and job.signing == signing) then -- 3396
-				return invalidArguments -- 3396
-			end -- 3396
-			if action == "status" then -- 3397
-				local result = job.result -- 3398
-				if result then -- 3398
-					if body.retainResult == true then -- 3399
-						if not job.read then -- 3401
-							job.read = true -- 3402
-							job.expires = App.runningTime + 21 * 60 -- 3403
-						end -- 3401
-					else -- 3405
-						releaseExportJob(job, false) -- 3406
-					end -- 3399
-					return { -- 3407
-						success = true, -- 3407
-						result = result, -- 3407
-						retained = body.retainResult == true -- 3407
-					} -- 3407
-				end -- 3398
-			elseif action == "finish" then -- 3408
-				if not (job.result and job.read) then -- 3409
-					return invalidArguments -- 3409
-				end -- 3409
-				releaseExportJob(job, true) -- 3410
-				return { -- 3411
-					success = true -- 3411
-				} -- 3411
-			elseif action == "cancel" or ("AtomGit" == action or "GitHub" == action) then -- 3412
-				if not (job.target and not job.source and not job.canceled and not job.result) then -- 3413
-					return invalidArguments -- 3413
-				end -- 3413
-				if body.templateAttempt and body.templateAttempt ~= job.attempt then -- 3414
+							return job.source -- 3361
+						end, -- 3351
+						onProgress = function(status) -- 3362
+							job.progress = status.progress -- 3363
+							if status.progress >= 1 then -- 3364
+								job.target = nil -- 3364
+							end -- 3364
+						end -- 3362
+					} -- 3350
+				end -- 3349
+				local title = Path:getFilename(path) -- 3366
+				local exporter = require("Script.Dev.NativeGameExport") -- 3367
+				if format == "android" and not signing then -- 3368
+					local ok, result = pcall(exporter.exportAndroid, path, entry, title, template) -- 3369
+					if ok then -- 3370
+						return { -- 3370
+							success = true -- 3370
+						} -- 3370
+					end -- 3370
+					return { -- 3371
+						success = false, -- 3371
+						canceled = job and job.canceled, -- 3371
+						message = tostring(result) -- 3371
+					} -- 3371
+				end -- 3368
+				local newId = require("dora.new_game_id") -- 3372
+				local destination = Path(Content.writablePath, ".download", "native-" .. tostring(newId())) -- 3373
+				if not Content:mkdir(destination) then -- 3374
+					return { -- 3375
+						success = false, -- 3375
+						message = zh and "无法创建导出目录" or "Could not create the export directory" -- 3375
+					} -- 3375
+				end -- 3374
+				local ok, result = pcall(function() -- 3376
+					if format == "windows" then -- 3377
+						local archive = exporter.exportWindows(path, entry, title, destination, template) -- 3378
+						return { -- 3379
+							success = true, -- 3379
+							archive = archive -- 3379
+						} -- 3379
+					end -- 3377
+					local archive, signingKey = exporter.exportPackage(format, path, entry, destination, req.body.android, template) -- 3380
+					return { -- 3381
+						success = true, -- 3381
+						archive = archive, -- 3381
+						signingKey = signingKey -- 3381
+					} -- 3381
+				end) -- 3376
+				if ok then -- 3382
+					return result -- 3382
+				end -- 3382
+				Content:remove(destination) -- 3383
+				return { -- 3384
+					success = false, -- 3384
+					canceled = job and job.canceled, -- 3384
+					message = tostring(result) -- 3384
+				} -- 3384
+			end -- 3327
+		end -- 3327
+	end -- 3327
+	return invalidArguments -- 3385
+end -- 3326
+local releaseExportJob -- 3387
+releaseExportJob = function(job, removeArchive) -- 3387
+	exportTemplateJobs[job.id] = nil -- 3388
+	if removeArchive and job.result.archive then -- 3389
+		Content:remove(Path:getPath(job.result.archive)) -- 3390
+	end -- 3389
+	job.result = nil -- 3391
+end -- 3387
+local handleNativeExport -- 3393
+handleNativeExport = function(req, signing) -- 3393
+	if signing == nil then -- 3393
+		signing = false -- 3393
+	end -- 3393
+	local body = req.body -- 3394
+	if not (type(body) == "table") then -- 3395
+		return invalidArguments -- 3395
+	end -- 3395
+	local id = body.templateJob -- 3396
+	if id ~= nil then -- 3397
+		if not (type(id) == "string" and #id == 32 and id:match("^[0-9a-f]+$")) then -- 3398
+			return invalidArguments -- 3398
+		end -- 3398
+	end -- 3397
+	do -- 3399
+		local action = body.templateAction -- 3399
+		if action then -- 3399
+			local job = exportTemplateJobs[id] -- 3400
+			if not (job and job.signing == signing) then -- 3401
+				return invalidArguments -- 3401
+			end -- 3401
+			if action == "status" then -- 3402
+				local result = job.result -- 3403
+				if result then -- 3403
+					if body.retainResult == true then -- 3404
+						if not job.read then -- 3406
+							job.read = true -- 3407
+							job.expires = App.runningTime + 21 * 60 -- 3408
+						end -- 3406
+					else -- 3410
+						releaseExportJob(job, false) -- 3411
+					end -- 3404
+					return { -- 3412
+						success = true, -- 3412
+						result = result, -- 3412
+						retained = body.retainResult == true -- 3412
+					} -- 3412
+				end -- 3403
+			elseif action == "finish" then -- 3413
+				if not (job.result and job.read) then -- 3414
 					return invalidArguments -- 3414
 				end -- 3414
-				if action == "cancel" then -- 3415
-					job.canceled = true -- 3416
-				else -- 3418
-					job.source = action -- 3418
-					job.message = nil -- 3419
-				end -- 3415
-			else -- 3421
-				return invalidArguments -- 3421
-			end -- 3397
-			return { -- 3422
-				success = true, -- 3422
-				target = job.target, -- 3422
-				source = job.source, -- 3422
-				progress = job.progress, -- 3422
-				canceled = job.canceled, -- 3422
-				attempt = job.attempt, -- 3422
-				message = job.message -- 3422
-			} -- 3422
-		end -- 3394
-	end -- 3394
-	do -- 3423
-		local existing = exportTemplateJobs[id] -- 3423
-		if existing then -- 3423
-			if not (existing.signing == signing) then -- 3424
-				return invalidArguments -- 3424
-			end -- 3424
-			return { -- 3425
-				success = true, -- 3425
-				pending = true -- 3425
-			} -- 3425
-		end -- 3423
-	end -- 3423
-	if nativeExporting then -- 3426
-		local zh = App.locale:match("^zh") -- 3427
-		return { -- 3428
-			success = false, -- 3428
-			message = zh and "正在导出游戏" or "A game export is in progress" -- 3428
-		} -- 3428
-	end -- 3426
-	nativeExporting = true -- 3429
-	if not id then -- 3430
-		local _ <close> = setmetatable({ }, { -- 3431
-			__close = function() -- 3431
-				nativeExporting = false -- 3431
-			end -- 3431
-		}) -- 3431
-		return exportGame(req, signing) -- 3432
-	end -- 3430
-	local job = { -- 3433
-		id = id, -- 3433
-		signing = signing -- 3433
-	} -- 3433
-	exportTemplateJobs[id] = job -- 3434
-	Director.systemScheduler:schedule(once(function() -- 3437
-		local ok, result = pcall(exportGame, req, signing, job) -- 3438
-		req = nil -- 3439
-		job.result = ok and result or { -- 3440
-			success = false, -- 3440
-			message = tostring(result) -- 3440
-		} -- 3440
-		result = nil -- 3441
-		nativeExporting = false -- 3442
-		job.expires = App.runningTime + 120 -- 3443
-		while exportTemplateJobs[id] == job do -- 3444
-			local remaining = job.expires - App.runningTime -- 3445
-			if remaining <= 0 then -- 3446
-				releaseExportJob(job, true) -- 3447
-				break -- 3448
-			end -- 3446
-			sleep(remaining) -- 3449
-		end -- 3444
-	end)) -- 3437
-	return { -- 3450
-		success = true, -- 3450
-		pending = true -- 3450
-	} -- 3450
-end -- 3388
-HttpServer:postSchedule("/native-game/export", function(req) -- 3452
-	return handleNativeExport(req) -- 3452
-end) -- 3452
-HttpServer:postSchedule("/native-game/sign", function(req) -- 3453
-	return handleNativeExport(req, true) -- 3453
-end) -- 3453
+				releaseExportJob(job, true) -- 3415
+				return { -- 3416
+					success = true -- 3416
+				} -- 3416
+			elseif action == "cancel" or ("AtomGit" == action or "GitHub" == action) then -- 3417
+				if not (job.target and not job.source and not job.canceled and not job.result) then -- 3418
+					return invalidArguments -- 3418
+				end -- 3418
+				if body.templateAttempt and body.templateAttempt ~= job.attempt then -- 3419
+					return invalidArguments -- 3419
+				end -- 3419
+				if action == "cancel" then -- 3420
+					job.canceled = true -- 3421
+				else -- 3423
+					job.source = action -- 3423
+					job.message = nil -- 3424
+				end -- 3420
+			else -- 3426
+				return invalidArguments -- 3426
+			end -- 3402
+			return { -- 3427
+				success = true, -- 3427
+				target = job.target, -- 3427
+				source = job.source, -- 3427
+				progress = job.progress, -- 3427
+				canceled = job.canceled, -- 3427
+				attempt = job.attempt, -- 3427
+				message = job.message -- 3427
+			} -- 3427
+		end -- 3399
+	end -- 3399
+	do -- 3428
+		local existing = exportTemplateJobs[id] -- 3428
+		if existing then -- 3428
+			if not (existing.signing == signing) then -- 3429
+				return invalidArguments -- 3429
+			end -- 3429
+			return { -- 3430
+				success = true, -- 3430
+				pending = true -- 3430
+			} -- 3430
+		end -- 3428
+	end -- 3428
+	if nativeExporting then -- 3431
+		local zh = App.locale:match("^zh") -- 3432
+		return { -- 3433
+			success = false, -- 3433
+			message = zh and "正在导出游戏" or "A game export is in progress" -- 3433
+		} -- 3433
+	end -- 3431
+	nativeExporting = true -- 3434
+	if not id then -- 3435
+		local _ <close> = setmetatable({ }, { -- 3436
+			__close = function() -- 3436
+				nativeExporting = false -- 3436
+			end -- 3436
+		}) -- 3436
+		return exportGame(req, signing) -- 3437
+	end -- 3435
+	local job = { -- 3438
+		id = id, -- 3438
+		signing = signing -- 3438
+	} -- 3438
+	exportTemplateJobs[id] = job -- 3439
+	Director.systemScheduler:schedule(once(function() -- 3442
+		local ok, result = pcall(exportGame, req, signing, job) -- 3443
+		req = nil -- 3444
+		job.result = ok and result or { -- 3445
+			success = false, -- 3445
+			message = tostring(result) -- 3445
+		} -- 3445
+		result = nil -- 3446
+		nativeExporting = false -- 3447
+		job.expires = App.runningTime + 120 -- 3448
+		while exportTemplateJobs[id] == job do -- 3449
+			local remaining = job.expires - App.runningTime -- 3450
+			if remaining <= 0 then -- 3451
+				releaseExportJob(job, true) -- 3452
+				break -- 3453
+			end -- 3451
+			sleep(remaining) -- 3454
+		end -- 3449
+	end)) -- 3442
+	return { -- 3455
+		success = true, -- 3455
+		pending = true -- 3455
+	} -- 3455
+end -- 3393
+HttpServer:postSchedule("/native-game/export", function(req) -- 3457
+	return handleNativeExport(req) -- 3457
+end) -- 3457
+HttpServer:postSchedule("/native-game/sign", function(req) -- 3458
+	return handleNativeExport(req, true) -- 3458
+end) -- 3458
 return _module_0 -- 1
