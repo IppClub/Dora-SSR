@@ -48,6 +48,15 @@ fs.mkdirSync(path.join(output, player), {recursive: true});
 for (const file of artifacts) fs.copyFileSync(path.join(build, file), path.join(output, player, file));
 fs.writeFileSync(path.join(output, player, 'index.html'), shell);
 fs.writeFileSync(path.join(output, player, 'gallery-player.js'), bridge);
+const demoCommit = git(demo, 'rev-parse', 'HEAD');
+const editorDefaults = new Map([
+	['returning-home', {editorFile: 'src/Data.ts', zhTitle: '归灯'}],
+	['fruit-2048', {editorFile: 'Game/FruitGame.ts', zhTitle: '水果 2048'}],
+	['cloud-cruise', {editorFile: 'FlightModel.ts', zhTitle: '云际巡航'}],
+	['strange-snake', {editorFile: 'SnakeModel.lua', zhTitle: '奇怪的贪吃蛇'}],
+]);
+const editorEntries = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'];
+const license = execFileSync('git', ['show', `${demoCommit}:LICENSE`], {cwd: demo, encoding: 'utf8'});
 const games = [];
 for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.name.localeCompare(b.name))) {
 	if (!item.isDirectory() || item.name.startsWith('.')) continue;
@@ -64,12 +73,23 @@ for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.n
 	fs.cpSync(stage, path.join(output, target), {recursive: true});
 	const manifest = JSON.parse(manifestData);
 	const cover = manifest.files.find(file => /(?:banner|cover)\.(?:jpg|png)$/i.test(file.path));
-	games.push({id, title: item.name, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null,
-		source: `https://github.com/ippclub/Dora-Demo/tree/HEAD/${encodeURIComponent(item.name)}`});
+	const sourceURL = `https://github.com/ippclub/Dora-Demo/tree/${demoCommit}/${encodeURIComponent(item.name)}`;
+	const remix = editorDefaults.get(id) ?? {
+		editorFile: editorEntries.find(entry => manifest.files.some(file => file.path === entry)),
+		zhTitle: item.name,
+	};
+	if (!remix.editorFile) throw new Error(`Missing editable entry for ${item.name}`);
+	git(demo, 'cat-file', '-e', `${demoCommit}:${item.name}/${remix.editorFile}`);
+	const banner = path.join(source, 'Image/banner.jpg');
+	if (fs.existsSync(banner)) fs.copyFileSync(banner, path.join(output, 'games', id, 'cover.jpg'));
+	run('git', ['archive', '--format=zip', '--output', path.join(output, 'games', id, 'source.zip'),
+		`--add-virtual-file=LICENSE:${license}`, `--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
+		`${demoCommit}:${item.name}`], demo);
+	games.push({id, title: item.name, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix});
 }
 if (!games.length) throw new Error('No games found');
 fs.copyFileSync(path.join(demo, 'LICENSE'), path.join(output, 'LICENSE-Dora-Demo'));
-const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), demoCommit: git(demo, 'rev-parse', 'HEAD'), games};
+const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), demoCommit, games};
 fs.writeFileSync(path.join(output, 'catalog.json.tmp'), JSON.stringify(catalog, null, 2)+'\n');
 fs.renameSync(path.join(output, 'catalog.json.tmp'), path.join(output, 'catalog.json'));
 fs.mkdirSync(path.dirname(destination), {recursive: true});

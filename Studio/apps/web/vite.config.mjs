@@ -17,5 +17,6 @@ export default defineConfig({ publicDir: '.generated',
   define:{'import.meta.env.VITE_DORA_ENGINE_BUILD':JSON.stringify(engineBuild??'')},
   server: { port: 8898, strictPort: true, headers, https:tls, proxy, fs:{allow:[
     searchForWorkspaceRoot(process.cwd()),
+    fileURLToPath(new URL('../../../Docs/src/languages',import.meta.url)),
     fileURLToPath(new URL('../../../Assets/Script/Lib/Agent/Config/ProviderProfiles.ts',import.meta.url)),
   ]} }, preview: { headers, https:tls, proxy } });

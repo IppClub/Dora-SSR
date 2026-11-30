@@ -1,4 +1,7 @@
 export const en = {
+  galleryImportFailed: "The example ZIP could not be downloaded.",
+  galleryImportError: "Could not open the example. {{reason}} Reload to retry or import a downloaded ZIP.",
+  localIntro: "Create or import a game, edit its source and playtest it here. This browser stores your projects. Download a backup to take them to another device.",
   runtimeSecureRequired: "Playtesting requires a secure context such as HTTPS or localhost.",
   runtimeIsolationRequired: "Playtesting requires cross-origin isolation and shared memory. Check the server’s COOP/COEP settings or browser support.",
   runtimeCanvasUnsupported: "This browser does not support a separate canvas thread for playtesting. You can still edit and save the project.",
@@ -101,6 +104,7 @@ export const en = {
   ideaWillBeSaved: "The prompt and model choice will be saved in the new project",
   home: "Back to home",
   creationSpace: "Creation space",
+  backToCreationSpace: "Back to creation space",
   newOrImport: "New / Import",
   newOrImportDescription: "Blank project or Dora game package",
   projects: "Projects",
@@ -349,6 +353,9 @@ export const en = {
 };
 
 export const zh = {
+  galleryImportFailed: "未能下载示例项目包。",
+  galleryImportError: "打开示例失败。{{reason}} 刷新页面重试，或手动导入已下载的 ZIP。",
+  localIntro: "创建或导入游戏，修改源码并直接试玩。项目保存在这个浏览器里，下载备份即可带到另一台设备。",
   runtimeSecureRequired: "试玩需要 HTTPS 或 localhost 安全环境。",
   runtimeIsolationRequired: "试玩需要跨来源隔离与共享内存，请检查服务的 COOP/COEP 配置或浏览器支持。",
   runtimeCanvasUnsupported: "当前浏览器不支持独立线程画布，暂时无法试玩；项目仍可编辑和保存。",
@@ -451,6 +458,7 @@ export const zh = {
   ideaWillBeSaved: "描述与模型选择会保存到新项目",
   home: "返回首页",
   creationSpace: "创作空间",
+  backToCreationSpace: "返回创作空间",
   newOrImport: "新建 / 导入",
   newOrImportDescription: "空白项目或 Dora 游戏包",
   projects: "项目",

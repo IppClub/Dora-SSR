@@ -1,4 +1,5 @@
 import {isProjectPath,validateSnapshot,type ProjectFile,type ProjectSnapshot} from '@dora-studio/contracts';
+import {editableResource} from './text-resource';
 
 /** Produces a proposal only. The author store must compare-and-swap expectedRevision
  * when committing; this function neither saves nor acknowledges Agent changes. */
@@ -18,7 +19,8 @@ export function proposeAgentWriteback(baseline:ProjectSnapshot,author:ProjectSna
     seen.add(file.path);
     if(file.bytes.length>64*1024*1024||(total+=file.bytes.length)>256*1024*1024)throw new Error('Agent file size exceeded');
     const bytes=new Uint8Array(file.bytes),original=originals.get(file.path);
-    const kind=original?.kind??(/\.(lua|yue|tl|xml|tsx?|json|md|txt|csv|svg|vert|frag)$/i.test(file.path)?'text':'binary');
+    if(!original)return editableResource({path:file.path,kind:'binary',bytes},true);
+    const kind=original.kind;
     if(kind==='binary')return {path:file.path,kind,bytes};
     const text=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(bytes);
     if(encoder.encode(text).length!==bytes.length)throw new Error('Agent text cannot round trip');

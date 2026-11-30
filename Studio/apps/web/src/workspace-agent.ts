@@ -1,3 +1,4 @@
+import type {connectAgentSessionPort} from './agent-session-port';
 import {requestAgentLaunch,revokeAgentLaunch} from './agent-launch-client';
 import {mountAgentHostFrame} from './agent-host-frame';
 import {createAgentRetirement} from './agent-retirement';
@@ -68,7 +69,18 @@ export async function startWorkspaceAgent(container:HTMLElement,projectId:string
     const connection=await host.ready;
     signal.throwIfAborted();
     const owner=host;
-    return {projectId,controller:connection.controller,modelQueue:connection.modelQueue,close:()=>owner.close(),retirement:createAgentRetirement({persistAndClose:()=>owner.persistAndClose(),revoke:cleanup}),setPreviewHandler:connection.setPreviewHandler,setLuaHandler:connection.setLuaHandler,
+    return bindWorkspaceAgent(projectId,connection,()=>owner.close(),()=>owner.persistAndClose(),cleanup);
+  }catch{
+    host?.close();
+    try{await cleanup();}catch{/* Preserve a retry handle, not a false cleanup confirmation. */}
+    throw new AgentStartupFailure(cleanup,!cleaned);
+  }finally{signal.removeEventListener('abort',abort);}
+}
+
+/** Both deployments expose the same original Agent session and tools. */
+export function bindWorkspaceAgent(projectId:string,connection:Awaited<ReturnType<typeof connectAgentSessionPort>>,
+  close:()=>void,persistAndClose:()=>Promise<void>,revoke:()=>Promise<void>):WorkspaceAgentBinding {
+    return {projectId,controller:connection.controller,modelQueue:connection.modelQueue,close,retirement:createAgentRetirement({persistAndClose,revoke}),setPreviewHandler:connection.setPreviewHandler,setLuaHandler:connection.setLuaHandler,
       ...(connection.canSendPrompt?{sendPrompt:async(prompt:string,grantId:string,requestId:string,options:AgentPromptOptions,signal:AbortSignal)=>{
 		signal.throwIfAborted();const taskId=await waitForAgentOperation(connection.sendPrompt(prompt,grantId,requestId,options),signal);signal.throwIfAborted();return taskId;
       }}:{}),
@@ -88,9 +100,4 @@ export async function startWorkspaceAgent(container:HTMLElement,projectId:string
         const envelope=await prepareAgentProjectSnapshot(snapshot,projectId,signal);
 		signal.throwIfAborted();await waitForAgentOperation(connection.syncProject(envelope),signal);signal.throwIfAborted();
       }}:{})};
-  }catch{
-    host?.close();
-    try{await cleanup();}catch{/* Preserve a retry handle, not a false cleanup confirmation. */}
-    throw new AgentStartupFailure(cleanup,!cleaned);
-  }finally{signal.removeEventListener('abort',abort);}
 }

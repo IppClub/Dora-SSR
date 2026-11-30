@@ -1,12 +1,16 @@
+import {readStaticStudioLink, staticStudio} from './static-mode';
+import {StaticModelSettings,type StaticModelConfig} from './StaticModelSettings';
+import {openStaticAgentStorage,staticAgentOwner} from './static-agent-storage';
 import {ProjectMessageError} from './project-messages';
 import type {ProjectMessageKey} from './locales';
 import {type StudioTranslate, type StudioMessage, useStudioI18n} from './i18n';
 import {preventImeSubmit} from '@dora-studio/agent-ui';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type {CSSProperties,KeyboardEvent as ReactKeyboardEvent,PointerEvent as ReactPointerEvent,ReactNode} from 'react';
 import { createBrowserCompiler, studioCompilerResourcesPath, type CompilerClient } from '@dora-studio/compiler-web';
 import { authoredProjectFiles, generatedLuaPathForSource, generatedLuaSourcePath, isProjectPath, serializeArtifactContent, type BuildArtifact, type Diagnostic, type ProjectFile, type ProjectSnapshot } from '@dora-studio/contracts';
-import { prepareTealSnapshot, TealBuildError } from './teal-build';
+import { prepareTealSnapshot, ScriptBuildError } from './teal-build';
+import {hasDoraScriptSources,prepareStaticScriptSnapshot} from './static-script-build';
 import { LocalWorkspace, WorkspaceError, type AgentIteration, type LocalProject } from './workspace';
 import {CloudProjectSync} from './CloudProjectSync';
 import {resumeCloudUpload,startCloudUpload} from './cloud-project-sync';
@@ -17,7 +21,9 @@ import {synchronizeProjectForOpen} from './project-open-sync';
 import { RuntimePreview, type RuntimePreviewHandle } from './RuntimePreview';
 import {resolveWorkspaceRuntimeArtifact} from './workspace-runtime-artifact';
 import { appendResources } from './resource-upload';
+import {editableResource} from './text-resource';
 import { ResourcePreview } from './ResourcePreview';
+import { SourceEditor } from './SourceEditor';
 import { exportProject } from './project-export';
 import { importStudioBackup, importDoraProject } from './project-import';
 import { AgentPanel } from './AgentPanel';
@@ -34,7 +40,13 @@ import type {AgentQuestionnaireAnswer} from '@dora-studio/agent-ui';
 import {defaultAgentPromptOptions,type AgentPromptOptions,type AgentWorkMode} from './agent-prompt-options';
 
 const assetURL = (path: string) => `${import.meta.env.BASE_URL}${path}`;
+type GalleryGame = {id: string; title: string; remix?: {editorFile: string; zhTitle: string}};
 const seed = '// Dora Studio · TypeScript\nimport { Vec2 } from "Dora";\n\nexport const start = Vec2(0, 0);\n';
+declare global {
+  interface Window {
+    doraStudioNeedsLeaveConfirmation?: () => boolean;
+  }
+}
 type WorkspaceView='resources'|'agent';
 const splitPreferenceKey='dora-studio:workbench-split';
 const viewPreferenceKey=(projectId:string)=>`dora-studio:project-view:${projectId}`;
@@ -52,13 +64,22 @@ const describeError = (t: StudioTranslate, error: unknown) => error instanceof P
   blocked: t('projects.storageBlocked'), corrupt: t('projects.storageCorrupt'), invalid: error.message,
 }[error.code]) : error instanceof Error ? error.message : t('projects.operationFailed');
 
-export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,topbarActions}: {agent?:WorkspaceAgentBinding;agentHostOrigin?:string;modelGrantId?:string;accountId?:string;topbarActions?:ReactNode} = {}) {
-  const {t, date: updatedTime} = useStudioI18n();
+export function App({agent:providedAgent,agentHostOrigin,modelGrantId:hostedGrantId,accountId:cloudAccountId,topbarActions}: {agent?:WorkspaceAgentBinding;agentHostOrigin?:string;modelGrantId?:string;accountId?:string;topbarActions?:ReactNode} = {}) {
+  const {t, locale, date: updatedTime} = useStudioI18n();
+  const embeddedStudio = staticStudio && window.parent !== window;
+  const [staticConfig,setStaticConfig]=useState<StaticModelConfig|null>(null);
+  const configRef=useRef(staticConfig);
+  const accountId=staticStudio?staticAgentOwner:cloudAccountId;
+  const modelGrantId=staticStudio?(staticConfig?'byok':undefined):hostedGrantId;
+  const hasAgent=staticStudio||!!agentHostOrigin;
+  const modelSettingsLabel=locale==='zh'?'模型设置':'Model settings';
   const [modelSettingsOpen,setModelSettingsOpen]=useState(false);
   const [projectInfoOpen,setProjectInfoOpen]=useState(false),[projectInfoAttention,setProjectInfoAttention]=useState(false);
   const [projectNameDraft,setProjectNameDraft]=useState('');
   useEffect(()=>setModelSettingsOpen(false),[accountId]);
   const [ownedAgent,setOwnedAgent]=useState<WorkspaceAgentBinding>();
+  const ownedAgentRef=useRef(ownedAgent);
+  ownedAgentRef.current=ownedAgent;
   const ownedAgentAccount=useRef<string|undefined>(undefined);
   const currentAccount=useRef(accountId);currentAccount.current=accountId;
   const agent=providedAgent ?? ownedAgent;
@@ -82,6 +103,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   const agentPreview=useRef<RuntimePreviewHandle>(null);
   const storage = useRef<LocalWorkspace | null>(null);
   const compiler = useRef<CompilerClient | null>(null);
+  const pendingBuild = useRef<{snapshot:ProjectSnapshot; result:Promise<BuildArtifact|undefined>}|null>(null);
   const compileAbort = useRef<AbortController | null>(null);
   const generation = useRef(0), session = useRef(crypto.randomUUID());
   const [ready, setReady] = useState(false);
@@ -100,11 +122,12 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   const [followupPrompt,setFollowupPrompt]=useState(''),[sendingFollowup,setSendingFollowup]=useState(false),[stoppingAgent,setStoppingAgent]=useState(false);
   const [agentWorkMode,setAgentWorkMode]=useState<AgentWorkMode>('code');
   const [questionnaireSubmitting,setQuestionnaireSubmitting]=useState(false);
-  const [grantChoices,setGrantChoices]=useState<ModelGrantChoice[]>([]),[chosenGrantId,setChosenGrantId]=useState(''),[grantLoading,setGrantLoading]=useState(false),[grantFailed,setGrantFailed]=useState(false),[grantRefresh,setGrantRefresh]=useState(0);
-  const selectedGrantId=modelGrantId??chosenGrantId;
-  const activeGrantId=modelGrantId??(chosenGrantId||project?.creation?.grantId);
+  const [hostedChoices,setGrantChoices]=useState<ModelGrantChoice[]>([]),[chosenGrantId,setChosenGrantId]=useState(''),[grantLoading,setGrantLoading]=useState(false),[grantFailed,setGrantFailed]=useState(false),[grantRefresh,setGrantRefresh]=useState(0);
+  const grantChoices=staticStudio?(staticConfig?[{grantId:'byok',label:'BYOK',model:staticConfig.model,enabled:true}]:[]):hostedChoices;
+  const selectedGrantId=staticStudio?modelGrantId:modelGrantId??chosenGrantId;
+  const activeGrantId=staticStudio?modelGrantId:modelGrantId??(chosenGrantId||project?.creation?.grantId);
   const agentPromptOptions:AgentPromptOptions={workMode:agentWorkMode};
-  const catalog=useProjectCatalog(ready?storage.current:null,accountId);
+  const catalog=useProjectCatalog(ready?storage.current:null,cloudAccountId);
   const [openingProjectId,setOpeningProjectId]=useState('');
   const [projectOpenProgress,setProjectOpenProgress]=useState<ProjectOpenProgress>();
   const editor = useRef<HTMLTextAreaElement>(null);
@@ -115,12 +138,50 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
 
   useEffect(() => {
     let alive = true;
+    const sampleRequest = new AbortController();
     compiler.current = createBrowserCompiler(new URL(assetURL('compiler/worker.js'), location.href));
     void LocalWorkspace.open().then(async store => {
       if (!alive) { store.close(); return; }
-      storage.current = store; setReady(true);
+      storage.current = store;
+      const url = new URL(location.href);
+      const link = staticStudio ? readStaticStudioLink(url) : undefined;
+      if (link?.sample) {
+        const sampleId = link.sample;
+        setBusy(true);
+        try {
+          const gallery = new URL('../play/', url);
+          const options = {signal: sampleRequest.signal};
+          const catalog = await fetch(new URL('catalog.json', gallery), {...options, cache: 'no-cache'});
+          if (!catalog.ok) throw new ProjectMessageError('projects.galleryImportFailed');
+          const {games}: {games: GalleryGame[]} = await catalog.json();
+          const game = games.find(item => item.id === sampleId);
+          if (!game?.remix) throw new ProjectMessageError('projects.galleryImportFailed');
+          const {editorFile, zhTitle} = game.remix;
+          const next = await store.openGallerySample(game.id, game.title, async () => {
+            const response = await fetch(new URL(`games/${encodeURIComponent(game.id)}/source.zip`, gallery), {...options, cache: 'no-cache'});
+            if (!response.ok) throw new ProjectMessageError('projects.galleryImportFailed');
+            const file = new File([await response.blob()], (locale === 'zh' ? zhTitle : game.title) + '.zip');
+            const imported = await importDoraProject(file);
+            sampleRequest.signal.throwIfAborted();
+            return imported;
+          });
+          if (!alive) return;
+          activate(next);
+          if (next.snapshot.files.some(file => file.path === editorFile)) setSelected(editorFile);
+          // Reloading the editor must not create another local copy.
+          history.replaceState(history.state, '', link.withoutSample());
+          if (window.parent !== window) {
+            window.parent.postMessage({type:'dora-studio-sample-imported',sample:sampleId}, location.origin);
+          }
+        } catch (error) {
+          if (alive) setError(t => t('projects.galleryImportError', {reason: describeError(t, error)}));
+        } finally {
+          if (alive) setBusy(false);
+        }
+      }
+      if (alive) setReady(true);
     }).catch(e => { if (alive) setError(t => describeError(t, e)); });
-    return () => { alive = false; startupAbort.current?.abort(); compileAbort.current?.abort(); storage.current?.close(); compiler.current?.dispose(); };
+    return () => { alive = false; sampleRequest.abort(); startupAbort.current?.abort(); if(staticStudio)ownedAgentRef.current?.close?.(); compileAbort.current?.abort(); storage.current?.close(); compiler.current?.dispose(); };
   }, []);
   useEffect(()=>{
     const projectId=project?.snapshot.projectId,visibleRevision=project?.snapshot.revision;
@@ -144,7 +205,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   },[project?.snapshot.projectId,project?.snapshot.revision,dirty,busy,selected]);
   useEffect(()=>{
     setChosenGrantId('');setGrantChoices([]);setGrantFailed(false);
-    if(!accountId){setGrantLoading(false);return;}
+    if(!cloudAccountId){setGrantLoading(false);return;}
     const abort=new AbortController();let active=true;setGrantLoading(true);
     void (async()=>{
       const choices:ModelGrantChoice[]=[];let after='',pages=0;
@@ -152,9 +213,9 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
       if(active)setGrantChoices(choices);
     })().catch(()=>{if(active)setGrantFailed(true);}).finally(()=>{if(active)setGrantLoading(false);});
     return()=>{active=false;abort.abort();};
-  },[accountId,grantRefresh]);
+  },[cloudAccountId,grantRefresh]);
   useEffect(()=>{
-    if(modelGrantId||grantLoading||grantFailed||!grantChoices.length)return;
+    if(staticStudio||modelGrantId||grantLoading||grantFailed||!grantChoices.length)return;
     const enabled=grantChoices.filter(choice=>choice.enabled);
     if(!enabled.length)return;
     const projectGrant=project?.creation?.grantId;
@@ -171,8 +232,17 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     const unsubscribe=agent.controller.subscribe(observe);observe();return unsubscribe;
   },[agent,stoppingAgent]);
   useEffect(() => {
-    const protect = (event: BeforeUnloadEvent) => { if (dirty || busy || startupFailure?.cleanupPending || (agent && !agent.controller.closed && agent.retirement.getSnapshot().phase !== 'closed')) { event.preventDefault(); event.returnValue = ''; } };
-    addEventListener('beforeunload', protect); return () => removeEventListener('beforeunload', protect);
+    const needsConfirmation = () => Boolean(dirty || busy || startupFailure?.cleanupPending ||
+      (agent && !agent.controller.closed && agent.retirement.getSnapshot().phase !== 'closed'));
+    const protect = (event: BeforeUnloadEvent) => {
+      if (needsConfirmation()) { event.preventDefault(); event.returnValue = ''; }
+    };
+    if (staticStudio && window.parent !== window) window.doraStudioNeedsLeaveConfirmation = needsConfirmation;
+    window.addEventListener('beforeunload', protect);
+    return () => {
+      window.removeEventListener('beforeunload', protect);
+      if (window.doraStudioNeedsLeaveConfirmation === needsConfirmation) delete window.doraStudioNeedsLeaveConfirmation;
+    };
   }, [dirty, busy, agent, startupFailure]);
   useEffect(()=>{
     if(projectStart==='closed')return;
@@ -270,8 +340,25 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     // Retire even a stale binding before changing workspace ownership.
     // The host owner must not replace this binding until retirement succeeds.
     if(startupFailure?.cleanupPending){await startupFailure.retryCleanup();setStartupFailure(undefined);}
-    if (agent) await agent.retirement.run();
+    if(staticStudio&&agent?.controller.closed)agent.close?.();
+    else if(agent)await agent.retirement.run();
     setOwnedAgent(undefined);
+  }
+
+  async function changeLocalModel(next:StaticModelConfig|null) {
+    if(busy)return;
+    if(agent?.controller.getSnapshot().state.session.currentTaskStatus==='RUNNING'){
+      setError(locale==='zh'?'请先停止当前任务，再更换模型设置。':'Stop the running task before changing the model settings.');return;
+    }
+    setBusy(true);
+    try{
+      await retireAgent();
+      automaticPreparationProject.current='';
+      configRef.current=next;
+      setStaticConfig(next);
+      setPreparationFailure(false);
+    }catch(error){setError(t=>describeError(t,error));}
+    finally{setBusy(false);}
   }
 
   async function syncAgentProject() {
@@ -325,7 +412,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
 
   async function sendFollowupPrompt(delivery:'queue'|'steer'='queue',command?:{action:'cancel'|'edit'|'steer'|'resume'|'hold'|'release';inputId?:number},content?:string){
     const creation=project?.creation;
-    if(!storage.current||!project||!draft||!accountId||creation?.accountId!==accountId||!activeGrantId||!agentHostOrigin||busy||sendingFollowup||(!followupPrompt.trim()&&!command))return;
+    if(!storage.current||!project||!draft||!accountId||creation?.accountId!==accountId||!activeGrantId||!hasAgent||busy||sendingFollowup||(!followupPrompt.trim()&&!command))return;
     setBusy(true);setSendingFollowup(true);setError('');
     try{
       const liveAgent=isLiveWorkspaceAgent(agent,project.snapshot.projectId)?agent:undefined;
@@ -377,15 +464,15 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     finally{setQuestionnaireSubmitting(false);}
   }
 
-  function abortCompilation(){generation.current++;compileAbort.current?.abort();compiler.current?.cancel();setCompiling(false);}
+  function abortCompilation(){generation.current++;pendingBuild.current=null;compileAbort.current?.abort();compiler.current?.cancel();setCompiling(false);}
   function resetBuild(){abortCompilation();setArtifact(null);setDiagnostics([]);setBuildStatus(['projects.notCompiled']);}
-  function markBuildStale(){abortCompilation();setDiagnostics([]);setBuildStatus(['projects.staleBuild']);}
+  function markBuildStale(){abortCompilation();setArtifact(null);setDiagnostics([]);setBuildStatus(['projects.staleBuild']);}
   function activate(next: LocalProject) {
     setCheckpoints(null);setFollowupPrompt('');setFinishedIdea(undefined);setProjectInfoOpen(false);setProjectInfoAttention(false);
     setPreparationFailure(false);
     setChosenGrantId(next.creation?.grantId??'');
     setAgentWorkMode('code');
-    resetBuild(); setProject(next); setDraft(next.snapshot); setDirty(false); setSelected(next.snapshot.entry); setError('');setWorkspaceView(readViewPreference(next.snapshot.projectId));
+    resetBuild(); setProject(next); setDraft(next.snapshot); setDirty(false); setSelected(next.snapshot.entry); setError('');setWorkspaceView(staticStudio&&!next.creation?'resources':readViewPreference(next.snapshot.projectId));
   }
   function selectWorkspaceView(view:WorkspaceView){
     setWorkspaceView(view);
@@ -393,7 +480,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   }
   const canLeave = () => !dirty || confirmation.ask({title:t('projects.discardTitle'),description:t('projects.discardDescription'),confirmLabel:t('projects.discard')});
   async function resolveRemoteUpdate(remote:{cloudRevision:number;updatedAt:number;name:string;snapshot:ProjectSnapshot},useRemote:boolean){
-    if(!storage.current||!project||!accountId||busy||dirty||remote.snapshot.projectId!==project.snapshot.projectId)throw new ProjectMessageError('projects.workspaceChanged');
+    if(!storage.current||!project||!cloudAccountId||!accountId||busy||dirty||remote.snapshot.projectId!==project.snapshot.projectId)throw new ProjectMessageError('projects.workspaceChanged');
     setBusy(true);setError('');
     try{
       await retireAgent();
@@ -413,14 +500,14 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
       if(!await canLeave())return;
       setBusy(true);setOpeningProjectId(id);setError('');
       try{
-        setProjectOpenProgress({projectId:id,value:8,label:accountId?'projects.preparingSync':'projects.opening'});
-        const next=await synchronizeProjectForOpen({store:storage.current,projectId:id,...(accountId?{accountId}:{}),signal:new AbortController().signal,
+        setProjectOpenProgress({projectId:id,value:8,label:cloudAccountId?'projects.preparingSync':'projects.opening'});
+        const next=await synchronizeProjectForOpen({store:storage.current,projectId:id,...(cloudAccountId?{accountId:cloudAccountId}:{}),signal:new AbortController().signal,
           progress:stage=>setProjectOpenProgress({projectId:id,...stage}),
           chooseNewer:()=>confirmation.ask({title:t('projects.newerFound'),description:t('projects.newerFoundDescription'),confirmLabel:t('projects.useNewer'),cancelLabel:t('projects.keepCurrent')}),
         });
         setProjectOpenProgress({projectId:id,value:94,label:'projects.syncOpening'});
         await retireAgent();await catalog.refreshLocal();activate(next);void catalog.refreshRemote().catch(()=>{});
-        if(accountId&&agentHostOrigin){
+        if(!staticStudio&&accountId&&agentHostOrigin){
           // Keep project opening and Agent startup in one deterministic chain.
           // A later effect can be skipped while the open operation owns `busy`.
           automaticPreparationProject.current=`${accountId}:${next.snapshot.projectId}`;
@@ -466,21 +553,25 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     }finally{confirmingAction.current=false;}
   }
   async function prepareCreatedProject(next:LocalProject,ownerAccount:string):Promise<WorkspaceAgentBinding|undefined> {
-    if(!storage.current||!agentHostOrigin||!hostContainer.current)throw new Error(t('projects.agentNotReady'));
+    if(!storage.current||!hasAgent||!hostContainer.current)throw new Error(t('projects.agentNotReady'));
     const abort=new AbortController();startupAbort.current=abort;startupAccount.current=ownerAccount;
     try{
-      const sync=await storage.current.cloudSync(ownerAccount,next.snapshot.projectId);
-      if(sync?.pending)await resumeCloudUpload(storage.current,ownerAccount,next.snapshot.projectId,abort.signal);
-      else if(!sync?.cloudRevision){
-        if(sync?.rejected)throw new Error(t('projects.syncConflict'));
-        await startCloudUpload(storage.current,ownerAccount,next.snapshot,abort.signal,next.name);
+      if(!staticStudio){
+        const sync=await storage.current.cloudSync(ownerAccount,next.snapshot.projectId);
+        if(sync?.pending)await resumeCloudUpload(storage.current,ownerAccount,next.snapshot.projectId,abort.signal);
+        else if(!sync?.cloudRevision){
+          if(sync?.rejected)throw new Error(t('projects.syncConflict'));
+          await startCloudUpload(storage.current,ownerAccount,next.snapshot,abort.signal,next.name);
+        }
       }
       if(currentAccount.current!==ownerAccount||abort.signal.aborted)return undefined;
       let binding=isLiveWorkspaceAgent(agent,next.snapshot.projectId)?agent:undefined;
       if(!binding){
         setAgentConnecting(true);
         try{
-          binding=await startWorkspaceAgent(hostContainer.current,next.snapshot.projectId,agentHostOrigin,abort.signal);
+          binding=staticStudio
+            ?await (await import('./static-workspace-agent')).startStaticWorkspaceAgent(hostContainer.current,next.snapshot.projectId,()=>configRef.current,abort.signal,setError,next.name)
+            :await startWorkspaceAgent(hostContainer.current,next.snapshot.projectId,agentHostOrigin!,abort.signal);
         }finally{setAgentConnecting(false);}
         if(currentAccount.current!==ownerAccount||abort.signal.aborted){binding.close?.();return undefined;}
         ownedAgentAccount.current=ownerAccount;setOwnedAgent(binding);
@@ -493,7 +584,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
       setAgentBaseline({owner:binding,snapshot:structuredClone(next.snapshot)});
       setAgentSyncFailure(false);
       setWritebackStatus(undefined);
-      if(next.creation?.grantId&&next.creation.requestId&&!next.creation.dispatchState){
+      if((!staticStudio||configRef.current)&&next.creation?.grantId&&next.creation.requestId&&!next.creation.dispatchState){
         if(!binding.sendPrompt)throw new Error(t('projects.agentPromptUnsupported'));
         const attempted=await storage.current.markPromptDispatch(next.snapshot.projectId,next.creation.requestId,'attempted');
         setProject(current=>current?.snapshot.projectId===next.snapshot.projectId?{...current,creation:attempted}:current);
@@ -506,7 +597,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     }finally{void catalog.refreshRemote().catch(()=>{});setAgentSyncing(false);startupAbort.current=null;startupAccount.current=undefined;}
   }
   async function createFromIdea() {
-    if(!storage.current||busy||confirmingAction.current||!accountId||!agentHostOrigin||!selectedGrantId||!idea.trim())return;
+    if(!storage.current||busy||confirmingAction.current||!accountId||!hasAgent||!selectedGrantId||!idea.trim())return;
     confirmingAction.current=true;
     try{
       if(!await canLeave())return;
@@ -529,7 +620,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   }
   async function startProjectAgent() {
 	const foreignCreation=Boolean(project?.creation&&project.creation.accountId!==accountId);
-	if(!storage.current||!project||!draft||project.creation&&!foreignCreation||busy||!accountId||!agentHostOrigin||!selectedGrantId||!followupPrompt.trim())return;
+	if(!storage.current||!project||!draft||project.creation&&!foreignCreation||busy||!accountId||!hasAgent||!selectedGrantId||!followupPrompt.trim())return;
     setBusy(true);setPreparingIdea(true);setPreparationFailure(false);setError('');
     try{
 	  let current:LocalProject;
@@ -552,13 +643,13 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     }finally{setPreparingIdea(false);setBusy(false);}
   }
   async function retryIdeaPreparation() {
-    if(!project||!accountId||(project.creation&&project.creation.accountId!==accountId)||busy||dirty||!agentHostOrigin)return;
+    if(!project||!accountId||(project.creation&&project.creation.accountId!==accountId)||busy||dirty||!hasAgent)return;
     setBusy(true);setPreparingIdea(true);setPreparationFailure(false);setError('');
     try{
       if(startupFailure?.cleanupPending){await startupFailure.retryCleanup();setStartupFailure(undefined);}
       await prepareCreatedProject(project,accountId);
       setPreparationFailure(false);
-    }catch(e){setPreparationFailure(true);if(e instanceof AgentStartupFailure)setStartupFailure(e);}
+    }catch(e){setPreparationFailure(true);if(e instanceof AgentStartupFailure)setStartupFailure(e);setError(t=>describeError(t,e));}
     finally{setPreparingIdea(false);setBusy(false);}
   }
   useEffect(()=>{automaticPreparationProject.current='';},[accountId,project?.snapshot.projectId]);
@@ -566,14 +657,15 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     const creation=project?.creation,key=project&&accountId?`${accountId}:${project.snapshot.projectId}`:'';
     const live=project?isLiveWorkspaceAgent(agent,project.snapshot.projectId):false;
     const reconnect=!!agent&&!!project&&agent.projectId===project.snapshot.projectId&&agent.controller.closed&&!automaticReconnectAttempts.current.has(agent);
-    if(!project||(creation&&creation.accountId!==accountId)||!agentHostOrigin||!accountId||live||busy||dirty||preparingIdea||(!reconnect&&automaticPreparationProject.current===key))return;
+    if(staticStudio&&(workspaceView!=='agent'||!creation||(!staticConfig&&!creation.dispatchState)))return;
+    if(!project||(creation&&creation.accountId!==accountId)||!hasAgent||!accountId||live||busy||dirty||preparingIdea||(!reconnect&&automaticPreparationProject.current===key))return;
     if(reconnect)automaticReconnectAttempts.current.add(agent);
     automaticPreparationProject.current=key;
     void retryIdeaPreparation();
   // Connection is attempted once for every opened account/project pair. A
   // failed start is retried by the next prompt instead of requiring a connect button.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[accountId,project?.snapshot.projectId,project?.creation,agentHostOrigin,agent,busy,dirty,preparingIdea]);
+  },[accountId,project?.snapshot.projectId,project?.creation,agentHostOrigin,staticConfig,workspaceView,agent,busy,dirty,preparingIdea]);
   async function save(copy = false) {
     if (!storage.current || !draft || !project || busy) return;
     setBusy(true); setError('');
@@ -617,14 +709,18 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     if(!storage.current||!project||busy||confirmingAction.current)return;
     confirmingAction.current=true;
     try{
-      const accepted=await confirmation.ask({title:t('projects.deleteTitle', {name: project.name}),description:t(accountId?'projects.deleteCloudDescription':'projects.deleteLocalDescription'),confirmLabel:t('projects.deleteProject')});
+      const accepted=await confirmation.ask({title:t('projects.deleteTitle', {name: project.name}),description:t(cloudAccountId?'projects.deleteCloudDescription':'projects.deleteLocalDescription'),confirmLabel:t('projects.deleteProject')});
       if(!accepted)return;
       setBusy(true);setError('');
       const deleting=project;
       try{
         await retireAgent();
-        if(accountId)await deleteCloudProject(accountId,deleting.snapshot.projectId,new AbortController().signal);
-        await storage.current.remove(deleting.snapshot.projectId,deleting.snapshot.revision);
+        if(cloudAccountId)await deleteCloudProject(cloudAccountId,deleting.snapshot.projectId,new AbortController().signal);
+        const localAgent=staticStudio&&deleting.creation?.accountId===staticAgentOwner?await openStaticAgentStorage(deleting.snapshot.projectId):undefined;
+        try{
+          await storage.current.remove(deleting.snapshot.projectId,deleting.snapshot.revision);
+          await localAgent?.remove();
+        }finally{await localAgent?.close();}
         resetBuild();setProject(null);setDraft(null);setDirty(false);setCheckpoints(null);setFollowupPrompt('');setFinishedIdea(undefined);setSelected('main.ts');setWorkspaceView('agent');setProjectInfoOpen(false);setProjectInfoAttention(false);
         await catalog.refresh();
       }catch(error){setError(t => t('projects.deleteFailed', {error: describeError(t, error)}));}
@@ -719,9 +815,36 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   }
   async function compile() {
     if (!draft || !compiler.current || compiling) return;
-    await compileSnapshot(draft);
+    await getBuild(draft);
   }
-  async function compileSnapshot(input:ProjectSnapshot) {
+  function getBuild(snapshot:ProjectSnapshot) {
+    const active=pendingBuild.current;
+    if(active?.snapshot===snapshot)return active.result;
+    if(active)abortCompilation();
+    const result=compileSnapshot(snapshot);
+    pendingBuild.current={snapshot,result};
+    void result.finally(()=>{if(pendingBuild.current?.result===result)pendingBuild.current=null;});
+    return result;
+  }
+
+  async function resolvePlaytest(snapshot:ProjectSnapshot) {
+    if(staticStudio&&hasDoraScriptSources(snapshot)){
+      if(artifact?.projectId===snapshot.projectId&&artifact.revision===snapshot.revision)return artifact;
+      const built=await getBuild(snapshot);
+      if(!built)throw new Error(t('projects.buildFailed'));
+      return built;
+    }
+    const playable=await resolveWorkspaceRuntimeArtifact(snapshot,artifact);
+    if(staticStudio&&/\.(tsx?|tl)$/i.test(snapshot.entry)&&(
+      /\.(tsx?|tl)$/i.test(playable.entry)||(playable.compilerVersion==='dora-studio-workspace-1'&&(dirty||buildStatus[0]==='projects.staleBuild')))){
+      const built=await getBuild(snapshot);
+      if(!built)throw new Error(t('projects.buildFailed'));
+      return built;
+    }
+    return playable;
+  }
+
+  async function compileSnapshot(input:ProjectSnapshot):Promise<BuildArtifact|undefined> {
     if(!compiler.current)return;
     const current = generation.current, snapshot = structuredClone(input), requestId = crypto.randomUUID();
     const controller = new AbortController(); compileAbort.current = controller;
@@ -732,15 +855,17 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
       const preflight = needsScriptPreflight
         ? await prepareTealSnapshot(snapshot, controller.signal)
         : {snapshot, diagnostics: []};
+      const needsDoraScriptBuild=staticStudio&&hasDoraScriptSources(snapshot);
+      const prepared=needsDoraScriptBuild?await prepareStaticScriptSnapshot(snapshot,preflight.snapshot,controller.signal):preflight.snapshot;
       const response = await fetch(assetURL(studioCompilerResourcesPath), { signal: controller.signal });
       if (!response.ok) throw new Error(t('projects.declarationFailed', { path: studioCompilerResourcesPath }));
       const declarations = await response.json();
       if (current !== generation.current) return;
       const result = await compiler.current.compile({ version: 1, sessionId: session.current, projectId: snapshot.projectId,
         revision: snapshot.revision, requestId, buildId: crypto.randomUUID(), compilerVersion: 'dora-tstl-0.1.0-ts5.9.3',
-        type: 'compile', snapshot:preflight.snapshot, declarations, options: {}, timeoutMs: 30000 }, controller.signal);
-      if (result.type === 'compiled' && needsScriptPreflight) {
-        const composite = {...result.artifact,compilerVersion:result.artifact.compilerVersion + '+teal-0.15.3+dora'};
+        type: 'compile', snapshot:prepared, declarations, options: {}, timeoutMs: 30000 }, controller.signal);
+      if (result.type === 'compiled' && (needsScriptPreflight||needsDoraScriptBuild)) {
+        const composite = {...result.artifact,compilerVersion:result.artifact.compilerVersion + (needsScriptPreflight?'+teal-0.15.3+dora':'') + (needsDoraScriptBuild?'+dora-yue-xml':'')};
         const digest = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(serializeArtifactContent(composite)));
         Object.assign(result.artifact,composite,{sha256:[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('')});
       }
@@ -753,13 +878,14 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
           const files = result.artifact.files.length;
           const warnings = diagnostics.filter(item => item.severity === 'warning').length;
           setBuildStatus(warnings ? ['projects.buildSuccessWarnings', {files, warnings}] : ['projects.buildSuccess', {files}]);
+          return result.artifact;
         } else {
           setBuildStatus(['projects.buildFailed']);
         }
       }
       else if (result.type === 'cancelled') setBuildStatus(['projects.buildCanceled']);
       else { setBuildStatus(['projects.buildIncomplete']); setError(result.message); }
-    } catch (e) { if (current === generation.current) { setError(t => describeError(t, e)); setBuildStatus([e instanceof TealBuildError?'projects.buildFailed':'projects.buildIncomplete']); if (e instanceof TealBuildError) setDiagnostics(e.diagnostics); } }
+    } catch (e) { if (current === generation.current&&!controller.signal.aborted) { setError(t => describeError(t, e)); setBuildStatus([e instanceof ScriptBuildError?'projects.buildFailed':'projects.buildIncomplete']); if (e instanceof ScriptBuildError) setDiagnostics(e.diagnostics); } }
     finally { if (current === generation.current) setCompiling(false); }
   }
   function cancel() { abortCompilation(); setBuildStatus(['projects.buildCanceled']); }
@@ -793,26 +919,28 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
   const diagnosticErrors=diagnostics.filter(item=>item.severity==='error').length;
   const diagnosticWarnings=diagnostics.filter(item=>item.severity==='warning').length;
   const visibleSelected=draft?(generatedLuaSourcePath(selected,draft.files)??selected):selected;
-  const file = projectFiles.find(f => f.path === visibleSelected);
+  const selectedResource = projectFiles.find(f => f.path === visibleSelected);
+  const file = useMemo(() => selectedResource && editableResource(selectedResource), [selectedResource]);
   const ideaSynced=Boolean(agentSynced&&agent&&agentSynced.owner===agent&&agentSynced.revision===project?.snapshot.revision);
   const latestIteration=project?.iterations?.at(-1);
   const sessionSnapshot=agent?.controller.getSnapshot();
-  const showAgentReconnect=Boolean(project&&accountId&&agentHostOrigin&&preparationFailure&&!isLiveWorkspaceAgent(agent,project.snapshot.projectId));
+  const showAgentReconnect=Boolean(project&&accountId&&hasAgent&&preparationFailure&&!isLiveWorkspaceAgent(agent,project.snapshot.projectId));
   const reconnectStatus=dirty?t('projects.saveBeforeReconnect'):t('projects.reconnectFailed');
-  const reconnectControl=showAgentReconnect?<div className="agent-reconnect-control"><button disabled={busy||dirty||preparingIdea} onClick={()=>void retryIdeaPreparation()}>{t('projects.reconnectAgent')}</button><span role="status">{reconnectStatus}</span></div>:undefined;
+  const reconnectControl=staticStudio&&!staticConfig?<button onClick={()=>setModelSettingsOpen(true)}>{modelSettingsLabel}</button>:showAgentReconnect?<div className="agent-reconnect-control"><button disabled={busy||dirty||preparingIdea} onClick={()=>void retryIdeaPreparation()}>{t('projects.reconnectAgent')}</button><span role="status">{reconnectStatus}</span></div>:undefined;
 	const foreignAgentProject=Boolean(project?.creation&&project.creation.accountId!==accountId);
-  const followupReady=Boolean(project?.creation&&!foreignAgentProject&&activeGrantId&&accountId&&agentHostOrigin);
-	const startOrMigrateReady=Boolean(project&&(!project.creation||foreignAgentProject)&&accountId&&agentHostOrigin&&selectedGrantId&&!grantLoading&&!grantFailed);
+  const followupReady=Boolean(project?.creation&&!foreignAgentProject&&activeGrantId&&accountId&&hasAgent);
+	const startOrMigrateReady=Boolean(project&&(!project.creation||foreignAgentProject)&&accountId&&hasAgent&&selectedGrantId&&!grantLoading&&!grantFailed);
 	const followupDisabled=!(project?.creation&&!foreignAgentProject?followupReady:startOrMigrateReady)||busy||sendingFollowup;
 	const followupStatus=sendingFollowup?t('projects.sending')
 	  :busy?t('projects.savingOrSyncing')
 	  :!accountId?t('projects.signedOut')
 	  :foreignAgentProject?t('projects.followupCopy')
-	  :!agentHostOrigin?t('projects.agentNotConfigured')
+	  :!hasAgent?t('projects.agentNotConfigured')
+	  :staticStudio&&!staticConfig?(locale==='zh'?'在「模型设置」中添加 API Key 即可发送。':'Add your API key in Model settings to send a message.')
 	  :!activeGrantId?t('projects.noModelSelected')
 	  :undefined;
   const ideaAvailability=!accountId?t('projects.inviteSignIn')
-    :!agentHostOrigin?t('projects.agentServiceNotConfigured')
+    :!hasAgent?t('projects.agentServiceNotConfigured')
     :grantLoading?t('projects.loadingModels')
     :grantFailed?t('projects.modelLoadFailed')
     :!grantChoices.some(item=>item.enabled)?t('projects.accountHasNoModels')
@@ -826,9 +954,16 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
     ...(modelGrantId?{}:{onModelChange:setChosenGrantId}),
   };
   return <div className={`app-shell${!draft||!project?' home-shell':''}`}>
-    <aside className="sidebar">
-      <a className="brand" href="#" aria-label={t('projects.home')} onClick={e => {e.preventDefault();void goHome();}}><img src={assetURL('dora-symbol.svg')} alt="Dora"/><span>Dora<small>STUDIO</small></span></a>
-      <div className="local-label"><i/>{t('projects.creationSpace')}<span>ALPHA</span></div>
+    <aside className={embeddedStudio ? 'sidebar embedded-sidebar' : 'sidebar'}>
+      {!embeddedStudio && <a className="brand" href="#" aria-disabled={busy} aria-label={t('projects.home')} onClick={e => {e.preventDefault();void goHome();}}><img src={assetURL('dora-symbol.svg')} alt="Dora"/><span>Dora<small>STUDIO</small></span></a>}
+      <div className="local-label">
+        {embeddedStudio && project && draft
+          ? <button className="workspace-home" disabled={busy} onClick={() => void goHome()} aria-label={t('projects.backToCreationSpace')}>
+              <b aria-hidden="true">←</b> {t('projects.creationSpace')}
+            </button>
+          : <><i/>{t('projects.creationSpace')}</>}
+        <span>ALPHA</span>
+      </div>
       <button className="project-start-trigger" disabled={!ready||busy} onClick={()=>setProjectStart('choose')}><span>＋</span><span>{t('projects.newOrImport')}<small>{t('projects.newOrImportDescription')}</small></span></button>
       <div className="section-label">{t('projects.projects')}<span>{catalog.items.length}</span></div>
       <nav aria-label={t('projects.projectList')}>{catalog.items.length ? catalog.items.map(p => {
@@ -836,41 +971,52 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
         return <button className={`${p.projectId === draft?.projectId ? 'active ' : ''}project-link${opening?' opening':''}`} title={p.projectId} key={p.projectId} disabled={busy} aria-busy={opening} onClick={() => void openCatalogProject(p.projectId)}><span className={opening?'project-opening-spinner':undefined}>{opening?'':'◇'}</span><span>{p.name}<small>{progress?t(progress.label):t('projects.updatedOn', {date: updatedTime(p.updatedAt)})}</small></span>{progress&&<span className="project-link-progress" role="progressbar" aria-label={t('projects.syncProgress', {name: p.name})} aria-valuemin={0} aria-valuemax={100} aria-valuenow={progress.value}><i style={{width:`${progress.value}%`}}/></span>}</button>;
       }) : <p className="muted">{catalog.state==='loading'?t('projects.loadingProjects'):<>{t('projects.noProjects')}<br/>{t('projects.startBlankHint')}</>}</p>}</nav>
       {catalog.state==='failed'&&<p className="project-catalog-status" role="status">{t('projects.remoteCatalogFailed')}</p>}
-      <button disabled={!accountId} onClick={()=>setModelSettingsOpen(true)}>{t(accountId?'projects.modelsAndUsage':'projects.modelsAfterSignIn')}</button>
+      {!staticStudio&&<button disabled={!accountId} onClick={()=>setModelSettingsOpen(true)}>{t(accountId?'projects.modelsAndUsage':'projects.modelsAfterSignIn')}</button>}
     </aside>
     <main className={!draft||!project?'home-main':undefined}>
-      <header className="topbar"><span>{t('workspace')}</span><div className="topbar-controls"><span className="connection">{ready ? '● ' + t('storageReady') : '○ ' + t('storageConnecting')}</span>{topbarActions}</div></header>
+      <header className="topbar">
+        <span>{t('workspace')}</span>
+        <div className="topbar-controls">{staticStudio&&<button className="static-model-trigger" disabled={busy} onClick={()=>setModelSettingsOpen(true)}>{modelSettingsLabel}</button>}<span className="connection">{ready ? '● ' + t('storageReady') : '○ ' + t('storageConnecting')}</span>{topbarActions}</div>
+      </header>
       {error&&<div className="toast-stack">
         {error&&<div className="floating-alert warning" role="alert"><i aria-hidden="true">!</i><span>{typeof error === 'function' ? error(t) : error}</span><div>{dirty&&<button disabled={busy} onClick={()=>void save(true)}>{t('projects.saveCopy')}</button>}<button aria-label={t('projects.closeError')} onClick={()=>setError('')}>×</button></div></div>}
       </div>}
-      {!draft || !project ? <section className="welcome"><div className="eyebrow">{t('projects.welcomeEyebrow')}</div><h1>{t('projects.welcomeFirstLine')}<br/>{t('projects.welcomeSecondLine')}<span>{t('projects.welcomeEmphasis')}</span></h1><p>{t('projects.welcomeDescription')}</p><form onKeyDownCapture={preventImeSubmit} className="idea-form" onSubmit={e=>{e.preventDefault();void createFromIdea();}}><label htmlFor="game-idea">{t('projects.gameIdea')}</label><textarea id="game-idea" value={idea} maxLength={5000} onChange={e=>setIdea(e.target.value)} placeholder={t('projects.ideaExample')}/>
+      {!draft || !project ? staticStudio ? <section className="welcome"><h1>Dora Studio</h1>{busy && !ready ? <p role="status">{t('projects.opening')}</p> : <p>{t('projects.localIntro')}</p>}
+        <div className="actions"><button className="primary" disabled={!ready||busy} onClick={()=>setProjectStart('create')}>{t('projects.createBlank')}</button>
+        <button disabled={!ready||busy} onClick={()=>doraImportInput.current?.click()}>{t('projects.importPackage')}</button></div>
+        <form className="idea-form" onKeyDownCapture={preventImeSubmit} onSubmit={event=>{event.preventDefault();if(staticConfig)void createFromIdea();else setModelSettingsOpen(true);}}>
+          <label htmlFor="local-game-idea">{t('projects.gameIdea')}</label><textarea id="local-game-idea" value={idea} maxLength={5000} onChange={event=>setIdea(event.target.value)} placeholder={t('projects.ideaExample')}/>
+          <div className="idea-form-footer"><span>{staticConfig?.model??(locale==='zh'?'使用自己的模型 API':'Use your own model API')}</span><button className="primary" disabled={!ready||busy||!!staticConfig&&!idea.trim()}>{staticConfig?t('projects.createWithAgent'):modelSettingsLabel}</button></div>
+        </form>
+      </section> : <section className="welcome"><div className="eyebrow">{t('projects.welcomeEyebrow')}</div><h1>{t('projects.welcomeFirstLine')}<br/>{t('projects.welcomeSecondLine')}<span>{t('projects.welcomeEmphasis')}</span></h1><p>{t('projects.welcomeDescription')}</p><form onKeyDownCapture={preventImeSubmit} className="idea-form" onSubmit={e=>{e.preventDefault();void createFromIdea();}}><label htmlFor="game-idea">{t('projects.gameIdea')}</label><textarea id="game-idea" value={idea} maxLength={5000} onChange={e=>setIdea(e.target.value)} placeholder={t('projects.ideaExample')}/>
         <div className="idea-model-select"><label htmlFor="game-model">{t('projects.creationModel')}</label><div><select id="game-model" aria-label={t('projects.creationModel')} value={selectedGrantId} disabled={!accountId||busy||!!modelGrantId} onChange={event=>setChosenGrantId(event.target.value)}><option value="">{t('projects.selectAuthorizedModel')}</option>{grantChoices.filter(item=>item.enabled).map(item=><option key={item.grantId} value={item.grantId}>{item.label} · {item.model}</option>)}</select><button type="button" disabled={!accountId||grantLoading||busy} onClick={()=>setGrantRefresh(value=>value+1)}>{t('projects.refresh')}</button></div>{accountId&&<small>{grantLoading?t('projects.loadingGrants'):grantFailed?t('projects.grantsFailed'):!grantChoices.some(item=>item.enabled)?t('projects.noGrants'):t('projects.modelPolicy')}</small>}</div>
-        <div className="idea-form-footer"><span>{ideaAvailability}</span><button className="primary" disabled={!ready||busy||!accountId||!agentHostOrigin||grantLoading||grantFailed||!selectedGrantId||!idea.trim()}>{preparingIdea?t('projects.creatingWithAgent'):t('projects.createWithAgent')}</button></div></form><div className="welcome-card"><span>✦</span><div><strong>{t('projects.poweredByAgent')}</strong><p>{t('projects.agentWorkflow')}</p></div></div><p className="hint">{t('projects.welcomeImportHint')}</p></section> : <>
+        <div className="idea-form-footer"><span>{ideaAvailability}</span><button className="primary" disabled={!ready||busy||!accountId||!hasAgent||grantLoading||grantFailed||!selectedGrantId||!idea.trim()}>{preparingIdea?t('projects.creatingWithAgent'):t('projects.createWithAgent')}</button></div></form><div className="welcome-card"><span>✦</span><div><strong>{t('projects.poweredByAgent')}</strong><p>{t('projects.agentWorkflow')}</p></div></div><p className="hint">{t('projects.welcomeImportHint')}</p></section> : <>
         <div className="project-header"><div><h1>{agentConnecting&&<i className="project-agent-spinner" aria-hidden="true"/>}{project.name}</h1><span role="status">{busy ? t('projects.working') : dirty ? t('projects.unsaved') : t('projects.updatedOn', {date: updatedTime(project.updatedAt)})}</span></div><div className="actions"><button className={projectInfoAttention?'attention':''} aria-expanded={projectInfoOpen} onClick={()=>setProjectInfoOpen(true)}>{t(projectInfoAttention?'projects.projectInfoAttention':'projects.projectInfo')}</button><button disabled={busy} onClick={() => void downloadProject()}>{t('projects.downloadZip')}</button><button disabled={busy} onClick={() => void save(true)}>{t('projects.saveCopy')}</button><button className="primary" disabled={!dirty || busy} onClick={() => void save()}>{t('projects.saveProject')}</button></div></div>
         <div ref={workbench} className="studio-workbench" data-workspace-view={workspaceView} style={{'--preview-pane-ratio':`${splitRatio*100}%`} as CSSProperties}>
           <section className="preview-pane" aria-label={t('projects.playtestArea')}>
-            <RuntimePreview ref={agentPreview} key={draft.projectId} artifact={artifact} resolveArtifact={()=>resolveWorkspaceRuntimeArtifact(draft,artifact)} controls={<button className="compile-button" onClick={compiling ? cancel : () => void compile()}>{compiling ? t('projects.cancelCompile') : t('projects.compileProject')}</button>}/>
+            <RuntimePreview ref={agentPreview} key={draft.projectId} artifact={artifact} resolveArtifact={()=>resolvePlaytest(draft)} controls={<button className="compile-button" onClick={compiling ? cancel : () => void compile()}>{compiling ? t('projects.cancelCompile') : t('projects.compileProject')}</button>}/>
             <div className="build-status" role="status">{t(...buildStatus)}{artifact && (buildStatus[0] === 'projects.buildSuccess' || buildStatus[0] === 'projects.buildSuccessWarnings') && <span>SHA-256 {artifact.sha256.slice(0, 10)}…</span>}</div>
           </section>
           <div className="workbench-resizer" role="separator" aria-label={t('projects.resizeWorkbench')} aria-orientation="vertical" aria-valuemin={25} aria-valuemax={72} aria-valuenow={Math.round(splitRatio*100)} tabIndex={0} onPointerDown={beginSplitResize} onKeyDown={resizeWithKeyboard} onDoubleClick={()=>setRememberedSplit(.45)}/>
           <section className="workspace-pane" aria-label={t('projects.workspaceArea')}>
             <div className="pane-header workspace-heading"><div className="tabs">{(['agent','resources'] as const).map(view => <button key={view} aria-pressed={workspaceView === view} onClick={() => selectWorkspaceView(view)}>{({resources:t('projects.resources'),agent:'Dora Agent'})[view]}</button>)}</div>{workspaceView === 'resources' && <small>{visibleSelected}</small>}</div>
             {workspaceView === 'resources' && <div className="workspace-code-view workspace-resource-view">
-              <div className="code-pane"><div className="files"><div className="section-label">{t('projects.projectResources')}<div className="resource-file-actions"><button aria-label={t('projects.chooseUpload')} disabled={busy} onClick={()=>resourceUploadInput.current?.click()}>⇧</button><button aria-label={t('projects.newFile')} disabled={busy} onClick={addFile}>＋</button></div></div>{projectFiles.map(f => <button aria-label={f.path} title={f.path} key={f.path} className={f.path === visibleSelected ? 'active' : ''} onClick={() => setSelected(f.path)}><span aria-hidden="true">{f.kind === 'text' ? '≡' : '▧'}</span>{f.path}</button>)}</div><div className="editor-pane"><div className="editor-heading"><span>{visibleSelected}</span><div><small>{file?.kind === 'text' ? 'UTF-8' : file?.kind === 'binary'?t('projects.bytes', {count: file.bytes.byteLength}):t('projects.noResource')}</small><button className="delete-resource" disabled={busy||!file} onClick={()=>void deleteSelectedFile()}>{t('projects.delete')}</button></div></div>{file?.kind === 'text' ? <textarea ref={editor} aria-label={t('projects.projectCode')} spellCheck={false} disabled={busy} value={file.text} onChange={e => changeFiles(draft.files.map(f => f.path === visibleSelected ? { path: f.path, kind: 'text', text: e.target.value } : f))}/> : <div className="resource-binary-editor"><ResourcePreview file={file}/></div>}</div></div>
+              <div className="code-pane"><div className="files"><div className="section-label">{t('projects.projectResources')}<div className="resource-file-actions"><button aria-label={t('projects.chooseUpload')} disabled={busy} onClick={()=>resourceUploadInput.current?.click()}>⇧</button><button aria-label={t('projects.newFile')} disabled={busy} onClick={addFile}>＋</button></div></div>{projectFiles.map(f => <button aria-label={f.path} title={f.path} key={f.path} className={f.path === visibleSelected ? 'active' : ''} onClick={() => setSelected(f.path)}><span aria-hidden="true">{f.kind === 'text' ? '≡' : '▧'}</span>{f.path}</button>)}</div><div className="editor-pane"><div className="editor-heading"><span>{visibleSelected}</span><div><small>{file?.kind === 'text' ? 'UTF-8' : file?.kind === 'binary'?t('projects.bytes', {count: file.bytes.byteLength}):t('projects.noResource')}</small><button className="delete-resource" disabled={busy||!file} onClick={()=>void deleteSelectedFile()}>{t('projects.delete')}</button></div></div>{file?.kind === 'text' ? <SourceEditor key={draft.projectId + ':' + visibleSelected} editor={editor} path={visibleSelected} label={t('projects.projectCode')} disabled={busy} value={file.text} onChange={text => changeFiles(draft.files.map(f => f.path === visibleSelected ? {path: f.path, kind: 'text', text} : f))}/> : <div className="resource-binary-editor"><ResourcePreview file={file}/></div>}</div></div>
               <div className="diagnostics"><div className="section-label">{t('projects.buildMessages')}<span>{t('projects.diagnosticCounts', {errors: diagnosticErrors, warnings: diagnosticWarnings})}</span></div>{diagnostics.map((d, i) => <button key={i} onClick={() => locate(d)}><span className={`diagnostic-kind ${d.severity}`}>{d.severity==='error'?t('projects.error'):d.severity==='warning'?t('projects.warning'):t('projects.hint')}</span><span>{d.message}<small>{d.path ?? t('projects.compiler')} · {d.code}</small></span></button>)}</div>
             </div>}
             <div className="agent-workspace-view" hidden={workspaceView !== 'agent'}>
-              {agent && agent.projectId === project.snapshot.projectId ? <AgentSessionPanel modelGrantId={activeGrantId} {...(agent.modelQueue?{modelQueue:agent.modelQueue}:{})} controller={agent.controller} busy={busy} {...(showAgentReconnect?{reconnect:{run:()=>void retryIdeaPreparation(),disabled:dirty||preparingIdea,status:reconnectStatus}}:{})} composer={{value:followupPrompt,onChange:setFollowupPrompt,onSubmit:async delivery=>{await (project.creation&&!foreignAgentProject?sendFollowupPrompt(delivery):startProjectAgent());},onInputAction:async(command,content)=>{await sendFollowupPrompt('queue',command,content);},disabled:followupDisabled,busy:sendingFollowup||preparingIdea,...(followupStatus?{status:followupStatus}:{}),placeholder:project.creation&&!foreignAgentProject?t('promptPlaceholder'):t('startAgentPrompt'),submitLabel:`${foreignAgentProject?t('copyAndStart'):project.creation?t('send'):t('startAgent')} ↑`,...(agent.stopTask?{onStop:stopAgentTask,stopping:stoppingAgent}:{}),...agentComposerSettings}} {...(agent.handleQuestionnaire&&activeGrantId&&sessionSnapshot?.state.pendingQuestionnaire?{questionnaire:{submitting:questionnaireSubmitting,onSubmit:(answers:AgentQuestionnaireAnswer[])=>void handleAgentQuestionnaire('respond',sessionSnapshot.state.pendingQuestionnaire!.id,answers),onCancel:()=>void handleAgentQuestionnaire('cancel',sessionSnapshot.state.pendingQuestionnaire!.id)}}:{})} synchronization={agentSyncFailure&&agent.syncProject?{
+              {agent && agent.projectId === project.snapshot.projectId ? <AgentSessionPanel modelGrantId={staticStudio?undefined:activeGrantId} {...(agent.modelQueue?{modelQueue:agent.modelQueue}:{})} controller={agent.controller} busy={busy} {...(showAgentReconnect?{reconnect:{run:()=>void retryIdeaPreparation(),disabled:dirty||preparingIdea,status:reconnectStatus}}:{})} composer={{value:followupPrompt,onChange:setFollowupPrompt,onSubmit:async delivery=>{await (project.creation&&!foreignAgentProject?sendFollowupPrompt(delivery):startProjectAgent());},onInputAction:async(command,content)=>{await sendFollowupPrompt('queue',command,content);},disabled:followupDisabled,busy:sendingFollowup||preparingIdea,...(followupStatus?{status:followupStatus}:{}),placeholder:project.creation&&!foreignAgentProject?t('promptPlaceholder'):t('startAgentPrompt'),submitLabel:`${foreignAgentProject?t('copyAndStart'):project.creation?t('send'):t('startAgent')} ↑`,...(agent.stopTask?{onStop:stopAgentTask,stopping:stoppingAgent}:{}),...agentComposerSettings}} {...(agent.handleQuestionnaire&&activeGrantId&&sessionSnapshot?.state.pendingQuestionnaire?{questionnaire:{submitting:questionnaireSubmitting,onSubmit:(answers:AgentQuestionnaireAnswer[])=>void handleAgentQuestionnaire('respond',sessionSnapshot.state.pendingQuestionnaire!.id,answers),onCancel:()=>void handleAgentQuestionnaire('cancel',sessionSnapshot.state.pendingQuestionnaire!.id)}}:{})} synchronization={agentSyncFailure&&agent.syncProject?{
                 run:()=>void syncAgentProject(),disabled:dirty,
                 status:agentSyncing?t('projects.retryingSync'):t('projects.agentSyncStatus'),
-			  }:undefined} writeback={writebackRecoveryNeeded&&agent.captureProject&&agent.syncProject?{run:()=>void receiveAgentProject(),disabled:dirty||agentBaseline?.owner!==agent,status:t('projects.agentWritebackStatus')}:undefined}/> : <AgentPanel modelGrantId={activeGrantId} controls={reconnectControl} composer={{value:followupPrompt,onChange:setFollowupPrompt,onSubmit:async delivery=>{await (project.creation&&!foreignAgentProject?sendFollowupPrompt(delivery):startProjectAgent());},onInputAction:async(command,content)=>{await sendFollowupPrompt('queue',command,content);},disabled:followupDisabled,busy:sendingFollowup||preparingIdea,...(followupStatus?{status:followupStatus}:{}),placeholder:project.creation&&!foreignAgentProject?t('promptPlaceholder'):t('startAgentPrompt'),submitLabel:`${foreignAgentProject?t('copyAndStart'):project.creation?t('send'):t('startAgent')} ↑`,...agentComposerSettings}}/>}
+			  }:undefined} writeback={writebackRecoveryNeeded&&agent.captureProject&&agent.syncProject?{run:()=>void receiveAgentProject(),disabled:dirty||agentBaseline?.owner!==agent,status:t('projects.agentWritebackStatus')}:undefined}/> : <AgentPanel modelGrantId={staticStudio?undefined:activeGrantId} controls={reconnectControl} composer={{value:followupPrompt,onChange:setFollowupPrompt,onSubmit:async delivery=>{await (project.creation&&!foreignAgentProject?sendFollowupPrompt(delivery):startProjectAgent());},onInputAction:async(command,content)=>{await sendFollowupPrompt('queue',command,content);},disabled:followupDisabled,busy:sendingFollowup||preparingIdea,...(followupStatus?{status:followupStatus}:{}),placeholder:project.creation&&!foreignAgentProject?t('promptPlaceholder'):t('startAgentPrompt'),submitLabel:`${foreignAgentProject?t('copyAndStart'):project.creation?t('send'):t('startAgent')} ↑`,...agentComposerSettings}}/>}
             </div>
           </section>
         </div>
       </>}
       <div ref={hostContainer} className="agent-host-runtime" aria-hidden="true" />
       {confirmation.node}
-      {modelSettingsOpen&&accountId&&
+      {modelSettingsOpen&&staticStudio&&<StaticModelSettings config={staticConfig} onChange={next=>void changeLocalModel(next)} onClose={()=>setModelSettingsOpen(false)}/>}
+      {modelSettingsOpen&&!staticStudio&&accountId&&
         <ModelSettingsDialog key={accountId} accountId={accountId} modelGrantId={activeGrantId} onClose={()=>setModelSettingsOpen(false)}/>
       }
     </main>
@@ -881,7 +1027,7 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId,accountId,
         <div className="project-info-body">
           <section><h3>{t('projects.projectName')}</h3><form onKeyDownCapture={preventImeSubmit} className="project-rename" onSubmit={event=>{event.preventDefault();void renameProject();}}><input aria-label={t('projects.renameProject')} maxLength={200} disabled={busy} value={projectNameDraft} onChange={event=>setProjectNameDraft(event.target.value)}/><button disabled={busy||dirty||!projectNameDraft.trim()||projectNameDraft.trim()===project.name}>{t('projects.saveName')}</button></form>{dirty&&<small className="project-info-note">{t('projects.saveBeforeRename')}</small>}</section>
           <section><h3>{t('projects.compatibility')}</h3><ProjectCompatibility snapshot={draft}/></section>
-          {accountId&&storage.current&&<section><h3>{t('projects.autosave')}</h3><CloudProjectSync key={`${accountId}:${project.snapshot.projectId}`} store={storage.current} accountId={accountId} name={project.name} snapshot={project.snapshot} localUpdatedAt={project.updatedAt} disabled={busy||dirty||Boolean(project.creation&&!ideaSynced&&!preparationFailure)} onResolveRemote={resolveRemoteUpdate} onAttentionChange={setProjectInfoAttention} onSynchronized={()=>void catalog.refreshRemote().catch(()=>{})}/><ProjectBackups accountId={accountId} projectId={project.snapshot.projectId}/></section>}
+          {!staticStudio&&accountId&&storage.current&&<section><h3>{t('projects.autosave')}</h3><CloudProjectSync key={`${accountId}:${project.snapshot.projectId}`} store={storage.current} accountId={accountId} name={project.name} snapshot={project.snapshot} localUpdatedAt={project.updatedAt} disabled={busy||dirty||Boolean(project.creation&&!ideaSynced&&!preparationFailure)} onResolveRemote={resolveRemoteUpdate} onAttentionChange={setProjectInfoAttention} onSynchronized={()=>void catalog.refreshRemote().catch(()=>{})}/><ProjectBackups accountId={accountId} projectId={project.snapshot.projectId}/></section>}
           <section><h3>{t('projects.history')}</h3><div className="checkpoint-bar"><button disabled={busy} aria-expanded={checkpoints !== null} onClick={() => void showCheckpoints()}>{checkpoints===null?t('projects.showHistory'):t('projects.hideHistory')}</button>{checkpoints !== null && <div aria-label={t('projects.historyList')}>{checkpoints.length ? checkpoints.map(item => <button key={item.revision} disabled={busy} onClick={() => void restoreRevision(item.revision)}>{t('projects.restoreOn', {date: updatedTime(item.updatedAt)})}</button>) : <span>{t('projects.emptyHistory')}</span>}</div>}</div></section>
           <section className="project-danger-zone"><h3>{t('projects.deleteProject')}</h3><p>{t('projects.deleteProjectDescription')}</p><button disabled={busy} onClick={()=>void deleteCurrentProject()}>{t('projects.deleteProject')}</button></section>
         </div>
