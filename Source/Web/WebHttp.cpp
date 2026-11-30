@@ -19,6 +19,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. */
 
 #include "Const/Header.h"
+#include "Basic/AutoreleasePool.h"
 #include "Basic/Content.h"
 #include "Http/HttpServer.h"
 #include "Event/Listener.h"
@@ -209,6 +210,10 @@ static void finalize_fetch(emscripten_fetch_t* fetch, bool success) {
 	}
 	request->fetch = nullptr;
 
+	// Emscripten delivers network events between engine frames. Lua completion
+	// handlers may create autoreleased objects, e.g. a Scheduler task.
+	SharedPoolManager.push();
+	DEFER(SharedPoolManager.pop());
 	const auto limit = request->kind == FetchKind::Download ? WebDownloadLimit : WebResponseLimit;
 	const bool withinLimit = fetch->numBytes <= limit && (!fetch->totalBytes || fetch->totalBytes <= limit);
 	const bool httpSuccess = success && withinLimit && fetch->status >= 200 && fetch->status < 400 && !request->cancelling.load(std::memory_order_relaxed);
@@ -250,6 +255,9 @@ static void on_fetch_progress(emscripten_fetch_t* fetch) {
 	auto* raw = r_cast<FetchRequestState*>(fetch->userData);
 	auto request = get_fetch(raw->id);
 	if (!request || request->finished.load(std::memory_order_relaxed)) return;
+	// A streaming part or download progress callback can also resume Lua.
+	SharedPoolManager.push();
+	DEFER(SharedPoolManager.pop());
 	const auto current = static_cast<uint64_t>(fetch->dataOffset) + fetch->numBytes;
 	const auto limit = request->kind == FetchKind::Download ? WebDownloadLimit : WebResponseLimit;
 	if (current > limit || (fetch->totalBytes && fetch->totalBytes > limit)) {
