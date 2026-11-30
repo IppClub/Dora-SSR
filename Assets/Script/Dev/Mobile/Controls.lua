@@ -1,205 +1,162 @@
 -- [tsx]: Controls.tsx
 local ____lualib = require("lualib_bundle") -- 1
+local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
 local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
 local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
 local ____exports = {} -- 1
-local ____DoraX = require("DoraX") -- 1
-local React = ____DoraX.React -- 1
-local ____Dora = require("Dora") -- 2
-local Color = ____Dora.Color -- 2
-local Color3 = ____Dora.Color3 -- 2
-local DrawNode = ____Dora.DrawNode -- 2
-local Label = ____Dora.Label -- 2
-local Node = ____Dora.Node -- 2
-local Size = ____Dora.Size -- 2
-local Vec2 = ____Dora.Vec2 -- 2
-local ____Visual = require("Dev.Mobile.Visual") -- 3
-local RoundedSurface = ____Visual.RoundedSurface -- 3
-local fontName = "sarasa-mono-sc-regular" -- 5
-local function roundedVerts(width, height, radius) -- 7
-	local verts = {} -- 8
-	local r = math.max( -- 9
-		0, -- 9
-		math.min(radius, width / 2, height / 2) -- 9
-	) -- 9
-	local corners = {{x = width - r, y = r, start = -math.pi / 2}, {x = width - r, y = height - r, start = 0}, {x = r, y = height - r, start = math.pi / 2}, {x = r, y = r, start = math.pi}} -- 10
-	for ____, corner in ipairs(corners) do -- 16
-		do -- 16
-			local step = 0 -- 17
-			while step <= 6 do -- 17
-				local angle = corner.start + step * math.pi / 12 -- 18
-				verts[#verts + 1] = Vec2( -- 19
-					corner.x + math.cos(angle) * r, -- 19
-					corner.y + math.sin(angle) * r -- 19
-				) -- 19
-				step = step + 1 -- 17
-			end -- 17
-		end -- 17
-	end -- 17
-	return verts -- 22
-end -- 7
-local function createMobileNewButton(options) -- 25
-	local renderOrder = options.renderOrder or 0 -- 31
-	local root = Node() -- 32
-	root.tag = options.tag -- 33
-	root.anchor = Vec2.zero -- 33
-	root.size = Size(70, 44) -- 33
-	root.renderOrder = renderOrder -- 34
-	root.touchEnabled = true -- 34
-	root.swallowTouches = true -- 34
-	root:onTapped(options.onTapped) -- 34
-	local shape = DrawNode() -- 35
-	shape.renderOrder = renderOrder -- 36
-	shape:drawPolygon( -- 37
-		roundedVerts(70, 44, 22), -- 37
-		Color(857217307), -- 37
-		0.5, -- 37
-		Color(4294954035) -- 37
-	) -- 37
-	shape:addTo(root) -- 38
-	local label = Label(fontName, 14, true) -- 39
-	label.text = options.text -- 40
-	label.color3 = Color3(4294954035) -- 40
-	label.position = Vec2(35, 22) -- 40
-	label.renderOrder = renderOrder + 1 -- 41
-	label:addTo(root) -- 41
-	return root -- 42
-end -- 25
-function ____exports.MobileNewButton(props) -- 45
-	return React.createElement( -- 53
-		"custom-node", -- 53
-		{ -- 53
-			tag = props.tag, -- 53
-			x = props.x, -- 53
-			y = props.y, -- 53
-			width = 70, -- 53
-			height = 44, -- 53
-			onCreate = function() return createMobileNewButton(props) end -- 53
-		} -- 53
-	) -- 53
-end -- 45
-function ____exports.MobileButton(props) -- 57
-	local height = props.height or 48 -- 72
-	local surfaceRenderOrder = (props.renderOrder or 0) + 1 -- 73
-	return React.createElement( -- 74
-		"node", -- 74
-		{ -- 74
-			tag = props.tag, -- 74
-			x = props.x, -- 74
-			y = props.y, -- 74
-			anchorX = 0, -- 74
-			anchorY = 0, -- 74
-			width = props.width, -- 74
-			height = height, -- 74
-			renderOrder = props.renderOrder, -- 74
-			touchEnabled = true, -- 74
-			swallowTouches = true, -- 74
-			onTapped = props.onTapped -- 74
-		}, -- 74
-		React.createElement(RoundedSurface, { -- 74
-			width = props.width, -- 74
-			height = height, -- 74
-			radius = 14, -- 74
-			renderOrder = surfaceRenderOrder, -- 74
-			topColor = props.danger and 4294935941 or (props.primary and 4294958955 or 4281282868), -- 74
-			bottomColor = props.danger and 4292824662 or (props.primary and 4294950190 or 4280229922), -- 74
-			borderWidth = 1, -- 74
-			borderColor = props.danger and 4294929259 or (props.primary and 4294958435 or 4281940797), -- 74
-			shadow = props.primary or props.danger -- 74
-		}), -- 74
-		React.createElement("label", { -- 74
-			x = props.width / 2, -- 74
-			y = height / 2, -- 74
-			fontName = fontName, -- 74
-			fontSize = props.fontSize or 17, -- 74
-			text = props.text, -- 74
-			color3 = props.primary and 1512202 or 16052712 -- 74
-		}) -- 74
-	) -- 74
-end -- 57
-function ____exports.MobileChoiceButton(props) -- 87
-	local ____React_createElement_9 = React.createElement -- 87
-	local ____temp_7 = { -- 87
-		tag = props.tag, -- 87
-		x = props.x, -- 87
-		y = props.y, -- 87
-		width = props.width, -- 87
-		height = 40, -- 87
-		anchorX = 0, -- 87
-		anchorY = 0, -- 87
-		renderOrder = props.renderOrder, -- 87
-		opacity = props.disabled and 0.45 or 1, -- 87
-		touchEnabled = not props.disabled, -- 87
-		swallowTouches = true, -- 87
-		onTapped = props.onTapped -- 87
-	} -- 87
-	local ____React_createElement_3 = React.createElement -- 87
-	local ____RoundedSurface_2 = RoundedSurface -- 89
-	local ____props_width_1 = props.width -- 89
-	local ____temp_0 -- 89
-	if props.renderOrder == nil then -- 89
-		____temp_0 = nil -- 89
-	else -- 89
-		____temp_0 = props.renderOrder + 1 -- 89
-	end -- 89
-	local ____React_createElement_3_result_8 = ____React_createElement_3(____RoundedSurface_2, { -- 89
-		width = ____props_width_1, -- 89
-		height = 40, -- 89
-		radius = 12, -- 89
-		renderOrder = ____temp_0, -- 89
-		topColor = props.selected and 4294958955 or 4280690475, -- 89
-		bottomColor = props.selected and 4294950190 or 4279506198, -- 89
-		borderWidth = 1, -- 89
-		borderColor = props.selected and 4294958435 or 4281940797 -- 89
-	}) -- 89
-	local ____React_createElement_6 = React.createElement -- 89
-	local ____array_5 = __TS__SparseArrayNew( -- 89
-		"draw-node", -- 89
-		{tag = props.tag and props.tag .. "-radio" or nil, x = 17, y = 20}, -- 89
-		React.createElement("dot-shape", {radius = 7, color = props.selected and 4279702282 or 4289245117}), -- 89
-		React.createElement("dot-shape", {radius = 5, color = props.selected and 4294954824 or 4279966750}) -- 89
-	) -- 89
-	local ____props_selected_4 -- 96
-	if props.selected then -- 96
-		____props_selected_4 = React.createElement( -- 96
-			"draw-node", -- 96
-			{tag = props.tag and props.tag .. "-radio-dot" or nil}, -- 96
-			React.createElement("dot-shape", {radius = 2.5, color = 4279702282}) -- 96
-		) -- 96
-	else -- 96
-		____props_selected_4 = nil -- 96
-	end -- 96
-	__TS__SparseArrayPush(____array_5, ____props_selected_4) -- 96
-	return ____React_createElement_9( -- 88
-		"node", -- 88
-		____temp_7, -- 88
-		____React_createElement_3_result_8, -- 88
-		____React_createElement_6(__TS__SparseArraySpread(____array_5)), -- 88
-		React.createElement("label", { -- 88
-			x = 32, -- 88
-			y = 20, -- 88
-			anchorX = 0, -- 88
-			fontName = fontName, -- 88
-			fontSize = 14, -- 88
-			text = props.text, -- 88
-			textWidth = props.width - 44, -- 88
-			alignment = "Left", -- 88
-			color3 = props.selected and 1512202 or 16052712 -- 88
-		}) -- 88
-	) -- 88
-end -- 87
-function ____exports.MobilePanelSurface(props) -- 102
-	return React.createElement(RoundedSurface, { -- 103
-		width = props.width, -- 103
-		height = props.height, -- 103
-		radius = 24, -- 103
-		topColor = 4280953904, -- 103
-		bottomColor = 4279571992, -- 103
-		borderWidth = 1, -- 103
-		borderColor = 4283585624, -- 103
-		shadow = true, -- 103
-		renderOrder = props.renderOrder -- 103
-	}) -- 103
-end -- 102
-return ____exports -- 102
+local fontName -- 1
+local ____Motion = require("Dev.Mobile.Motion") -- 1
+local pressFeedback = ____Motion.pressFeedback -- 1
+local ____Theme = require("Dev.Mobile.Theme") -- 2
+local goTheme = ____Theme.goTheme -- 2
+local ____DoraX = require("DoraX") -- 3
+local React = ____DoraX.React -- 3
+local ____Visual = require("Dev.Mobile.Visual") -- 5
+local RoundedSurface = ____Visual.SceneSurface -- 5
+local GoIcon = ____Visual.GoIcon -- 5
+function ____exports.MobileButton(props) -- 13
+	local height = props.height or 42 -- 31
+	local surfaceRenderOrder = (props.renderOrder or 0) + 1 -- 32
+	local ____React_createElement_3 = React.createElement -- 32
+	local ____temp_1 = { -- 32
+		tag = props.tag, -- 32
+		x = props.x, -- 32
+		y = props.y, -- 32
+		anchorX = 0, -- 32
+		anchorY = 0, -- 32
+		width = props.width, -- 32
+		height = height, -- 32
+		renderOrder = props.renderOrder, -- 32
+		opacity = props.disabled and 0.4 or 1, -- 32
+		touchEnabled = not props.disabled, -- 32
+		swallowTouches = true, -- 32
+		onTapped = props.onTapped, -- 32
+		onMount = pressFeedback -- 32
+	} -- 32
+	local ____React_createElement_result_2 = React.createElement(RoundedSurface, { -- 32
+		width = props.width, -- 32
+		height = height, -- 32
+		radius = props.segmented and 5 or goTheme.radius, -- 32
+		renderOrder = surfaceRenderOrder, -- 32
+		topColor = props.segmented and (props.selected and 4294967295 or 0) or (props.danger and 4294935941 or (props.primary and goTheme.brand or goTheme.button)), -- 32
+		bottomColor = props.segmented and (props.selected and 4294967295 or 0) or (props.danger and 4292824662 or (props.primary and goTheme.brand or goTheme.button)), -- 32
+		borderWidth = props.segmented and 0 or 1, -- 32
+		borderColor = props.danger and 4294929259 or (props.primary and 4292592477 or goTheme.buttonBorder), -- 32
+		shadow = false -- 32
+	}) -- 32
+	local ____props_icon_0 -- 80
+	if props.icon then -- 80
+		____props_icon_0 = React.createElement(GoIcon, {name = props.icon, x = props.text == "" and (props.width - 18) / 2 or 12, y = height / 2 - (props.text == "" and 9 or 7.5), size = props.text == "" and 18 or 15}) -- 80
+	else -- 80
+		____props_icon_0 = nil -- 87
+	end -- 87
+	return ____React_createElement_3( -- 33
+		"node", -- 33
+		____temp_1, -- 33
+		____React_createElement_result_2, -- 33
+		____props_icon_0, -- 33
+		React.createElement("label", { -- 33
+			x = props.width / 2 + (props.icon and 10 or 0), -- 33
+			y = height / 2, -- 33
+			fontName = fontName, -- 33
+			fontSize = props.fontSize or 12, -- 33
+			text = props.text, -- 33
+			color3 = props.segmented and (props.selected and 4806208 or 8752761) or (props.primary and 5392671 or 6253120) -- 33
+		}) -- 33
+	) -- 33
+end -- 13
+fontName = goTheme.font -- 7
+function ____exports.MobileNewButton(props) -- 9
+	return React.createElement( -- 10
+		____exports.MobileButton, -- 10
+		__TS__ObjectAssign({}, props, {width = 76, height = 32, fontSize = 11, icon = "plus"}) -- 10
+	) -- 10
+end -- 9
+function ____exports.MobileChoiceButton(props) -- 100
+	local ____React_createElement_13 = React.createElement -- 100
+	local ____temp_11 = { -- 100
+		tag = props.tag, -- 100
+		x = props.x, -- 100
+		y = props.y, -- 100
+		width = props.width, -- 100
+		height = 40, -- 100
+		anchorX = 0, -- 100
+		anchorY = 0, -- 100
+		renderOrder = props.renderOrder, -- 100
+		opacity = props.disabled and 0.45 or 1, -- 100
+		touchEnabled = not props.disabled, -- 100
+		swallowTouches = true, -- 100
+		onTapped = props.onTapped, -- 100
+		onMount = pressFeedback -- 100
+	} -- 100
+	local ____React_createElement_7 = React.createElement -- 100
+	local ____RoundedSurface_6 = RoundedSurface -- 127
+	local ____props_width_5 = props.width -- 128
+	local ____temp_4 -- 131
+	if props.renderOrder == nil then -- 131
+		____temp_4 = nil -- 131
+	else -- 131
+		____temp_4 = props.renderOrder + 1 -- 131
+	end -- 131
+	local ____React_createElement_7_result_12 = ____React_createElement_7(____RoundedSurface_6, { -- 131
+		width = ____props_width_5, -- 131
+		height = 40, -- 131
+		radius = 12, -- 131
+		renderOrder = ____temp_4, -- 131
+		topColor = props.selected and goTheme.brand or goTheme.panelRaised, -- 131
+		bottomColor = props.selected and goTheme.brand or goTheme.panelRaised, -- 131
+		borderWidth = 1, -- 131
+		borderColor = props.selected and 4292592477 or goTheme.buttonBorder -- 131
+	}) -- 131
+	local ____React_createElement_10 = React.createElement -- 131
+	local ____array_9 = __TS__SparseArrayNew( -- 131
+		"draw-node", -- 131
+		{tag = props.tag and props.tag .. "-radio" or nil, x = 17, y = 20}, -- 131
+		React.createElement("dot-shape", {radius = 7, color = props.selected and goTheme.text or goTheme.muted}), -- 131
+		React.createElement("dot-shape", {radius = 5, color = props.selected and 4294954824 or goTheme.panel}) -- 131
+	) -- 131
+	local ____props_selected_8 -- 140
+	if props.selected then -- 140
+		____props_selected_8 = React.createElement( -- 140
+			"draw-node", -- 140
+			{tag = props.tag and props.tag .. "-radio-dot" or nil}, -- 140
+			React.createElement("dot-shape", {radius = 2.5, color = goTheme.text}) -- 140
+		) -- 140
+	else -- 140
+		____props_selected_8 = nil -- 144
+	end -- 144
+	__TS__SparseArrayPush(____array_9, ____props_selected_8) -- 144
+	return ____React_createElement_13( -- 111
+		"node", -- 111
+		____temp_11, -- 111
+		____React_createElement_7_result_12, -- 111
+		____React_createElement_10(__TS__SparseArraySpread(____array_9)), -- 111
+		React.createElement("label", { -- 111
+			x = 32, -- 111
+			y = 20, -- 111
+			anchorX = 0, -- 111
+			fontName = fontName, -- 111
+			fontSize = 14, -- 111
+			text = props.text, -- 111
+			textWidth = props.width - 44, -- 111
+			alignment = "Left", -- 111
+			color3 = props.selected and 1512202 or 6253120 -- 111
+		}) -- 111
+	) -- 111
+end -- 100
+function ____exports.MobilePanelSurface(props) -- 161
+	return React.createElement(RoundedSurface, { -- 162
+		width = props.width, -- 162
+		height = props.height, -- 162
+		radius = 24, -- 162
+		bottomRadius = 0, -- 162
+		topColor = goTheme.panel, -- 162
+		bottomColor = goTheme.panel, -- 162
+		borderWidth = 1, -- 162
+		borderColor = goTheme.border, -- 162
+		shadow = true, -- 162
+		renderOrder = props.renderOrder -- 162
+	}) -- 162
+end -- 161
+return ____exports -- 161

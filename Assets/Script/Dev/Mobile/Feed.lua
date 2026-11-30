@@ -1,2209 +1,2556 @@
 -- [tsx]: Feed.tsx
 local ____lualib = require("lualib_bundle") -- 1
+local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
+local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__ArrayFind = ____lualib.__TS__ArrayFind -- 1
 local __TS__ArrayFindIndex = ____lualib.__TS__ArrayFindIndex -- 1
-local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
 local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
 local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
 local ____exports = {} -- 1
-local ____DoraX = require("DoraX") -- 1
-local React = ____DoraX.React -- 1
-local reference = ____DoraX.reference -- 1
-local toNode = ____DoraX.toNode -- 1
-local ____Dora = require("Dora") -- 2
-local App = ____Dora.App -- 2
-local Director = ____Dora.Director -- 2
-local Ease = ____Dora.Ease -- 2
-local HttpServer = ____Dora.HttpServer -- 2
-local Move = ____Dora.Move -- 2
-local Node = ____Dora.Node -- 2
-local sleep = ____Dora.sleep -- 2
-local thread = ____Dora.thread -- 2
-local Vec2 = ____Dora.Vec2 -- 2
-local ____Mascot = require("Dev.Mobile.Mascot") -- 3
-local DoraMascot = ____Mascot.DoraMascot -- 3
-local ____Gamepad = require("Dev.Mobile.Gamepad") -- 4
-local attachGamepad = ____Gamepad.attachGamepad -- 4
-local findGamepadNode = ____Gamepad.findGamepadNode -- 4
-local ____Accessibility = require("Dev.Mobile.Accessibility") -- 5
-local mobileFontScale = ____Accessibility.mobileFontScale -- 5
-local ____FeedModel = require("Dev.Mobile.FeedModel") -- 6
-local getCoverScales = ____FeedModel.getCoverScales -- 6
-local getReusableCardIndices = ____FeedModel.getReusableCardIndices -- 6
-local normalizeFeedIndex = ____FeedModel.normalizeFeedIndex -- 6
-local resolveDiscoverRefreshTab = ____FeedModel.resolveDiscoverRefreshTab -- 6
-local resolveFeedGesture = ____FeedModel.resolveFeedGesture -- 6
-local resolveFeedLocation = ____FeedModel.resolveFeedLocation -- 6
-local stableCoverColor = ____FeedModel.stableCoverColor -- 6
-local ____TextInput = require("Dev.Mobile.TextInput") -- 7
-local createTextInput = ____TextInput.createTextInput -- 7
-local ____Controls = require("Dev.Mobile.Controls") -- 8
-local MobileButton = ____Controls.MobileButton -- 8
-local MobileChoiceButton = ____Controls.MobileChoiceButton -- 8
-local MobileNewButton = ____Controls.MobileNewButton -- 8
-local MobilePanelSurface = ____Controls.MobilePanelSurface -- 8
-local ____Visual = require("Dev.Mobile.Visual") -- 9
-local roundedRectVerts = ____Visual.roundedRectVerts -- 9
-local RoundedStencil = ____Visual.RoundedStencil -- 9
-local RoundedSurface = ____Visual.RoundedSurface -- 9
-local VerticalGradient = ____Visual.VerticalGradient -- 9
-local ____PackagePanel = require("Dev.Mobile.PackagePanel") -- 10
-local startPackagePanel = ____PackagePanel.startPackagePanel -- 10
-local ____ProjectIndex = require("Dev.Mobile.ProjectIndex") -- 11
-local ProjectIndex = ____ProjectIndex.ProjectIndex -- 11
-local Updater = require("Tools.SelfUpdater.Service") -- 14
-local ____GoPanel = require("Tools.SelfUpdater.GoPanel") -- 15
-local createGoUpdaterPanel = ____GoPanel.createGoUpdaterPanel -- 15
-local colors = { -- 39
-	background = 4279045390, -- 40
-	panel = 4279769371, -- 41
-	panelRaised = 4280559144, -- 42
-	text = 4294242792, -- 43
-	muted = 4289245117, -- 44
-	brand = 4294954035, -- 45
-	border = 4281940797, -- 46
-	danger = 4294929259 -- 47
-} -- 47
-local fontName = "sarasa-mono-sc-regular" -- 50
-local createSheetHeight = 304 -- 51
-local createInputHeight = 44 -- 52
-local createInputTop = 140 -- 53
-local function OverlayActionButton(props) -- 57
-	return React.createElement( -- 58
-		"node", -- 58
-		{ -- 58
-			key = props.key, -- 58
-			tag = props.tag, -- 58
-			x = props.x, -- 58
-			y = props.y or 20, -- 58
-			width = props.width, -- 58
-			height = 48, -- 58
-			anchorX = 0, -- 58
-			anchorY = 0, -- 58
-			touchEnabled = true, -- 58
-			swallowTouches = true, -- 58
-			onTapped = props.onTapped -- 58
-		}, -- 58
-		React.createElement( -- 58
-			"draw-node", -- 58
-			{renderOrder = 2}, -- 58
-			React.createElement( -- 58
-				"polygon-shape", -- 58
-				{ -- 58
-					verts = roundedRectVerts(props.width, 48, 14), -- 58
-					fillColor = props.danger and 4292824662 or 4281282868, -- 58
-					borderWidth = 1, -- 58
-					borderColor = props.danger and 4294935941 or colors.border -- 58
-				} -- 58
-			) -- 58
-		), -- 58
-		React.createElement("label", { -- 58
-			x = props.width / 2, -- 58
-			y = 24, -- 58
-			fontName = fontName, -- 58
-			fontSize = props.fontSize or 17, -- 58
-			text = props.text, -- 58
-			color3 = 16052712, -- 58
-			renderOrder = 3 -- 58
-		}) -- 58
-	) -- 58
-end -- 57
-local function conciseDescription(text, limit) -- 66
-	local length = (utf8.len(text)) or 0 -- 67
-	if length <= limit then -- 67
-		return text -- 68
-	end -- 68
-	local stop = utf8.offset(text, limit + 1) or #text + 1 -- 69
-	return string.sub(text, 1, stop - 1) .. "…" -- 70
-end -- 66
-local function formatTransferBytes(bytes) -- 73
-	if bytes < 1024 then -- 73
-		return tostring(math.floor(bytes)) .. " B" -- 74
-	end -- 74
-	local value = bytes -- 75
-	local units = {"KiB", "MiB", "GiB", "TiB"} -- 76
-	for ____, unit in ipairs(units) do -- 77
-		value = value / 1024 -- 78
-		if value < 1024 or unit == "TiB" then -- 78
-			return (string.format("%.1f", value) .. " ") .. unit -- 79
-		end -- 79
-	end -- 79
-	return tostring(math.floor(bytes)) .. " B" -- 81
-end -- 73
-local function Cover(props) -- 84
-	local file = props.entry.bannerFile -- 85
-	local function scaleSprite(sprite, mode) -- 86
-		local scales = getCoverScales(sprite.width, sprite.height, props.width, props.height) -- 87
-		sprite.scaleX = scales[mode] -- 88
-		sprite.scaleY = scales[mode] -- 89
-	end -- 86
-	local ____React_createElement_5 = React.createElement -- 86
-	local ____temp_3 = { -- 86
-		x = props.x, -- 86
-		y = props.y, -- 86
-		width = props.width, -- 86
-		height = props.height, -- 86
-		anchorX = 0, -- 86
-		anchorY = 0 -- 86
-	} -- 86
-	local ____React_createElement_result_4 = React.createElement( -- 86
-		RoundedSurface, -- 92
-		{ -- 92
-			width = props.width, -- 92
-			height = props.height, -- 92
-			radius = 22, -- 92
-			topColor = stableCoverColor(props.entry.id), -- 92
-			bottomColor = 4279572249, -- 92
-			shadow = true -- 92
-		} -- 92
-	) -- 92
-	local ____file_0 -- 94
-	if file then -- 94
-		____file_0 = React.createElement( -- 94
-			"clip-node", -- 94
-			{ -- 94
-				width = props.width, -- 94
-				height = props.height, -- 94
-				anchorX = 0, -- 94
-				anchorY = 0, -- 94
-				stencil = React.createElement(RoundedStencil, {width = props.width, height = props.height, radius = 22}) -- 94
-			}, -- 94
-			React.createElement( -- 94
-				"sprite", -- 94
-				{ -- 94
-					file = file, -- 94
-					x = props.width / 2 - 5, -- 94
-					y = props.height / 2, -- 94
-					opacity = 0.08, -- 94
-					onMount = function(sprite) return scaleSprite(sprite, "cover") end -- 94
-				} -- 94
-			), -- 94
-			React.createElement( -- 94
-				"sprite", -- 94
-				{ -- 94
-					file = file, -- 94
-					x = props.width / 2 + 5, -- 94
-					y = props.height / 2, -- 94
-					opacity = 0.08, -- 94
-					onMount = function(sprite) return scaleSprite(sprite, "cover") end -- 94
-				} -- 94
-			), -- 94
-			React.createElement( -- 94
-				"sprite", -- 94
-				{ -- 94
-					file = file, -- 94
-					x = props.width / 2, -- 94
-					y = props.height / 2 - 5, -- 94
-					opacity = 0.08, -- 94
-					onMount = function(sprite) return scaleSprite(sprite, "cover") end -- 94
-				} -- 94
-			), -- 94
-			React.createElement( -- 94
-				"draw-node", -- 94
-				{x = props.width / 2, y = props.height / 2}, -- 94
-				React.createElement("rect-shape", {width = props.width, height = props.height, fillColor = 2953645326}) -- 94
-			), -- 94
-			React.createElement( -- 94
-				"sprite", -- 94
-				{ -- 94
-					file = file, -- 94
-					x = props.width / 2, -- 94
-					y = props.height / 2, -- 94
-					onMount = function(sprite) return scaleSprite(sprite, "contain") end -- 94
-				} -- 94
-			) -- 94
-		) -- 94
-	else -- 94
-		____file_0 = React.createElement( -- 94
-			"label", -- 94
-			{ -- 94
-				x = props.width / 2, -- 94
-				y = props.height / 2 + 10, -- 94
-				fontName = fontName, -- 94
-				fontSize = math.floor(math.max( -- 94
-					22, -- 106
-					math.min(34, props.width / 12) -- 106
-				)), -- 106
-				text = props.entry.title, -- 106
-				textWidth = props.width - 40, -- 106
-				color3 = 16052712 -- 106
-			} -- 106
-		) -- 106
-	end -- 106
-	local ____file_1 -- 111
-	if file then -- 111
-		____file_1 = nil -- 111
-	else -- 111
-		____file_1 = React.createElement("label", { -- 111
-			x = props.width / 2, -- 111
-			y = 30, -- 111
-			fontName = fontName, -- 111
-			fontSize = 14, -- 111
-			text = "DORA SSR · REMIXABLE", -- 111
-			color3 = 16763955 -- 111
-		}) -- 111
-	end -- 111
-	local ____file_2 -- 119
-	if file then -- 119
-		____file_2 = nil -- 119
-	else -- 119
-		____file_2 = React.createElement(DoraMascot, {state = "idle", x = props.width - 46, y = 64, size = 42}) -- 119
-	end -- 119
-	return ____React_createElement_5( -- 91
-		"node", -- 91
-		____temp_3, -- 91
-		____React_createElement_result_4, -- 91
-		____file_0, -- 91
-		____file_1, -- 91
-		____file_2, -- 91
-		React.createElement(RoundedSurface, { -- 91
-			width = props.width, -- 91
-			height = props.height, -- 91
-			radius = 22, -- 91
-			fillColor = 0, -- 91
-			borderWidth = 1, -- 91
-			borderColor = 4282532936 -- 91
-		}) -- 91
-	) -- 91
-end -- 84
-function ____exports.startMobileFeed(options) -- 124
-	local submitCreate, render, refreshDiscover -- 124
-	local getLocalEntries = options.getLocalEntries -- 125
-	local getDiscoverEntries = options.getDiscoverEntries -- 126
-	local onPlay = options.onPlay -- 127
-	local onRemix = options.onRemix -- 128
-	local prepare = options.prepare -- 129
-	local syncDiscover = options.syncDiscover -- 130
-	local canShare = App.platform ~= "Web" -- 131
-	local zh = (string.match(App.locale, "^zh")) ~= nil -- 132
-	local tab = "local" -- 133
-	local index = 0 -- 134
-	local drag = Vec2.zero -- 135
-	local dragAxis = "none" -- 136
-	local discoverError = "" -- 137
-	local preparing = false -- 138
-	local transitioning = false -- 139
-	local prepareStatus = "" -- 140
-	local prepareProgress = 0 -- 141
-	local prepareTransferredBytes = 0 -- 142
-	local prepareCanceled = false -- 143
-	local synchronizing = false -- 144
-	local syncConfirmation -- 145
-	local syncFailure = "" -- 146
-	local managementOpen = false -- 147
-	local catalogSyncing = false -- 148
-	local catalogStatus = "" -- 149
-	local catalogStatusView -- 150
-	local repairResourceId = "" -- 151
-	local userSelectedTab = false -- 152
-	local active = true -- 153
-	local leaving = false -- 154
-	local packagePanel -- 155
-	local createOpen = false -- 156
-	local projectIndexOpen = false -- 157
-	local creating = false -- 158
-	local createName = "" -- 159
-	local createLanguage = "typescript" -- 160
-	local dismissedCreateComposition = false -- 161
-	local createError = "" -- 162
-	local gamepadUsed = false -- 163
-	local returnEntry = options.initialEntry -- 164
-	local ____opt_6 = options.initialEntries -- 164
-	local ____temp_10 = ____opt_6 and ____opt_6["local"] -- 166
-	local ____opt_8 = options.initialEntries -- 166
-	local rememberedEntries = {["local"] = ____temp_10, discover = ____opt_8 and ____opt_8.discover} -- 165
-	local cardRef = reference() -- 169
-	local indexRef = reference() -- 170
-	local createInputRef = reference() -- 171
-	local discover = getDiscoverEntries() -- 172
-	local ____local = getLocalEntries() -- 173
-	local initialLocation = resolveFeedLocation(____local, discover, returnEntry) -- 175
-	tab = initialLocation.tab -- 176
-	index = initialLocation.index -- 177
-	local host = Node() -- 179
-	host.tag = "mobile-feed" -- 180
-	host.scaleX = App.devicePixelRatio -- 181
-	host.scaleY = App.devicePixelRatio -- 182
-	host:addTo(Director.systemUI) -- 183
-	local function isActive() -- 185
-		return active and not leaving and host.parent ~= nil -- 185
-	end -- 185
-	local function entries() -- 187
-		return tab == "discover" and discover or ____local -- 187
-	end -- 187
-	local function current() -- 188
-		return entries()[normalizeFeedIndex( -- 188
-			index, -- 188
-			#entries() -- 188
-		) + 1] -- 188
-	end -- 188
-	local rememberedEntryKey = "" -- 189
-	local function rememberCurrent() -- 190
-		local item = current() -- 191
-		if not item or not options.onCurrentEntryChanged then -- 191
+local ____Description = require("Dev.Mobile.Description") -- 1
+local Description = ____Description.Description -- 1
+local ____LLMSetup = require("Dev.Mobile.LLMSetup") -- 2
+local startMobileLLMManager = ____LLMSetup.startMobileLLMManager -- 2
+local isMobileLLMOpen = ____LLMSetup.isMobileLLMOpen -- 2
+local getMobileLLMSelection = ____LLMSetup.getMobileLLMSelection -- 2
+local ____GestureGuide = require("Dev.Mobile.GestureGuide") -- 3
+local createGestureGuide = ____GestureGuide.createGestureGuide -- 3
+local ____ProjectPresentation = require("Dev.Mobile.ProjectPresentation") -- 4
+local projectDisplayName = ____ProjectPresentation.projectDisplayName -- 4
+local ____Cartridge = require("Dev.Mobile.Cartridge") -- 5
+local Cartridge = ____Cartridge.Cartridge -- 5
+local CartridgeSlot = ____Cartridge.CartridgeSlot -- 5
+local ____Theme = require("Dev.Mobile.Theme") -- 6
+local goTheme = ____Theme.goTheme -- 6
+local ____Motion = require("Dev.Mobile.Motion") -- 7
+local pressFeedback = ____Motion.pressFeedback -- 7
+local ____Dora = require("Dora") -- 8
+local Spawn = ____Dora.Spawn -- 8
+local Scale = ____Dora.Scale -- 8
+local Angle = ____Dora.Angle -- 8
+local AngleY = ____Dora.AngleY -- 8
+local Opacity = ____Dora.Opacity -- 8
+local Sequence = ____Dora.Sequence -- 8
+local ____DoraX = require("DoraX") -- 9
+local React = ____DoraX.React -- 9
+local reference = ____DoraX.reference -- 9
+local toNode = ____DoraX.toNode -- 9
+local ____Dora = require("Dora") -- 10
+local App = ____Dora.App -- 10
+local Director = ____Dora.Director -- 10
+local Ease = ____Dora.Ease -- 10
+local HttpServer = ____Dora.HttpServer -- 10
+local Move = ____Dora.Move -- 10
+local Node = ____Dora.Node -- 10
+local sleep = ____Dora.sleep -- 10
+local thread = ____Dora.thread -- 10
+local Vec2 = ____Dora.Vec2 -- 10
+local ____Mascot = require("Dev.Mobile.Mascot") -- 11
+local DoraMascot = ____Mascot.DoraMascot -- 11
+local ____Gamepad = require("Dev.Mobile.Gamepad") -- 12
+local attachGamepad = ____Gamepad.attachGamepad -- 12
+local findGamepadNode = ____Gamepad.findGamepadNode -- 12
+local ____Accessibility = require("Dev.Mobile.Accessibility") -- 13
+local mobileFontScale = ____Accessibility.mobileFontScale -- 13
+local ____FeedModel = require("Dev.Mobile.FeedModel") -- 14
+local nextFeedIndex = ____FeedModel.nextFeedIndex -- 15
+local visibleFeedPages = ____FeedModel.visibleFeedPages -- 16
+local normalizeFeedIndex = ____FeedModel.normalizeFeedIndex -- 17
+local resolveDiscoverRefreshTab = ____FeedModel.resolveDiscoverRefreshTab -- 18
+local resolveFeedGesture = ____FeedModel.resolveFeedGesture -- 19
+local resolveFeedLocation = ____FeedModel.resolveFeedLocation -- 20
+local ____TextInput = require("Dev.Mobile.TextInput") -- 25
+local createTextInput = ____TextInput.createTextInput -- 25
+local ____Controls = require("Dev.Mobile.Controls") -- 26
+local MobileButton = ____Controls.MobileButton -- 26
+local MobileChoiceButton = ____Controls.MobileChoiceButton -- 26
+local MobileNewButton = ____Controls.MobileNewButton -- 26
+local MobilePanelSurface = ____Controls.MobilePanelSurface -- 26
+local ____Visual = require("Dev.Mobile.Visual") -- 27
+local GoIcon = ____Visual.GoIcon -- 27
+local roundedRectVerts = ____Visual.roundedRectVerts -- 27
+local RoundedStencil = ____Visual.RoundedStencil -- 27
+local RoundedSurface = ____Visual.SceneSurface -- 27
+local VerticalGradient = ____Visual.VerticalGradient -- 27
+local ____PackagePanel = require("Dev.Mobile.PackagePanel") -- 28
+local startPackagePanel = ____PackagePanel.startPackagePanel -- 28
+local ____ProjectIndex = require("Dev.Mobile.ProjectIndex") -- 29
+local ProjectIndex = ____ProjectIndex.ProjectIndex -- 29
+local ____ProjectCreate = require("Dev.Mobile.ProjectCreate") -- 30
+local normalizeMobileProjectName = ____ProjectCreate.normalizeMobileProjectName -- 30
+local Updater = require("Tools.SelfUpdater.Service") -- 32
+local ____GoPanel = require("Tools.SelfUpdater.GoPanel") -- 33
+local createGoUpdaterPanel = ____GoPanel.createGoUpdaterPanel -- 33
+local colors = goTheme -- 70
+local fontName = goTheme.font -- 72
+local createSheetHeight = 304 -- 73
+local createInputHeight = 44 -- 74
+local createInputTop = 140 -- 75
+local function OverlayActionButton(props) -- 79
+	return React.createElement( -- 80
+		"node", -- 80
+		{ -- 80
+			key = props.key, -- 80
+			tag = props.tag, -- 80
+			x = props.x, -- 80
+			y = props.y or 20, -- 80
+			width = props.width, -- 80
+			height = 48, -- 80
+			anchorX = 0, -- 80
+			anchorY = 0, -- 80
+			touchEnabled = true, -- 80
+			swallowTouches = true, -- 80
+			onTapped = props.onTapped -- 80
+		}, -- 80
+		React.createElement( -- 80
+			"draw-node", -- 80
+			{renderOrder = 2}, -- 80
+			React.createElement( -- 80
+				"polygon-shape", -- 80
+				{ -- 80
+					verts = roundedRectVerts(props.width, 48, 14), -- 80
+					fillColor = props.danger and goTheme.danger or goTheme.button, -- 80
+					borderWidth = 1, -- 80
+					borderColor = props.danger and 4294935941 or colors.border -- 80
+				} -- 80
+			) -- 80
+		), -- 80
+		React.createElement("label", { -- 80
+			x = props.width / 2, -- 80
+			y = 24, -- 80
+			fontName = fontName, -- 80
+			fontSize = props.fontSize or 17, -- 80
+			text = props.text, -- 80
+			color3 = props.danger and 16777215 or goTheme.buttonText, -- 80
+			renderOrder = 3 -- 80
+		}) -- 80
+	) -- 80
+end -- 79
+local function conciseDescription(text, limit) -- 88
+	local length = (utf8.len(text)) or 0 -- 89
+	if length <= limit then -- 89
+		return text -- 90
+	end -- 90
+	local stop = utf8.offset(text, limit + 1) or #text + 1 -- 91
+	return string.sub(text, 1, stop - 1) .. "…" -- 92
+end -- 88
+local function formatTransferBytes(bytes) -- 95
+	if bytes < 1024 then -- 95
+		return tostring(math.floor(bytes)) .. " B" -- 96
+	end -- 96
+	local value = bytes -- 97
+	local units = {"KiB", "MiB", "GiB", "TiB"} -- 98
+	for ____, unit in ipairs(units) do -- 99
+		value = value / 1024 -- 100
+		if value < 1024 or unit == "TiB" then -- 100
+			return (string.format("%.1f", value) .. " ") .. unit -- 101
+		end -- 101
+	end -- 101
+	return tostring(math.floor(bytes)) .. " B" -- 103
+end -- 95
+function ____exports.startMobileFeed(options) -- 106
+	local host, submitCreate, updatePanel, render, refreshDiscover -- 106
+	local function getLocalEntries(dirtyProjectPath) -- 107
+		return __TS__ArrayMap( -- 108
+			options.getLocalEntries(dirtyProjectPath), -- 108
+			function(____, entry) return __TS__ObjectAssign( -- 108
+				{}, -- 108
+				entry, -- 108
+				{title = projectDisplayName(entry.workDir, entry.title)} -- 108
+			) end -- 108
+		) -- 108
+	end -- 107
+	local getDiscoverEntries = options.getDiscoverEntries -- 109
+	local onPlay = options.onPlay -- 110
+	local onRemix = options.onRemix -- 111
+	local prepare = options.prepare -- 112
+	local syncDiscover = options.syncDiscover -- 113
+	local canShare = App.platform ~= "Web" -- 114
+	local zh = (string.match(App.locale, "^zh")) ~= nil -- 115
+	local tab = "local" -- 116
+	local index = 0 -- 117
+	local drag = Vec2.zero -- 118
+	local dragAxis = "none" -- 119
+	local discoverError = "" -- 120
+	local preparing = false -- 121
+	local transitioning = false -- 122
+	local prepareStatus = "" -- 123
+	local prepareProgress = 0 -- 124
+	local prepareTransferredBytes = 0 -- 125
+	local prepareCanceled = false -- 126
+	local synchronizing = false -- 127
+	local syncConfirmation -- 128
+	local syncFailure = "" -- 129
+	local managementOpen = false -- 130
+	local catalogSyncing = false -- 131
+	local catalogStatus = "" -- 132
+	local catalogStatusView -- 133
+	local repairResourceId = "" -- 134
+	local userSelectedTab = false -- 135
+	local active = true -- 136
+	local leaving = false -- 137
+	local packagePanel -- 138
+	local settingsOpen = false -- 139
+	local createOpen = false -- 140
+	local projectIndexOpen = false -- 141
+	local createName = "" -- 142
+	local createLanguage = "typescript" -- 143
+	local dismissedCreateComposition = false -- 144
+	local createError = "" -- 145
+	local gamepadUsed = false -- 146
+	local returnEntry = options.initialEntry -- 147
+	local ____opt_0 = options.initialEntries -- 147
+	local ____temp_4 = ____opt_0 and ____opt_0["local"] -- 149
+	local ____opt_2 = options.initialEntries -- 149
+	local rememberedEntries = {["local"] = ____temp_4, discover = ____opt_2 and ____opt_2.discover} -- 148
+	local cardRef = reference() -- 152
+	local launchRef = reference() -- 153
+	local slotRef = reference() -- 154
+	local lastTouchTime = App.runningTime -- 155
+	local guideShown = false -- 156
+	local lastTapTime = -1 -- 157
+	local transitionRevision = 0 -- 158
+	local guidePlayed = false -- 159
+	local function cancelGuide() -- 160
+		lastTouchTime = App.runningTime -- 161
+		guideShown = false -- 162
+		local ____opt_5 = host:getChildByTag("go-gesture-guide") -- 162
+		if ____opt_5 ~= nil then -- 162
+			____opt_5:removeFromParent(true) -- 163
+		end -- 163
+	end -- 160
+	local indexRef = reference() -- 165
+	local infoRef = reference() -- 166
+	local headerRef = reference() -- 167
+	local menuRef = reference() -- 168
+	local swapRef = reference() -- 169
+	local gearRef = reference() -- 170
+	local dragStartX = 0 -- 171
+	local dragStartY = 0 -- 172
+	local dragSampleTime = 0 -- 173
+	local dragVelocityX = 0 -- 174
+	local createInputRef = reference() -- 175
+	local discover = getDiscoverEntries() -- 176
+	local ____local = getLocalEntries() -- 177
+	local initialLocation = resolveFeedLocation(____local, discover, returnEntry) -- 179
+	tab = initialLocation.tab -- 180
+	index = initialLocation.index -- 181
+	host = Node() -- 183
+	host.tag = "mobile-feed" -- 184
+	host.scaleX = App.devicePixelRatio -- 185
+	host.scaleY = App.devicePixelRatio -- 186
+	host:addTo(Director.systemUI) -- 187
+	local function isActive() -- 189
+		return active and not leaving and host.parent ~= nil -- 189
+	end -- 189
+	local function closeSettings() -- 191
+		if not settingsOpen then -- 191
 			return -- 192
 		end -- 192
-		local key = (((((item.kind .. "\n") .. item.id) .. "\n") .. (item.workDir or "")) .. "\n") .. (item.fileName or "") -- 193
-		if key == rememberedEntryKey then -- 193
-			return -- 194
+		settingsOpen = false -- 193
+		if gearRef.current then -- 193
+			gearRef.current:perform(Angle(App.reducedMotion and 0 or 0.24, gearRef.current.angle, 0, Ease.OutCubic)) -- 194
 		end -- 194
-		rememberedEntryKey = key -- 195
-		rememberedEntries[item.kind] = item -- 196
-		options.onCurrentEntryChanged(item) -- 197
-	end -- 190
-	local function canEditCreate() -- 199
-		return createOpen and not creating and isActive() and host.visible and HttpServer.wsConnectionCount == 0 -- 199
-	end -- 199
-	local createInput = createTextInput({ -- 200
-		fontSize = math.floor(16 * mobileFontScale), -- 201
-		singleLine = true, -- 202
-		background = colors.background, -- 203
-		getText = function() return createName end, -- 204
-		setText = function(text) -- 205
-			createName = text -- 205
-		end, -- 205
-		getPlaceholder = function() return zh and "例如：星际花园" or "For example: Star Garden" end, -- 206
-		isEnabled = canEditCreate, -- 207
-		onReturn = function() -- 208
-			submitCreate() -- 208
-			return true -- 208
-		end -- 208
-	}) -- 208
-	local blurCreateInput = createInput.blur -- 210
-	local function closeCreate() -- 211
-		if creating then -- 211
-			return -- 212
-		end -- 212
-		blurCreateInput() -- 213
-		createOpen = false -- 214
-		createName = "" -- 215
-		createError = "" -- 216
-		render() -- 217
-	end -- 211
-	local function openCreate() -- 219
-		if not options.createProject or preparing or transitioning or creating or createOpen or syncConfirmation or managementOpen or HttpServer.wsConnectionCount > 0 then -- 219
-			return -- 220
-		end -- 220
-		projectIndexOpen = false -- 221
-		createOpen = true -- 222
-		createLanguage = "typescript" -- 223
-		createName = "" -- 224
-		dismissedCreateComposition = false -- 225
-		createError = "" -- 226
-		render() -- 227
-		createInput.deferFocus() -- 228
-	end -- 219
-	local function openProjectIndex() -- 230
-		if preparing or transitioning or creating or createOpen or syncConfirmation or managementOpen or HttpServer.wsConnectionCount > 0 then -- 230
-			return -- 231
-		end -- 231
-		if tab == "local" then -- 231
-			____local = getLocalEntries() -- 232
-		end -- 232
-		projectIndexOpen = true -- 233
-		render() -- 234
-	end -- 230
-	local function createErrorText(____error) -- 236
-		repeat -- 236
-			local ____switch36 = ____error -- 236
-			local ____cond36 = ____switch36 == "invalid-name" -- 236
-			if ____cond36 then -- 236
-				return zh and "请输入不含路径分隔符的项目名称" or "Enter a project name without path separators" -- 238
-			end -- 238
-			____cond36 = ____cond36 or ____switch36 == "target-existed" -- 238
-			if ____cond36 then -- 238
-				return zh and "已有同名项目，请换一个名称" or "A project with that name already exists" -- 239
-			end -- 239
-			____cond36 = ____cond36 or ____switch36 == "create-folder-failed" -- 239
-			if ____cond36 then -- 239
-				return zh and "无法创建项目目录，请检查工作目录后重试" or "Could not create the project folder; check the workspace and retry" -- 240
-			end -- 240
-			____cond36 = ____cond36 or ____switch36 == "create-entry-failed" -- 240
-			if ____cond36 then -- 240
-				return zh and "无法写入项目入口，未完成项目已回滚" or "Could not write the project entry; the incomplete project was rolled back" -- 241
-			end -- 241
-			____cond36 = ____cond36 or ____switch36 == "created-project-not-found" -- 241
-			if ____cond36 then -- 241
-				return zh and "项目已创建，但本地列表未能找到它，请返回后重试" or "The project was created but could not be found in Local; return and retry" -- 242
-			end -- 242
-			do -- 242
-				return zh and "创建失败，请重试" or "Project creation failed; try again" -- 243
-			end -- 243
-		until true -- 243
-	end -- 236
-	submitCreate = function() -- 246
-		if not options.createProject or creating or not createOpen or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 246
-			return -- 247
-		end -- 247
-		if createInput.isComposing() then -- 247
-			return -- 248
-		end -- 248
-		creating = true -- 249
-		createError = "" -- 250
-		blurCreateInput() -- 251
-		render() -- 252
-		local result = options.createProject(createName, createLanguage) -- 253
-		if not isActive() then -- 253
-			return -- 254
-		end -- 254
-		creating = false -- 255
-		if not result.success then -- 255
-			createError = createErrorText(result.error) -- 257
-			render() -- 258
-			return -- 259
-		end -- 259
-		createOpen = false -- 261
-		createName = "" -- 262
-		____local = getLocalEntries() -- 263
-		returnEntry = result.entry -- 264
-		local location = resolveFeedLocation(____local, discover, result.entry) -- 265
-		tab = location.tab -- 266
-		index = location.index -- 267
-		render() -- 268
-		onRemix(result.entry) -- 269
-	end -- 246
-	local function openPackage(mode, path, pickOnOpen) -- 272
-		if pickOnOpen == nil then -- 272
-			pickOnOpen = false -- 272
+		local menu = menuRef.current -- 195
+		if not menu or App.reducedMotion then -- 195
+			render() -- 197
+			return -- 198
+		end -- 198
+		menu:perform(Spawn( -- 200
+			Opacity(0.16, menu.opacity, 0), -- 202
+			Scale(0.16, menu.scaleX, 0.92, Ease.OutCubic), -- 203
+			Move( -- 204
+				0.16, -- 204
+				menu.position, -- 204
+				Vec2(menu.x, menu.y + 6), -- 204
+				Ease.InQuad -- 204
+			) -- 204
+		)) -- 204
+		thread(function() -- 207
+			sleep(0.16) -- 208
+			if isActive() and menuRef.current == menu then -- 208
+				render() -- 209
+			end -- 209
+		end) -- 207
+	end -- 191
+	local function entries() -- 212
+		return tab == "discover" and discover or ____local -- 212
+	end -- 212
+	local function current() -- 213
+		return entries()[normalizeFeedIndex( -- 213
+			index, -- 213
+			#entries() -- 213
+		) + 1] -- 213
+	end -- 213
+	local rememberedEntryKey = "" -- 214
+	local function rememberCurrent() -- 215
+		local item = current() -- 216
+		if item == nil or not options.onCurrentEntryChanged then -- 216
+			return -- 217
+		end -- 217
+		local key = (((((item.kind .. "\n") .. item.id) .. "\n") .. (item.workDir or "")) .. "\n") .. (item.fileName or "") -- 218
+		if key == rememberedEntryKey then -- 218
+			return -- 219
+		end -- 219
+		rememberedEntryKey = key -- 220
+		rememberedEntries[item.kind] = item -- 221
+		options.onCurrentEntryChanged(item) -- 222
+	end -- 215
+	local function canEditCreate() -- 224
+		return createOpen and isActive() and host.visible and HttpServer.wsConnectionCount == 0 -- 224
+	end -- 224
+	local createInput = createTextInput({ -- 225
+		fontSize = math.floor(16 * mobileFontScale), -- 226
+		singleLine = true, -- 227
+		background = colors.background, -- 228
+		getText = function() return createName end, -- 229
+		setText = function(text) -- 230
+			createName = text -- 231
+		end, -- 230
+		getPlaceholder = function() return zh and "例如：星际花园" or "For example: Star Garden" end, -- 233
+		isEnabled = canEditCreate, -- 234
+		onReturn = function() -- 235
+			submitCreate() -- 236
+			return true -- 237
+		end -- 235
+	}) -- 235
+	local blurCreateInput = createInput.blur -- 240
+	local function closeCreate() -- 241
+		blurCreateInput() -- 242
+		createOpen = false -- 243
+		createName = "" -- 244
+		createError = "" -- 245
+		render() -- 246
+	end -- 241
+	local function openCreate() -- 248
+		if not options.createProject or preparing or transitioning or createOpen or syncConfirmation or managementOpen or HttpServer.wsConnectionCount > 0 then -- 248
+			return -- 249
+		end -- 249
+		projectIndexOpen = false -- 250
+		createOpen = true -- 251
+		createLanguage = "typescript" -- 252
+		createName = "" -- 253
+		dismissedCreateComposition = false -- 254
+		createError = "" -- 255
+		render() -- 256
+		createInput.deferFocus() -- 257
+	end -- 248
+	local function openProjectIndex() -- 259
+		if preparing or transitioning or createOpen or syncConfirmation or managementOpen or HttpServer.wsConnectionCount > 0 then -- 259
+			return -- 260
+		end -- 260
+		if tab == "local" then -- 260
+			____local = getLocalEntries() -- 261
+		end -- 261
+		projectIndexOpen = true -- 262
+		render() -- 263
+	end -- 259
+	submitCreate = function() -- 265
+		if not options.createProject or not createOpen or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 265
+			return -- 266
+		end -- 266
+		if createInput.isComposing() then -- 266
+			return -- 267
+		end -- 267
+		local name = normalizeMobileProjectName(createName) -- 268
+		if not name then -- 268
+			createError = zh and "请输入不含路径分隔符的项目名称" or "Enter a project name without path separators" -- 270
+			render() -- 271
+			return -- 272
 		end -- 272
-		if not isActive() or not host.visible or packagePanel or preparing or transitioning or creating or createOpen or HttpServer.wsConnectionCount > 0 then -- 272
-			return -- 273
-		end -- 273
-		projectIndexOpen = false -- 274
-		packagePanel = startPackagePanel({ -- 275
-			mode = mode, -- 276
-			path = path, -- 276
-			pickOnOpen = pickOnOpen, -- 276
-			entry = current(), -- 276
-			onNew = openCreate, -- 277
-			onClosed = function() -- 278
-				packagePanel = nil -- 278
-			end, -- 278
-			onImported = function(entry, play) -- 279
-				if not isActive() then -- 279
-					return -- 280
-				end -- 280
-				____local = getLocalEntries(entry.workDir) -- 281
-				local imported = __TS__ArrayFind( -- 282
-					____local, -- 282
-					function(____, item) return item.workDir == entry.workDir end -- 282
-				) or entry -- 282
-				returnEntry = imported -- 283
-				local location = resolveFeedLocation(____local, discover, imported) -- 284
-				tab = "local" -- 285
-				index = location.index -- 285
-				render() -- 286
-				if play then -- 286
-					onPlay(imported) -- 287
-				end -- 287
-			end -- 279
-		}) -- 279
-	end -- 272
-	local updatePanel -- 291
-	local updateAvailable = Updater.getState().available -- 292
-	local function openUpdate() -- 293
-		if updatePanel or preparing or creating or createOpen or packagePanel or transitioning or syncConfirmation or managementOpen then -- 293
-			return -- 294
-		end -- 294
-		updatePanel = createGoUpdaterPanel(function() -- 295
-			updatePanel = nil -- 295
-		end) -- 295
-		updatePanel:addTo(Director.systemUI) -- 296
-	end -- 293
-	local receiveElapsed = 0 -- 298
-	host:schedule(function(dt) -- 299
-		receiveElapsed = receiveElapsed + dt -- 300
-		if receiveElapsed < 0.5 then -- 300
-			return false -- 301
-		end -- 301
-		receiveElapsed = 0 -- 302
-		local available = Updater.getState().available -- 303
-		if available ~= updateAvailable and not createOpen and not preparing and not transitioning then -- 303
-			updateAvailable = available -- 304
-			render() -- 304
-		end -- 304
-		if updatePanel then -- 304
-			return false -- 305
-		end -- 305
-		if isActive() and host.visible and not packagePanel and not createOpen and not projectIndexOpen and not managementOpen and not syncConfirmation and not preparing and not transitioning and HttpServer.wsConnectionCount == 0 then -- 305
-			local path = options.takeReceivedFile and options.takeReceivedFile() or App:takeReceivedFile() -- 307
-			if path ~= "" then -- 307
-				openPackage("receive", path) -- 308
+		local language = createLanguage -- 274
+		local draftEntry = {id = "new-project", title = name, kind = "local", description = ""} -- 275
+		blurCreateInput() -- 276
+		createOpen = false -- 277
+		createName = "" -- 278
+		render() -- 279
+		onRemix( -- 280
+			draftEntry, -- 280
+			function() return options.createProject(name, language) end -- 280
+		) -- 280
+	end -- 265
+	local function openPackage(mode, path, pickOnOpen) -- 283
+		if pickOnOpen == nil then -- 283
+			pickOnOpen = false -- 283
+		end -- 283
+		if not isActive() or not host.visible or packagePanel or isMobileLLMOpen() or updatePanel or preparing or transitioning or createOpen or HttpServer.wsConnectionCount > 0 then -- 283
+			return -- 295
+		end -- 295
+		projectIndexOpen = false -- 296
+		settingsOpen = false -- 297
+		render() -- 298
+		packagePanel = startPackagePanel({ -- 299
+			mode = mode, -- 300
+			path = path, -- 301
+			pickOnOpen = pickOnOpen, -- 302
+			entry = current(), -- 303
+			onNew = openCreate, -- 304
+			onClosed = function() -- 305
+				packagePanel = nil -- 306
+			end, -- 305
+			onImported = function(entry, play) -- 308
+				if not isActive() then -- 308
+					return -- 309
+				end -- 309
+				____local = getLocalEntries(entry.workDir) -- 310
+				local imported = __TS__ArrayFind( -- 311
+					____local, -- 311
+					function(____, item) return item.workDir == entry.workDir end -- 311
+				) or entry -- 311
+				returnEntry = imported -- 312
+				local location = resolveFeedLocation(____local, discover, imported) -- 313
+				tab = "local" -- 314
+				index = location.index -- 315
+				render() -- 316
+				if play then -- 316
+					onPlay(imported) -- 317
+				end -- 317
 			end -- 308
-		end -- 308
-		return false -- 310
-	end) -- 299
-	local function setTab(next) -- 313
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or creating or syncConfirmation or managementOpen then -- 313
-			return -- 314
-		end -- 314
-		userSelectedTab = true -- 315
-		returnEntry = nil -- 316
-		if tab == next then -- 316
-			return -- 317
-		end -- 317
-		if createOpen then -- 317
-			blurCreateInput() -- 319
-			createOpen = false -- 320
-			createName = "" -- 321
-			createError = "" -- 322
-		end -- 322
-		tab = next -- 324
-		local target = rememberedEntries[next] -- 325
-		local ____temp_11 -- 326
-		if target == nil then -- 326
-			____temp_11 = nil -- 326
-		else -- 326
-			____temp_11 = resolveFeedLocation(____local, discover, target) -- 326
-		end -- 326
-		local location = ____temp_11 -- 326
-		index = (location and location.tab) == next and location.index or 0 -- 327
-		render() -- 328
-	end -- 313
-	local function activate(action) -- 330
-		local item = current() -- 331
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or not item or preparing or syncConfirmation or managementOpen then -- 331
-			return -- 332
-		end -- 332
-		if item.webPlayUrl then -- 332
-			local url = action == "play" and item.webPlayUrl or item.sourceUrl -- 334
-			if url then -- 334
-				App:openURL(url) -- 335
-			end -- 335
-			return -- 336
+		}) -- 308
+	end -- 283
+	local updateAvailable = Updater.getState().available -- 322
+	local function openUpdate() -- 323
+		if updatePanel or preparing or createOpen or packagePanel or transitioning or syncConfirmation or managementOpen then -- 323
+			return -- 324
+		end -- 324
+		updatePanel = createGoUpdaterPanel(function() -- 325
+			updatePanel = nil -- 325
+		end) -- 325
+		updatePanel:addTo(Director.systemUI) -- 326
+	end -- 323
+	local receiveElapsed = 0 -- 328
+	host:schedule(function(dt) -- 329
+		receiveElapsed = receiveElapsed + dt -- 330
+		if receiveElapsed < 0.5 then -- 330
+			return false -- 331
+		end -- 331
+		receiveElapsed = 0 -- 332
+		local available = Updater.getState().available -- 333
+		if available ~= updateAvailable and not createOpen and not preparing and not transitioning then -- 333
+			updateAvailable = available -- 335
+			render() -- 336
 		end -- 336
-		item.launchError = nil -- 338
-		local function done() -- 339
-			returnEntry = item -- 339
-			local ____temp_14 -- 339
-			if action == "play" then -- 339
-				____temp_14 = onPlay(item) -- 339
-			else -- 339
-				____temp_14 = onRemix(item) -- 339
-			end -- 339
-			return ____temp_14 -- 339
-		end -- 339
-		if item.kind == "local" or item.installed then -- 339
-			done() -- 340
-			return -- 340
-		end -- 340
-		preparing = true -- 341
-		prepareProgress = 0 -- 342
-		prepareTransferredBytes = 0 -- 343
-		prepareCanceled = false -- 344
-		prepareStatus = zh and "准备安装…" or "Preparing install…" -- 345
-		render() -- 346
-		local repairIncomplete = repairResourceId == item.id -- 347
-		repairResourceId = "" -- 348
-		prepare( -- 349
-			item, -- 349
-			repairIncomplete, -- 349
-			function(progress, message, transferredBytes) -- 349
-				if not isActive() then -- 349
-					return -- 350
-				end -- 350
-				prepareProgress = math.max( -- 351
-					0, -- 351
-					math.min(1, progress) -- 351
-				) -- 351
-				if transferredBytes ~= nil then -- 351
-					prepareTransferredBytes = math.max(prepareTransferredBytes, transferredBytes) -- 352
-				end -- 352
-				prepareStatus = message -- 353
-				render() -- 354
-			end, -- 349
-			function(success, ready, message, repairable) -- 355
-				if not isActive() then -- 355
-					return -- 356
-				end -- 356
-				preparing = false -- 357
-				if not success or not ready then -- 357
-					repairResourceId = repairable and item.id or "" -- 359
-					prepareStatus = message or (zh and "安装失败，点击按钮重试" or "Install failed; tap to retry") -- 360
-					render() -- 361
-					return -- 362
-				end -- 362
-				item.fileName = ready.fileName -- 364
-				item.workDir = ready.workDir -- 365
-				item.installed = true -- 366
-				prepareStatus = "" -- 367
-				if HttpServer.wsConnectionCount == 0 and host.visible then -- 367
-					done() -- 368
-				else -- 368
-					render() -- 369
-				end -- 369
-			end, -- 355
-			function() return prepareCanceled end -- 370
-		) -- 370
-	end -- 330
-	local function cancelPrepare() -- 372
-		if not preparing or prepareCanceled then -- 372
+		if not updatePanel and not isMobileLLMOpen() and not managementOpen and not syncConfirmation and isActive() and host.visible and not packagePanel and not createOpen and not projectIndexOpen and not preparing and not transitioning and HttpServer.wsConnectionCount == 0 then -- 336
+			if not settingsOpen and #entries() > 0 and not guideShown and not App.reducedMotion and App.runningTime - lastTouchTime > (guidePlayed and 30 or 2.5) then -- 336
+				local guide = createGestureGuide(zh) -- 359
+				guide.order = 500 -- 360
+				guide.position = Vec2(0, App.safeArea.height * 0.08) -- 361
+				host:addChild(guide) -- 362
+				guideShown = true -- 363
+				guidePlayed = true -- 364
+			end -- 364
+			local path = options.takeReceivedFile and options.takeReceivedFile() or App:takeReceivedFile() -- 366
+			if path ~= "" then -- 366
+				openPackage("receive", path) -- 367
+			end -- 367
+		end -- 367
+		return false -- 369
+	end) -- 329
+	local function setTab(next) -- 372
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or transitioning or syncConfirmation or managementOpen then -- 372
 			return -- 373
 		end -- 373
-		prepareCanceled = true -- 374
-		prepareStatus = zh and "正在中断下载…" or "Canceling download…" -- 375
-		render() -- 376
-	end -- 372
-	local function closeManagement() -- 378
-		managementOpen = false -- 378
-		render() -- 378
-	end -- 378
-	local function openManagement() -- 379
-		local item = current() -- 380
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or not item or item.kind ~= "local" or preparing or transitioning or creating or createOpen or packagePanel or syncConfirmation then -- 380
-			return -- 382
-		end -- 382
-		managementOpen = not managementOpen -- 383
-		render() -- 384
-	end -- 379
-	local function dismissSyncConfirmation() -- 386
-		syncConfirmation = nil -- 386
-		render() -- 386
-	end -- 386
-	local function synchronize(item, force) -- 387
-		if not options.sync or not item.resource or item.kind ~= "local" or preparing or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 387
-			return -- 389
-		end -- 389
-		syncConfirmation = nil -- 390
-		managementOpen = false -- 391
-		preparing = true -- 392
-		synchronizing = true -- 393
-		prepareProgress = 0 -- 394
-		prepareTransferredBytes = 0 -- 395
-		prepareCanceled = false -- 396
-		prepareStatus = zh and "正在同步…" or "Synchronizing…" -- 397
-		render() -- 398
-		options.sync( -- 399
-			item, -- 399
-			force, -- 399
-			function(progress, message, transferredBytes) -- 399
-				if not isActive() then -- 399
-					return -- 400
-				end -- 400
-				prepareProgress = math.max( -- 401
-					0, -- 401
-					math.min(1, progress) -- 401
-				) -- 401
-				prepareTransferredBytes = transferredBytes or prepareTransferredBytes -- 402
-				prepareStatus = message -- 403
-				render() -- 404
-			end, -- 399
-			function(success, ready, message, forceable) -- 405
-				if not isActive() then -- 405
-					return -- 406
-				end -- 406
-				preparing = false -- 407
-				synchronizing = false -- 408
-				if success and ready then -- 408
-					____local = getLocalEntries(ready.workDir) -- 410
-					discover = getDiscoverEntries() -- 411
-					local sameEntry = __TS__ArrayFindIndex( -- 412
-						____local, -- 412
-						function(____, entry) return entry.fileName == item.fileName end -- 412
-					) -- 412
-					local sameResource = __TS__ArrayFindIndex( -- 413
-						____local, -- 413
-						function(____, entry) -- 413
-							local ____opt_15 = entry.resource -- 413
-							local ____temp_19 = ____opt_15 and ____opt_15.id -- 413
-							local ____opt_17 = item.resource -- 413
-							return ____temp_19 == (____opt_17 and ____opt_17.id) -- 413
-						end -- 413
-					) -- 413
-					index = normalizeFeedIndex(sameEntry >= 0 and sameEntry or (sameResource >= 0 and sameResource or index), #____local) -- 414
-					prepareStatus = message or (zh and "同步完成" or "Synchronized") -- 415
-				else -- 415
-					prepareStatus = message or (zh and "同步失败" or "Synchronization failed") -- 417
-					if not force and forceable and not prepareCanceled then -- 417
-						syncFailure = prepareStatus -- 419
-						syncConfirmation = item -- 420
+		userSelectedTab = true -- 374
+		returnEntry = nil -- 375
+		if tab == next then -- 375
+			return -- 376
+		end -- 376
+		if createOpen then -- 376
+			blurCreateInput() -- 378
+			createOpen = false -- 379
+			createName = "" -- 380
+			createError = "" -- 381
+		end -- 381
+		local direction = next == "discover" and 1 or -1 -- 383
+		local ____App_reducedMotion_7 -- 384
+		if App.reducedMotion then -- 384
+			____App_reducedMotion_7 = nil -- 384
+		else -- 384
+			____App_reducedMotion_7 = cardRef.current -- 384
+		end -- 384
+		local outgoing = ____App_reducedMotion_7 -- 384
+		if outgoing ~= nil then -- 384
+			outgoing:removeFromParent(false) -- 385
+		end -- 385
+		tab = next -- 386
+		local target = rememberedEntries[next] -- 387
+		local ____temp_10 -- 388
+		if target == nil then -- 388
+			____temp_10 = nil -- 388
+		else -- 388
+			____temp_10 = resolveFeedLocation(____local, discover, target) -- 388
+		end -- 388
+		local location = ____temp_10 -- 388
+		index = (location and location.tab) == next and location.index or 0 -- 389
+		render() -- 390
+		if not App.reducedMotion then -- 390
+			local incoming = launchRef.current -- 392
+			if incoming then -- 392
+				incoming:perform(Spawn( -- 394
+					Opacity(0.24, 0, 1), -- 396
+					Move( -- 397
+						0.43, -- 397
+						Vec2(incoming.x + direction * 52, incoming.y), -- 397
+						incoming.position, -- 397
+						Ease.OutBack -- 397
+					), -- 397
+					Scale(0.43, 0.93, 1, Ease.OutBack), -- 398
+					Angle(0.43, direction * 1.5, 0, Ease.OutCubic) -- 399
+				)) -- 399
+			end -- 399
+			local ____opt_13 = infoRef.current -- 399
+			if ____opt_13 ~= nil then -- 399
+				____opt_13:perform(Spawn( -- 402
+					Opacity(0.31, 0, 1), -- 402
+					Move( -- 402
+						0.31, -- 402
+						Vec2(0, -16), -- 402
+						Vec2.zero, -- 402
+						Ease.OutCubic -- 402
+					) -- 402
+				)) -- 402
+			end -- 402
+			local ____opt_15 = swapRef.current -- 402
+			if ____opt_15 ~= nil then -- 402
+				____opt_15:perform(Angle(0.43, -180, 0, Ease.OutCubic)) -- 403
+			end -- 403
+			if outgoing then -- 403
+				local ghost = Node() -- 405
+				ghost.position = Vec2(-App.visualSize.width / 2, -App.visualSize.height / 2) -- 406
+				local disable -- 407
+				disable = function(node) -- 407
+					node.touchEnabled = false -- 408
+					node:eachChild(function(child) -- 409
+						disable(child) -- 410
+						return false -- 411
+					end) -- 409
+				end -- 407
+				disable(outgoing) -- 414
+				ghost:addChild(outgoing) -- 415
+				host:addChild(ghost) -- 416
+				outgoing:perform(Spawn( -- 417
+					Opacity(0.19, outgoing.opacity, 0), -- 417
+					Move( -- 417
+						0.19, -- 417
+						outgoing.position, -- 417
+						Vec2(-direction * 48, 0), -- 417
+						Ease.OutCubic -- 417
+					) -- 417
+				)) -- 417
+				thread(function() -- 418
+					sleep(0.2) -- 419
+					if ghost.parent then -- 419
+						ghost:removeFromParent(true) -- 420
 					end -- 420
-				end -- 420
-				render() -- 423
-			end, -- 405
-			function() return prepareCanceled or not isActive() end -- 424
-		) -- 424
-	end -- 387
-	local function commit(action) -- 427
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or transitioning or syncConfirmation or managementOpen then -- 427
-			return -- 428
-		end -- 428
-		if action == "play" or action == "remix" then -- 428
-			local card = cardRef.current -- 430
-			if card then -- 430
-				card.position = Vec2.zero -- 431
+				end) -- 418
+			end -- 418
+		end -- 418
+	end -- 372
+	local function activate(action) -- 425
+		local item = current() -- 426
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 426
+			return -- 427
+		end -- 427
+		if item.webPlayUrl then -- 427
+			render() -- 429
+			local url = action == "play" and item.webPlayUrl or item.sourceUrl -- 430
+			if url then -- 430
+				App:openURL(url) -- 431
 			end -- 431
-		end -- 431
-		repeat -- 431
-			local ____switch99 = action -- 431
-			local ____cond99 = ____switch99 == "previous" or ____switch99 == "next" -- 431
-			if ____cond99 then -- 431
-				do -- 431
-					returnEntry = nil -- 436
-					local target = normalizeFeedIndex( -- 437
-						index + (action == "next" and 1 or -1), -- 437
-						#entries() -- 437
-					) -- 437
-					if target == index then -- 437
-						local card = cardRef.current -- 439
-						if card then -- 439
-							card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 440
-						end -- 440
-						return -- 441
-					end -- 441
-					local duration = App.reducedMotion and 0 or 0.18 -- 443
-					local function finish() -- 444
-						if not isActive() then -- 444
-							return -- 445
-						end -- 445
-						index = target -- 446
-						transitioning = false -- 447
-						App:vibrate(0.012) -- 448
-						render() -- 449
-					end -- 444
-					local card = cardRef.current -- 451
-					if duration > 0 and card then -- 451
-						transitioning = true -- 453
-						card:perform(Move( -- 454
-							duration, -- 454
-							card.position, -- 454
-							Vec2(0, (action == "next" and 1 or -1) * App.safeArea.height), -- 454
-							Ease.OutQuad -- 454
-						)) -- 454
-						thread(function() -- 455
-							sleep(duration) -- 455
-							finish() -- 455
-						end) -- 455
-					else -- 455
-						finish() -- 456
-					end -- 456
-					return -- 457
-				end -- 457
-			end -- 457
-			____cond99 = ____cond99 or ____switch99 == "play" -- 457
-			if ____cond99 then -- 457
-				activate("play") -- 459
-				return -- 459
-			end -- 459
-			____cond99 = ____cond99 or ____switch99 == "remix" -- 459
-			if ____cond99 then -- 459
-				activate("remix") -- 460
-				return -- 460
-			end -- 460
-			do -- 460
-				return -- 461
-			end -- 461
-		until true -- 461
-	end -- 427
-	local function switchMode() -- 465
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or creating or createOpen or packagePanel or transitioning or syncConfirmation or managementOpen or updatePanel or not options.onSwitchMode then -- 465
-			return -- 466
-		end -- 466
-		leaving = true -- 467
-		options.onSwitchMode() -- 468
-	end -- 465
-	host:slot("SwitchUIMode", switchMode) -- 470
-	render = function() -- 471
-		if not isActive() then -- 471
-			return -- 472
-		end -- 472
-		catalogStatusView = nil -- 473
-		local safeContentWidth = App.safeArea.width - 40 -- 475
-		local shortLandscapeInputWidth = safeContentWidth - 12 - math.min( -- 476
-			300, -- 476
-			math.floor(safeContentWidth * 0.42) -- 476
-		) -- 476
-		local expectedInputWidth = App.safeArea.width >= 760 and App.safeArea.height < 500 and shortLandscapeInputWidth or safeContentWidth -- 477
-		local ____createOpen_22 = createOpen -- 478
-		if ____createOpen_22 then -- 478
-			local ____opt_20 = createInputRef.current -- 478
-			____createOpen_22 = (____opt_20 and ____opt_20.width) == expectedInputWidth -- 478
-		end -- 478
-		local keptInput = ____createOpen_22 and createInputRef.current or nil -- 478
-		local restoreFocus = createInput.isFocused() -- 479
-		if keptInput ~= nil then -- 479
-			keptInput:removeFromParent(false) -- 480
-		end -- 480
-		if not keptInput then -- 480
-			createInput.unmount() -- 482
-			createInputRef = reference() -- 483
-		end -- 483
-		local createPanelRef = reference() -- 485
-		host:removeAllChildren() -- 486
-		host.scaleX = App.devicePixelRatio -- 487
-		host.scaleY = App.devicePixelRatio -- 488
-		local ____App_visualSize_25 = App.visualSize -- 489
-		local width = ____App_visualSize_25.width -- 489
-		local height = ____App_visualSize_25.height -- 489
-		local safe = App.safeArea -- 490
-		local left = safe.left -- 491
-		local bottom = safe.bottom -- 492
-		local usableWidth = safe.width -- 493
-		local usableHeight = safe.height -- 494
-		local wide = usableWidth >= 760 -- 495
-		local updateHeaderExtra = Updater.getState().available and usableWidth < 400 and 44 or 0 -- 496
-		local shortLandscape = wide and usableHeight < 500 -- 497
-		local compact = not wide and usableHeight < 700 -- 498
-		local compactLandscape = compact and usableWidth > usableHeight and usableHeight < 520 -- 499
-		local landscapeTopLift = shortLandscape and 28 or 0 -- 500
-		local data = entries() -- 501
-		index = normalizeFeedIndex(index, #data) -- 502
-		local item = current() -- 503
-		local discoverEmptyTitle = catalogSyncing and (zh and "正在获取作品…" or "Loading games…") or (discoverError ~= "" and (zh and "作品目录加载失败" or "Could not load games") or (zh and "暂无移动作品" or "No mobile games yet")) -- 504
-		rememberCurrent() -- 507
-		local coverWidth = wide and math.min(usableWidth * 0.54, 680) or usableWidth - 32 -- 508
-		local baseCoverHeight = wide and math.min(usableHeight - 118, coverWidth * 0.72) or (compact and math.min(usableHeight * (compactLandscape and 0.43 or 0.49), coverWidth * 0.72) or math.min(usableHeight * 0.54, coverWidth * 1.12)) -- 509
-		local coverHeight = math.max(100, baseCoverHeight - updateHeaderExtra) -- 514
-		local coverX = left + 16 -- 515
-		local coverY = wide and bottom + (usableHeight - coverHeight) / 2 - 12 + landscapeTopLift or bottom + usableHeight - coverHeight - 82 - updateHeaderExtra -- 516
-		local infoX = wide and coverX + coverWidth + 28 or left + 20 -- 517
-		local infoWidth = wide and usableWidth - coverWidth - 72 or usableWidth - 40 -- 518
-		local infoTop = wide and bottom + usableHeight - 122 + landscapeTopLift or coverY - (compactLandscape and 28 or 30) -- 519
-		local descriptionY = infoTop - (compactLandscape and 38 or 58) -- 520
-		local metadataY = infoTop - (wide and 136 or 118) -- 521
-		local actionsY = bottom + (compactLandscape and 18 or 24) -- 522
-		local gestureHintY = bottom + (compactLandscape and 88 or 92) -- 523
-		local canSync = (item and item.kind) == "local" and item.resource ~= nil and options.sync ~= nil -- 524
-		local canManage = (item and item.kind) == "local" and (canShare or canSync) -- 525
-		local buttonWidth = wide and math.min(190, (infoWidth - 12) / 2) or (infoWidth - 12) / 2 -- 526
-		local fontScale = mobileFontScale -- 527
-		local cardIndices = getReusableCardIndices(index, #data) -- 528
-		local headerRenderOrder = 1000 -- 529
-		local ____toNode_72 = toNode -- 531
-		local ____React_createElement_71 = React.createElement -- 531
-		local ____array_70 = __TS__SparseArrayNew( -- 531
-			"node", -- 531
-			{ -- 531
-				tag = "mobile-feed-scene", -- 531
-				x = -width / 2, -- 531
-				y = -height / 2, -- 531
-				width = width, -- 531
-				height = height, -- 531
-				anchorX = 0, -- 531
-				anchorY = 0, -- 531
-				touchEnabled = true, -- 531
-				onTapBegan = function() -- 531
-					drag = Vec2.zero -- 541
-					dragAxis = "none" -- 542
-					local ____opt_30 = cardRef.current -- 542
-					if ____opt_30 ~= nil then -- 542
-						____opt_30:stopAllActions() -- 543
+			return -- 432
+		end -- 432
+		item.launchError = nil -- 434
+		local function done() -- 435
+			returnEntry = item -- 436
+			local ____temp_17 -- 437
+			if action == "play" then -- 437
+				____temp_17 = onPlay(item) -- 437
+			else -- 437
+				____temp_17 = onRemix(item) -- 437
+			end -- 437
+			return ____temp_17 -- 437
+		end -- 435
+		if item.kind == "local" or item.installed then -- 435
+			done() -- 440
+			return -- 441
+		end -- 441
+		preparing = true -- 443
+		prepareProgress = 0 -- 444
+		prepareTransferredBytes = 0 -- 445
+		prepareCanceled = false -- 446
+		prepareStatus = zh and "准备安装…" or "Preparing install…" -- 447
+		render() -- 448
+		local repairIncomplete = repairResourceId == item.id -- 449
+		repairResourceId = "" -- 450
+		prepare( -- 451
+			item, -- 451
+			repairIncomplete, -- 451
+			function(progress, message, transferredBytes) -- 451
+				if not isActive() then -- 451
+					return -- 452
+				end -- 452
+				prepareProgress = math.max( -- 453
+					0, -- 453
+					math.min(1, progress) -- 453
+				) -- 453
+				if transferredBytes ~= nil then -- 453
+					prepareTransferredBytes = math.max(prepareTransferredBytes, transferredBytes) -- 454
+				end -- 454
+				prepareStatus = message -- 455
+				render() -- 456
+			end, -- 451
+			function(success, ready, message, repairable) -- 457
+				if not isActive() then -- 457
+					return -- 458
+				end -- 458
+				preparing = false -- 459
+				if not success or not ready then -- 459
+					repairResourceId = repairable and item.id or "" -- 461
+					prepareStatus = message or (zh and "安装失败，点击按钮重试" or "Install failed; tap to retry") -- 462
+					render() -- 463
+					return -- 464
+				end -- 464
+				item.fileName = ready.fileName -- 466
+				item.workDir = ready.workDir -- 467
+				item.installed = true -- 468
+				prepareStatus = "" -- 469
+				if HttpServer.wsConnectionCount == 0 and host.visible then -- 469
+					done() -- 470
+				else -- 470
+					render() -- 471
+				end -- 471
+			end, -- 457
+			function() return prepareCanceled or not isActive() end -- 472
+		) -- 472
+	end -- 425
+	local function cancelPrepare() -- 474
+		if not preparing or prepareCanceled then -- 474
+			return -- 475
+		end -- 475
+		prepareCanceled = true -- 476
+		prepareStatus = zh and "正在中断下载…" or "Canceling download…" -- 477
+		render() -- 478
+	end -- 474
+	local function closeManagement() -- 480
+		managementOpen = false -- 480
+		render() -- 480
+	end -- 480
+	local function openManagement() -- 481
+		local item = current() -- 482
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or item.kind ~= "local" or preparing or transitioning or createOpen or packagePanel or syncConfirmation then -- 482
+			return -- 484
+		end -- 484
+		managementOpen = not managementOpen -- 485
+		render() -- 486
+	end -- 481
+	local function dismissSyncConfirmation() -- 488
+		syncConfirmation = nil -- 488
+		render() -- 488
+	end -- 488
+	local function synchronize(item, force) -- 489
+		if not options.sync or not item.resource or item.kind ~= "local" or preparing or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 489
+			return -- 491
+		end -- 491
+		syncConfirmation = nil -- 492
+		managementOpen = false -- 493
+		preparing = true -- 494
+		synchronizing = true -- 495
+		prepareProgress = 0 -- 496
+		prepareTransferredBytes = 0 -- 497
+		prepareCanceled = false -- 498
+		prepareStatus = zh and "正在同步…" or "Synchronizing…" -- 499
+		render() -- 500
+		options.sync( -- 501
+			item, -- 501
+			force, -- 501
+			function(progress, message, transferredBytes) -- 501
+				if not isActive() then -- 501
+					return -- 502
+				end -- 502
+				prepareProgress = math.max( -- 503
+					0, -- 503
+					math.min(1, progress) -- 503
+				) -- 503
+				prepareTransferredBytes = transferredBytes or prepareTransferredBytes -- 504
+				prepareStatus = message -- 505
+				render() -- 506
+			end, -- 501
+			function(success, ready, message, forceable) -- 507
+				if not isActive() then -- 507
+					return -- 508
+				end -- 508
+				preparing = false -- 509
+				synchronizing = false -- 510
+				if success and ready then -- 510
+					____local = getLocalEntries(ready.workDir) -- 512
+					discover = getDiscoverEntries() -- 513
+					local sameEntry = __TS__ArrayFindIndex( -- 514
+						____local, -- 514
+						function(____, entry) return entry.fileName == item.fileName end -- 514
+					) -- 514
+					local sameResource = __TS__ArrayFindIndex( -- 515
+						____local, -- 515
+						function(____, entry) -- 515
+							local ____opt_18 = entry.resource -- 515
+							local ____temp_22 = ____opt_18 and ____opt_18.id -- 515
+							local ____opt_20 = item.resource -- 515
+							return ____temp_22 == (____opt_20 and ____opt_20.id) -- 515
+						end -- 515
+					) -- 515
+					index = normalizeFeedIndex(sameEntry >= 0 and sameEntry or (sameResource >= 0 and sameResource or index), #____local) -- 516
+					prepareStatus = message or (zh and "同步完成" or "Synchronized") -- 517
+				else -- 517
+					prepareStatus = message or (zh and "同步失败" or "Synchronization failed") -- 519
+					if not force and forceable and not prepareCanceled then -- 519
+						syncFailure = prepareStatus -- 521
+						syncConfirmation = item -- 522
+					end -- 522
+				end -- 522
+				render() -- 525
+			end, -- 507
+			function() return prepareCanceled or not isActive() end -- 526
+		) -- 526
+	end -- 489
+	local function commit(action) -- 529
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 529
+			return -- 530
+		end -- 530
+		if action == "play" or action == "remix" then -- 530
+			local card = cardRef.current -- 532
+			if card then -- 532
+				card.position = Vec2.zero -- 533
+			end -- 533
+		end -- 533
+		repeat -- 533
+			local ____switch106 = action -- 533
+			local ____cond106 = ____switch106 == "previous" or ____switch106 == "next" -- 533
+			if ____cond106 then -- 533
+				do -- 533
+					returnEntry = nil -- 538
+					local target = nextFeedIndex( -- 539
+						index + (action == "next" and 1 or -1), -- 539
+						#entries(), -- 539
+						tab -- 539
+					) -- 539
+					if target == index then -- 539
+						local card = cardRef.current -- 541
+						if card then -- 541
+							card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 542
+						end -- 542
+						return -- 543
 					end -- 543
-					if indexRef.current then -- 543
-						indexRef.current.opacity = 1 -- 544
-					end -- 544
-				end, -- 540
-				onTapMoved = function(touch) -- 540
-					drag = drag:add(touch.delta) -- 547
-					if dragAxis == "none" and math.max( -- 547
-						math.abs(drag.x), -- 548
-						math.abs(drag.y) -- 548
-					) >= 12 then -- 548
-						dragAxis = math.abs(drag.x) > math.abs(drag.y) * 1.2 and "horizontal" or "vertical" -- 549
-					end -- 549
-					if cardRef.current then -- 549
-						local offset = dragAxis == "horizontal" and Vec2(drag.x * 0.18, 0) or (dragAxis == "vertical" and Vec2(0, drag.y * 0.12) or Vec2.zero) -- 552
-						cardRef.current.position = offset -- 553
-						if indexRef.current then -- 553
-							local headerBottom = bottom + usableHeight - 72 -- 555
-							local indexTop = coverY + coverHeight - 14 + offset.y -- 556
-							indexRef.current.opacity = dragAxis == "vertical" and math.max( -- 557
-								0, -- 558
-								math.min(1, (headerBottom - indexTop) / 16) -- 558
-							) or 1 -- 558
-						end -- 558
-					end -- 558
-				end, -- 546
-				onTapEnded = function() -- 546
-					local action = resolveFeedGesture(drag.x, drag.y, usableWidth, usableHeight) -- 564
-					drag = Vec2.zero -- 565
-					dragAxis = "none" -- 566
-					if indexRef.current then -- 566
-						indexRef.current.opacity = 1 -- 567
-					end -- 567
-					if action == "none" and cardRef.current then -- 567
-						local card = cardRef.current -- 569
-						card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 570
+					transitionRevision = transitionRevision + 1 -- 545
+					local revision = transitionRevision -- 545
+					local duration = App.reducedMotion and 0 or 0.32 -- 546
+					local function finish() -- 547
+						if not isActive() or revision ~= transitionRevision or not host.visible then -- 547
+							return -- 548
+						end -- 548
+						index = target -- 549
+						transitioning = false -- 550
+						App:vibrate(0.012) -- 551
+						render() -- 552
+					end -- 547
+					local card = cardRef.current -- 554
+					if duration > 0 and card then -- 554
+						transitioning = true -- 556
+						card:perform(Move( -- 557
+							duration, -- 557
+							card.position, -- 557
+							Vec2(0, (action == "next" and 1 or -1) * App.safeArea.height), -- 557
+							Ease.OutCubic -- 557
+						)) -- 557
+						thread(function() -- 558
+							sleep(duration) -- 559
+							finish() -- 560
+						end) -- 558
+					else -- 558
+						finish() -- 562
+					end -- 562
+					return -- 563
+				end -- 563
+			end -- 563
+			____cond106 = ____cond106 or ____switch106 == "play" -- 563
+			if ____cond106 then -- 563
+				do -- 563
+					local cartridge = launchRef.current -- 566
+					local slot = slotRef.current -- 567
+					local ____temp_25 = not cartridge or App.reducedMotion -- 568
+					if not ____temp_25 then -- 568
+						local ____opt_23 = current() -- 568
+						____temp_25 = ____opt_23 and ____opt_23.webPlayUrl -- 568
+					end -- 568
+					if ____temp_25 then -- 568
+						activate("play") -- 569
+						return -- 570
 					end -- 570
-					commit(action) -- 572
-				end, -- 563
-				onMouseWheel = function(delta) return commit(delta.y > 0 and "previous" or "next") end -- 563
-			}, -- 563
-			React.createElement(VerticalGradient, {width = width, height = height, topColor = 4279572250, bottomColor = 4278848011}) -- 563
-		) -- 563
-		local ____React_createElement_68 = React.createElement -- 563
-		local ____temp_66 = {visible = not projectIndexOpen} -- 563
-		local ____createOpen_47 -- 578
-		if createOpen then -- 578
-			____createOpen_47 = nil -- 578
-		else -- 578
-			local ____temp_46 -- 578
-			if item ~= nil then -- 578
-				local ____React_createElement_45 = React.createElement -- 578
-				local ____array_44 = __TS__SparseArrayNew( -- 578
-					"node", -- 578
-					{tag = "mobile-feed-card-" .. item.id, ref = cardRef, key = (tab .. "-") .. item.id}, -- 578
-					__TS__ArrayMap( -- 579
-						cardIndices, -- 579
-						function(____, cardIndex) return React.createElement(Cover, { -- 579
-							key = (tab .. "-") .. data[cardIndex + 1].id, -- 579
-							entry = data[cardIndex + 1], -- 579
-							x = coverX, -- 579
-							y = coverY + (index - cardIndex) * usableHeight, -- 579
-							width = coverWidth, -- 579
-							height = coverHeight -- 579
-						}) end -- 579
-					), -- 579
-					React.createElement( -- 579
-						"node", -- 579
-						{ -- 579
-							tag = "mobile-feed-index", -- 579
-							ref = indexRef, -- 579
-							order = 10, -- 579
-							renderGroup = true, -- 579
-							x = coverX + coverWidth - 62, -- 579
-							y = coverY + coverHeight - 40, -- 579
-							width = 48, -- 579
-							height = 26, -- 579
-							anchorX = 0, -- 579
-							anchorY = 0, -- 579
-							touchEnabled = true, -- 579
-							swallowTouches = true, -- 579
-							onTapped = openProjectIndex -- 579
-						}, -- 579
-						React.createElement( -- 579
-							"clip-node", -- 579
-							{ -- 579
-								width = 48, -- 579
-								height = 26, -- 579
-								anchorX = 0, -- 579
-								anchorY = 0, -- 579
-								stencil = React.createElement(RoundedStencil, {width = 48, height = 26, radius = 13}) -- 579
-							}, -- 579
-							React.createElement( -- 579
-								"draw-node", -- 579
-								nil, -- 579
-								React.createElement( -- 579
-									"verts-shape", -- 579
-									{verts = { -- 579
-										{ -- 592
-											Vec2(0, 0), -- 592
-											3759478296 -- 592
-										}, -- 592
-										{ -- 592
-											Vec2(48, 0), -- 592
-											3759478296 -- 592
-										}, -- 592
-										{ -- 592
-											Vec2(48, 26), -- 592
-											3761123122 -- 592
-										}, -- 592
-										{ -- 593
-											Vec2(0, 0), -- 593
-											3759478296 -- 593
-										}, -- 593
-										{ -- 593
-											Vec2(48, 26), -- 593
-											3761123122 -- 593
-										}, -- 593
-										{ -- 593
-											Vec2(0, 26), -- 593
-											3761123122 -- 593
-										} -- 593
-									}} -- 593
-								) -- 593
-							) -- 593
-						), -- 593
-						React.createElement( -- 593
-							"draw-node", -- 593
-							{x = 0.5, y = 0.5}, -- 593
-							React.createElement( -- 593
-								"polygon-shape", -- 593
-								{ -- 593
-									verts = roundedRectVerts(47, 25, 12.5), -- 593
-									fillColor = 0, -- 593
-									borderWidth = 0.5, -- 593
-									borderColor = 2287425885 -- 593
-								} -- 593
-							) -- 593
-						), -- 593
-						React.createElement( -- 593
-							"draw-node", -- 593
-							{x = 18, y = 2}, -- 593
-							React.createElement( -- 593
-								"polygon-shape", -- 593
-								{ -- 593
-									verts = roundedRectVerts(12, 2, 1), -- 593
-									fillColor = colors.brand -- 593
-								} -- 593
-							) -- 593
-						), -- 593
-						React.createElement( -- 593
-							"label", -- 593
-							{ -- 593
-								x = 24, -- 593
-								y = 13, -- 593
-								fontName = fontName, -- 593
-								fontSize = 11, -- 593
-								text = (tostring(index + 1) .. " / ") .. tostring(#data), -- 593
-								color3 = 14146531 -- 593
-							} -- 593
-						) -- 593
-					), -- 593
-					React.createElement( -- 593
-						"label", -- 593
-						{ -- 593
-							tag = "mobile-feed-current-title", -- 593
-							x = infoX, -- 593
-							y = infoTop, -- 593
-							anchorX = 0, -- 593
-							anchorY = 0.5, -- 593
-							fontName = fontName, -- 593
-							fontSize = math.floor((wide and 30 or 25) * fontScale), -- 593
-							text = item.title, -- 593
-							textWidth = infoWidth - (canManage and 92 or 0), -- 593
-							alignment = "Left", -- 593
-							color3 = 16052712 -- 593
-						} -- 593
-					) -- 593
-				) -- 593
-				local ____canManage_32 -- 602
-				if canManage then -- 602
-					____canManage_32 = React.createElement(MobileButton, { -- 602
-						tag = "mobile-feed-manage", -- 602
-						x = infoX + infoWidth - 84, -- 602
-						y = infoTop - 18, -- 602
-						width = 84, -- 602
-						height = 36, -- 602
-						text = zh and "管理" or "Manage", -- 602
-						fontSize = 13, -- 602
-						onTapped = openManagement -- 602
-					}) -- 602
-				else -- 602
-					____canManage_32 = nil -- 602
-				end -- 602
-				__TS__SparseArrayPush( -- 602
-					____array_44, -- 602
-					____canManage_32, -- 602
-					React.createElement( -- 602
-						"label", -- 602
-						{ -- 602
-							tag = "mobile-feed-description", -- 602
-							x = infoX, -- 602
-							y = descriptionY, -- 602
-							anchorX = 0, -- 602
-							anchorY = 0.5, -- 602
-							fontName = fontName, -- 602
-							fontSize = math.floor(15 * fontScale), -- 602
-							text = conciseDescription(item.description, wide and 80 or (compact and 28 or 42)), -- 602
-							textWidth = infoWidth, -- 602
-							alignment = "Left", -- 602
-							color3 = 11055037 -- 602
-						} -- 602
-					) -- 602
-				) -- 602
-				local ____temp_33 -- 605
-				if compact or shortLandscape then -- 605
-					____temp_33 = nil -- 605
-				else -- 605
-					____temp_33 = React.createElement( -- 605
-						"node", -- 605
-						{ -- 605
-							x = infoX, -- 605
-							y = metadataY, -- 605
-							width = wide and 176 or 164, -- 605
-							height = 28, -- 605
-							anchorX = 0, -- 605
-							anchorY = 0 -- 605
-						}, -- 605
-						React.createElement(RoundedSurface, { -- 605
-							width = wide and 176 or 164, -- 605
-							height = 28, -- 605
-							radius = 14, -- 605
-							topColor = 1714895165, -- 605
-							bottomColor = 1713250082, -- 605
-							borderWidth = 1, -- 605
-							borderColor = 2288544366 -- 605
-						}), -- 605
-						React.createElement("label", { -- 605
-							x = 12, -- 605
-							y = 14, -- 605
-							anchorX = 0, -- 605
-							fontName = fontName, -- 605
-							fontSize = 12, -- 605
-							text = item.webPlayUrl and (zh and "发现  ·  在线试玩" or "Discover  ·  Web game") or (item.kind == "local" and (zh and "本地作品  ·  可 Remix" or "Local  ·  Remixable") or (item.installed and (zh and "发现  ·  已安装" or "Discover  ·  Installed") or (zh and "发现  ·  可安装" or "Discover  ·  Installable"))), -- 605
-							textWidth = (wide and 176 or 164) - 24, -- 605
-							alignment = "Left", -- 605
-							color3 = 14475754 -- 605
-						}) -- 605
-					) -- 605
+					transitioning = true -- 572
+					transitionRevision = transitionRevision + 1 -- 573
+					local revision = transitionRevision -- 573
+					for ____, ref in ipairs({infoRef, headerRef, indexRef}) do -- 574
+						local node = ref.current -- 575
+						if node then -- 575
+							node:perform(Opacity(0.16, node.opacity, 0)) -- 576
+						end -- 576
+					end -- 576
+					local slotX = App.safeArea.left - 30 -- 578
+					local seated = Vec2(slotX + 143.5 + 18, cartridge.y) -- 580
+					if slot then -- 580
+						slot:perform(Spawn( -- 582
+							Opacity(0.24, slot.opacity, 1), -- 582
+							Move( -- 582
+								0.24, -- 582
+								slot.position, -- 582
+								Vec2(slotX, cartridge.y - 140), -- 582
+								Ease.OutCubic -- 582
+							) -- 582
+						)) -- 582
+					end -- 582
+					cartridge:stopAllActions() -- 583
+					cartridge:perform(Sequence( -- 584
+						Spawn( -- 586
+							Move( -- 587
+								0.4, -- 587
+								cartridge.position, -- 587
+								Vec2(seated.x + 9, seated.y), -- 587
+								Ease.OutCubic -- 587
+							), -- 587
+							Scale(0.4, cartridge.scaleX, 0.72, Ease.OutCubic), -- 588
+							Angle(0.4, cartridge.angle, 8, Ease.OutCubic), -- 589
+							AngleY(0.4, cartridge.angleY, 64, Ease.OutCubic) -- 590
+						), -- 590
+						Spawn( -- 592
+							Move( -- 593
+								0.16, -- 593
+								Vec2(seated.x + 9, seated.y), -- 593
+								seated, -- 593
+								Ease.OutCubic -- 593
+							), -- 593
+							Angle(0.16, 8, 0, Ease.OutCubic), -- 594
+							AngleY(0.16, 64, 68, Ease.OutCubic) -- 595
+						) -- 595
+					)) -- 595
+					thread(function() -- 599
+						sleep(0.74) -- 600
+						if not isActive() or revision ~= transitionRevision or not host.visible then -- 600
+							return -- 601
+						end -- 601
+						transitioning = false -- 602
+						activate("play") -- 603
+					end) -- 599
+					return -- 605
 				end -- 605
-				__TS__SparseArrayPush(____array_44, ____temp_33) -- 605
-				local ____preparing_42 -- 611
-				if preparing then -- 611
-					local ____React_createElement_41 = React.createElement -- 611
-					local ____array_40 = __TS__SparseArrayNew( -- 611
-						"node", -- 611
-						{ -- 611
-							tag = "mobile-feed-download", -- 611
-							x = infoX, -- 611
-							y = actionsY, -- 611
-							width = infoWidth, -- 611
-							height = 48, -- 611
-							anchorX = 0, -- 611
-							anchorY = 0 -- 611
-						}, -- 611
-						React.createElement("label", { -- 611
-							x = 0, -- 611
-							y = 38, -- 611
-							anchorX = 0, -- 611
-							fontName = fontName, -- 611
-							fontSize = 14, -- 611
-							text = synchronizing and (zh and "正在同步" or "Synchronizing") or (zh and "正在下载" or "Downloading"), -- 611
-							color3 = 16763955 -- 611
-						}), -- 611
-						React.createElement( -- 611
-							"label", -- 611
-							{ -- 611
-								tag = "mobile-feed-download-percent", -- 611
-								x = infoWidth - 92, -- 611
-								y = 38, -- 611
-								anchorX = 1, -- 611
-								fontName = fontName, -- 611
-								fontSize = 14, -- 611
-								text = (tostring(math.floor(prepareProgress * 100)) .. "%") .. (prepareTransferredBytes > 0 and " · " .. formatTransferBytes(prepareTransferredBytes) or ""), -- 611
-								color3 = 16763955 -- 611
-							} -- 611
-						) -- 611
-					) -- 611
-					local ____React_createElement_39 = React.createElement -- 611
-					local ____temp_37 = { -- 611
-						tag = "mobile-feed-download-track", -- 611
-						width = infoWidth - 92, -- 611
-						height = 8, -- 611
-						y = 8, -- 611
-						anchorX = 0, -- 611
-						anchorY = 0 -- 611
-					} -- 611
-					local ____React_createElement_result_38 = React.createElement(RoundedSurface, {width = infoWidth - 92, height = 8, radius = 4, fillColor = 4281282868}) -- 611
-					local ____React_createElement_36 = React.createElement -- 611
-					local ____temp_35 = { -- 611
-						tag = "mobile-feed-download-fill", -- 611
-						width = (infoWidth - 92) * prepareProgress, -- 611
-						height = 8, -- 611
-						anchorX = 0, -- 611
-						anchorY = 0 -- 611
-					} -- 611
-					local ____temp_34 -- 618
-					if prepareProgress > 0 then -- 618
-						____temp_34 = React.createElement(RoundedSurface, { -- 618
-							width = (infoWidth - 92) * prepareProgress, -- 618
-							height = 8, -- 618
-							radius = 4, -- 618
-							topColor = 4294958955, -- 618
-							bottomColor = 4294950190 -- 618
-						}) -- 618
-					else -- 618
-						____temp_34 = nil -- 618
-					end -- 618
-					__TS__SparseArrayPush( -- 618
-						____array_40, -- 618
-						____React_createElement_39( -- 618
-							"node", -- 618
-							____temp_37, -- 618
-							____React_createElement_result_38, -- 618
-							____React_createElement_36("node", ____temp_35, ____temp_34) -- 618
-						), -- 618
-						React.createElement(MobileButton, { -- 618
-							tag = "mobile-feed-download-cancel", -- 618
-							x = infoWidth - 80, -- 618
-							y = 0, -- 618
-							width = 80, -- 618
-							height = 48, -- 618
-							text = prepareCanceled and (zh and "中断中…" or "Canceling…") or (zh and "中断" or "Cancel"), -- 618
-							fontSize = 13, -- 618
-							danger = true, -- 618
-							onTapped = cancelPrepare -- 618
-						}) -- 618
-					) -- 618
-					____preparing_42 = ____React_createElement_41(__TS__SparseArraySpread(____array_40)) -- 618
-				else -- 618
-					____preparing_42 = React.createElement( -- 618
-						"node", -- 618
-						nil, -- 618
-						React.createElement( -- 618
-							MobileButton, -- 624
-							{ -- 624
-								tag = "mobile-feed-remix", -- 624
-								x = infoX, -- 624
-								y = actionsY, -- 624
-								width = buttonWidth, -- 624
-								text = item.webPlayUrl and (zh and "查看源码" or "View source") or (zh and "Remix 作品" or "Remix game"), -- 624
-								fontSize = math.floor(16 * fontScale), -- 624
-								primary = true, -- 624
-								onTapped = function() return activate("remix") end -- 624
-							} -- 624
-						), -- 624
-						React.createElement( -- 624
-							MobileButton, -- 626
-							{ -- 626
-								tag = "mobile-feed-play", -- 626
-								x = infoX + buttonWidth + 12, -- 626
-								y = actionsY, -- 626
-								width = buttonWidth, -- 626
-								text = item.webPlayUrl and (zh and "在线试玩" or "Play online") or (zh and "试玩" or "Play"), -- 626
-								fontSize = math.floor(17 * fontScale), -- 626
-								onTapped = function() return activate("play") end -- 626
-							} -- 626
-						) -- 626
-					) -- 626
-				end -- 626
-				__TS__SparseArrayPush(____array_44, ____preparing_42) -- 626
-				local ____preparing_43 -- 629
-				if preparing then -- 629
-					____preparing_43 = React.createElement( -- 629
-						"clip-node", -- 629
-						{ -- 629
-							tag = "mobile-feed-download-message-clip", -- 629
-							x = infoX, -- 629
-							y = gestureHintY - 10, -- 629
-							width = infoWidth, -- 629
-							height = 20, -- 629
-							anchorX = 0, -- 629
-							anchorY = 0, -- 629
-							stencil = React.createElement(RoundedStencil, {width = infoWidth, height = 20, radius = 0}) -- 629
-						}, -- 629
-						React.createElement("label", { -- 629
-							tag = "mobile-feed-download-message", -- 629
-							x = 0, -- 629
-							y = 10, -- 629
-							anchorX = 0, -- 629
-							fontName = fontName, -- 629
-							fontSize = 12, -- 629
-							text = (string.gsub(prepareStatus, "[\r\n]+", " ")), -- 629
-							textWidth = -1, -- 629
-							color3 = 11055037 -- 629
-						}) -- 629
-					) -- 629
-				else -- 629
-					____preparing_43 = React.createElement("label", { -- 629
-						tag = "mobile-feed-gesture-hint", -- 629
-						x = infoX, -- 629
-						y = gestureHintY, -- 629
-						anchorX = 0, -- 629
-						anchorY = 0.5, -- 629
-						fontName = fontName, -- 629
-						fontSize = gamepadUsed and 11 or 14, -- 629
-						text = prepareStatus ~= "" and prepareStatus or (item.launchError ~= nil and item.launchError or (item.webPlayUrl and (gamepadUsed and (zh and "↑↓ 浏览 · A 在线试玩 · X 查看源码 · Start 列表" or "↑↓ Browse · A Play online · X Source · Start List") or (zh and "上滑浏览  ·  右滑源码  ·  左滑在线试玩" or "Swipe up  ·  right Source  ·  left Web play")) or (gamepadUsed and (zh and "↑↓ 浏览 · A 确认 · X Remix · Start 列表 · Y 新建" or "↑↓ Browse · A Select · X Remix · Start List · Y New") or (zh and "上滑浏览  ·  右滑 Remix  ·  左滑试玩" or "Swipe up  ·  right Remix  ·  left Play")))), -- 629
-						textWidth = infoWidth, -- 629
-						alignment = "Left", -- 629
-						color3 = item.launchError ~= nil and 16739179 or 11055037 -- 629
-					}) -- 629
-				end -- 629
-				__TS__SparseArrayPush(____array_44, ____preparing_43) -- 629
-				____temp_46 = ____React_createElement_45(__TS__SparseArraySpread(____array_44)) -- 629
-			else -- 629
-				____temp_46 = React.createElement( -- 629
-					"node", -- 629
-					nil, -- 629
-					React.createElement("label", { -- 629
-						x = left + usableWidth / 2, -- 629
-						y = bottom + usableHeight / 2 + 20, -- 629
-						fontName = fontName, -- 629
-						fontSize = 22, -- 629
-						text = tab == "discover" and discoverEmptyTitle or (zh and "没有可运行的本地作品" or "No runnable local games"), -- 629
-						color3 = 16052712 -- 629
-					}), -- 629
-					React.createElement("label", { -- 629
-						x = left + usableWidth / 2, -- 629
-						y = bottom + usableHeight / 2 - 28, -- 629
-						fontName = fontName, -- 629
-						fontSize = 14, -- 629
-						text = tab == "discover" and discoverError or (zh and "切换标签或稍后重试" or "Switch tabs or retry later"), -- 629
-						textWidth = usableWidth - 48, -- 629
-						color3 = tab == "discover" and discoverError ~= "" and 16739179 or 11055037 -- 629
-					}) -- 629
-				) -- 629
-			end -- 629
-			____createOpen_47 = ____temp_46 -- 578
-		end -- 578
-		local ____temp_48 -- 645
-		if not createOpen and not item and tab == "local" then -- 645
-			____temp_48 = React.createElement( -- 645
-				"node", -- 645
-				nil, -- 645
-				React.createElement(MobileButton, { -- 645
-					tag = "mobile-empty-new", -- 645
-					x = left + 20, -- 645
-					y = bottom + 24, -- 645
-					width = (usableWidth - 52) / 2, -- 645
-					text = zh and "新建作品" or "New game", -- 645
-					onTapped = openCreate -- 645
-				}), -- 645
-				React.createElement( -- 645
-					MobileButton, -- 647
-					{ -- 647
-						tag = "mobile-empty-import", -- 647
-						x = left + 32 + (usableWidth - 52) / 2, -- 647
-						y = bottom + 24, -- 647
-						width = (usableWidth - 52) / 2, -- 647
-						text = zh and "导入作品包" or "Import package", -- 647
-						fontSize = 15, -- 647
-						primary = true, -- 647
-						onTapped = function() return openPackage("add", nil, true) end -- 647
-					} -- 647
-				) -- 647
-			) -- 647
-		else -- 647
-			____temp_48 = nil -- 648
-		end -- 648
-		local ____temp_49 -- 649
-		if not item and tab == "discover" and syncDiscover then -- 649
-			____temp_49 = React.createElement( -- 649
-				MobileButton, -- 649
-				{ -- 649
-					tag = "mobile-feed-empty-index", -- 649
-					x = left + (usableWidth - 160) / 2, -- 649
-					y = bottom + 24, -- 649
-					width = 160, -- 649
-					text = discoverError ~= "" and (zh and "重试" or "Retry") or (zh and "作品目录" or "Game index"), -- 649
-					onTapped = function() -- 649
-						if discoverError ~= "" then -- 649
-							refreshDiscover(true) -- 651
-						else -- 651
-							openProjectIndex() -- 651
-						end -- 651
-					end -- 651
-				} -- 651
-			) -- 651
-		else -- 651
-			____temp_49 = nil -- 651
-		end -- 651
-		local ____React_createElement_54 = React.createElement -- 651
-		local ____array_53 = __TS__SparseArrayNew("node", {tag = "mobile-feed-header", order = headerRenderOrder, visible = not syncConfirmation}) -- 651
-		local ____Updater_getState_result_available_50 -- 653
-		if Updater.getState().available then -- 653
-			____Updater_getState_result_available_50 = React.createElement(MobileButton, { -- 653
-				tag = "mobile-engine-update", -- 653
-				x = left + usableWidth - (updateHeaderExtra > 0 and 56 or 136), -- 653
-				y = bottom + usableHeight - 56 + landscapeTopLift, -- 653
-				width = 44, -- 653
-				height = 44, -- 653
-				text = "↑", -- 653
-				fontSize = 23, -- 653
-				onTapped = openUpdate -- 653
-			}) -- 653
-		else -- 653
-			____Updater_getState_result_available_50 = nil -- 653
-		end -- 653
-		__TS__SparseArrayPush(____array_53, ____Updater_getState_result_available_50) -- 653
-		local ____options_onSwitchMode_51 -- 654
-		if options.onSwitchMode then -- 654
-			____options_onSwitchMode_51 = React.createElement( -- 654
-				"node", -- 654
-				{ -- 654
-					tag = "mobile-ui-mode-switch", -- 654
-					x = left + 12, -- 654
-					y = bottom + usableHeight - 58 + landscapeTopLift, -- 654
-					width = 72, -- 654
-					height = 48, -- 654
-					anchorX = 0, -- 654
-					anchorY = 0, -- 654
-					touchEnabled = true, -- 654
-					swallowTouches = true, -- 654
-					onTapped = switchMode -- 654
-				}, -- 654
-				React.createElement("label", { -- 654
-					x = 0, -- 654
-					y = 30, -- 654
-					anchorX = 0, -- 654
-					fontName = fontName, -- 654
-					fontSize = 16, -- 654
-					text = "DORA", -- 654
-					color3 = preparing and 7831180 or 16763955 -- 654
-				}), -- 654
-				React.createElement("label", { -- 654
-					x = 0, -- 654
-					y = 10, -- 654
-					anchorX = 0, -- 654
-					fontName = fontName, -- 654
-					fontSize = 10, -- 654
-					text = zh and "切换传统界面" or "Classic UI", -- 654
-					color3 = 7831180 -- 654
-				}) -- 654
-			) -- 654
-		else -- 654
-			____options_onSwitchMode_51 = nil -- 658
-		end -- 658
-		__TS__SparseArrayPush( -- 658
-			____array_53, -- 658
-			____options_onSwitchMode_51, -- 658
-			React.createElement( -- 658
-				"label", -- 658
-				{ -- 658
-					tag = "mobile-feed-discover-tab", -- 658
-					x = left + usableWidth / 2 - 44, -- 658
-					y = bottom + usableHeight - 34 + landscapeTopLift - updateHeaderExtra, -- 658
-					fontName = fontName, -- 658
-					fontSize = math.floor(17 * fontScale), -- 658
-					text = zh and "发现" or "Discover", -- 658
-					color3 = tab == "discover" and 16763955 or 11055037, -- 658
-					touchEnabled = true, -- 658
-					swallowTouches = true, -- 658
-					onTapped = function() return setTab("discover") end -- 658
-				} -- 658
-			), -- 658
-			React.createElement( -- 658
-				"label", -- 658
-				{ -- 658
-					tag = "mobile-feed-local-tab", -- 658
-					x = left + usableWidth / 2 + 44, -- 658
-					y = bottom + usableHeight - 34 + landscapeTopLift - updateHeaderExtra, -- 658
-					fontName = fontName, -- 658
-					fontSize = math.floor(17 * fontScale), -- 658
-					text = zh and "本地" or "Local", -- 658
-					color3 = tab == "local" and 16763955 or 11055037, -- 658
-					touchEnabled = true, -- 658
-					swallowTouches = true, -- 658
-					onTapped = function() -- 658
-						____local = getLocalEntries() -- 664
-						setTab("local") -- 664
-					end -- 664
-				} -- 664
-			), -- 664
-			React.createElement(RoundedSurface, { -- 664
-				x = left + usableWidth / 2 + (tab == "discover" and -58 or 30), -- 664
-				y = bottom + usableHeight - 56 + landscapeTopLift - updateHeaderExtra, -- 664
-				width = 28, -- 664
-				height = 3, -- 664
-				radius = 1.5, -- 664
-				fillColor = colors.brand, -- 664
-				renderOrder = headerRenderOrder + 1 -- 664
-			}) -- 664
-		) -- 664
-		local ____temp_52 -- 666
-		if tab == "local" and options.createProject then -- 666
-			____temp_52 = React.createElement( -- 666
-				MobileNewButton, -- 666
-				{ -- 666
-					tag = "mobile-feed-create", -- 666
-					x = left + usableWidth - (updateHeaderExtra > 0 and 138 or 82), -- 666
-					y = bottom + usableHeight - 56 + landscapeTopLift, -- 666
-					text = zh and "+ 新建" or "+ New", -- 666
-					renderOrder = headerRenderOrder + 1, -- 666
-					onTapped = function() return openPackage("add") end -- 666
-				} -- 666
-			) -- 666
-		else -- 666
-			____temp_52 = nil -- 668
-		end -- 668
-		__TS__SparseArrayPush(____array_53, ____temp_52) -- 668
-		local ____React_createElement_54_result_67 = ____React_createElement_54(__TS__SparseArraySpread(____array_53)) -- 668
-		local ____temp_56 -- 670
-		if managementOpen and canManage and item then -- 670
-			____temp_56 = (function() -- 670
-				local menuWidth = math.min(208, infoWidth) -- 671
-				local ____array_55 = __TS__SparseArrayNew(table.unpack(canShare and ({{ -- 671
-					tag = "mobile-feed-share", -- 673
-					text = zh and "分享作品" or "Share game", -- 673
-					action = function() -- 673
-						closeManagement() -- 673
-						openPackage("share") -- 673
-					end -- 673
-				}}) or ({}))) -- 673
-				__TS__SparseArrayPush( -- 673
-					____array_55, -- 673
-					table.unpack(canSync and ({{ -- 674
-						tag = "mobile-feed-sync", -- 674
-						text = zh and "同步上游" or "Sync upstream", -- 674
-						action = function() -- 674
-							managementOpen = false -- 674
-							synchronize(item, false) -- 674
-						end -- 674
-					}}) or ({})) -- 674
-				) -- 674
-				local actions = {__TS__SparseArraySpread(____array_55)} -- 672
-				local menuPadding = 12 -- 676
-				local actionGap = 8 -- 677
-				local menuHeight = menuPadding * 2 + #actions * 48 + (#actions - 1) * actionGap -- 678
-				return React.createElement( -- 679
-					"node", -- 679
-					{ -- 679
-						tag = "mobile-feed-management-menu", -- 679
-						order = 1500, -- 679
-						renderOrder = 1500, -- 679
-						renderGroup = true, -- 679
-						width = width, -- 679
-						height = height, -- 679
-						anchorX = 0, -- 679
-						anchorY = 0, -- 679
-						touchEnabled = true, -- 679
-						swallowTouches = true, -- 679
-						onTapped = closeManagement -- 679
-					}, -- 679
-					React.createElement( -- 679
-						"draw-node", -- 679
-						{x = width / 2, y = height / 2}, -- 679
-						React.createElement("rect-shape", {width = width, height = height, fillColor = 855638016}) -- 679
-					), -- 679
-					React.createElement( -- 679
-						"node", -- 679
-						{ -- 679
-							x = infoX + infoWidth - menuWidth, -- 679
-							y = math.max(bottom + 16, infoTop - 26 - menuHeight), -- 679
-							width = menuWidth, -- 679
-							height = menuHeight, -- 679
-							anchorX = 0, -- 679
-							anchorY = 0, -- 679
-							touchEnabled = true, -- 679
-							swallowTouches = true -- 679
-						}, -- 679
-						React.createElement( -- 679
-							"draw-node", -- 679
-							{renderOrder = 1}, -- 679
-							React.createElement( -- 679
-								"polygon-shape", -- 679
-								{ -- 679
-									verts = roundedRectVerts(menuWidth, menuHeight, 16), -- 679
-									fillColor = colors.panelRaised, -- 679
-									borderWidth = 1, -- 679
-									borderColor = colors.border -- 679
-								} -- 679
-							) -- 679
-						), -- 679
-						__TS__ArrayMap( -- 685
-							actions, -- 685
-							function(____, action, i) return React.createElement(OverlayActionButton, { -- 685
-								key = action.tag, -- 685
-								tag = action.tag, -- 685
-								x = menuPadding, -- 685
-								y = menuHeight - menuPadding - 48 - i * (48 + actionGap), -- 685
-								width = menuWidth - menuPadding * 2, -- 685
-								text = action.text, -- 685
-								fontSize = 15, -- 685
-								onTapped = action.action -- 685
-							}) end -- 685
-						) -- 685
-					) -- 685
-				) -- 685
-			end)() -- 670
-		else -- 670
-			____temp_56 = nil -- 690
-		end -- 690
-		local ____syncConfirmation_57 -- 691
-		if syncConfirmation then -- 691
-			____syncConfirmation_57 = React.createElement( -- 691
-				"node", -- 691
-				{ -- 691
-					tag = "mobile-feed-sync-confirmation", -- 691
-					order = 2000, -- 691
-					renderOrder = 2000, -- 691
-					renderGroup = true, -- 691
-					width = width, -- 691
-					height = height, -- 691
-					anchorX = 0, -- 691
-					anchorY = 0, -- 691
-					touchEnabled = true, -- 691
-					swallowTouches = true, -- 691
-					onTapped = function() -- 691
-					end -- 692
-				}, -- 692
-				React.createElement( -- 692
-					"draw-node", -- 692
-					nil, -- 692
-					React.createElement("rect-shape", { -- 692
-						centerX = width / 2, -- 692
-						centerY = height / 2, -- 692
-						width = width, -- 692
-						height = height, -- 692
-						fillColor = 3490318859 -- 692
-					}) -- 692
-				), -- 692
-				React.createElement( -- 692
-					"node", -- 692
-					{ -- 692
-						x = left + (usableWidth - math.min(440, usableWidth - 24)) / 2, -- 692
-						y = bottom + (usableHeight - math.min(310, usableHeight - 24)) / 2, -- 692
-						width = math.min(440, usableWidth - 24), -- 692
-						height = math.min(310, usableHeight - 24), -- 692
-						anchorX = 0, -- 692
-						anchorY = 0 -- 692
-					}, -- 692
-					React.createElement( -- 692
-						"draw-node", -- 692
-						{renderOrder = 1}, -- 692
-						React.createElement( -- 692
-							"polygon-shape", -- 692
-							{ -- 692
-								verts = roundedRectVerts( -- 692
-									math.min(440, usableWidth - 24), -- 696
-									math.min(310, usableHeight - 24), -- 696
-									24 -- 696
-								), -- 696
-								fillColor = 4279769371, -- 696
-								borderWidth = 1, -- 696
-								borderColor = 4283585624 -- 696
-							} -- 696
-						) -- 696
-					), -- 696
-					React.createElement( -- 696
-						"label", -- 696
-						{ -- 696
-							x = 20, -- 696
-							y = math.min(310, usableHeight - 24) - 32, -- 696
-							anchorX = 0, -- 696
-							fontName = fontName, -- 696
-							fontSize = 20, -- 696
-							text = zh and "同步失败，是否强制同步？" or "Sync failed. Force sync?", -- 696
-							textWidth = math.min(440, usableWidth - 24) - 40, -- 696
-							alignment = "Left", -- 696
-							renderOrder = 2 -- 696
-						} -- 696
-					), -- 696
-					React.createElement( -- 696
-						"label", -- 696
-						{ -- 696
-							x = 20, -- 696
-							y = math.min(310, usableHeight - 24) - 82, -- 696
-							anchorX = 0, -- 696
-							fontName = fontName, -- 696
-							fontSize = 13, -- 696
-							color3 = 11055037, -- 696
-							text = conciseDescription(syncFailure, 90), -- 696
-							textWidth = math.min(440, usableWidth - 24) - 40, -- 696
-							alignment = "Left", -- 696
-							renderOrder = 2 -- 696
-						} -- 696
-					), -- 696
-					React.createElement( -- 696
-						"label", -- 696
-						{ -- 696
-							x = 20, -- 696
-							y = math.min(310, usableHeight - 24) - 158, -- 696
-							anchorX = 0, -- 696
-							fontName = fontName, -- 696
-							fontSize = 14, -- 696
-							color3 = 16757683, -- 696
-							text = zh and "将放弃本地所有修改、提交和新增文件，用当前 Catalog 的工程替换。此操作无法撤销。" or "Discard all local edits, commits and added files, replacing this project from the current Catalog. This cannot be undone.", -- 696
-							textWidth = math.min(440, usableWidth - 24) - 40, -- 696
-							alignment = "Left", -- 696
-							renderOrder = 2 -- 696
-						} -- 696
-					), -- 696
-					React.createElement( -- 696
-						OverlayActionButton, -- 705
-						{ -- 705
-							tag = "mobile-feed-sync-cancel", -- 705
-							x = 20, -- 705
-							width = (math.min(440, usableWidth - 24) - 52) / 2, -- 705
-							text = zh and "保留本地" or "Keep local", -- 705
-							onTapped = dismissSyncConfirmation -- 705
-						} -- 705
-					), -- 705
-					React.createElement( -- 705
-						OverlayActionButton, -- 707
-						{ -- 707
-							tag = "mobile-feed-sync-force", -- 707
-							x = 32 + (math.min(440, usableWidth - 24) - 52) / 2, -- 707
-							width = (math.min(440, usableWidth - 24) - 52) / 2, -- 707
-							text = zh and "强制同步" or "Force sync", -- 707
-							danger = true, -- 707
-							onTapped = function() -- 707
-								if syncConfirmation then -- 707
-									synchronize(syncConfirmation, true) -- 708
-								end -- 708
-							end -- 708
-						} -- 708
-					) -- 708
-				) -- 708
-			) -- 708
-		else -- 708
-			____syncConfirmation_57 = nil -- 710
-		end -- 710
-		local ____createOpen_65 -- 711
-		if createOpen then -- 711
-			____createOpen_65 = (function() -- 711
-				local sheetHeight = math.min(createSheetHeight, usableHeight - 64) -- 712
-				local sheetWidth = usableWidth -- 713
-				local contentWidth = sheetWidth - 40 -- 714
-				local actionGap = 12 -- 715
-				local actionsWidth = shortLandscape and math.min( -- 716
-					300, -- 716
-					math.floor(contentWidth * 0.42) -- 716
-				) or contentWidth -- 716
-				local inputWidth = shortLandscape and contentWidth - actionGap - actionsWidth or contentWidth -- 717
-				local actionX = shortLandscape and 20 + inputWidth + actionGap or 20 -- 718
-				local actionY = shortLandscape and sheetHeight - createInputTop - createInputHeight or 20 -- 719
-				local cancelWidth = math.floor((actionsWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 720
-				local ____React_createElement_64 = React.createElement -- 720
-				local ____array_63 = __TS__SparseArrayNew( -- 720
-					"node", -- 720
-					{ -- 720
-						tag = "mobile-project-create-sheet", -- 720
-						order = 10000, -- 720
-						width = width, -- 720
-						height = height, -- 720
-						anchorX = 0, -- 720
-						anchorY = 0, -- 720
-						touchEnabled = true, -- 720
-						swallowTouches = true -- 720
-					}, -- 720
-					React.createElement( -- 720
-						"node", -- 720
-						{ -- 720
-							tag = "mobile-project-create-focus-observer", -- 720
-							order = 1000, -- 720
-							width = width, -- 720
-							height = height, -- 720
-							anchorX = 0, -- 720
-							anchorY = 0, -- 720
-							touchEnabled = true, -- 720
-							swallowTouches = false, -- 720
-							swallowMouseWheel = false, -- 720
-							onTapFilter = function(touch) -- 720
-								touch.enabled = false -- 724
-								if not canEditCreate() then -- 724
-									return -- 725
-								end -- 725
-								local input = createInputRef.current -- 726
-								local point = input and input:convertToNodeSpace(touch.worldLocation) -- 727
-								local inside = input and point and point.x >= 0 and point.y >= 0 and point.x <= input.width and point.y <= input.height -- 728
-								dismissedCreateComposition = not inside and createInput.isComposing() -- 729
-								if not inside then -- 729
-									blurCreateInput() -- 730
-								end -- 730
-							end -- 723
-						} -- 723
-					), -- 723
-					React.createElement( -- 723
-						"draw-node", -- 723
-						{ -- 723
-							tag = "mobile-project-create-backdrop", -- 723
-							order = 0, -- 723
-							renderOrder = 0, -- 723
-							x = width / 2, -- 723
-							y = bottom + sheetHeight + (height - bottom - sheetHeight) / 2 -- 723
-						}, -- 723
-						React.createElement("rect-shape", {width = width, height = height - bottom - sheetHeight, fillColor = 2348810240}) -- 723
-					) -- 723
-				) -- 723
-				local ____React_createElement_62 = React.createElement -- 723
-				local ____array_61 = __TS__SparseArrayNew( -- 723
-					"node", -- 723
-					{ -- 723
-						ref = createPanelRef, -- 723
-						order = 10, -- 723
-						renderOrder = 10, -- 723
-						x = left, -- 723
-						y = bottom, -- 723
-						width = sheetWidth, -- 723
-						height = sheetHeight, -- 723
-						anchorX = 0, -- 723
-						anchorY = 0, -- 723
-						touchEnabled = true, -- 723
-						swallowTouches = true -- 723
-					}, -- 723
-					React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}), -- 723
-					React.createElement("label", { -- 723
-						x = 20, -- 723
-						y = sheetHeight - 24, -- 723
-						anchorX = 0, -- 723
-						anchorY = 1, -- 723
-						fontName = fontName, -- 723
-						fontSize = 22, -- 723
-						text = zh and "新建项目" or "New project", -- 723
-						color3 = 16052712 -- 723
-					}), -- 723
-					__TS__ArrayMap( -- 738
-						{"typescript", "lua"}, -- 738
-						function(____, language, i) return React.createElement( -- 738
-							MobileChoiceButton, -- 738
-							{ -- 738
-								tag = "mobile-project-create-language-" .. language, -- 738
-								x = 20 + i * 144, -- 738
-								y = sheetHeight - 98, -- 738
-								width = language == "lua" and 84 or 132, -- 738
-								text = language == "lua" and "Lua" or "TypeScript", -- 738
-								selected = createLanguage == language, -- 738
-								renderOrder = 10, -- 738
-								onTapped = function() -- 738
-									if not canEditCreate() then -- 738
-										return -- 742
-									end -- 742
-									blurCreateInput() -- 743
-									createLanguage = language -- 743
-									render() -- 743
-								end -- 741
-							} -- 741
-						) end -- 741
-					), -- 741
-					React.createElement("label", { -- 741
-						x = 20, -- 741
-						y = sheetHeight - 110, -- 741
-						anchorX = 0, -- 741
-						anchorY = 1, -- 741
-						fontName = fontName, -- 741
-						fontSize = 14, -- 741
-						text = zh and "项目名称" or "Project name", -- 741
-						color3 = 11055037 -- 741
-					}) -- 741
-				) -- 741
-				local ____keptInput_60 -- 746
-				if keptInput then -- 746
-					____keptInput_60 = nil -- 746
-				else -- 746
-					____keptInput_60 = React.createElement("node", { -- 746
-						tag = "mobile-project-create-input", -- 746
-						ref = createInputRef, -- 746
-						renderOrder = 10, -- 746
-						x = 20, -- 746
-						y = sheetHeight - createInputTop - createInputHeight, -- 746
-						width = inputWidth, -- 746
-						height = createInputHeight, -- 746
-						anchorX = 0, -- 746
-						anchorY = 0, -- 746
-						onMount = createInput.mount -- 746
-					}) -- 746
-				end -- 746
-				__TS__SparseArrayPush( -- 746
-					____array_61, -- 746
-					____keptInput_60, -- 746
-					React.createElement("label", { -- 746
-						tag = "mobile-project-create-error", -- 746
-						x = 20, -- 746
-						y = shortLandscape and sheetHeight - createInputTop + 12 or sheetHeight - createInputTop - createInputHeight - 12, -- 746
-						anchorX = 0, -- 746
-						anchorY = 1, -- 746
-						fontName = fontName, -- 746
-						fontSize = 12, -- 746
-						text = createError ~= "" and createError or (zh and ("将创建可运行的 " .. (createLanguage == "lua" and "Lua" or "TypeScript")) .. " 起始项目" or ("Creates a runnable " .. (createLanguage == "lua" and "Lua" or "TypeScript")) .. " starter project"), -- 746
-						textWidth = inputWidth, -- 746
-						alignment = "Left", -- 746
-						color3 = createError ~= "" and 16739179 or 11055037 -- 746
-					}), -- 746
-					React.createElement(MobileButton, { -- 746
-						tag = "mobile-project-create-cancel", -- 746
-						x = actionX, -- 746
-						y = actionY, -- 746
-						width = cancelWidth, -- 746
-						text = zh and "取消" or "Cancel", -- 746
-						renderOrder = 10, -- 746
-						onTapped = closeCreate -- 746
-					}), -- 746
-					React.createElement( -- 746
-						MobileButton, -- 752
-						{ -- 752
-							tag = "mobile-project-create-submit", -- 752
-							x = actionX + cancelWidth + actionGap, -- 752
-							y = actionY, -- 752
-							width = actionsWidth - cancelWidth - actionGap, -- 752
-							text = creating and (zh and "创建中…" or "Creating…") or (zh and "创建并进入 Remix" or "Create and Remix"), -- 752
-							primary = true, -- 752
-							renderOrder = 10, -- 752
-							onTapped = function() -- 752
-								if not dismissedCreateComposition then -- 752
-									submitCreate() -- 753
-								end -- 753
-								dismissedCreateComposition = false -- 753
-							end -- 753
-						} -- 753
-					) -- 753
-				) -- 753
-				__TS__SparseArrayPush( -- 753
-					____array_63, -- 753
-					____React_createElement_62(__TS__SparseArraySpread(____array_61)) -- 753
-				) -- 753
-				return ____React_createElement_64(__TS__SparseArraySpread(____array_63)) -- 721
-			end)() -- 711
-		else -- 711
-			____createOpen_65 = nil -- 756
-		end -- 756
-		__TS__SparseArrayPush( -- 756
-			____array_70, -- 756
-			____React_createElement_68( -- 756
-				"node", -- 756
-				____temp_66, -- 756
-				____createOpen_47, -- 756
-				____temp_48, -- 756
-				____temp_49, -- 756
-				____React_createElement_54_result_67, -- 756
-				____temp_56, -- 756
-				____syncConfirmation_57, -- 756
-				____createOpen_65 -- 756
-			) -- 756
-		) -- 756
-		local ____projectIndexOpen_69 -- 758
-		if projectIndexOpen then -- 758
-			____projectIndexOpen_69 = React.createElement( -- 758
-				ProjectIndex, -- 758
-				{ -- 758
-					entries = entries(), -- 758
-					kind = tab, -- 758
-					current = current(), -- 758
-					x = left, -- 758
-					y = bottom, -- 758
-					width = usableWidth, -- 758
-					height = usableHeight, -- 758
-					zh = zh, -- 758
-					discoverEmptyTitle = discoverEmptyTitle, -- 758
-					refreshing = catalogSyncing, -- 758
-					refreshStatus = catalogStatus, -- 758
-					onRefresh = syncDiscover and (function() return refreshDiscover(true) end) or nil, -- 758
-					onStatusReady = function(____, update) -- 758
-						catalogStatusView = update -- 761
-					end, -- 761
-					onClose = function() -- 761
-						projectIndexOpen = false -- 762
-						render() -- 762
-					end, -- 762
-					onSelect = function(____, entry) -- 762
-						projectIndexOpen = false -- 764
-						local location = resolveFeedLocation(____local, discover, entry) -- 765
-						tab = location.tab -- 766
-						index = location.index -- 766
-						render() -- 767
-					end -- 763
-				} -- 763
-			) -- 763
-		else -- 763
-			____projectIndexOpen_69 = nil -- 768
-		end -- 768
-		__TS__SparseArrayPush(____array_70, ____projectIndexOpen_69) -- 768
-		local scene = ____toNode_72(____React_createElement_71(__TS__SparseArraySpread(____array_70))) -- 531
-		if scene ~= nil then -- 531
-			host:addChild(scene) -- 770
-		end -- 770
-		if keptInput and createPanelRef.current then -- 770
-			keptInput.position = Vec2( -- 772
-				20, -- 772
-				math.min(createSheetHeight, usableHeight - 64) - createInputTop - createInputHeight -- 772
-			) -- 772
-			createPanelRef.current:addChild(keptInput) -- 773
-		end -- 773
-		createInput.refresh() -- 775
-		if restoreFocus and not keptInput and createOpen then -- 775
-			createInput.focus(false) -- 776
-		end -- 776
-	end -- 471
-	attachGamepad( -- 779
-		host, -- 779
-		{ -- 779
-			initialTag = "mobile-feed-play", -- 780
-			isEnabled = function() return isActive() and not updatePanel and not packagePanel and not preparing and not transitioning and not creating end, -- 781
-			onActive = function() -- 782
-				gamepadUsed = true -- 782
-				render() -- 782
-			end, -- 782
-			onBack = function() -- 783
-				if managementOpen then -- 783
-					closeManagement() -- 783
-				elseif syncConfirmation then -- 783
-					dismissSyncConfirmation() -- 783
-				elseif createInput.isFocused() then -- 783
-					blurCreateInput() -- 783
-				elseif createOpen then -- 783
-					closeCreate() -- 783
-				else -- 783
-					switchMode() -- 783
-				end -- 783
-			end, -- 783
-			onActivate = function(target) -- 784
-				if target.tag == "mobile-project-create-input" then -- 784
-					target:emit("GamepadActivate") -- 785
-				else -- 785
-					if createInput.isComposing() then -- 785
-						blurCreateInput() -- 787
-						return -- 787
+			end -- 605
+			____cond106 = ____cond106 or ____switch106 == "remix" -- 605
+			if ____cond106 then -- 605
+				activate("remix") -- 608
+				return -- 609
+			end -- 609
+			do -- 609
+				return -- 611
+			end -- 611
+		until true -- 611
+	end -- 529
+	local function openAgentConfig() -- 615
+		settingsOpen = false -- 616
+		render() -- 617
+		startMobileLLMManager({ -- 618
+			coveredNode = host, -- 619
+			selectedId = getMobileLLMSelection(), -- 620
+			onSelected = function() -- 621
+			end, -- 621
+			onClose = function() -- 622
+				if isActive() then -- 622
+					render() -- 623
+				end -- 623
+			end -- 622
+		}) -- 622
+	end -- 615
+	local function switchMode() -- 627
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or createOpen or packagePanel or transitioning or syncConfirmation or managementOpen or updatePanel or not options.onSwitchMode then -- 627
+			return -- 628
+		end -- 628
+		leaving = true -- 629
+		options.onSwitchMode() -- 630
+	end -- 627
+	host:slot("SwitchUIMode", switchMode) -- 632
+	render = function() -- 633
+		if not isActive() then -- 633
+			return -- 634
+		end -- 634
+		transitionRevision = transitionRevision + 1 -- 635
+		transitioning = false -- 636
+		catalogStatusView = nil -- 637
+		cardRef = reference() -- 638
+		launchRef = reference() -- 639
+		slotRef = reference() -- 640
+		infoRef = reference() -- 641
+		indexRef = reference() -- 642
+		local safeContentWidth = App.safeArea.width - 40 -- 644
+		local shortLandscapeInputWidth = safeContentWidth - 12 - math.min( -- 645
+			300, -- 645
+			math.floor(safeContentWidth * 0.42) -- 645
+		) -- 645
+		local expectedInputWidth = App.safeArea.width >= 760 and App.safeArea.height < 500 and shortLandscapeInputWidth or safeContentWidth -- 646
+		local ____createOpen_28 = createOpen -- 647
+		if ____createOpen_28 then -- 647
+			local ____opt_26 = createInputRef.current -- 647
+			____createOpen_28 = (____opt_26 and ____opt_26.width) == expectedInputWidth -- 647
+		end -- 647
+		local keptInput = ____createOpen_28 and createInputRef.current or nil -- 647
+		local restoreFocus = createInput.isFocused() -- 648
+		if keptInput ~= nil then -- 648
+			keptInput:removeFromParent(false) -- 649
+		end -- 649
+		if not keptInput then -- 649
+			createInput.unmount() -- 651
+			createInputRef = reference() -- 652
+		end -- 652
+		local createPanelRef = reference() -- 654
+		host:removeAllChildren() -- 655
+		host.scaleX = App.devicePixelRatio -- 656
+		host.scaleY = App.devicePixelRatio -- 657
+		local ____App_visualSize_31 = App.visualSize -- 658
+		local width = ____App_visualSize_31.width -- 658
+		local height = ____App_visualSize_31.height -- 658
+		local safe = App.safeArea -- 659
+		local left = safe.left -- 660
+		local bottom = safe.bottom -- 661
+		local usableWidth = safe.width -- 662
+		local usableHeight = safe.height -- 663
+		local wide = usableWidth >= 760 -- 664
+		local compact = not wide and usableHeight < 700 -- 665
+		local shortLandscape = wide and usableHeight < 500 -- 666
+		local data = entries() -- 668
+		index = normalizeFeedIndex(index, #data) -- 669
+		local item = current() -- 670
+		local discoverEmptyTitle = catalogSyncing and (zh and "正在获取作品…" or "Loading games…") or (discoverError ~= "" and (zh and "作品目录加载失败" or "Could not load games") or (zh and "暂无移动作品" or "No mobile games yet")) -- 671
+		rememberCurrent() -- 674
+		local horizontal = usableWidth > usableHeight and usableHeight < 600 -- 675
+		local infoWidth = horizontal and usableWidth * 0.48 - 32 or math.min(usableWidth - 52, 520) -- 676
+		local infoHeight = 132 -- 677
+		local bottomSpace = horizontal and 28 or math.max( -- 678
+			48, -- 678
+			math.min(80, usableHeight * 0.09) -- 678
+		) -- 678
+		local actionsY = bottom + bottomSpace -- 679
+		local infoX = horizontal and left + usableWidth * 0.52 or left + (usableWidth - infoWidth) / 2 -- 680
+		local infoTop = horizontal and bottom + usableHeight / 2 + 38 or actionsY + infoHeight - 24 -- 681
+		local descriptionY = infoTop - 24 -- 682
+		local availableHeight = horizontal and usableHeight - 148 or bottom + usableHeight - 66 - (infoTop + 24) -- 683
+		local coverScale = math.max( -- 684
+			0.4, -- 685
+			math.min(1.278, (horizontal and usableWidth * 0.46 - 48 or (usableWidth - 52) * 0.9) / 236, (availableHeight - 48) * 0.9 / 308) -- 686
+		) -- 686
+		local coverWidth = 236 * coverScale -- 688
+		local coverHeight = 308 * coverScale -- 689
+		local coverX = horizontal and left + (usableWidth * 0.48 - coverWidth) / 2 or left + (usableWidth - coverWidth) / 2 -- 690
+		local coverY = horizontal and bottom + (usableHeight - coverHeight) / 2 - 8 or infoTop + 24 + (availableHeight - coverHeight) / 2 -- 691
+		local restCoverY = coverY + coverHeight / 2 -- 692
+		local gestureHintY = bottom + 18 -- 693
+		local canSync = (item and item.kind) == "local" and item.resource ~= nil and options.sync ~= nil -- 695
+		local canManage = (item and item.kind) == "local" and (canShare or canSync) -- 696
+		local actionHeight = 44 -- 697
+		local actionFontSize = math.floor(15 * mobileFontScale) -- 698
+		local actionGap = 6 -- 699
+		local actionWidth = math.min( -- 700
+			106, -- 700
+			math.floor((infoWidth - actionGap * (canManage and 2 or 1)) / (canManage and 3 or 2)) -- 700
+		) -- 700
+		local pages = visibleFeedPages(index, #data, tab) -- 701
+		local headerRenderOrder = 1000 -- 702
+		local ____array_36 = __TS__SparseArrayNew( -- 702
+			{tag = "mobile-agent-config", icon = "settings", text = zh and "Agent 配置" or "Agent settings", run = openAgentConfig}, -- 704
+			{tag = "mobile-feed-index-menu", icon = "files", text = zh and "作品目录" or "Game index", run = openProjectIndex}, -- 705
+			{ -- 706
+				tag = "mobile-feed-import", -- 706
+				icon = "plus", -- 706
+				text = zh and "导入作品包" or "Import package", -- 706
+				run = function() return openPackage("add", nil, true) end -- 706
+			}, -- 706
+			table.unpack(updateAvailable and ({{tag = "mobile-engine-update", icon = "up", text = zh and "引擎更新" or "Engine update", run = openUpdate}}) or ({})) -- 707
+		) -- 707
+		__TS__SparseArrayPush( -- 707
+			____array_36, -- 707
+			table.unpack(options.onSwitchMode and ({{tag = "mobile-ui-mode-switch", icon = "exit", text = zh and "退出 Go 模式" or "Exit Go mode", run = switchMode}}) or ({})) -- 708
+		) -- 708
+		local settingsActions = {__TS__SparseArraySpread(____array_36)} -- 703
+		local settingsHeight = 12 + #settingsActions * 48 -- 710
+		local function feedInputBlocked() -- 713
+			return isMobileLLMOpen() or updatePanel ~= nil or packagePanel ~= nil or managementOpen or syncConfirmation ~= nil or preparing or transitioning or settingsOpen or projectIndexOpen or createOpen -- 713
+		end -- 713
+		local ____toNode_98 = toNode -- 716
+		local ____React_createElement_97 = React.createElement -- 716
+		local ____array_96 = __TS__SparseArrayNew( -- 716
+			"node", -- 716
+			{ -- 716
+				tag = "mobile-feed-scene", -- 716
+				x = -width / 2, -- 716
+				y = -height / 2, -- 716
+				width = width, -- 716
+				height = height, -- 716
+				anchorX = 0, -- 716
+				anchorY = 0, -- 716
+				touchEnabled = true, -- 716
+				onTapBegan = function() -- 716
+					if feedInputBlocked() then -- 716
+						return -- 727
+					end -- 727
+					cancelGuide() -- 728
+					drag = Vec2.zero -- 729
+					dragAxis = "none" -- 730
+					dragSampleTime = App.runningTime -- 731
+					dragVelocityX = 0 -- 732
+					local ____opt_37 = cardRef.current -- 732
+					if ____opt_37 ~= nil then -- 732
+						____opt_37:stopAllActions() -- 733
+					end -- 733
+					local ____opt_39 = launchRef.current -- 733
+					if ____opt_39 ~= nil then -- 733
+						____opt_39:stopAllActions() -- 734
+					end -- 734
+					local ____opt_41 = slotRef.current -- 734
+					if ____opt_41 ~= nil then -- 734
+						____opt_41:stopAllActions() -- 735
+					end -- 735
+					local ____opt_43 = launchRef.current -- 735
+					dragStartX = (____opt_43 and ____opt_43.x or coverX + coverWidth / 2) - coverX - coverWidth / 2 -- 736
+					local ____opt_45 = cardRef.current -- 736
+					dragStartY = ____opt_45 and ____opt_45.y or 0 -- 737
+					if indexRef.current then -- 737
+						indexRef.current.opacity = 1 -- 738
+					end -- 738
+				end, -- 726
+				onTapMoved = function(touch) -- 726
+					if feedInputBlocked() then -- 726
+						return -- 741
+					end -- 741
+					drag = drag:add(touch.delta) -- 742
+					local elapsed = App.runningTime - dragSampleTime -- 743
+					if elapsed > 0 then -- 743
+						dragVelocityX = touch.delta.x / (elapsed * 1000) -- 744
+					end -- 744
+					dragSampleTime = App.runningTime -- 745
+					if dragAxis == "none" and math.max( -- 745
+						math.abs(drag.x), -- 746
+						math.abs(drag.y) -- 746
+					) >= 12 then -- 746
+						dragAxis = math.abs(drag.x) > math.abs(drag.y) * 1.2 and "horizontal" or "vertical" -- 747
+						if dragAxis == "horizontal" and infoRef.current then -- 747
+							infoRef.current:perform(Opacity(0.16, infoRef.current.opacity, 0.45)) -- 748
+						end -- 748
+					end -- 748
+					if not preparing and not transitioning and cardRef.current then -- 748
+						local offset = dragAxis == "vertical" and Vec2(0, drag.y + dragStartY) or Vec2.zero -- 751
+						if dragAxis == "horizontal" and slotRef.current then -- 751
+							local distance = drag.x + dragStartX / 0.3 -- 753
+							local progress = math.max( -- 754
+								0, -- 754
+								math.min(1, -distance / 115) -- 754
+							) -- 754
+							slotRef.current.opacity = math.min(1, progress * 2) -- 755
+							slotRef.current.x = left - 220 + progress * 190 -- 756
+							if launchRef.current then -- 756
+								launchRef.current.x = coverX + coverWidth / 2 + (distance <= 0 and -math.min(-distance * 0.3, 42) or distance * 0.14) -- 758
+								launchRef.current.angle = App.reducedMotion and 0 or progress * 2 -- 759
+								launchRef.current.angleY = App.reducedMotion and 0 or progress * 12 -- 760
+								local ____launchRef_current_48 = launchRef.current -- 761
+								local ____temp_47 = App.reducedMotion and 1 or 1 - progress * 0.075 -- 761
+								launchRef.current.scaleY = ____temp_47 -- 761
+								____launchRef_current_48.scaleX = ____temp_47 -- 761
+								slotRef.current.y = launchRef.current.y - 140 -- 762
+							end -- 762
+						end -- 762
+						cardRef.current.position = offset -- 765
+					end -- 765
+				end, -- 740
+				onTapEnded = function() -- 740
+					if feedInputBlocked() then -- 740
+						return -- 769
+					end -- 769
+					local isTap = math.abs(drag.x) < 12 and math.abs(drag.y) < 12 -- 770
+					if isTap and App.runningTime - lastTapTime < 0.3 then -- 770
+						lastTapTime = -1 -- 772
+						commit("remix") -- 773
+						return -- 774
+					end -- 774
+					lastTapTime = isTap and App.runningTime or -1 -- 776
+					local action = resolveFeedGesture( -- 777
+						dragAxis == "horizontal" and drag.x or 0, -- 778
+						dragAxis == "vertical" and drag.y or 0, -- 779
+						usableWidth, -- 780
+						usableHeight, -- 781
+						false, -- 782
+						App.runningTime - dragSampleTime < 0.08 and dragVelocityX or 0 -- 783
+					) -- 783
+					drag = Vec2.zero -- 785
+					dragAxis = "none" -- 786
+					if indexRef.current then -- 786
+						indexRef.current.opacity = 1 -- 787
 					end -- 787
-					blurCreateInput() -- 788
-					dismissedCreateComposition = false -- 789
-					target:emit("Tapped") -- 790
-				end -- 790
-			end, -- 784
-			onButton = function(button) -- 793
-				if createOpen or syncConfirmation or managementOpen then -- 793
-					return false -- 794
-				end -- 794
-				repeat -- 794
-					local ____switch170 = button -- 794
-					local ____cond170 = ____switch170 == "dpup" -- 794
-					if ____cond170 then -- 794
-						commit("previous") -- 796
-						return true -- 796
-					end -- 796
-					____cond170 = ____cond170 or ____switch170 == "dpdown" -- 796
-					if ____cond170 then -- 796
-						commit("next") -- 797
-						return true -- 797
-					end -- 797
-					____cond170 = ____cond170 or ____switch170 == "leftshoulder" -- 797
-					if ____cond170 then -- 797
-						setTab("discover") -- 798
-						return true -- 798
-					end -- 798
-					____cond170 = ____cond170 or ____switch170 == "rightshoulder" -- 798
-					if ____cond170 then -- 798
-						setTab("local") -- 799
-						return true -- 799
-					end -- 799
-					____cond170 = ____cond170 or ____switch170 == "x" -- 799
-					if ____cond170 then -- 799
-						commit("remix") -- 800
-						return true -- 800
-					end -- 800
-					____cond170 = ____cond170 or ____switch170 == "y" -- 800
-					if ____cond170 then -- 800
-						local ____opt_73 = findGamepadNode(host, "mobile-feed-create") -- 800
-						if ____opt_73 ~= nil then -- 800
-							____opt_73:emit("Tapped") -- 801
-						end -- 801
-						return true -- 801
-					end -- 801
-					____cond170 = ____cond170 or ____switch170 == "start" -- 801
-					if ____cond170 then -- 801
-						openProjectIndex() -- 802
-						return true -- 802
-					end -- 802
-					do -- 802
-						return false -- 803
-					end -- 803
-				until true -- 803
-			end -- 793
-		} -- 793
-	) -- 793
-	host:onAppChange(function(setting) -- 807
-		if setting == "Locale" then -- 807
-			local activeEntry = current() -- 809
-			managementOpen = false -- 810
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 811
-			____local = getLocalEntries() -- 812
-			discover = getDiscoverEntries() -- 813
-			local location = resolveFeedLocation(____local, discover, activeEntry) -- 814
-			tab = location.tab -- 815
-			index = location.index -- 816
-			render() -- 817
-		elseif setting == "Size" then -- 817
-			render() -- 818
-		end -- 818
-	end) -- 807
-	host:onAppEvent(function(event) -- 820
-		if event == "BackButton" then -- 820
-			if managementOpen then -- 820
-				closeManagement() -- 822
-			elseif syncConfirmation then -- 822
-				dismissSyncConfirmation() -- 823
-			elseif projectIndexOpen then -- 823
-				projectIndexOpen = false -- 824
-				render() -- 824
-			elseif createOpen and not creating then -- 824
-				closeCreate() -- 825
-			end -- 825
-		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 825
-			blurCreateInput() -- 826
-		end -- 826
-	end) -- 820
-	host:onCleanup(function() -- 828
-		if updatePanel ~= nil then -- 828
-			updatePanel:removeFromParent(true) -- 828
-		end -- 828
-		blurCreateInput() -- 828
-		active = false -- 828
-		if packagePanel ~= nil then -- 828
-			packagePanel:removeFromParent(true) -- 828
-		end -- 828
-		packagePanel = nil -- 828
-	end) -- 828
-	host:slot( -- 829
-		"RestoreFeedEntry", -- 829
-		function(entry) -- 829
-			if not isActive() or HttpServer.wsConnectionCount > 0 then -- 829
-				return -- 830
-			end -- 830
-			managementOpen = false -- 831
-			returnEntry = entry -- 832
-			____local = getLocalEntries() -- 833
-			discover = getDiscoverEntries() -- 834
-			local location = resolveFeedLocation(____local, discover, entry) -- 835
-			tab = location.tab -- 836
-			index = location.index -- 837
-			render() -- 838
-		end -- 829
-	) -- 829
-	host:slot("SuspendLocalUI", blurCreateInput) -- 840
-	host:slot( -- 841
-		"ResumeLocalUI", -- 841
-		function() -- 841
-			leaving = false -- 841
-			render() -- 841
-		end -- 841
-	) -- 841
-	refreshDiscover = function(force) -- 842
-		if not syncDiscover or catalogSyncing or not isActive() then -- 842
-			return -- 843
-		end -- 843
-		catalogSyncing = true -- 844
-		catalogStatus = zh and "正在同步资源目录…" or "Syncing Catalog…" -- 845
-		discoverError = "" -- 846
-		render() -- 847
-		syncDiscover( -- 848
-			function(message) -- 848
-				if not isActive() then -- 848
-					return -- 849
-				end -- 849
-				catalogStatus = message -- 850
-				if catalogStatusView ~= nil then -- 850
-					catalogStatusView(message) -- 851
-				end -- 851
-			end, -- 848
-			function(success, message) -- 852
-				if not isActive() then -- 852
-					return -- 853
-				end -- 853
-				catalogSyncing = false -- 854
-				catalogStatus = success and (zh and "目录已更新" or "Catalog updated") or (zh and "刷新失败：" or "Refresh failed: ") .. (message or (zh and "请重试" or "Try again")) -- 855
-				local ____force_81 -- 856
-				if force then -- 856
-					____force_81 = current() -- 856
-				else -- 856
-					____force_81 = returnEntry or rememberedEntries[tab] or current() -- 856
-				end -- 856
-				local selected = ____force_81 -- 856
-				local previousCount = #discover -- 857
-				local refreshed = getDiscoverEntries() -- 858
-				if success or #refreshed > 0 then -- 858
-					discover = refreshed -- 859
-				end -- 859
-				discoverError = success and "" or (message ~= nil and message ~= "" and message or (zh and "资源目录同步失败" or "Catalog sync failed")) -- 860
-				if not force and not projectIndexOpen then -- 860
-					tab = resolveDiscoverRefreshTab( -- 863
-						tab, -- 863
-						userSelectedTab, -- 863
-						previousCount, -- 863
-						#discover, -- 863
-						#____local -- 863
-					) -- 863
-				end -- 863
-				if selected ~= nil then -- 863
-					local location = resolveFeedLocation(____local, discover, selected) -- 865
-					if location.tab == tab then -- 865
-						index = location.index -- 866
-					end -- 866
-				end -- 866
-				index = normalizeFeedIndex( -- 868
-					index, -- 868
-					#entries() -- 868
-				) -- 868
-				render() -- 869
-			end, -- 852
-			force -- 870
-		) -- 870
-	end -- 842
-	if syncDiscover then -- 842
-		refreshDiscover(false) -- 872
-	else -- 872
-		render() -- 873
-	end -- 873
-	return host -- 874
-end -- 124
-return ____exports -- 124
+					if action ~= "play" then -- 787
+						local duration = App.reducedMotion and 0 or 0.23 -- 789
+						local slot = slotRef.current -- 790
+						local launch = launchRef.current -- 791
+						local info = infoRef.current -- 792
+						if slot then -- 792
+							slot:perform(Spawn( -- 794
+								Opacity(duration, slot.opacity, 0), -- 795
+								Move( -- 795
+									duration, -- 795
+									slot.position, -- 795
+									Vec2(left - 220, slot.y), -- 795
+									Ease.OutCubic -- 795
+								) -- 795
+							)) -- 795
+						end -- 795
+						if launch then -- 795
+							launch:perform(Spawn( -- 798
+								Move( -- 800
+									duration, -- 800
+									launch.position, -- 800
+									Vec2(coverX + coverWidth / 2, restCoverY), -- 800
+									Ease.OutCubic -- 800
+								), -- 800
+								Angle(duration, launch.angle, 0, Ease.OutCubic), -- 801
+								Scale(duration, launch.scaleX, 1, Ease.OutCubic), -- 802
+								AngleY(duration, launch.angleY, 0, Ease.OutCubic) -- 803
+							)) -- 803
+						end -- 803
+						if info then -- 803
+							info:perform(Opacity(duration, info.opacity, 1)) -- 806
+						end -- 806
+					end -- 806
+					if action == "none" and cardRef.current then -- 806
+						local card = cardRef.current -- 809
+						card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 810
+					end -- 810
+					commit(action) -- 812
+				end, -- 768
+				onMouseWheel = function(delta) -- 768
+					if feedInputBlocked() then -- 768
+						return -- 815
+					end -- 815
+					cancelGuide() -- 816
+					commit(delta.y > 0 and "previous" or "next") -- 817
+				end -- 814
+			}, -- 814
+			React.createElement(VerticalGradient, {width = width, height = height, topColor = goTheme.backgroundTop, bottomColor = goTheme.background}), -- 814
+			React.createElement( -- 814
+				"node", -- 814
+				{ -- 814
+					order = 1, -- 814
+					tag = "mobile-feed-slot", -- 814
+					ref = slotRef, -- 814
+					x = left - 220, -- 814
+					y = coverY + (coverHeight - 280) / 2, -- 814
+					opacity = 0 -- 814
+				}, -- 814
+				React.createElement(CartridgeSlot, {x = 0, y = 0}) -- 814
+			) -- 814
+		) -- 814
+		local ____React_createElement_94 = React.createElement -- 814
+		local ____array_93 = __TS__SparseArrayNew( -- 814
+			"node", -- 814
+			{visible = not projectIndexOpen, order = 2}, -- 814
+			React.createElement( -- 814
+				"node", -- 814
+				{ -- 814
+					order = 100, -- 814
+					width = width, -- 814
+					height = height, -- 814
+					anchorX = 0, -- 814
+					anchorY = 0, -- 814
+					touchEnabled = true, -- 814
+					swallowTouches = false, -- 814
+					onTapFilter = function(touch) -- 814
+						touch.enabled = false -- 834
+						cancelGuide() -- 835
+					end -- 833
+				} -- 833
+			) -- 833
+		) -- 833
+		local ____createOpen_67 -- 838
+		if createOpen then -- 838
+			____createOpen_67 = nil -- 838
+		else -- 838
+			local ____temp_66 -- 838
+			if item ~= nil then -- 838
+				local ____React_createElement_65 = React.createElement -- 838
+				local ____temp_64 = { -- 838
+					width = width, -- 838
+					height = height, -- 838
+					anchorX = 0, -- 838
+					anchorY = 0, -- 838
+					stencil = React.createElement(RoundedStencil, {width = width, height = bottom + usableHeight - 76, radius = 0}) -- 838
+				} -- 838
+				local ____React_createElement_63 = React.createElement -- 838
+				local ____temp_61 = {tag = "mobile-feed-card-" .. item.id, ref = cardRef, key = (tab .. "-") .. item.id} -- 838
+				local ____TS__ArrayMap_result_62 = __TS__ArrayMap( -- 847
+					pages, -- 847
+					function(____, page) -- 847
+						local entry = data[page.index + 1] -- 848
+						local activePage = page.offset == 0 -- 849
+						local displayTitle = projectDisplayName(entry.workDir, entry.title) -- 850
+						local authorRef = reference() -- 851
+						local ____React_createElement_59 = React.createElement -- 851
+						local ____temp_57 = {y = -page.offset * usableHeight} -- 851
+						local ____React_createElement_result_58 = React.createElement( -- 851
+							"node", -- 851
+							{ -- 851
+								tag = activePage and "mobile-feed-cartridge" or nil, -- 851
+								ref = activePage and launchRef or nil, -- 851
+								x = coverX + coverWidth / 2, -- 851
+								y = coverY + coverHeight / 2, -- 851
+								width = coverWidth, -- 851
+								height = coverHeight, -- 851
+								anchorX = 0.5, -- 851
+								anchorY = 0.5 -- 851
+							}, -- 851
+							React.createElement(Cartridge, { -- 851
+								entry = entry, -- 851
+								x = 0, -- 851
+								y = 0, -- 851
+								width = coverWidth, -- 851
+								height = coverHeight -- 851
+							}) -- 851
+						) -- 851
+						local ____temp_49 -- 866
+						if #data > 0 then -- 866
+							____temp_49 = React.createElement( -- 866
+								"node", -- 866
+								{ -- 866
+									tag = activePage and "mobile-feed-index" or nil, -- 866
+									ref = activePage and indexRef or nil, -- 866
+									x = coverX + coverWidth / 2 - 40, -- 866
+									y = horizontal and coverY - 26 or infoTop + 28, -- 866
+									width = 80, -- 866
+									height = 24, -- 866
+									anchorX = 0, -- 866
+									anchorY = 0, -- 866
+									touchEnabled = activePage, -- 866
+									swallowTouches = true, -- 866
+									onMount = pressFeedback, -- 866
+									onTapped = openProjectIndex -- 866
+								}, -- 866
+								React.createElement( -- 866
+									"label", -- 866
+									{ -- 866
+										x = 40, -- 866
+										y = 12, -- 866
+										fontName = fontName, -- 866
+										fontSize = 10, -- 866
+										text = ((((page.index + 1 < 10 and "0" or "") .. tostring(page.index + 1)) .. "  /  ") .. (#data < 10 and "0" or "")) .. tostring(#data), -- 866
+										color3 = 8093040 -- 866
+									} -- 866
+								) -- 866
+							) -- 866
+						else -- 866
+							____temp_49 = nil -- 890
+						end -- 890
+						local ____React_createElement_56 = React.createElement -- 890
+						local ____array_55 = __TS__SparseArrayNew( -- 890
+							"node", -- 890
+							{ref = activePage and infoRef or nil}, -- 890
+							React.createElement( -- 890
+								"label", -- 890
+								{ -- 890
+									tag = activePage and "mobile-feed-current-title" or nil, -- 890
+									x = infoX, -- 890
+									y = infoTop, -- 890
+									anchorX = 0, -- 890
+									fontName = goTheme.headingFont, -- 890
+									fontSize = math.floor((compact and 22 or 25) * mobileFontScale), -- 890
+									text = conciseDescription( -- 890
+										displayTitle, -- 899
+										math.floor(infoWidth / 24) -- 899
+									), -- 899
+									textWidth = -1, -- 899
+									color3 = 3159339, -- 899
+									alignment = "Left" -- 899
+								} -- 899
+							), -- 899
+							React.createElement( -- 899
+								Description, -- 904
+								{ -- 904
+									text = entry.description or "", -- 904
+									x = infoX, -- 904
+									y = descriptionY, -- 904
+									width = infoWidth, -- 904
+									active = activePage, -- 904
+									onExpand = function(expanded, extraHeight) -- 904
+										if not activePage then -- 904
+											return -- 911
+										end -- 911
+										local offset = expanded and extraHeight or 0 -- 912
+										local duration = App.reducedMotion and 0 or 0.26 -- 913
+										local info = infoRef.current -- 914
+										local author = authorRef.current -- 915
+										local count = indexRef.current -- 916
+										local cart = launchRef.current -- 917
+										if info then -- 917
+											info:perform(Move( -- 918
+												duration, -- 918
+												info.position, -- 918
+												Vec2(0, offset), -- 918
+												Ease.OutCubic -- 918
+											)) -- 918
+										end -- 918
+										if author then -- 918
+											author:perform(Move( -- 920
+												duration, -- 922
+												author.position, -- 923
+												Vec2(infoX, (horizontal and infoTop - 110 or actionsY) - offset), -- 924
+												Ease.OutCubic -- 925
+											)) -- 925
+										end -- 925
+										if not horizontal then -- 925
+											restCoverY = coverY + coverHeight / 2 + offset -- 929
+											if cart then -- 929
+												cart:perform(Move( -- 930
+													duration, -- 930
+													cart.position, -- 930
+													Vec2(cart.x, restCoverY), -- 930
+													Ease.OutCubic -- 930
+												)) -- 930
+											end -- 930
+											if count then -- 930
+												count:perform(Move( -- 931
+													duration, -- 931
+													count.position, -- 931
+													Vec2(count.x, infoTop + 28 + offset), -- 931
+													Ease.OutCubic -- 931
+												)) -- 931
+											end -- 931
+										end -- 931
+									end -- 910
+								} -- 910
+							) -- 910
+						) -- 910
+						local ____React_createElement_54 = React.createElement -- 910
+						local ____temp_53 = {ref = authorRef, x = infoX, y = horizontal and infoTop - 110 or actionsY} -- 910
+						local ____temp_50 -- 936
+						if not canManage and infoWidth - actionWidth * 2 >= 62 and (entry.kind == "local" or entry.author ~= nil) then -- 936
+							____temp_50 = React.createElement( -- 936
+								"node", -- 936
+								nil, -- 936
+								React.createElement( -- 936
+									"draw-node", -- 936
+									{x = 13, y = 22}, -- 936
+									React.createElement("dot-shape", {radius = 13, color = entry.kind == "local" and 4282558366 or 4292848240}) -- 936
+								), -- 936
+								React.createElement("label", { -- 936
+									x = 13, -- 936
+									y = 22, -- 936
+									fontName = fontName, -- 936
+									fontSize = 13, -- 936
+									text = entry.kind == "local" and (zh and "我" or "Me") or "D", -- 936
+									color3 = 16777215 -- 936
+								}), -- 936
+								React.createElement( -- 936
+									"label", -- 936
+									{ -- 936
+										x = 36, -- 936
+										y = 22, -- 936
+										anchorX = 0, -- 936
+										fontName = fontName, -- 936
+										fontSize = 14, -- 936
+										text = conciseDescription( -- 936
+											entry.author or (entry.kind == "local" and (zh and "我" or "Me") or ""), -- 944
+											math.floor((infoWidth - actionWidth * 2 - 48) / 10) -- 944
+										), -- 944
+										color3 = goTheme.text, -- 944
+										alignment = "Left" -- 944
+									} -- 944
+								) -- 944
+							) -- 944
+						else -- 944
+							____temp_50 = nil -- 947
+						end -- 947
+						local ____temp_51 -- 948
+						if activePage and canManage then -- 948
+							____temp_51 = React.createElement(MobileButton, { -- 948
+								tag = "mobile-feed-manage", -- 948
+								x = infoWidth - 3 * actionWidth - 2 * actionGap, -- 948
+								y = 0, -- 948
+								width = actionWidth, -- 948
+								height = actionHeight, -- 948
+								fontSize = actionFontSize, -- 948
+								text = zh and "管理" or "Manage", -- 948
+								disabled = preparing or transitioning, -- 948
+								onTapped = openManagement -- 948
+							}) -- 948
+						else -- 948
+							____temp_51 = nil -- 952
+						end -- 952
+						local ____temp_52 -- 953
+						if not entry.webPlayUrl or entry.sourceUrl then -- 953
+							____temp_52 = React.createElement( -- 953
+								MobileButton, -- 954
+								{ -- 954
+									tag = activePage and "mobile-feed-remix" or nil, -- 954
+									x = infoWidth - 2 * actionWidth - actionGap, -- 954
+									y = 0, -- 954
+									width = actionWidth, -- 954
+									height = actionHeight, -- 954
+									fontSize = actionFontSize, -- 954
+									text = entry.webPlayUrl and (zh and "源码" or "Source") or (entry.kind == "local" and (zh and "开发" or "Edit") or "Remix"), -- 954
+									disabled = not activePage or preparing or transitioning, -- 954
+									onTapped = function() return commit("remix") end -- 954
+								} -- 954
+							) -- 954
+						else -- 954
+							____temp_52 = nil -- 965
+						end -- 965
+						__TS__SparseArrayPush( -- 965
+							____array_55, -- 965
+							____React_createElement_54( -- 965
+								"node", -- 965
+								____temp_53, -- 965
+								____temp_50, -- 965
+								____temp_51, -- 965
+								____temp_52, -- 965
+								React.createElement( -- 965
+									MobileButton, -- 966
+									{ -- 966
+										tag = activePage and "mobile-feed-play" or nil, -- 966
+										x = infoWidth - actionWidth, -- 966
+										y = 0, -- 966
+										width = actionWidth, -- 966
+										height = actionHeight, -- 966
+										fontSize = actionFontSize, -- 966
+										text = entry.webPlayUrl and (zh and "在线试玩" or (actionWidth < 95 and "Play" or "Play online")) or (zh and "试玩" or "Play"), -- 966
+										primary = true, -- 966
+										disabled = not activePage or preparing or transitioning, -- 966
+										onTapped = function() return commit("play") end -- 966
+									} -- 966
+								) -- 966
+							) -- 966
+						) -- 966
+						return ____React_createElement_59( -- 852
+							"node", -- 852
+							____temp_57, -- 852
+							____React_createElement_result_58, -- 852
+							____temp_49, -- 852
+							____React_createElement_56(__TS__SparseArraySpread(____array_55)) -- 852
+						) -- 852
+					end -- 847
+				) -- 847
+				local ____temp_60 -- 983
+				if prepareStatus ~= "" or item.launchError or gamepadUsed then -- 983
+					____temp_60 = React.createElement("label", { -- 983
+						x = infoX, -- 983
+						y = gestureHintY, -- 983
+						anchorX = 0, -- 983
+						fontName = fontName, -- 983
+						fontSize = 11, -- 983
+						text = item.launchError or (prepareStatus ~= "" and prepareStatus or (zh and "↑↓ 浏览 · ←→ 选择 · A 确认 · Start 列表" or "↑↓ Browse · ←→ Select · A Confirm · Start List")), -- 983
+						textWidth = infoWidth, -- 983
+						alignment = "Left", -- 983
+						color3 = 8159855 -- 983
+					}) -- 983
+				else -- 983
+					____temp_60 = nil -- 1002
+				end -- 1002
+				____temp_66 = ____React_createElement_65( -- 838
+					"clip-node", -- 838
+					____temp_64, -- 838
+					____React_createElement_63("node", ____temp_61, ____TS__ArrayMap_result_62, ____temp_60) -- 838
+				) -- 838
+			else -- 838
+				____temp_66 = React.createElement( -- 1005
+					"node", -- 1005
+					nil, -- 1005
+					React.createElement("label", { -- 1005
+						x = left + usableWidth / 2, -- 1005
+						y = bottom + usableHeight / 2 + 20, -- 1005
+						fontName = fontName, -- 1005
+						fontSize = 22, -- 1005
+						text = tab == "discover" and discoverEmptyTitle or (zh and "没有可运行的本地作品" or "No runnable local games"), -- 1005
+						color3 = 3159339 -- 1005
+					}), -- 1005
+					React.createElement("label", { -- 1005
+						x = left + usableWidth / 2, -- 1005
+						y = bottom + usableHeight / 2 - 28, -- 1005
+						fontName = fontName, -- 1005
+						fontSize = 14, -- 1005
+						text = tab == "discover" and discoverError ~= "" and discoverError or (zh and "切换标签或稍后重试" or "Switch tabs or retry later"), -- 1005
+						textWidth = usableWidth - 48, -- 1005
+						color3 = tab == "discover" and discoverError ~= "" and 16739179 or 8159855 -- 1005
+					}) -- 1005
+				) -- 1005
+			end -- 1005
+			____createOpen_67 = ____temp_66 -- 838
+		end -- 838
+		__TS__SparseArrayPush(____array_93, ____createOpen_67) -- 838
+		local ____temp_68 -- 1026
+		if not createOpen and item == nil and tab == "local" then -- 1026
+			____temp_68 = React.createElement( -- 1026
+				"node", -- 1026
+				nil, -- 1026
+				React.createElement(MobileButton, { -- 1026
+					tag = "mobile-empty-new", -- 1026
+					x = left + 20, -- 1026
+					y = bottom + 24, -- 1026
+					width = (usableWidth - 52) / 2, -- 1026
+					text = zh and "新建作品" or "New game", -- 1026
+					onTapped = openCreate -- 1026
+				}), -- 1026
+				React.createElement( -- 1026
+					MobileButton, -- 1036
+					{ -- 1036
+						tag = "mobile-empty-import", -- 1036
+						x = left + 32 + (usableWidth - 52) / 2, -- 1036
+						y = bottom + 24, -- 1036
+						width = (usableWidth - 52) / 2, -- 1036
+						text = zh and "导入作品包" or "Import package", -- 1036
+						fontSize = 15, -- 1036
+						primary = true, -- 1036
+						onTapped = function() return openPackage("add", nil, true) end -- 1036
+					} -- 1036
+				) -- 1036
+			) -- 1036
+		else -- 1036
+			____temp_68 = nil -- 1047
+		end -- 1047
+		__TS__SparseArrayPush(____array_93, ____temp_68) -- 1047
+		local ____temp_69 -- 1048
+		if item == nil and tab == "discover" and syncDiscover then -- 1048
+			____temp_69 = React.createElement( -- 1048
+				MobileButton, -- 1049
+				{ -- 1049
+					tag = "mobile-feed-empty-index", -- 1049
+					x = left + (usableWidth - 160) / 2, -- 1049
+					y = bottom + 24, -- 1049
+					width = 160, -- 1049
+					text = discoverError ~= "" and (zh and "重试" or "Retry") or (zh and "作品目录" or "Game index"), -- 1049
+					onTapped = function() -- 1049
+						if discoverError ~= "" then -- 1049
+							refreshDiscover(true) -- 1055
+						else -- 1055
+							openProjectIndex() -- 1055
+						end -- 1055
+					end -- 1055
+				} -- 1055
+			) -- 1055
+		else -- 1055
+			____temp_69 = nil -- 1057
+		end -- 1057
+		__TS__SparseArrayPush(____array_93, ____temp_69) -- 1057
+		local ____React_createElement_74 = React.createElement -- 1057
+		local ____array_73 = __TS__SparseArrayNew( -- 1057
+			"node", -- 1057
+			{tag = "mobile-feed-header", ref = headerRef, order = headerRenderOrder}, -- 1057
+			React.createElement(RoundedSurface, { -- 1057
+				x = 0, -- 1057
+				y = bottom + usableHeight - 76, -- 1057
+				width = width, -- 1057
+				height = height - bottom - usableHeight + 76, -- 1057
+				radius = 0, -- 1057
+				fillColor = goTheme.backgroundTop -- 1057
+			}) -- 1057
+		) -- 1057
+		local ____settingsOpen_70 -- 1067
+		if settingsOpen then -- 1067
+			____settingsOpen_70 = React.createElement("node", { -- 1067
+				width = width, -- 1067
+				height = height, -- 1067
+				anchorX = 0, -- 1067
+				anchorY = 0, -- 1067
+				touchEnabled = true, -- 1067
+				swallowTouches = true, -- 1067
+				onTapped = closeSettings -- 1067
+			}) -- 1067
+		else -- 1067
+			____settingsOpen_70 = nil -- 1077
+		end -- 1077
+		__TS__SparseArrayPush( -- 1077
+			____array_73, -- 1077
+			____settingsOpen_70, -- 1077
+			React.createElement( -- 1077
+				"node", -- 1077
+				{ -- 1077
+					tag = "mobile-feed-scene-toggle", -- 1077
+					x = left + 20, -- 1077
+					y = bottom + usableHeight - 58, -- 1077
+					width = 140, -- 1077
+					height = 40, -- 1077
+					anchorX = 0, -- 1077
+					anchorY = 0, -- 1077
+					touchEnabled = not preparing and not transitioning, -- 1077
+					swallowTouches = true, -- 1077
+					onMount = pressFeedback, -- 1077
+					onTapped = function() -- 1077
+						____local = getLocalEntries() -- 1090
+						setTab(tab == "local" and "discover" or "local") -- 1091
+					end -- 1089
+				}, -- 1089
+				React.createElement( -- 1089
+					"node", -- 1089
+					{ref = swapRef, x = 8, y = 20}, -- 1089
+					React.createElement(GoIcon, { -- 1089
+						name = "swap", -- 1089
+						x = -8, -- 1089
+						y = -8, -- 1089
+						size = 16, -- 1089
+						color = 4290155559 -- 1089
+					}) -- 1089
+				), -- 1089
+				React.createElement("label", { -- 1089
+					x = 27, -- 1089
+					y = 20, -- 1089
+					anchorX = 0, -- 1089
+					fontName = goTheme.headingFont, -- 1089
+					fontSize = 17, -- 1089
+					text = tab == "local" and (zh and "本地" or "Local") or (zh and "发现" or "Discover"), -- 1089
+					color3 = 3159339, -- 1089
+					alignment = "Left" -- 1089
+				}), -- 1089
+				React.createElement("label", { -- 1089
+					x = zh and 76 or 104, -- 1089
+					y = 20, -- 1089
+					anchorX = 0, -- 1089
+					fontName = fontName, -- 1089
+					fontSize = 11, -- 1089
+					text = tab == "local" and (zh and "发现" or "Discover") or (zh and "本地" or "Local"), -- 1089
+					color3 = 9147006, -- 1089
+					alignment = "Left" -- 1089
+				}) -- 1089
+			) -- 1089
+		) -- 1089
+		local ____options_createProject_71 -- 1118
+		if options.createProject then -- 1118
+			____options_createProject_71 = React.createElement(MobileNewButton, { -- 1118
+				tag = "mobile-feed-create", -- 1118
+				x = left + usableWidth - 140, -- 1118
+				y = bottom + usableHeight - 54, -- 1118
+				text = zh and "制造" or "Create", -- 1118
+				onTapped = openCreate -- 1118
+			}) -- 1118
+		else -- 1118
+			____options_createProject_71 = nil -- 1126
+		end -- 1126
+		__TS__SparseArrayPush( -- 1126
+			____array_73, -- 1126
+			____options_createProject_71, -- 1126
+			React.createElement( -- 1126
+				"node", -- 1126
+				{ -- 1126
+					onMount = pressFeedback, -- 1126
+					tag = "mobile-feed-settings", -- 1126
+					x = left + usableWidth - 52, -- 1126
+					y = bottom + usableHeight - 56, -- 1126
+					width = 36, -- 1126
+					height = 36, -- 1126
+					anchorX = 0, -- 1126
+					anchorY = 0, -- 1126
+					touchEnabled = not preparing and not transitioning, -- 1126
+					swallowTouches = true, -- 1126
+					onTapped = function() -- 1126
+						cancelGuide() -- 1139
+						if settingsOpen then -- 1139
+							closeSettings() -- 1140
+						else -- 1140
+							settingsOpen = true -- 1142
+							render() -- 1143
+						end -- 1143
+					end -- 1138
+				}, -- 1138
+				React.createElement( -- 1138
+					"node", -- 1138
+					{ -- 1138
+						ref = gearRef, -- 1138
+						x = 18, -- 1138
+						y = 18, -- 1138
+						onMount = function(node) -- 1138
+							if settingsOpen and not App.reducedMotion then -- 1138
+								node:perform(Angle(0.36, 0, 65, Ease.OutCubic)) -- 1152
+							end -- 1152
+						end -- 1151
+					}, -- 1151
+					React.createElement(GoIcon, {name = "settings", x = -10, y = -10, size = 20}) -- 1151
+				) -- 1151
+			) -- 1151
+		) -- 1151
+		local ____settingsOpen_72 -- 1158
+		if settingsOpen then -- 1158
+			____settingsOpen_72 = React.createElement( -- 1158
+				"node", -- 1158
+				{ -- 1158
+					ref = menuRef, -- 1158
+					tag = "mobile-feed-settings-menu", -- 1158
+					x = left + usableWidth - 20, -- 1158
+					y = bottom + usableHeight - 64, -- 1158
+					width = 174, -- 1158
+					height = settingsHeight, -- 1158
+					anchorX = 1, -- 1158
+					anchorY = 1, -- 1158
+					onMount = function(node) return node:perform(Spawn( -- 1158
+						Opacity(App.reducedMotion and 0 or 0.2, 0, 1), -- 1171
+						Scale(App.reducedMotion and 0 or 0.29, App.reducedMotion and 1 or 0.86, 1, Ease.OutBack) -- 1172
+					)) end -- 1172
+				}, -- 1172
+				React.createElement(RoundedSurface, { -- 1172
+					width = 174, -- 1172
+					height = settingsHeight, -- 1172
+					radius = 12, -- 1172
+					fillColor = 4294769912, -- 1172
+					borderWidth = 0.7, -- 1172
+					borderColor = 4292006855, -- 1172
+					shadow = true -- 1172
+				}), -- 1172
+				__TS__ArrayMap( -- 1186
+					settingsActions, -- 1186
+					function(____, action, i) return React.createElement( -- 1186
+						"node", -- 1186
+						{ -- 1186
+							tag = action.tag, -- 1186
+							x = 6, -- 1186
+							y = settingsHeight - 48 * (i + 1), -- 1186
+							width = 162, -- 1186
+							height = 42, -- 1186
+							anchorX = 0, -- 1186
+							anchorY = 0, -- 1186
+							touchEnabled = true, -- 1186
+							swallowTouches = true, -- 1186
+							onMount = pressFeedback, -- 1186
+							onTapped = function() -- 1186
+								settingsOpen = false -- 1191
+								render() -- 1192
+								action.run() -- 1193
+							end -- 1190
+						}, -- 1190
+						React.createElement(GoIcon, {name = action.icon, x = 10, y = 12, size = 18}), -- 1190
+						React.createElement("label", { -- 1190
+							x = 38, -- 1190
+							y = 21, -- 1190
+							anchorX = 0, -- 1190
+							fontName = fontName, -- 1190
+							fontSize = 13, -- 1190
+							text = action.text, -- 1190
+							color3 = 3159339, -- 1190
+							alignment = "Left" -- 1190
+						}) -- 1190
+					) end -- 1190
+				) -- 1190
+			) -- 1190
+		else -- 1190
+			____settingsOpen_72 = nil -- 1201
+		end -- 1201
+		__TS__SparseArrayPush(____array_73, ____settingsOpen_72) -- 1201
+		__TS__SparseArrayPush( -- 1201
+			____array_93, -- 1201
+			____React_createElement_74(__TS__SparseArraySpread(____array_73)) -- 1201
+		) -- 1201
+		local ____temp_76 -- 1204
+		if managementOpen and canManage and item then -- 1204
+			____temp_76 = (function() -- 1204
+				local menuWidth = math.min(208, infoWidth) -- 1205
+				local ____array_75 = __TS__SparseArrayNew(table.unpack(canShare and ({{ -- 1205
+					tag = "mobile-feed-share", -- 1207
+					text = zh and "分享作品" or "Share game", -- 1207
+					action = function() -- 1207
+						closeManagement() -- 1207
+						openPackage("share") -- 1207
+					end -- 1207
+				}}) or ({}))) -- 1207
+				__TS__SparseArrayPush( -- 1207
+					____array_75, -- 1207
+					table.unpack(canSync and ({{ -- 1208
+						tag = "mobile-feed-sync", -- 1208
+						text = zh and "同步上游" or "Sync upstream", -- 1208
+						action = function() -- 1208
+							managementOpen = false -- 1208
+							synchronize(item, false) -- 1208
+						end -- 1208
+					}}) or ({})) -- 1208
+				) -- 1208
+				local actions = {__TS__SparseArraySpread(____array_75)} -- 1206
+				local menuPadding = 12 -- 1210
+				local actionGap = 8 -- 1211
+				local menuHeight = menuPadding * 2 + #actions * 48 + (#actions - 1) * actionGap -- 1212
+				return React.createElement( -- 1213
+					"node", -- 1213
+					{ -- 1213
+						tag = "mobile-feed-management-menu", -- 1213
+						order = 1500, -- 1213
+						renderOrder = 1500, -- 1213
+						renderGroup = true, -- 1213
+						width = width, -- 1213
+						height = height, -- 1213
+						anchorX = 0, -- 1213
+						anchorY = 0, -- 1213
+						touchEnabled = true, -- 1213
+						swallowTouches = true, -- 1213
+						onTapped = closeManagement -- 1213
+					}, -- 1213
+					React.createElement( -- 1213
+						"draw-node", -- 1213
+						{x = width / 2, y = height / 2}, -- 1213
+						React.createElement("rect-shape", {width = width, height = height, fillColor = 855638016}) -- 1213
+					), -- 1213
+					React.createElement( -- 1213
+						"node", -- 1213
+						{ -- 1213
+							x = infoX + infoWidth - menuWidth, -- 1213
+							y = math.max(bottom + 16, infoTop - 26 - menuHeight), -- 1213
+							width = menuWidth, -- 1213
+							height = menuHeight, -- 1213
+							anchorX = 0, -- 1213
+							anchorY = 0, -- 1213
+							touchEnabled = true, -- 1213
+							swallowTouches = true -- 1213
+						}, -- 1213
+						React.createElement( -- 1213
+							"draw-node", -- 1213
+							{renderOrder = 1}, -- 1213
+							React.createElement( -- 1213
+								"polygon-shape", -- 1213
+								{ -- 1213
+									verts = roundedRectVerts(menuWidth, menuHeight, 16), -- 1213
+									fillColor = colors.panelRaised, -- 1213
+									borderWidth = 1, -- 1213
+									borderColor = colors.border -- 1213
+								} -- 1213
+							) -- 1213
+						), -- 1213
+						__TS__ArrayMap( -- 1219
+							actions, -- 1219
+							function(____, action, i) return React.createElement(OverlayActionButton, { -- 1219
+								key = action.tag, -- 1219
+								tag = action.tag, -- 1219
+								x = menuPadding, -- 1219
+								y = menuHeight - menuPadding - 48 - i * (48 + actionGap), -- 1219
+								width = menuWidth - menuPadding * 2, -- 1219
+								text = action.text, -- 1219
+								fontSize = 15, -- 1219
+								onTapped = action.action -- 1219
+							}) end -- 1219
+						) -- 1219
+					) -- 1219
+				) -- 1219
+			end)() -- 1204
+		else -- 1204
+			____temp_76 = nil -- 1224
+		end -- 1224
+		__TS__SparseArrayPush(____array_93, ____temp_76) -- 1224
+		local ____syncConfirmation_77 -- 1225
+		if syncConfirmation then -- 1225
+			____syncConfirmation_77 = React.createElement( -- 1225
+				"node", -- 1225
+				{ -- 1225
+					tag = "mobile-feed-sync-confirmation", -- 1225
+					order = 2000, -- 1225
+					renderOrder = 2000, -- 1225
+					renderGroup = true, -- 1225
+					width = width, -- 1225
+					height = height, -- 1225
+					anchorX = 0, -- 1225
+					anchorY = 0, -- 1225
+					touchEnabled = true, -- 1225
+					swallowTouches = true, -- 1225
+					onTapped = function() -- 1225
+					end -- 1226
+				}, -- 1226
+				React.createElement( -- 1226
+					"draw-node", -- 1226
+					nil, -- 1226
+					React.createElement("rect-shape", { -- 1226
+						centerX = width / 2, -- 1226
+						centerY = height / 2, -- 1226
+						width = width, -- 1226
+						height = height, -- 1226
+						fillColor = 3490318859 -- 1226
+					}) -- 1226
+				), -- 1226
+				React.createElement( -- 1226
+					"node", -- 1226
+					{ -- 1226
+						x = left + (usableWidth - math.min(440, usableWidth - 24)) / 2, -- 1226
+						y = bottom + (usableHeight - math.min(310, usableHeight - 24)) / 2, -- 1226
+						width = math.min(440, usableWidth - 24), -- 1226
+						height = math.min(310, usableHeight - 24), -- 1226
+						anchorX = 0, -- 1226
+						anchorY = 0 -- 1226
+					}, -- 1226
+					React.createElement( -- 1226
+						"draw-node", -- 1226
+						{renderOrder = 1}, -- 1226
+						React.createElement( -- 1226
+							"polygon-shape", -- 1226
+							{ -- 1226
+								verts = roundedRectVerts( -- 1226
+									math.min(440, usableWidth - 24), -- 1230
+									math.min(310, usableHeight - 24), -- 1230
+									24 -- 1230
+								), -- 1230
+								fillColor = goTheme.panel, -- 1230
+								borderWidth = 1, -- 1230
+								borderColor = goTheme.border -- 1230
+							} -- 1230
+						) -- 1230
+					), -- 1230
+					React.createElement( -- 1230
+						"label", -- 1230
+						{ -- 1230
+							x = 20, -- 1230
+							y = math.min(310, usableHeight - 24) - 32, -- 1230
+							anchorX = 0, -- 1230
+							fontName = fontName, -- 1230
+							fontSize = 20, -- 1230
+							color3 = goTheme.text, -- 1230
+							text = zh and "同步失败，是否强制同步？" or "Sync failed. Force sync?", -- 1230
+							textWidth = math.min(440, usableWidth - 24) - 40, -- 1230
+							alignment = "Left", -- 1230
+							renderOrder = 2 -- 1230
+						} -- 1230
+					), -- 1230
+					React.createElement( -- 1230
+						"label", -- 1230
+						{ -- 1230
+							x = 20, -- 1230
+							y = math.min(310, usableHeight - 24) - 82, -- 1230
+							anchorX = 0, -- 1230
+							fontName = fontName, -- 1230
+							fontSize = 13, -- 1230
+							color3 = goTheme.muted, -- 1230
+							text = conciseDescription(syncFailure, 90), -- 1230
+							textWidth = math.min(440, usableWidth - 24) - 40, -- 1230
+							alignment = "Left", -- 1230
+							renderOrder = 2 -- 1230
+						} -- 1230
+					), -- 1230
+					React.createElement( -- 1230
+						"label", -- 1230
+						{ -- 1230
+							x = 20, -- 1230
+							y = math.min(310, usableHeight - 24) - 158, -- 1230
+							anchorX = 0, -- 1230
+							fontName = fontName, -- 1230
+							fontSize = 14, -- 1230
+							color3 = goTheme.danger, -- 1230
+							text = zh and "将放弃本地所有修改、提交和新增文件，用当前 Catalog 的工程替换。此操作无法撤销。" or "Discard all local edits, commits and added files, replacing this project from the current Catalog. This cannot be undone.", -- 1230
+							textWidth = math.min(440, usableWidth - 24) - 40, -- 1230
+							alignment = "Left", -- 1230
+							renderOrder = 2 -- 1230
+						} -- 1230
+					), -- 1230
+					React.createElement( -- 1230
+						OverlayActionButton, -- 1239
+						{ -- 1239
+							tag = "mobile-feed-sync-cancel", -- 1239
+							x = 20, -- 1239
+							width = (math.min(440, usableWidth - 24) - 52) / 2, -- 1239
+							text = zh and "保留本地" or "Keep local", -- 1239
+							onTapped = dismissSyncConfirmation -- 1239
+						} -- 1239
+					), -- 1239
+					React.createElement( -- 1239
+						OverlayActionButton, -- 1241
+						{ -- 1241
+							tag = "mobile-feed-sync-force", -- 1241
+							x = 32 + (math.min(440, usableWidth - 24) - 52) / 2, -- 1241
+							width = (math.min(440, usableWidth - 24) - 52) / 2, -- 1241
+							text = zh and "强制同步" or "Force sync", -- 1241
+							danger = true, -- 1241
+							onTapped = function() -- 1241
+								if syncConfirmation then -- 1241
+									synchronize(syncConfirmation, true) -- 1242
+								end -- 1242
+							end -- 1242
+						} -- 1242
+					) -- 1242
+				) -- 1242
+			) -- 1242
+		else -- 1242
+			____syncConfirmation_77 = nil -- 1244
+		end -- 1244
+		__TS__SparseArrayPush(____array_93, ____syncConfirmation_77) -- 1244
+		local ____preparing_84 -- 1245
+		if preparing then -- 1245
+			local ____React_createElement_83 = React.createElement -- 1245
+			local ____array_82 = __TS__SparseArrayNew( -- 1245
+				"node", -- 1245
+				{ -- 1245
+					tag = "mobile-feed-download", -- 1245
+					order = 2000, -- 1245
+					width = width, -- 1245
+					height = height, -- 1245
+					anchorX = 0, -- 1245
+					anchorY = 0, -- 1245
+					touchEnabled = true, -- 1245
+					swallowTouches = true -- 1245
+				}, -- 1245
+				React.createElement(RoundedSurface, {width = width, height = height, radius = 0, fillColor = goTheme.background}), -- 1245
+				React.createElement(DoraMascot, {x = width / 2, y = height / 2 + 64, size = 58, state = "idle"}), -- 1245
+				React.createElement("label", { -- 1245
+					x = width / 2, -- 1245
+					y = height / 2 + 12, -- 1245
+					fontName = fontName, -- 1245
+					fontSize = 16, -- 1245
+					text = synchronizing and (zh and "正在同步" or "Synchronizing") or (zh and "正在下载" or "Downloading"), -- 1245
+					color3 = 3159339 -- 1245
+				}) -- 1245
+			) -- 1245
+			local ____React_createElement_81 = React.createElement -- 1245
+			local ____temp_79 = {tag = "mobile-feed-download-track"} -- 1245
+			local ____React_createElement_result_80 = React.createElement(RoundedSurface, { -- 1245
+				x = width / 2 - 100, -- 1245
+				y = height / 2 - 24, -- 1245
+				width = 200, -- 1245
+				height = 5, -- 1245
+				radius = 2.5, -- 1245
+				fillColor = goTheme.border -- 1245
+			}) -- 1245
+			local ____temp_78 -- 1267
+			if prepareProgress > 0 then -- 1267
+				____temp_78 = React.createElement(RoundedSurface, { -- 1267
+					x = width / 2 - 100, -- 1267
+					y = height / 2 - 24, -- 1267
+					width = 200 * prepareProgress, -- 1267
+					height = 5, -- 1267
+					radius = 2.5, -- 1267
+					fillColor = goTheme.brand -- 1267
+				}) -- 1267
+			else -- 1267
+				____temp_78 = nil -- 1276
+			end -- 1276
+			__TS__SparseArrayPush( -- 1276
+				____array_82, -- 1276
+				____React_createElement_81("node", ____temp_79, ____React_createElement_result_80, ____temp_78), -- 1276
+				React.createElement( -- 1276
+					"label", -- 1276
+					{ -- 1276
+						tag = "mobile-feed-download-percent", -- 1276
+						x = width / 2, -- 1276
+						y = height / 2 - 55, -- 1276
+						fontName = fontName, -- 1276
+						fontSize = 12, -- 1276
+						text = (((tostring(math.floor(prepareProgress * 100)) .. "%") .. (prepareTransferredBytes > 0 and " · " .. formatTransferBytes(prepareTransferredBytes) or "")) .. " · ") .. prepareStatus, -- 1276
+						textWidth = usableWidth - 64, -- 1276
+						color3 = 8159855 -- 1276
+					} -- 1276
+				), -- 1276
+				React.createElement(MobileButton, { -- 1276
+					tag = "mobile-feed-download-cancel", -- 1276
+					x = width / 2 - 52, -- 1276
+					y = height / 2 - 116, -- 1276
+					width = 104, -- 1276
+					text = prepareCanceled and (zh and "中断中…" or "Canceling…") or (zh and "中断" or "Cancel"), -- 1276
+					danger = true, -- 1276
+					disabled = prepareCanceled, -- 1276
+					onTapped = cancelPrepare -- 1276
+				}) -- 1276
+			) -- 1276
+			____preparing_84 = ____React_createElement_83(__TS__SparseArraySpread(____array_82)) -- 1245
+		else -- 1245
+			____preparing_84 = nil -- 1292
+		end -- 1292
+		__TS__SparseArrayPush(____array_93, ____preparing_84) -- 1292
+		local ____createOpen_92 -- 1293
+		if createOpen then -- 1293
+			____createOpen_92 = (function() -- 1294
+				local sheetHeight = math.min(createSheetHeight, usableHeight - 64) -- 1295
+				local sheetWidth = usableWidth -- 1296
+				local contentWidth = sheetWidth - 40 -- 1297
+				local actionGap = 12 -- 1298
+				local actionsWidth = shortLandscape and math.min( -- 1299
+					300, -- 1299
+					math.floor(contentWidth * 0.42) -- 1299
+				) or contentWidth -- 1299
+				local inputWidth = shortLandscape and contentWidth - actionGap - actionsWidth or contentWidth -- 1300
+				local actionX = shortLandscape and 20 + inputWidth + actionGap or 20 -- 1301
+				local actionY = shortLandscape and sheetHeight - createInputTop - createInputHeight or 20 -- 1302
+				local cancelWidth = math.floor((actionsWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 1303
+				local ____React_createElement_91 = React.createElement -- 1303
+				local ____array_90 = __TS__SparseArrayNew( -- 1303
+					"node", -- 1303
+					{ -- 1303
+						tag = "mobile-project-create-sheet", -- 1303
+						order = 10000, -- 1303
+						width = width, -- 1303
+						height = height, -- 1303
+						anchorX = 0, -- 1303
+						anchorY = 0, -- 1303
+						touchEnabled = true, -- 1303
+						swallowTouches = true -- 1303
+					}, -- 1303
+					React.createElement( -- 1303
+						"node", -- 1303
+						{ -- 1303
+							tag = "mobile-project-create-focus-observer", -- 1303
+							order = 1000, -- 1303
+							width = width, -- 1303
+							height = height, -- 1303
+							anchorX = 0, -- 1303
+							anchorY = 0, -- 1303
+							touchEnabled = true, -- 1303
+							swallowTouches = false, -- 1303
+							swallowMouseWheel = false, -- 1303
+							onTapFilter = function(touch) -- 1303
+								touch.enabled = false -- 1326
+								if not canEditCreate() then -- 1326
+									return -- 1327
+								end -- 1327
+								local input = createInputRef.current -- 1328
+								local point = input and input:convertToNodeSpace(touch.worldLocation) -- 1329
+								local inside = input and point and point.x >= 0 and point.y >= 0 and point.x <= input.width and point.y <= input.height -- 1330
+								dismissedCreateComposition = not inside and createInput.isComposing() -- 1331
+								if not inside then -- 1331
+									blurCreateInput() -- 1332
+								end -- 1332
+							end -- 1325
+						} -- 1325
+					), -- 1325
+					React.createElement( -- 1325
+						"draw-node", -- 1325
+						{ -- 1325
+							tag = "mobile-project-create-backdrop", -- 1325
+							order = 0, -- 1325
+							renderOrder = 0, -- 1325
+							x = width / 2, -- 1325
+							y = bottom + sheetHeight + (height - bottom - sheetHeight) / 2 -- 1325
+						}, -- 1325
+						React.createElement("rect-shape", {width = width, height = height - bottom - sheetHeight, fillColor = 2348810240}) -- 1325
+					) -- 1325
+				) -- 1325
+				local ____React_createElement_89 = React.createElement -- 1325
+				local ____array_88 = __TS__SparseArrayNew( -- 1325
+					"node", -- 1325
+					{ -- 1325
+						ref = createPanelRef, -- 1325
+						order = 10, -- 1325
+						renderOrder = 10, -- 1325
+						x = left, -- 1325
+						y = bottom, -- 1325
+						width = sheetWidth, -- 1325
+						height = sheetHeight, -- 1325
+						anchorX = 0, -- 1325
+						anchorY = 0, -- 1325
+						touchEnabled = true, -- 1325
+						swallowTouches = true -- 1325
+					}, -- 1325
+					React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}), -- 1325
+					React.createElement("label", { -- 1325
+						x = 20, -- 1325
+						y = sheetHeight - 24, -- 1325
+						anchorX = 0, -- 1325
+						anchorY = 1, -- 1325
+						fontName = fontName, -- 1325
+						fontSize = 22, -- 1325
+						text = zh and "新建项目" or "New project", -- 1325
+						color3 = 3159339, -- 1325
+						alignment = "Left" -- 1325
+					}), -- 1325
+					__TS__ArrayMap( -- 1369
+						{"typescript", "lua"}, -- 1369
+						function(____, language, i) return React.createElement( -- 1369
+							MobileChoiceButton, -- 1370
+							{ -- 1370
+								tag = "mobile-project-create-language-" .. language, -- 1370
+								x = 20 + i * 144, -- 1370
+								y = sheetHeight - 98, -- 1370
+								width = language == "lua" and 84 or 132, -- 1370
+								text = language == "lua" and "Lua" or "TypeScript", -- 1370
+								selected = createLanguage == language, -- 1370
+								renderOrder = 10, -- 1370
+								onTapped = function() -- 1370
+									if not canEditCreate() then -- 1370
+										return -- 1379
+									end -- 1379
+									blurCreateInput() -- 1380
+									createLanguage = language -- 1381
+									render() -- 1382
+								end -- 1378
+							} -- 1378
+						) end -- 1378
+					), -- 1378
+					React.createElement("label", { -- 1378
+						x = 20, -- 1378
+						y = sheetHeight - 110, -- 1378
+						anchorX = 0, -- 1378
+						anchorY = 1, -- 1378
+						fontName = fontName, -- 1378
+						fontSize = 14, -- 1378
+						text = zh and "项目名称" or "Project name", -- 1378
+						color3 = 8159855, -- 1378
+						alignment = "Left" -- 1378
+					}) -- 1378
+				) -- 1378
+				local ____keptInput_87 -- 1397
+				if keptInput then -- 1397
+					____keptInput_87 = nil -- 1397
+				else -- 1397
+					____keptInput_87 = React.createElement("node", { -- 1397
+						tag = "mobile-project-create-input", -- 1397
+						ref = createInputRef, -- 1397
+						renderOrder = 10, -- 1397
+						x = 20, -- 1397
+						y = sheetHeight - createInputTop - createInputHeight, -- 1397
+						width = inputWidth, -- 1397
+						height = createInputHeight, -- 1397
+						anchorX = 0, -- 1397
+						anchorY = 0, -- 1397
+						onMount = createInput.mount -- 1397
+					}) -- 1397
+				end -- 1397
+				__TS__SparseArrayPush( -- 1397
+					____array_88, -- 1397
+					____keptInput_87, -- 1397
+					React.createElement("label", { -- 1397
+						tag = "mobile-project-create-error", -- 1397
+						x = 20, -- 1397
+						y = shortLandscape and sheetHeight - createInputTop + 12 or sheetHeight - createInputTop - createInputHeight - 12, -- 1397
+						anchorX = 0, -- 1397
+						anchorY = 1, -- 1397
+						fontName = fontName, -- 1397
+						fontSize = 12, -- 1397
+						text = createError ~= "" and createError or (zh and "首次发送需求后创建项目" or "Created when you send your first request"), -- 1397
+						textWidth = inputWidth, -- 1397
+						alignment = "Left", -- 1397
+						color3 = createError ~= "" and 16739179 or 8159855 -- 1397
+					}), -- 1397
+					React.createElement(MobileButton, { -- 1397
+						tag = "mobile-project-create-cancel", -- 1397
+						x = actionX, -- 1397
+						y = actionY, -- 1397
+						width = cancelWidth, -- 1397
+						text = zh and "取消" or "Cancel", -- 1397
+						renderOrder = 10, -- 1397
+						onTapped = closeCreate -- 1397
+					}), -- 1397
+					React.createElement( -- 1397
+						MobileButton, -- 1439
+						{ -- 1439
+							tag = "mobile-project-create-submit", -- 1439
+							x = actionX + cancelWidth + actionGap, -- 1439
+							y = actionY, -- 1439
+							width = actionsWidth - cancelWidth - actionGap, -- 1439
+							text = zh and "开始制造" or "Start creating", -- 1439
+							primary = true, -- 1439
+							renderOrder = 10, -- 1439
+							onTapped = function() -- 1439
+								if not dismissedCreateComposition then -- 1439
+									submitCreate() -- 1448
+								end -- 1448
+								dismissedCreateComposition = false -- 1449
+							end -- 1447
+						} -- 1447
+					) -- 1447
+				) -- 1447
+				__TS__SparseArrayPush( -- 1447
+					____array_90, -- 1447
+					____React_createElement_89(__TS__SparseArraySpread(____array_88)) -- 1447
+				) -- 1447
+				return ____React_createElement_91(__TS__SparseArraySpread(____array_90)) -- 1304
+			end)() -- 1294
+		else -- 1294
+			____createOpen_92 = nil -- 1456
+		end -- 1456
+		__TS__SparseArrayPush(____array_93, ____createOpen_92) -- 1456
+		__TS__SparseArrayPush( -- 1456
+			____array_96, -- 1456
+			____React_createElement_94(__TS__SparseArraySpread(____array_93)) -- 1456
+		) -- 1456
+		local ____projectIndexOpen_95 -- 1458
+		if projectIndexOpen then -- 1458
+			____projectIndexOpen_95 = React.createElement( -- 1458
+				ProjectIndex, -- 1459
+				{ -- 1459
+					entries = entries(), -- 1459
+					kind = tab, -- 1459
+					current = current(), -- 1459
+					x = left, -- 1459
+					y = bottom, -- 1459
+					width = usableWidth, -- 1459
+					height = usableHeight, -- 1459
+					zh = zh, -- 1459
+					discoverEmptyTitle = discoverEmptyTitle, -- 1459
+					refreshing = catalogSyncing, -- 1459
+					refreshStatus = catalogStatus, -- 1459
+					onRefresh = syncDiscover and (function() return refreshDiscover(true) end) or nil, -- 1459
+					onStatusReady = function(____, update) -- 1459
+						catalogStatusView = update -- 1473
+					end, -- 1472
+					onClose = function() -- 1472
+						projectIndexOpen = false -- 1476
+						render() -- 1477
+					end, -- 1475
+					onSelect = function(____, entry) -- 1475
+						projectIndexOpen = false -- 1480
+						local location = resolveFeedLocation(____local, discover, entry) -- 1481
+						tab = location.tab -- 1482
+						index = location.index -- 1483
+						render() -- 1484
+					end -- 1479
+				} -- 1479
+			) -- 1479
+		else -- 1479
+			____projectIndexOpen_95 = nil -- 1487
+		end -- 1487
+		__TS__SparseArrayPush(____array_96, ____projectIndexOpen_95) -- 1487
+		local scene = ____toNode_98(____React_createElement_97(__TS__SparseArraySpread(____array_96))) -- 716
+		if scene ~= nil then -- 716
+			host:addChild(scene) -- 1490
+		end -- 1490
+		if keptInput and createPanelRef.current then -- 1490
+			keptInput.position = Vec2( -- 1492
+				20, -- 1492
+				math.min(createSheetHeight, usableHeight - 64) - createInputTop - createInputHeight -- 1492
+			) -- 1492
+			createPanelRef.current:addChild(keptInput) -- 1493
+		end -- 1493
+		createInput.refresh() -- 1495
+		if restoreFocus and not keptInput and createOpen then -- 1495
+			createInput.focus(false) -- 1496
+		end -- 1496
+	end -- 633
+	attachGamepad( -- 1499
+		host, -- 1499
+		{ -- 1499
+			initialTag = "mobile-feed-play", -- 1500
+			isEnabled = function() return isActive() and not isMobileLLMOpen() and not updatePanel and not packagePanel and not transitioning end, -- 1501
+			onActive = function() -- 1502
+				gamepadUsed = true -- 1503
+				render() -- 1504
+			end, -- 1502
+			onBack = function() -- 1506
+				if preparing then -- 1506
+					cancelPrepare() -- 1507
+				elseif managementOpen then -- 1507
+					closeManagement() -- 1508
+				elseif syncConfirmation then -- 1508
+					dismissSyncConfirmation() -- 1509
+				elseif projectIndexOpen then -- 1509
+					projectIndexOpen = false -- 1510
+					render() -- 1510
+				elseif createInput.isFocused() then -- 1510
+					blurCreateInput() -- 1511
+				elseif createOpen then -- 1511
+					closeCreate() -- 1512
+				elseif settingsOpen then -- 1512
+					settingsOpen = false -- 1514
+					render() -- 1515
+				else -- 1515
+					switchMode() -- 1516
+				end -- 1516
+			end, -- 1506
+			onActivate = function(target) -- 1518
+				if target.tag == "mobile-project-create-input" then -- 1518
+					target:emit("GamepadActivate") -- 1519
+				else -- 1519
+					if createInput.isComposing() then -- 1519
+						blurCreateInput() -- 1522
+						return -- 1523
+					end -- 1523
+					blurCreateInput() -- 1525
+					dismissedCreateComposition = false -- 1526
+					target:emit("Tapped") -- 1527
+				end -- 1527
+			end, -- 1518
+			onButton = function(button) -- 1530
+				if preparing or createOpen or syncConfirmation or managementOpen or projectIndexOpen or settingsOpen then -- 1530
+					return false -- 1531
+				end -- 1531
+				repeat -- 1531
+					local ____switch220 = button -- 1531
+					local ____cond220 = ____switch220 == "dpup" -- 1531
+					if ____cond220 then -- 1531
+						commit("previous") -- 1534
+						return true -- 1535
+					end -- 1535
+					____cond220 = ____cond220 or ____switch220 == "dpdown" -- 1535
+					if ____cond220 then -- 1535
+						commit("next") -- 1537
+						return true -- 1538
+					end -- 1538
+					____cond220 = ____cond220 or ____switch220 == "leftshoulder" -- 1538
+					if ____cond220 then -- 1538
+						setTab("discover") -- 1540
+						return true -- 1541
+					end -- 1541
+					____cond220 = ____cond220 or ____switch220 == "rightshoulder" -- 1541
+					if ____cond220 then -- 1541
+						setTab("local") -- 1543
+						return true -- 1544
+					end -- 1544
+					____cond220 = ____cond220 or ____switch220 == "back" -- 1544
+					if ____cond220 then -- 1544
+						settingsOpen = true -- 1546
+						render() -- 1547
+						return true -- 1548
+					end -- 1548
+					____cond220 = ____cond220 or ____switch220 == "x" -- 1548
+					if ____cond220 then -- 1548
+						commit("remix") -- 1550
+						return true -- 1551
+					end -- 1551
+					____cond220 = ____cond220 or ____switch220 == "y" -- 1551
+					if ____cond220 then -- 1551
+						local ____opt_99 = findGamepadNode(host, "mobile-feed-create") -- 1551
+						if ____opt_99 ~= nil then -- 1551
+							____opt_99:emit("Tapped") -- 1553
+						end -- 1553
+						return true -- 1554
+					end -- 1554
+					____cond220 = ____cond220 or ____switch220 == "start" -- 1554
+					if ____cond220 then -- 1554
+						openProjectIndex() -- 1556
+						return true -- 1557
+					end -- 1557
+					do -- 1557
+						return false -- 1559
+					end -- 1559
+				until true -- 1559
+			end -- 1530
+		} -- 1530
+	) -- 1530
+	host:onAppChange(function(setting) -- 1563
+		if setting == "Locale" then -- 1563
+			local activeEntry = current() -- 1565
+			managementOpen = false -- 1566
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 1567
+			____local = getLocalEntries() -- 1568
+			discover = getDiscoverEntries() -- 1569
+			local location = resolveFeedLocation(____local, discover, activeEntry) -- 1570
+			tab = location.tab -- 1571
+			index = location.index -- 1572
+			render() -- 1573
+		elseif setting == "Size" then -- 1573
+			render() -- 1574
+		end -- 1574
+	end) -- 1563
+	host:onAppEvent(function(event) -- 1576
+		if event == "BackButton" then -- 1576
+			if preparing then -- 1576
+				cancelPrepare() -- 1578
+			elseif managementOpen then -- 1578
+				closeManagement() -- 1579
+			elseif syncConfirmation then -- 1579
+				dismissSyncConfirmation() -- 1580
+			elseif settingsOpen then -- 1580
+				settingsOpen = false -- 1582
+				render() -- 1583
+			elseif projectIndexOpen then -- 1583
+				projectIndexOpen = false -- 1585
+				render() -- 1586
+			elseif createOpen then -- 1586
+				closeCreate() -- 1587
+			end -- 1587
+		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 1587
+			blurCreateInput() -- 1588
+		end -- 1588
+	end) -- 1576
+	host:onCleanup(function() -- 1590
+		if updatePanel ~= nil then -- 1590
+			updatePanel:removeFromParent(true) -- 1591
+		end -- 1591
+		blurCreateInput() -- 1592
+		active = false -- 1593
+		if packagePanel ~= nil then -- 1593
+			packagePanel:removeFromParent(true) -- 1594
+		end -- 1594
+		packagePanel = nil -- 1595
+	end) -- 1590
+	host:slot( -- 1597
+		"RestoreFeedEntry", -- 1597
+		function(entry) -- 1597
+			if not isActive() or HttpServer.wsConnectionCount > 0 then -- 1597
+				return -- 1598
+			end -- 1598
+			managementOpen = false -- 1599
+			returnEntry = entry -- 1600
+			____local = getLocalEntries() -- 1601
+			discover = getDiscoverEntries() -- 1602
+			local location = resolveFeedLocation(____local, discover, entry) -- 1603
+			tab = location.tab -- 1604
+			index = location.index -- 1605
+			render() -- 1606
+		end -- 1597
+	) -- 1597
+	host:slot( -- 1608
+		"SuspendLocalUI", -- 1608
+		function() -- 1608
+			if packagePanel then -- 1608
+				packagePanel.visible = false -- 1609
+			end -- 1609
+			blurCreateInput() -- 1610
+			cancelGuide() -- 1611
+			transitionRevision = transitionRevision + 1 -- 1612
+			transitioning = false -- 1613
+		end -- 1608
+	) -- 1608
+	host:slot( -- 1615
+		"ResumeLocalUI", -- 1615
+		function() -- 1615
+			if packagePanel then -- 1615
+				packagePanel.visible = host.visible -- 1616
+			end -- 1616
+			leaving = false -- 1617
+			render() -- 1618
+		end -- 1615
+	) -- 1615
+	refreshDiscover = function(force) -- 1620
+		if not syncDiscover or catalogSyncing or not isActive() then -- 1620
+			return -- 1621
+		end -- 1621
+		catalogSyncing = true -- 1622
+		catalogStatus = zh and "正在同步资源目录…" or "Syncing Catalog…" -- 1623
+		discoverError = "" -- 1624
+		render() -- 1625
+		syncDiscover( -- 1626
+			function(message) -- 1626
+				if not isActive() then -- 1626
+					return -- 1627
+				end -- 1627
+				catalogStatus = message -- 1628
+				if catalogStatusView ~= nil then -- 1628
+					catalogStatusView(message) -- 1629
+				end -- 1629
+			end, -- 1626
+			function(success, message) -- 1630
+				if not isActive() then -- 1630
+					return -- 1631
+				end -- 1631
+				catalogSyncing = false -- 1632
+				catalogStatus = success and (zh and "目录已更新" or "Catalog updated") or (zh and "刷新失败：" or "Refresh failed: ") .. (message or (zh and "请重试" or "Try again")) -- 1633
+				local selected = force and current() or (returnEntry or rememberedEntries[tab] or current()) -- 1634
+				local previousCount = #discover -- 1635
+				local refreshed = getDiscoverEntries() -- 1636
+				if success or #refreshed > 0 then -- 1636
+					discover = refreshed -- 1637
+				end -- 1637
+				discoverError = success and "" or (message ~= nil and message ~= "" and message or (zh and "资源目录同步失败" or "Catalog sync failed")) -- 1638
+				if not force and not projectIndexOpen then -- 1638
+					tab = resolveDiscoverRefreshTab( -- 1641
+						tab, -- 1641
+						userSelectedTab, -- 1641
+						previousCount, -- 1641
+						#discover, -- 1641
+						#____local -- 1641
+					) -- 1641
+				end -- 1641
+				if selected ~= nil then -- 1641
+					local location = resolveFeedLocation(____local, discover, selected) -- 1643
+					if location.tab == tab then -- 1643
+						index = location.index -- 1644
+					end -- 1644
+				end -- 1644
+				index = normalizeFeedIndex( -- 1646
+					index, -- 1646
+					#entries() -- 1646
+				) -- 1646
+				render() -- 1647
+			end, -- 1630
+			force -- 1648
+		) -- 1648
+	end -- 1620
+	if syncDiscover then -- 1620
+		refreshDiscover(false) -- 1650
+	else -- 1650
+		render() -- 1651
+	end -- 1651
+	return host -- 1652
+end -- 106
+return ____exports -- 106

@@ -4,1392 +4,1430 @@ local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
 local __TS__ArrayFlatMap = ____lualib.__TS__ArrayFlatMap -- 1
-local __TS__ArrayFindIndex = ____lualib.__TS__ArrayFindIndex -- 1
-local __TS__ArraySlice = ____lualib.__TS__ArraySlice -- 1
 local __TS__ArrayFind = ____lualib.__TS__ArrayFind -- 1
+local __TS__ArrayFindIndex = ____lualib.__TS__ArrayFindIndex -- 1
 local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
 local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
 local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
 local ____exports = {} -- 1
-local compactText -- 1
-local ____DoraX = require("DoraX") -- 1
-local React = ____DoraX.React -- 1
-local reference = ____DoraX.reference -- 1
-local toNode = ____DoraX.toNode -- 1
-local ____Gamepad = require("Dev.Mobile.Gamepad") -- 2
-local attachGamepad = ____Gamepad.attachGamepad -- 2
-local ____Dora = require("Dora") -- 3
-local App = ____Dora.App -- 3
-local DB = ____Dora.DB -- 3
-local Director = ____Dora.Director -- 3
-local HttpServer = ____Dora.HttpServer -- 3
-local Node = ____Dora.Node -- 3
-local ____LLMConfigMigration = require("Agent.Config.LLMConfigMigration") -- 4
-local upgradeLLMConfig = ____LLMConfigMigration.upgradeLLMConfig -- 4
-local ____Defaults = require("Agent.Config.Defaults") -- 5
-local AGENT_DEFAULTS = ____Defaults.AGENT_DEFAULTS -- 5
-local ____ProviderPresets = require("Agent.Config.ProviderPresets") -- 6
-local LLM_PROVIDER_PRESETS = ____ProviderPresets.LLM_PROVIDER_PRESETS -- 6
-local ____Accessibility = require("Dev.Mobile.Accessibility") -- 7
-local mobileFontScale = ____Accessibility.mobileFontScale -- 7
-local ____Controls = require("Dev.Mobile.Controls") -- 8
-local MobileButton = ____Controls.MobileButton -- 8
-local MobilePanelSurface = ____Controls.MobilePanelSurface -- 8
-local ____TextInput = require("Dev.Mobile.TextInput") -- 9
-local createTextInput = ____TextInput.createTextInput -- 9
-local ____Visual = require("Dev.Mobile.Visual") -- 10
-local RoundedSurface = ____Visual.RoundedSurface -- 10
-function compactText(value, limit) -- 233
-	local length = (utf8.len(value)) or 0 -- 234
-	if length <= limit then -- 234
-		return value -- 235
-	end -- 235
-	local stop = utf8.offset(value, limit) or #value -- 236
-	return string.sub(value, 1, stop - 1) .. "…" -- 237
-end -- 237
-____exports.mobileLLMPresets = __TS__ArrayMap( -- 37
-	LLM_PROVIDER_PRESETS, -- 37
-	function(____, preset) return __TS__ObjectAssign({}, preset, {maxTokens = AGENT_DEFAULTS.llmMaxTokens}) end -- 37
-) -- 37
-local fontName = "sarasa-mono-sc-regular" -- 42
-local function trim(value) -- 43
-	return (string.match(value, "^%s*(.-)%s*$")) or "" -- 43
-end -- 43
-local activeSetup -- 44
-local function ensureLLMConfigTable() -- 46
-	DB:exec("CREATE TABLE IF NOT EXISTS LLMConfig(\n\t\tid INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname TEXT NOT NULL, url TEXT NOT NULL, model TEXT NOT NULL, api_key TEXT NOT NULL,\n\t\tcontext_window INTEGER NOT NULL DEFAULT 64000, temperature REAL NOT NULL DEFAULT 0.1,\n\t\tmax_tokens INTEGER NOT NULL DEFAULT 64000, reasoning_effort TEXT NOT NULL DEFAULT '',\n\t\tcustom_options TEXT NOT NULL DEFAULT '', supports_function_calling INTEGER NOT NULL DEFAULT 1,\n\t\tactive INTEGER NOT NULL DEFAULT 1, created_at INTEGER, updated_at INTEGER\n\t)") -- 47
-	upgradeLLMConfig() -- 55
-end -- 46
-local function uniqueConfigName(base) -- 58
-	local rows = DB:query("select name from LLMConfig") -- 59
-	local names = __TS__ArrayMap( -- 60
-		rows or ({}), -- 60
-		function(____, row) return tostring(row[1]) end -- 60
-	) -- 60
-	if __TS__ArrayIndexOf(names, base) < 0 then -- 60
-		return base -- 61
-	end -- 61
-	local suffix = 2 -- 62
-	while __TS__ArrayIndexOf( -- 62
-		names, -- 63
-		(base .. " ") .. tostring(suffix) -- 63
-	) >= 0 do -- 63
-		suffix = suffix + 1 -- 63
-	end -- 63
-	return (base .. " ") .. tostring(suffix) -- 64
-end -- 58
-function ____exports.hasMobileLLMConfig() -- 67
-	ensureLLMConfigTable() -- 68
-	local rows = DB:query("select id from LLMConfig limit 1") -- 69
-	return rows ~= nil and #rows > 0 -- 70
-end -- 67
-function ____exports.startMobileLLMSetup(options) -- 73
-	local render -- 73
-	if activeSetup ~= nil then -- 73
-		activeSetup:removeFromParent(true) -- 74
-	end -- 74
-	local coveredNode = options.coveredNode -- 75
-	if coveredNode then -- 75
-		coveredNode.visible = false -- 76
-	end -- 76
-	local coveredRestored = false -- 77
-	local function restoreCovered() -- 78
-		if coveredRestored then -- 78
-			return -- 79
-		end -- 79
-		coveredRestored = true -- 80
-		if coveredNode and coveredNode.parent then -- 80
-			coveredNode.visible = true -- 81
-		end -- 81
-	end -- 78
-	local zh = (string.match(App.locale, "^zh")) ~= nil -- 83
-	local host = Node() -- 84
-	host.tag = "mobile-llm-setup" -- 85
-	host.order = 10000 -- 86
-	host.renderGroup = true -- 87
-	host.scaleX = App.devicePixelRatio -- 88
-	host.scaleY = App.devicePixelRatio -- 89
-	host:addTo(Director.systemUI) -- 90
-	activeSetup = host -- 91
-	local presetIndex = 0 -- 92
-	local apiKey = "" -- 93
-	local ____error = "" -- 94
-	local disposed = false -- 95
-	local keyRef = reference() -- 96
-	local function canEdit() -- 97
-		return not disposed and host.parent ~= nil and host.visible and HttpServer.wsConnectionCount == 0 -- 97
-	end -- 97
-	local keyInput = createTextInput({ -- 98
-		fontSize = math.floor(15 * mobileFontScale), -- 99
-		singleLine = true, -- 99
-		isSecure = function() return true end, -- 99
-		getText = function() return apiKey end, -- 100
-		setText = function(value) -- 100
-			apiKey = value -- 100
-			____error = "" -- 100
-		end, -- 100
-		getPlaceholder = function() return "sk-…" end, -- 101
-		isEnabled = canEdit, -- 101
-		onReturn = function() return true end -- 102
-	}) -- 102
-	local function blurInputs() -- 104
-		return keyInput.blur() -- 104
-	end -- 104
-	local function close() -- 105
-		if disposed then -- 105
-			return -- 106
-		end -- 106
-		disposed = true -- 107
-		blurInputs() -- 108
-		restoreCovered() -- 109
-		host:removeFromParent(true) -- 110
-		if activeSetup == host then -- 110
-			activeSetup = nil -- 111
-		end -- 111
-		local ____opt_4 = options.onClose -- 111
-		if ____opt_4 ~= nil then -- 111
-			____opt_4() -- 112
-		end -- 112
-	end -- 105
-	local function choose(delta) -- 114
-		presetIndex = (presetIndex + delta + #____exports.mobileLLMPresets) % #____exports.mobileLLMPresets -- 115
-		____error = "" -- 116
-		blurInputs() -- 117
-		render() -- 117
-	end -- 114
-	local function save() -- 119
-		if not canEdit() then -- 119
-			return -- 120
-		end -- 120
-		local preset = ____exports.mobileLLMPresets[presetIndex + 1] -- 121
-		local key = trim(apiKey) -- 122
-		if key == "" then -- 122
-			____error = zh and "请粘贴 API Key" or "Paste an API key" -- 123
-			render() -- 123
-			return -- 123
-		end -- 123
-		ensureLLMConfigTable() -- 124
-		local now = os.time() -- 125
-		local name = uniqueConfigName(preset.name) -- 126
-		local affected = DB:exec("insert into LLMConfig(\n\t\t\tname, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort,\n\t\t\tcustom_options, active, created_at, updated_at\n\t\t) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", { -- 127
-			name, -- 131
-			preset.url, -- 131
-			preset.model, -- 131
-			key, -- 131
-			preset.contextWindow, -- 131
-			0.1, -- 131
-			preset.maxTokens, -- 131
-			"", -- 131
-			preset.customOptions, -- 132
-			1, -- 132
-			now, -- 132
-			now -- 132
-		}) -- 132
-		if affected < 0 then -- 132
-			____error = zh and "配置保存失败，请重试" or "Could not save the configuration" -- 134
-			render() -- 134
-			return -- 134
-		end -- 134
-		local rows = DB:query("select last_insert_rowid()") -- 135
-		local ____temp_6 -- 136
-		if rows and #rows > 0 then -- 136
-			____temp_6 = tonumber(rows[1][1]) -- 136
-		else -- 136
-			____temp_6 = nil -- 136
-		end -- 136
-		local id = ____temp_6 -- 136
-		if not id then -- 136
-			____error = zh and "无法读取新配置" or "Could not read the new configuration" -- 137
-			render() -- 137
-			return -- 137
-		end -- 137
-		DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {id}) -- 138
-		options.onSaved(id) -- 139
-		close() -- 140
-	end -- 119
-	render = function() -- 142
-		if disposed then -- 142
-			return -- 143
-		end -- 143
-		keyInput.unmount() -- 144
-		keyRef = reference() -- 145
-		host:removeAllChildren() -- 146
-		host.scaleX = App.devicePixelRatio -- 147
-		host.scaleY = App.devicePixelRatio -- 147
-		local ____App_visualSize_7 = App.visualSize -- 148
-		local width = ____App_visualSize_7.width -- 148
-		local height = ____App_visualSize_7.height -- 148
-		local safe = App.safeArea -- 149
-		local shortLandscape = safe.width >= 760 and safe.height < 500 -- 150
-		local sheetWidth = shortLandscape and math.min(720, safe.width - 24) or safe.width -- 151
-		local sheetHeight = shortLandscape and math.min(240, safe.height - 16) or math.min(300, safe.height - 20) -- 152
-		local left = safe.x + (safe.width - sheetWidth) / 2 -- 153
-		local bottom = safe.y -- 154
-		local contentWidth = sheetWidth - 40 -- 155
-		local fieldGap = 12 -- 156
-		local fieldWidth = shortLandscape and math.floor((contentWidth - fieldGap) / 2) or contentWidth -- 157
-		local keyButtonWidth = 92 -- 158
-		local keyX = shortLandscape and 20 + fieldWidth + fieldGap or 20 -- 159
-		local keyWidth = fieldWidth - keyButtonWidth - fieldGap -- 160
-		local providerLabelY = sheetHeight - 66 -- 161
-		local providerY = sheetHeight - 126 -- 162
-		local keyLabelY = shortLandscape and providerLabelY or sheetHeight - 150 -- 163
-		local keyY = shortLandscape and providerY or sheetHeight - 204 -- 164
-		local actionGap = 12 -- 165
-		local cancelWidth = math.floor((contentWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 166
-		local preset = ____exports.mobileLLMPresets[presetIndex + 1] -- 167
-		local scene = toNode(React.createElement( -- 168
-			"node", -- 168
-			{ -- 168
-				order = 10000, -- 168
-				x = -width / 2, -- 168
-				y = -height / 2, -- 168
-				width = width, -- 168
-				height = height, -- 168
-				anchorX = 0, -- 168
-				anchorY = 0 -- 168
-			}, -- 168
-			React.createElement( -- 168
-				"node", -- 168
-				{ -- 168
-					tag = "mobile-llm-setup-backdrop", -- 168
-					width = width, -- 168
-					height = height, -- 168
-					anchorX = 0, -- 168
-					anchorY = 0, -- 168
-					touchEnabled = true, -- 168
-					swallowTouches = true, -- 168
-					onTapped = close -- 168
-				}, -- 168
-				React.createElement(RoundedSurface, { -- 168
-					width = width, -- 168
-					height = height, -- 168
-					radius = 0, -- 168
-					fillColor = 2348810240, -- 168
-					renderOrder = 0 -- 168
-				}) -- 168
-			), -- 168
-			React.createElement( -- 168
-				"node", -- 168
-				{ -- 168
-					order = 10, -- 168
-					x = left, -- 168
-					y = bottom, -- 168
-					width = sheetWidth, -- 168
-					height = sheetHeight, -- 168
-					anchorX = 0, -- 168
-					anchorY = 0, -- 168
-					touchEnabled = true, -- 168
-					swallowTouches = true -- 168
-				}, -- 168
-				React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}), -- 168
-				React.createElement("label", { -- 168
-					x = 20, -- 168
-					y = sheetHeight - 24, -- 168
-					anchorX = 0, -- 168
-					anchorY = 1, -- 168
-					fontName = fontName, -- 168
-					fontSize = 22, -- 168
-					text = zh and "从模板新增配置" or "Add from template", -- 168
-					color3 = 16052712 -- 168
-				}), -- 168
-				React.createElement( -- 168
-					"label", -- 168
-					{ -- 168
-						x = sheetWidth - 20, -- 168
-						y = sheetHeight - 24, -- 168
-						anchorX = 1, -- 168
-						anchorY = 1, -- 168
-						fontName = fontName, -- 168
-						fontSize = 12, -- 168
-						text = compactText(preset.model, shortLandscape and 42 or 24), -- 168
-						color3 = 11055037 -- 168
-					} -- 168
-				), -- 168
-				React.createElement("label", { -- 168
-					x = 20, -- 168
-					y = providerLabelY, -- 168
-					anchorX = 0, -- 168
-					anchorY = 1, -- 168
-					fontName = fontName, -- 168
-					fontSize = 14, -- 168
-					text = zh and "配置模板" or "Template", -- 168
-					color3 = 11055037 -- 168
-				}), -- 168
-				React.createElement( -- 168
-					MobileButton, -- 177
-					{ -- 177
-						tag = "mobile-llm-provider-prev", -- 177
-						x = 20, -- 177
-						y = providerY, -- 177
-						width = 48, -- 177
-						text = "‹", -- 177
-						renderOrder = 10, -- 177
-						onTapped = function() return choose(-1) end -- 177
-					} -- 177
-				), -- 177
-				React.createElement( -- 177
-					MobileButton, -- 178
-					{ -- 178
-						tag = "mobile-llm-provider", -- 178
-						x = 80, -- 178
-						y = providerY, -- 178
-						width = fieldWidth - 120, -- 178
-						text = preset.name, -- 178
-						renderOrder = 10, -- 178
-						onTapped = function() return choose(1) end -- 178
-					} -- 178
-				), -- 178
-				React.createElement( -- 178
-					MobileButton, -- 179
-					{ -- 179
-						tag = "mobile-llm-provider-next", -- 179
-						x = 20 + fieldWidth - 48, -- 179
-						y = providerY, -- 179
-						width = 48, -- 179
-						text = "›", -- 179
-						renderOrder = 10, -- 179
-						onTapped = function() return choose(1) end -- 179
-					} -- 179
-				), -- 179
-				React.createElement("label", { -- 179
-					x = keyX, -- 179
-					y = keyLabelY, -- 179
-					anchorX = 0, -- 179
-					anchorY = 1, -- 179
-					fontName = fontName, -- 179
-					fontSize = 14, -- 179
-					text = "API Key", -- 179
-					color3 = 11055037 -- 179
-				}), -- 179
-				React.createElement("node", { -- 179
-					tag = "mobile-llm-key", -- 179
-					ref = keyRef, -- 179
-					renderOrder = 10, -- 179
-					x = keyX, -- 179
-					y = keyY, -- 179
-					width = keyWidth, -- 179
-					height = 44, -- 179
-					anchorX = 0, -- 179
-					anchorY = 0, -- 179
-					onMount = keyInput.mount -- 179
-				}), -- 179
-				React.createElement( -- 179
-					MobileButton, -- 182
-					{ -- 182
-						tag = "mobile-llm-paste", -- 182
-						x = keyX + keyWidth + fieldGap, -- 182
-						y = keyY - 2, -- 182
-						width = keyButtonWidth, -- 182
-						text = zh and "粘贴" or "Paste", -- 182
-						renderOrder = 10, -- 182
-						onTapped = function() -- 182
-							if not keyInput.pasteFromClipboard(true) then -- 182
-								____error = zh and "剪贴板为空" or "Clipboard is empty" -- 183
-							else -- 183
-								____error = "" -- 184
-							end -- 184
-							keyInput.refresh() -- 185
-						end -- 182
-					} -- 182
-				), -- 182
-				React.createElement("label", { -- 182
-					tag = "mobile-llm-error", -- 182
-					x = 20, -- 182
-					y = 78, -- 182
-					anchorX = 0, -- 182
-					fontName = fontName, -- 182
-					fontSize = 12, -- 182
-					text = ____error, -- 182
-					textWidth = contentWidth, -- 182
-					alignment = "Left", -- 182
-					color3 = 16739179 -- 182
-				}), -- 182
-				React.createElement(MobileButton, { -- 182
-					tag = "mobile-llm-cancel", -- 182
-					x = 20, -- 182
-					y = 20, -- 182
-					width = cancelWidth, -- 182
-					text = zh and "返回" or "Back", -- 182
-					renderOrder = 10, -- 182
-					onTapped = close -- 182
-				}), -- 182
-				React.createElement(MobileButton, { -- 182
-					tag = "mobile-llm-save", -- 182
-					x = 20 + cancelWidth + actionGap, -- 182
-					y = 20, -- 182
-					width = contentWidth - cancelWidth - actionGap, -- 182
-					text = zh and "新增并使用" or "Add and use", -- 182
-					primary = true, -- 182
-					renderOrder = 10, -- 182
-					onTapped = save -- 182
-				}) -- 182
-			) -- 182
-		)) -- 182
-		if scene then -- 182
-			host:addChild(scene) -- 192
-		end -- 192
-	end -- 142
-	attachGamepad( -- 194
-		host, -- 194
-		{ -- 194
-			initialTag = "mobile-llm-provider", -- 195
-			onBack = function() -- 196
-				if keyInput.isFocused() then -- 196
-					keyInput.blur() -- 196
-				else -- 196
-					close() -- 196
-				end -- 196
-			end -- 196
-		} -- 196
-	) -- 196
-	host:onAppChange(function(setting) -- 198
-		if setting == "Locale" then -- 198
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 199
-		end -- 199
-		if setting == "Size" or setting == "Locale" then -- 199
-			render() -- 200
-		end -- 200
-	end) -- 198
-	host:onAppEvent(function(event) -- 202
-		if event == "BackButton" then -- 202
-			close() -- 202
-		end -- 202
-	end) -- 202
-	host:onCleanup(function() -- 203
-		disposed = true -- 203
-		restoreCovered() -- 203
-		if activeSetup == host then -- 203
-			activeSetup = nil -- 203
-		end -- 203
-	end) -- 203
-	render() -- 204
-	return host -- 205
+local compactText, activeSetup -- 1
+local ____Motion = require("Dev.Mobile.Motion") -- 1
+local pressFeedback = ____Motion.pressFeedback -- 1
+local ____Visual = require("Dev.Mobile.Visual") -- 2
+local GoIcon = ____Visual.GoIcon -- 2
+local ____Theme = require("Dev.Mobile.Theme") -- 3
+local goTheme = ____Theme.goTheme -- 3
+local ____DoraX = require("DoraX") -- 4
+local React = ____DoraX.React -- 4
+local reference = ____DoraX.reference -- 4
+local toNode = ____DoraX.toNode -- 4
+local ____Gamepad = require("Dev.Mobile.Gamepad") -- 5
+local attachGamepad = ____Gamepad.attachGamepad -- 5
+local ____Dora = require("Dora") -- 6
+local App = ____Dora.App -- 6
+local DB = ____Dora.DB -- 6
+local Director = ____Dora.Director -- 6
+local Ease = ____Dora.Ease -- 6
+local HttpServer = ____Dora.HttpServer -- 6
+local Label = ____Dora.Label -- 6
+local Move = ____Dora.Move -- 6
+local Node = ____Dora.Node -- 6
+local Opacity = ____Dora.Opacity -- 6
+local sleep = ____Dora.sleep -- 6
+local Spawn = ____Dora.Spawn -- 6
+local thread = ____Dora.thread -- 6
+local Vec2 = ____Dora.Vec2 -- 6
+local ScrollArea = require("UI.Control.Basic.ScrollArea") -- 7
+local ____LLMConfigMigration = require("Agent.Config.LLMConfigMigration") -- 8
+local upgradeLLMConfig = ____LLMConfigMigration.upgradeLLMConfig -- 8
+local ____Defaults = require("Agent.Config.Defaults") -- 9
+local AGENT_DEFAULTS = ____Defaults.AGENT_DEFAULTS -- 9
+local ____ProviderPresets = require("Agent.Config.ProviderPresets") -- 10
+local LLM_PROVIDER_PRESETS = ____ProviderPresets.LLM_PROVIDER_PRESETS -- 10
+local ____Accessibility = require("Dev.Mobile.Accessibility") -- 11
+local mobileFontScale = ____Accessibility.mobileFontScale -- 11
+local ____Controls = require("Dev.Mobile.Controls") -- 12
+local MobileButton = ____Controls.MobileButton -- 12
+local MobilePanelSurface = ____Controls.MobilePanelSurface -- 12
+local ____TextInput = require("Dev.Mobile.TextInput") -- 13
+local createTextInput = ____TextInput.createTextInput -- 13
+local inputLength = ____TextInput.inputLength -- 13
+local inputSlice = ____TextInput.inputSlice -- 13
+local ____Visual = require("Dev.Mobile.Visual") -- 14
+local RoundedSurface = ____Visual.SceneSurface -- 14
+function compactText(value, limit) -- 418
+	local length = (utf8.len(value)) or 0 -- 419
+	if length <= limit then -- 419
+		return value -- 420
+	end -- 420
+	local stop = utf8.offset(value, limit) or #value -- 421
+	return string.sub(value, 1, stop - 1) .. "…" -- 422
+end -- 422
+____exports.mobileLLMPresets = __TS__ArrayMap( -- 41
+	LLM_PROVIDER_PRESETS, -- 41
+	function(____, preset) return __TS__ObjectAssign({}, preset, {maxTokens = AGENT_DEFAULTS.llmMaxTokens}) end -- 41
+) -- 41
+local fontName = goTheme.font -- 46
+local function trim(value) -- 47
+	return (string.match(value, "^%s*(.-)%s*$")) or "" -- 47
+end -- 47
+____exports.isMobileLLMOpen = function() return activeSetup ~= nil and activeSetup.parent ~= nil end -- 48
+local function ensureLLMConfigTable() -- 52
+	DB:exec("CREATE TABLE IF NOT EXISTS LLMConfig(\n\t\tid INTEGER PRIMARY KEY AUTOINCREMENT,\n\t\tname TEXT NOT NULL, url TEXT NOT NULL, model TEXT NOT NULL, api_key TEXT NOT NULL,\n\t\tcontext_window INTEGER NOT NULL DEFAULT 64000, temperature REAL NOT NULL DEFAULT 0.1,\n\t\tmax_tokens INTEGER NOT NULL DEFAULT 64000, reasoning_effort TEXT NOT NULL DEFAULT '',\n\t\tcustom_options TEXT NOT NULL DEFAULT '', supports_function_calling INTEGER NOT NULL DEFAULT 1,\n\t\tactive INTEGER NOT NULL DEFAULT 1, created_at INTEGER, updated_at INTEGER\n\t)") -- 53
+	upgradeLLMConfig() -- 61
+end -- 52
+local function uniqueConfigName(base) -- 64
+	local rows = DB:query("select name from LLMConfig") -- 65
+	local names = __TS__ArrayMap( -- 66
+		rows or ({}), -- 66
+		function(____, row) return tostring(row[1]) end -- 66
+	) -- 66
+	if __TS__ArrayIndexOf(names, base) < 0 then -- 66
+		return base -- 67
+	end -- 67
+	local suffix = 2 -- 68
+	while __TS__ArrayIndexOf( -- 68
+		names, -- 69
+		(base .. " ") .. tostring(suffix) -- 69
+	) >= 0 do -- 69
+		suffix = suffix + 1 -- 69
+	end -- 69
+	return (base .. " ") .. tostring(suffix) -- 70
+end -- 64
+function ____exports.hasMobileLLMConfig() -- 73
+	ensureLLMConfigTable() -- 74
+	local rows = DB:query("select id from LLMConfig limit 1") -- 75
+	return rows ~= nil and #rows > 0 -- 76
 end -- 73
-local function getMobileLLMConfigs() -- 216
-	ensureLLMConfigTable() -- 217
-	local rows = DB:query("select id, name, url, model, context_window\n\t\tfrom LLMConfig order by id asc") -- 218
-	return __TS__ArrayFlatMap( -- 220
-		rows or ({}), -- 220
-		function(____, row) -- 220
-			local id = tonumber(row[1]) -- 221
-			if not id then -- 221
-				return {} -- 222
-			end -- 222
-			return {{ -- 223
-				id = id, -- 224
-				name = tostring(row[2]), -- 225
-				url = tostring(row[3]), -- 226
-				model = tostring(row[4]), -- 227
-				contextWindow = tonumber(row[5]) or 128000 -- 228
-			}} -- 228
-		end -- 220
-	) -- 220
-end -- 216
-function ____exports.startMobileLLMManager(options) -- 240
-	local render -- 240
-	local configs = getMobileLLMConfigs() -- 241
-	if #configs == 0 then -- 241
-		return ____exports.startMobileLLMSetup({coveredNode = options.coveredNode, onSaved = options.onSelected, onClose = options.onClose}) -- 243
-	end -- 243
-	if activeSetup ~= nil then -- 243
-		activeSetup:removeFromParent(true) -- 249
-	end -- 249
-	local coveredNode = options.coveredNode -- 250
-	if coveredNode then -- 250
-		coveredNode.visible = false -- 251
-	end -- 251
-	local coveredRestored = false -- 252
-	local function restoreCovered() -- 253
-		if coveredRestored then -- 253
-			return -- 254
-		end -- 254
-		coveredRestored = true -- 255
-		if coveredNode and coveredNode.parent then -- 255
-			coveredNode.visible = true -- 256
-		end -- 256
-	end -- 253
-	local zh = (string.match(App.locale, "^zh")) ~= nil -- 258
-	local host = Node() -- 259
-	host.tag = "mobile-llm-manager" -- 260
-	host.order = 10000 -- 261
-	host.renderGroup = true -- 262
-	host.scaleX = App.devicePixelRatio -- 263
-	host.scaleY = App.devicePixelRatio -- 264
-	host:addTo(Director.systemUI) -- 265
-	activeSetup = host -- 266
-	local page = -1 -- 267
-	local detailId = 0 -- 268
-	local detailMode = "view" -- 269
-	local detailKey = "" -- 270
-	local detailError = "" -- 271
-	local selectedId = options.selectedId -- 272
-	local disposed = false -- 273
-	local detailKeyRef = reference() -- 274
-	local function canEdit() -- 275
-		return not disposed and host.parent ~= nil and host.visible and HttpServer.wsConnectionCount == 0 -- 275
-	end -- 275
-	local detailKeyInput = createTextInput({ -- 276
-		fontSize = math.floor(15 * mobileFontScale), -- 277
-		singleLine = true, -- 277
-		isSecure = function() return true end, -- 277
-		getText = function() return detailKey end, -- 278
-		setText = function(value) -- 278
-			detailKey = value -- 278
-			detailError = "" -- 278
-		end, -- 278
-		getPlaceholder = function() return zh and "粘贴新的 API Key" or "Paste a new API key" end, -- 279
-		isEnabled = canEdit, -- 279
-		onReturn = function() return true end -- 280
-	}) -- 280
-	local function close(notify) -- 282
-		if notify == nil then -- 282
-			notify = true -- 282
-		end -- 282
-		if disposed then -- 282
-			return -- 283
-		end -- 283
-		disposed = true -- 284
-		detailKeyInput.blur() -- 285
-		restoreCovered() -- 286
-		host:removeFromParent(true) -- 287
-		if activeSetup == host then -- 287
-			activeSetup = nil -- 288
-		end -- 288
-		if notify then -- 288
-			local ____opt_12 = options.onClose -- 288
-			if ____opt_12 ~= nil then -- 288
-				____opt_12() -- 289
-			end -- 289
-		end -- 289
-	end -- 282
-	local function select(id) -- 291
-		DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {id}) -- 292
-		options.onSelected(id) -- 293
-		close() -- 294
-	end -- 291
-	local function openDetail(id) -- 296
-		detailId = id -- 297
-		detailMode = "view" -- 298
-		detailKey = "" -- 299
-		detailError = "" -- 300
-		render() -- 301
-	end -- 296
-	local function saveDetailKey() -- 303
-		if not canEdit() or detailId <= 0 then -- 303
-			return -- 304
-		end -- 304
-		local key = trim(detailKey) -- 305
-		if key == "" then -- 305
-			detailError = zh and "请粘贴新的 API Key" or "Paste a new API key" -- 306
-			render() -- 306
-			return -- 306
-		end -- 306
-		local affected = DB:exec( -- 307
-			"update LLMConfig set api_key = ?, updated_at = ? where id = ?", -- 307
-			{ -- 307
-				key, -- 307
-				os.time(), -- 307
-				detailId -- 307
-			} -- 307
-		) -- 307
-		if affected <= 0 then -- 307
-			detailError = zh and "API Key 保存失败" or "Could not save the API key" -- 308
-			render() -- 308
-			return -- 308
-		end -- 308
-		detailKeyInput.blur() -- 309
-		detailKey = "" -- 310
-		detailError = zh and "API Key 已更新" or "API key updated" -- 311
-		detailMode = "view" -- 312
-		render() -- 313
-	end -- 303
-	local function deleteDetail() -- 315
-		if not canEdit() or detailId <= 0 then -- 315
-			return -- 316
-		end -- 316
-		local deletingId = detailId -- 317
-		local affected = DB:exec("delete from LLMConfig where id = ?", {deletingId}) -- 318
-		if affected <= 0 then -- 318
-			detailError = zh and "删除失败，请重试" or "Could not delete the configuration" -- 319
-			render() -- 319
-			return -- 319
-		end -- 319
-		configs = getMobileLLMConfigs() -- 320
-		if selectedId == deletingId then -- 320
-			local ____opt_14 = configs[1] -- 320
-			selectedId = ____opt_14 and ____opt_14.id or 0 -- 322
-			if selectedId > 0 then -- 322
-				DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {selectedId}) -- 323
-			else -- 323
-				DB:exec("delete from Config where name = 'mobileRemixLLMConfigId'") -- 324
-			end -- 324
-			options.onSelected(selectedId) -- 325
-		end -- 325
-		detailId = 0 -- 327
-		detailMode = "view" -- 328
-		detailKey = "" -- 329
-		detailError = "" -- 330
-		page = -1 -- 331
-		if #configs > 0 then -- 331
-			render() -- 332
-		else -- 332
-			close(false) -- 334
-			____exports.startMobileLLMSetup({coveredNode = coveredNode, onSaved = options.onSelected, onClose = options.onClose}) -- 335
-		end -- 335
-	end -- 315
-	local function add() -- 338
-		close(false) -- 339
-		local saved = false -- 340
-		____exports.startMobileLLMSetup({ -- 341
-			coveredNode = coveredNode, -- 342
-			onSaved = function(id) -- 343
-				saved = true -- 343
-				options.onSelected(id) -- 343
-			end, -- 343
-			onClose = function() -- 344
-				if saved then -- 344
-					local ____opt_16 = options.onClose -- 344
-					if ____opt_16 ~= nil then -- 344
-						____opt_16() -- 345
-					end -- 345
+function ____exports.startMobileLLMSetup(options) -- 79
+	local render -- 79
+	if activeSetup ~= nil then -- 79
+		activeSetup:removeFromParent(true) -- 80
+	end -- 80
+	local zh = (string.match(App.locale, "^zh")) ~= nil -- 82
+	local host = Node() -- 83
+	host.tag = "mobile-llm-setup" -- 84
+	host.order = 10000 -- 85
+	host.renderGroup = true -- 86
+	host.scaleX = App.devicePixelRatio -- 87
+	host.scaleY = App.devicePixelRatio -- 88
+	host:addTo(Director.systemUI) -- 89
+	activeSetup = host -- 90
+	local presetIndex = 0 -- 91
+	local apiKey = "" -- 92
+	local ____error = "" -- 93
+	local disposed = false -- 94
+	local keyRef = reference() -- 95
+	local function canEdit() -- 96
+		return not disposed and host.parent ~= nil and host.visible and HttpServer.wsConnectionCount == 0 -- 96
+	end -- 96
+	local keyInput = createTextInput({ -- 97
+		fontSize = math.floor(15 * mobileFontScale), -- 98
+		singleLine = true, -- 99
+		isSecure = function() return true end, -- 100
+		getText = function() return apiKey end, -- 101
+		setText = function(value) -- 102
+			apiKey = value -- 103
+			____error = "" -- 104
+		end, -- 102
+		getPlaceholder = function() return "sk-…" end, -- 106
+		isEnabled = canEdit, -- 107
+		onReturn = function() return true end -- 108
+	}) -- 108
+	local function blurInputs() -- 110
+		return keyInput.blur() -- 110
+	end -- 110
+	local function close() -- 111
+		if disposed then -- 111
+			return -- 112
+		end -- 112
+		disposed = true -- 113
+		blurInputs() -- 114
+		local function finish() -- 115
+			host:removeFromParent(true) -- 116
+			if activeSetup == host then -- 116
+				activeSetup = nil -- 117
+			end -- 117
+			local ____opt_2 = options.onClose -- 117
+			if ____opt_2 ~= nil then -- 117
+				____opt_2() -- 118
+			end -- 118
+		end -- 115
+		if App.reducedMotion then -- 115
+			finish() -- 120
+		else -- 120
+			host:perform(Opacity(0.16, host.opacity, 0)) -- 122
+			thread(function() -- 123
+				sleep(0.16) -- 124
+				finish() -- 125
+			end) -- 123
+		end -- 123
+	end -- 111
+	local function choose(delta) -- 129
+		presetIndex = (presetIndex + delta + #____exports.mobileLLMPresets) % #____exports.mobileLLMPresets -- 130
+		____error = "" -- 131
+		blurInputs() -- 132
+		render() -- 133
+	end -- 129
+	local function save() -- 135
+		if not canEdit() then -- 135
+			return -- 136
+		end -- 136
+		local preset = ____exports.mobileLLMPresets[presetIndex + 1] -- 137
+		local key = trim(apiKey) -- 138
+		if key == "" then -- 138
+			____error = zh and "请粘贴 API Key" or "Paste an API key" -- 140
+			render() -- 141
+			return -- 142
+		end -- 142
+		ensureLLMConfigTable() -- 144
+		local now = os.time() -- 145
+		local name = uniqueConfigName(preset.name) -- 146
+		local affected = DB:exec("insert into LLMConfig(\n\t\t\tname, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort,\n\t\t\tcustom_options, active, created_at, updated_at\n\t\t) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", { -- 147
+			name, -- 152
+			preset.url, -- 152
+			preset.model, -- 152
+			key, -- 152
+			preset.contextWindow, -- 152
+			0.1, -- 152
+			preset.maxTokens, -- 152
+			"", -- 152
+			preset.customOptions, -- 153
+			1, -- 153
+			now, -- 153
+			now -- 153
+		}) -- 153
+		if affected < 0 then -- 153
+			____error = zh and "配置保存失败，请重试" or "Could not save the configuration" -- 155
+			render() -- 155
+			return -- 155
+		end -- 155
+		local rows = DB:query("select last_insert_rowid()") -- 156
+		local ____temp_4 -- 157
+		if rows and #rows > 0 then -- 157
+			____temp_4 = tonumber(rows[1][1]) -- 157
+		else -- 157
+			____temp_4 = nil -- 157
+		end -- 157
+		local id = ____temp_4 -- 157
+		if not id then -- 157
+			____error = zh and "无法读取新配置" or "Could not read the new configuration" -- 159
+			render() -- 160
+			return -- 161
+		end -- 161
+		DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {id}) -- 163
+		options.onSaved(id) -- 164
+		close() -- 165
+	end -- 135
+	render = function() -- 167
+		if disposed then -- 167
+			return -- 168
+		end -- 168
+		keyInput.unmount() -- 169
+		keyRef = reference() -- 170
+		host:removeAllChildren() -- 171
+		host.scaleX = App.devicePixelRatio -- 172
+		host.scaleY = App.devicePixelRatio -- 173
+		local ____App_visualSize_5 = App.visualSize -- 174
+		local width = ____App_visualSize_5.width -- 174
+		local height = ____App_visualSize_5.height -- 174
+		local safe = App.safeArea -- 175
+		local shortLandscape = safe.width >= 760 and safe.height < 500 -- 176
+		local sheetWidth = shortLandscape and math.min(720, safe.width - 24) or safe.width -- 177
+		local sheetHeight = shortLandscape and math.min(240, safe.height - 16) or math.min(300, safe.height - 20) -- 178
+		local left = safe.x + (safe.width - sheetWidth) / 2 -- 179
+		local bottom = safe.y -- 180
+		local contentWidth = sheetWidth - 40 -- 181
+		local fieldGap = 12 -- 182
+		local fieldWidth = shortLandscape and math.floor((contentWidth - fieldGap) / 2) or contentWidth -- 183
+		local keyButtonWidth = 92 -- 184
+		local keyX = shortLandscape and 20 + fieldWidth + fieldGap or 20 -- 185
+		local keyWidth = fieldWidth - keyButtonWidth - fieldGap -- 186
+		local providerLabelY = sheetHeight - 66 -- 187
+		local providerY = sheetHeight - 126 -- 188
+		local keyLabelY = shortLandscape and providerLabelY or sheetHeight - 150 -- 189
+		local keyY = shortLandscape and providerY or sheetHeight - 204 -- 190
+		local actionGap = 12 -- 191
+		local cancelWidth = math.floor((contentWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 192
+		local preset = ____exports.mobileLLMPresets[presetIndex + 1] -- 193
+		local scene = toNode(React.createElement( -- 194
+			"node", -- 194
+			{ -- 194
+				order = 10000, -- 194
+				x = -width / 2, -- 194
+				y = -height / 2, -- 194
+				width = width, -- 194
+				height = height, -- 194
+				anchorX = 0, -- 194
+				anchorY = 0 -- 194
+			}, -- 194
+			React.createElement( -- 194
+				"node", -- 194
+				{ -- 194
+					tag = "mobile-llm-setup-backdrop", -- 194
+					width = width, -- 194
+					height = height, -- 194
+					anchorX = 0, -- 194
+					anchorY = 0, -- 194
+					touchEnabled = true, -- 194
+					swallowTouches = true, -- 194
+					onTapped = close -- 194
+				}, -- 194
+				React.createElement(RoundedSurface, { -- 194
+					width = width, -- 194
+					height = height, -- 194
+					radius = 0, -- 194
+					fillColor = 942354470, -- 194
+					renderOrder = 0 -- 194
+				}) -- 194
+			), -- 194
+			React.createElement( -- 194
+				"node", -- 194
+				{ -- 194
+					tag = "mobile-llm-sheet", -- 194
+					order = 10, -- 194
+					x = left, -- 194
+					y = bottom, -- 194
+					width = sheetWidth, -- 194
+					height = sheetHeight, -- 194
+					anchorX = 0, -- 194
+					anchorY = 0, -- 194
+					touchEnabled = true, -- 194
+					swallowTouches = true -- 194
+				}, -- 194
+				React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}), -- 194
+				React.createElement("label", { -- 194
+					x = 20, -- 194
+					y = sheetHeight - 24, -- 194
+					anchorX = 0, -- 194
+					anchorY = 1, -- 194
+					fontName = goTheme.headingFont, -- 194
+					fontSize = 18, -- 194
+					text = zh and "从模板新增配置" or "Add from template", -- 194
+					color3 = 3159339 -- 194
+				}), -- 194
+				React.createElement( -- 194
+					"label", -- 194
+					{ -- 194
+						x = sheetWidth - 20, -- 194
+						y = sheetHeight - 24, -- 194
+						anchorX = 1, -- 194
+						anchorY = 1, -- 194
+						fontName = fontName, -- 194
+						fontSize = 12, -- 194
+						text = compactText(preset.model, shortLandscape and 42 or 24), -- 194
+						color3 = 8159855 -- 194
+					} -- 194
+				), -- 194
+				React.createElement("label", { -- 194
+					x = 20, -- 194
+					y = providerLabelY, -- 194
+					anchorX = 0, -- 194
+					anchorY = 1, -- 194
+					fontName = fontName, -- 194
+					fontSize = 14, -- 194
+					text = zh and "配置模板" or "Template", -- 194
+					color3 = 8159855 -- 194
+				}), -- 194
+				React.createElement( -- 194
+					MobileButton, -- 251
+					{ -- 251
+						tag = "mobile-llm-provider-prev", -- 251
+						x = 20, -- 251
+						y = providerY, -- 251
+						width = 48, -- 251
+						text = "", -- 251
+						icon = "back", -- 251
+						renderOrder = 10, -- 251
+						onTapped = function() return choose(-1) end -- 251
+					} -- 251
+				), -- 251
+				React.createElement( -- 251
+					MobileButton, -- 261
+					{ -- 261
+						tag = "mobile-llm-provider", -- 261
+						x = 80, -- 261
+						y = providerY, -- 261
+						width = fieldWidth - 120, -- 261
+						text = preset.name, -- 261
+						renderOrder = 10, -- 261
+						onTapped = function() return choose(1) end -- 261
+					} -- 261
+				), -- 261
+				React.createElement( -- 261
+					MobileButton, -- 270
+					{ -- 270
+						tag = "mobile-llm-provider-next", -- 270
+						x = 20 + fieldWidth - 48, -- 270
+						y = providerY, -- 270
+						width = 48, -- 270
+						text = "", -- 270
+						icon = "next", -- 270
+						renderOrder = 10, -- 270
+						onTapped = function() return choose(1) end -- 270
+					} -- 270
+				), -- 270
+				React.createElement("label", { -- 270
+					x = keyX, -- 270
+					y = keyLabelY, -- 270
+					anchorX = 0, -- 270
+					anchorY = 1, -- 270
+					fontName = fontName, -- 270
+					fontSize = 14, -- 270
+					text = "API Key", -- 270
+					color3 = 8159855 -- 270
+				}), -- 270
+				React.createElement("node", { -- 270
+					tag = "mobile-llm-key", -- 270
+					ref = keyRef, -- 270
+					renderOrder = 10, -- 270
+					x = keyX, -- 270
+					y = keyY, -- 270
+					width = keyWidth, -- 270
+					height = 44, -- 270
+					anchorX = 0, -- 270
+					anchorY = 0, -- 270
+					onMount = keyInput.mount -- 270
+				}), -- 270
+				React.createElement( -- 270
+					MobileButton, -- 293
+					{ -- 293
+						tag = "mobile-llm-paste", -- 293
+						x = keyX + keyWidth + fieldGap, -- 293
+						y = keyY - 2, -- 293
+						width = keyButtonWidth, -- 293
+						text = zh and "粘贴" or "Paste", -- 293
+						renderOrder = 10, -- 293
+						onTapped = function() -- 293
+							if not keyInput.pasteFromClipboard(true) then -- 293
+								____error = zh and "剪贴板为空" or "Clipboard is empty" -- 301
+							else -- 301
+								____error = "" -- 302
+							end -- 302
+							keyInput.refresh() -- 303
+						end -- 300
+					} -- 300
+				), -- 300
+				React.createElement("label", { -- 300
+					tag = "mobile-llm-error", -- 300
+					x = 20, -- 300
+					y = 78, -- 300
+					anchorX = 0, -- 300
+					fontName = fontName, -- 300
+					fontSize = 12, -- 300
+					text = ____error, -- 300
+					textWidth = contentWidth, -- 300
+					alignment = "Left", -- 300
+					color3 = 16739179 -- 300
+				}), -- 300
+				React.createElement(MobileButton, { -- 300
+					tag = "mobile-llm-cancel", -- 300
+					x = 20, -- 300
+					y = 20, -- 300
+					width = cancelWidth, -- 300
+					text = zh and "返回" or "Back", -- 300
+					renderOrder = 10, -- 300
+					onTapped = close -- 300
+				}), -- 300
+				React.createElement(MobileButton, { -- 300
+					tag = "mobile-llm-save", -- 300
+					x = 20 + cancelWidth + actionGap, -- 300
+					y = 20, -- 300
+					width = contentWidth - cancelWidth - actionGap, -- 300
+					text = zh and "新增并使用" or "Add and use", -- 300
+					primary = true, -- 300
+					renderOrder = 10, -- 300
+					onTapped = save -- 300
+				}) -- 300
+			) -- 300
+		)) -- 300
+		if scene then -- 300
+			host:addChild(scene) -- 340
+		end -- 340
+	end -- 167
+	attachGamepad( -- 342
+		host, -- 342
+		{ -- 342
+			initialTag = "mobile-llm-provider", -- 343
+			onBack = function() -- 344
+				if keyInput.isFocused() then -- 344
+					keyInput.blur() -- 345
 				else -- 345
-					____exports.startMobileLLMManager(options) -- 346
+					close() -- 346
 				end -- 346
 			end -- 344
-		}) -- 344
-	end -- 338
-	render = function() -- 350
-		if disposed then -- 350
-			return -- 351
+		} -- 344
+	) -- 344
+	host:onAppChange(function(setting) -- 349
+		if setting == "Locale" then -- 349
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 350
+		end -- 350
+		if setting == "Size" or setting == "Locale" then -- 350
+			render() -- 351
 		end -- 351
-		detailKeyInput.unmount() -- 352
-		detailKeyRef = reference() -- 353
-		host:removeAllChildren() -- 354
-		host.scaleX = App.devicePixelRatio -- 355
-		host.scaleY = App.devicePixelRatio -- 356
-		local ____App_visualSize_18 = App.visualSize -- 357
-		local width = ____App_visualSize_18.width -- 357
-		local height = ____App_visualSize_18.height -- 357
-		local safe = App.safeArea -- 358
-		local shortLandscape = safe.width >= 760 and safe.height < 500 -- 359
-		local rowsPerPage = shortLandscape and 3 or 5 -- 360
-		local desiredHeight = detailId > 0 and 410 or math.max( -- 361
-			260, -- 361
-			160 + math.min(#configs, rowsPerPage) * 68 -- 361
-		) -- 361
-		local sheetWidth = shortLandscape and math.min(720, safe.width - 24) or safe.width -- 362
-		local sheetHeight = math.min(desiredHeight, safe.height - (shortLandscape and 16 or 20)) -- 363
-		local left = safe.x + (safe.width - sheetWidth) / 2 -- 364
-		local bottom = safe.y -- 365
-		local contentWidth = sheetWidth - 40 -- 366
-		local pageCount = math.max( -- 367
-			1, -- 367
-			math.ceil(#configs / rowsPerPage) -- 367
-		) -- 367
-		if page < 0 then -- 367
-			local selectedIndex = __TS__ArrayFindIndex( -- 369
-				configs, -- 369
-				function(____, item) return item.id == selectedId end -- 369
-			) -- 369
-			page = selectedIndex < 0 and 0 or math.floor(selectedIndex / rowsPerPage) -- 370
-		end -- 370
-		page = math.max( -- 372
-			0, -- 372
-			math.min(pageCount - 1, page) -- 372
-		) -- 372
-		local pageItems = __TS__ArraySlice(configs, page * rowsPerPage, (page + 1) * rowsPerPage) -- 373
-		local detail = __TS__ArrayFind( -- 374
-			configs, -- 374
-			function(____, item) return item.id == detailId end -- 374
-		) -- 374
-		local switchPending = options.taskRunning and (options.runningId or selectedId) ~= selectedId -- 375
-		local ____toNode_39 = toNode -- 376
-		local ____React_createElement_38 = React.createElement -- 376
-		local ____temp_36 = { -- 376
-			order = 10000, -- 376
-			x = -width / 2, -- 376
-			y = -height / 2, -- 376
-			width = width, -- 376
-			height = height, -- 376
-			anchorX = 0, -- 376
-			anchorY = 0 -- 376
-		} -- 376
-		local ____React_createElement_result_37 = React.createElement( -- 376
-			"node", -- 376
-			{ -- 376
-				tag = "mobile-llm-manager-backdrop", -- 376
-				width = width, -- 376
-				height = height, -- 376
-				anchorX = 0, -- 376
-				anchorY = 0, -- 376
-				touchEnabled = true, -- 376
-				swallowTouches = true, -- 376
-				onTapped = function() return close() end -- 376
-			}, -- 376
-			React.createElement(RoundedSurface, { -- 376
-				width = width, -- 376
-				height = height, -- 376
-				radius = 0, -- 376
-				fillColor = 2348810240, -- 376
-				renderOrder = 0 -- 376
-			}) -- 376
-		) -- 376
-		local ____React_createElement_35 = React.createElement -- 376
-		local ____temp_33 = { -- 376
-			order = 10, -- 376
-			x = left, -- 376
-			y = bottom, -- 376
-			width = sheetWidth, -- 376
-			height = sheetHeight, -- 376
-			anchorX = 0, -- 376
-			anchorY = 0, -- 376
-			touchEnabled = true, -- 376
-			swallowTouches = true -- 376
-		} -- 376
-		local ____React_createElement_result_34 = React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}) -- 376
-		local ____detail_32 -- 382
-		if detail then -- 382
-			local ____temp_24 -- 382
-			if detailMode == "key" then -- 382
-				____temp_24 = React.createElement( -- 382
-					"node", -- 382
-					{tag = "mobile-llm-detail-key"}, -- 382
-					React.createElement("label", { -- 382
-						x = 20, -- 382
-						y = sheetHeight - 24, -- 382
-						anchorX = 0, -- 382
-						anchorY = 1, -- 382
-						fontName = fontName, -- 382
-						fontSize = 22, -- 382
-						text = zh and "修改 API Key" or "Update API key", -- 382
-						color3 = 16052712 -- 382
-					}), -- 382
-					React.createElement( -- 382
-						"label", -- 382
-						{ -- 382
-							x = 20, -- 382
-							y = sheetHeight - 66, -- 382
-							anchorX = 0, -- 382
-							anchorY = 1, -- 382
-							fontName = fontName, -- 382
-							fontSize = 13, -- 382
-							text = compactText(detail.name, shortLandscape and 44 or 28), -- 382
-							color3 = 11055037 -- 382
-						} -- 382
-					), -- 382
-					React.createElement("label", { -- 382
-						x = 20, -- 382
-						y = sheetHeight - 104, -- 382
-						anchorX = 0, -- 382
-						anchorY = 1, -- 382
-						fontName = fontName, -- 382
-						fontSize = 13, -- 382
-						text = zh and "原 Key 不会显示，保存后立即替换" or "The current key stays hidden and will be replaced", -- 382
-						color3 = 11055037 -- 382
-					}), -- 382
-					React.createElement("node", { -- 382
-						tag = "mobile-llm-detail-key-input", -- 382
-						ref = detailKeyRef, -- 382
-						renderOrder = 10, -- 382
-						x = 20, -- 382
-						y = sheetHeight - 166, -- 382
-						width = contentWidth - 104, -- 382
-						height = 44, -- 382
-						anchorX = 0, -- 382
-						anchorY = 0, -- 382
-						onMount = detailKeyInput.mount -- 382
-					}), -- 382
-					React.createElement( -- 382
-						MobileButton, -- 387
-						{ -- 387
-							tag = "mobile-llm-detail-key-paste", -- 387
-							x = contentWidth - 72, -- 387
-							y = sheetHeight - 168, -- 387
-							width = 92, -- 387
-							text = zh and "粘贴" or "Paste", -- 387
-							renderOrder = 10, -- 387
-							onTapped = function() -- 387
-								if not detailKeyInput.pasteFromClipboard(true) then -- 387
-									detailError = zh and "剪贴板为空" or "Clipboard is empty" -- 388
-								else -- 388
-									detailError = "" -- 389
-								end -- 389
-								detailKeyInput.refresh() -- 390
-							end -- 387
-						} -- 387
-					), -- 387
-					React.createElement("label", { -- 387
-						x = 20, -- 387
-						y = 82, -- 387
-						anchorX = 0, -- 387
-						fontName = fontName, -- 387
-						fontSize = 12, -- 387
-						text = detailError, -- 387
-						textWidth = contentWidth, -- 387
-						alignment = "Left", -- 387
-						color3 = 16739179 -- 387
-					}), -- 387
-					React.createElement( -- 387
-						MobileButton, -- 393
-						{ -- 393
-							tag = "mobile-llm-detail-key-cancel", -- 393
-							x = 20, -- 393
-							y = 20, -- 393
-							width = math.floor((contentWidth - 12) * 0.36), -- 393
-							text = zh and "取消" or "Cancel", -- 393
-							renderOrder = 10, -- 393
-							onTapped = function() -- 393
-								detailKeyInput.blur() -- 393
-								detailMode = "view" -- 393
-								detailKey = "" -- 393
-								detailError = "" -- 393
-								render() -- 393
-							end -- 393
-						} -- 393
-					), -- 393
-					React.createElement( -- 393
-						MobileButton, -- 394
-						{ -- 394
-							tag = "mobile-llm-detail-key-save", -- 394
-							x = 32 + math.floor((contentWidth - 12) * 0.36), -- 394
-							y = 20, -- 394
-							width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.36), -- 394
-							text = zh and "保存新 Key" or "Save new key", -- 394
-							primary = true, -- 394
-							renderOrder = 10, -- 394
-							onTapped = saveDetailKey -- 394
-						} -- 394
-					) -- 394
-				) -- 394
-			else -- 394
-				local ____temp_23 -- 395
-				if detailMode == "delete" then -- 395
-					____temp_23 = React.createElement( -- 395
-						"node", -- 395
-						{tag = "mobile-llm-detail-delete"}, -- 395
-						React.createElement("label", { -- 395
-							x = 20, -- 395
-							y = sheetHeight - 24, -- 395
-							anchorX = 0, -- 395
-							anchorY = 1, -- 395
-							fontName = fontName, -- 395
-							fontSize = 22, -- 395
-							text = zh and "删除这个配置？" or "Delete this configuration?", -- 395
-							color3 = 16052712 -- 395
-						}), -- 395
-						React.createElement( -- 395
-							"label", -- 395
-							{ -- 395
-								x = 20, -- 395
-								y = sheetHeight - 78, -- 395
-								anchorX = 0, -- 395
-								anchorY = 1, -- 395
-								fontName = fontName, -- 395
-								fontSize = 16, -- 395
-								text = compactText(detail.name, shortLandscape and 52 or 32), -- 395
-								color3 = 4294935941 -- 395
-							} -- 395
-						), -- 395
-						React.createElement("label", { -- 395
-							x = 20, -- 395
-							y = sheetHeight - 120, -- 395
-							anchorX = 0, -- 395
-							anchorY = 1, -- 395
-							fontName = fontName, -- 395
-							fontSize = 13, -- 395
-							text = zh and "删除后无法恢复；若它是当前配置，将自动切换到下一项。" or "This cannot be undone. The next configuration will become active.", -- 395
-							textWidth = contentWidth, -- 395
-							alignment = "Left", -- 395
-							color3 = 11055037 -- 395
-						}), -- 395
-						React.createElement("label", { -- 395
-							x = 20, -- 395
-							y = 82, -- 395
-							anchorX = 0, -- 395
-							fontName = fontName, -- 395
-							fontSize = 12, -- 395
-							text = detailError, -- 395
-							textWidth = contentWidth, -- 395
-							alignment = "Left", -- 395
-							color3 = 16739179 -- 395
-						}), -- 395
-						React.createElement( -- 395
-							MobileButton, -- 400
-							{ -- 400
-								tag = "mobile-llm-detail-delete-cancel", -- 400
-								x = 20, -- 400
-								y = 20, -- 400
-								width = math.floor((contentWidth - 12) * 0.42), -- 400
-								text = zh and "保留配置" or "Keep it", -- 400
-								renderOrder = 10, -- 400
-								onTapped = function() -- 400
-									detailMode = "view" -- 400
-									detailError = "" -- 400
-									render() -- 400
-								end -- 400
-							} -- 400
-						), -- 400
-						React.createElement( -- 400
-							MobileButton, -- 401
-							{ -- 401
-								tag = "mobile-llm-detail-delete-confirm", -- 401
-								x = 32 + math.floor((contentWidth - 12) * 0.42), -- 401
-								y = 20, -- 401
-								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.42), -- 401
-								text = zh and "确认删除" or "Delete", -- 401
-								danger = true, -- 401
-								renderOrder = 10, -- 401
-								onTapped = deleteDetail -- 401
-							} -- 401
-						) -- 401
-					) -- 401
-				else -- 401
-					local ____React_createElement_22 = React.createElement -- 401
-					local ____temp_20 = {tag = "mobile-llm-detail"} -- 401
-					local ____React_createElement_result_21 = React.createElement( -- 401
-						"label", -- 401
-						{ -- 401
-							x = 20, -- 401
-							y = sheetHeight - 24, -- 401
-							anchorX = 0, -- 401
-							anchorY = 1, -- 401
-							fontName = fontName, -- 401
-							fontSize = 22, -- 401
-							text = compactText(detail.name, 28), -- 401
-							color3 = 16052712 -- 401
-						} -- 401
-					) -- 401
-					local ____temp_19 -- 404
-					if detailError ~= "" then -- 404
-						____temp_19 = React.createElement("label", { -- 404
-							x = sheetWidth - 20, -- 404
-							y = sheetHeight - 25, -- 404
-							anchorX = 1, -- 404
-							anchorY = 1, -- 404
-							fontName = fontName, -- 404
-							fontSize = 12, -- 404
-							text = detailError, -- 404
-							color3 = 4286505640 -- 404
-						}) -- 404
-					else -- 404
-						____temp_19 = nil -- 404
-					end -- 404
-					____temp_23 = ____React_createElement_22( -- 404
-						"node", -- 404
-						____temp_20, -- 404
-						____React_createElement_result_21, -- 404
-						____temp_19, -- 404
-						React.createElement("label", { -- 404
-							x = 20, -- 404
-							y = sheetHeight - 68, -- 404
-							anchorX = 0, -- 404
-							anchorY = 1, -- 404
-							fontName = fontName, -- 404
-							fontSize = 13, -- 404
-							text = zh and "模型" or "Model", -- 404
-							color3 = 11055037 -- 404
-						}), -- 404
-						React.createElement( -- 404
-							"label", -- 404
-							{ -- 404
-								x = 20, -- 404
-								y = sheetHeight - 94, -- 404
-								anchorX = 0, -- 404
-								anchorY = 1, -- 404
-								fontName = fontName, -- 404
-								fontSize = 15, -- 404
-								text = compactText(detail.model, shortLandscape and 56 or 38), -- 404
-								color3 = 16052712 -- 404
-							} -- 404
-						), -- 404
-						React.createElement("label", { -- 404
-							x = 20, -- 404
-							y = sheetHeight - 132, -- 404
-							anchorX = 0, -- 404
-							anchorY = 1, -- 404
-							fontName = fontName, -- 404
-							fontSize = 13, -- 404
-							text = "API URL", -- 404
-							color3 = 11055037 -- 404
-						}), -- 404
-						React.createElement( -- 404
-							"label", -- 404
-							{ -- 404
-								x = 20, -- 404
-								y = sheetHeight - 158, -- 404
-								anchorX = 0, -- 404
-								anchorY = 1, -- 404
-								fontName = fontName, -- 404
-								fontSize = 13, -- 404
-								text = compactText(detail.url, shortLandscape and 72 or 42), -- 404
-								color3 = 16052712 -- 404
-							} -- 404
-						), -- 404
-						React.createElement( -- 404
-							"label", -- 404
-							{ -- 404
-								x = 20, -- 404
-								y = sheetHeight - 200, -- 404
-								anchorX = 0, -- 404
-								anchorY = 1, -- 404
-								fontName = fontName, -- 404
-								fontSize = 13, -- 404
-								text = ((zh and "上下文" or "Context") .. "  ") .. tostring(detail.contextWindow), -- 404
-								color3 = 11055037 -- 404
-							} -- 404
-						), -- 404
-						React.createElement( -- 404
-							MobileButton, -- 411
-							{ -- 411
-								tag = "mobile-llm-detail-key-edit", -- 411
-								x = 20, -- 411
-								y = 76, -- 411
-								width = math.floor((contentWidth - 12) * 0.62), -- 411
-								text = zh and "修改 API Key" or "Update API key", -- 411
-								renderOrder = 10, -- 411
-								onTapped = function() -- 411
-									detailMode = "key" -- 411
-									detailKey = "" -- 411
-									detailError = "" -- 411
-									render() -- 411
-								end -- 411
-							} -- 411
-						), -- 411
-						React.createElement( -- 411
-							MobileButton, -- 412
-							{ -- 412
-								tag = "mobile-llm-detail-delete", -- 412
-								x = 32 + math.floor((contentWidth - 12) * 0.62), -- 412
-								y = 76, -- 412
-								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.62), -- 412
-								text = zh and "删除" or "Delete", -- 412
-								danger = true, -- 412
-								renderOrder = 10, -- 412
-								onTapped = function() -- 412
-									detailMode = "delete" -- 412
-									detailError = "" -- 412
-									render() -- 412
-								end -- 412
-							} -- 412
-						), -- 412
-						React.createElement( -- 412
-							MobileButton, -- 413
-							{ -- 413
-								tag = "mobile-llm-detail-back", -- 413
-								x = 20, -- 413
-								y = 20, -- 413
-								width = math.floor((contentWidth - 12) * 0.36), -- 413
-								text = zh and "返回列表" or "Back", -- 413
-								renderOrder = 10, -- 413
-								onTapped = function() -- 413
-									detailId = 0 -- 413
-									render() -- 413
-								end -- 413
-							} -- 413
-						), -- 413
-						React.createElement( -- 413
-							MobileButton, -- 414
-							{ -- 414
-								tag = "mobile-llm-detail-select", -- 414
-								x = 32 + math.floor((contentWidth - 12) * 0.36), -- 414
-								y = 20, -- 414
-								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.36), -- 414
-								text = detail.id == selectedId and (switchPending and (zh and "下一轮使用" or "Use next") or (options.taskRunning and (zh and "本轮使用" or "In this run") or (zh and "当前使用" or "In use"))) or (zh and "切换到此配置" or "Use this config"), -- 414
-								primary = detail.id ~= selectedId, -- 414
-								renderOrder = 10, -- 414
-								onTapped = function() return select(detail.id) end -- 414
-							} -- 414
-						) -- 414
-					) -- 414
-				end -- 414
-				____temp_24 = ____temp_23 -- 395
-			end -- 395
-			____detail_32 = ____temp_24 -- 382
-		else -- 382
-			local ____React_createElement_31 = React.createElement -- 382
-			local ____array_30 = __TS__SparseArrayNew( -- 382
-				"node", -- 382
-				{tag = "mobile-llm-list"}, -- 382
-				React.createElement("label", { -- 382
-					x = 20, -- 382
-					y = sheetHeight - 24, -- 382
-					anchorX = 0, -- 382
-					anchorY = 1, -- 382
-					fontName = fontName, -- 382
-					fontSize = 22, -- 382
-					text = zh and "模型配置" or "Model configurations", -- 382
-					color3 = 16052712 -- 382
-				}), -- 382
-				React.createElement("label", { -- 382
-					x = 20, -- 382
-					y = sheetHeight - 58, -- 382
-					anchorX = 0, -- 382
-					anchorY = 1, -- 382
-					fontName = fontName, -- 382
-					fontSize = 13, -- 382
-					text = options.taskRunning and (zh and "切换将在下一轮生效" or "Changes apply to the next run") or (zh and "选择当前 Remix 使用的配置" or "Choose the configuration for Remix"), -- 382
-					color3 = 11055037 -- 382
-				}) -- 382
-			) -- 382
-			local ____temp_25 -- 421
-			if pageCount > 1 then -- 421
-				____temp_25 = React.createElement( -- 421
-					"label", -- 421
-					{ -- 421
-						x = sheetWidth - 20, -- 421
-						y = sheetHeight - 58, -- 421
-						anchorX = 1, -- 421
-						anchorY = 1, -- 421
-						fontName = fontName, -- 421
-						fontSize = 12, -- 421
-						text = (tostring(page + 1) .. " / ") .. tostring(pageCount), -- 421
-						color3 = 11055037 -- 421
-					} -- 421
-				) -- 421
-			else -- 421
-				____temp_25 = nil -- 421
-			end -- 421
-			__TS__SparseArrayPush( -- 421
-				____array_30, -- 421
-				____temp_25, -- 421
-				__TS__ArrayMap( -- 422
-					pageItems, -- 422
-					function(____, item, index) -- 422
-						local y = sheetHeight - 126 - index * 68 -- 423
-						local selected = item.id == selectedId -- 424
-						local ____React_createElement_28 = React.createElement -- 424
-						local ____array_27 = __TS__SparseArrayNew( -- 424
-							"node", -- 424
-							{ -- 424
-								key = tostring(item.id), -- 424
-								tag = "mobile-llm-config-" .. tostring(item.id), -- 424
-								x = 20, -- 424
-								y = y, -- 424
-								width = contentWidth, -- 424
-								height = 54, -- 424
-								anchorX = 0, -- 424
-								anchorY = 0, -- 424
-								touchEnabled = true, -- 424
-								swallowTouches = true, -- 424
-								onTapped = function() return select(item.id) end -- 424
-							}, -- 424
-							React.createElement(RoundedSurface, { -- 424
-								width = contentWidth, -- 424
-								height = 54, -- 424
-								radius = 14, -- 424
-								topColor = selected and 4282004512 or 4280953902, -- 424
-								bottomColor = selected and 4280360210 or 4279966750, -- 424
-								borderWidth = 1, -- 424
-								borderColor = selected and 4294954035 or 4281940797 -- 424
-							}), -- 424
-							React.createElement( -- 424
-								"draw-node", -- 424
-								{x = 20, y = 27}, -- 424
-								React.createElement("dot-shape", {radius = 8, color = selected and 4294954035 or 4285495432}), -- 424
-								React.createElement("dot-shape", {radius = selected and 3 or 5, color = selected and 4279702282 or 4279966750}) -- 424
-							), -- 424
-							React.createElement( -- 424
-								"label", -- 424
-								{ -- 424
-									x = 38, -- 424
-									y = 34, -- 424
-									anchorX = 0, -- 424
-									fontName = fontName, -- 424
-									fontSize = 15, -- 424
-									text = compactText(item.name, shortLandscape and 34 or 22), -- 424
-									color3 = 16052712 -- 424
-								} -- 424
-							), -- 424
-							React.createElement( -- 424
-								"label", -- 424
-								{ -- 424
-									x = 38, -- 424
-									y = 15, -- 424
-									anchorX = 0, -- 424
-									fontName = fontName, -- 424
-									fontSize = 11, -- 424
-									text = compactText(item.model, shortLandscape and 52 or 30), -- 424
-									color3 = 11055037 -- 424
-								} -- 424
-							) -- 424
-						) -- 424
-						local ____selected_26 -- 430
-						if selected then -- 430
-							____selected_26 = React.createElement("label", { -- 430
-								x = contentWidth - 54, -- 430
-								y = 27, -- 430
-								anchorX = 1, -- 430
-								fontName = fontName, -- 430
-								fontSize = 11, -- 430
-								text = switchPending and (zh and "下一轮" or "Next") or (options.taskRunning and (zh and "本轮" or "Running") or (zh and "当前" or "Current")), -- 430
-								color3 = 16763955 -- 430
-							}) -- 430
-						else -- 430
-							____selected_26 = nil -- 430
-						end -- 430
-						__TS__SparseArrayPush( -- 430
-							____array_27, -- 430
-							____selected_26, -- 430
-							React.createElement( -- 430
-								"node", -- 430
-								{ -- 430
-									tag = "mobile-llm-detail-" .. tostring(item.id), -- 430
-									x = contentWidth - 44, -- 430
-									y = 0, -- 430
-									width = 44, -- 430
-									height = 54, -- 430
-									anchorX = 0, -- 430
-									anchorY = 0, -- 430
-									touchEnabled = true, -- 430
-									swallowTouches = true, -- 430
-									onTapped = function() return openDetail(item.id) end -- 430
-								}, -- 430
-								React.createElement("label", { -- 430
-									x = 26, -- 430
-									y = 27, -- 430
-									fontName = fontName, -- 430
-									fontSize = 18, -- 430
-									text = "›", -- 430
-									color3 = 11055037 -- 430
-								}) -- 430
-							) -- 430
-						) -- 430
-						return ____React_createElement_28(__TS__SparseArraySpread(____array_27)) -- 425
-					end -- 422
-				) -- 422
-			) -- 422
-			local ____temp_29 -- 436
-			if pageCount > 1 then -- 436
-				____temp_29 = React.createElement( -- 436
-					"node", -- 436
-					nil, -- 436
-					React.createElement( -- 436
-						MobileButton, -- 437
-						{ -- 437
-							tag = "mobile-llm-page-prev", -- 437
-							x = 20, -- 437
-							y = 20, -- 437
-							width = 54, -- 437
-							text = "‹", -- 437
-							renderOrder = 10, -- 437
-							onTapped = function() -- 437
-								page = (page - 1 + pageCount) % pageCount -- 437
-								render() -- 437
-							end -- 437
-						} -- 437
-					), -- 437
-					React.createElement( -- 437
-						MobileButton, -- 438
-						{ -- 438
-							tag = "mobile-llm-page-next", -- 438
-							x = 86, -- 438
-							y = 20, -- 438
-							width = 54, -- 438
-							text = "›", -- 438
-							renderOrder = 10, -- 438
-							onTapped = function() -- 438
-								page = (page + 1) % pageCount -- 438
-								render() -- 438
-							end -- 438
-						} -- 438
-					) -- 438
-				) -- 438
-			else -- 438
-				____temp_29 = React.createElement( -- 438
-					MobileButton, -- 439
-					{ -- 439
-						tag = "mobile-llm-close", -- 439
-						x = 20, -- 439
-						y = 20, -- 439
-						width = math.floor(contentWidth * 0.28), -- 439
-						text = zh and "关闭" or "Close", -- 439
-						renderOrder = 10, -- 439
-						onTapped = function() return close() end -- 439
-					} -- 439
-				) -- 439
-			end -- 439
-			__TS__SparseArrayPush( -- 439
-				____array_30, -- 439
-				____temp_29, -- 439
-				React.createElement( -- 439
-					MobileButton, -- 440
-					{ -- 440
-						tag = "mobile-llm-add", -- 440
-						x = pageCount > 1 and 152 or 32 + math.floor(contentWidth * 0.28), -- 440
-						y = 20, -- 440
-						width = pageCount > 1 and contentWidth - 132 or contentWidth - 12 - math.floor(contentWidth * 0.28), -- 440
-						text = zh and "＋ 从模板新增" or "+ Add from template", -- 440
-						primary = true, -- 440
-						renderOrder = 10, -- 440
-						onTapped = add -- 440
-					} -- 440
-				) -- 440
-			) -- 440
-			____detail_32 = ____React_createElement_31(__TS__SparseArraySpread(____array_30)) -- 440
-		end -- 440
-		local scene = ____toNode_39(____React_createElement_38( -- 376
-			"node", -- 376
-			____temp_36, -- 376
-			____React_createElement_result_37, -- 376
-			____React_createElement_35("node", ____temp_33, ____React_createElement_result_34, ____detail_32) -- 376
-		)) -- 376
-		if scene then -- 376
-			host:addChild(scene) -- 445
-		end -- 445
-	end -- 350
-	local ____attachGamepad_42 = attachGamepad -- 447
-	local ____opt_40 = __TS__ArrayFind( -- 447
-		configs, -- 448
-		function(____, item) return item.id == selectedId end -- 448
-	) -- 448
-	____attachGamepad_42( -- 447
-		host, -- 447
-		{ -- 447
-			initialTag = "mobile-llm-config-" .. tostring(____opt_40 and ____opt_40.id or selectedId), -- 448
-			onBack = function() -- 449
-				if detailKeyInput.isFocused() then -- 449
-					detailKeyInput.blur() -- 450
-				elseif detailMode ~= "view" then -- 450
-					detailMode = "view" -- 451
-					detailKey = "" -- 451
-					detailError = "" -- 451
-					render() -- 451
-				elseif detailId > 0 then -- 451
-					detailId = 0 -- 452
-					render() -- 452
-				else -- 452
-					close() -- 453
-				end -- 453
-			end -- 449
-		} -- 449
-	) -- 449
-	host:onAppChange(function(setting) -- 456
-		if setting == "Locale" then -- 456
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 457
-		end -- 457
-		if setting == "Size" or setting == "Locale" then -- 457
-			render() -- 458
-		end -- 458
-	end) -- 456
-	host:onAppEvent(function(event) -- 460
-		if event == "BackButton" then -- 460
-			if detailId > 0 then -- 460
-				detailId = 0 -- 460
-				render() -- 460
-			else -- 460
-				close() -- 460
-			end -- 460
-		end -- 460
-	end) -- 460
-	host:onCleanup(function() -- 461
-		disposed = true -- 461
-		restoreCovered() -- 461
-		if activeSetup == host then -- 461
-			activeSetup = nil -- 461
-		end -- 461
-	end) -- 461
-	render() -- 462
-	return host -- 463
-end -- 240
-return ____exports -- 240
+	end) -- 349
+	host:onAppEvent(function(event) -- 353
+		if event == "BackButton" then -- 353
+			close() -- 354
+		end -- 354
+	end) -- 353
+	host:onCleanup(function() -- 356
+		disposed = true -- 357
+		if activeSetup == host then -- 357
+			activeSetup = nil -- 358
+		end -- 358
+	end) -- 356
+	render() -- 360
+	if not App.reducedMotion then -- 360
+		host:perform(Spawn( -- 361
+			Opacity(0.18, 0, 1), -- 361
+			Move( -- 361
+				0.26, -- 361
+				Vec2(0, -24), -- 361
+				Vec2.zero, -- 361
+				Ease.OutCubic -- 361
+			) -- 361
+		)) -- 361
+	end -- 361
+	return host -- 362
+end -- 79
+local function getMobileLLMConfigs() -- 374
+	ensureLLMConfigTable() -- 375
+	local rows = DB:query("select id, name, url, model, context_window, supports_function_calling\n\t\tfrom LLMConfig order by id asc") -- 376
+	return __TS__ArrayFlatMap( -- 378
+		rows or ({}), -- 378
+		function(____, row) -- 378
+			local id = tonumber(row[1]) -- 379
+			if not id then -- 379
+				return {} -- 380
+			end -- 380
+			return {{ -- 381
+				id = id, -- 382
+				name = tostring(row[2]), -- 383
+				url = tostring(row[3]), -- 384
+				model = tostring(row[4]), -- 385
+				contextWindow = tonumber(row[5]) or 128000, -- 386
+				supportsFunctionCalling = tonumber(row[6]) ~= 0 -- 387
+			}} -- 387
+		end -- 378
+	) -- 378
+end -- 374
+function ____exports.getMobileLLMSelection() -- 392
+	local configs = getMobileLLMConfigs() -- 393
+	local rows = DB:query("select value_num from Config where name = 'mobileRemixLLMConfigId' limit 1") -- 394
+	local ____temp_6 -- 395
+	if rows and #rows > 0 then -- 395
+		____temp_6 = tonumber(rows[1][1]) -- 395
+	else -- 395
+		____temp_6 = nil -- 395
+	end -- 395
+	local remembered = ____temp_6 -- 395
+	local ____opt_7 = __TS__ArrayFind( -- 395
+		configs, -- 396
+		function(____, item) return item.id == remembered end -- 396
+	) -- 396
+	local ____temp_11 = ____opt_7 and ____opt_7.id -- 396
+	if ____temp_11 == nil then -- 396
+		local ____opt_9 = configs[1] -- 396
+		____temp_11 = ____opt_9 and ____opt_9.id -- 396
+	end -- 396
+	return ____temp_11 or 0 -- 396
+end -- 392
+local function fitConfigText(value, size, width) -- 399
+	local measure = Label(fontName, size, true) -- 400
+	measure.text = value -- 401
+	if measure.width <= width then -- 401
+		measure:cleanup() -- 403
+		return value -- 404
+	end -- 404
+	local low = 0 -- 406
+	local high = inputLength(value) -- 407
+	while low < high do -- 407
+		local mid = math.floor((low + high + 1) / 2) -- 409
+		measure.text = inputSlice(value, 0, mid) .. "…" -- 410
+		if measure.width <= width then -- 410
+			low = mid -- 411
+		else -- 411
+			high = mid - 1 -- 412
+		end -- 412
+	end -- 412
+	measure:cleanup() -- 414
+	return inputSlice(value, 0, low) .. "…" -- 415
+end -- 399
+function ____exports.startMobileLLMManager(options) -- 425
+	local render -- 425
+	local configs = getMobileLLMConfigs() -- 426
+	if #configs == 0 then -- 426
+		return ____exports.startMobileLLMSetup({coveredNode = options.coveredNode, onSaved = options.onSelected, onClose = options.onClose}) -- 428
+	end -- 428
+	if activeSetup ~= nil then -- 428
+		activeSetup:removeFromParent(true) -- 434
+	end -- 434
+	local coveredNode = options.coveredNode -- 435
+	local zh = (string.match(App.locale, "^zh")) ~= nil -- 437
+	local host = Node() -- 438
+	host.tag = "mobile-llm-manager" -- 439
+	host.order = 10000 -- 440
+	host.renderGroup = true -- 441
+	host.scaleX = App.devicePixelRatio -- 442
+	host.scaleY = App.devicePixelRatio -- 443
+	host:addTo(Director.systemUI) -- 444
+	activeSetup = host -- 445
+	local detailId = 0 -- 447
+	local detailMode = "view" -- 448
+	local detailKey = "" -- 449
+	local detailError = "" -- 450
+	local selectedId = options.selectedId -- 451
+	local configScroll -- 452
+	local listOffset = math.max( -- 453
+		0, -- 453
+		__TS__ArrayFindIndex( -- 453
+			configs, -- 453
+			function(____, item) return item.id == selectedId end -- 453
+		) -- 453
+	) * 68 -- 453
+	local disposed = false -- 454
+	local detailKeyRef = reference() -- 455
+	local function canEdit() -- 456
+		return not disposed and host.parent ~= nil and host.visible and HttpServer.wsConnectionCount == 0 -- 456
+	end -- 456
+	local detailKeyInput = createTextInput({ -- 457
+		fontSize = math.floor(15 * mobileFontScale), -- 458
+		singleLine = true, -- 459
+		isSecure = function() return true end, -- 460
+		getText = function() return detailKey end, -- 461
+		setText = function(value) -- 462
+			detailKey = value -- 463
+			detailError = "" -- 464
+		end, -- 462
+		getPlaceholder = function() return zh and "粘贴新的 API Key" or "Paste a new API key" end, -- 466
+		isEnabled = canEdit, -- 467
+		onReturn = function() return true end -- 468
+	}) -- 468
+	local function close(notify) -- 470
+		if notify == nil then -- 470
+			notify = true -- 470
+		end -- 470
+		if disposed then -- 470
+			return -- 471
+		end -- 471
+		disposed = true -- 472
+		detailKeyInput.blur() -- 473
+		local function finish() -- 474
+			host:removeFromParent(true) -- 475
+			if activeSetup == host then -- 475
+				activeSetup = nil -- 476
+			end -- 476
+			if notify then -- 476
+				local ____opt_14 = options.onClose -- 476
+				if ____opt_14 ~= nil then -- 476
+					____opt_14() -- 477
+				end -- 477
+			end -- 477
+		end -- 474
+		if not notify or App.reducedMotion then -- 474
+			finish() -- 479
+		else -- 479
+			host:perform(Opacity(0.16, host.opacity, 0)) -- 481
+			thread(function() -- 482
+				sleep(0.16) -- 483
+				finish() -- 484
+			end) -- 482
+		end -- 482
+	end -- 470
+	local function select(id) -- 488
+		DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {id}) -- 489
+		options.onSelected(id) -- 490
+		close() -- 491
+	end -- 488
+	local function openDetail(id) -- 493
+		detailId = id -- 494
+		detailMode = "view" -- 495
+		detailKey = "" -- 496
+		detailError = "" -- 497
+		render() -- 498
+	end -- 493
+	local function saveDetailKey() -- 500
+		if not canEdit() or detailId <= 0 then -- 500
+			return -- 501
+		end -- 501
+		local key = trim(detailKey) -- 502
+		if key == "" then -- 502
+			detailError = zh and "请粘贴新的 API Key" or "Paste a new API key" -- 504
+			render() -- 505
+			return -- 506
+		end -- 506
+		local affected = DB:exec( -- 508
+			"update LLMConfig set api_key = ?, updated_at = ? where id = ?", -- 508
+			{ -- 508
+				key, -- 508
+				os.time(), -- 508
+				detailId -- 508
+			} -- 508
+		) -- 508
+		if affected <= 0 then -- 508
+			detailError = zh and "API Key 保存失败" or "Could not save the API key" -- 510
+			render() -- 511
+			return -- 512
+		end -- 512
+		detailKeyInput.blur() -- 514
+		detailKey = "" -- 515
+		detailError = zh and "API Key 已更新" or "API key updated" -- 516
+		detailMode = "view" -- 517
+		render() -- 518
+	end -- 500
+	local function deleteDetail() -- 520
+		if not canEdit() or detailId <= 0 then -- 520
+			return -- 521
+		end -- 521
+		local deletingId = detailId -- 522
+		local affected = DB:exec("delete from LLMConfig where id = ?", {deletingId}) -- 523
+		if affected <= 0 then -- 523
+			detailError = zh and "删除失败，请重试" or "Could not delete the configuration" -- 525
+			render() -- 526
+			return -- 527
+		end -- 527
+		configs = getMobileLLMConfigs() -- 529
+		if selectedId == deletingId then -- 529
+			local ____opt_16 = configs[1] -- 529
+			selectedId = ____opt_16 and ____opt_16.id or 0 -- 531
+			if selectedId > 0 then -- 531
+				DB:exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", {selectedId}) -- 533
+			else -- 533
+				DB:exec("delete from Config where name = 'mobileRemixLLMConfigId'") -- 536
+			end -- 536
+			options.onSelected(selectedId) -- 537
+		end -- 537
+		detailId = 0 -- 539
+		detailMode = "view" -- 540
+		detailKey = "" -- 541
+		detailError = "" -- 542
+		if #configs > 0 then -- 542
+			render() -- 544
+		else -- 544
+			close(false) -- 546
+			____exports.startMobileLLMSetup({coveredNode = coveredNode, onSaved = options.onSelected, onClose = options.onClose}) -- 547
+		end -- 547
+	end -- 520
+	local function add() -- 550
+		close(false) -- 551
+		local saved = false -- 552
+		____exports.startMobileLLMSetup({ -- 553
+			coveredNode = coveredNode, -- 554
+			onSaved = function(id) -- 555
+				saved = true -- 556
+				options.onSelected(id) -- 557
+			end, -- 555
+			onClose = function() -- 559
+				if saved then -- 559
+					local ____opt_18 = options.onClose -- 559
+					if ____opt_18 ~= nil then -- 559
+						____opt_18() -- 560
+					end -- 560
+				else -- 560
+					____exports.startMobileLLMManager(options) -- 561
+				end -- 561
+			end -- 559
+		}) -- 559
+	end -- 550
+	render = function() -- 565
+		if disposed then -- 565
+			return -- 566
+		end -- 566
+		detailKeyInput.unmount() -- 567
+		detailKeyRef = reference() -- 568
+		if configScroll then -- 568
+			listOffset = configScroll.offset.y -- 569
+		end -- 569
+		configScroll = nil -- 570
+		host:removeAllChildren() -- 571
+		host.scaleX = App.devicePixelRatio -- 572
+		host.scaleY = App.devicePixelRatio -- 573
+		local ____App_visualSize_20 = App.visualSize -- 574
+		local width = ____App_visualSize_20.width -- 574
+		local height = ____App_visualSize_20.height -- 574
+		local safe = App.safeArea -- 575
+		local shortLandscape = safe.width >= 760 and safe.height < 500 -- 576
+		local listHeight = math.min( -- 577
+			#configs * 68, -- 577
+			math.max( -- 577
+				68, -- 577
+				math.min(420, safe.height * 0.62 - 110) -- 577
+			) -- 577
+		) -- 577
+		local desiredHeight = detailId > 0 and 410 or 154 + listHeight -- 578
+		local sheetWidth = shortLandscape and math.min(720, safe.width - 24) or safe.width -- 579
+		local sheetHeight = math.min(desiredHeight, safe.height - (shortLandscape and 16 or 20)) -- 580
+		local left = safe.x + (safe.width - sheetWidth) / 2 -- 581
+		local bottom = safe.y -- 582
+		local contentWidth = sheetWidth - 40 -- 583
+		local detail = __TS__ArrayFind( -- 585
+			configs, -- 585
+			function(____, item) return item.id == detailId end -- 585
+		) -- 585
+		local switchPending = options.taskRunning and (options.runningId or selectedId) ~= selectedId -- 586
+		local ____toNode_38 = toNode -- 587
+		local ____React_createElement_37 = React.createElement -- 587
+		local ____temp_35 = { -- 587
+			order = 10000, -- 587
+			x = -width / 2, -- 587
+			y = -height / 2, -- 587
+			width = width, -- 587
+			height = height, -- 587
+			anchorX = 0, -- 587
+			anchorY = 0 -- 587
+		} -- 587
+		local ____React_createElement_result_36 = React.createElement( -- 587
+			"node", -- 587
+			{ -- 587
+				tag = "mobile-llm-manager-backdrop", -- 587
+				width = width, -- 587
+				height = height, -- 587
+				anchorX = 0, -- 587
+				anchorY = 0, -- 587
+				touchEnabled = true, -- 587
+				swallowTouches = true, -- 587
+				onTapped = function() return close() end -- 587
+			}, -- 587
+			React.createElement(RoundedSurface, { -- 587
+				width = width, -- 587
+				height = height, -- 587
+				radius = 0, -- 587
+				fillColor = 942354470, -- 587
+				renderOrder = 0 -- 587
+			}) -- 587
+		) -- 587
+		local ____React_createElement_34 = React.createElement -- 587
+		local ____temp_32 = { -- 587
+			tag = "mobile-llm-sheet", -- 587
+			order = 10, -- 587
+			x = left, -- 587
+			y = bottom, -- 587
+			width = sheetWidth, -- 587
+			height = sheetHeight, -- 587
+			anchorX = 0, -- 587
+			anchorY = 0, -- 587
+			touchEnabled = true, -- 587
+			swallowTouches = true -- 587
+		} -- 587
+		local ____React_createElement_result_33 = React.createElement(MobilePanelSurface, {width = sheetWidth, height = sheetHeight, renderOrder = 10}) -- 587
+		local ____detail_31 -- 614
+		if detail then -- 614
+			local ____temp_26 -- 615
+			if detailMode == "key" then -- 615
+				____temp_26 = React.createElement( -- 615
+					"node", -- 615
+					{tag = "mobile-llm-detail-key"}, -- 615
+					React.createElement("label", { -- 615
+						x = 20, -- 615
+						y = sheetHeight - 24, -- 615
+						anchorX = 0, -- 615
+						anchorY = 1, -- 615
+						fontName = goTheme.headingFont, -- 615
+						fontSize = 18, -- 615
+						text = zh and "修改 API Key" or "Update API key", -- 615
+						color3 = 3159339 -- 615
+					}), -- 615
+					React.createElement( -- 615
+						"label", -- 615
+						{ -- 615
+							x = 20, -- 615
+							y = sheetHeight - 66, -- 615
+							anchorX = 0, -- 615
+							anchorY = 1, -- 615
+							fontName = fontName, -- 615
+							fontSize = 13, -- 615
+							text = compactText(detail.name, shortLandscape and 44 or 28), -- 615
+							color3 = 8159855 -- 615
+						} -- 615
+					), -- 615
+					React.createElement("label", { -- 615
+						x = 20, -- 615
+						y = sheetHeight - 104, -- 615
+						anchorX = 0, -- 615
+						anchorY = 1, -- 615
+						fontName = fontName, -- 615
+						fontSize = 13, -- 615
+						text = zh and "原 Key 不会显示，保存后立即替换" or "The current key stays hidden and will be replaced", -- 615
+						color3 = 8159855 -- 615
+					}), -- 615
+					React.createElement("node", { -- 615
+						tag = "mobile-llm-detail-key-input", -- 615
+						ref = detailKeyRef, -- 615
+						renderOrder = 10, -- 615
+						x = 20, -- 615
+						y = sheetHeight - 166, -- 615
+						width = contentWidth - 104, -- 615
+						height = 44, -- 615
+						anchorX = 0, -- 615
+						anchorY = 0, -- 615
+						onMount = detailKeyInput.mount -- 615
+					}), -- 615
+					React.createElement( -- 615
+						MobileButton, -- 659
+						{ -- 659
+							tag = "mobile-llm-detail-key-paste", -- 659
+							x = contentWidth - 72, -- 659
+							y = sheetHeight - 168, -- 659
+							width = 92, -- 659
+							text = zh and "粘贴" or "Paste", -- 659
+							renderOrder = 10, -- 659
+							onTapped = function() -- 659
+								if not detailKeyInput.pasteFromClipboard(true) then -- 659
+									detailError = zh and "剪贴板为空" or "Clipboard is empty" -- 667
+								else -- 667
+									detailError = "" -- 668
+								end -- 668
+								detailKeyInput.refresh() -- 669
+							end -- 666
+						} -- 666
+					), -- 666
+					React.createElement("label", { -- 666
+						x = 20, -- 666
+						y = 82, -- 666
+						anchorX = 0, -- 666
+						fontName = fontName, -- 666
+						fontSize = 12, -- 666
+						text = detailError, -- 666
+						textWidth = contentWidth, -- 666
+						alignment = "Left", -- 666
+						color3 = 16739179 -- 666
+					}), -- 666
+					React.createElement( -- 666
+						MobileButton, -- 683
+						{ -- 683
+							tag = "mobile-llm-detail-key-cancel", -- 683
+							x = 20, -- 683
+							y = 20, -- 683
+							width = math.floor((contentWidth - 12) * 0.36), -- 683
+							text = zh and "取消" or "Cancel", -- 683
+							renderOrder = 10, -- 683
+							onTapped = function() -- 683
+								detailKeyInput.blur() -- 691
+								detailMode = "view" -- 692
+								detailKey = "" -- 693
+								detailError = "" -- 694
+								render() -- 695
+							end -- 690
+						} -- 690
+					), -- 690
+					React.createElement( -- 690
+						MobileButton, -- 698
+						{ -- 698
+							tag = "mobile-llm-detail-key-save", -- 698
+							x = 32 + math.floor((contentWidth - 12) * 0.36), -- 698
+							y = 20, -- 698
+							width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.36), -- 698
+							text = zh and "保存新 Key" or "Save new key", -- 698
+							primary = true, -- 698
+							renderOrder = 10, -- 698
+							onTapped = saveDetailKey -- 698
+						} -- 698
+					) -- 698
+				) -- 698
+			else -- 698
+				local ____temp_25 -- 709
+				if detailMode == "delete" then -- 709
+					____temp_25 = React.createElement( -- 709
+						"node", -- 709
+						{tag = "mobile-llm-detail-delete"}, -- 709
+						React.createElement("label", { -- 709
+							x = 20, -- 709
+							y = sheetHeight - 24, -- 709
+							anchorX = 0, -- 709
+							anchorY = 1, -- 709
+							fontName = goTheme.headingFont, -- 709
+							fontSize = 18, -- 709
+							text = zh and "删除这个配置？" or "Delete this configuration?", -- 709
+							color3 = 3159339 -- 709
+						}), -- 709
+						React.createElement( -- 709
+							"label", -- 709
+							{ -- 709
+								x = 20, -- 709
+								y = sheetHeight - 78, -- 709
+								anchorX = 0, -- 709
+								anchorY = 1, -- 709
+								fontName = fontName, -- 709
+								fontSize = 16, -- 709
+								text = compactText(detail.name, shortLandscape and 52 or 32), -- 709
+								color3 = 4294935941 -- 709
+							} -- 709
+						), -- 709
+						React.createElement("label", { -- 709
+							x = 20, -- 709
+							y = sheetHeight - 120, -- 709
+							anchorX = 0, -- 709
+							anchorY = 1, -- 709
+							fontName = fontName, -- 709
+							fontSize = 13, -- 709
+							text = zh and "删除后无法恢复；若它是当前配置，将自动切换到下一项。" or "This cannot be undone. The next configuration will become active.", -- 709
+							textWidth = contentWidth, -- 709
+							alignment = "Left", -- 709
+							color3 = 8159855 -- 709
+						}), -- 709
+						React.createElement("label", { -- 709
+							x = 20, -- 709
+							y = 82, -- 709
+							anchorX = 0, -- 709
+							fontName = fontName, -- 709
+							fontSize = 12, -- 709
+							text = detailError, -- 709
+							textWidth = contentWidth, -- 709
+							alignment = "Left", -- 709
+							color3 = 16739179 -- 709
+						}), -- 709
+						React.createElement( -- 709
+							MobileButton, -- 758
+							{ -- 758
+								tag = "mobile-llm-detail-delete-cancel", -- 758
+								x = 20, -- 758
+								y = 20, -- 758
+								width = math.floor((contentWidth - 12) * 0.42), -- 758
+								text = zh and "保留配置" or "Keep it", -- 758
+								renderOrder = 10, -- 758
+								onTapped = function() -- 758
+									detailMode = "view" -- 766
+									detailError = "" -- 767
+									render() -- 768
+								end -- 765
+							} -- 765
+						), -- 765
+						React.createElement( -- 765
+							MobileButton, -- 771
+							{ -- 771
+								tag = "mobile-llm-detail-delete-confirm", -- 771
+								x = 32 + math.floor((contentWidth - 12) * 0.42), -- 771
+								y = 20, -- 771
+								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.42), -- 771
+								text = zh and "确认删除" or "Delete", -- 771
+								danger = true, -- 771
+								renderOrder = 10, -- 771
+								onTapped = deleteDetail -- 771
+							} -- 771
+						) -- 771
+					) -- 771
+				else -- 771
+					local ____React_createElement_24 = React.createElement -- 771
+					local ____temp_22 = {tag = "mobile-llm-detail"} -- 771
+					local ____React_createElement_result_23 = React.createElement( -- 771
+						"label", -- 771
+						{ -- 771
+							x = 20, -- 771
+							y = sheetHeight - 24, -- 771
+							anchorX = 0, -- 771
+							anchorY = 1, -- 771
+							fontName = goTheme.headingFont, -- 771
+							fontSize = 18, -- 771
+							text = compactText(detail.name, 28), -- 771
+							color3 = 3159339 -- 771
+						} -- 771
+					) -- 771
+					local ____temp_21 -- 794
+					if detailError ~= "" then -- 794
+						____temp_21 = React.createElement("label", { -- 794
+							x = sheetWidth - 20, -- 794
+							y = sheetHeight - 25, -- 794
+							anchorX = 1, -- 794
+							anchorY = 1, -- 794
+							fontName = fontName, -- 794
+							fontSize = 12, -- 794
+							text = detailError, -- 794
+							color3 = 4286505640 -- 794
+						}) -- 794
+					else -- 794
+						____temp_21 = nil -- 805
+					end -- 805
+					____temp_25 = ____React_createElement_24( -- 782
+						"node", -- 782
+						____temp_22, -- 782
+						____React_createElement_result_23, -- 782
+						____temp_21, -- 782
+						React.createElement("label", { -- 782
+							x = 20, -- 782
+							y = sheetHeight - 68, -- 782
+							anchorX = 0, -- 782
+							anchorY = 1, -- 782
+							fontName = fontName, -- 782
+							fontSize = 13, -- 782
+							text = zh and "模型" or "Model", -- 782
+							color3 = 8159855 -- 782
+						}), -- 782
+						React.createElement( -- 782
+							"label", -- 782
+							{ -- 782
+								x = 20, -- 782
+								y = sheetHeight - 94, -- 782
+								anchorX = 0, -- 782
+								anchorY = 1, -- 782
+								fontName = fontName, -- 782
+								fontSize = 15, -- 782
+								text = compactText(detail.model, shortLandscape and 56 or 38), -- 782
+								color3 = 3159339 -- 782
+							} -- 782
+						), -- 782
+						React.createElement("label", { -- 782
+							x = 20, -- 782
+							y = sheetHeight - 132, -- 782
+							anchorX = 0, -- 782
+							anchorY = 1, -- 782
+							fontName = fontName, -- 782
+							fontSize = 13, -- 782
+							text = "API URL", -- 782
+							color3 = 8159855 -- 782
+						}), -- 782
+						React.createElement( -- 782
+							"label", -- 782
+							{ -- 782
+								x = 20, -- 782
+								y = sheetHeight - 158, -- 782
+								anchorX = 0, -- 782
+								anchorY = 1, -- 782
+								fontName = fontName, -- 782
+								fontSize = 13, -- 782
+								text = compactText(detail.url, shortLandscape and 72 or 42), -- 782
+								color3 = 3159339 -- 782
+							} -- 782
+						), -- 782
+						React.createElement( -- 782
+							"label", -- 782
+							{ -- 782
+								x = 20, -- 782
+								y = sheetHeight - 200, -- 782
+								anchorX = 0, -- 782
+								anchorY = 1, -- 782
+								fontName = fontName, -- 782
+								fontSize = 13, -- 782
+								text = ((((zh and "上下文" or "Context") .. "  ") .. tostring(detail.contextWindow)) .. "   ·   Function Call  ") .. (detail.supportsFunctionCalling and (zh and "支持" or "On") or (zh and "不支持" or "Off")), -- 782
+								color3 = 8159855 -- 782
+							} -- 782
+						), -- 782
+						React.createElement( -- 782
+							MobileButton, -- 856
+							{ -- 856
+								tag = "mobile-llm-detail-key-edit", -- 856
+								x = 20, -- 856
+								y = 76, -- 856
+								width = math.floor((contentWidth - 12) * 0.62), -- 856
+								text = zh and "修改 API Key" or "Update API key", -- 856
+								renderOrder = 10, -- 856
+								onTapped = function() -- 856
+									detailMode = "key" -- 864
+									detailKey = "" -- 865
+									detailError = "" -- 866
+									render() -- 867
+								end -- 863
+							} -- 863
+						), -- 863
+						React.createElement( -- 863
+							MobileButton, -- 870
+							{ -- 870
+								tag = "mobile-llm-detail-delete", -- 870
+								x = 32 + math.floor((contentWidth - 12) * 0.62), -- 870
+								y = 76, -- 870
+								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.62), -- 870
+								text = zh and "删除" or "Delete", -- 870
+								danger = true, -- 870
+								renderOrder = 10, -- 870
+								onTapped = function() -- 870
+									detailMode = "delete" -- 879
+									detailError = "" -- 880
+									render() -- 881
+								end -- 878
+							} -- 878
+						), -- 878
+						React.createElement( -- 878
+							MobileButton, -- 884
+							{ -- 884
+								tag = "mobile-llm-detail-back", -- 884
+								x = 20, -- 884
+								y = 20, -- 884
+								width = math.floor((contentWidth - 12) * 0.36), -- 884
+								text = zh and "返回列表" or "Back", -- 884
+								renderOrder = 10, -- 884
+								onTapped = function() -- 884
+									detailId = 0 -- 892
+									render() -- 893
+								end -- 891
+							} -- 891
+						), -- 891
+						React.createElement( -- 891
+							MobileButton, -- 896
+							{ -- 896
+								tag = "mobile-llm-detail-select", -- 896
+								x = 32 + math.floor((contentWidth - 12) * 0.36), -- 896
+								y = 20, -- 896
+								width = contentWidth - 12 - math.floor((contentWidth - 12) * 0.36), -- 896
+								text = detail.id == selectedId and (switchPending and (zh and "下一轮使用" or "Use next") or (options.taskRunning and (zh and "本轮使用" or "In this run") or (zh and "当前使用" or "In use"))) or (zh and "切换到此配置" or "Use this config"), -- 896
+								primary = detail.id ~= selectedId, -- 896
+								renderOrder = 10, -- 896
+								onTapped = function() return select(detail.id) end -- 896
+							} -- 896
+						) -- 896
+					) -- 896
+				end -- 896
+				____temp_26 = ____temp_25 -- 709
+			end -- 709
+			____detail_31 = ____temp_26 -- 614
+		else -- 614
+			____detail_31 = React.createElement( -- 924
+				"node", -- 924
+				{tag = "mobile-llm-list"}, -- 924
+				React.createElement("label", { -- 924
+					x = 20, -- 924
+					y = sheetHeight - 24, -- 924
+					anchorX = 0, -- 924
+					anchorY = 1, -- 924
+					fontName = goTheme.headingFont, -- 924
+					fontSize = 18, -- 924
+					text = zh and "Agent 配置" or "Agent settings", -- 924
+					color3 = 3159339 -- 924
+				}), -- 924
+				React.createElement("label", { -- 924
+					x = 20, -- 924
+					y = sheetHeight - 58, -- 924
+					anchorX = 0, -- 924
+					anchorY = 1, -- 924
+					fontName = fontName, -- 924
+					fontSize = 13, -- 924
+					text = options.taskRunning and (zh and "切换将在下一轮生效" or "Changes apply to the next run") or (zh and "选择模型，或管理 API Key" or "Choose a model or manage API keys"), -- 924
+					color3 = 8159855 -- 924
+				}), -- 924
+				React.createElement( -- 924
+					"node", -- 924
+					{ -- 924
+						tag = "mobile-llm-manager-close", -- 924
+						x = sheetWidth - 52, -- 924
+						y = sheetHeight - 50, -- 924
+						width = 36, -- 924
+						height = 36, -- 924
+						anchorX = 0, -- 924
+						anchorY = 0, -- 924
+						touchEnabled = true, -- 924
+						swallowTouches = true, -- 924
+						onMount = pressFeedback, -- 924
+						onTapped = function() return close() end -- 924
+					}, -- 924
+					React.createElement(GoIcon, {name = "close", x = 9, y = 9, size = 18}) -- 924
+				), -- 924
+				React.createElement( -- 924
+					"custom-node", -- 924
+					{onCreate = function() -- 924
+						local scroll = ScrollArea({ -- 971
+							width = contentWidth, -- 972
+							height = listHeight, -- 973
+							viewHeight = #configs * 68, -- 974
+							paddingX = 0, -- 975
+							paddingY = 0, -- 976
+							scrollBar = false -- 977
+						}) -- 977
+						scroll.swallowTouches = true -- 979
+						scroll.tag = "mobile-llm-config-scroll" -- 980
+						scroll.position = Vec2(sheetWidth / 2, 74 + listHeight / 2) -- 981
+						local rows = __TS__ArrayMap( -- 982
+							configs, -- 982
+							function(____, item, index) -- 982
+								local y = listHeight - 60 - index * 68 -- 983
+								local selected = item.id == selectedId -- 984
+								local ____toNode_30 = toNode -- 985
+								local ____React_createElement_29 = React.createElement -- 985
+								local ____array_28 = __TS__SparseArrayNew( -- 985
+									"node", -- 985
+									{ -- 985
+										key = tostring(item.id), -- 985
+										tag = "mobile-llm-config-" .. tostring(item.id), -- 985
+										x = 0, -- 985
+										y = y, -- 985
+										width = contentWidth, -- 985
+										height = 54, -- 985
+										anchorX = 0, -- 985
+										anchorY = 0, -- 985
+										touchEnabled = true, -- 985
+										swallowTouches = true, -- 985
+										onTapped = function() return select(item.id) end -- 985
+									}, -- 985
+									React.createElement(RoundedSurface, { -- 985
+										width = contentWidth, -- 985
+										height = 54, -- 985
+										radius = 10, -- 985
+										fillColor = selected and 4294439641 or 0, -- 985
+										borderWidth = selected and 1 or 0, -- 985
+										borderColor = 4292134804 -- 985
+									}), -- 985
+									React.createElement(GoIcon, { -- 985
+										name = selected and "checked" or "circle", -- 985
+										x = 11, -- 985
+										y = 18, -- 985
+										size = 18, -- 985
+										color = selected and 4288444956 or 4288323212 -- 985
+									}), -- 985
+									React.createElement( -- 985
+										"label", -- 985
+										{ -- 985
+											x = 38, -- 985
+											y = 34, -- 985
+											anchorX = 0, -- 985
+											fontName = fontName, -- 985
+											fontSize = 14, -- 985
+											text = fitConfigText(item.name, 14, contentWidth - (selected and 128 or 88)), -- 985
+											color3 = 3159339 -- 985
+										} -- 985
+									), -- 985
+									React.createElement( -- 985
+										"label", -- 985
+										{ -- 985
+											x = 38, -- 985
+											y = 15, -- 985
+											anchorX = 0, -- 985
+											fontName = fontName, -- 985
+											fontSize = 11, -- 985
+											text = fitConfigText(item.model, 11, contentWidth - 88), -- 985
+											color3 = 8159855 -- 985
+										} -- 985
+									) -- 985
+								) -- 985
+								local ____selected_27 -- 1026
+								if selected then -- 1026
+									____selected_27 = React.createElement("label", { -- 1026
+										x = contentWidth - 54, -- 1026
+										y = 27, -- 1026
+										anchorX = 1, -- 1026
+										fontName = fontName, -- 1026
+										fontSize = 11, -- 1026
+										text = switchPending and (zh and "下一轮" or "Next") or (options.taskRunning and (zh and "本轮" or "Running") or (zh and "当前" or "Current")), -- 1026
+										color3 = 9598247 -- 1026
+									}) -- 1026
+								else -- 1026
+									____selected_27 = nil -- 1048
+								end -- 1048
+								__TS__SparseArrayPush( -- 1048
+									____array_28, -- 1048
+									____selected_27, -- 1048
+									React.createElement( -- 1048
+										"node", -- 1048
+										{ -- 1048
+											onMount = pressFeedback, -- 1048
+											tag = "mobile-llm-detail-" .. tostring(item.id), -- 1048
+											x = contentWidth - 44, -- 1048
+											y = 0, -- 1048
+											width = 44, -- 1048
+											height = 54, -- 1048
+											anchorX = 0, -- 1048
+											anchorY = 0, -- 1048
+											touchEnabled = true, -- 1048
+											swallowTouches = true, -- 1048
+											onTapped = function() return openDetail(item.id) end -- 1048
+										}, -- 1048
+										React.createElement(GoIcon, {name = "next", x = 17, y = 18, size = 18}) -- 1048
+									) -- 1048
+								) -- 1048
+								return ____toNode_30(____React_createElement_29(__TS__SparseArraySpread(____array_28))) -- 985
+							end -- 982
+						) -- 982
+						for ____, row in ipairs(rows) do -- 1067
+							scroll.view:addChild(row) -- 1067
+						end -- 1067
+						configScroll = scroll -- 1068
+						scroll.offset = Vec2( -- 1069
+							0, -- 1069
+							math.max( -- 1069
+								0, -- 1069
+								math.min(#configs * 68 - listHeight, listOffset) -- 1069
+							) -- 1069
+						) -- 1069
+						return scroll -- 1070
+					end} -- 970
+				), -- 970
+				React.createElement(MobileButton, { -- 970
+					tag = "mobile-llm-add", -- 970
+					x = 20, -- 970
+					y = 20, -- 970
+					width = contentWidth, -- 970
+					icon = "plus", -- 970
+					text = zh and "添加配置" or "Add configuration", -- 970
+					renderOrder = 10, -- 970
+					onTapped = add -- 970
+				}) -- 970
+			) -- 970
+		end -- 970
+		local scene = ____toNode_38(____React_createElement_37( -- 587
+			"node", -- 587
+			____temp_35, -- 587
+			____React_createElement_result_36, -- 587
+			____React_createElement_34("node", ____temp_32, ____React_createElement_result_33, ____detail_31) -- 587
+		)) -- 587
+		if scene then -- 587
+			host:addChild(scene) -- 1088
+		end -- 1088
+	end -- 565
+	local ____attachGamepad_42 = attachGamepad -- 1090
+	local function ____temp_41(amount) -- 1091
+		if configScroll then -- 1091
+			configScroll.offset = Vec2(0, configScroll.offset.y + amount) -- 1092
+		end -- 1092
+	end -- 1091
+	local ____opt_39 = __TS__ArrayFind( -- 1091
+		configs, -- 1094
+		function(____, item) return item.id == selectedId end -- 1094
+	) -- 1094
+	____attachGamepad_42( -- 1090
+		host, -- 1090
+		{ -- 1090
+			onScroll = ____temp_41, -- 1091
+			initialTag = "mobile-llm-config-" .. tostring(____opt_39 and ____opt_39.id or selectedId), -- 1094
+			onBack = function() -- 1095
+				if detailKeyInput.isFocused() then -- 1095
+					detailKeyInput.blur() -- 1096
+				elseif detailMode ~= "view" then -- 1096
+					detailMode = "view" -- 1098
+					detailKey = "" -- 1099
+					detailError = "" -- 1100
+					render() -- 1101
+				elseif detailId > 0 then -- 1101
+					detailId = 0 -- 1103
+					render() -- 1104
+				else -- 1104
+					close() -- 1105
+				end -- 1105
+			end -- 1095
+		} -- 1095
+	) -- 1095
+	host:onAppChange(function(setting) -- 1108
+		if setting == "Locale" then -- 1108
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 1109
+		end -- 1109
+		if setting == "Size" or setting == "Locale" then -- 1109
+			render() -- 1110
+		end -- 1110
+	end) -- 1108
+	host:onAppEvent(function(event) -- 1112
+		if event == "BackButton" then -- 1112
+			if detailId > 0 then -- 1112
+				detailId = 0 -- 1115
+				render() -- 1116
+			else -- 1116
+				close() -- 1117
+			end -- 1117
+		end -- 1117
+	end) -- 1112
+	host:onCleanup(function() -- 1120
+		disposed = true -- 1121
+		if activeSetup == host then -- 1121
+			activeSetup = nil -- 1122
+		end -- 1122
+	end) -- 1120
+	render() -- 1124
+	if not App.reducedMotion then -- 1124
+		host:perform(Spawn( -- 1125
+			Opacity(0.18, 0, 1), -- 1125
+			Move( -- 1125
+				0.26, -- 1125
+				Vec2(0, -24), -- 1125
+				Vec2.zero, -- 1125
+				Ease.OutCubic -- 1125
+			) -- 1125
+		)) -- 1125
+	end -- 1125
+	return host -- 1126
+end -- 425
+return ____exports -- 425

@@ -1,6 +1,5 @@
 -- [ts]: ProjectCreate.ts
 local ____lualib = require("lualib_bundle") -- 1
-local __TS__StringTrim = ____lualib.__TS__StringTrim -- 1
 local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
 local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
 local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
@@ -70,7 +69,7 @@ defaultStorage = function() return { -- 24
 	remove = function(path) return Content:remove(path) end -- 31
 } end -- 31
 ____exports.normalizeMobileProjectName = function(name) -- 34
-	local normalized = __TS__StringTrim(name) -- 35
+	local normalized = (string.match(name, "^%s*(.-)%s*$")) or "" -- 35
 	if normalized == "" or normalized == "." or normalized == ".." then -- 35
 		return nil -- 36
 	end -- 36

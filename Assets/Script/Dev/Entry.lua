@@ -3184,187 +3184,207 @@ startMobileUI = function() -- 1882
 		feedHost = trackMobileHost(mobileFeed.startMobileFeed(feedOptions)) -- 1931
 	end -- 1924
 	local startMobilePlay -- 1932
-	startMobilePlay = function(entry) -- 1932
+	startMobilePlay = function(entry, resumeRemix) -- 1932
+		if resumeRemix == nil then -- 1932
+			resumeRemix = false -- 1932
+		end -- 1932
 		if HttpServer.wsConnectionCount > 0 then -- 1933
 			return -- 1933
 		end -- 1933
 		if entry.needsBuild then -- 1934
 			mobileLaunchErrors[entry.id] = useChinese and "请先在 IDE 中编译项目" or "Build the project in the IDE first" -- 1935
-			restartMobileFeed(entry) -- 1936
-			return -- 1937
+			if resumeRemix and remixHost and remixHost.parent then -- 1936
+				remixHost:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 1937
+			else -- 1939
+				restartMobileFeed(entry) -- 1939
+			end -- 1936
+			return -- 1940
 		end -- 1934
-		local originFeed = feedHost -- 1938
-		if remixHost then -- 1939
-			remixHost:removeFromParent(true) -- 1939
-		end -- 1939
-		remixHost = nil -- 1940
-		mobileLaunchErrors[entry.id] = nil -- 1941
-		entry.launchError = nil -- 1942
-		local playActive = true -- 1943
-		local playHost = nil -- 1944
-		local restoreMobileFeed -- 1945
-		restoreMobileFeed = function() -- 1945
-			if not playActive then -- 1946
-				return -- 1946
+		local originFeed = feedHost -- 1941
+		local originRemix = resumeRemix and remixHost or nil -- 1942
+		if originRemix then -- 1943
+			originRemix.visible = false -- 1944
+		else -- 1946
+			if remixHost then -- 1946
+				remixHost:removeFromParent(true) -- 1946
 			end -- 1946
-			playActive = false -- 1947
-			if playHost and playHost.parent then -- 1949
-				playHost:removeFromParent(true) -- 1949
-			end -- 1949
-			playHost = nil -- 1950
-			allClear() -- 1951
-			isInEntry = true -- 1952
-			currentEntry = nil -- 1953
-			return restartMobileFeed(entry) -- 1954
-		end -- 1945
-		playHost = trackMobileHost(playOverlay.startMobilePlayOverlay({ -- 1956
-			onExit = function() -- 1956
-				return restoreMobileFeed() -- 1956
-			end, -- 1956
-			onRuntimeError = function() -- 1957
-				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，已安全返回作品卡，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again." -- 1958
-				return restoreMobileFeed() -- 1959
-			end -- 1957
-		})) -- 1955
-		return thread(function() -- 1961
-			local success, err = enterEntryAsync(lifecycle.resolveMobileLaunchEntry(entry)) -- 1965
-			if not playActive then -- 1966
-				return -- 1966
-			end -- 1966
-			if success then -- 1967
-				if originFeed and originFeed.parent then -- 1968
-					originFeed.visible = false -- 1968
-				end -- 1968
-				return -- 1969
-			end -- 1967
-			mobileLaunchErrors[entry.id] = useChinese and "作品启动失败，已返回作品卡，请修改后重试。" or "The game failed to start. Fix it and try again." -- 1970
-			return restoreMobileFeed() -- 1971
-		end) -- 1961
+			remixHost = nil -- 1947
+		end -- 1943
+		mobileLaunchErrors[entry.id] = nil -- 1948
+		entry.launchError = nil -- 1949
+		local playActive = true -- 1950
+		local playHost = nil -- 1951
+		local restoreMobileFeed -- 1952
+		restoreMobileFeed = function() -- 1952
+			if not playActive then -- 1953
+				return -- 1953
+			end -- 1953
+			playActive = false -- 1954
+			if playHost and playHost.parent then -- 1956
+				playHost:removeFromParent(true) -- 1956
+			end -- 1956
+			playHost = nil -- 1957
+			allClear() -- 1958
+			isInEntry = true -- 1959
+			currentEntry = nil -- 1960
+			if originRemix and originRemix.parent and mobileMode then -- 1961
+				originRemix.visible = true -- 1962
+				return originRemix:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 1963
+			else -- 1965
+				return restartMobileFeed(entry) -- 1965
+			end -- 1961
+		end -- 1952
+		playHost = trackMobileHost(playOverlay.startMobilePlayOverlay({ -- 1967
+			onExit = function() -- 1967
+				return restoreMobileFeed() -- 1967
+			end, -- 1967
+			onRuntimeError = function() -- 1968
+				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，已安全返回作品卡，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again." -- 1969
+				return restoreMobileFeed() -- 1970
+			end -- 1968
+		})) -- 1966
+		return thread(function() -- 1972
+			local success, err = enterEntryAsync(lifecycle.resolveMobileLaunchEntry(entry)) -- 1976
+			if not playActive then -- 1977
+				return -- 1977
+			end -- 1977
+			if success then -- 1978
+				if originFeed and originFeed.parent then -- 1979
+					originFeed.visible = false -- 1979
+				end -- 1979
+				return -- 1980
+			end -- 1978
+			mobileLaunchErrors[entry.id] = useChinese and "作品启动失败，已返回作品卡，请修改后重试。" or "The game failed to start. Fix it and try again." -- 1981
+			return restoreMobileFeed() -- 1982
+		end) -- 1972
 	end -- 1932
-	feedOptions = { -- 1973
-		takeReceivedFile = function() -- 1973
-			if allEntries.pendingPackagePath then -- 1974
-				local path = allEntries.pendingPackagePath -- 1975
-				allEntries.pendingPackagePath = nil -- 1976
-				return path -- 1977
-			end -- 1974
-			return App:takeReceivedFile() -- 1978
-		end, -- 1973
-		onSwitchMode = function() -- 1979
-			if HttpServer.wsConnectionCount == 0 then -- 1979
-				allEntries.mobileControl.pendingUIMode = false -- 1979
-			end -- 1979
-		end, -- 1979
-		onCurrentEntryChanged = rememberMobileFeedEntry, -- 1980
-		getLocalEntries = function(importedProjectPath) -- 1981
-			local dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath -- 1982
-			feedOptions.dirtyProjectPath = nil -- 1983
-			local items = withMobileLaunchErrors(getMobileFeedEntries(false, dirtyProjectPath)) -- 1984
-			local cached = loadCachedCatalog() -- 1985
-			if cached.success and cached.snapshot then -- 1986
-				for _index_0 = 1, #items do -- 1987
-					local entry = items[_index_0] -- 1987
-					local resource = getInstalledCatalogResource(entry.workDir, cached.snapshot.catalog.resources) -- 1988
-					if resource then -- 1989
-						entry.resource = resource -- 1990
-						entry.catalogCommit = cached.snapshot.commit -- 1991
-					end -- 1989
-				end -- 1987
-			end -- 1986
-			return items -- 1992
-		end, -- 1981
-		syncDiscover = function(onProgress, onDone, force) -- 1993
-			return mobileCatalog.syncMobileCatalog(onProgress, onDone, nil, force) -- 1993
-		end, -- 1993
-		getDiscoverEntries = function() -- 1994
-			local cached = loadCachedCatalog() -- 1995
-			if not (cached.success and cached.snapshot) then -- 1996
-				return { } -- 1996
-			end -- 1996
-			local items = { } -- 1997
-			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 1998
-			for _index_0 = 1, #_list_0 do -- 1998
-				local resource = _list_0[_index_0] -- 1998
-				local installed = lifecycle.isMobileResourceReady(resource) -- 1999
-				local installPath = getResourceInstallPath(resource.id) -- 2000
-				items[#items + 1] = { -- 2002
-					id = resource.id, -- 2002
-					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2003
-					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2004
-					kind = "discover", -- 2005
-					bannerFile = resource.bannerPath, -- 2006
-					webPlayUrl = not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2007
-					sourceUrl = resource.versions[1].sources[1].url, -- 2008
-					workDir = installed and installPath or nil, -- 2009
-					fileName = installed and Path(installPath, Path:replaceExt(resource.entrypoints[1].path, "")) or nil, -- 2010
-					installed = installed, -- 2011
-					resource = resource, -- 2012
-					catalogCommit = cached.snapshot.commit, -- 2013
-					launchError = mobileLaunchErrors[resource.id] -- 2014
-				} -- 2001
-			end -- 1998
-			return items -- 2016
-		end, -- 1994
-		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2017
-			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2018
-				return onDone(result.success, result.entry, result.message, result.repairable) -- 2019
-			end), repairIncomplete, isCanceled) -- 2018
-		end, -- 2017
-		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2021
-			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2022
-				return onDone(result.success, result.entry, result.message, result.forceable) -- 2023
-			end), isCanceled) -- 2022
-		end, -- 2021
-		createProject = function(name, language) -- 2025
-			local result = projectCreate.createMobileProject(name, language) -- 2026
-			if not result.success then -- 2027
-				return result -- 2027
-			end -- 2027
-			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2028
-			for _index_0 = 1, #_list_0 do -- 2028
-				local entry = _list_0[_index_0] -- 2028
-				if entry.workDir == result.workDir then -- 2029
-					return { -- 2030
-						success = true, -- 2030
-						entry = entry -- 2030
-					} -- 2030
-				end -- 2029
-			end -- 2028
-			return { -- 2031
-				success = false, -- 2031
-				error = "created-project-not-found" -- 2031
-			} -- 2031
-		end, -- 2025
-		onPlay = function(entry) -- 2032
-			return startMobilePlay(entry) -- 2032
+	feedOptions = { -- 1984
+		takeReceivedFile = function() -- 1984
+			if allEntries.pendingPackagePath then -- 1985
+				local path = allEntries.pendingPackagePath -- 1986
+				allEntries.pendingPackagePath = nil -- 1987
+				return path -- 1988
+			end -- 1985
+			return App:takeReceivedFile() -- 1989
+		end, -- 1984
+		onSwitchMode = function() -- 1990
+			if HttpServer.wsConnectionCount == 0 then -- 1990
+				allEntries.mobileControl.pendingUIMode = false -- 1990
+			end -- 1990
+		end, -- 1990
+		onCurrentEntryChanged = rememberMobileFeedEntry, -- 1991
+		getLocalEntries = function(importedProjectPath) -- 1992
+			local dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath -- 1993
+			feedOptions.dirtyProjectPath = nil -- 1994
+			local items = withMobileLaunchErrors(getMobileFeedEntries(false, dirtyProjectPath)) -- 1995
+			local cached = loadCachedCatalog() -- 1996
+			if cached.success and cached.snapshot then -- 1997
+				for _index_0 = 1, #items do -- 1998
+					local entry = items[_index_0] -- 1998
+					local resource = getInstalledCatalogResource(entry.workDir, cached.snapshot.catalog.resources) -- 1999
+					if resource then -- 2000
+						entry.resource = resource -- 2001
+						entry.catalogCommit = cached.snapshot.commit -- 2002
+					end -- 2000
+				end -- 1998
+			end -- 1997
+			return items -- 2003
+		end, -- 1992
+		syncDiscover = function(onProgress, onDone, force) -- 2004
+			return mobileCatalog.syncMobileCatalog(onProgress, onDone, nil, force) -- 2004
+		end, -- 2004
+		getDiscoverEntries = function() -- 2005
+			local cached = loadCachedCatalog() -- 2006
+			if not (cached.success and cached.snapshot) then -- 2007
+				return { } -- 2007
+			end -- 2007
+			local items = { } -- 2008
+			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 2009
+			for _index_0 = 1, #_list_0 do -- 2009
+				local resource = _list_0[_index_0] -- 2009
+				local installed = lifecycle.isMobileResourceReady(resource) -- 2010
+				local installPath = getResourceInstallPath(resource.id) -- 2011
+				items[#items + 1] = { -- 2013
+					id = resource.id, -- 2013
+					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2014
+					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2015
+					kind = "discover", -- 2016
+					bannerFile = resource.bannerPath, -- 2017
+					webPlayUrl = not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2018
+					sourceUrl = resource.versions[1].sources[1].url, -- 2019
+					workDir = installed and installPath or nil, -- 2020
+					fileName = installed and Path(installPath, Path:replaceExt(resource.entrypoints[1].path, "")) or nil, -- 2021
+					installed = installed, -- 2022
+					resource = resource, -- 2023
+					catalogCommit = cached.snapshot.commit, -- 2024
+					launchError = mobileLaunchErrors[resource.id] -- 2025
+				} -- 2012
+			end -- 2009
+			return items -- 2027
+		end, -- 2005
+		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2028
+			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2029
+				return onDone(result.success, result.entry, result.message, result.repairable) -- 2030
+			end), repairIncomplete, isCanceled) -- 2029
+		end, -- 2028
+		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2032
+			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2033
+				return onDone(result.success, result.entry, result.message, result.forceable) -- 2034
+			end), isCanceled) -- 2033
 		end, -- 2032
-		onRemix = function(entry) -- 2033
-			if HttpServer.wsConnectionCount > 0 then -- 2034
-				return -- 2034
-			end -- 2034
-			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2035
-			local originFeed = feedHost -- 2036
-			feedHost.visible = false -- 2037
-			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2039
-				entry = entry, -- 2039
-				onProjectChanged = function(current) -- 2040
-					feedOptions.dirtyProjectPath = current.workDir -- 2040
-				end, -- 2040
-				onBack = function() -- 2041
-					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2042
-						originFeed:emit("RestoreFeedEntry", entry) -- 2043
-						originFeed.visible = true -- 2044
-					end -- 2042
-				end, -- 2041
-				onPlay = function(current) -- 2045
-					return startMobilePlay(current) -- 2045
-				end -- 2045
-			})) -- 2038
-		end -- 2033
-	} -- 1972
-	return restartMobileFeed() -- 2048
+		createProject = function(name, language) -- 2036
+			local result = projectCreate.createMobileProject(name, language) -- 2037
+			if not result.success then -- 2038
+				return result -- 2038
+			end -- 2038
+			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2039
+			for _index_0 = 1, #_list_0 do -- 2039
+				local entry = _list_0[_index_0] -- 2039
+				if entry.workDir == result.workDir then -- 2040
+					return { -- 2041
+						success = true, -- 2041
+						entry = entry -- 2041
+					} -- 2041
+				end -- 2040
+			end -- 2039
+			return { -- 2042
+				success = false, -- 2042
+				error = "created-project-not-found" -- 2042
+			} -- 2042
+		end, -- 2036
+		onPlay = function(entry) -- 2043
+			return startMobilePlay(entry) -- 2043
+		end, -- 2043
+		onRemix = function(entry, createProject) -- 2044
+			if HttpServer.wsConnectionCount > 0 then -- 2045
+				return -- 2045
+			end -- 2045
+			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2046
+			local originFeed = feedHost -- 2047
+			feedHost.visible = false -- 2048
+			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2050
+				entry = entry, -- 2050
+				createProject = createProject, -- 2051
+				onProjectChanged = function(current) -- 2052
+					feedOptions.dirtyProjectPath = current.workDir -- 2052
+				end, -- 2052
+				onBack = function() -- 2053
+					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2054
+						if entry.workDir then -- 2055
+							originFeed:emit("RestoreFeedEntry", entry) -- 2055
+						end -- 2055
+						originFeed.visible = true -- 2056
+					end -- 2054
+				end, -- 2053
+				onPlay = function(current) -- 2057
+					return startMobilePlay(current, true) -- 2057
+				end -- 2057
+			})) -- 2049
+		end -- 2044
+	} -- 1983
+	return restartMobileFeed() -- 2060
 end -- 1882
-if mobileMode then -- 2050
-	applyUIMode(true) -- 2050
-end -- 2050
+if mobileMode then -- 2062
+	applyUIMode(true) -- 2062
+end -- 2062
 return _module_0 -- 1
