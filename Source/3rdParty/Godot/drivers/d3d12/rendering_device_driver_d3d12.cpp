@@ -2318,14 +2318,17 @@ void RenderingDeviceDriverD3D12::command_pipeline_barrier(CommandBufferID p_cmd_
 		if (texture_info->main_texture) {
 			texture_info = texture_info->main_texture;
 		}
-		// Textures created for simultaneous access do not need explicit transitions.
-		if (texture_info->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS) {
+		const bool simultaneous_access = texture_info->desc.Flags & D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS;
+		const bool initial_usage = texture_barrier_rd.prev_layout == RDD::TEXTURE_LAYOUT_UNDEFINED;
+		if (simultaneous_access && initial_usage) {
 			continue;
 		}
 		_rd_stages_and_access_to_d3d12(p_src_stages, texture_barrier_rd.prev_layout, texture_barrier_rd.src_access, texture_barrier_d3d12.SyncBefore, texture_barrier_d3d12.AccessBefore);
 		_rd_stages_and_access_to_d3d12(p_dst_stages, texture_barrier_rd.next_layout, texture_barrier_rd.dst_access, texture_barrier_d3d12.SyncAfter, texture_barrier_d3d12.AccessAfter);
-		texture_barrier_d3d12.LayoutBefore = _rd_texture_layout_to_d3d12_barrier_layout(texture_barrier_rd.prev_layout);
-		texture_barrier_d3d12.LayoutAfter = _rd_texture_layout_to_d3d12_barrier_layout(texture_barrier_rd.next_layout);
+		// Simultaneous-access textures have an immutable layout, but a later
+		// draw can still depend on writes from an earlier render pass.
+		texture_barrier_d3d12.LayoutBefore = simultaneous_access ? D3D12_BARRIER_LAYOUT_UNDEFINED : _rd_texture_layout_to_d3d12_barrier_layout(texture_barrier_rd.prev_layout);
+		texture_barrier_d3d12.LayoutAfter = simultaneous_access ? D3D12_BARRIER_LAYOUT_UNDEFINED : _rd_texture_layout_to_d3d12_barrier_layout(texture_barrier_rd.next_layout);
 		texture_barrier_d3d12.pResource = texture_info->resource;
 		if (texture_barrier_rd.subresources.mipmap_count == texture_info->mipmaps && texture_barrier_rd.subresources.layer_count == texture_info->layers) {
 			// So, all resources. Then, let's be explicit about it so D3D12 doesn't think
@@ -2341,7 +2344,7 @@ void RenderingDeviceDriverD3D12::command_pipeline_barrier(CommandBufferID p_cmd_
 			texture_barrier_d3d12.Subresources.FirstPlane = _compute_plane_slice(texture_info->format, texture_barrier_rd.subresources.aspect);
 			texture_barrier_d3d12.Subresources.NumPlanes = format_get_plane_count(texture_info->format);
 		}
-		texture_barrier_d3d12.Flags = (texture_barrier_rd.prev_layout == RDD::TEXTURE_LAYOUT_UNDEFINED) ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE;
+		texture_barrier_d3d12.Flags = initial_usage ? D3D12_TEXTURE_BARRIER_FLAG_DISCARD : D3D12_TEXTURE_BARRIER_FLAG_NONE;
 		texture_barriers.push_back(texture_barrier_d3d12);
 	}
 
