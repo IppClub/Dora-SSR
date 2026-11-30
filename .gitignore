@@ -126,5 +126,7 @@ Docs/kanban
 .codex*
 Docs/design/agent-vision/validation/
 Docs/static/play/
+Docs/static/studio/
 # Delivery state — worktrees and the like. Never committed.
 .akb/
+Docs/design/drafts/2026-11-product-review

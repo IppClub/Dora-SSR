@@ -1,13 +1,33 @@
 import {useStudioI18n} from './i18n';
-import {useContext,useEffect,useRef,useState} from 'react';
+import {useContext,useEffect,useMemo,useRef,useState,type ReactNode} from 'react';
 import {CloudMergeAction} from './cloud-merge-action';
 import type {ProjectFile,ProjectSnapshot} from '@dora-studio/contracts';
 import type {LocalWorkspace} from './workspace';
 import {previewCloudMerge} from './cloud-merge-preview';
 import {resolveCloudMerge,type ConflictResolution,type FileChoice} from './cloud-merge-resolution';
-function FileContent({file}:{file:ProjectFile|null}){
+import {HighlightedSource} from './HighlightedSource';
+import {sourceLanguage} from './source-languages';
+import {editableResource} from './text-resource';
+
+function FileDetails({summary, children}: {summary: string; children: ReactNode}) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{summary}</summary>{open && children}
+  </details>;
+}
+
+function FileContent({file: original}: {file: ProjectFile | null}) {
   const {t} = useStudioI18n();
- return !file?<p>{t('projects.missingMergeFile')}</p>:file.kind==='binary'?<p>{t('projects.binarySize', {count: file.bytes.length})}</p>:<pre style={{whiteSpace:'pre-wrap',overflowWrap:'anywhere',maxHeight:220,overflow:'auto'}}>{file.text.length>16000?file.text.slice(0,16000)+t('projects.truncatedPreview'):file.text||t('projects.emptyFile')}</pre>;}
+  const file = useMemo(() => original && editableResource(original), [original]);
+  if (!file) return <p>{t('projects.missingMergeFile')}</p>;
+  if (file.kind === 'binary') return <p>{t('projects.binarySize', {count: file.bytes.length})}</p>;
+  const text = file.text.slice(0, 16000);
+  const language = sourceLanguage(file.path, text);
+  return <pre className="source-preview source-highlight">
+    {language && text ? <HighlightedSource source={text} language={language}/> : text || t('projects.emptyFile')}
+    {file.text.length > text.length && t('projects.truncatedPreview')}
+  </pre>;
+}
 export function CloudMergePreview({store,accountId,snapshot,disabled}:{store:LocalWorkspace;accountId:string;snapshot:ProjectSnapshot;disabled:boolean}){
   const {t} = useStudioI18n();
  const [open,setOpen]=useState(false);
@@ -28,9 +48,9 @@ function PreviewDialog({store,accountId,snapshot,onClose}:{store:LocalWorkspace;
    <p>{t('projects.mergeVersions', {local: result.localRevision, base: result.baseCloudRevision, remote: result.remoteCloudRevision})}</p>
    <p role="status">{t('projects.fileConflicts', {count: result.plan.conflicts.length, entry: t(result.plan.entryConflict?'projects.entryConflict':'projects.entryMatches')})}</p>
    {result.plan.entryConflict&&<p>{t('projects.entryVersions', {...result.plan.entryConflict})}</p>}
-   {result.plan.conflicts.map(conflict=><details key={conflict.path}><summary>{conflict.path}</summary><h3>{t('projects.baseline')}</h3><FileContent file={conflict.base}/><h3>{t('projects.local')}</h3><FileContent file={conflict.local}/><h3>{t('projects.cloud')}</h3><FileContent file={conflict.remote}/></details>)}
+   {result.plan.conflicts.map(conflict=><FileDetails key={conflict.path} summary={conflict.path}><h3>{t('projects.baseline')}</h3><FileContent file={conflict.base}/><h3>{t('projects.local')}</h3><FileContent file={conflict.local}/><h3>{t('projects.cloud')}</h3><FileContent file={conflict.remote}/></FileDetails>)}
    {!!result.plan.validationErrors.length&&<p>{result.plan.conflicts.length?t('projects.conflictFileNote'):''}{t('projects.invalidCandidate', {errors: result.plan.validationErrors.join('; ')})}</p>}
-   <details><summary>{t('projects.mergeableFiles', {count: result.plan.files.length})}</summary>{result.plan.files.map(file=><details key={file.path}><summary>{file.path}</summary><FileContent file={file}/></details>)}</details>
+   <FileDetails summary={t('projects.mergeableFiles', {count: result.plan.files.length})}>{result.plan.files.map(file=><FileDetails key={file.path} summary={file.path}><FileContent file={file}/></FileDetails>)}</FileDetails>
    <ResolutionEditor result={result}/>
   </>}
  </div></dialog>;

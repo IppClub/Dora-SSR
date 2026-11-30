@@ -1,4 +1,5 @@
 import {ProjectMessageError} from './project-messages';
+import {editableResource} from './text-resource';
 import { isProjectPath, validateSnapshot, type ProjectFile, type ProjectSnapshot } from '@dora-studio/contracts';
 export class DoraSourceRecognitionError extends ProjectMessageError {}
 
@@ -37,16 +38,17 @@ export async function importStudioBackup(file: File) {
 
 /** Convert a package already validated and root-normalized by the shared Dora reader. */
 export function restoreDoraPackage(pack: { manifest: { title: string }; files: readonly { path: string; data: Uint8Array }[] }) {
-  const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const entry = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'].find(path => pack.files.some(file => file.path === path));
   if (!entry) throw new ProjectMessageError('projects.wasmOnlyImport');
-  const files: ProjectFile[] = pack.files.map(file => /\.(lua|yue|tl|xml|tsx?|json|md|txt|csv|svg|vert|frag)$/i.test(file.path)
-    ? { path: file.path, kind: 'text', text: decoder.decode(file.data) }
-    : { path: file.path, kind: 'binary', bytes: new Uint8Array(file.data) });
+  const files = pack.files.map(importResource);
   const snapshot: ProjectSnapshot = { version: 1, projectId: crypto.randomUUID(), revision: 0, entry, files };
   const errors = validateSnapshot(snapshot);
   if (errors.length) throw new Error(errors.join('; '));
   return { name: pack.manifest.title, snapshot };
+}
+
+function importResource(file: {path: string; data: Uint8Array}): ProjectFile {
+  return editableResource({path: file.path, kind: 'binary', bytes: new Uint8Array(file.data)}, true);
 }
 
 export async function importDoraProject(file: File, fallbackName?: string) {
@@ -72,10 +74,7 @@ export function restoreDoraArchive(archive: readonly {path:string;data:Uint8Arra
   }
   const entry=entries.find(entry=>files.some(file=>file.path===entry));
   if(!entry)throw new DoraSourceRecognitionError('projects.missingSourceEntry');
-  const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true});
-  const snapshot:ProjectSnapshot={version:1,projectId:crypto.randomUUID(),revision:0,entry,files:files.map(file=>/\.(lua|yue|tl|xml|tsx?|json|md|txt|csv|svg|vert|frag)$/i.test(file.path)
-    ?{path:file.path,kind:'text' as const,text:decoder.decode(file.data)}
-    :{path:file.path,kind:'binary' as const,bytes:new Uint8Array(file.data)})};
+  const snapshot:ProjectSnapshot={version:1,projectId:crypto.randomUUID(),revision:0,entry,files:files.map(importResource)};
   const errors=validateSnapshot(snapshot);if(errors.length)throw new Error(errors.join('; '));
   let name=filename.replace(/\.(dora|zip)$/i,'').trim().slice(0,200)||fallbackName;
   const manifest=snapshot.files.find(file=>file.path==='dora-package.json'&&file.kind==='text');

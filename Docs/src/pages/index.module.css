@@ -1,117 +1,114 @@
-/**
- * CSS files with the .module.css suffix will be treated as CSS modules
- * and scoped locally.
- */
-
-.heroBanner {
-	--hero-fade-color: #fff9ee;
-	padding: 12rem 0 10rem;
-	text-align: center;
-	position: relative;
-	overflow: hidden;
-	background-image: url('/static/img/art/derivative/dora-toto.webp');
-	background-size: cover;
-	background-position: center 15%;
-	background-repeat: no-repeat;
-	background-blend-mode: darken;
-	background-color: var(--ifm-color-hero-background);
+.hero {
+  --stage-rgb: 25 25 25;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: rgb(var(--stage-rgb));
+  color: #fffaf3;
 }
-
-[data-theme='dark'] .heroBanner {
-	--hero-fade-color: #1b1b1d;
+.heroContent, .guideInner, .sample {
+  width: min(76rem, calc(100% - clamp(2.5rem, 10vw, 12rem)));
+  margin-inline: auto;
 }
-
-.heroBanner::after {
-	content: "";
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: 180px;
-	background: linear-gradient(
-		180deg,
-		transparent 0%,
-		color-mix(in srgb, var(--hero-fade-color) 42%, transparent) 46%,
-		var(--hero-fade-color) 100%
-	);
-	pointer-events: none;
+.heroArtwork { position: absolute; inset: 0 0 0 auto; width: 67%; }
+.heroArtwork img { width: 100%; height: 100%; display: block; object-fit: cover; object-position: center 6%; }
+.heroArtwork::after {
+  content: ''; position: absolute; inset: 0 0 0 -1px;
+  background: linear-gradient(90deg, rgb(var(--stage-rgb)), rgb(var(--stage-rgb) / 96%) 8%, rgb(var(--stage-rgb) / 80%) 20%, rgb(var(--stage-rgb) / 32%) 35%, transparent 53%);
 }
-
-.heroTitle {
-	font-size: clamp(3rem, 9vw, 5rem);
-	letter-spacing: -0.02em;
-	color: var(--ifm-color-title);
-	padding-bottom: 1rem;
-	text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55), 0 1px 4px rgba(0, 0, 0, 0.4);
-	animation: heroIn var(--motion-enter) var(--motion-ease) both;
+.heroContent {
+  position: relative;
+  display: flex; align-items: center;
+  min-height: clamp(27rem, 36vw, 37rem);
+  padding-block: clamp(3rem, 5vw, 5rem);
 }
-
-.heroSubtitle {
-	padding-bottom: 2.5rem;
-	color: var(--ifm-color-subtitle);
-	text-shadow: 0 1px 10px rgba(0, 0, 0, 0.55);
-	animation: heroIn var(--motion-enter) var(--motion-ease) 110ms both;
+.intro { width: min(45%, 35rem); }
+.product { margin: 0 0 1rem; color: #ffca56; font-size: 1rem; font-weight: 700; }
+.hero h1 {
+  max-width: 14ch; margin: 0;
+  color: inherit; font-size: clamp(2.65rem, 4.15vw, 4.35rem); font-weight: 760;
+  line-height: 1.04; letter-spacing: -.04em; text-wrap: balance;
 }
-
-.buttons {
-	animation: heroIn var(--motion-enter) var(--motion-ease) 220ms both;
+:global(html[lang='zh-Hans']) .hero h1 {
+  max-width: none; white-space: pre-line;
+  line-height: 1.14; letter-spacing: -.04em;
 }
-
-@keyframes heroIn {
-	from {
-		opacity: 0;
-		transform: translateY(14px);
-	}
-	to {
-		opacity: 1;
-		transform: none;
-	}
+.lead { margin: 1.2rem 0 1.6rem; max-width: 32em; color: #e6e5e1; font-size: 1.06rem; line-height: 1.65; }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem 1.05rem; }
+.play, .primary {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 2.95rem; padding: .65rem 1.15rem; border-radius: .5rem; font-weight: 700; line-height: 1.3;
 }
+.primary { color: #211b16; background: #ffc341; }
+.primary:hover { color: #211b16; background: #ffda80; text-decoration: none; }
+.play { gap: .6rem; border: 1px solid #aaa9a5; color: #fffaf3; background: rgb(var(--stage-rgb) / 55%); }
+.play span { font-size: .8em; }
+.play:hover { color: #fff; border-color: #fff; background: #343434; text-decoration: none; }
 
-@media (prefers-reduced-motion: reduce) {
-	.heroTitle,
-	.heroSubtitle,
-	.buttons {
-		animation: none;
-	}
+.guides { border-bottom: 1px solid var(--site-border); background: var(--ifm-background-surface-color); }
+.guides, .sample { scroll-margin-top: calc(var(--ifm-navbar-height) + .65rem); }
+.guideInner {
+  display: grid; grid-template-columns: 1.1fr 1fr 1.15fr 1.25fr .75fr; align-items: start;
+  gap: 1.3rem; padding-block: 1.65rem;
 }
+.guideInner h2 { max-width: 12em; margin: 0; font-size: 1.25rem; line-height: 1.3; }
+.device { padding-inline-start: 1.35rem; border-inline-start: 1px solid var(--site-border); }
+.device h3 { margin: 0 0 .1rem; font-size: 1.05rem; }
+.device a, .sourceLink, .moreGames { color: var(--ifm-font-color-base); text-decoration: underline; text-underline-offset: .23em; text-decoration-thickness: 1px; }
+.device a { display: inline-block; font-size: .91rem; padding-block: .18rem; }
+.separator { margin-inline: .38rem; color: var(--site-muted); }
 
-.buttons {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	flex-wrap: wrap;
-	gap: 1rem;
+.sample {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr);
+  grid-template-areas: "preview title" "preview details"; align-items: center;
+  gap: .85rem clamp(2.5rem, 5.8vw, 6rem); padding-block: clamp(2.5rem, 4.5vw, 5.25rem);
 }
-
-.githubButton {
-	border: 2px solid rgba(255, 255, 255, 0.85);
-	background: rgba(0, 0, 0, 0.25);
-	color: #fff;
+.sample h2 { grid-area: title; align-self: end; margin: 0; font-size: clamp(1.9rem, 3.2vw, 3.1rem); line-height: 1.12; letter-spacing: -.04em; text-wrap: balance; }
+.sample figure { grid-area: preview; margin: 0; }
+.remix { grid-area: details; align-self: start; }
+.gamePreview { display: block; position: relative; border-radius: .5rem; }
+.gamePreview img { display: block; width: 100%; height: auto; border-radius: inherit; }
+.gamePreview .previewButton {
+  position: absolute; left: .85rem; bottom: .85rem;
+  width: 3.25rem; min-height: 2.75rem; padding: 0;
 }
-
-.githubButton:hover {
-	border-color: #fff;
-	background: rgba(0, 0, 0, 0.45);
-	color: #fff;
+.previewButton::before {
+  content: ''; width: 1.05rem; height: 1.2rem; margin-inline-start: .12rem;
+  background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
+.gamePreview:is(:hover, :focus-visible) .previewButton { background: #ffda80; }
+.sample figcaption { margin-top: .55rem; color: var(--site-muted); font-size: .87rem; line-height: 1.5; }
+.remix p { margin-bottom: 1.3rem; max-width: 35rem; color: var(--site-muted); line-height: 1.7; }
+.remix code { white-space: nowrap; }
+.moreGames { display: inline-block; margin-top: 1.1rem; font-size: .94rem; }
+.hero a:focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+.guides a:focus-visible, .sample a:focus-visible { outline: 3px solid #367ebd; outline-offset: 4px; }
 
-@media screen and (max-width: 996px) {
-	.heroBanner {
-		padding: 8rem 0 6.5rem;
-	}
-
-	.heroBanner::after {
-		height: 140px;
-	}
-
-	.heroTitle {
-		font-size: 3rem;
-	}
+@media (min-width: 761px) and (max-width: 1020px) {
+  .intro { width: 49%; }
 }
-
-@media screen and (max-width: 480px) {
-	.heroTitle {
-		font-size: 2.5rem;
-	}
+@media (max-width: 1020px) {
+  .guideInner { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .8rem; }
+  .guideInner h2 { grid-column: 1 / -1; max-width: none; }
+  .device { padding-inline-start: .75rem; }
+}
+@media (max-width: 760px) {
+  .heroArtwork { position: relative; inset: auto; width: 100%; height: clamp(11rem, 55vw, 21rem); }
+  .heroArtwork img { object-position: center 4%; }
+  .heroArtwork::after { inset: 0 0 -1px; background: linear-gradient(0deg, rgb(var(--stage-rgb)), rgb(var(--stage-rgb) / 65%) 9%, transparent 38%); }
+  .heroContent { min-height: 0; padding-block: .15rem 1.85rem; }
+  .intro { width: 100%; }
+  .product { margin-bottom: .55rem; font-size: .9rem; }
+  .hero h1 { max-width: 18ch; font-size: clamp(2.15rem, 7.6vw, 3.3rem); }
+  .lead { max-width: 32rem; margin: .85rem 0 1.25rem; font-size: 1rem; }
+  .actions { gap: .65rem .85rem; }
+  .primary, .play { padding-inline: .95rem; }
+  .sample { grid-template-columns: minmax(0, 1fr); grid-template-areas: "title" "preview" "details"; gap: 1.15rem; padding-block: 2rem; }
+}
+@media (max-width: 660px) {
+  .guideInner { display: block; padding-block: 1.3rem; }
+  .guideInner h2 { margin-bottom: .5rem; }
+  .device { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .38rem; padding: .35rem 0; border-inline-start: 0; border-top: 1px solid var(--site-border); }
+  .device h3 { margin: 0 auto 0 0; font-size: 1rem; }
+  .device a { padding-block: .32rem; }
 }

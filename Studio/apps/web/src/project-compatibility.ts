@@ -1,13 +1,13 @@
 import type {StudioMessage} from './i18n';
 import type {ProjectSnapshot} from '@dora-studio/contracts';
 /** Static observations only: never a build or runtime certification. */
-export function inspectProjectCompatibility(snapshot:ProjectSnapshot) {
+export function inspectProjectCompatibility(snapshot:ProjectSnapshot, nativeScriptCompiler=false) {
   const extension=snapshot.entry.split('.').at(-1)?.toLowerCase()??'';
-  const entrySupported=['ts','tsx','lua','tl'].includes(extension);
+  const entrySupported=['ts','tsx','lua','tl'].includes(extension)||(nativeScriptCompiler&&['yue','xml'].includes(extension));
   const warnings:StudioMessage[]=[];
   if(!entrySupported)warnings.push(['projects.unsupportedEntryWarning', {entry: snapshot.entry}]);
   const pending=snapshot.files.filter(file=>/\.(yue|xml)$/i.test(file.path));
-  if(pending.length&&entrySupported)warnings.push(['projects.yueXmlWarning', {count: pending.length}]);
+  if(pending.length&&entrySupported&&!nativeScriptCompiler)warnings.push(['projects.yueXmlWarning', {count: pending.length}]);
   const wasm=snapshot.files.filter(file=>/\.wasm$/i.test(file.path)).length;
   if(wasm)warnings.push(['projects.wasmWarning', {count: wasm}]);
   let declaredEngine:string|undefined;

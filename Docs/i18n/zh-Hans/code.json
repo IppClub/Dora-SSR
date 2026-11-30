@@ -1,28 +1,4 @@
 {
-  "feature_title_one": {
-    "message": "创作即享乐",
-    "description": "The feature title one in front page"
-  },
-  "feature_description_one": {
-    "message": "做游戏才是真正的玩游戏！",
-    "description": "The feature description one in front page"
-  },
-  "feature_title_two": {
-    "message": "不限设备，或场地",
-    "description": "The feature title two in front page"
-  },
-  "feature_description_two": {
-    "message": "在任何电子设备上极速提供开箱即用的游戏开发环境。",
-    "description": "The feature description two in front page"
-  },
-  "feature_title_three": {
-    "message": "编程游乐场",
-    "description": "The feature title three in front page"
-  },
-  "feature_description_three": {
-    "message": "提供多元的编程语言支持，满足你多样的编程口味！",
-    "description": "The feature description three in front page"
-  },
   "theme.ErrorPageContent.title": {
     "message": "页面已崩溃。",
     "description": "The title of the fallback page when the page crashed"
@@ -286,10 +262,6 @@
     "message": "标签",
     "description": "The title of the tag list page"
   },
-  "dora_enter_tutorial_button": {
-    "message": "快速上手",
-    "description": "The tutorial button in front page"
-  },
   "theme.SearchPage.existingResultsTitle": {
     "message": "“{query}” 的搜索结果",
     "description": "The search page title for non-empty query"
@@ -461,10 +433,6 @@
     "message": "Dora SSR 支持通过动态库方式调用引擎进行 C# 开发，结合 C# 绑定使用接近原生的开发流程。",
     "description": "The engine feature description C# Scripting Support in front page"
   },
-  "promotion_section_title": {
-    "message": "为啥要玩 Dora",
-    "description": "The promotion section title in front page"
-  },
   "feature_section_title": {
     "message": "部分引擎功能",
     "description": "The feature section title in front page"
@@ -525,17 +493,62 @@
     "message": "Dora SSR 支持凹语言，一门简单、可靠且静态类型的语言，运行在内置的 WASM 绑定和 VM 上。适合作为便捷易上手的高性能 WASM 语言开发游戏。",
     "description": "The engine feature description Wa Scripting Support in front page"
   },
-  "hero_title": {
-    "message": "多萝珍奇",
-    "description": "The title in front page"
+  "home.product": {
+    "message": "Dora SSR 开源游戏引擎"
   },
-  "hero_subtitle": {
-    "message": "游戏引擎",
-    "description": "The subtitle in front page"
+  "home.devicePhoto": {
+    "message": "掌机和手机摆在笔记本电脑旁，电脑上的 Dora Web IDE 显示着游戏代码"
   },
-  "home_meta_description": {
-    "message": "一款支持跨设备快速开发的游戏引擎，内置 Web IDE 与直观的工具链。",
-    "description": "The meta description of the front page"
+  "home.title": {
+    "message": "在手机、掌机\n和电脑上做游戏"
+  },
+  "home.intro": {
+    "message": "在手机上创作和改编，也可以用电脑连接同一网络里的掌机，改完代码就在掌机上试玩。"
+  },
+  "home.byDevice": {
+    "message": "按设备开始开发"
+  },
+  "home.playSample": {
+    "message": "试玩《云际巡航》"
+  },
+  "home.guides": {
+    "message": "选择你的开发设备"
+  },
+  "home.phone": {
+    "message": "手机或平板"
+  },
+  "home.handheld": {
+    "message": "开源掌机"
+  },
+  "home.computer": {
+    "message": "电脑"
+  },
+  "home.browser": {
+    "message": "浏览器"
+  },
+  "home.description": {
+    "message": "在手机、掌机和电脑上用 Dora SSR 做游戏。试玩飞行游戏《云际巡航》，在 Dora Studio 打开 TypeScript 源码，做出自己的版本。"
+  },
+  "home.gameImage": {
+    "message": "《云际巡航》中的小飞机正在云层上方穿过闸门"
+  },
+  "home.controls": {
+    "message": "上下拖动或按上下方向键，驾驶飞机穿过移动的闸门。"
+  },
+  "home.remixTitle": {
+    "message": "把《云际巡航》的闸门调宽"
+  },
+  "home.remixIntro": {
+    "message": "在 {file} 里把 {gap} 从 {before} 改为 {after}。保存、编译并开始飞行，第一道闸门就会变宽，飞机更容易通过。"
+  },
+  "home.remixAction": {
+    "message": "在 Dora Studio 改编"
+  },
+  "home.downloadSource": {
+    "message": "下载项目源码 ZIP"
+  },
+  "home.moreGames": {
+    "message": "试玩更多 Dora 游戏"
   },
   "engine_feature_title_blockly": {
     "message": "积木脚本系统",

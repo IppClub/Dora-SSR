@@ -1,4 +1,5 @@
 import {ProjectMessageError} from './project-messages';
+import {editableResource} from './text-resource';
 import { isProjectPath, type ProjectFile } from '@dora-studio/contracts';
 
 export async function appendResources(existing: readonly ProjectFile[], uploads: readonly File[]): Promise<ProjectFile[]> {
@@ -19,7 +20,7 @@ export async function appendResources(existing: readonly ProjectFile[], uploads:
   for (const { file, path } of planned) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (bytes.byteLength !== file.size) throw new ProjectMessageError('projects.assetReadIncomplete', {name: file.name});
-    added.push({ path, kind: 'binary', bytes });
+    added.push(editableResource({ path, kind: 'binary', bytes }));
   }
   return [...existing, ...added];
 }

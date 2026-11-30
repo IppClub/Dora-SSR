@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src blob:; form-action 'none'; base-uri 'none'">
+<title>Dora Player</title>
+<style>html,body,canvas{display:block;width:100%;height:100%;margin:0;overflow:hidden;background:#161616}canvas{touch-action:none}</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<script>
+window.doraSetState = (state, message = '') => {
+  window.dispatchEvent(new CustomEvent('dora-statechange', {detail:{state, message:String(message)}}));
+};
+const fail = error => window.doraSetState('faulted', error?.message ?? error);
+// The runtime bridge installs its capture hooks, log forwarding and snapshot on
+// this same object before the Emscripten engine script is imported.
+const playerModule = window.Module = {
+  canvas:document.getElementById('canvas'),
+  doraSkipAutoMount:true,
+  doraAudioWorklet:false,
+  preRun:[async () => {
+    const dependency = 'studio-local-snapshot';
+    try {
+      playerModule.addRunDependency(dependency);
+      playerModule.FS.mkdirTree('/user');
+      const snapshot = await playerModule.doraSnapshot;
+      await DoraWebLoader.mountSnapshot(playerModule, snapshot.manifest, snapshot.files);
+      await playerModule.doraPrepareRuntime?.();
+      playerModule.removeRunDependency(dependency);
+    } catch (error) { fail(error); }
+  }],
+  onRuntimeInitialized() { delete playerModule.wasmBinary; window.doraSetState('ready'); },
+  onAbort:fail,
+  onExit(code) { window.doraSetState(code ? 'faulted' : 'stopped', 'Dora Player exited with code '+code); },
+};
+window.addEventListener('message', function connect(event) {
+  const nonce = new URLSearchParams(location.hash.slice(1)).get('nonce');
+  if (self.origin !== 'null' || event.origin !== new URL(location.href).origin || event.source !== window.parent ||
+      window.parent === window || !nonce || event.data?.type !== 'dora-static-engine' || event.data.nonce !== nonce) return;
+  window.removeEventListener('message', connect);
+  start(event.data.resources).catch(fail);
+});
+async function start(resources) {
+  // MEMFS keeps game writes private to this preview. Studio persists the
+  // authored project in the parent, outside the disposable game process.
+  const [wasm,preload] = await Promise.all([resources.wasm.arrayBuffer(),resources.data.arrayBuffer()]);
+  let packageData = preload;
+  playerModule.wasmBinary = new Uint8Array(wasm);
+  playerModule.getPreloadedPackage = () => { const bytes=packageData; packageData=null; return bytes; };
+  // Give the engine its own script URL. Extensions can throw or reject promises
+  // in this same window, even when a game is running normally.
+  const engineURL = URL.createObjectURL(new Blob([
+    'var Module = globalThis.Module;\n', resources.script,
+  ], {type:'text/javascript'}));
+  resources.script = null;
+  window.addEventListener('error', event => {
+    if (event.filename === engineURL) fail(event.error || event.message);
+  });
+  // WebKit needs the URL to remain live to identify later exceptions.
+  // Stopping the preview removes the frame and releases its object URLs.
+  await import(engineURL);
+}
+</script>
+<!-- STATIC_RUNTIME_BRIDGE -->
+</body>
+</html>

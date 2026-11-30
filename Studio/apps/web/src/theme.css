@@ -1,0 +1,42 @@
+:root[data-theme="light"] {
+  color-scheme: light;
+  --studio-ink-rgb: 36 34 30;
+  --studio-accent-rgb: 157 107 0;
+  --studio-text: #24221e;
+  --studio-text-secondary: #4d4841;
+  --studio-text-muted: #665f55;
+  --studio-accent: #9d6b00;
+  --studio-surface: #fffdf8;
+  --studio-panel: #f8f5ee;
+  --studio-input: #ffffff;
+  --studio-editor: #ffffff;
+  --studio-raised: #ffffff;
+  --studio-surface-hover: #f4efe4;
+  --studio-disabled-bg: #efece5;
+  --studio-disabled-border: #d8d2c6;
+  --studio-selection: #285587;
+  --studio-tinted: #fff8e9;
+  --studio-tinted-hover: #fff1ce;
+  --studio-toast: #fffdf8;
+  --studio-toast-warning: #fff5db;
+  --studio-disabled-accent-bg: #f2ead4;
+  --studio-disabled-accent-text: #6b603f;
+  --studio-warning: #865b00;
+  --studio-success: #2b6943;
+  --studio-success-bg: #eaf4eb;
+  --studio-danger: #a32b28;
+  --studio-accent-fill: #fac03d;
+  --studio-accent-hover: #ffd15f;
+  --studio-on-accent: #211806;
+  --studio-syntax-comment: #53634f;
+  --studio-syntax-keyword: #772f92;
+  --studio-syntax-string: #35661a;
+  --studio-syntax-number: #994522;
+  --studio-syntax-function: #765300;
+  --studio-syntax-property: #0a5968;
+  --studio-syntax-punctuation: #565e69;
+}
+
+:root[data-theme="light"] .idea-form {
+  box-shadow: 0 16px 40px #49320714;
+}

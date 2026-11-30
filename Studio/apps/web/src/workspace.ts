@@ -59,6 +59,30 @@ async function hashBytes(bytes: Uint8Array): Promise<string> {
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
+/** Older gallery imports kept the official source URL inside the project, but had no sample binding. */
+function migrateGallerySamples(projects: IDBObjectStore, samples: IDBObjectStore): void {
+  const candidates = new Map<string, {projectId: string; edited: boolean; updatedAt: number}>();
+  const cursor = projects.openCursor();
+  cursor.onsuccess = () => {
+    const row = cursor.result;
+    if (!row) {
+      for (const [directory, candidate] of candidates) samples.put(candidate.projectId, 'legacy:' + directory);
+      return;
+    }
+    const project: StoredProject = row.value;
+    const source = project.files.find(file => file.path === 'SOURCE.txt');
+    const directory = source?.kind === 'text' && /^https:\/\/github\.com\/ippclub\/Dora-Demo\/tree\/[0-9a-f]{40}\/([^/?#\s]+)$/i.exec(source.text.trim())?.[1];
+    if (directory) {
+      const prior = candidates.get(directory);
+      const edited = project.revision > 0;
+      if (!prior || (edited !== prior.edited ? edited : project.updatedAt > prior.updatedAt)) {
+        candidates.set(directory, {projectId: project.projectId, edited, updatedAt: project.updatedAt});
+      }
+    }
+    row.continue();
+  };
+}
+
 /** Authoring storage only. Engine FS receives a copy, never the authoritative draft. */
 export class LocalWorkspace {
   private closed = false;
@@ -71,8 +95,8 @@ export class LocalWorkspace {
     return new Promise((resolve, reject) => {
       let failed = false;
       try {
-        const opening = indexedDB.open(name, 5);
-        opening.onupgradeneeded = () => {
+        const opening = indexedDB.open(name, 6);
+        opening.onupgradeneeded = event => {
           if (!opening.result.objectStoreNames.contains('projects')) opening.result.createObjectStore('projects', { keyPath: 'projectId' });
           if (!opening.result.objectStoreNames.contains('assets')) opening.result.createObjectStore('assets', { keyPath: 'hash' });
           if (!opening.result.objectStoreNames.contains('retired')) opening.result.createObjectStore('retired', { keyPath: 'projectId' });
@@ -80,6 +104,8 @@ export class LocalWorkspace {
           if (!opening.result.objectStoreNames.contains('visionReservations')) opening.result.createObjectStore('visionReservations', {keyPath:['projectId','taskId']});
           if (!opening.result.objectStoreNames.contains('archives')) opening.result.createObjectStore('archives', {keyPath:'archive.projectId'});
           if (!opening.result.objectStoreNames.contains('cloudSync')) opening.result.createObjectStore('cloudSync', {keyPath:['accountId','projectId']});
+          const samples = opening.result.createObjectStore('gallerySamples');
+          if (event.oldVersion > 0) migrateGallerySamples(opening.transaction!.objectStore('projects'), samples);
         };
         opening.onblocked = () => { failed = true; reject(new WorkspaceError('blocked', 'Close other Studio tabs to open this workspace')); };
         opening.onerror = () => { failed = true; reject(storageError(opening.error)); };
@@ -153,7 +179,7 @@ export class LocalWorkspace {
   private async transaction<T>(mode: IDBTransactionMode, action: (tx: IDBTransaction) => Promise<T>): Promise<T> {
     if (this.closed) throw new WorkspaceError('closed', 'Workspace connection is closed');
     let tx: IDBTransaction;
-    try { tx = this.db.transaction(['projects', 'assets', 'retired', 'checkpoints', 'visionReservations', 'archives', 'cloudSync'], mode); }
+    try { tx = this.db.transaction(['projects', 'assets', 'retired', 'checkpoints', 'visionReservations', 'archives', 'cloudSync', 'gallerySamples'], mode); }
     catch (error) { throw storageError(error); }
     // Register before issuing requests. Success means committed, not merely put() success.
     const completed = new Promise<void>((resolve, reject) => {
@@ -178,6 +204,34 @@ export class LocalWorkspace {
       return projects.map(({ files: _files, creation: _creation, iterations: _iterations, ...summary }) => summary)
         .sort((a, b) => b.updatedAt - a.updatedAt || a.projectId.localeCompare(b.projectId));
     });
+  }
+
+  async openGallerySample(sampleId: string, directory: string, importSource: () => Promise<{name: string; snapshot: ProjectSnapshot}>): Promise<LocalProject> {
+    // Reserve one identity before downloading. Other tabs and retries share the same create-only save.
+    const projectId = await this.transaction('readwrite', async tx => {
+      const samples = tx.objectStore('gallerySamples');
+      let id: string | undefined = await request(samples.get(sampleId));
+      if (!id) {
+        const legacyKey = 'legacy:' + encodeURIComponent(directory);
+        id = await request(samples.get(legacyKey));
+        if (id) await request(samples.delete(legacyKey));
+      }
+      if (!id || await request(tx.objectStore('retired').getKey(id))) id = crypto.randomUUID();
+      await request(samples.put(id, sampleId));
+      return id;
+    });
+    const existing = await this.load(projectId);
+    if (existing) return existing;
+    const imported = await importSource();
+    try {
+      return await this.save(imported.name, {...imported.snapshot, projectId}, null);
+    } catch (error) {
+      if (error instanceof WorkspaceError && error.code === 'conflict') {
+        const winner = await this.load(projectId);
+        if (winner) return winner;
+      }
+      throw error;
+    }
   }
 
   /** Immutable original archive. Promotion must create a distinct author project. */

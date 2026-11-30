@@ -1,12 +1,16 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { transform } from 'esbuild';
+import { resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { runtimeModulesResource, studioCompilerResourcesPath } from '../packages/compiler/dist/index.js';
 
 export { studioCompilerResourcesPath };
 
 const root = new URL('../../', import.meta.url);
 const readText = (path) => readFile(new URL(path, root), 'utf8');
-const runtimeRoot = new URL('build/studio-runtime/', root);
+const runtimeRoot = process.env.STUDIO_COMPILER_RUNTIME_DIR
+  ? pathToFileURL(resolve(process.env.STUDIO_COMPILER_RUNTIME_DIR) + sep)
+  : new URL('build/studio-runtime/', root);
 
 function readBindings(source, features, template) {
   // The generated registration function uses the same guards as the Player.

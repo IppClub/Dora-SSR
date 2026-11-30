@@ -154,6 +154,27 @@
 	box-shadow: 0 0 0 3px rgba(250, 192, 61, 0.13);
 }
 
+@media (min-width: 997px) and (max-width: 1280px) {
+	.navbar {
+		--ifm-navbar-item-padding-horizontal: 0.42rem;
+		padding-inline: 0.7rem;
+		font-size: 0.93rem;
+	}
+
+	.navbar__brand {
+		flex-shrink: 0;
+		margin-right: 0.45rem;
+	}
+
+	.navbar__search-input {
+		width: clamp(6rem, 10vw, 8rem);
+	}
+
+	.navbar__search kbd {
+		display: none;
+	}
+}
+
 .footer {
 	--ifm-footer-background-color: #202326;
 	position: relative;

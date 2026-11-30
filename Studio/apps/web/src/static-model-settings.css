@@ -1,0 +1,28 @@
+.static-model-settings {
+  width: min(30rem, calc(100vw - 1.5rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: clamp(1rem, 4vw, 1.6rem);
+  color: var(--studio-text, #eee);
+  background: var(--studio-raised, #202020);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.static-model-settings::backdrop { background: #000b; }
+.static-model-settings header, .static-model-settings footer { display: flex; align-items: center; gap: .8rem; }
+.static-model-settings h2 { margin: 0; font-size: 1.35rem; }
+.static-model-settings header button { margin-left: auto; font-size: 1.35rem; line-height: 1; }
+.static-model-settings p { margin: 0; font-size: .8rem; line-height: 1.55; color: var(--studio-text-secondary, #bbb); }
+.static-model-settings header + p { margin: .85rem 0 1.2rem; }
+.static-model-settings form, .static-model-settings label { display: grid; }
+.static-model-settings form { gap: .8rem; }
+.static-model-settings label { gap: .35rem; font-size: .85rem; }
+.static-model-settings input { width: 100%; min-width: 0; padding: .6rem .75rem; }
+.static-model-settings .static-model-destination, .static-model-settings label + p { margin-top: -.45rem; }
+.static-model-settings code { overflow-wrap: anywhere; }
+.static-model-settings [role=alert] { color: var(--studio-danger, #ffa18c); }
+.static-model-settings footer { flex-wrap: wrap; justify-content: flex-end; margin-top: .3rem; }
+.static-model-settings footer .primary { margin-left: auto; }
+
+.static-model-settings .static-model-vision { display: flex; align-items: center; gap: .5rem; }
+.static-model-settings input[type=checkbox] { width: 1rem; height: 1rem; padding: 0; accent-color: #ffc043; }
