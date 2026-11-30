@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "13cd2dc3fb7c368804545452ecae486bfea5967f82b38ef0d62db93d26a881df",
+  "delta_patch_sha256": "b20941819f85040086e0ba7fc9cfeaf7bded69f6a20d99b493156d018de0fe24",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -127,6 +127,13 @@
       "upstream_canonical_sha256": "b5ce8d6ac639429e5b49e6ccf5fc870713e5e16b206c5f23840e6dffe95321c4"
     },
     {
+      "path": "drivers/d3d12/rendering_device_driver_d3d12.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "8573fe0c1fd0c03c1c3d96dfdce7a4d50972fe3157537184b14dd8f98f4e1ad0",
+      "upstream_canonical_sha256": "e78da0dfa04fe9ac3c4a12d199388a9a230eb57f9f3980b9610039fe761c1f0b"
+    },
+    {
       "path": "drivers/gles3/rasterizer_canvas_gles3.cpp",
       "status": "modified",
       "mode": "100644",
@@ -165,7 +172,7 @@
       "path": "drivers/gles3/storage/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3dad0dad0ccb3f6d80c44c81d13fd7fb4c38fcd48dabe3843bbd156113144612",
+      "canonical_sha256": "5cb847532f01d453a2e20b02bcf2333c7147d43d83242daa05b38e0ec01b6d6b",
       "upstream_canonical_sha256": "061ffc38fe2a378b61661c90bce54ffe4c5a7724c4c95d3c9acc0b300a67e6ad"
     },
     {
@@ -424,7 +431,7 @@
       "path": "modules/dora_bridge/register_types.mm",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "020bafa95e262e697e57141323be2953290602116f7039bb7abf03cabaad8dbd",
+      "canonical_sha256": "18dd7da067e51d97f1b961dd99f0f40c4187d74e00cd888f606dad41d7f52ebb",
       "upstream_canonical_sha256": null
     },
     {
@@ -515,7 +522,7 @@
       "path": "modules/dora_bridge/runtime_project.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "5965d3f440c0af82a021a3b4dfe77635f8df5fbe1252d1063ccb27be9a9efe4c",
+      "canonical_sha256": "7adff632be6944ef86e2e847511c803377390c7ff3cf683dccc2416994c69727",
       "upstream_canonical_sha256": null
     },
     {
@@ -788,7 +795,7 @@
       "path": "servers/rendering/renderer_rd/storage_rd/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "62f85f2f0e8611484995d9aa28288a410456a862caf476c973313f9649c8bdfe",
+      "canonical_sha256": "8d47ea87e9c11859156702fdace166bfb51ef84ff5398bc4c70ca121fd54133e",
       "upstream_canonical_sha256": "37d32f106cefe17872676d7a35c9ca30e881ad6474f335d7df18e826378a4917"
     },
     {
