@@ -8904,10 +8904,11 @@ interface HttpServer {
 	 * 注册一个处理函数，用于在协程中处理POST请求。
 	 * @param pattern 要匹配的URL模式。
 	 * @param handler 匹配模式时要调用的处理函数。函数应返回一个包含可以序列化为JSON的响应数据的字典。并且函数将在协程中运行。
+	 * 若服务端将请求判定为本机请求，则请求的 localAccess 字段为 true。
 	 */
 	postSchedule(
 		pattern: string,
-		handler: (this: void, req: Request) => LuaTable
+		handler: (this: void, req: Request & {readonly localAccess: boolean}) => LuaTable
 	): void;
 	/**
 	 * 注册一个处理函数，用于处理文件上传的多部分POST请求。

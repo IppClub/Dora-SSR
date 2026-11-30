@@ -9,6 +9,9 @@ local record Request
 
 	-- 请求的内容体。
 	body: table | string
+
+	-- 服务端是否将请求判定为本机请求。仅在 postSchedule 的处理函数中提供。
+	localAccess: boolean | nil
 end
 
 -- 代表一个HTTP服务器，可以处理请求和传输文件。
