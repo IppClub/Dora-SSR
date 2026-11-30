@@ -370,7 +370,7 @@ fn main () {
 
 ### Android
 
-1. Install the [APK](https://github.com/IppClub/Dora-SSR/releases/latest) on the target device.
+1. Download the Android ZIP from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest), extract it, and install the included APK on the target device.
 2. Launch the app to open the Mobile Feed; use **Local → + New** to create a project and enter Remix.
 3. To write code on a computer, select **Classic UI**, then open its displayed server address in a browser on the same network.
 

@@ -1,5 +1,6 @@
 import {authoredProjectFiles,generatedLuaSourcePath,type Diagnostic,type ProjectSnapshot} from '@dora-studio/contracts';
-type Result = {success:true; snapshot:ProjectSnapshot} | {success:false; message:string; interrupted?:boolean; diagnostics?:Diagnostic[]};
+type PreparedSnapshot = {snapshot:ProjectSnapshot; diagnostics:Diagnostic[]};
+type Result = ({success:true} & PreparedSnapshot) | {success:false; message:string; interrupted?:boolean; diagnostics?:Diagnostic[]};
 export class TealBuildError extends Error {
   constructor(message:string, readonly diagnostics:readonly Diagnostic[]) { super(message); }
 }
@@ -8,7 +9,7 @@ type API = {
   compileTealProject(snapshot:ProjectSnapshot, compileFile:unknown, options:{signal:AbortSignal;checkLua:boolean}): Promise<Result>;
 };
 /** Load the original Lua/Teal checking toolchain only when these sources exist. */
-export async function prepareTealSnapshot(snapshot:ProjectSnapshot, signal:AbortSignal): Promise<ProjectSnapshot> {
+export async function prepareTealSnapshot(snapshot:ProjectSnapshot, signal:AbortSignal): Promise<PreparedSnapshot> {
   const files=authoredProjectFiles(snapshot.files);
   const sourceSnapshot={...snapshot,entry:generatedLuaSourcePath(snapshot.entry,snapshot.files)??snapshot.entry,files};
   const base = `${import.meta.env.BASE_URL}teal/`;
@@ -20,6 +21,12 @@ export async function prepareTealSnapshot(snapshot:ProjectSnapshot, signal:Abort
   signal.throwIfAborted();
   const compileFile = api.createTealWorkerBuild(()=>new Worker(new URL(`${base}worker.mjs`,location.href),{type:'module'}), declarations, {signal});
   const result = await api.compileTealProject(sourceSnapshot, compileFile, {signal,checkLua:true});
-  if (!result.success) throw new TealBuildError(result.message, result.diagnostics ?? []);
-  return result.snapshot;
+  if (!result.success) {
+    const diagnostics = result.diagnostics ?? [];
+    if (!result.interrupted && !diagnostics.some(item => item.severity === 'error')) {
+      diagnostics.push({severity:'error', code:'script-build', message:result.message});
+    }
+    throw new TealBuildError(result.message, diagnostics);
+  }
+  return result;
 }

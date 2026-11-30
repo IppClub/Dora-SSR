@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useId } from 'react';
 import clsx from 'clsx';
 import Link from '@docusaurus/Link';
 import styles from './styles.module.css';
@@ -16,57 +16,79 @@ export interface DropdownProps {
 }
 
 export default function Dropdown({ label, items, className }: DropdownProps): React.ReactElement {
-  const [isOpen, setIsOpen] = useState(false);
+  const [openMode, setOpenMode] = useState<'closed' | 'hover' | 'expanded'>('closed');
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuId = useId();
+  const isOpen = openMode !== 'closed';
 
-  const handleMouseEnter = () => {
-    setIsOpen(true);
-  };
-
-  const handleMouseLeave = () => {
-    setIsOpen(false);
-  };
-
-  // Close dropdown when clicking outside
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
+    if (!isOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!dropdownRef.current?.contains(event.target as Node)) {
+        setOpenMode('closed');
       }
     };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      if (dropdownRef.current?.contains(document.activeElement)) {
+        triggerRef.current?.focus();
+      }
+      setOpenMode('closed');
     };
-  }, []);
+
+    document.addEventListener('pointerdown', handlePointerDown);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isOpen]);
 
   return (
     <div
       className={clsx(styles.dropdown, className)}
-      onMouseEnter={handleMouseEnter}
-      onMouseLeave={handleMouseLeave}
       ref={dropdownRef}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse' && !isOpen) setOpenMode('hover');
+      }}
+      onPointerLeave={() => {
+        if (openMode === 'hover' && !dropdownRef.current?.contains(document.activeElement)) {
+          setOpenMode('closed');
+        }
+      }}
+      onBlur={event => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpenMode('closed');
+      }}
     >
-      <div className={styles.dropdownTrigger}>
+      <button
+        type="button"
+        className={styles.dropdownTrigger}
+        ref={triggerRef}
+        aria-expanded={isOpen}
+        aria-controls={menuId}
+        onClick={() => setOpenMode(mode => mode === 'expanded' ? 'closed' : 'expanded')}
+      >
         {label}
-        <span className={styles.dropdownArrow}>▼</span>
+        <span className={styles.dropdownArrow} aria-hidden="true">▼</span>
+      </button>
+      <div id={menuId} className={styles.dropdownMenu} hidden={!isOpen}>
+        {items.map(item => (
+          <Link
+            key={item.to}
+            to={item.to}
+            target={item.target}
+            className={styles.dropdownItem}
+            onClick={() => {
+              triggerRef.current?.focus();
+              setOpenMode('closed');
+            }}
+          >
+            {item.label}
+          </Link>
+        ))}
       </div>
-      {isOpen && (
-        <div className={styles.dropdownMenu}>
-          {items.map((item, index) => (
-            <Link
-              key={index}
-              to={item.to}
-              target={item.target}
-              className={styles.dropdownItem}
-              onClick={() => setIsOpen(false)}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </div>
-      )}
     </div>
   );
 }

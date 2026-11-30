@@ -21,14 +21,15 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
   const runtimeURL = import.meta.env.VITE_DORA_RUNTIME_URL;
   const engineBuild = import.meta.env.VITE_DORA_ENGINE_BUILD;
   const configurationProblem=!runtimeURL?'projects.runtimeNoUrl':!engineBuild?'projects.runtimeNoVersion':undefined;
-  const toolbarStatus=typeof status==='string'?status:status[0]==='projects.runtimeWaiting'||status[0]==='projects.runtimeStopped'?'':t(...status);
+  const statusText=typeof status==='string'?status:status[0]==='projects.runtimeWaiting'||status[0]==='projects.runtimeStopped'?'':t(...status);
+  const failed=Array.isArray(status)&&status[0]==='projects.playtestFailed';
   useEffect(() => {
     if (!container.current) return;
     if(configurationProblem){setStatus([configurationProblem]);return;}
     const instance = new RuntimeHost(container.current, { runtimeURL, engineBuild,
       onEvent(event) {
         if (event.type === 'log') { setLogs(previous => [...previous.slice(-199), { level: event.level, message: event.message.slice(0, 8192) }]); return; }
-        if (event.type === 'error') { setStatus(event.message); setActive(false); }
+        if (event.type === 'error') { setStatus(['projects.playtestFailed', {reason: event.message}]); setActive(false); }
         else if (event.type === 'state') {
           setStatus([({loading:'projects.runtimeLoading', ready:'projects.runtimeStarting', running:'projects.runtimeRunning', suspended:'projects.runtimePaused', stopped:'projects.runtimeStopped'} as const)[event.state]]);
           if (event.state === 'stopped') setActive(false);
@@ -114,27 +115,32 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
     if (active) return;
     const generation=++startGeneration.current;
     try {
-      if(!host.current)throw new Error(t('projects.runtimeNotReady'));
+      if(!host.current)throw new Error(t(configurationProblem ?? 'projects.runtimeNotReady'));
       const problem = runtimeSupportProblem({ secure: window.isSecureContext, isolated: window.crossOriginIsolated,
         sharedMemory: typeof SharedArrayBuffer !== 'undefined', offscreen: typeof OffscreenCanvas !== 'undefined',
         transferCanvas: typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function' });
-      if (problem) { setStatus([problem]); return; }
+      if (problem) { setStatus(['projects.playtestFailed', {reason: t(problem)}]); return; }
       setLogs([]);setStatus(['projects.runtimePreparing']);setActive(true);
       const selected=resolveArtifact?await resolveArtifact():artifact;
       if(generation!==startGeneration.current)return;
       if(!selected)throw new Error(t('projects.runtimeDraftFailed'));
       host.current.start(selected);setStatus(['projects.runtimeLoading']);
-    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); setActive(false); }
+    } catch (error) {
+      if (generation === startGeneration.current) {
+        setStatus(['projects.playtestFailed', {reason: error instanceof Error ? error.message : String(error)}]);
+        setActive(false);
+      }
+    }
   }
   function stop(){startGeneration.current++;host.current?.stop();setActive(false);setStatus(['projects.runtimeStopped']);}
   return <div className="runtime-preview">
-    <div className="runtime-toolbar"><div className="runtime-toolbar-state"><strong>{t('projects.playtest')}</strong>{toolbarStatus&&<span role="status">{toolbarStatus}</span>}</div><div className="runtime-toolbar-actions">
+    <div className="runtime-toolbar"><div className="runtime-toolbar-state"><strong>{t('projects.playtest')}</strong>{active&&statusText&&<span role="status">{statusText}</span>}</div><div className="runtime-toolbar-actions">
       {controls}
-      {active?<button onClick={stop}>{t('projects.stopPlaytest')}</button>:<button onClick={()=>void start()}>{t('projects.runGame')}</button>}
+      {active?<button onClick={stop}>{t('projects.stopPlaytest')}</button>:<button onClick={()=>void start()}>{t(failed?'projects.retryPlaytest':'projects.runGame')}</button>}
     </div></div>
     <div className="runtime-surface">
       <div className="runtime-host-surface" ref={container}/>
-      {!active&&<div className="runtime-empty-state">{t('projects.waitingForRun')}</div>}
+      {!active&&<div className="runtime-empty-state" role="status">{statusText || t('projects.waitingForRun')}</div>}
     </div>
     <details className="runtime-logs"><summary>{t('projects.logsTitle', {count: logs.length})}</summary><pre aria-label={t('projects.runtimeLogs')}>{logs.map((log, index) => <div key={index} className={log.level === 'error' ? 'error-text' : ''}>{log.message}</div>)}</pre></details>
   </div>;
