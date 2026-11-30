@@ -129,7 +129,7 @@ end
 local exportHelpText = [[
 Usage: dora cli export <windows|android|html|http> [-p project] [-o output] [--json]
 
-Export a built project in the running local Dora workspace.
+Export a built project through the running local Dora service.
 Without -o or --output, write to the project's .dora/export directory.
 Android and Web packages are built by the local Dora engine.
 
@@ -943,10 +943,6 @@ local function runExport(options, format)
 	if type(status.writablePath) ~= "string" or status.writablePath == "" then
 		fail("The local Dora service did not return a writable path.", "INVALID_RESPONSE")
 	end
-	local relative = relativeToRoot(project, status.writablePath)
-	if not relative or relative == "" or ("/" .. relative):find("/.", 1, true) then
-		fail("Choose a project inside the Dora workspace: " .. tostring(status.writablePath), "INVALID_PROJECT")
-	end
 	if not output and format ~= "windows" then
 		local name = signing and (signing.game.packageName .. "-" .. signing.game.versionCode .. ".apk")
 			or (filename(project) .. "-web-" .. format .. ".zip")
@@ -955,7 +951,7 @@ local function runExport(options, format)
 	if output and output == newKey then invalidArgument("The APK and signing key must use different paths") end
 	if output and CLI.exists(output) then fail("Output already exists: " .. output, "EXPORT_FAILED") end
 	local result = postJson(options, signing and "/native-game/sign" or "/native-game/export",
-		{path = project, format = format, android = signing}, options.timeoutProvided and options.timeout or 600)
+		{path = project, format = format, android = signing, mode = "cli"}, options.timeoutProvided and options.timeout or 600)
 	expectSuccess(result, "Export failed.", "EXPORT_FAILED")
 	local stage = type(result.archive) == "string" and dirname(result.archive)
 	local stagePath = stage and relativeToRoot(stage, status.writablePath)

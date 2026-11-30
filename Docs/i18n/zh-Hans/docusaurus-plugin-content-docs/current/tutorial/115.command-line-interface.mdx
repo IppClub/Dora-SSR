@@ -133,7 +133,7 @@ Dora cli export windows -p ./MyGame --json
 
 ## 导出游戏 {#export-a-game}
 
-先在同一台电脑正常启动 Dora。导出命令连接本机的回环 HTTP 服务，无需打开浏览器。在 Dora 工作区中选择项目文件夹，并先编译需要构建的源码。Web 导出要求项目根目录有 `init.lua`，例如编译 `init.ts` 等受支持的脚本入口后即可生成。模板和分发要求见[项目打包指南](./130.game-app-pack.mdx)。
+先在同一台电脑正常启动 Dora。导出命令连接本机的回环 HTTP 服务，无需打开浏览器。导出前先编译需要构建的源码；项目可以位于 Dora 工作区之外。Web 导出要求项目根目录有 `init.lua`，例如编译 `init.ts` 等受支持的脚本入口后即可生成。模板和分发要求见[项目打包指南](./130.game-app-pack.mdx)。
 
 ```sh
 Dora cli export --help
