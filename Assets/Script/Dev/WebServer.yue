@@ -3297,13 +3297,18 @@ Director.systemScheduler\schedule once ->
 		status.url = nil
 		print "8866 Port not available!"
 
-nativeExportFormats = (root) ->
-	relative = relativeToRoot root, Content.writablePath
-	return nil unless relative and relative ~= ""
-	-- Reject paths that bypass the workspace via a hidden folder or traversal.
-	for part in relative\gmatch "[^/\\]+"
-		return nil if part\sub(1, 1) == "."
+nativeExportFormats = (root, cli) ->
 	return nil if App.platform == "Web"
+	root = Path root, ""
+	relative = relativeToRoot root, Content.writablePath
+	if relative == ""
+		return nil
+	if relative
+		-- Reject paths that bypass the workspace via a hidden folder or traversal.
+		for part in relative\gmatch "[^/\\]+"
+			return nil if part\sub(1, 1) == "."
+	elseif not cli
+		return nil
 	{"windows", "android"}
 
 nativeExportInfo = (projectRoot) ->
@@ -3321,7 +3326,7 @@ exportTemplateJobs = {}
 exportGame = (req, signing, job) ->
 	switch req when {body: {:path, :format}}
 		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
-		formats = nativeExportFormats path
+		formats = nativeExportFormats path, req.localAccess == true and req.body.mode == "cli"
 		web = format in {"html", "http"}
 		return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
 		if signing

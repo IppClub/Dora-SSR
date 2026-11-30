@@ -3566,7 +3566,9 @@ int HttpServer_postSchedule(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			lua_createtable(L, 0, 4);
+			lua_pushboolean(L, req.local);
+			lua_setfield(L, -2, "localAccess");
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
