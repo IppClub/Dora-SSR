@@ -184,9 +184,9 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 		const keyButtonWidth = 92;
 		const keyX = shortLandscape ? 20 + fieldWidth + fieldGap : 20;
 		const keyWidth = fieldWidth - keyButtonWidth - fieldGap;
-		const providerLabelY = sheetHeight - 66;
+		const keyHeight = 44;
+		const labelOffsetY = keyHeight + 6;
 		const providerY = sheetHeight - 126;
-		const keyLabelY = shortLandscape ? providerLabelY : sheetHeight - 150;
 		const keyY = shortLandscape ? providerY : sheetHeight - 204;
 		const actionGap = 12;
 		const cancelWidth = math.floor((contentWidth - actionGap) * (shortLandscape ? 0.34 : 0.38));
@@ -240,9 +240,9 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 					/>
 					<label
 						x={20}
-						y={providerLabelY}
+						y={providerY + labelOffsetY}
 						anchorX={0}
-						anchorY={1}
+						anchorY={0}
 						fontName={fontName}
 						fontSize={14}
 						text={zh ? "配置模板" : "Template"}
@@ -277,7 +277,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						renderOrder={10}
 						onTapped={() => choose(1)}
 					/>
-					<label x={keyX} y={keyLabelY} anchorX={0} anchorY={1} fontName={fontName} fontSize={14} text="API Key" color3={0x7c826f} />
+					<label tag="mobile-llm-key-label" x={keyX} y={keyY + labelOffsetY} anchorX={0} anchorY={0} fontName={fontName} fontSize={14} text="API Key" color3={0x7c826f} />
 					<node
 						tag="mobile-llm-key"
 						ref={keyRef}
@@ -285,7 +285,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						x={keyX}
 						y={keyY}
 						width={keyWidth}
-						height={44}
+						height={keyHeight}
 						anchorX={0}
 						anchorY={0}
 						onMount={keyInput.mount}

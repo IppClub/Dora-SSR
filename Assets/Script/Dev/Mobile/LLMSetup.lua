@@ -243,9 +243,9 @@ function ____exports.startMobileLLMSetup(options) -- 79
 		local keyButtonWidth = 92 -- 184
 		local keyX = shortLandscape and 20 + fieldWidth + fieldGap or 20 -- 185
 		local keyWidth = fieldWidth - keyButtonWidth - fieldGap -- 186
-		local providerLabelY = sheetHeight - 66 -- 187
-		local providerY = sheetHeight - 126 -- 188
-		local keyLabelY = shortLandscape and providerLabelY or sheetHeight - 150 -- 189
+		local keyHeight = 44 -- 187
+		local labelOffsetY = keyHeight + 6 -- 188
+		local providerY = sheetHeight - 126 -- 189
 		local keyY = shortLandscape and providerY or sheetHeight - 204 -- 190
 		local actionGap = 12 -- 191
 		local cancelWidth = math.floor((contentWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 192
@@ -321,9 +321,9 @@ function ____exports.startMobileLLMSetup(options) -- 79
 				), -- 194
 				React.createElement("label", { -- 194
 					x = 20, -- 194
-					y = providerLabelY, -- 194
+					y = providerY + labelOffsetY, -- 194
 					anchorX = 0, -- 194
-					anchorY = 1, -- 194
+					anchorY = 0, -- 194
 					fontName = fontName, -- 194
 					fontSize = 14, -- 194
 					text = zh and "配置模板" or "Template", -- 194
@@ -368,10 +368,11 @@ function ____exports.startMobileLLMSetup(options) -- 79
 					} -- 270
 				), -- 270
 				React.createElement("label", { -- 270
+					tag = "mobile-llm-key-label", -- 270
 					x = keyX, -- 270
-					y = keyLabelY, -- 270
+					y = keyY + labelOffsetY, -- 270
 					anchorX = 0, -- 270
-					anchorY = 1, -- 270
+					anchorY = 0, -- 270
 					fontName = fontName, -- 270
 					fontSize = 14, -- 270
 					text = "API Key", -- 270
@@ -384,7 +385,7 @@ function ____exports.startMobileLLMSetup(options) -- 79
 					x = keyX, -- 270
 					y = keyY, -- 270
 					width = keyWidth, -- 270
-					height = 44, -- 270
+					height = keyHeight, -- 270
 					anchorX = 0, -- 270
 					anchorY = 0, -- 270
 					onMount = keyInput.mount -- 270

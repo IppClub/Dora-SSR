@@ -55,6 +55,8 @@ D.thread(function()
   tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
   local setup=D.Director.systemUI:getChildByTag('mobile-llm-setup')
   check(setup and feed.visible and find(setup,'mobile-llm-key'),'first use opens model setup without any saved configuration')
+  local keyField, keyLabel = find(setup,'mobile-llm-key'), find(setup,'mobile-llm-key-label')
+  check(keyLabel.y - keyLabel.anchor.y * keyLabel.height > keyField.y + keyField.height, 'API key label clears the input border')
   tap(setup,'mobile-llm-cancel');D.sleep(.3)
   modelRows[1]={999,'Fixture model','https://offline.invalid','test',8192,1}
   tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
