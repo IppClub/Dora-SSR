@@ -81,7 +81,7 @@ jobs:
         run: |
           xmake gallery
           xmake test-suite --case=test_web_audio_worklet -- build/web
-          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo "$DORA_TEST_REPO"
+          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo
       - name: Build the static Studio and its dedicated Agent engine
         run: |
           pnpm --dir Studio install --frozen-lockfile
@@ -93,18 +93,16 @@ jobs:
           pnpm build
       - name: Verify deployed gallery and Studio assets
         run: |
-          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo "$DORA_TEST_REPO"
+          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
           python3 - <<'PY'
           import json
-          import os
           from pathlib import Path
           from zipfile import ZipFile
 
           gallery = Path('Docs/build/play')
           for game in json.loads((gallery / 'catalog.json').read_text())['games']:
               editor_file = game['remix']['editorFile']
-              project = (Path(os.environ['DORA_TEST_REPO']) / 'Example/SignalRun'
-                         if game['id'] == 'signal-run' else Path('build/Dora-Demo') / game['title'])
+              project = Path('build/Dora-Demo') / game['title']
               with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
                   assert source.read(editor_file) == (project / editor_file).read_bytes(), game['id']
                   assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
@@ -119,6 +117,7 @@ jobs:
           done
           test -s Docs/build/play/games/fruit-2048/cover.jpg
           cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Demo/Returning Home/Image/banner.jpg'
+          cmp Docs/build/play/games/signal-run/cover.jpg 'build/Dora-Demo/Signal Run/Image/banner.jpg'
           for page in Docs/build/studio/index.html Docs/build/zh-Hans/studio/index.html; do
             grep -q '<nav [^>]*class="[^"]*navbar' "$page"
           done
