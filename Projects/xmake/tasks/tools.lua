@@ -15,8 +15,13 @@ for name, script in pairs(scripts) do
             import("lib.detect.find_tool")
             local root = os.projectdir()
             local node = assert(find_tool("node"), "Web packaging requires Node.js")
+            local envs = {DORA_ENGINE_ROOT = root, DORA_XMAKE = os.programfile()}
+            if filename == "build_web_gallery.mjs" then
+                import("testing.repository")
+                envs.DORA_TEST_REPO = repository.main().directory
+            end
             os.execv(node.program, table.join({path.join(root, "Projects/xmake/tools/web", filename)},
-                option.get("arguments") or {}), {curdir = root, envs = {DORA_ENGINE_ROOT = root, DORA_XMAKE = os.programfile()}})
+                option.get("arguments") or {}), {curdir = root, envs = envs})
         end)
     task_end()
 end

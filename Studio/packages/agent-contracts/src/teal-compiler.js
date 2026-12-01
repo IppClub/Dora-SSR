@@ -1,10 +1,24 @@
 import { validateSnapshot, isProjectPath } from '@dora-studio/contracts';
 
+function cartridgeFolders(files) {
+  return new Set(files
+    .filter(file => file.kind === 'binary' && /\.tic$/i.test(file.path))
+    .map(file => file.path.slice(0, file.path.lastIndexOf('/') + 1)));
+}
+
+function needsTic80Declarations(file, folders) {
+  if (/^--[ \t]*tic80[ \t]*(?:\r?\n|$)/.test(file.text)) return false;
+  const folder = file.path.slice(0, file.path.lastIndexOf('/') + 1);
+  return folders.has(folder) &&
+    /^[ \t]*(?:(?:TIC|BOOT|BDR)[ \t]*=|function[ \t]+(?:TIC|BOOT|BDR)[ \t]*\()/m.test(file.text);
+}
+
 /** One immutable project and one isolated Lua state per compiler binding. */
 export async function createTealCompiler(input, inputDeclarations, createModule) {
   const snapshot = structuredClone(input), declarations = structuredClone(inputDeclarations);
   const errors = validateSnapshot(snapshot);
   if (errors.length) throw new Error(errors.join('; '));
+  const tic80Folders = cartridgeFolders(snapshot.files);
   const reserved = new Set();
   if (!Array.isArray(declarations)) throw new Error('Invalid Teal declarations');
   for (const file of declarations) {
@@ -49,13 +63,22 @@ export async function createTealCompiler(input, inputDeclarations, createModule)
     check(projectId, path, lax = false) {
       const file = target(projectId, path);
       // Lua follows the original load + filtered Teal pipeline, not raw lax Teal.
-      const status = withText(file.text, (pointer, length) => path.endsWith('.lua')
+      const lua = path.endsWith('.lua');
+      // A separately exported cartridge script can use TIC-80's callbacks
+      // without a Dora marker. Load the same declarations for this check only.
+      const addedMarker = lua && needsTic80Declarations(file, tic80Folders);
+      const text = addedMarker ? '-- tic80\n' + file.text : file.text;
+      const status = withText(text, (pointer, length) => lua
         ? checkLua(pointer, length, path) : check(pointer, length, path, +lax));
       if (status === 2) throw new Error(error() || 'Teal check failed');
-      const diagnostics = Array.from({ length: module._teal_diagnostic_count() }, (_, index) => ({
-        type: diagnostic(index + 1, 1), path: diagnostic(index + 1, 2),
-        line: Number(diagnostic(index + 1, 3)), column: Number(diagnostic(index + 1, 4)), message: diagnostic(index + 1, 5),
-      }));
+      const diagnostics = Array.from({ length: module._teal_diagnostic_count() }, (_, index) => {
+        const row = index + 1;
+        const filePath = diagnostic(row, 2);
+        const line = Number(diagnostic(row, 3));
+        return { type: diagnostic(row, 1), path: filePath,
+          line: addedMarker && filePath === path ? Math.max(1, line - 1) : line,
+          column: Number(diagnostic(row, 4)), message: diagnostic(row, 5) };
+      });
       return { success: status === 0, diagnostics, projectId, revision: snapshot.revision };
     },
     compile(projectId, path) {

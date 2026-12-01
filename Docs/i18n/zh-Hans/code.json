@@ -508,8 +508,26 @@
   "home.byDevice": {
     "message": "按设备开始开发"
   },
-  "home.playSample": {
-    "message": "试玩《云际巡航》"
+  "home.signalRun.play": {
+    "message": "试玩《越维》"
+  },
+  "home.signalRun.title": {
+    "message": "《越维》：从像素街机飞进三维海峡"
+  },
+  "home.signalRun.description": {
+    "message": "在手机、掌机和电脑上用 Dora SSR 做游戏。试玩 56 秒可玩短片《越维》，在 Dora Studio 打开 Lua 源码进行改编。"
+  },
+  "home.signalRun.image": {
+    "message": "像素飞船沿着夕阳下的道路接近一枚发光音符"
+  },
+  "home.signalRun.controls": {
+    "message": "默认自动飞行，按方向键或触摸画面接管。"
+  },
+  "home.signalRun.intro": {
+    "message": "一支 56 秒的可玩短片。从 TIC-80 卡带出发，穿过二维海港，飞进三维海峡。"
+  },
+  "home.signalRun.remix": {
+    "message": "打开 {file}，把调色表里的红色从 {before} 改成 {after}。保存并试玩，在海港段就能看到信使的新涂装。"
   },
   "home.guides": {
     "message": "选择你的开发设备"
@@ -525,21 +543,6 @@
   },
   "home.browser": {
     "message": "浏览器"
-  },
-  "home.description": {
-    "message": "在手机、掌机和电脑上用 Dora SSR 做游戏。试玩飞行游戏《云际巡航》，在 Dora Studio 打开 TypeScript 源码，做出自己的版本。"
-  },
-  "home.gameImage": {
-    "message": "《云际巡航》中的小飞机正在云层上方穿过闸门"
-  },
-  "home.controls": {
-    "message": "上下拖动或按上下方向键，驾驶飞机穿过移动的闸门。"
-  },
-  "home.remixTitle": {
-    "message": "把《云际巡航》的闸门调宽"
-  },
-  "home.remixIntro": {
-    "message": "在 {file} 里把 {gap} 从 {before} 改为 {after}。保存、编译并开始飞行，第一道闸门就会变宽，飞机更容易通过。"
   },
   "home.remixAction": {
     "message": "在 Dora Studio 改编"

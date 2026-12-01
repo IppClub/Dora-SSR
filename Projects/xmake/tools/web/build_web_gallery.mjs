@@ -8,6 +8,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../.
 const run = (exe, args, cwd = root) => execFileSync(exe, args, {cwd, stdio: 'inherit'});
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'}).trim();
 const demo = path.resolve(process.env.DORA_DEMO_DIR || path.join(root, 'build/Dora-Demo'));
+if (!process.env.DORA_TEST_REPO) throw new Error('Run xmake gallery to resolve Dora-Example');
+const example = path.resolve(process.env.DORA_TEST_REPO);
 if (!process.env.DORA_DEMO_DIR) {
 	if (!fs.existsSync(demo)) run('git', ['clone', 'https://github.com/ippclub/Dora-Demo.git', demo]);
 	if (git(demo, 'status', '--porcelain')) throw new Error(`Managed demo checkout has local changes: ${demo}`);
@@ -49,6 +51,7 @@ for (const file of artifacts) fs.copyFileSync(path.join(build, file), path.join(
 fs.writeFileSync(path.join(output, player, 'index.html'), shell);
 fs.writeFileSync(path.join(output, player, 'gallery-player.js'), bridge);
 const demoCommit = git(demo, 'rev-parse', 'HEAD');
+const exampleCommit = git(example, 'rev-parse', 'HEAD');
 const editorDefaults = new Map([
 	['returning-home', {editorFile: 'src/Data.ts', zhTitle: '归灯'}],
 	['fruit-2048', {editorFile: 'Game/FruitGame.ts', zhTitle: '水果 2048'}],
@@ -58,12 +61,19 @@ const editorDefaults = new Map([
 const editorEntries = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'];
 const license = execFileSync('git', ['show', `${demoCommit}:LICENSE`], {cwd: demo, encoding: 'utf8'});
 const games = [];
-for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.name.localeCompare(b.name))) {
-	if (!item.isDirectory() || item.name.startsWith('.')) continue;
-	const source = path.join(demo, item.name);
-	if (!fs.existsSync(path.join(source, 'init.lua'))) throw new Error(`Missing generated init.lua: ${item.name}`);
-	const id = item.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-	if (!id || games.some(game => game.id === id)) throw new Error(`Invalid or duplicate ID: ${item.name}`);
+const demos = fs.readdirSync(demo, {withFileTypes: true})
+	.filter(item => item.isDirectory() && !item.name.startsWith('.'))
+	.sort((a,b) => a.name.localeCompare(b.name))
+	.map(item => ({title: item.name, project: item.name, repository: demo, commit: demoCommit, repoName: 'Dora-Demo', license}));
+const signalRun = {
+	title: 'Signal Run', project: 'Example/SignalRun', repository: example, commit: exampleCommit, repoName: 'Dora-Example',
+	remix: {editorFile: 'Relay.lua', zhTitle: '越维'},
+};
+for (const game of [...demos, signalRun]) {
+	const source = path.join(game.repository, game.project);
+	if (!fs.existsSync(path.join(source, 'init.lua'))) throw new Error(`Missing generated init.lua: ${game.title}`);
+	const id = game.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+	if (!id || games.some(game => game.id === id)) throw new Error(`Invalid or duplicate ID: ${game.title}`);
 	const stage = fs.mkdtempSync(path.join(root, 'build/gallery-game-'));
 	execFileSync(process.execPath, ['Projects/xmake/tools/web/package_web_game.mjs', source, stage], {cwd: root, stdio: 'inherit', env: {...process.env, DORA_WEB_GAME_PROFILE: 'dora-preset', DORA_WEB_EAGER_GAME_ASSETS: '1'}});
 	const manifestData = fs.readFileSync(path.join(stage, 'dora-web-manifest.json'));
@@ -73,23 +83,25 @@ for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.n
 	fs.cpSync(stage, path.join(output, target), {recursive: true});
 	const manifest = JSON.parse(manifestData);
 	const cover = manifest.files.find(file => /(?:banner|cover)\.(?:jpg|png)$/i.test(file.path));
-	const sourceURL = `https://github.com/ippclub/Dora-Demo/tree/${demoCommit}/${encodeURIComponent(item.name)}`;
-	const remix = editorDefaults.get(id) ?? {
+	const repoPath = game.project.split('/').map(encodeURIComponent).join('/');
+	const sourceURL = `https://github.com/ippclub/${game.repoName}/tree/${game.commit}/${repoPath}`;
+	const remix = game.remix ?? editorDefaults.get(id) ?? {
 		editorFile: editorEntries.find(entry => manifest.files.some(file => file.path === entry)),
-		zhTitle: item.name,
+		zhTitle: game.title,
 	};
-	if (!remix.editorFile) throw new Error(`Missing editable entry for ${item.name}`);
-	git(demo, 'cat-file', '-e', `${demoCommit}:${item.name}/${remix.editorFile}`);
+	if (!remix.editorFile) throw new Error(`Missing editable entry for ${game.title}`);
+	git(game.repository, 'cat-file', '-e', `${game.commit}:${game.project}/${remix.editorFile}`);
 	const banner = path.join(source, 'Image/banner.jpg');
 	if (fs.existsSync(banner)) fs.copyFileSync(banner, path.join(output, 'games', id, 'cover.jpg'));
+	const extraFiles = [`--add-virtual-file=SOURCE.txt:${sourceURL}\n`];
+	if (game.license) extraFiles.push(`--add-virtual-file=LICENSE:${game.license}`);
 	run('git', ['archive', '--format=zip', '--output', path.join(output, 'games', id, 'source.zip'),
-		`--add-virtual-file=LICENSE:${license}`, `--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
-		`${demoCommit}:${item.name}`], demo);
-	games.push({id, title: item.name, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix});
+		...extraFiles, `${game.commit}:${game.project}`], game.repository);
+	games.push({id, title: game.title, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix});
 }
 if (!games.length) throw new Error('No games found');
 fs.copyFileSync(path.join(demo, 'LICENSE'), path.join(output, 'LICENSE-Dora-Demo'));
-const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), demoCommit, games};
+const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), demoCommit, exampleCommit, games};
 fs.writeFileSync(path.join(output, 'catalog.json.tmp'), JSON.stringify(catalog, null, 2)+'\n');
 fs.renameSync(path.join(output, 'catalog.json.tmp'), path.join(output, 'catalog.json'));
 fs.mkdirSync(path.dirname(destination), {recursive: true});
