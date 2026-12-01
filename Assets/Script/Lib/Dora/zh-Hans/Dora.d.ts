@@ -1662,6 +1662,8 @@ class Audio {
 		request: string,
 		progress: (this: void, value: number) => void
 	): string;
+	/** 使用原生引擎将 16 位 PCM WAV 编码为 Ogg Vorbis。两个路径均须为绝对路径。编码质量为 0 到 1，默认为 0.5。失败时返回错误消息。 */
+	encodeOgg(inputPath: string, outputPath: string, quality?: number): LuaMultiReturn<[boolean, string?]>;
 }
 
 const audio: Audio;

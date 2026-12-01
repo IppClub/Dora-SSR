@@ -1790,6 +1790,7 @@ LuaEngine::LuaEngine()
 		tolua_beginmodule(L, "Audio");
 		{
 			tolua_function(L, "renderMusicAsync", dora_audio_render_music_async);
+			tolua_function(L, "encodeOgg", dora_audio_encode_ogg);
 		}
 		tolua_endmodule(L);
 

@@ -240,3 +240,10 @@ setListenerVelocity: function(self: Audio, velocityX: number, velocityY: number,
 | velocityX | number | The x-axis velocity. |
 | velocityY | number | The y-axis velocity. |
 | velocityZ | number | The z-axis velocity. |
+## encodeOgg
+
+The native engine encodes standard 16-bit PCM WAV as Ogg Vorbis. Pass absolute paths and an optional quality from 0 to 1, defaulting to 0.5. The second return value contains the error message if encoding fails.
+
+```lua
+local ok, message = Audio:encodeOgg(inputPath, outputPath, 0.7)
+```
