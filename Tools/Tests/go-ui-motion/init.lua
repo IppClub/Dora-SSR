@@ -57,7 +57,10 @@ D.thread(function()
   D.sleep(0.18);shot('motion-turn');check(card.angleY > 20 and card.angleY < 68 and card.angle > 2,'insertion tilts counterclockwise before aligning to slot')
   D.sleep(0.35);shot('motion-seat');check(math.abs(card.x-D.App.safeArea.left-131.5)<10 and math.abs(card.y-cy)<0.1,'terminal pose sits at left slot mouth')
   check(played==0,'seated pose remains visible before launching')
-  D.sleep(0.25);check(played==1,'insertion invokes play once')
+  D.emit('AppChange', 'Size')
+  find(feed, 'mobile-feed-play'):emit('Tapped')
+  D.sleep(0.85)
+  check(played == 1, 'resizing during insertion preserves the launch and ignores a second tap')
   feed:removeFromParent(true);feed=nil
   local originalDora=package.loaded.Dora
   for k in pairs(package.loaded) do if k:match('Dev[/%.]Mobile[/%.]Feed$') or k:match('Dev[/%.]Mobile[/%.]Motion$') then package.loaded[k]=nil end end

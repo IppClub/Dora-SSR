@@ -630,10 +630,13 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		options.onSwitchMode();
 	};
 	host.slot("SwitchUIMode", switchMode);
-	const render = () => {
+	const render = (forResize = false) => {
 		if (!isActive()) return;
-		transitionRevision++;
-		transitioning = false;
+		// Resizing replaces the animated nodes, but the accepted launch still owns input until handoff.
+		if (!forResize || transitioning !== "play") {
+			transitionRevision++;
+			transitioning = false;
+		}
 		catalogStatusView = undefined;
 		cardRef = reference<Node.Type>();
 		launchRef = reference<Node.Type>();
@@ -1571,7 +1574,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			tab = location.tab;
 			index = location.index;
 			render();
-		} else if (setting === "Size") render();
+		} else if (setting === "Size") render(true);
 	});
 	host.onAppEvent((event) => {
 		if (event === "BackButton") {
@@ -1585,7 +1588,10 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				projectIndexOpen = false;
 				render();
 			} else if (createOpen) closeCreate();
-		} else if (event === "WillEnterBackground" || event === "DidEnterBackground") blurCreateInput();
+		} else if (event === "WillEnterBackground" || event === "DidEnterBackground") {
+			blurCreateInput();
+			if (transitioning === "play") render();
+		}
 	});
 	host.onCleanup(() => {
 		updatePanel?.removeFromParent(true);
