@@ -1,5 +1,7 @@
 import { React } from "DoraX";
-import { Color, Node, Size, Vec2 } from "Dora";
+import { Color, DrawNode, Node, Rect, Size, Vec2 } from "Dora";
+import { goIconPaths, goIconSize, goIconStrokeWidth, type GoIconName } from "Dev/Mobile/GoIconPaths";
+export type { GoIconName } from "Dev/Mobile/GoIconPaths";
 const nvg = require("nvg") as typeof import("nvg");
 
 interface RoundedSurfaceProps {
@@ -213,41 +215,53 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 	);
 }
 
-export type GoIconName =
-	| "settings"
-	| "back"
-	| "more"
-	| "edit"
-	| "check"
-	| "down"
-	| "exit"
-	| "plus"
-	| "code"
-	| "remix"
-	| "files"
-	| "changes"
-	| "logs"
-	| "swap"
-	| "close"
-	| "next"
-	| "up"
-	| "stop"
-	| "dropdown"
-	| "circle"
-	| "checked";
+/** Render the Lucide outlines in scene order, including inside clipped or animated controls. */
+export function createGoIcon(name: GoIconName, size: number, color = 0xff5b6154) {
+	const icon = DrawNode();
+	icon.size = Size(size, size);
+	const scale = size / goIconSize;
+	const radius = goIconStrokeWidth * scale / 2;
+	const ink = Color(0xffffffff);
+	const point = (x: number, y: number) => Vec2(x * scale, (goIconSize - y) * scale);
+	for (const stroke of goIconPaths[name]) {
+		switch (stroke[0]) {
+			case "line":
+				icon.drawSegment(point(stroke[1], stroke[2]), point(stroke[3], stroke[4]), radius, ink);
+				break;
+			case "cubic":
+				icon.drawCubicBezier(
+					point(stroke[1], stroke[2]), point(stroke[3], stroke[4]),
+					point(stroke[5], stroke[6]), point(stroke[7], stroke[8]), radius, ink,
+				);
+				break;
+			case "circle": {
+				const center = point(stroke[1], stroke[2]);
+				const r = stroke[3] * scale;
+				if (r <= radius) icon.drawDot(center, r + radius, ink);
+				else icon.drawRing(center, r - radius, r + radius, ink);
+				break;
+			}
+			case "rect": {
+				const [, x, y, w, h, rx] = stroke;
+				icon.drawRoundedRect(Rect(x * scale, (goIconSize - y - h) * scale, w * scale, h * scale),
+					rx * scale, Color(0), radius, ink);
+				break;
+			}
+		}
+	}
+	const tint = Color(color);
+	icon.color3 = tint.toColor3();
+	icon.opacity = tint.opacity;
+	return icon;
+}
 
 export function GoIcon(props: { name: GoIconName; x?: number; y?: number; size?: number; color?: number }) {
-	const size = props.size ?? 20,
-		color = props.color ?? 0xff5b6154;
+	const size = props.size ?? 20;
 	return (
-		<sprite
-			file={`Image/GoUI/icon-${props.name}.png`}
+		<custom-node
 			x={(props.x ?? 0) + size / 2}
 			y={(props.y ?? 0) + size / 2}
-			scaleX={size / 72}
-			scaleY={size / 72}
-			color3={color % 0x1000000}
-			opacity={math.floor(color / 0x1000000) / 255}
+			onCreate={() => createGoIcon(props.name, size, props.color)}
 		/>
 	);
 }

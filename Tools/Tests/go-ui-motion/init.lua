@@ -2,7 +2,6 @@
 local D=require('Dora')
 local previousModules={}
 for k,v in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then previousModules[k]=v;package.loaded[k]=nil end end
-for _,name in ipairs({'settings','back','more','down','exit','plus','code','remix','files','changes','logs','swap','close','next','up','stop','dropdown'}) do D.Cache:unload('Image/GoUI/icon-'..name..'.png') end
 local Feed=require('Dev/Mobile/Feed')
 local find=require('Dev/Mobile/Gamepad').findGamepadNode
 local out=D.Path(D.Content.writablePath,'go-ui-motion')..'/'
@@ -15,6 +14,15 @@ D.thread(function()
  D.Director.systemUI:eachChild(function(n) if n.tag=='mobile-feed' or n.tag=='mobile-remix' then hidden[#hidden+1]={n,n.visible};n.visible=false end;return false end)
  local ok,err=xpcall(function()
   local played,current=0,nil
+  local icons = require('Dev.Mobile.Visual')
+  local toNode = require('DoraX').toNode
+  for name in pairs(require('Dev.Mobile.GoIconPaths').goIconPaths) do
+   local glyph = assert(toNode(icons.GoIcon({name=name, size=24, color=0x807a944e})), name)
+   check(D.tolua.type(glyph) == 'DrawNode' and glyph.width == 24 and glyph.height == 24
+    and glyph.color3:toRGB() == 0x7a944e and math.abs(glyph.opacity - 128/255) < 0.001,
+    'Lucide icon uses native geometry, size and tint: ' .. name)
+   glyph:cleanup()
+  end
   local entries={}
   for i=1,3 do entries[i]={id='motion'..i,title='交互检查 '..i,description='连续拖动、回弹与入槽',kind='local',bannerFile='Image/banner.jpg'} end
   feed=Feed.startMobileFeed({getLocalEntries=function()return entries end,getDiscoverEntries=function()return {{id='discover',title='发现',kind='discover'}} end,onCurrentEntryChanged=function(e)current=e.id end,onPlay=function()played=played+1 end,onRemix=function()end,onSwitchMode=function()end,createProject=function()return {success=false,error='test'}end})

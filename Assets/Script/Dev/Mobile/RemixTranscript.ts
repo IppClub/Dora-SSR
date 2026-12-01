@@ -1,7 +1,7 @@
 import { goTheme } from "Dev/Mobile/Theme";
 import { pressFeedback } from "Dev/Mobile/Motion";
 import { toNode } from "DoraX";
-import { RoundedStencil, SceneSurface } from "Dev/Mobile/Visual";
+import { createGoIcon, RoundedStencil, SceneSurface } from "Dev/Mobile/Visual";
 import { App, Color, Color3, DrawNode, Label, Node, Size, Sprite, TextAlign, Vec2 } from "Dora";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 import type { AgentSessionDetailResult } from "Agent/Session";
@@ -298,9 +298,7 @@ export function createRemixTranscript() {
 	const scroll = ScrollArea({ width: 1, height: 1, paddingX: 0, paddingY: 40, scrollBar: false }) as Scroll;
 	scroll.tag = "remix-scroll";
 	scroll.addTo(node);
-	const latest = Sprite("Image/GoUI/icon-down.png")!;
-	latest.scaleX = latest.scaleY = 18 / 72;
-	latest.color3 = Color3(0x6c7e56);
+	const latest = createGoIcon("down", 18, 0xff6c7e56);
 	const latestButton = Node();
 	latestButton.tag = "remix-latest";
 	latestButton.size = Size(44, 44);

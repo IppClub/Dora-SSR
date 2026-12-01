@@ -2,7 +2,14 @@
 
 `go-materials.html` is a self-contained snapshot of the approved GoModel material CSS. It produces static cartridge and console textures. The application never loads HTML or a WebView; live artwork, text, layout, gestures and navigation use Dora nodes.
 
-Functional icons use [Lucide](https://lucide.dev), pinned in `package-lock.json`. Run `npm ci --prefix Tools/design`, then `npm run icons --prefix Tools/design`. `export-go-icons.cjs` exports only the named subset as white 72px textures (24px at 3×, 1.7px stroke). `GoIcon` supplies runtime size and tint; `icons.json` records source names/version and the upstream license is bundled with the textures. Add icons to this mapping and `GoIconName`, rather than drawing new paths or using font glyphs. The full icon package and SVG renderer are build dependencies only.
+Go's functional icons come from [Lucide](https://lucide.dev). The [icon manifest](../../Assets/Image/GoUI/icons.json) maps Go names to upstream names and records the pinned version, 24-unit canvas and 2-unit stroke width. To add an icon, edit this mapping and regenerate the path data from the repository root.
+
+```sh
+npm ci --prefix Tools/design
+npm run icons --prefix Tools/design
+```
+
+The generator reads Lucide’s `icon-nodes.json`, expands relative coordinates and converts SVG arcs to cubic Bézier curves. It writes [GoIconPaths.ts](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and copies the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. `GoIcon` draws the paths at the requested size and tint.
 
 `Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, a 400ms turn/alignment plus 160ms insertion, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
 
