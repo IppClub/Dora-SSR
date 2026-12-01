@@ -81,7 +81,7 @@ jobs:
         run: |
           xmake gallery
           xmake test-suite --case=test_web_audio_worklet -- build/web
-          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo
+          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo "$DORA_TEST_REPO"
       - name: Build the static Studio and its dedicated Agent engine
         run: |
           pnpm --dir Studio install --frozen-lockfile
@@ -93,19 +93,24 @@ jobs:
           pnpm build
       - name: Verify deployed gallery and Studio assets
         run: |
-          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
+          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo "$DORA_TEST_REPO"
           python3 - <<'PY'
           import json
+          import os
           from pathlib import Path
           from zipfile import ZipFile
 
           gallery = Path('Docs/build/play')
           for game in json.loads((gallery / 'catalog.json').read_text())['games']:
               editor_file = game['remix']['editorFile']
-              original = Path('build/Dora-Demo') / game['title'] / editor_file
+              project = (Path(os.environ['DORA_TEST_REPO']) / 'Example/SignalRun'
+                         if game['id'] == 'signal-run' else Path('build/Dora-Demo') / game['title'])
               with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
-                  assert source.read(editor_file) == original.read_bytes(), game['id']
+                  assert source.read(editor_file) == (project / editor_file).read_bytes(), game['id']
                   assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
+                  if game['id'] == 'signal-run':
+                      assert source.read('Image/banner.jpg') == (project / 'Image/banner.jpg').read_bytes()
+                      assert source.read('LICENSE.txt') == (project / 'LICENSE.txt').read_bytes()
           PY
           for module in init FlightModel FlightArt Tests; do
             for ext in ts lua; do
