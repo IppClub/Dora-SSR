@@ -5,7 +5,36 @@ local previousModules={}
 for k,v in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then previousModules[k]=v;package.loaded[k]=nil end end
 D.App.winSize=D.Size(585,1266)
 for k in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then package.loaded[k]=nil end end
-local Feed=require('Dev/Mobile/Feed');local Remix=require('Dev/Mobile/Remix');local LLM=require('Dev/Mobile/LLMSetup')
+-- Only the fixture's model panel reads these rows or this clipboard.
+local modelRows = {}
+local modelClipboard = ""
+local modelDB = {}
+function modelDB:query(sql)
+ -- Older databases have no legacy function-calling flag. Dora returns nil for unknown columns.
+ if sql:find("supports_function_calling", 1, true) then return nil end
+ if sql:find("from LLMConfig", 1, true) then return modelRows end
+ if sql:find("mobileRemixLLMConfigId", 1, true) then return {} end
+ error("unexpected model query: " .. sql)
+end
+function modelDB:exec(sql)
+ assert(sql:find("CREATE TABLE IF NOT EXISTS LLMConfig", 1, true), "unexpected model write")
+ return 0
+end
+local migrationName = "Agent.Config.LLMConfigMigration"
+local panelName, inputName = "Dev.Mobile.LLMSetup", "Dev.Mobile.TextInput"
+require(panelName)
+local originalInput = package.loaded[inputName]
+local originalMigration = package.loaded[migrationName]
+package.loaded[panelName], package.loaded[inputName] = nil, nil
+package.loaded[migrationName] = {upgradeLLMConfig = function() end}
+local modelApp = setmetatable({getClipboardText = function() return modelClipboard end}, {__index = D.App})
+package.loaded.Dora = setmetatable({DB = modelDB, App = modelApp}, {__index = D})
+local loaded, modelPanel = pcall(require, panelName)
+package.loaded.Dora = D
+package.loaded[inputName] = originalInput
+package.loaded[migrationName] = originalMigration
+assert(loaded, modelPanel)
+local Feed=require('Dev/Mobile/Feed');local Remix=require('Dev/Mobile/Remix')
 local find=require('Dev/Mobile/Gamepad').findGamepadNode
 local out=D.Path(D.Content.writablePath,'go-ui-revision')..'/'
 D.Content:mkdir(out)
@@ -30,9 +59,53 @@ D.thread(function()
   scroll.offset=D.Vec2(0,20);scroll:emit('Scrolled',D.Vec2.zero);check(find(feed,'mobile-feed-card-long')~=nil,'reading description retains current game')
   scroll:emit('TapBegan');scroll:emit('TapMoved',{delta=D.Vec2(0,18)});scroll:emit('TapEnded');D.sleep(.1);check(find(feed,'mobile-feed-description-scroll')~=nil,'dragging description does not collapse it')
   scroll:emit('TapBegan');scroll:emit('TapEnded');D.sleep(.35);check(find(feed,'mobile-feed-description-scroll')==nil,'tapping expanded description collapses it');check(math.abs(card.y-beforeY)<.1,'collapsed layout restores card position')
-  local scene=find(feed,'mobile-feed-scene');scene:emit('TapBegan');D.sleep(.18);scene:emit('TapMoved',{delta=D.Vec2(-60,0)});check(card.scaleX<1 and card.angleY>0,'left drag scales and tilts card into depth');shot('revision-drag');scene:emit('TapEnded');D.sleep(.3);check(math.abs(card.scaleX-1)<.001 and math.abs(card.angleY)<.001,'cancel restores scale and perspective')
+  local scene=find(feed,'mobile-feed-scene');scene:emit('TapBegan');D.sleep(.18);scene:emit('TapMoved',{delta=D.Vec2(-60,0)});check(card.scaleX<1 and card.angleY==0 and card.scaleX==card.scaleY,'left drag keeps the cartridge rigid');shot('revision-drag');scene:emit('TapEnded');D.sleep(.3);check(math.abs(card.scaleX-1)<.001 and math.abs(card.angleY)<.001,'cancel restores scale and perspective')
+  tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
+  local setup=D.Director.systemUI:getChildByTag('mobile-llm-setup')
+  check(setup and feed.visible and find(setup,'mobile-llm-key'),'first use opens model setup without any saved configuration')
+  local keyField, keyLabel = find(setup,'mobile-llm-key'), find(setup,'mobile-llm-key-label')
+  check(keyLabel.y - keyLabel.anchor.y * keyLabel.height > keyField.y + keyField.height, 'API key label clears the input border')
+  tap(setup,'mobile-llm-paste')
+  local keyError = find(setup,'mobile-llm-error')
+  check(keyError.text~='', 'empty clipboard is reported immediately when adding a model')
+  keyField:emit('TextInput','fixture-key')
+  check(keyError.text=='', 'typing a key clears the add form error')
+  keyField:emit('TextEditing','suffix',6)
+  tap(setup,'mobile-llm-save')
+  check(find(setup,'mobile-llm-key')==keyField, 'add does not save a key with unfinished composition')
+  keyField:emit('TextEditing','',0)
+  tap(setup,'mobile-llm-provider-next')
+  check(find(setup,'remix-input-text').text=='', 'switching providers clears the draft key')
+  for i=2,#modelPanel.mobileLLMPresets do
+   if modelPanel.mobileLLMPresets[i].id=='volcengine' then break end
+   tap(setup,'mobile-llm-provider-next')
+  end
+  modelClipboard = 'fixture-pasted-key'
+  tap(setup,'mobile-llm-paste')
+  local maskedKey = find(setup,'remix-input-text').text
+  tap(setup,'mobile-llm-provider-next')
+  check(maskedKey==string.rep('•',#modelClipboard) and find(setup,'remix-input-text').text==maskedKey,
+    'templates sharing a service retain the masked draft key')
+  tap(setup,'mobile-llm-cancel');D.sleep(.3)
+  modelRows[1]={999,'Fixture model','https://offline.invalid','test',8192}
   tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
   local manager=D.Director.systemUI:getChildByTag('mobile-llm-manager');check(manager~=nil and feed.visible,'home opens Agent settings over visible feed');check(find(manager,'mobile-llm-config-scroll')~=nil,'Agent configurations use scroll list');shot('revision-agent-home')
+  check(find(manager,'mobile-llm-config-999'),'saved models list without the legacy function-calling column')
+  tap(manager,'mobile-llm-detail-999')
+  tap(manager,'mobile-llm-detail-key-edit')
+  modelClipboard = ''
+  tap(manager,'mobile-llm-detail-key-paste')
+  local detailError = find(manager,'mobile-llm-detail-key-error')
+  check(detailError.text~='', 'empty clipboard is reported immediately when editing a key')
+  modelClipboard = 'fixture-replacement'
+  tap(manager,'mobile-llm-detail-key-paste')
+  check(detailError.text=='', 'pasting a replacement key clears the edit form error')
+  local detailKeyField = find(manager,'mobile-llm-detail-key-input')
+  detailKeyField:emit('TextEditing','suffix',6)
+  tap(manager,'mobile-llm-detail-key-save')
+  check(find(manager,'mobile-llm-detail-key-input')==detailKeyField, 'edit does not save a key with unfinished composition')
+  tap(manager,'mobile-llm-detail-key-cancel')
+  tap(manager,'mobile-llm-detail-back')
   tap(manager,'mobile-llm-manager-close');D.sleep(.3);check(feed.visible,'closing settings retains home')
   tap(feed,'mobile-feed-create');D.sleep(.2)
   check(writes==0 and #D.Content:getDirs(root)==0,'new button creates no directory')
@@ -74,6 +147,9 @@ D.thread(function()
   find(h,'remix-input'):emit('TextInput','做一个跳跳球游戏')
   allowConfig=false;tap(h,'remix-send');D.sleep(.35);check(writes==0 and created==0,'missing API config does not create project');manager=D.Director.systemUI:getChildByTag('mobile-llm-manager');check(manager and h.visible,'conversation remains visible under model settings');shot('revision-agent-chat');tap(manager,'mobile-llm-manager-close');D.sleep(.3)
   allowConfig=true;tap(h,'remix-send');D.sleep(.3);check(writes==1 and created==1 and sends==1,'first valid send creates project and session once');check(session.workMode=='plan','draft work mode survives creation');check(#D.Content:getDirs(root)==1,'exactly one project directory exists')
+  local renamedPath=D.Path(root,'中文名称')
+  check(draftEntry.title=='中文名称' and draftEntry.workDir==renamedPath and D.Content:exist(D.Path(renamedPath,'init.ts')),
+    'first send creates the project on disk under the confirmed draft name')
   tap(h,'remix-send');check(writes==1 and created==1 and sends==2,'retry after send failure reuses project and session')
   tap(h,'remix-title-edit');find(h,'remix-title-input'):emit('TextInput','保存');tap(h,'remix-title-confirm')
   check(require('Dev/Mobile/ProjectPresentation').projectDisplayName(draftEntry.workDir,'')==draftEntry.title,'existing project title persists through display-name storage')
@@ -107,7 +183,9 @@ D.thread(function()
   end
  end,debug.traceback)
  for _,n in ipairs(fixtures)do if n.parent then n:removeFromParent(true)end end
- local modal=D.Director.systemUI:getChildByTag('mobile-llm-manager');if modal then modal:removeFromParent(true)end
+ for _,tag in ipairs({'mobile-llm-manager','mobile-llm-setup'})do
+  local modal=D.Director.systemUI:getChildByTag(tag);if modal then modal:removeFromParent(true)end
+ end
  for k in pairs(package.loaded)do if k:match('Dev[/%.]Mobile')then package.loaded[k]=nil end end
  for k,v in pairs(previousModules)do package.loaded[k]=v end
  D.App.winSize=previousSize

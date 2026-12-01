@@ -72,7 +72,7 @@ function ____exports.Description(props) -- 14
 				end -- 55
 				if expanded then -- 55
 					local text = Label(goTheme.font, descriptionFontSize, true) -- 62
-					text.color3 = Color3(8159855) -- 63
+					text.color3 = Color3(goTheme.muted) -- 63
 					text.textWidth = props.width - 30 -- 64
 					text.lineGap = 4 -- 65
 					text.alignment = "Left" -- 66
@@ -101,7 +101,7 @@ function ____exports.Description(props) -- 14
 						fontName = goTheme.font, -- 86
 						fontSize = descriptionFontSize, -- 86
 						text = summary, -- 86
-						color3 = 8159855, -- 86
+						color3 = goTheme.muted, -- 86
 						alignment = "Left" -- 86
 					})) -- 86
 					if text then -- 86

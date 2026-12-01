@@ -92,7 +92,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 			fieldWidth, -- 57
 			fieldHeight, -- 57
 			radius, -- 57
-			{topColor = 4280953903, bottomColor = background or 4279966750} -- 57
+			{topColor = goTheme.panelRaised, bottomColor = background or goTheme.panel} -- 57
 		) -- 57
 	else -- 57
 		fill:drawPolygon( -- 59
@@ -103,7 +103,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 	input:addChild(fill, -2) -- 61
 	local border = DrawNode() -- 62
 	border.tag = input.tag .. "-border" -- 63
-	local borderColor = nativeSurface and 3750717 or 13160891 -- 64
+	local borderColor = goTheme.border -- 64
 	border.color3 = Color3(borderColor) -- 65
 	border:drawPolygon( -- 66
 		vertices, -- 66
@@ -177,7 +177,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 	local label = makeLabel() -- 115
 	label.tag = "remix-input-text" -- 116
 	label.lineGap = gap -- 117
-	label.color3 = Color3(nativeSurface and 16052712 or goTheme.text % 16777216) -- 118
+	label.color3 = Color3(goTheme.text % 16777216) -- 118
 	content:addChild(label) -- 119
 	local placeholder = makeLabel() -- 120
 	placeholder.tag = "remix-input-placeholder" -- 121
@@ -185,7 +185,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 	local textTop = singleLine and (height + singleHeight) / 2 or height -- 123
 	placeholder.textWidth = singleLine and -1 or width -- 124
 	placeholder.y = textTop -- 125
-	placeholder.color3 = Color3(nativeSurface and 11055037 or goTheme.muted % 16777216) -- 126
+	placeholder.color3 = Color3(goTheme.muted % 16777216) -- 126
 	clip:addChild(placeholder) -- 127
 	local caret = DrawNode() -- 128
 	caret.tag = "remix-input-caret" -- 129
@@ -196,7 +196,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 			Vec2(1, fontSize + 2), -- 130
 			Vec2(0, fontSize + 2) -- 130
 		}, -- 130
-		Color(4294954035) -- 130
+		Color(goTheme.brand) -- 130
 	) -- 130
 	content:addChild(caret) -- 131
 	local layout = ____exports.layoutInput("", width, advance) -- 132
@@ -282,7 +282,7 @@ function ____exports.createTextInputView(input, fontSize, singleLine, background
 			end -- 190
 			placeholder.text = hint -- 192
 			placeholder.visible = text == "" and not focused -- 193
-			border.color3 = Color3(focused and (nativeSurface and 16763955 or 11965479) or borderColor) -- 194
+			border.color3 = Color3(focused and goTheme.brand or borderColor) -- 194
 			active = focused -- 195
 			index = math.max( -- 196
 				0, -- 196

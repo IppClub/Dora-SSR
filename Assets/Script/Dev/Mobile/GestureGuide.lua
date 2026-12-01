@@ -17,16 +17,16 @@ function ____exports.createGestureGuide(zh) -- 5
 	local light = DrawNode() -- 8
 	light:addTo(node) -- 9
 	local caption = Label(goTheme.font, 12, true) -- 10
-	caption.color3 = Color3(6845253) -- 11
+	caption.color3 = Color3(goTheme.muted) -- 11
 	caption:addTo(node) -- 12
 	local elapsed = 0 -- 13
 	node:schedule(function(dt) -- 14
 		elapsed = elapsed + dt -- 15
-		if elapsed >= 4.4 or App.reducedMotion then -- 15
+		if elapsed >= 6.6 or App.reducedMotion then -- 15
 			node:removeFromParent(true) -- 17
 			return true -- 18
 		end -- 18
-		local phase = elapsed < 2.2 and 0 or 1 -- 20
+		local phase = math.floor(elapsed / 2.2) -- 20
 		local t = (elapsed - phase * 2.2) / 1.5 -- 21
 		light:clear() -- 22
 		caption.visible = t > 0.2 and t < 1 -- 23
@@ -45,7 +45,7 @@ function ____exports.createGestureGuide(zh) -- 5
 				0, -- 29
 				-62 + progress(v) * 145 -- 29
 			) or Vec2( -- 29
-				88 - progress(v) * 176, -- 29
+				(phase == 1 and 1 or -1) * (88 - progress(v) * 176), -- 29
 				12 -- 29
 			) -- 29
 		end -- 29
@@ -63,7 +63,7 @@ function ____exports.createGestureGuide(zh) -- 5
 			end -- 30
 		end -- 30
 		local tail = point(t - 0.14) -- 35
-		caption.text = phase == 0 and (zh and "下一个" or "Next") or (zh and "进入游戏" or "Play") -- 36
+		caption.text = phase == 0 and (zh and "下一个" or "Next") or (phase == 1 and (zh and "进入游戏" or "Play") or "Remix") -- 36
 		caption.position = Vec2( -- 37
 			tail.x + (phase == 0 and 28 or 0), -- 37
 			tail.y - 22 + math.sin(math.min(1, (t - 0.2) * 4) * math.pi) * 9 -- 37

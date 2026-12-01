@@ -13,7 +13,7 @@ async (page) => {
 		await p.setViewportSize({ width, height });
 		await p.goto(base + "?kind=" + kind);
 		await p.locator("img").evaluateAll((images) => Promise.all(images.map((img) => img.decode())));
-		await p.screenshot({ path: "Assets/Image/GoUI/" + (width === 24 ? "icon-" : "") + kind + ".png", omitBackground: true });
+		await p.screenshot({ path: "Assets/Image/GoUI/" + kind + ".png", omitBackground: true });
 	}
 	await context.close();
 	return "Exported native Go materials at 3x.";

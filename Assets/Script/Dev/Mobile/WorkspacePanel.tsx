@@ -24,7 +24,7 @@ import {
 } from "Dora";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 import type { AgentSessionDetailResult } from "Agent/Session";
-import { applyFileChanges, createTask, getTaskChangeSetDiff, rollbackTaskChangeSet, setTaskStatus } from "Agent/Tool/Checkpoint";
+import { applyFileChanges, createTask, reviewAppliedTaskChanges, restoreReviewedTaskChanges, setTaskStatus, type ReviewedTaskChanges } from "Agent/Tool/Checkpoint";
 import { resolveWorkspaceFilePath } from "Agent/Tool/Workspace";
 import { MobileButton, MobilePanelSurface } from "Dev/Mobile/Controls";
 import { SceneSurface } from "Dev/Mobile/Visual";
@@ -38,6 +38,12 @@ export interface WorkspaceState {
 	manualTaskId: number;
 	failedBuilds: Record<string, boolean>;
 	agentTaskAtEdit: number;
+}
+
+function needsBuild(path: string) {
+	const ext = Path.getExt(path);
+	const declaration = (ext === "ts" || ext === "tsx") && Path.getExt(Path.getName(path)) === "d";
+	return !declaration && ["ts", "tsx", "lua", "yue", "tl", "xml", "yarn"].indexOf(ext) >= 0;
 }
 
 type Panel = "files" | "changes" | "logs" | "settings" | "code" | "rename" | "rollback";
@@ -68,6 +74,7 @@ export function startWorkspacePanel(options: {
 		saving = false,
 		conflict = false;
 	let scrollContent: ((this: void, amount: number) => void) | undefined;
+	let reviewedChanges: ReviewedTaskChanges | undefined;
 	const busy = () => saving || options.isBusy() || HttpServer.wsConnectionCount > 0;
 	const { drafts, bases } = options.state;
 	const makeEditor = () => createTextInput({
@@ -180,12 +187,43 @@ export function startWorkspacePanel(options: {
 		saving = true;
 		notice = zh ? "正在检查并构建…" : "Checking and building…";
 		render();
-		const compiled = ["ts", "tsx", "lua", "yue", "tl", "xml", "yarn"].indexOf(Path.getExt(path)) >= 0;
-		const checked = compiled ? await checkBuild(options.state.failedBuilds["."] ? "." : path) : { success: true, message: "" };
+		const checked = needsBuild(path) ? await checkBuild(options.state.failedBuilds["."] ? "." : path) : { success: true, message: "" };
 		saving = false;
 		if (disposed) return;
 		notice = checked.success ? (zh ? "已保存" : "Saved") : (zh ? "已保存，构建失败：" : "Saved; build failed: ") + checked.message;
 		options.onChanged(checked.success ? undefined : notice);
+		render();
+	};
+	const restoreChanges = async () => {
+		if (busy()) return;
+		const review = reviewedChanges;
+		reviewedChanges = undefined;
+		panel = "changes";
+		if (!review || taskId() !== review.taskId) {
+			notice = zh ? "当前任务已更改，请重新查看修改。" : "The current task changed. Review its changes again.";
+			render();
+			return;
+		}
+		const restored = restoreReviewedTaskChanges(review, workspace);
+		if (!restored.success) {
+			notice = zh && restored.changedFile ? `磁盘文件已更改，已取消回退：${restored.changedFile}` : restored.message;
+			render();
+			return;
+		}
+		notice = zh ? "已回退" : "Restored";
+		let buildError: string | undefined;
+		if (review.files.some(file => needsBuild(file.path))) {
+			saving = true;
+			render();
+			const result = await checkBuild(".");
+			saving = false;
+			if (disposed) return;
+			if (!result.success) {
+				buildError = result.message;
+				notice = buildError;
+			}
+		}
+		options.onChanged(buildError);
 		render();
 	};
 	const files = () => {
@@ -232,7 +270,7 @@ export function startWorkspacePanel(options: {
 			<node x={-width / 2} y={-height / 2} width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true}>
 				<node width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={close}>
 					<draw-node x={width / 2} y={height / 2}>
-						<rect-shape width={width} height={height} fillColor={0x66515a45} />
+						<rect-shape width={width} height={height} fillColor={goTheme.scrim} />
 					</draw-node>
 				</node>
 				<node
@@ -257,7 +295,7 @@ export function startWorkspacePanel(options: {
 						text={title}
 						textWidth={w - 85}
 						alignment={TextAlign.Left}
-						color3={0x30352b}
+						color3={goTheme.text}
 					/>
 					<node
 						tag="workspace-close"
@@ -359,7 +397,7 @@ export function startWorkspacePanel(options: {
 								fontName={goTheme.font}
 								fontSize={13}
 								text={text}
-								color3={0x5f6a40}
+								color3={goTheme.buttonText}
 								alignment={TextAlign.Left}
 							/>
 						</node>,
@@ -379,7 +417,7 @@ export function startWorkspacePanel(options: {
 						text={zh ? "恢复本轮修改前的文件，对话记录会保留。" : "Restore files before this task. Chat history stays."}
 						textWidth={w - 44}
 						alignment={TextAlign.Left}
-						color3={0x5f6a40}
+						color3={goTheme.buttonText}
 					/>,
 				),
 			);
@@ -392,22 +430,7 @@ export function startWorkspacePanel(options: {
 						width={120}
 						text={zh ? "确认回退" : "Restore"}
 						disabled={busy()}
-						onTapped={() => {
-							if (busy()) return;
-							const r = rollbackTaskChangeSet(taskId(), workspace);
-							notice = r.success ? (zh ? "已回退" : "Restored") : r.message;
-							if (r.success) {
-								saving = true;
-								void checkBuild(".").then((result) => {
-									saving = false;
-									if (disposed) return;
-									notice = result.success ? (zh ? "已回退并重新构建" : "Restored and rebuilt") : result.message;
-									options.onChanged(result.success ? undefined : notice);
-									panel = "changes";
-									render();
-								});
-							} else render();
-						}}
+						onTapped={() => { void restoreChanges(); }}
 					/>,
 				),
 			);
@@ -417,7 +440,7 @@ export function startWorkspacePanel(options: {
 			scroll.position = Vec2(w / 2, 70 + (h - 145) / 2);
 			sheet.addChild(scroll);
 			let y = h - 145;
-			const text = (value: string, color = 0x5f6a40) => {
+			const text = (value: string, color = goTheme.buttonText) => {
 				const label = Label(goTheme.font, 13, true);
 				if (!label) return;
 				label.anchor = Vec2(0, 1);
@@ -474,7 +497,7 @@ export function startWorkspacePanel(options: {
 								text={file}
 								textWidth={w - 55}
 								alignment={TextAlign.Left}
-								color3={0x5f6a40}
+								color3={goTheme.buttonText}
 							/>
 						</node>,
 					);
@@ -483,12 +506,12 @@ export function startWorkspacePanel(options: {
 				});
 			} else if (panel === "changes") {
 				const id = taskId();
-				const diff = id > 0 ? getTaskChangeSetDiff(id) : undefined;
-				if (diff?.success && diff.files.length > 0) {
-					diff.files.forEach((f) => {
-						text(f.path, 0x30352b);
-						text("− " + f.beforeContent.slice(0, 2000), 0xa86656);
-						text("+ " + f.afterContent.slice(0, 2000), 0x5c8053);
+				const review = id > 0 ? reviewAppliedTaskChanges(id) : undefined;
+				if (review && review.files.length > 0) {
+					review.files.forEach((f) => {
+						text(f.path, goTheme.text);
+						text("− " + f.beforeContent.slice(0, 2000), goTheme.danger);
+						text("+ " + f.afterContent.slice(0, 2000), goTheme.info);
 					});
 					add(
 						toNode(
@@ -500,7 +523,10 @@ export function startWorkspacePanel(options: {
 								height={36}
 								text={zh ? "回退本轮修改" : "Restore task"}
 								disabled={busy()}
-								onTapped={() => switchTo("rollback")}
+								onTapped={() => {
+									reviewedChanges = review;
+									switchTo("rollback");
+								}}
 							/>,
 						),
 					);
@@ -560,7 +586,7 @@ export function startWorkspacePanel(options: {
 						fontSize={12}
 						text={notice}
 						textWidth={w - 40}
-						color3={0x99664d}
+						color3={goTheme.danger}
 						alignment={TextAlign.Left}
 					/>,
 				),

@@ -36,6 +36,7 @@ interface RemixEntry {
 	title: string;
 	workDir?: string;
 	fileName?: string;
+	needsBuild?: boolean;
 }
 
 type MobileLLMConfigResult = { success: true; id: number; config: LLMConfig } | { success: false; message: string };
@@ -343,9 +344,11 @@ export function startMobileRemix(options: RemixOptions) {
 			detail.session.currentTaskStatus === "WAITING_USER" ||
 			detail.session.currentTaskFinalizing === true ||
 			detail.pendingQuestionnaire !== undefined);
+	const needsEntryBuild = () =>
+		options.entry.needsBuild === true && options.entry.fileName !== undefined && !Content.exist(options.entry.fileName + ".lua");
 	const hasPreview = () => {
 		const entry = options.entry.fileName;
-		if (entry === undefined || Object.keys(workspaceState.failedBuilds).length > 0) return false;
+		if (entry === undefined || needsEntryBuild() || Object.keys(workspaceState.failedBuilds).length > 0) return false;
 		for (const ext of ["ts", "lua"]) {
 			const file = entry + "." + ext;
 			if (Content.exist(file)) {
@@ -706,7 +709,9 @@ export function startMobileRemix(options: RemixOptions) {
 					? zh
 						? "Agent 工作中，请先停止再返回"
 						: "Stop the Agent before going back"
-					: "";
+					: needsEntryBuild()
+						? (zh ? "请先编译项目入口，再试玩。" : "Build the project entry before playing.")
+						: "";
 		errorLabel = undefined;
 		voiceMeter = reference<Node.Type>();
 		// Resizing/rebuilding cancels any old gesture and its delayed completion.
@@ -942,7 +947,7 @@ export function startMobileRemix(options: RemixOptions) {
 								fontName={goTheme.headingFont}
 								fontSize={15}
 								text={ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15)}
-								color3={0x30352b}
+								color3={goTheme.text}
 								alignment={TextAlign.Left}
 							/>
 							<label
@@ -969,7 +974,7 @@ export function startMobileRemix(options: RemixOptions) {
 													? "New project"
 													: "Saved locally"
 								}
-								color3={0x7c826f}
+								color3={goTheme.muted}
 								alignment={TextAlign.Left}
 							/>
 						</clip-node>
@@ -987,6 +992,7 @@ export function startMobileRemix(options: RemixOptions) {
 							onTapped={() => {
 								refresh();
 								if (
+									voice.phase() !== "idle" ||
 									!host.visible ||
 									Object.keys(workspaceState.failedBuilds).length > 0 ||
 									workspacePanel ||
@@ -1057,16 +1063,16 @@ export function startMobileRemix(options: RemixOptions) {
 									onMount={pressFeedback}
 									onTapped={confirm ? confirmTitle : cancelTitle}
 								>
-									<RoundedSurface width={36} height={36} radius={10} fillColor={confirm ? 0xffffdf70 : 0xffeeeee5} />
+									<RoundedSurface width={36} height={36} radius={10} fillColor={confirm ? goTheme.brand : goTheme.panelRaised} />
 									<GoIcon name={confirm ? "check" : "close"} x={9} y={9} size={18} />
 								</node>
 							))}
 							{titleError !== "" ? (
-								<label x={left + 52} y={headerY} anchorX={0} fontName={fontName} fontSize={10} text={titleError} color3={0x99664d} />
+								<label x={left + 52} y={headerY} anchorX={0} fontName={fontName} fontSize={10} text={titleError} color3={goTheme.danger} />
 							) : undefined}
 						</node>
 					)}
-					<RoundedSurface x={left + 22} y={headerY - 36} width={safe.width - 44} height={0.6} radius={0} fillColor={0x18505d39} />
+					<RoundedSurface x={left + 22} y={headerY - 36} width={safe.width - 44} height={0.6} radius={0} fillColor={goTheme.border} />
 					<node y={headerY - 34}>
 						{(["files", "changes", "logs", "settings"] as const).map((name, i) => (
 							<node
@@ -1089,7 +1095,7 @@ export function startMobileRemix(options: RemixOptions) {
 									fontName={fontName}
 									fontSize={11}
 									text={zh ? ["文件", "修改", "日志", "设置"][i] : ["Files", "Changes", "Logs", "Settings"][i]}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 									alignment={TextAlign.Left}
 								/>
 							</node>
@@ -1118,7 +1124,7 @@ export function startMobileRemix(options: RemixOptions) {
 								fontName={fontName}
 								fontSize={21}
 								text={zh ? "从一个想法开始" : "Start with an idea"}
-								color3={0x414735}
+								color3={goTheme.text}
 							/>
 							<label
 								x={0}
@@ -1126,7 +1132,7 @@ export function startMobileRemix(options: RemixOptions) {
 								fontName={fontName}
 								fontSize={13}
 								text={zh ? "你想做一款什么样的游戏？" : "What would you like to create?"}
-								color3={0x8b927e}
+								color3={goTheme.muted}
 							/>
 						</node>
 					) : undefined}
@@ -1144,10 +1150,10 @@ export function startMobileRemix(options: RemixOptions) {
 								width={contentWidth}
 								height={questionCardHeight}
 								radius={20}
-								topColor={0xfffafbf5}
-								bottomColor={0xfffafbf5}
+								topColor={goTheme.panel}
+								bottomColor={goTheme.panel}
 								borderWidth={1}
-								borderColor={0xffd2d6c5}
+								borderColor={goTheme.border}
 								shadow={true}
 							/>
 							<custom-node
@@ -1178,7 +1184,7 @@ export function startMobileRemix(options: RemixOptions) {
 												text={`${questionIndex + 1} / ${questionnaire.schema.questions.length} · ${questionnaire.schema.title}`}
 												textWidth={contentWidth - 32}
 												alignment={TextAlign.Left}
-												color3={0x8a7027}
+												color3={goTheme.brand}
 											/>
 											<label
 												tag="remix-question-prompt"
@@ -1191,7 +1197,7 @@ export function startMobileRemix(options: RemixOptions) {
 												text={question.prompt}
 												textWidth={questionPromptWidth}
 												alignment={TextAlign.Left}
-												color3={0x30352b}
+												color3={goTheme.text}
 											/>
 											{question.type !== "text" ? (
 												questionOptions.map((option, optionIndex) => (
@@ -1287,7 +1293,7 @@ export function startMobileRemix(options: RemixOptions) {
 							text={visibleError}
 							textWidth={contentWidth}
 							alignment={TextAlign.Left}
-							color3={0xff6b6b}
+							color3={goTheme.danger}
 							onMount={(label) => {
 								errorLabel = label;
 							}}
@@ -1297,7 +1303,7 @@ export function startMobileRemix(options: RemixOptions) {
 						<ActionButton tag="remix-voice-cancel" x={left + 16} y={bottom + 64} width={64} height={40}
 							text={zh ? "取消" : "Cancel"} onTapped={voice.cancel} />
 						<label x={left + 16 + contentWidth / 2} y={bottom + 90} fontName={fontName} fontSize={13}
-							text={ellipsizeSingleLine(voiceLabel, meterWidth, 13)} color3={0x5f6a40} />
+							text={ellipsizeSingleLine(voiceLabel, meterWidth, 13)} color3={goTheme.buttonText} />
 						<node x={left + 16 + (contentWidth - meterWidth) / 2} y={bottom + 75}>
 							<draw-node><rect-shape centerX={meterWidth / 2} width={meterWidth} height={3} fillColor={goTheme.border} /></draw-node>
 							<node tag="remix-voice-level" ref={voiceMeter} scaleX={displayedVoiceLevel} visible={displayedVoiceLevel > 0}>
@@ -1320,7 +1326,7 @@ export function startMobileRemix(options: RemixOptions) {
 								borderWidth={1}
 								borderColor={goTheme.border}
 							/>
-							<RoundedSurface x={modeStartX - 2} y={bottom + layoutModeBottom} width={110} height={30} radius={7} fillColor={0xffecefe5} />
+							<RoundedSurface x={modeStartX - 2} y={bottom + layoutModeBottom} width={110} height={30} radius={7} fillColor={goTheme.panelRaised} />
 							<MobileButton
 								tag="remix-mode-code"
 								x={modeStartX}
@@ -1373,7 +1379,7 @@ export function startMobileRemix(options: RemixOptions) {
 								onMount={pressFeedback}
 								onTapped={configureLLM}
 							>
-								<GoIcon name="dropdown" x={modelButtonWidth - 14} y={8} size={14} color={0xff7c826f} />
+								<GoIcon name="dropdown" x={modelButtonWidth - 14} y={8} size={14} color={goTheme.muted} />
 								<label
 									x={0}
 									y={15}
@@ -1381,7 +1387,7 @@ export function startMobileRemix(options: RemixOptions) {
 									fontName={fontName}
 									fontSize={11}
 									text={modelLabel}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 									alignment={TextAlign.Left}
 								/>
 							</node>
@@ -1536,7 +1542,7 @@ export function startMobileRemix(options: RemixOptions) {
 		if (packagePanel) packagePanel.visible = false;
 	});
 	host.slot("ResumePreview", (message?: string) => {
-		error = message ? (zh ? "试玩失败，请修改后重试。" : "Preview failed. Update the game and try again.") : "";
+		error = message ?? "";
 		refresh();
 		render();
 	});

@@ -2,9 +2,16 @@
 
 `go-materials.html` is a self-contained snapshot of the approved GoModel material CSS. It produces static cartridge and console textures. The application never loads HTML or a WebView; live artwork, text, layout, gestures and navigation use Dora nodes.
 
-Functional icons use [Lucide](https://lucide.dev), pinned in `package-lock.json`. Run `npm ci --prefix Tools/design`, then `npm run icons --prefix Tools/design`. `export-go-icons.cjs` exports only the named subset as white 72px textures (24px at 3×, 1.7px stroke). `GoIcon` supplies runtime size and tint; `icons.json` records source names/version and the upstream license is bundled with the textures. Add icons to this mapping and `GoIconName`, rather than drawing new paths or using font glyphs. The full icon package and SVG renderer are build dependencies only.
+Go's functional icons come from [Lucide](https://lucide.dev). The [icon manifest](../../Assets/Image/GoUI/icons.json) maps Go names to upstream names and records the pinned version, 24-unit canvas and 2-unit stroke width. To add an icon, edit this mapping and regenerate the meshes from the repository root.
 
-`Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, a 400ms turn/alignment plus 160ms insertion, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
+```sh
+npm ci --prefix Tools/design
+npm run icons --prefix Tools/design
+```
+
+The generator expands Lucide’s SVG strokes with round joins and caps, merges overlapping strokes and triangulates the resulting outlines. It writes the [contours and triangles](../../Assets/Image/GoUI/icon-meshes.json), the [typed icon names](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. At the requested size and tint, `GoIcon` uses a native `DrawNode` to draw the solid interior and fade coverage across one display pixel along each contour, including holes.
+
+`Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, 280ms of alignment followed by a 280ms straight slide behind the slot opening, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
 
 The cartridge is 236 × 308 logical pixels with a 24 px transparent shadow margin. Textures are exported at 3×. The live cover rectangle is (26, 59, 184, 167) in top-left HTML coordinates, or (26, 82, 184, 167) in bottom-left Dora coordinates.
 
@@ -19,4 +26,4 @@ npx --package @playwright/cli playwright-cli -s=go-materials run-code --filename
 
 The export driver is a Playwright function expression: retain its form without a trailing semicolon.
 
-`Assets/Font/DoraUISans-Regular.otf` and `DoraUISans-Medium.otf` derive from [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/SimplifiedChinese). `prepare-go-font.py` accepts either weight, normalizes the hhea line box to its existing typographic metrics and renames the derived face. Glyph outlines and Unicode coverage are retained. The SIL Open Font License is bundled beside the fonts. Body copy uses Regular; main titles use Medium. Source editing and code blocks retain Sarasa Mono. Each full CJK face is approximately 16 MB.
+Go uses the bundled Sarasa Mono SC Regular for headings, body text, inputs and code.

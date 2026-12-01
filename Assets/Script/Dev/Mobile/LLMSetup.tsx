@@ -45,6 +45,7 @@ export const mobileLLMPresets: MobileLLMPreset[] = LLM_PROVIDER_PRESETS.map(pres
 
 const fontName = goTheme.font;
 const trim = (value: string) => string.match(value, "^%s*(.-)%s*$")[0] ?? "";
+const endpointOrigin = (url: string) => string.match(string.lower(url), "^https?://[^/?#]+")[0] ?? url;
 export const isMobileLLMOpen = () => activeSetup !== undefined && activeSetup.parent !== undefined;
 
 let activeSetup: Node.Type | undefined;
@@ -92,7 +93,11 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 	let apiKey = "";
 	let error = "";
 	let disposed = false;
-	let keyRef = reference<Node.Type>();
+	const errorRef = reference<Label.Type>();
+	const setError = (message: string) => {
+		error = message;
+		if (errorRef.current) errorRef.current.text = message;
+	};
 	const canEdit = () => !disposed && host.parent !== undefined && host.visible && HttpServer.wsConnectionCount === 0;
 	const keyInput = createTextInput({
 		fontSize: math.floor(15 * mobileFontScale),
@@ -101,7 +106,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 		getText: () => apiKey,
 		setText: (value) => {
 			apiKey = value;
-			error = "";
+			setError("");
 		},
 		getPlaceholder: () => "sk-…",
 		isEnabled: canEdit,
@@ -127,18 +132,19 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 		}
 	};
 	const choose = (delta: number) => {
-		presetIndex = (presetIndex + delta + mobileLLMPresets.length) % mobileLLMPresets.length;
+		const nextIndex = (presetIndex + delta + mobileLLMPresets.length) % mobileLLMPresets.length;
+		if (endpointOrigin(mobileLLMPresets[presetIndex].url) !== endpointOrigin(mobileLLMPresets[nextIndex].url)) apiKey = "";
+		presetIndex = nextIndex;
 		error = "";
 		blurInputs();
 		render();
 	};
 	const save = () => {
-		if (!canEdit()) return;
+		if (!canEdit() || keyInput.isComposing()) return;
 		const preset = mobileLLMPresets[presetIndex];
 		const key = trim(apiKey);
 		if (key === "") {
-			error = zh ? "请粘贴 API Key" : "Paste an API key";
-			render();
+			setError(zh ? "请粘贴 API Key" : "Paste an API key");
 			return;
 		}
 		ensureLLMConfigTable();
@@ -152,12 +158,14 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 			name, preset.url, preset.model, key, preset.contextWindow, 0.1, preset.maxTokens, "",
 			preset.customOptions, 1, now, now,
 		]);
-		if (affected < 0) { error = zh ? "配置保存失败，请重试" : "Could not save the configuration"; render(); return; }
+		if (affected < 0) {
+			setError(zh ? "配置保存失败，请重试" : "Could not save the configuration");
+			return;
+		}
 		const rows = DB.query("select last_insert_rowid()") as unknown[][] | undefined;
 		const id = rows && rows.length > 0 ? tonumber(rows[0][0]) : undefined;
 		if (!id) {
-			error = zh ? "无法读取新配置" : "Could not read the new configuration";
-			render();
+			setError(zh ? "无法读取新配置" : "Could not read the new configuration");
 			return;
 		}
 		DB.exec("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileRemixLLMConfigId', ?, NULL, NULL)", [id]);
@@ -167,7 +175,6 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 	const render = () => {
 		if (disposed) return;
 		keyInput.unmount();
-		keyRef = reference<Node.Type>();
 		host.removeAllChildren();
 		host.scaleX = App.devicePixelRatio;
 		host.scaleY = App.devicePixelRatio;
@@ -184,9 +191,9 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 		const keyButtonWidth = 92;
 		const keyX = shortLandscape ? 20 + fieldWidth + fieldGap : 20;
 		const keyWidth = fieldWidth - keyButtonWidth - fieldGap;
-		const providerLabelY = sheetHeight - 66;
+		const keyHeight = 44;
+		const labelOffsetY = keyHeight + 6;
 		const providerY = sheetHeight - 126;
-		const keyLabelY = shortLandscape ? providerLabelY : sheetHeight - 150;
 		const keyY = shortLandscape ? providerY : sheetHeight - 204;
 		const actionGap = 12;
 		const cancelWidth = math.floor((contentWidth - actionGap) * (shortLandscape ? 0.34 : 0.38));
@@ -203,7 +210,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 					swallowTouches={true}
 					onTapped={close}
 				>
-					<RoundedSurface width={width} height={height} radius={0} fillColor={0x382b3026} renderOrder={0} />
+					<RoundedSurface width={width} height={height} radius={0} fillColor={goTheme.scrim} renderOrder={0} />
 				</node>
 				<node
 					tag="mobile-llm-sheet"
@@ -226,7 +233,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						fontName={goTheme.headingFont}
 						fontSize={18}
 						text={zh ? "从模板新增配置" : "Add from template"}
-						color3={0x30352b}
+						color3={goTheme.text}
 					/>
 					<label
 						x={sheetWidth - 20}
@@ -236,17 +243,17 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						fontName={fontName}
 						fontSize={12}
 						text={compactText(preset.model, shortLandscape ? 42 : 24)}
-						color3={0x7c826f}
+						color3={goTheme.muted}
 					/>
 					<label
 						x={20}
-						y={providerLabelY}
+						y={providerY + labelOffsetY}
 						anchorX={0}
-						anchorY={1}
+						anchorY={0}
 						fontName={fontName}
 						fontSize={14}
 						text={zh ? "配置模板" : "Template"}
-						color3={0x7c826f}
+						color3={goTheme.muted}
 					/>
 					<MobileButton
 						tag="mobile-llm-provider-prev"
@@ -277,15 +284,14 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						renderOrder={10}
 						onTapped={() => choose(1)}
 					/>
-					<label x={keyX} y={keyLabelY} anchorX={0} anchorY={1} fontName={fontName} fontSize={14} text="API Key" color3={0x7c826f} />
+					<label tag="mobile-llm-key-label" x={keyX} y={keyY + labelOffsetY} anchorX={0} anchorY={0} fontName={fontName} fontSize={14} text="API Key" color3={goTheme.muted} />
 					<node
 						tag="mobile-llm-key"
-						ref={keyRef}
 						renderOrder={10}
 						x={keyX}
 						y={keyY}
 						width={keyWidth}
-						height={44}
+						height={keyHeight}
 						anchorX={0}
 						anchorY={0}
 						onMount={keyInput.mount}
@@ -298,13 +304,12 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						text={zh ? "粘贴" : "Paste"}
 						renderOrder={10}
 						onTapped={() => {
-							if (!keyInput.pasteFromClipboard(true)) error = zh ? "剪贴板为空" : "Clipboard is empty";
-							else error = "";
-							keyInput.refresh();
+							if (!keyInput.pasteFromClipboard(true)) setError(zh ? "剪贴板为空" : "Clipboard is empty");
 						}}
 					/>
 					<label
 						tag="mobile-llm-error"
+						ref={errorRef}
 						x={20}
 						y={78}
 						anchorX={0}
@@ -313,7 +318,7 @@ export function startMobileLLMSetup(options: MobileLLMSetupOptions) {
 						text={error}
 						textWidth={contentWidth}
 						alignment={TextAlign.Left}
-						color3={0xff6b6b}
+						color3={goTheme.danger}
 					/>
 					<MobileButton
 						tag="mobile-llm-cancel"
@@ -368,12 +373,11 @@ interface MobileLLMConfigItem {
 	url: string;
 	model: string;
 	contextWindow: number;
-	supportsFunctionCalling: boolean;
 }
 
 function getMobileLLMConfigs(): MobileLLMConfigItem[] {
 	ensureLLMConfigTable();
-	const rows = DB.query(`select id, name, url, model, context_window, supports_function_calling
+	const rows = DB.query(`select id, name, url, model, context_window
 		from LLMConfig order by id asc`) as unknown[][] | undefined;
 	return (rows ?? []).flatMap((row) => {
 		const id = tonumber(row[0]);
@@ -384,7 +388,6 @@ function getMobileLLMConfigs(): MobileLLMConfigItem[] {
 			url: tostring(row[2]),
 			model: tostring(row[3]),
 			contextWindow: tonumber(row[4]) ?? 128000,
-			supportsFunctionCalling: tonumber(row[5]) !== 0,
 		}];
 	});
 }
@@ -452,7 +455,11 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 	let configScroll: (ReturnType<typeof ScrollArea> & { offset: Vec2.Type }) | undefined;
 	let listOffset = math.max(0, configs.findIndex(item => item.id === selectedId)) * 68;
 	let disposed = false;
-	let detailKeyRef = reference<Node.Type>();
+	const detailKeyErrorRef = reference<Label.Type>();
+	const setDetailKeyError = (message: string) => {
+		detailError = message;
+		if (detailKeyErrorRef.current) detailKeyErrorRef.current.text = message;
+	};
 	const canEdit = () => !disposed && host.parent !== undefined && host.visible && HttpServer.wsConnectionCount === 0;
 	const detailKeyInput = createTextInput({
 		fontSize: math.floor(15 * mobileFontScale),
@@ -461,7 +468,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 		getText: () => detailKey,
 		setText: (value) => {
 			detailKey = value;
-			detailError = "";
+			setDetailKeyError("");
 		},
 		getPlaceholder: () => (zh ? "粘贴新的 API Key" : "Paste a new API key"),
 		isEnabled: canEdit,
@@ -498,17 +505,15 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 		render();
 	};
 	const saveDetailKey = () => {
-		if (!canEdit() || detailId <= 0) return;
+		if (!canEdit() || detailId <= 0 || detailKeyInput.isComposing()) return;
 		const key = trim(detailKey);
 		if (key === "") {
-			detailError = zh ? "请粘贴新的 API Key" : "Paste a new API key";
-			render();
+			setDetailKeyError(zh ? "请粘贴新的 API Key" : "Paste a new API key");
 			return;
 		}
 		const affected = DB.exec("update LLMConfig set api_key = ?, updated_at = ? where id = ?", [key, os.time(), detailId]);
 		if (affected <= 0) {
-			detailError = zh ? "API Key 保存失败" : "Could not save the API key";
-			render();
+			setDetailKeyError(zh ? "API Key 保存失败" : "Could not save the API key");
 			return;
 		}
 		detailKeyInput.blur();
@@ -565,7 +570,6 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 	const render = () => {
 		if (disposed) return;
 		detailKeyInput.unmount();
-		detailKeyRef = reference<Node.Type>();
 		if (configScroll) listOffset = configScroll.offset.y;
 		configScroll = undefined;
 		host.removeAllChildren();
@@ -596,7 +600,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 					swallowTouches={true}
 					onTapped={() => close()}
 				>
-					<RoundedSurface width={width} height={height} radius={0} fillColor={0x382b3026} renderOrder={0} />
+					<RoundedSurface width={width} height={height} radius={0} fillColor={goTheme.scrim} renderOrder={0} />
 				</node>
 				<node
 					tag="mobile-llm-sheet"
@@ -622,7 +626,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={goTheme.headingFont}
 									fontSize={18}
 									text={zh ? "修改 API Key" : "Update API key"}
-									color3={0x30352b}
+									color3={goTheme.text}
 								/>
 								<label
 									x={20}
@@ -632,7 +636,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={13}
 									text={compactText(detail.name, shortLandscape ? 44 : 28)}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 								/>
 								<label
 									x={20}
@@ -642,11 +646,10 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={13}
 									text={zh ? "原 Key 不会显示，保存后立即替换" : "The current key stays hidden and will be replaced"}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 								/>
 								<node
 									tag="mobile-llm-detail-key-input"
-									ref={detailKeyRef}
 									renderOrder={10}
 									x={20}
 									y={sheetHeight - 166}
@@ -664,12 +667,12 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									text={zh ? "粘贴" : "Paste"}
 									renderOrder={10}
 									onTapped={() => {
-										if (!detailKeyInput.pasteFromClipboard(true)) detailError = zh ? "剪贴板为空" : "Clipboard is empty";
-										else detailError = "";
-										detailKeyInput.refresh();
+										if (!detailKeyInput.pasteFromClipboard(true)) setDetailKeyError(zh ? "剪贴板为空" : "Clipboard is empty");
 									}}
 								/>
 								<label
+									tag="mobile-llm-detail-key-error"
+									ref={detailKeyErrorRef}
 									x={20}
 									y={82}
 									anchorX={0}
@@ -678,7 +681,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									text={detailError}
 									textWidth={contentWidth}
 									alignment={TextAlign.Left}
-									color3={0xff6b6b}
+									color3={goTheme.danger}
 								/>
 								<MobileButton
 									tag="mobile-llm-detail-key-cancel"
@@ -716,7 +719,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={goTheme.headingFont}
 									fontSize={18}
 									text={zh ? "删除这个配置？" : "Delete this configuration?"}
-									color3={0x30352b}
+									color3={goTheme.text}
 								/>
 								<label
 									x={20}
@@ -726,7 +729,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={16}
 									text={compactText(detail.name, shortLandscape ? 52 : 32)}
-									color3={0xffff8585}
+									color3={goTheme.danger}
 								/>
 								<label
 									x={20}
@@ -742,7 +745,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									}
 									textWidth={contentWidth}
 									alignment={TextAlign.Left}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 								/>
 								<label
 									x={20}
@@ -753,7 +756,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									text={detailError}
 									textWidth={contentWidth}
 									alignment={TextAlign.Left}
-									color3={0xff6b6b}
+									color3={goTheme.danger}
 								/>
 								<MobileButton
 									tag="mobile-llm-detail-delete-cancel"
@@ -789,7 +792,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={goTheme.headingFont}
 									fontSize={18}
 									text={compactText(detail.name, 28)}
-									color3={0x30352b}
+									color3={goTheme.text}
 								/>
 								{detailError !== "" ? (
 									<label
@@ -800,7 +803,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 										fontName={fontName}
 										fontSize={12}
 										text={detailError}
-										color3={0xff7ee2a8}
+										color3={goTheme.info}
 									/>
 								) : undefined}
 								<label
@@ -811,7 +814,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={13}
 									text={zh ? "模型" : "Model"}
-									color3={0x7c826f}
+									color3={goTheme.muted}
 								/>
 								<label
 									x={20}
@@ -821,7 +824,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={15}
 									text={compactText(detail.model, shortLandscape ? 56 : 38)}
-									color3={0x30352b}
+									color3={goTheme.text}
 								/>
 								<label
 									x={20}
@@ -831,7 +834,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={13}
 									text="API URL"
-									color3={0x7c826f}
+									color3={goTheme.muted}
 								/>
 								<label
 									x={20}
@@ -841,7 +844,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									fontName={fontName}
 									fontSize={13}
 									text={compactText(detail.url, shortLandscape ? 72 : 42)}
-									color3={0x30352b}
+									color3={goTheme.text}
 								/>
 								<label
 									x={20}
@@ -850,8 +853,8 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 									anchorY={1}
 									fontName={fontName}
 									fontSize={13}
-									text={`${zh ? "上下文" : "Context"}  ${detail.contextWindow}   ·   Function Call  ${detail.supportsFunctionCalling ? (zh ? "支持" : "On") : zh ? "不支持" : "Off"}`}
-									color3={0x7c826f}
+									text={`${zh ? "上下文" : "Context"}  ${detail.contextWindow}`}
+									color3={goTheme.muted}
 								/>
 								<MobileButton
 									tag="mobile-llm-detail-key-edit"
@@ -931,7 +934,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 								fontName={goTheme.headingFont}
 								fontSize={18}
 								text={zh ? "Agent 配置" : "Agent settings"}
-								color3={0x30352b}
+								color3={goTheme.text}
 							/>
 							<label
 								x={20}
@@ -949,7 +952,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 											? "选择模型，或管理 API Key"
 											: "Choose a model or manage API keys"
 								}
-								color3={0x7c826f}
+								color3={goTheme.muted}
 							/>
 							<node
 								tag="mobile-llm-manager-close"
@@ -1000,11 +1003,11 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 													width={contentWidth}
 													height={54}
 													radius={10}
-													fillColor={selected ? 0xfff7f2d9 : 0x00000000}
+													fillColor={selected ? goTheme.selected : 0x00000000}
 													borderWidth={selected ? 1 : 0}
-													borderColor={0xffd4c794}
+													borderColor={goTheme.border}
 												/>
-												<GoIcon name={selected ? "checked" : "circle"} x={11} y={18} size={18} color={selected ? 0xff9c7a1c : 0xff9a9e8c} />
+												<GoIcon name={selected ? "checked" : "circle"} x={11} y={18} size={18} color={selected ? goTheme.brand : goTheme.muted} />
 												<label
 													x={38}
 													y={34}
@@ -1012,7 +1015,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 													fontName={fontName}
 													fontSize={14}
 													text={fitConfigText(item.name, 14, contentWidth - (selected ? 128 : 88))}
-													color3={0x30352b}
+													color3={goTheme.text}
 												/>
 												<label
 													x={38}
@@ -1021,7 +1024,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 													fontName={fontName}
 													fontSize={11}
 													text={fitConfigText(item.model, 11, contentWidth - 88)}
-													color3={0x7c826f}
+													color3={goTheme.muted}
 												/>
 												{selected ? (
 													<label
@@ -1043,7 +1046,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 																		? "当前"
 																		: "Current"
 														}
-														color3={0x927527}
+														color3={goTheme.brand}
 													/>
 												) : undefined}
 												<node

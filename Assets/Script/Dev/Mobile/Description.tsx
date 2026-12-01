@@ -60,7 +60,7 @@ export function Description(props: {
 					};
 					if (expanded) {
 						const text = Label(goTheme.font, descriptionFontSize, true)!;
-						text.color3 = Color3(0x7c826f);
+						text.color3 = Color3(goTheme.muted);
 						text.textWidth = props.width - 30;
 						text.lineGap = 4;
 						text.alignment = TextAlign.Left;
@@ -91,7 +91,7 @@ export function Description(props: {
 								fontName={goTheme.font}
 								fontSize={descriptionFontSize}
 								text={summary}
-								color3={0x7c826f}
+								color3={goTheme.muted}
 								alignment={TextAlign.Left}
 							/>,
 						);

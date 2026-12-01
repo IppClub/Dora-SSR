@@ -1,6 +1,6 @@
 # Native Go UI
 
-Go mode uses native Dora nodes for the cartridge feed, project creation, Remix chat and workspace drawers. Images, icon sources and font preparation are documented in [the visual resource guide](../../../Tools/design/README.md).
+Go mode uses native Dora nodes for the cartridge feed, project creation, Remix chat and workspace drawers. Images, icon sources and typography are documented in [the visual resource guide](../../../Tools/design/README.md).
 
 ![Go mode on Windows: local cartridge and new Remix conversation](preview.png)
 

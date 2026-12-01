@@ -43,7 +43,7 @@ export function MobileButton(props: {
 			opacity={props.disabled ? 0.4 : 1}
 			touchEnabled={!props.disabled}
 			swallowTouches={true}
-			onTapped={props.onTapped}
+			onTapped={props.disabled ? undefined : props.onTapped}
 			onMount={pressFeedback}
 		>
 			<RoundedSurface
@@ -54,10 +54,10 @@ export function MobileButton(props: {
 				topColor={
 					props.segmented
 						? props.selected
-							? 0xffffffff
+							? goTheme.selected
 							: 0x00000000
 						: props.danger
-							? 0xffff8585
+							? goTheme.danger
 							: props.primary
 								? goTheme.brand
 								: goTheme.button
@@ -65,21 +65,22 @@ export function MobileButton(props: {
 				bottomColor={
 					props.segmented
 						? props.selected
-							? 0xffffffff
+							? goTheme.selected
 							: 0x00000000
 						: props.danger
-							? 0xffdf4e56
+							? goTheme.danger
 							: props.primary
 								? goTheme.brand
 								: goTheme.button
 				}
 				borderWidth={props.segmented ? 0 : 1}
-				borderColor={props.danger ? 0xffff6b6b : props.primary ? 0xffdbc35d : goTheme.buttonBorder}
+				borderColor={props.danger ? goTheme.danger : props.primary ? goTheme.brand : goTheme.buttonBorder}
 				shadow={false}
 			/>
 			{props.icon ? (
 				<GoIcon
 					name={props.icon}
+					color={props.primary || props.danger ? goTheme.onAccent : goTheme.buttonText}
 					x={props.text === "" ? (props.width - 18) / 2 : 12}
 					y={height / 2 - (props.text === "" ? 9 : 7.5)}
 					size={props.text === "" ? 18 : 15}
@@ -91,7 +92,7 @@ export function MobileButton(props: {
 				fontName={fontName}
 				fontSize={props.fontSize ?? 12}
 				text={props.text}
-				color3={props.segmented ? (props.selected ? 0x495640 : 0x858e79) : props.primary ? 0x52491f : 0x5f6a40}
+				color3={props.segmented ? (props.selected ? goTheme.brand : goTheme.muted) : props.primary || props.danger ? goTheme.onAccent : goTheme.buttonText}
 			/>
 		</node>
 	);
@@ -121,7 +122,7 @@ export function MobileChoiceButton(props: {
 			opacity={props.disabled ? 0.45 : 1}
 			touchEnabled={!props.disabled}
 			swallowTouches={true}
-			onTapped={props.onTapped}
+			onTapped={props.disabled ? undefined : props.onTapped}
 			onMount={pressFeedback}
 		>
 			<RoundedSurface
@@ -132,11 +133,11 @@ export function MobileChoiceButton(props: {
 				topColor={props.selected ? goTheme.brand : goTheme.panelRaised}
 				bottomColor={props.selected ? goTheme.brand : goTheme.panelRaised}
 				borderWidth={1}
-				borderColor={props.selected ? 0xffdbc35d : goTheme.buttonBorder}
+				borderColor={props.selected ? goTheme.brand : goTheme.buttonBorder}
 			/>
 			<draw-node tag={props.tag ? `${props.tag}-radio` : undefined} x={17} y={20}>
 				<dot-shape radius={7} color={props.selected ? goTheme.text : goTheme.muted} />
-				<dot-shape radius={5} color={props.selected ? 0xffffcf48 : goTheme.panel} />
+				<dot-shape radius={5} color={props.selected ? goTheme.brand : goTheme.panel} />
 				{props.selected ? (
 					<draw-node tag={props.tag ? `${props.tag}-radio-dot` : undefined}>
 						<dot-shape radius={2.5} color={goTheme.text} />
@@ -152,7 +153,7 @@ export function MobileChoiceButton(props: {
 				text={props.text}
 				textWidth={props.width - 44}
 				alignment={TextAlign.Left}
-				color3={props.selected ? 0x17130a : 0x5f6a40}
+				color3={props.selected ? goTheme.onAccent : goTheme.buttonText}
 			/>
 		</node>
 	);

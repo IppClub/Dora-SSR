@@ -1,22 +1,28 @@
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
 
-/** Shared Go appearance. ARGB surfaces and RGB text use the same palette. */
+const font = "sarasa-mono-sc-regular";
+
+/** Mirrors the Web IDE palette in Tools/dora-dora/src/Theme.ts. ARGB surfaces and RGB text use the same palette. */
 export const goTheme = {
-	background: 0xffeae9e5,
-	backgroundTop: 0xfff1eddd,
-	panel: 0xfffafbf5,
-	panelRaised: 0xffedeee4,
-	text: 0xff30352b,
-	muted: 0xff7c826f,
-	brand: 0xffffdb66,
-	border: 0xffd2d6c5,
-	danger: 0xffb94c4c,
-	button: 0xfff7f2d9,
-	buttonBorder: 0xffc8cba9,
-	buttonText: 0xff5f6a40,
+	background: 0xff1d1d1d,
+	backgroundTop: 0xff1d1d1d,
+	panel: 0xff161616,
+	panelRaised: 0xff242424,
+	text: 0xffeeeeee,
+	muted: 0xffa0a0a0,
+	brand: 0xfffac03d,
+	border: 0xff414141,
+	danger: 0xfff44336,
+	button: 0xff292929,
+	buttonBorder: 0xff414141,
+	buttonText: 0xffcccccc,
+	onAccent: 0xff161616,
+	info: 0xffabb85d,
+	selected: 0xff383023,
+	scrim: 0x99000000,
 	radius: 10,
-	font: "DoraUISans-Regular",
-	headingFont: "DoraUISans-Medium",
+	font,
+	headingFont: font,
 	fontScale: mobileFontScale,
-	monoFont: "sarasa-mono-sc-regular",
+	monoFont: font,
 };
