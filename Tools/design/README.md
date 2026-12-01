@@ -19,4 +19,4 @@ npx --package @playwright/cli playwright-cli -s=go-materials run-code --filename
 
 The export driver is a Playwright function expression: retain its form without a trailing semicolon.
 
-`Assets/Font/DoraUISans-Regular.otf` and `DoraUISans-Medium.otf` derive from [Noto Sans CJK SC](https://github.com/notofonts/noto-cjk/tree/main/Sans/OTF/SimplifiedChinese). `prepare-go-font.py` accepts either weight, normalizes the hhea line box to its existing typographic metrics and renames the derived face. Glyph outlines and Unicode coverage are retained. The SIL Open Font License is bundled beside the fonts. Body copy uses Regular; main titles use Medium. Source editing and code blocks retain Sarasa Mono. Each full CJK face is approximately 16 MB.
+Go uses the bundled Sarasa Mono SC Regular for headings, body text, inputs and code.

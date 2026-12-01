@@ -1,5 +1,7 @@
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
 
+const font = "sarasa-mono-sc-regular";
+
 /** Shared Go appearance. ARGB surfaces and RGB text use the same palette. */
 export const goTheme = {
 	background: 0xffeae9e5,
@@ -15,8 +17,8 @@ export const goTheme = {
 	buttonBorder: 0xffc8cba9,
 	buttonText: 0xff5f6a40,
 	radius: 10,
-	font: "DoraUISans-Regular",
-	headingFont: "DoraUISans-Medium",
+	font,
+	headingFont: font,
 	fontScale: mobileFontScale,
-	monoFont: "sarasa-mono-sc-regular",
+	monoFont: font,
 };
