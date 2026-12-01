@@ -143,54 +143,57 @@ ____exports.resolveFeedGesture = function(dx, dy, width, height, controlCaptured
 		return "none" -- 119
 	end -- 119
 	if absX > absY * 1.2 then -- 119
-		if dx < -40 and velocityX < -0.55 then -- 119
-			return "play" -- 121
+		if dx > 40 and velocityX > 0.55 then -- 119
+			return "remix" -- 121
 		end -- 121
-		if absX < math.min( -- 121
-			96, -- 122
-			math.max(64, width * 0.24) -- 122
-		) then -- 122
-			return "none" -- 122
+		if dx < -40 and velocityX < -0.55 then -- 121
+			return "play" -- 122
 		end -- 122
-		return dx > 0 and "none" or "play" -- 123
-	end -- 123
-	if absY < math.max(72, height * 0.14) then -- 123
-		return "none" -- 125
-	end -- 125
-	return dy > 0 and "next" or "previous" -- 126
+		if absX < math.min( -- 122
+			96, -- 123
+			math.max(64, width * 0.24) -- 123
+		) then -- 123
+			return "none" -- 123
+		end -- 123
+		return dx > 0 and "remix" or "play" -- 124
+	end -- 124
+	if absY < math.max(72, height * 0.14) then -- 124
+		return "none" -- 126
+	end -- 126
+	return dy > 0 and "next" or "previous" -- 127
 end -- 108
-____exports.stableCoverColor = function(id) -- 129
-	local hash = 17 -- 130
-	do -- 130
-		local i = 0 -- 131
-		while i < #id do -- 131
-			hash = (hash * 31 + __TS__StringCharCodeAt(id, i)) % 9973 -- 131
-			i = i + 1 -- 131
-		end -- 131
-	end -- 131
-	local palette = { -- 132
-		4280954679, -- 132
-		4281481526, -- 132
-		4281543991, -- 132
-		4282004529, -- 132
-		4281481533, -- 132
-		4282005307 -- 132
-	} -- 132
-	return palette[hash % #palette + 1] -- 133
-end -- 129
-____exports.getCoverScales = function(sourceWidth, sourceHeight, targetWidth, targetHeight) -- 136
-	if sourceWidth <= 0 or sourceHeight <= 0 or targetWidth <= 0 or targetHeight <= 0 then -- 136
-		return {contain = 1, cover = 1} -- 138
-	end -- 138
-	return { -- 140
-		contain = math.min(targetWidth / sourceWidth, targetHeight / sourceHeight), -- 141
-		cover = math.max(targetWidth / sourceWidth, targetHeight / sourceHeight) -- 142
-	} -- 142
-end -- 136
-____exports.resolveDiscoverRefreshTab = function(currentTab, userSelectedTab, previousDiscoverCount, refreshedDiscoverCount, localCount) -- 146
-	if localCount == nil then -- 146
-		localCount = 0 -- 151
-	end -- 151
-	return not userSelectedTab and localCount == 0 and previousDiscoverCount == 0 and refreshedDiscoverCount > 0 and "discover" or currentTab -- 152
-end -- 146
-return ____exports -- 146
+____exports.stableCoverColor = function(id) -- 130
+	local hash = 17 -- 131
+	do -- 131
+		local i = 0 -- 132
+		while i < #id do -- 132
+			hash = (hash * 31 + __TS__StringCharCodeAt(id, i)) % 9973 -- 132
+			i = i + 1 -- 132
+		end -- 132
+	end -- 132
+	local palette = { -- 133
+		4280954679, -- 133
+		4281481526, -- 133
+		4281543991, -- 133
+		4282004529, -- 133
+		4281481533, -- 133
+		4282005307 -- 133
+	} -- 133
+	return palette[hash % #palette + 1] -- 134
+end -- 130
+____exports.getCoverScales = function(sourceWidth, sourceHeight, targetWidth, targetHeight) -- 137
+	if sourceWidth <= 0 or sourceHeight <= 0 or targetWidth <= 0 or targetHeight <= 0 then -- 137
+		return {contain = 1, cover = 1} -- 139
+	end -- 139
+	return { -- 141
+		contain = math.min(targetWidth / sourceWidth, targetHeight / sourceHeight), -- 142
+		cover = math.max(targetWidth / sourceWidth, targetHeight / sourceHeight) -- 143
+	} -- 143
+end -- 137
+____exports.resolveDiscoverRefreshTab = function(currentTab, userSelectedTab, previousDiscoverCount, refreshedDiscoverCount, localCount) -- 147
+	if localCount == nil then -- 147
+		localCount = 0 -- 152
+	end -- 152
+	return not userSelectedTab and localCount == 0 and previousDiscoverCount == 0 and refreshedDiscoverCount > 0 and "discover" or currentTab -- 153
+end -- 147
+return ____exports -- 147

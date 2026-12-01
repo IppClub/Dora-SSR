@@ -118,9 +118,10 @@ export const resolveFeedGesture = (
 	const absY = math.abs(dy);
 	if (absX < 18 && absY < 18) return "none";
 	if (absX > absY * 1.2) {
+		if (dx > 40 && velocityX > 0.55) return "remix";
 		if (dx < -40 && velocityX < -0.55) return "play";
 		if (absX < math.min(96, math.max(64, width * 0.24))) return "none";
-		return dx > 0 ? "none" : "play";
+		return dx > 0 ? "remix" : "play";
 	}
 	if (absY < math.max(72, height * 0.14)) return "none";
 	return dy > 0 ? "next" : "previous";

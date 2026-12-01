@@ -1,6 +1,7 @@
+import { goTheme } from "Dev/Mobile/Theme";
 import { React } from "DoraX";
-import { Color, DrawNode, Node, Rect, Size, Vec2 } from "Dora";
-import { goIconPaths, goIconSize, goIconStrokeWidth, type GoIconName } from "Dev/Mobile/GoIconPaths";
+import { Color, Content, DrawNode, json, Node, Size, Vec2, View } from "Dora";
+import { goIconMeshFile, goIconSize, type GoIconMesh, type GoIconName } from "Dev/Mobile/GoIconPaths";
 export type { GoIconName } from "Dev/Mobile/GoIconPaths";
 const nvg = require("nvg") as typeof import("nvg");
 
@@ -215,43 +216,120 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 	);
 }
 
-/** Render the Lucide outlines in scene order, including inside clipped or animated controls. */
-export function createGoIcon(name: GoIconName, size: number, color = 0xff5b6154) {
-	const icon = DrawNode();
-	icon.size = Size(size, size);
+let iconMeshes: Record<GoIconName, GoIconMesh> | undefined;
+
+function getIconMesh(name: GoIconName) {
+	if (!iconMeshes) {
+		const [meshes, error] = json.decode(Content.load(goIconMeshFile));
+		if (!meshes) throw new Error(`Could not read Go icon outlines: ${error}`);
+		iconMeshes = meshes as Record<GoIconName, GoIconMesh>;
+	}
+	return iconMeshes[name];
+}
+
+type IconVertex = [Vec2.Type, Color.Type];
+
+function between(a: Vec2.Type, b: Vec2.Type, t: number) {
+	return Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t);
+}
+
+function drawCornerEdge(icon: DrawNode.Type, insideA: IconVertex, outsideA: IconVertex,
+	insideB: IconVertex, outsideB: IconVertex, alphaA: number | undefined, alphaB: number | undefined, halfPixel: number) {
+	// At a re-entrant corner a pixel covers ink on two sides. Sample that extra coverage
+	// within half a pixel of the join, using disjoint triangles so translucent tints blend once.
+	function section(t: number, middle = 0.5): IconVertex[] {
+		const inside = between(insideA[0], insideB[0], t);
+		const outside = between(outsideA[0], outsideB[0], t);
+		const colorAt = (coverage: number) => Color(255, 255, 255, math.floor(255 * coverage + 0.5));
+		return [
+			[inside, insideA[1]],
+			[between(outside, inside, 0.75), colorAt(0.75 + 0.75 * (middle - 0.5))],
+			[between(outside, inside, 0.5), colorAt(middle)],
+			[outside, outsideA[1]],
+		];
+	}
+	let previous = section(0, alphaA);
+	const end = section(1, alphaB);
+	const length = previous[2][0].distance(end[2][0]);
+	function connect(next: IconVertex[]) {
+		for (let k = 0; k < 3; k++) {
+			icon.drawVertices([previous[k], next[k], next[k + 1], previous[k + 1]]);
+		}
+		previous = next;
+	}
+	const correctedEnds = (alphaA !== undefined ? 1 : 0) + (alphaB !== undefined ? 1 : 0);
+	if (length > halfPixel * correctedEnds) {
+		const t = halfPixel / length;
+		if (alphaA !== undefined) connect(section(t));
+		if (alphaB !== undefined) connect(section(1 - t));
+	}
+	connect(end);
+}
+
+function drawIconMesh(icon: DrawNode.Type, mesh: GoIconMesh, size: number, halfPixel: number) {
 	const scale = size / goIconSize;
-	const radius = goIconStrokeWidth * scale / 2;
-	const ink = Color(0xffffffff);
-	const point = (x: number, y: number) => Vec2(x * scale, (goIconSize - y) * scale);
-	for (const stroke of goIconPaths[name]) {
-		switch (stroke[0]) {
-			case "line":
-				icon.drawSegment(point(stroke[1], stroke[2]), point(stroke[3], stroke[4]), radius, ink);
-				break;
-			case "cubic":
-				icon.drawCubicBezier(
-					point(stroke[1], stroke[2]), point(stroke[3], stroke[4]),
-					point(stroke[5], stroke[6]), point(stroke[7], stroke[8]), radius, ink,
-				);
-				break;
-			case "circle": {
-				const center = point(stroke[1], stroke[2]);
-				const r = stroke[3] * scale;
-				if (r <= radius) icon.drawDot(center, r + radius, ink);
-				else icon.drawRing(center, r - radius, r + radius, ink);
-				break;
-			}
-			case "rect": {
-				const [, x, y, w, h, rx] = stroke;
-				icon.drawRoundedRect(Rect(x * scale, (goIconSize - y - h) * scale, w * scale, h * scale),
-					rx * scale, Color(0), radius, ink);
-				break;
+	const solid = Color(0xffffffff);
+	const clear = Color(0x00ffffff);
+	const inner: IconVertex[] = [];
+	const outer: IconVertex[] = [];
+	const corners: Partial<Record<number, number>> = {};
+	for (let k = 0; k < mesh.corners.length; k += 2) {
+		corners[mesh.corners[k]] = mesh.corners[k + 1] / 255;
+	}
+	for (let i = 0; i < mesh.vertices.length; i += 4) {
+		const x = mesh.vertices[i] * scale;
+		const y = size - mesh.vertices[i + 1] * scale;
+		const dx = mesh.vertices[i + 2] * halfPixel;
+		const dy = -mesh.vertices[i + 3] * halfPixel;
+		inner.push([Vec2(x - dx, y - dy), solid]);
+		outer.push([Vec2(x + dx, y + dy), clear]);
+	}
+	icon.clear();
+	for (let i = 0; i < mesh.indices.length; i += 3) {
+		icon.drawVertices([inner[mesh.indices[i]], inner[mesh.indices[i + 1]], inner[mesh.indices[i + 2]]]);
+	}
+	// Each boundary, including holes, gets one coverage ramp centered on the SVG outline.
+	let start = 0;
+	for (const count of mesh.rings) {
+		const end = start + count;
+		for (let i = start; i < end; i++) {
+			const next = i + 1 === end ? start : i + 1;
+			if (corners[i] !== undefined || corners[next] !== undefined) {
+				drawCornerEdge(icon, inner[i], outer[i], inner[next], outer[next], corners[i], corners[next], halfPixel);
+			} else {
+				icon.drawVertices([inner[i], inner[next], outer[next], outer[i]]);
 			}
 		}
+		start = end;
 	}
+}
+
+/** Render tintable, antialiased Lucide geometry in normal scene order. */
+export function createGoIcon(name: GoIconName, size: number, color = goTheme.buttonText) {
+	const icon = DrawNode();
+	icon.size = Size(size, size);
 	const tint = Color(color);
 	icon.color3 = tint.toColor3();
 	icon.opacity = tint.opacity;
+
+	const mesh = getIconMesh(name);
+	let lastHalfPixel = 0;
+	// A negative-order child runs before DrawNode submits, including the first offscreen render.
+	const beforeDraw = Node();
+	icon.addChild(beforeDraw, -1);
+	beforeDraw.onRender(() => {
+		const origin = icon.convertToWorldSpace(Vec2.zero);
+		const pixelsPerUnit = origin.distance(icon.convertToWorldSpace(Vec2(1, 0))) * View.scale;
+		if (pixelsPerUnit > 0) {
+			const halfPixel = math.min(0.5 / pixelsPerUnit, size / goIconSize);
+			// Reuse the mesh during small press animations as long as its fringe stays within 0.1 px.
+			if (math.abs(halfPixel - lastHalfPixel) > halfPixel * 0.1) {
+				lastHalfPixel = halfPixel;
+				drawIconMesh(icon, mesh, size, halfPixel);
+			}
+		}
+		return false;
+	});
 	return icon;
 }
 

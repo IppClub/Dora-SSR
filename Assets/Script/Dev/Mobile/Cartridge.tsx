@@ -39,9 +39,9 @@ export function Cartridge(props: { entry: FeedEntry; x: number; y: number; width
 				) : (
 					<node>
 						<draw-node x={92} y={83.5}>
-							<rect-shape width={184} height={167} fillColor={0xffe7eadf} />
+							<rect-shape width={184} height={167} fillColor={goTheme.panelRaised} />
 						</draw-node>
-						<label x={92} y={83.5} fontName={goTheme.font} fontSize={18} text={props.entry.title} textWidth={156} color3={0x5f6a40} />
+						<label x={92} y={83.5} fontName={goTheme.font} fontSize={18} text={props.entry.title} textWidth={156} color3={goTheme.buttonText} />
 					</node>
 				)}
 			</clip-node>

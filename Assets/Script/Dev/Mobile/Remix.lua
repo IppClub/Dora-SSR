@@ -1155,7 +1155,7 @@ function ____exports.startMobileRemix(options) -- 149
 						fontName = goTheme.headingFont, -- 928
 						fontSize = 15, -- 928
 						text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15), -- 928
-						color3 = 3159339, -- 928
+						color3 = goTheme.text, -- 928
 						alignment = "Left" -- 928
 					} -- 928
 				), -- 928
@@ -1167,7 +1167,7 @@ function ____exports.startMobileRemix(options) -- 149
 					fontName = fontName, -- 928
 					fontSize = 10, -- 928
 					text = questionnaire and (zh and "等待你的回答" or "Waiting for your answer") or (stopping and (zh and "Dora 正在创作…" or "Dora is working…") or (zh and (pendingProject and "新项目" or "已保存到本地") or (pendingProject and "New project" or "Saved locally"))), -- 928
-					color3 = 8159855, -- 928
+					color3 = goTheme.muted, -- 928
 					alignment = "Left" -- 928
 				}) -- 928
 			) -- 928
@@ -1273,7 +1273,7 @@ function ____exports.startMobileRemix(options) -- 149
 						onMount = pressFeedback, -- 1052
 						onTapped = confirm and confirmTitle or cancelTitle -- 1052
 					}, -- 1052
-					React.createElement(RoundedSurface, {width = 36, height = 36, radius = 10, fillColor = confirm and 4294958960 or 4293848805}), -- 1052
+					React.createElement(RoundedSurface, {width = 36, height = 36, radius = 10, fillColor = confirm and goTheme.brand or goTheme.panelRaised}), -- 1052
 					React.createElement(GoIcon, {name = confirm and "check" or "close", x = 9, y = 9, size = 18}) -- 1052
 				) end -- 1052
 			) -- 1052
@@ -1286,7 +1286,7 @@ function ____exports.startMobileRemix(options) -- 149
 					fontName = fontName, -- 1070
 					fontSize = 10, -- 1070
 					text = titleError, -- 1070
-					color3 = 10053197 -- 1070
+					color3 = goTheme.danger -- 1070
 				}) -- 1070
 			else -- 1070
 				____temp_47 = nil -- 1072
@@ -1308,7 +1308,7 @@ function ____exports.startMobileRemix(options) -- 149
 				width = safe.width - 44, -- 1052
 				height = 0.6, -- 1052
 				radius = 0, -- 1052
-				fillColor = 407919929 -- 1052
+				fillColor = goTheme.border -- 1052
 			}), -- 1052
 			React.createElement( -- 1052
 				"node", -- 1052
@@ -1337,7 +1337,7 @@ function ____exports.startMobileRemix(options) -- 149
 							fontName = fontName, -- 1077
 							fontSize = 11, -- 1077
 							text = zh and ({"文件", "修改", "日志", "设置"})[i + 1] or ({"Files", "Changes", "Logs", "Settings"})[i + 1], -- 1077
-							color3 = 8159855, -- 1077
+							color3 = goTheme.muted, -- 1077
 							alignment = "Left" -- 1077
 						}) -- 1077
 					) end -- 1077
@@ -1374,7 +1374,7 @@ function ____exports.startMobileRemix(options) -- 149
 					fontName = fontName, -- 1104
 					fontSize = 21, -- 1104
 					text = zh and "从一个想法开始" or "Start with an idea", -- 1104
-					color3 = 4278069 -- 1104
+					color3 = goTheme.text -- 1104
 				}), -- 1104
 				React.createElement("label", { -- 1104
 					x = 0, -- 1104
@@ -1382,7 +1382,7 @@ function ____exports.startMobileRemix(options) -- 149
 					fontName = fontName, -- 1104
 					fontSize = 13, -- 1104
 					text = zh and "你想做一款什么样的游戏？" or "What would you like to create?", -- 1104
-					color3 = 9147006 -- 1104
+					color3 = goTheme.muted -- 1104
 				}) -- 1104
 			) -- 1104
 		else -- 1104
@@ -1407,10 +1407,10 @@ function ____exports.startMobileRemix(options) -- 149
 					width = contentWidth, -- 1139
 					height = questionCardHeight, -- 1139
 					radius = 20, -- 1139
-					topColor = 4294638581, -- 1139
-					bottomColor = 4294638581, -- 1139
+					topColor = goTheme.panel, -- 1139
+					bottomColor = goTheme.panel, -- 1139
 					borderWidth = 1, -- 1139
-					borderColor = 4292007621, -- 1139
+					borderColor = goTheme.border, -- 1139
 					shadow = true -- 1139
 				}), -- 1139
 				React.createElement( -- 1139
@@ -1449,7 +1449,7 @@ function ____exports.startMobileRemix(options) -- 149
 									text = (((tostring(questionIndex + 1) .. " / ") .. tostring(#questionnaire.schema.questions)) .. " · ") .. questionnaire.schema.title, -- 1175
 									textWidth = contentWidth - 32, -- 1175
 									alignment = "Left", -- 1175
-									color3 = 9072679 -- 1175
+									color3 = goTheme.brand -- 1175
 								} -- 1175
 							), -- 1175
 							React.createElement("label", { -- 1175
@@ -1463,7 +1463,7 @@ function ____exports.startMobileRemix(options) -- 149
 								text = question.prompt, -- 1175
 								textWidth = questionPromptWidth, -- 1175
 								alignment = "Left", -- 1175
-								color3 = 3159339 -- 1175
+								color3 = goTheme.text -- 1175
 							}), -- 1175
 							question.type ~= "text" and __TS__ArrayMap( -- 1202
 								questionOptions, -- 1203
@@ -1607,7 +1607,7 @@ function ____exports.startMobileRemix(options) -- 149
 					text = visibleError, -- 1284
 					textWidth = contentWidth, -- 1284
 					alignment = "Left", -- 1284
-					color3 = 16739179, -- 1284
+					color3 = goTheme.danger, -- 1284
 					onMount = function(label) -- 1284
 						errorLabel = label -- 1298
 					end -- 1297
@@ -1640,7 +1640,7 @@ function ____exports.startMobileRemix(options) -- 149
 						fontName = fontName, -- 1302
 						fontSize = 13, -- 1302
 						text = ellipsizeSingleLine(voiceLabel, meterWidth, 13), -- 1302
-						color3 = 6253120 -- 1302
+						color3 = goTheme.buttonText -- 1302
 					} -- 1302
 				), -- 1302
 				React.createElement( -- 1302
@@ -1704,7 +1704,7 @@ function ____exports.startMobileRemix(options) -- 149
 					width = 110, -- 1317
 					height = 30, -- 1317
 					radius = 7, -- 1317
-					fillColor = 4293717989 -- 1317
+					fillColor = goTheme.panelRaised -- 1317
 				}), -- 1317
 				React.createElement( -- 1317
 					MobileButton, -- 1330
@@ -1778,7 +1778,7 @@ function ____exports.startMobileRemix(options) -- 149
 						x = modelButtonWidth - 14, -- 1368
 						y = 8, -- 1368
 						size = 14, -- 1368
-						color = 4286349935 -- 1368
+						color = goTheme.muted -- 1368
 					}), -- 1368
 					React.createElement("label", { -- 1368
 						x = 0, -- 1368
@@ -1787,7 +1787,7 @@ function ____exports.startMobileRemix(options) -- 149
 						fontName = fontName, -- 1368
 						fontSize = 11, -- 1368
 						text = modelLabel, -- 1368
-						color3 = 8159855, -- 1368
+						color3 = goTheme.muted, -- 1368
 						alignment = "Left" -- 1368
 					}) -- 1368
 				) -- 1368

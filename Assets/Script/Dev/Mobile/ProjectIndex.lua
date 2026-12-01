@@ -93,7 +93,7 @@ function ____exports.ProjectIndex(props) -- 54
 			root, -- 83
 			((discover and (props.zh and "发现作品" or "DISCOVER") or (props.zh and "本地作品" or "LOCAL")) .. " · ") .. tostring(#props.entries), -- 83
 			18, -- 83
-			4281349419, -- 83
+			goTheme.text, -- 83
 			16, -- 84
 			props.height - 34 -- 84
 		) -- 84
@@ -115,7 +115,7 @@ function ____exports.ProjectIndex(props) -- 54
 			back, -- 91
 			props.zh and "返回" or "Back", -- 91
 			14, -- 91
-			4287788327, -- 91
+			goTheme.brand, -- 91
 			60, -- 91
 			22, -- 91
 			Vec2(1, 0.5) -- 91
@@ -154,14 +154,14 @@ function ____exports.ProjectIndex(props) -- 54
 					Vec2(38, 18), -- 110
 					Vec2(listWidth - 4, 18), -- 110
 					0.5, -- 110
-					Color(4292007621) -- 110
+					Color(goTheme.border) -- 110
 				) -- 110
 				headingBg:addTo(heading) -- 111
 				addLabel( -- 112
 					heading, -- 112
 					groupTitle, -- 112
 					12, -- 112
-					4287788327, -- 112
+					goTheme.brand, -- 112
 					8, -- 112
 					18 -- 112
 				) -- 112
@@ -203,14 +203,14 @@ function ____exports.ProjectIndex(props) -- 54
 						Vec2(8, 1), -- 121
 						Vec2(listWidth - 8, 1), -- 121
 						0.5, -- 121
-						Color(4292007621) -- 121
+						Color(goTheme.border) -- 121
 					) -- 121
 					if selected then -- 121
 						rowBg:drawSegment( -- 122
 							Vec2(5, 13), -- 122
 							Vec2(5, rowHeight - 13), -- 122
 							1.5, -- 122
-							Color(4287788327) -- 122
+							Color(goTheme.brand) -- 122
 						) -- 122
 					end -- 122
 					rowBg:addTo(row) -- 123
@@ -224,7 +224,7 @@ function ____exports.ProjectIndex(props) -- 54
 							) -- 124
 						), -- 124
 						14, -- 124
-						selected and 4287788327 or 4281349419, -- 125
+						selected and goTheme.brand or goTheme.text, -- 125
 						16, -- 125
 						rowHeight / 2 -- 125
 					) -- 125
@@ -239,7 +239,7 @@ function ____exports.ProjectIndex(props) -- 54
 				scroll.view, -- 131
 				discover and (props.discoverEmptyTitle or (props.zh and "暂无发现作品" or "No discovered games yet")) or (props.zh and "还没有本地作品" or "No local games yet"), -- 131
 				14, -- 131
-				4286349935, -- 131
+				goTheme.muted, -- 131
 				listWidth / 2, -- 132
 				listHeight / 2, -- 132
 				Vec2(0.5, 0.5) -- 132
@@ -308,16 +308,16 @@ function ____exports.ProjectIndex(props) -- 54
 				56, -- 147
 				16 -- 147
 			), -- 147
-			Color(4294638581), -- 147
+			Color(goTheme.panel), -- 147
 			1, -- 147
-			Color(4291349417) -- 147
+			Color(goTheme.border) -- 147
 		) -- 147
 		popupShape:addTo(popup) -- 147
 		local popupLabel = addLabel( -- 148
 			popup, -- 148
 			"", -- 148
 			18, -- 148
-			4287788327, -- 148
+			goTheme.brand, -- 148
 			0, -- 148
 			0, -- 148
 			Vec2(0.5, 0.5) -- 148
@@ -340,7 +340,7 @@ function ____exports.ProjectIndex(props) -- 54
 					rail, -- 156
 					groups[i + 1].key, -- 156
 					#groups > 20 and 9 or 11, -- 156
-					4286349935, -- 156
+					goTheme.muted, -- 156
 					railWidth / 2, -- 156
 					y, -- 156
 					Vec2(0.5, 0.5) -- 156
@@ -378,7 +378,7 @@ function ____exports.ProjectIndex(props) -- 54
 			do -- 164
 				local i = 0 -- 166
 				while i < #railLabels do -- 166
-					railLabels[i + 1].color3 = Color3(i == activeGroup and 4287788327 or 8159855) -- 166
+					railLabels[i + 1].color3 = Color3(i == activeGroup and goTheme.brand or goTheme.muted) -- 166
 					i = i + 1 -- 166
 				end -- 166
 			end -- 166
@@ -447,14 +447,14 @@ function ____exports.ProjectIndex(props) -- 54
 				), -- 188
 				Color(0), -- 188
 				0.5, -- 188
-				Color(props.refreshing and 4292007621 or 4291349417) -- 188
+				Color(props.refreshing and goTheme.border or goTheme.border) -- 188
 			) -- 188
 			border:addTo(refresh) -- 188
 			addLabel( -- 189
 				refresh, -- 189
 				props.refreshing and (props.zh and "刷新中…" or "Syncing…") or (props.zh and "刷新" or "Refresh"), -- 189
 				12, -- 189
-				props.refreshing and 4286349935 or 4287788327, -- 190
+				props.refreshing and goTheme.muted or goTheme.brand, -- 190
 				38, -- 190
 				22, -- 190
 				Vec2(0.5, 0.5) -- 190
@@ -463,7 +463,7 @@ function ____exports.ProjectIndex(props) -- 54
 				root, -- 191
 				"", -- 191
 				11, -- 191
-				4286349935, -- 191
+				goTheme.muted, -- 191
 				104, -- 191
 				32 -- 191
 			) -- 191
@@ -489,7 +489,7 @@ function ____exports.ProjectIndex(props) -- 54
 				root, -- 195
 				hint, -- 195
 				9, -- 195
-				4286349935, -- 195
+				goTheme.muted, -- 195
 				props.width / 2, -- 195
 				footerHeight / 2, -- 195
 				Vec2(0.5, 0.5) -- 195

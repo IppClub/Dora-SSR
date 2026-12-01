@@ -54,14 +54,14 @@ export function createTextInputView(
 	const radius = math.min(12, fieldWidth / 2, fieldHeight / 2);
 	const vertices = roundedSurfaceVertices(fieldWidth, fieldHeight, radius);
 	if (nativeSurface) {
-		paintSurface(fill, fieldWidth, fieldHeight, radius, { topColor: 0xff2a2c2f, bottomColor: background ?? 0xff1b1c1e });
+		paintSurface(fill, fieldWidth, fieldHeight, radius, { topColor: goTheme.panelRaised, bottomColor: background ?? goTheme.panel });
 	} else {
 		fill.drawPolygon(vertices, Color(background ?? goTheme.panel));
 	}
 	input.addChild(fill, -2);
 	const border = DrawNode();
 	border.tag = `${input.tag}-border`;
-	const borderColor = nativeSurface ? 0x393b3d : 0xc8d1bb;
+	const borderColor = goTheme.border;
 	border.color3 = Color3(borderColor);
 	border.drawPolygon(vertices, Color(0), nativeSurface ? 1.5 : 1, Color(0xffffffff));
 	input.addChild(border, -1);
@@ -115,7 +115,7 @@ export function createTextInputView(
 	const label = makeLabel();
 	label.tag = "remix-input-text";
 	label.lineGap = gap;
-	label.color3 = Color3(nativeSurface ? 0xf4f1e8 : goTheme.text % 0x1000000);
+	label.color3 = Color3(goTheme.text % 0x1000000);
 	content.addChild(label);
 	const placeholder = makeLabel();
 	placeholder.tag = "remix-input-placeholder";
@@ -123,11 +123,11 @@ export function createTextInputView(
 	const textTop = singleLine ? (height + singleHeight) / 2 : height;
 	placeholder.textWidth = singleLine ? -1 : width;
 	placeholder.y = textTop;
-	placeholder.color3 = Color3(nativeSurface ? 0xa8afbd : goTheme.muted % 0x1000000);
+	placeholder.color3 = Color3(goTheme.muted % 0x1000000);
 	clip.addChild(placeholder);
 	const caret = DrawNode();
 	caret.tag = "remix-input-caret";
-	caret.drawPolygon([Vec2.zero, Vec2(1, 0), Vec2(1, fontSize + 2), Vec2(0, fontSize + 2)], Color(0xffffcc33));
+	caret.drawPolygon([Vec2.zero, Vec2(1, 0), Vec2(1, fontSize + 2), Vec2(0, fontSize + 2)], Color(goTheme.brand));
 	content.addChild(caret);
 	let layout = layoutInput("", width, advance);
 	let lastText = "",
@@ -191,7 +191,7 @@ export function createTextInputView(
 			}
 			placeholder.text = hint;
 			placeholder.visible = text === "" && !focused;
-			border.color3 = Color3(focused ? (nativeSurface ? 0xffcc33 : 0xb69427) : borderColor);
+			border.color3 = Color3(focused ? goTheme.brand : borderColor);
 			active = focused;
 			index = math.max(0, math.min(layout.stops.length - 1, cursor));
 			blink = 0;

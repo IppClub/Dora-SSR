@@ -289,7 +289,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 					width = width, -- 201
 					height = height, -- 201
 					radius = 0, -- 201
-					fillColor = 942354470, -- 201
+					fillColor = goTheme.scrim, -- 201
 					renderOrder = 0 -- 201
 				}) -- 201
 			), -- 201
@@ -316,7 +316,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 					fontName = goTheme.headingFont, -- 201
 					fontSize = 18, -- 201
 					text = zh and "从模板新增配置" or "Add from template", -- 201
-					color3 = 3159339 -- 201
+					color3 = goTheme.text -- 201
 				}), -- 201
 				React.createElement( -- 201
 					"label", -- 201
@@ -328,7 +328,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 						fontName = fontName, -- 201
 						fontSize = 12, -- 201
 						text = compactText(preset.model, shortLandscape and 42 or 24), -- 201
-						color3 = 8159855 -- 201
+						color3 = goTheme.muted -- 201
 					} -- 201
 				), -- 201
 				React.createElement("label", { -- 201
@@ -339,7 +339,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 					fontName = fontName, -- 201
 					fontSize = 14, -- 201
 					text = zh and "配置模板" or "Template", -- 201
-					color3 = 8159855 -- 201
+					color3 = goTheme.muted -- 201
 				}), -- 201
 				React.createElement( -- 201
 					MobileButton, -- 258
@@ -388,7 +388,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 					fontName = fontName, -- 277
 					fontSize = 14, -- 277
 					text = "API Key", -- 277
-					color3 = 8159855 -- 277
+					color3 = goTheme.muted -- 277
 				}), -- 277
 				React.createElement("node", { -- 277
 					tag = "mobile-llm-key", -- 277
@@ -428,7 +428,7 @@ function ____exports.startMobileLLMSetup(options) -- 80
 					text = ____error, -- 306
 					textWidth = contentWidth, -- 306
 					alignment = "Left", -- 306
-					color3 = 16739179 -- 306
+					color3 = goTheme.danger -- 306
 				}), -- 306
 				React.createElement(MobileButton, { -- 306
 					tag = "mobile-llm-cancel", -- 306
@@ -805,7 +805,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 				width = width, -- 591
 				height = height, -- 591
 				radius = 0, -- 591
-				fillColor = 942354470, -- 591
+				fillColor = goTheme.scrim, -- 591
 				renderOrder = 0 -- 591
 			}) -- 591
 		) -- 591
@@ -838,7 +838,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 						fontName = goTheme.headingFont, -- 619
 						fontSize = 18, -- 619
 						text = zh and "修改 API Key" or "Update API key", -- 619
-						color3 = 3159339 -- 619
+						color3 = goTheme.text -- 619
 					}), -- 619
 					React.createElement( -- 619
 						"label", -- 619
@@ -850,7 +850,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = fontName, -- 619
 							fontSize = 13, -- 619
 							text = compactText(detail.name, shortLandscape and 44 or 28), -- 619
-							color3 = 8159855 -- 619
+							color3 = goTheme.muted -- 619
 						} -- 619
 					), -- 619
 					React.createElement("label", { -- 619
@@ -861,7 +861,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 						fontName = fontName, -- 619
 						fontSize = 13, -- 619
 						text = zh and "原 Key 不会显示，保存后立即替换" or "The current key stays hidden and will be replaced", -- 619
-						color3 = 8159855 -- 619
+						color3 = goTheme.muted -- 619
 					}), -- 619
 					React.createElement("node", { -- 619
 						tag = "mobile-llm-detail-key-input", -- 619
@@ -901,7 +901,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 						text = detailError, -- 669
 						textWidth = contentWidth, -- 669
 						alignment = "Left", -- 669
-						color3 = 16739179 -- 669
+						color3 = goTheme.danger -- 669
 					}), -- 669
 					React.createElement( -- 669
 						MobileButton, -- 686
@@ -949,7 +949,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = goTheme.headingFont, -- 712
 							fontSize = 18, -- 712
 							text = zh and "删除这个配置？" or "Delete this configuration?", -- 712
-							color3 = 3159339 -- 712
+							color3 = goTheme.text -- 712
 						}), -- 712
 						React.createElement( -- 712
 							"label", -- 712
@@ -961,7 +961,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 								fontName = fontName, -- 712
 								fontSize = 16, -- 712
 								text = compactText(detail.name, shortLandscape and 52 or 32), -- 712
-								color3 = 4294935941 -- 712
+								color3 = goTheme.danger -- 712
 							} -- 712
 						), -- 712
 						React.createElement("label", { -- 712
@@ -974,7 +974,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							text = zh and "删除后无法恢复；若它是当前配置，将自动切换到下一项。" or "This cannot be undone. The next configuration will become active.", -- 712
 							textWidth = contentWidth, -- 712
 							alignment = "Left", -- 712
-							color3 = 8159855 -- 712
+							color3 = goTheme.muted -- 712
 						}), -- 712
 						React.createElement("label", { -- 712
 							x = 20, -- 712
@@ -985,7 +985,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							text = detailError, -- 712
 							textWidth = contentWidth, -- 712
 							alignment = "Left", -- 712
-							color3 = 16739179 -- 712
+							color3 = goTheme.danger -- 712
 						}), -- 712
 						React.createElement( -- 712
 							MobileButton, -- 761
@@ -1030,7 +1030,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = goTheme.headingFont, -- 774
 							fontSize = 18, -- 774
 							text = compactText(detail.name, 28), -- 774
-							color3 = 3159339 -- 774
+							color3 = goTheme.text -- 774
 						} -- 774
 					) -- 774
 					local ____temp_21 -- 797
@@ -1043,7 +1043,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = fontName, -- 797
 							fontSize = 12, -- 797
 							text = detailError, -- 797
-							color3 = 4286505640 -- 797
+							color3 = goTheme.info -- 797
 						}) -- 797
 					else -- 797
 						____temp_21 = nil -- 808
@@ -1061,7 +1061,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = fontName, -- 785
 							fontSize = 13, -- 785
 							text = zh and "模型" or "Model", -- 785
-							color3 = 8159855 -- 785
+							color3 = goTheme.muted -- 785
 						}), -- 785
 						React.createElement( -- 785
 							"label", -- 785
@@ -1073,7 +1073,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 								fontName = fontName, -- 785
 								fontSize = 15, -- 785
 								text = compactText(detail.model, shortLandscape and 56 or 38), -- 785
-								color3 = 3159339 -- 785
+								color3 = goTheme.text -- 785
 							} -- 785
 						), -- 785
 						React.createElement("label", { -- 785
@@ -1084,7 +1084,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 							fontName = fontName, -- 785
 							fontSize = 13, -- 785
 							text = "API URL", -- 785
-							color3 = 8159855 -- 785
+							color3 = goTheme.muted -- 785
 						}), -- 785
 						React.createElement( -- 785
 							"label", -- 785
@@ -1096,7 +1096,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 								fontName = fontName, -- 785
 								fontSize = 13, -- 785
 								text = compactText(detail.url, shortLandscape and 72 or 42), -- 785
-								color3 = 3159339 -- 785
+								color3 = goTheme.text -- 785
 							} -- 785
 						), -- 785
 						React.createElement( -- 785
@@ -1109,7 +1109,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 								fontName = fontName, -- 785
 								fontSize = 13, -- 785
 								text = ((zh and "上下文" or "Context") .. "  ") .. tostring(detail.contextWindow), -- 785
-								color3 = 8159855 -- 785
+								color3 = goTheme.muted -- 785
 							} -- 785
 						), -- 785
 						React.createElement( -- 785
@@ -1191,7 +1191,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 					fontName = goTheme.headingFont, -- 927
 					fontSize = 18, -- 927
 					text = zh and "Agent 配置" or "Agent settings", -- 927
-					color3 = 3159339 -- 927
+					color3 = goTheme.text -- 927
 				}), -- 927
 				React.createElement("label", { -- 927
 					x = 20, -- 927
@@ -1201,7 +1201,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 					fontName = fontName, -- 927
 					fontSize = 13, -- 927
 					text = options.taskRunning and (zh and "切换将在下一轮生效" or "Changes apply to the next run") or (zh and "选择模型，或管理 API Key" or "Choose a model or manage API keys"), -- 927
-					color3 = 8159855 -- 927
+					color3 = goTheme.muted -- 927
 				}), -- 927
 				React.createElement( -- 927
 					"node", -- 927
@@ -1260,16 +1260,16 @@ function ____exports.startMobileLLMManager(options) -- 428
 										width = contentWidth, -- 988
 										height = 54, -- 988
 										radius = 10, -- 988
-										fillColor = selected and 4294439641 or 0, -- 988
+										fillColor = selected and goTheme.selected or 0, -- 988
 										borderWidth = selected and 1 or 0, -- 988
-										borderColor = 4292134804 -- 988
+										borderColor = goTheme.border -- 988
 									}), -- 988
 									React.createElement(GoIcon, { -- 988
 										name = selected and "checked" or "circle", -- 988
 										x = 11, -- 988
 										y = 18, -- 988
 										size = 18, -- 988
-										color = selected and 4288444956 or 4288323212 -- 988
+										color = selected and goTheme.brand or goTheme.muted -- 988
 									}), -- 988
 									React.createElement( -- 988
 										"label", -- 988
@@ -1280,7 +1280,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 											fontName = fontName, -- 988
 											fontSize = 14, -- 988
 											text = fitConfigText(item.name, 14, contentWidth - (selected and 128 or 88)), -- 988
-											color3 = 3159339 -- 988
+											color3 = goTheme.text -- 988
 										} -- 988
 									), -- 988
 									React.createElement( -- 988
@@ -1292,7 +1292,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 											fontName = fontName, -- 988
 											fontSize = 11, -- 988
 											text = fitConfigText(item.model, 11, contentWidth - 88), -- 988
-											color3 = 8159855 -- 988
+											color3 = goTheme.muted -- 988
 										} -- 988
 									) -- 988
 								) -- 988
@@ -1305,7 +1305,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 										fontName = fontName, -- 1029
 										fontSize = 11, -- 1029
 										text = switchPending and (zh and "下一轮" or "Next") or (options.taskRunning and (zh and "本轮" or "Running") or (zh and "当前" or "Current")), -- 1029
-										color3 = 9598247 -- 1029
+										color3 = goTheme.brand -- 1029
 									}) -- 1029
 								else -- 1029
 									____selected_27 = nil -- 1051

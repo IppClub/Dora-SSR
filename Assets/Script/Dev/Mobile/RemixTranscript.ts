@@ -164,16 +164,16 @@ function makeActionRow(actions: RemixTranscriptAction[], width: number, scale: n
 		button.onTapped(action.onTapped);
 		pressFeedback(button);
 		const bg = DrawNode();
-		if (action.primary) drawCapsule(bg, buttonWidth, 38, 0xffffcc33);
+		if (action.primary) drawCapsule(bg, buttonWidth, 38, goTheme.brand);
 		else {
-			drawCapsule(bg, buttonWidth, 38, 0xffc8cba9);
-			drawCapsule(bg, buttonWidth, 38, 0xfff7f2d9, 1);
+			drawCapsule(bg, buttonWidth, 38, goTheme.border);
+			drawCapsule(bg, buttonWidth, 38, goTheme.button, 1);
 		}
 		button.addChild(bg);
 		const label = Label(font, math.floor(14 * scale), true);
 		if (label) {
 			label.position = Vec2(buttonWidth / 2, 19);
-			label.color3 = Color3(action.primary ? 0x17130a : 0x5f6a40);
+			label.color3 = Color3(action.primary ? goTheme.onAccent : goTheme.buttonText);
 			label.text = action.text;
 			button.addChild(label);
 		}
@@ -207,7 +207,7 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 		top += l.height + 9;
 	};
 	if (!item.user) {
-		add(item.title, 11, 0x495640);
+		add(item.title, 11, goTheme.buttonText);
 		if (!item.activity) {
 			labels[0].label.x = 34;
 			labels[0].top = 5;
@@ -218,11 +218,11 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 		add(
 			block.text,
 			block.kind === "heading1" ? 17 : block.kind === "heading2" ? 15 : 13,
-			block.kind === "code" ? 0x8a7027 : 0x30352b,
+			block.kind === "code" ? goTheme.brand : goTheme.text,
 			block.kind === "code",
 		);
 	if (!item.user && !item.activity) {
-		add(zh ? "复制" : "Copy", 10, 0x859075);
+		add(zh ? "复制" : "Copy", 10, goTheme.muted);
 		const copy = labels[labels.length - 1]?.label;
 		if (copy !== undefined) {
 			copy.tag = "remix-copy";
@@ -239,9 +239,9 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 				width: bubbleWidth,
 				height: card.height,
 				radius: item.user ? 15 : 10,
-				fillColor: item.user ? 0xfffafbf5 : 0x35ffffff,
+				fillColor: item.user ? goTheme.panel : goTheme.panelRaised,
 				borderWidth: item.user ? 0.6 : 0,
-				borderColor: 0x99ffffff,
+				borderColor: goTheme.border,
 				shadow: item.user,
 			}),
 		);
@@ -298,7 +298,7 @@ export function createRemixTranscript() {
 	const scroll = ScrollArea({ width: 1, height: 1, paddingX: 0, paddingY: 40, scrollBar: false }) as Scroll;
 	scroll.tag = "remix-scroll";
 	scroll.addTo(node);
-	const latest = createGoIcon("down", 18, 0xff6c7e56);
+	const latest = createGoIcon("down", 18, goTheme.buttonText);
 	const latestButton = Node();
 	latestButton.tag = "remix-latest";
 	latestButton.size = Size(44, 44);
@@ -325,8 +325,8 @@ export function createRemixTranscript() {
 	let lastTouchMotion = 0;
 	let rows: { id: string; signature: string; node: Node.Type }[] = [];
 	const maxOffset = () => math.max(0, total - height);
-	hintBackground.drawDot(Vec2(22, 22), 17, Color(0xffc8d1bb));
-	hintBackground.drawDot(Vec2(22, 22), 16, Color(0xfffcfdf6));
+	hintBackground.drawDot(Vec2(22, 22), 17, Color(goTheme.border));
+	hintBackground.drawDot(Vec2(22, 22), 16, Color(goTheme.panel));
 	let hintVisible: boolean | undefined;
 	const updateHint = () => {
 		const visible = maxOffset() > 24 && !following;

@@ -53,7 +53,7 @@ function ____exports.Cartridge(props) -- 9
 			React.createElement( -- 39
 				"draw-node", -- 39
 				{x = 92, y = 83.5}, -- 39
-				React.createElement("rect-shape", {width = 184, height = 167, fillColor = 4293389023}) -- 39
+				React.createElement("rect-shape", {width = 184, height = 167, fillColor = goTheme.panelRaised}) -- 39
 			), -- 39
 			React.createElement("label", { -- 39
 				x = 92, -- 39
@@ -62,7 +62,7 @@ function ____exports.Cartridge(props) -- 9
 				fontSize = 18, -- 39
 				text = props.entry.title, -- 39
 				textWidth = 156, -- 39
-				color3 = 6253120 -- 39
+				color3 = goTheme.buttonText -- 39
 			}) -- 39
 		) -- 39
 	end -- 39

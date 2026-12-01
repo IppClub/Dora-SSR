@@ -13,11 +13,14 @@ D.thread(function()
  local hidden,feed={},nil
  D.Director.systemUI:eachChild(function(n) if n.tag=='mobile-feed' or n.tag=='mobile-remix' then hidden[#hidden+1]={n,n.visible};n.visible=false end;return false end)
  local ok,err=xpcall(function()
-  local played,current=0,nil
+  local played,current,remixed=0,nil,0
   local icons = require('Dev.Mobile.Visual')
   local toNode = require('DoraX').toNode
-  for name in pairs(require('Dev.Mobile.GoIconPaths').goIconPaths) do
+  local catalog = assert(require('json').decode(D.Content:load('Image/GoUI/icons.json')))
+  local target = D.RenderTarget(24, 24)
+  for name in pairs(catalog.icons) do
    local glyph = assert(toNode(icons.GoIcon({name=name, size=24, color=0x807a944e})), name)
+   target:renderWithClear(glyph, D.Color(0))
    check(D.tolua.type(glyph) == 'DrawNode' and glyph.width == 24 and glyph.height == 24
     and glyph.color3:toRGB() == 0x7a944e and math.abs(glyph.opacity - 128/255) < 0.001,
     'Lucide icon uses native geometry, size and tint: ' .. name)
@@ -25,7 +28,7 @@ D.thread(function()
   end
   local entries={}
   for i=1,3 do entries[i]={id='motion'..i,title='交互检查 '..i,description='连续拖动、回弹与入槽',kind='local',bannerFile='Image/banner.jpg'} end
-  feed=Feed.startMobileFeed({getLocalEntries=function()return entries end,getDiscoverEntries=function()return {{id='discover',title='发现',kind='discover'}} end,onCurrentEntryChanged=function(e)current=e.id end,onPlay=function()played=played+1 end,onRemix=function()end,onSwitchMode=function()end,createProject=function()return {success=false,error='test'}end})
+  feed=Feed.startMobileFeed({getLocalEntries=function()return entries end,getDiscoverEntries=function()return {{id='discover',title='发现',kind='discover'}} end,onCurrentEntryChanged=function(e)current=e.id end,onPlay=function()played=played+1 end,onRemix=function()remixed=remixed+1 end,onSwitchMode=function()end,createProject=function()return {success=false,error='test'}end})
   D.sleep(0.3);shot('motion-idle')
   local button=find(feed,'mobile-feed-create');local bx,by=button.x,button.y
   button:emit('TapBegan');D.sleep(0.06)
@@ -57,13 +60,21 @@ D.thread(function()
   scene:emit('TapBegan');check(math.abs(card.x-interrupted)<0.01,'regrab preserves interrupted return position')
   scene:emit('TapMoved',{delta=D.Vec2(-15,0)});scene:emit('TapEnded');D.sleep(0.28)
   check(math.abs(card.x-cx)<0.01 and math.abs(card.angle)<0.01 and slot.opacity<0.001,'cancel restores complete idle pose')
+  local cable=find(feed,'mobile-feed-remix-cable')
+  scene:emit('TapBegan');scene:emit('TapMoved',{delta=D.Vec2(28,0)});scene:emit('TapEnded');D.sleep(.3)
+  check(remixed==0 and cable.opacity<.01,'short right drag retracts the cable')
+  scene:emit('TapBegan');scene:emit('TapMoved',{delta=D.Vec2(130,0)});scene:emit('TapEnded');D.sleep(.25)
+  check(remixed==0 and math.abs(cable.x-card.x-card.width/2+4)<1,'plug seats at the cartridge edge before Remix opens')
+  shot('motion-remix-connected');D.sleep(.22)
+  check(remixed==1 and played==0,'right drag opens Remix exactly once')
+  scene=find(feed,'mobile-feed-scene')
   scene:emit('TapBegan');scene:emit('TapMoved',{delta=D.Vec2(0,160)});scene:emit('TapEnded');D.sleep(0.4)
   check(current=='motion2','vertical swipe advances feed after settle')
   scene=find(feed,'mobile-feed-scene');card=find(feed,'mobile-feed-cartridge');slot=find(feed,'mobile-feed-slot')
   scene:emit('TapBegan');scene:emit('TapMoved',{delta=D.Vec2(-110,0)});local startX=card.x;scene:emit('TapEnded')
   check(math.abs(card.x-startX)<0.01,'insertion starts at dragged pose')
-  D.sleep(0.18);shot('motion-turn');check(card.angleY > 20 and card.angleY < 68 and card.angle > 2,'insertion tilts counterclockwise before aligning to slot')
-  D.sleep(0.35);shot('motion-seat');check(math.abs(card.x-D.App.safeArea.left-131.5)<10 and math.abs(card.y-cy)<0.1,'terminal pose sits at left slot mouth')
+  D.sleep(0.18);shot('motion-turn');check(card.angleY == 0 and math.abs(card.scaleX-card.scaleY)<0.001,'alignment preserves cartridge proportions')
+  D.sleep(0.35);shot('motion-seat');check(math.abs(card.x+card.width*card.scaleX/2-slot.x-143.5-18)<10 and math.abs(card.y-cy)<0.1,'terminal pose sits at left slot mouth')
   check(played==0,'seated pose remains visible before launching')
   D.emit('AppChange', 'Size')
   find(feed, 'mobile-feed-play'):emit('Tapped')

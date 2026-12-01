@@ -270,7 +270,7 @@ export function startWorkspacePanel(options: {
 			<node x={-width / 2} y={-height / 2} width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true}>
 				<node width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={close}>
 					<draw-node x={width / 2} y={height / 2}>
-						<rect-shape width={width} height={height} fillColor={0x66515a45} />
+						<rect-shape width={width} height={height} fillColor={goTheme.scrim} />
 					</draw-node>
 				</node>
 				<node
@@ -295,7 +295,7 @@ export function startWorkspacePanel(options: {
 						text={title}
 						textWidth={w - 85}
 						alignment={TextAlign.Left}
-						color3={0x30352b}
+						color3={goTheme.text}
 					/>
 					<node
 						tag="workspace-close"
@@ -397,7 +397,7 @@ export function startWorkspacePanel(options: {
 								fontName={goTheme.font}
 								fontSize={13}
 								text={text}
-								color3={0x5f6a40}
+								color3={goTheme.buttonText}
 								alignment={TextAlign.Left}
 							/>
 						</node>,
@@ -417,7 +417,7 @@ export function startWorkspacePanel(options: {
 						text={zh ? "恢复本轮修改前的文件，对话记录会保留。" : "Restore files before this task. Chat history stays."}
 						textWidth={w - 44}
 						alignment={TextAlign.Left}
-						color3={0x5f6a40}
+						color3={goTheme.buttonText}
 					/>,
 				),
 			);
@@ -440,7 +440,7 @@ export function startWorkspacePanel(options: {
 			scroll.position = Vec2(w / 2, 70 + (h - 145) / 2);
 			sheet.addChild(scroll);
 			let y = h - 145;
-			const text = (value: string, color = 0x5f6a40) => {
+			const text = (value: string, color = goTheme.buttonText) => {
 				const label = Label(goTheme.font, 13, true);
 				if (!label) return;
 				label.anchor = Vec2(0, 1);
@@ -497,7 +497,7 @@ export function startWorkspacePanel(options: {
 								text={file}
 								textWidth={w - 55}
 								alignment={TextAlign.Left}
-								color3={0x5f6a40}
+								color3={goTheme.buttonText}
 							/>
 						</node>,
 					);
@@ -509,9 +509,9 @@ export function startWorkspacePanel(options: {
 				const review = id > 0 ? reviewAppliedTaskChanges(id) : undefined;
 				if (review && review.files.length > 0) {
 					review.files.forEach((f) => {
-						text(f.path, 0x30352b);
-						text("− " + f.beforeContent.slice(0, 2000), 0xa86656);
-						text("+ " + f.afterContent.slice(0, 2000), 0x5c8053);
+						text(f.path, goTheme.text);
+						text("− " + f.beforeContent.slice(0, 2000), goTheme.danger);
+						text("+ " + f.afterContent.slice(0, 2000), goTheme.info);
 					});
 					add(
 						toNode(
@@ -586,7 +586,7 @@ export function startWorkspacePanel(options: {
 						fontSize={12}
 						text={notice}
 						textWidth={w - 40}
-						color3={0x99664d}
+						color3={goTheme.danger}
 						alignment={TextAlign.Left}
 					/>,
 				),

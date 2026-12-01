@@ -2,16 +2,16 @@
 
 `go-materials.html` is a self-contained snapshot of the approved GoModel material CSS. It produces static cartridge and console textures. The application never loads HTML or a WebView; live artwork, text, layout, gestures and navigation use Dora nodes.
 
-Go's functional icons come from [Lucide](https://lucide.dev). The [icon manifest](../../Assets/Image/GoUI/icons.json) maps Go names to upstream names and records the pinned version, 24-unit canvas and 2-unit stroke width. To add an icon, edit this mapping and regenerate the path data from the repository root.
+Go's functional icons come from [Lucide](https://lucide.dev). The [icon manifest](../../Assets/Image/GoUI/icons.json) maps Go names to upstream names and records the pinned version, 24-unit canvas and 2-unit stroke width. To add an icon, edit this mapping and regenerate the meshes from the repository root.
 
 ```sh
 npm ci --prefix Tools/design
 npm run icons --prefix Tools/design
 ```
 
-The generator reads Lucide’s `icon-nodes.json`, expands relative coordinates and converts SVG arcs to cubic Bézier curves. It writes [GoIconPaths.ts](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and copies the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. `GoIcon` draws the paths at the requested size and tint.
+The generator expands Lucide’s SVG strokes with round joins and caps, merges overlapping strokes and triangulates the resulting outlines. It writes the [contours and triangles](../../Assets/Image/GoUI/icon-meshes.json), the [typed icon names](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. At the requested size and tint, `GoIcon` uses a native `DrawNode` to draw the solid interior and fade coverage across one display pixel along each contour, including holes.
 
-`Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, a 400ms turn/alignment plus 160ms insertion, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
+`Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, 280ms of alignment followed by a 280ms straight slide behind the slot opening, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
 
 The cartridge is 236 × 308 logical pixels with a 24 px transparent shadow margin. Textures are exported at 3×. The live cover rectangle is (26, 59, 184, 167) in top-left HTML coordinates, or (26, 82, 184, 167) in bottom-left Dora coordinates.
 

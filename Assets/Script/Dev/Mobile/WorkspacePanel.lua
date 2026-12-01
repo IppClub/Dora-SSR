@@ -388,7 +388,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 				React.createElement( -- 269
 					"draw-node", -- 269
 					{x = width / 2, y = height / 2}, -- 269
-					React.createElement("rect-shape", {width = width, height = height, fillColor = 1716607557}) -- 269
+					React.createElement("rect-shape", {width = width, height = height, fillColor = goTheme.scrim}) -- 269
 				) -- 269
 			), -- 269
 			React.createElement( -- 269
@@ -422,7 +422,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 					text = title, -- 269
 					textWidth = w - 85, -- 269
 					alignment = "Left", -- 269
-					color3 = 3159339 -- 269
+					color3 = goTheme.text -- 269
 				}), -- 269
 				React.createElement( -- 269
 					"node", -- 269
@@ -541,7 +541,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 						fontName = goTheme.font, -- 379
 						fontSize = 13, -- 379
 						text = text, -- 379
-						color3 = 6253120, -- 379
+						color3 = goTheme.buttonText, -- 379
 						alignment = "Left" -- 379
 					}) -- 379
 				))) end -- 379
@@ -557,7 +557,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 				text = zh and "恢复本轮修改前的文件，对话记录会保留。" or "Restore files before this task. Chat history stays.", -- 408
 				textWidth = w - 44, -- 408
 				alignment = "Left", -- 408
-				color3 = 6253120 -- 408
+				color3 = goTheme.buttonText -- 408
 			}))) -- 408
 			add(toNode(React.createElement( -- 424
 				MobileButton, -- 426
@@ -581,7 +581,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 			local y = h - 145 -- 442
 			local function text(value, color) -- 443
 				if color == nil then -- 443
-					color = 6253120 -- 443
+					color = goTheme.buttonText -- 443
 				end -- 443
 				local label = Label(goTheme.font, 13, true) -- 444
 				if not label then -- 444
@@ -650,7 +650,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 								text = file, -- 471
 								textWidth = w - 55, -- 471
 								alignment = "Left", -- 471
-								color3 = 6253120 -- 471
+								color3 = goTheme.buttonText -- 471
 							}) -- 471
 						)) -- 471
 						if node then -- 471
@@ -672,14 +672,14 @@ function ____exports.startWorkspacePanel(options) -- 50
 					__TS__ArrayForEach( -- 511
 						review.files, -- 511
 						function(____, f) -- 511
-							text(f.path, 3159339) -- 512
+							text(f.path, goTheme.text) -- 512
 							text( -- 513
 								"− " .. string.sub(f.beforeContent, 1, 2000), -- 513
-								11036246 -- 513
+								goTheme.danger -- 513
 							) -- 513
 							text( -- 514
 								"+ " .. string.sub(f.afterContent, 1, 2000), -- 514
-								6062163 -- 514
+								goTheme.info -- 514
 							) -- 514
 						end -- 511
 					) -- 511
@@ -772,7 +772,7 @@ function ____exports.startWorkspacePanel(options) -- 50
 				fontSize = 12, -- 579
 				text = notice, -- 579
 				textWidth = w - 40, -- 579
-				color3 = 10053197, -- 579
+				color3 = goTheme.danger, -- 579
 				alignment = "Left" -- 579
 			}))) -- 579
 		end -- 579

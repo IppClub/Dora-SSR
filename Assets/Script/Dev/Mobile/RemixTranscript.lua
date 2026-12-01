@@ -210,14 +210,14 @@ local function makeActionRow(actions, width, scale) -- 147
 			pressFeedback(button) -- 165
 			local bg = DrawNode() -- 166
 			if action.primary then -- 166
-				drawCapsule(bg, buttonWidth, 38, 4294954035) -- 167
+				drawCapsule(bg, buttonWidth, 38, goTheme.brand) -- 167
 			else -- 167
-				drawCapsule(bg, buttonWidth, 38, 4291349417) -- 169
+				drawCapsule(bg, buttonWidth, 38, goTheme.border) -- 169
 				drawCapsule( -- 170
 					bg, -- 170
 					buttonWidth, -- 170
 					38, -- 170
-					4294439641, -- 170
+					goTheme.button, -- 170
 					1 -- 170
 				) -- 170
 			end -- 170
@@ -229,7 +229,7 @@ local function makeActionRow(actions, width, scale) -- 147
 			) -- 173
 			if label then -- 173
 				label.position = Vec2(buttonWidth / 2, 19) -- 175
-				label.color3 = Color3(action.primary and 1512202 or 6253120) -- 176
+				label.color3 = Color3(action.primary and goTheme.onAccent or goTheme.buttonText) -- 176
 				label.text = action.text -- 177
 				button:addChild(label) -- 178
 			end -- 178
@@ -275,7 +275,7 @@ local function makeCard(item, width, scale, zh) -- 185
 		top = top + (l.height + 9) -- 207
 	end -- 196
 	if not item.user then -- 196
-		add(item.title, 11, 4806208) -- 210
+		add(item.title, 11, goTheme.buttonText) -- 210
 		if not item.activity then -- 210
 			labels[1].label.x = 34 -- 212
 			labels[1].top = 5 -- 213
@@ -283,10 +283,10 @@ local function makeCard(item, width, scale, zh) -- 185
 		end -- 214
 	end -- 214
 	for ____, block in ipairs(parseLightMarkdown(item.text)) do -- 217
-		add(block.text, block.kind == "heading1" and 17 or (block.kind == "heading2" and 15 or 13), block.kind == "code" and 9072679 or 3159339, block.kind == "code") -- 218
+		add(block.text, block.kind == "heading1" and 17 or (block.kind == "heading2" and 15 or 13), block.kind == "code" and goTheme.brand or goTheme.text, block.kind == "code") -- 218
 	end -- 218
 	if not item.user and not item.activity then -- 218
-		add(zh and "复制" or "Copy", 10, 8753269) -- 225
+		add(zh and "复制" or "Copy", 10, goTheme.muted) -- 225
 		local ____opt_25 = labels[#labels] -- 225
 		local copy = ____opt_25 and ____opt_25.label -- 226
 		if copy ~= nil then -- 226
@@ -303,9 +303,9 @@ local function makeCard(item, width, scale, zh) -- 185
 			width = bubbleWidth, -- 239
 			height = card.height, -- 240
 			radius = item.user and 15 or 10, -- 241
-			fillColor = item.user and 4294638581 or 905969663, -- 242
+			fillColor = item.user and goTheme.panel or goTheme.panelRaised, -- 242
 			borderWidth = item.user and 0.6 or 0, -- 243
-			borderColor = 2583691263, -- 244
+			borderColor = goTheme.border, -- 244
 			shadow = item.user -- 245
 		})) -- 245
 		if bg then -- 245
@@ -370,7 +370,7 @@ function ____exports.createRemixTranscript() -- 294
 	}) -- 298
 	scroll.tag = "remix-scroll" -- 299
 	scroll:addTo(node) -- 300
-	local latest = createGoIcon("down", 18, 4285300310) -- 301
+	local latest = createGoIcon("down", 18, goTheme.buttonText) -- 301
 	local latestButton = Node() -- 302
 	latestButton.tag = "remix-latest" -- 303
 	latestButton.size = Size(44, 44) -- 304
@@ -402,12 +402,12 @@ function ____exports.createRemixTranscript() -- 294
 	hintBackground:drawDot( -- 328
 		Vec2(22, 22), -- 328
 		17, -- 328
-		Color(4291350971) -- 328
+		Color(goTheme.border) -- 328
 	) -- 328
 	hintBackground:drawDot( -- 329
 		Vec2(22, 22), -- 329
 		16, -- 329
-		Color(4294770166) -- 329
+		Color(goTheme.panel) -- 329
 	) -- 329
 	local hintVisible -- 330
 	local function updateHint() -- 331
