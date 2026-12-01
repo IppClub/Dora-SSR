@@ -28,6 +28,7 @@ int dora_emit(lua_State* L);
 
 /* Audio */
 int dora_audio_render_music_async(lua_State* L);
+int dora_audio_encode_ogg(lua_State* L);
 
 /* Path */
 int Path_create(lua_State* L);

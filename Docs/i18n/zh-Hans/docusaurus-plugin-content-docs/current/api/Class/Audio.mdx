@@ -240,3 +240,10 @@ setListenerVelocity: function(self: Audio, velocityX: number, velocityY: number,
 | velocityX | number | x 轴速度。 |
 | velocityY | number | y 轴速度。 |
 | velocityZ | number | z 轴速度。 |
+## encodeOgg
+
+原生引擎支持将标准 16 位 PCM WAV 编码为 Ogg Vorbis。传入两个绝对路径及可选的编码质量（0 到 1，默认为 0.5）。返回成功标记，失败时第二个返回值为错误消息。
+
+```lua
+local ok, message = Audio:encodeOgg(inputPath, outputPath, 0.7)
+```
