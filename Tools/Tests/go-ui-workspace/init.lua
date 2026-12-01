@@ -184,6 +184,17 @@ D.thread(function()
 		end
 		selectAndActivate(host, "remix-play")
 		check(scenario.previews == 2 and not host.visible, "saving a declaration keeps the project playable")
+		host.visible = true
+		host:emit("ResumePreview")
+		open("changes")
+		selectAndActivate(panel, "workspace-rollback")
+		assert(D.Content:save(declarations, "declare const external: number;"))
+		selectAndActivate(panel, "workspace-rollback-confirm")
+		check(D.Content:load(declarations) == "declare const external: number;", "rollback preserves edits made after reviewing the change")
+		assert(D.Content:save(declarations, declaration))
+		selectAndActivate(panel, "workspace-rollback")
+		selectAndActivate(panel, "workspace-rollback-confirm")
+		check(D.Content:load(declarations) == "" and not find(panel, "workspace-rollback"), "confirmed rollback restores the file and consumes the checkpoint")
 	end, debug.traceback)
 	if panel and panel.parent then panel:removeFromParent(true) end
 	if host and host.parent then host:removeFromParent(true) end
