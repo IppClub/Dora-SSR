@@ -180,7 +180,9 @@ export function startWorkspacePanel(options: {
 		saving = true;
 		notice = zh ? "正在检查并构建…" : "Checking and building…";
 		render();
-		const compiled = ["ts", "tsx", "lua", "yue", "tl", "xml", "yarn"].indexOf(Path.getExt(path)) >= 0;
+		const ext = Path.getExt(path);
+		const declaration = (ext === "ts" || ext === "tsx") && Path.getExt(Path.getName(path)) === "d";
+		const compiled = !declaration && ["ts", "tsx", "lua", "yue", "tl", "xml", "yarn"].indexOf(ext) >= 0;
 		const checked = compiled ? await checkBuild(options.state.failedBuilds["."] ? "." : path) : { success: true, message: "" };
 		saving = false;
 		if (disposed) return;

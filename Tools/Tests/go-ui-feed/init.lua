@@ -42,14 +42,18 @@ D.thread(function()
 		local remote = {id = "remote", title = "Remote fixture", description = "Download fixture",
 			kind = "discover", resource = {id = "remote"}}
 		local catalogRequests, prepareCalls, syncCalls, plays = {}, {}, {}, {}
+		local catalogEntries = {remote}
+		local deferRefresh, finishRefresh = false, nil
+		local draft, createDraft
+		local attemptedNames = {}
 		local dirtyPath
 		feed = Feed.startMobileFeed({
 			getLocalEntries = function(dirty) if dirty then dirtyPath = dirty end; return {localItem} end,
-			getDiscoverEntries = function() return {remote} end,
+			getDiscoverEntries = function() return catalogEntries end,
 			syncDiscover = function(progress, done, force)
 				catalogRequests[#catalogRequests + 1] = force
 				progress("Fixture catalog update")
-				done(true)
+				if deferRefresh then finishRefresh = done else done(true) end
 			end,
 			prepare = function(entry, repair, progress, done, canceled)
 				prepareCalls[#prepareCalls + 1] = {entry = entry, repair = repair, done = done, canceled = canceled}
@@ -62,7 +66,16 @@ D.thread(function()
 				else done(false, nil, "Fixture local edits", true) end
 			end,
 			onPlay = function(entry) plays[#plays + 1] = entry end,
-			onRemix = function() error("unexpected Remix activation") end,
+			onRemix = function(entry, create)
+				assert(create, "unexpected Remix activation")
+				draft, createDraft = entry, create
+			end,
+			createProject = function(name, language)
+				attemptedNames[#attemptedNames + 1] = name
+				assert(language == "typescript", "draft language changed")
+				if name == "Existing" then return {success = false, error = "target-existed"} end
+				return {success = true, entry = {id = name, title = name, workDir = name, kind = "local"}}
+			end,
 		})
 		D.sleep(0.15)
 		check(#catalogRequests == 1 and catalogRequests[1] == false, "feed starts with a non-forced catalog refresh")
@@ -85,6 +98,17 @@ D.thread(function()
 		tap(feed, "mobile-feed-sync")
 		tap(feed, "mobile-feed-sync-force")
 		check(#syncCalls == 3 and syncCalls[3].force == true and dirtyPath == "local", "force confirmation syncs and reloads the changed project")
+
+		tap(feed, "mobile-feed-create")
+		assert(find(feed, "mobile-project-create-input")):emit("TextInput", "Existing")
+		tap(feed, "mobile-project-create-submit")
+		check(draft and createDraft and #attemptedNames == 0, "opening a draft defers its creation")
+		check(createDraft().error == "target-existed", "the original draft name collides")
+		draft.title = "Renamed"
+		local retried = createDraft()
+		check(retried.success and retried.entry.workDir == "Renamed" and #attemptedNames == 2
+			and attemptedNames[1] == "Existing" and attemptedNames[2] == "Renamed",
+			"retrying a renamed draft uses the new directory name")
 
 		button("leftshoulder")
 		check(find(feed, "mobile-feed-card-remote"), "left shoulder opens Discover")
@@ -111,6 +135,18 @@ D.thread(function()
 		check(#prepareCalls == 2 and prepareCalls[2].repair and not prepareCalls[2].canceled(), "repair retry starts with a fresh cancellation state")
 		prepareCalls[2].done(true, {workDir = "remote", fileName = "remote.lua"})
 		check(#plays == 1 and plays[1].fileName == "remote.lua", "successful retry hands off the installed entry")
+
+		deferRefresh = true
+		button("start")
+		button("x")
+		assert(finishRefresh, "refresh was not requested")
+		button("b")
+		tap(feed, "mobile-feed-play")
+		catalogEntries = {{id = "replacement", title = "Replacement fixture", kind = "discover", installed = true}}
+		finishRefresh(true)
+		D.sleep(0.9)
+		check(#plays == 2 and plays[2].id == remote.id,
+			"catalog replacement during cartridge insertion plays the originally selected game exactly once")
 	end, debug.traceback)
 	if feed and feed.parent then feed:removeFromParent(true) end
 	D.Content:save(reportPath, json.encode({

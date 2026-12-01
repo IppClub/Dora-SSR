@@ -43,7 +43,7 @@ export function MobileButton(props: {
 			opacity={props.disabled ? 0.4 : 1}
 			touchEnabled={!props.disabled}
 			swallowTouches={true}
-			onTapped={props.onTapped}
+			onTapped={props.disabled ? undefined : props.onTapped}
 			onMount={pressFeedback}
 		>
 			<RoundedSurface
@@ -121,7 +121,7 @@ export function MobileChoiceButton(props: {
 			opacity={props.disabled ? 0.45 : 1}
 			touchEnabled={!props.disabled}
 			swallowTouches={true}
-			onTapped={props.onTapped}
+			onTapped={props.disabled ? undefined : props.onTapped}
 			onMount={pressFeedback}
 		>
 			<RoundedSurface

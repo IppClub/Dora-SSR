@@ -29,7 +29,13 @@ function ____exports.pressFeedback(target) -- 4
 		visual:stopAllActions() -- 23
 		visual:perform(Scale(App.reducedMotion and 0 or (pressed and 0.1 or 0.18), visual.scaleX, pressed and not App.reducedMotion and 0.94 or 1, pressed and Ease.OutCubic or Ease.OutBack)) -- 24
 	end -- 6
-	target:onTapBegan(function() return animate(true) end) -- 33
-	target:onTapEnded(function() return animate(false) end) -- 34
+	target:slot( -- 34
+		"TapBegan", -- 34
+		function() return animate(true) end -- 34
+	) -- 34
+	target:slot( -- 35
+		"TapEnded", -- 35
+		function() return animate(false) end -- 35
+	) -- 35
 end -- 4
 return ____exports -- 4

@@ -225,592 +225,591 @@ function ____exports.startWorkspacePanel(options) -- 44
 			saving = true -- 180
 			notice = zh and "正在检查并构建…" or "Checking and building…" -- 181
 			render() -- 182
-			local compiled = __TS__ArrayIndexOf( -- 183
-				{ -- 183
-					"ts", -- 183
-					"tsx", -- 183
-					"lua", -- 183
-					"yue", -- 183
-					"tl", -- 183
-					"xml", -- 183
-					"yarn" -- 183
-				}, -- 183
-				Path:getExt(path) -- 183
-			) >= 0 -- 183
-			local checked = compiled and __TS__Await(checkBuild(options.state.failedBuilds["."] and "." or path)) or ({success = true, message = ""}) -- 184
-			saving = false -- 185
-			if disposed then -- 185
-				return ____awaiter_resolve(nil) -- 185
-			end -- 185
-			notice = checked.success and (zh and "已保存" or "Saved") or (zh and "已保存，构建失败：" or "Saved; build failed: ") .. checked.message -- 187
-			local ____options_onChanged_2 = options.onChanged -- 188
-			local ____checked_success_1 -- 188
-			if checked.success then -- 188
-				____checked_success_1 = nil -- 188
-			else -- 188
-				____checked_success_1 = notice -- 188
-			end -- 188
-			____options_onChanged_2(____checked_success_1) -- 188
-			render() -- 189
-		end) -- 189
+			local ext = Path:getExt(path) -- 183
+			local declaration = (ext == "ts" or ext == "tsx") and Path:getExt(Path:getName(path)) == "d" -- 184
+			local compiled = not declaration and __TS__ArrayIndexOf({ -- 185
+				"ts", -- 185
+				"tsx", -- 185
+				"lua", -- 185
+				"yue", -- 185
+				"tl", -- 185
+				"xml", -- 185
+				"yarn" -- 185
+			}, ext) >= 0 -- 185
+			local checked = compiled and __TS__Await(checkBuild(options.state.failedBuilds["."] and "." or path)) or ({success = true, message = ""}) -- 186
+			saving = false -- 187
+			if disposed then -- 187
+				return ____awaiter_resolve(nil) -- 187
+			end -- 187
+			notice = checked.success and (zh and "已保存" or "Saved") or (zh and "已保存，构建失败：" or "Saved; build failed: ") .. checked.message -- 189
+			local ____options_onChanged_2 = options.onChanged -- 190
+			local ____checked_success_1 -- 190
+			if checked.success then -- 190
+				____checked_success_1 = nil -- 190
+			else -- 190
+				____checked_success_1 = notice -- 190
+			end -- 190
+			____options_onChanged_2(____checked_success_1) -- 190
+			render() -- 191
+		end) -- 191
 	end -- 135
-	local function files() -- 191
-		local result = {} -- 192
-		local visit -- 193
-		visit = function(folder, depth) -- 193
-			if depth > 8 or #result >= 250 then -- 193
-				return -- 194
-			end -- 194
-			for ____, file in ipairs(Content:getFiles(Path(workspace, folder))) do -- 195
-				if #result >= 250 then -- 195
-					break -- 196
-				end -- 196
-				if __TS__ArrayIndexOf( -- 196
-					{ -- 197
-						"ts", -- 197
-						"tsx", -- 197
-						"lua", -- 197
-						"yue", -- 197
-						"json", -- 197
-						"md", -- 197
-						"txt", -- 197
-						"tl", -- 197
-						"xml", -- 197
-						"wa" -- 197
-					}, -- 197
-					Path:getExt(file) -- 197
-				) >= 0 then -- 197
-					result[#result + 1] = folder == "" and file or (folder .. "/") .. file -- 198
+	local function files() -- 193
+		local result = {} -- 194
+		local visit -- 195
+		visit = function(folder, depth) -- 195
+			if depth > 8 or #result >= 250 then -- 195
+				return -- 196
+			end -- 196
+			for ____, file in ipairs(Content:getFiles(Path(workspace, folder))) do -- 197
+				if #result >= 250 then -- 197
+					break -- 198
 				end -- 198
-			end -- 198
-			for ____, dir in ipairs(Content:getDirs(Path(workspace, folder))) do -- 200
-				if string.sub(dir, 1, 1) ~= "." and dir ~= "node_modules" and dir ~= "build" then -- 200
-					visit(folder == "" and dir or (folder .. "/") .. dir, depth + 1) -- 201
-				end -- 201
-			end -- 201
-		end -- 193
-		if workspace ~= "" and Content:isdir(workspace) then -- 193
-			visit("", 0) -- 203
-		end -- 203
-		return result -- 204
-	end -- 191
-	render = function() -- 206
-		if disposed then -- 206
-			return -- 207
-		end -- 207
-		scrollContent = nil -- 208
-		local focused = editor.isFocused() -- 209
-		editor.unmount() -- 210
-		host:removeAllChildren() -- 211
-		local safe = App.safeArea -- 212
-		local ____App_visualSize_3 = App.visualSize -- 213
-		local width = ____App_visualSize_3.width -- 213
-		local height = ____App_visualSize_3.height -- 213
-		local w = math.min(safe.width, 620) -- 214
-		local h = math.min(safe.height - 20, panel == "rename" and 208 or (panel == "settings" and 260 or safe.height * 0.82)) -- 215
-		local left = safe.left + (safe.width - w) / 2 -- 216
-		local bottom = safe.bottom -- 217
-		local title = panel == "code" and path or (zh and ({ -- 218
-			files = "项目文件", -- 223
-			changes = "修改记录", -- 224
-			logs = "运行日志", -- 225
-			settings = "项目设置", -- 226
-			rename = "项目名称", -- 227
-			rollback = "回退本轮修改" -- 228
-		})[panel] or panel) -- 228
-		local shell = toNode(React.createElement( -- 231
-			"node", -- 231
-			{ -- 231
-				x = -width / 2, -- 231
-				y = -height / 2, -- 231
-				width = width, -- 231
-				height = height, -- 231
-				anchorX = 0, -- 231
-				anchorY = 0, -- 231
-				touchEnabled = true, -- 231
-				swallowTouches = true -- 231
-			}, -- 231
-			React.createElement( -- 231
-				"node", -- 231
-				{ -- 231
-					width = width, -- 231
-					height = height, -- 231
-					anchorX = 0, -- 231
-					anchorY = 0, -- 231
-					touchEnabled = true, -- 231
-					swallowTouches = true, -- 231
-					onTapped = close -- 231
-				}, -- 231
-				React.createElement( -- 231
-					"draw-node", -- 231
-					{x = width / 2, y = height / 2}, -- 231
-					React.createElement("rect-shape", {width = width, height = height, fillColor = 1716607557}) -- 231
-				) -- 231
-			), -- 231
-			React.createElement( -- 231
-				"node", -- 231
-				{ -- 231
-					tag = "workspace-sheet", -- 231
-					x = left, -- 231
-					y = bottom, -- 231
-					width = w, -- 231
-					height = h, -- 231
-					anchorX = 0, -- 231
-					anchorY = 0, -- 231
-					touchEnabled = true, -- 231
-					swallowTouches = true -- 231
-				}, -- 231
-				React.createElement(MobilePanelSurface, {width = w, height = h}), -- 231
-				React.createElement(SceneSurface, { -- 231
-					x = w / 2 - 17, -- 231
-					y = h - 10, -- 231
-					width = 34, -- 231
-					height = 3, -- 231
-					radius = 1.5, -- 231
-					fillColor = goTheme.border -- 231
-				}), -- 231
-				React.createElement("label", { -- 231
-					x = 22, -- 231
-					y = h - 36, -- 231
-					anchorX = 0, -- 231
-					fontName = goTheme.font, -- 231
-					fontSize = 16, -- 231
-					text = title, -- 231
-					textWidth = w - 85, -- 231
-					alignment = "Left", -- 231
-					color3 = 3159339 -- 231
-				}), -- 231
-				React.createElement( -- 231
-					"node", -- 231
-					{ -- 231
-						tag = "workspace-close", -- 231
-						x = w - 54, -- 231
-						y = h - 54, -- 231
-						width = 36, -- 231
-						height = 36, -- 231
-						anchorX = 0, -- 231
-						anchorY = 0, -- 231
-						touchEnabled = true, -- 231
-						swallowTouches = true, -- 231
-						onMount = pressFeedback, -- 231
-						onTapped = close -- 231
-					}, -- 231
-					React.createElement(GoIcon, {name = "close", x = 9, y = 9, size = 18}) -- 231
-				) -- 231
-			) -- 231
-		)) -- 231
-		host:addChild(shell) -- 280
-		local sheet = shell:getChildByTag("workspace-sheet") -- 281
-		local function add(node) -- 282
-			if node then -- 282
-				sheet:addChild(node) -- 283
-			end -- 283
-		end -- 282
-		if panel == "code" or panel == "rename" then -- 282
-			local area = Node() -- 286
-			area.tag = "workspace-editor" -- 287
-			area.anchor = Vec2.zero -- 288
-			area.position = Vec2(20, 80) -- 289
-			area.width = w - 40 -- 290
-			area.height = panel == "rename" and 48 or h - 155 -- 291
-			sheet:addChild(area) -- 292
-			editor.mount(area) -- 293
-			add(toNode(React.createElement( -- 294
-				MobileButton, -- 296
-				{ -- 296
-					tag = "workspace-save", -- 296
-					x = w - 110, -- 296
-					y = 24, -- 296
-					width = 90, -- 296
-					height = 36, -- 296
-					text = saving and (zh and "构建中" or "Building") or (zh and "保存" or "Save"), -- 296
-					primary = true, -- 296
-					disabled = busy(), -- 296
-					onTapped = function() -- 296
-						save() -- 306
-					end -- 305
-				} -- 305
-			))) -- 305
-			add(toNode(React.createElement( -- 311
-				MobileButton, -- 313
-				{ -- 313
-					tag = "workspace-editor-back", -- 313
-					x = 20, -- 313
-					y = 24, -- 313
-					width = 76, -- 313
-					height = 36, -- 313
-					text = options.panel == "rename" and (zh and "取消" or "Cancel") or (zh and "返回" or "Back"), -- 313
-					disabled = saving, -- 313
-					onTapped = function() -- 313
-						local ____temp_4 -- 321
-						if options.panel == "rename" then -- 321
-							____temp_4 = close() -- 321
-						else -- 321
-							____temp_4 = switchTo(panel == "rename" and "settings" or "files") -- 321
-						end -- 321
-						return ____temp_4 -- 321
-					end -- 321
-				} -- 321
-			))) -- 321
-		elseif panel == "settings" then -- 321
-			local labels = zh and ({"项目名称", "模型配置", "导出项目快照"}) or ({"Project name", "Model", "Export project"}) -- 326
-			__TS__ArrayForEach( -- 327
-				__TS__ArraySlice( -- 327
-					labels, -- 327
-					0, -- 327
-					(workspace == "" or App.platform == "Web" or not options.canExport()) and 2 or 3 -- 327
-				), -- 327
-				function(____, text, i) return add(toNode(React.createElement( -- 327
-					"node", -- 327
-					{ -- 327
-						onMount = pressFeedback, -- 327
-						tag = "workspace-setting-" .. tostring(i), -- 327
-						x = 20, -- 327
-						y = h - 115 - i * 52, -- 327
-						width = w - 40, -- 327
-						height = 44, -- 327
-						anchorX = 0, -- 327
-						anchorY = 0, -- 327
-						touchEnabled = true, -- 327
-						swallowTouches = true, -- 327
-						onTapped = function() -- 327
-							if i == 0 then -- 327
-								draft = options.entry.title -- 343
-								switchTo("rename") -- 344
-							else -- 344
-								close() -- 346
-								thread(function() -- 347
-									sleep(0.2) -- 348
-									if i == 1 then -- 348
-										options.onModel() -- 349
-									else -- 349
-										options.onExport() -- 350
-									end -- 350
-								end) -- 347
-							end -- 347
-						end -- 341
-					}, -- 341
-					React.createElement("label", { -- 341
-						x = 0, -- 341
-						y = 22, -- 341
-						anchorX = 0, -- 341
-						fontName = goTheme.font, -- 341
-						fontSize = 13, -- 341
-						text = text, -- 341
-						color3 = 6253120, -- 341
-						alignment = "Left" -- 341
-					}) -- 341
-				))) end -- 341
-			) -- 341
-		elseif panel == "rollback" then -- 341
-			add(toNode(React.createElement("label", { -- 370
-				x = 22, -- 370
-				y = h - 98, -- 370
-				anchorX = 0, -- 370
-				anchorY = 1, -- 370
-				fontName = goTheme.font, -- 370
-				fontSize = 14, -- 370
-				text = zh and "恢复本轮修改前的文件，对话记录会保留。" or "Restore files before this task. Chat history stays.", -- 370
-				textWidth = w - 44, -- 370
-				alignment = "Left", -- 370
-				color3 = 6253120 -- 370
-			}))) -- 370
-			add(toNode(React.createElement( -- 386
-				MobileButton, -- 388
-				{ -- 388
-					tag = "workspace-rollback-confirm", -- 388
-					x = w - 140, -- 388
-					y = 30, -- 388
-					width = 120, -- 388
-					text = zh and "确认回退" or "Restore", -- 388
-					disabled = busy(), -- 388
-					onTapped = function() -- 388
-						if busy() then -- 388
-							return -- 396
-						end -- 396
-						local r = rollbackTaskChangeSet( -- 397
-							taskId(), -- 397
-							workspace -- 397
-						) -- 397
-						notice = r.success and (zh and "已回退" or "Restored") or r.message -- 398
-						if r.success then -- 398
-							saving = true -- 400
-							local ____self_7 = checkBuild(".") -- 400
-							____self_7["then"]( -- 400
-								____self_7, -- 400
-								function(____, result) -- 401
-									saving = false -- 402
-									if disposed then -- 402
-										return -- 403
-									end -- 403
-									notice = result.success and (zh and "已回退并重新构建" or "Restored and rebuilt") or result.message -- 404
-									local ____options_onChanged_6 = options.onChanged -- 405
-									local ____result_success_5 -- 405
-									if result.success then -- 405
-										____result_success_5 = nil -- 405
-									else -- 405
-										____result_success_5 = notice -- 405
+				if __TS__ArrayIndexOf( -- 198
+					{ -- 199
+						"ts", -- 199
+						"tsx", -- 199
+						"lua", -- 199
+						"yue", -- 199
+						"json", -- 199
+						"md", -- 199
+						"txt", -- 199
+						"tl", -- 199
+						"xml", -- 199
+						"wa" -- 199
+					}, -- 199
+					Path:getExt(file) -- 199
+				) >= 0 then -- 199
+					result[#result + 1] = folder == "" and file or (folder .. "/") .. file -- 200
+				end -- 200
+			end -- 200
+			for ____, dir in ipairs(Content:getDirs(Path(workspace, folder))) do -- 202
+				if string.sub(dir, 1, 1) ~= "." and dir ~= "node_modules" and dir ~= "build" then -- 202
+					visit(folder == "" and dir or (folder .. "/") .. dir, depth + 1) -- 203
+				end -- 203
+			end -- 203
+		end -- 195
+		if workspace ~= "" and Content:isdir(workspace) then -- 195
+			visit("", 0) -- 205
+		end -- 205
+		return result -- 206
+	end -- 193
+	render = function() -- 208
+		if disposed then -- 208
+			return -- 209
+		end -- 209
+		scrollContent = nil -- 210
+		local focused = editor.isFocused() -- 211
+		editor.unmount() -- 212
+		host:removeAllChildren() -- 213
+		local safe = App.safeArea -- 214
+		local ____App_visualSize_3 = App.visualSize -- 215
+		local width = ____App_visualSize_3.width -- 215
+		local height = ____App_visualSize_3.height -- 215
+		local w = math.min(safe.width, 620) -- 216
+		local h = math.min(safe.height - 20, panel == "rename" and 208 or (panel == "settings" and 260 or safe.height * 0.82)) -- 217
+		local left = safe.left + (safe.width - w) / 2 -- 218
+		local bottom = safe.bottom -- 219
+		local title = panel == "code" and path or (zh and ({ -- 220
+			files = "项目文件", -- 225
+			changes = "修改记录", -- 226
+			logs = "运行日志", -- 227
+			settings = "项目设置", -- 228
+			rename = "项目名称", -- 229
+			rollback = "回退本轮修改" -- 230
+		})[panel] or panel) -- 230
+		local shell = toNode(React.createElement( -- 233
+			"node", -- 233
+			{ -- 233
+				x = -width / 2, -- 233
+				y = -height / 2, -- 233
+				width = width, -- 233
+				height = height, -- 233
+				anchorX = 0, -- 233
+				anchorY = 0, -- 233
+				touchEnabled = true, -- 233
+				swallowTouches = true -- 233
+			}, -- 233
+			React.createElement( -- 233
+				"node", -- 233
+				{ -- 233
+					width = width, -- 233
+					height = height, -- 233
+					anchorX = 0, -- 233
+					anchorY = 0, -- 233
+					touchEnabled = true, -- 233
+					swallowTouches = true, -- 233
+					onTapped = close -- 233
+				}, -- 233
+				React.createElement( -- 233
+					"draw-node", -- 233
+					{x = width / 2, y = height / 2}, -- 233
+					React.createElement("rect-shape", {width = width, height = height, fillColor = 1716607557}) -- 233
+				) -- 233
+			), -- 233
+			React.createElement( -- 233
+				"node", -- 233
+				{ -- 233
+					tag = "workspace-sheet", -- 233
+					x = left, -- 233
+					y = bottom, -- 233
+					width = w, -- 233
+					height = h, -- 233
+					anchorX = 0, -- 233
+					anchorY = 0, -- 233
+					touchEnabled = true, -- 233
+					swallowTouches = true -- 233
+				}, -- 233
+				React.createElement(MobilePanelSurface, {width = w, height = h}), -- 233
+				React.createElement(SceneSurface, { -- 233
+					x = w / 2 - 17, -- 233
+					y = h - 10, -- 233
+					width = 34, -- 233
+					height = 3, -- 233
+					radius = 1.5, -- 233
+					fillColor = goTheme.border -- 233
+				}), -- 233
+				React.createElement("label", { -- 233
+					x = 22, -- 233
+					y = h - 36, -- 233
+					anchorX = 0, -- 233
+					fontName = goTheme.font, -- 233
+					fontSize = 16, -- 233
+					text = title, -- 233
+					textWidth = w - 85, -- 233
+					alignment = "Left", -- 233
+					color3 = 3159339 -- 233
+				}), -- 233
+				React.createElement( -- 233
+					"node", -- 233
+					{ -- 233
+						tag = "workspace-close", -- 233
+						x = w - 54, -- 233
+						y = h - 54, -- 233
+						width = 36, -- 233
+						height = 36, -- 233
+						anchorX = 0, -- 233
+						anchorY = 0, -- 233
+						touchEnabled = true, -- 233
+						swallowTouches = true, -- 233
+						onMount = pressFeedback, -- 233
+						onTapped = close -- 233
+					}, -- 233
+					React.createElement(GoIcon, {name = "close", x = 9, y = 9, size = 18}) -- 233
+				) -- 233
+			) -- 233
+		)) -- 233
+		host:addChild(shell) -- 282
+		local sheet = shell:getChildByTag("workspace-sheet") -- 283
+		local function add(node) -- 284
+			if node then -- 284
+				sheet:addChild(node) -- 285
+			end -- 285
+		end -- 284
+		if panel == "code" or panel == "rename" then -- 284
+			local area = Node() -- 288
+			area.tag = "workspace-editor" -- 289
+			area.anchor = Vec2.zero -- 290
+			area.position = Vec2(20, 80) -- 291
+			area.width = w - 40 -- 292
+			area.height = panel == "rename" and 48 or h - 155 -- 293
+			sheet:addChild(area) -- 294
+			editor.mount(area) -- 295
+			add(toNode(React.createElement( -- 296
+				MobileButton, -- 298
+				{ -- 298
+					tag = "workspace-save", -- 298
+					x = w - 110, -- 298
+					y = 24, -- 298
+					width = 90, -- 298
+					height = 36, -- 298
+					text = saving and (zh and "构建中" or "Building") or (zh and "保存" or "Save"), -- 298
+					primary = true, -- 298
+					disabled = busy(), -- 298
+					onTapped = function() -- 298
+						save() -- 308
+					end -- 307
+				} -- 307
+			))) -- 307
+			add(toNode(React.createElement( -- 313
+				MobileButton, -- 315
+				{ -- 315
+					tag = "workspace-editor-back", -- 315
+					x = 20, -- 315
+					y = 24, -- 315
+					width = 76, -- 315
+					height = 36, -- 315
+					text = options.panel == "rename" and (zh and "取消" or "Cancel") or (zh and "返回" or "Back"), -- 315
+					disabled = saving, -- 315
+					onTapped = function() -- 315
+						local ____temp_4 -- 323
+						if options.panel == "rename" then -- 323
+							____temp_4 = close() -- 323
+						else -- 323
+							____temp_4 = switchTo(panel == "rename" and "settings" or "files") -- 323
+						end -- 323
+						return ____temp_4 -- 323
+					end -- 323
+				} -- 323
+			))) -- 323
+		elseif panel == "settings" then -- 323
+			local labels = zh and ({"项目名称", "模型配置", "导出项目快照"}) or ({"Project name", "Model", "Export project"}) -- 328
+			__TS__ArrayForEach( -- 329
+				__TS__ArraySlice( -- 329
+					labels, -- 329
+					0, -- 329
+					(workspace == "" or App.platform == "Web" or not options.canExport()) and 2 or 3 -- 329
+				), -- 329
+				function(____, text, i) return add(toNode(React.createElement( -- 329
+					"node", -- 329
+					{ -- 329
+						onMount = pressFeedback, -- 329
+						tag = "workspace-setting-" .. tostring(i), -- 329
+						x = 20, -- 329
+						y = h - 115 - i * 52, -- 329
+						width = w - 40, -- 329
+						height = 44, -- 329
+						anchorX = 0, -- 329
+						anchorY = 0, -- 329
+						touchEnabled = true, -- 329
+						swallowTouches = true, -- 329
+						onTapped = function() -- 329
+							if i == 0 then -- 329
+								draft = options.entry.title -- 345
+								switchTo("rename") -- 346
+							else -- 346
+								close() -- 348
+								thread(function() -- 349
+									sleep(0.2) -- 350
+									if i == 1 then -- 350
+										options.onModel() -- 351
+									else -- 351
+										options.onExport() -- 352
+									end -- 352
+								end) -- 349
+							end -- 349
+						end -- 343
+					}, -- 343
+					React.createElement("label", { -- 343
+						x = 0, -- 343
+						y = 22, -- 343
+						anchorX = 0, -- 343
+						fontName = goTheme.font, -- 343
+						fontSize = 13, -- 343
+						text = text, -- 343
+						color3 = 6253120, -- 343
+						alignment = "Left" -- 343
+					}) -- 343
+				))) end -- 343
+			) -- 343
+		elseif panel == "rollback" then -- 343
+			add(toNode(React.createElement("label", { -- 372
+				x = 22, -- 372
+				y = h - 98, -- 372
+				anchorX = 0, -- 372
+				anchorY = 1, -- 372
+				fontName = goTheme.font, -- 372
+				fontSize = 14, -- 372
+				text = zh and "恢复本轮修改前的文件，对话记录会保留。" or "Restore files before this task. Chat history stays.", -- 372
+				textWidth = w - 44, -- 372
+				alignment = "Left", -- 372
+				color3 = 6253120 -- 372
+			}))) -- 372
+			add(toNode(React.createElement( -- 388
+				MobileButton, -- 390
+				{ -- 390
+					tag = "workspace-rollback-confirm", -- 390
+					x = w - 140, -- 390
+					y = 30, -- 390
+					width = 120, -- 390
+					text = zh and "确认回退" or "Restore", -- 390
+					disabled = busy(), -- 390
+					onTapped = function() -- 390
+						if busy() then -- 390
+							return -- 398
+						end -- 398
+						local r = rollbackTaskChangeSet( -- 399
+							taskId(), -- 399
+							workspace -- 399
+						) -- 399
+						notice = r.success and (zh and "已回退" or "Restored") or r.message -- 400
+						if r.success then -- 400
+							saving = true -- 402
+							local ____self_7 = checkBuild(".") -- 402
+							____self_7["then"]( -- 402
+								____self_7, -- 402
+								function(____, result) -- 403
+									saving = false -- 404
+									if disposed then -- 404
+										return -- 405
 									end -- 405
-									____options_onChanged_6(____result_success_5) -- 405
-									panel = "changes" -- 406
-									render() -- 407
-								end -- 401
-							) -- 401
-						else -- 401
-							render() -- 409
-						end -- 409
-					end -- 395
-				} -- 395
-			))) -- 395
-		else -- 395
-			local scroll = ScrollArea({width = w - 40, height = h - 145, paddingY = 0, scrollBar = false}) -- 415
-			scroll.tag = "workspace-scroll" -- 416
-			scroll.position = Vec2(w / 2, 70 + (h - 145) / 2) -- 417
-			sheet:addChild(scroll) -- 418
-			local y = h - 145 -- 419
-			local function text(value, color) -- 420
-				if color == nil then -- 420
-					color = 6253120 -- 420
-				end -- 420
-				local label = Label(goTheme.font, 13, true) -- 421
-				if not label then -- 421
-					return -- 422
+									notice = result.success and (zh and "已回退并重新构建" or "Restored and rebuilt") or result.message -- 406
+									local ____options_onChanged_6 = options.onChanged -- 407
+									local ____result_success_5 -- 407
+									if result.success then -- 407
+										____result_success_5 = nil -- 407
+									else -- 407
+										____result_success_5 = notice -- 407
+									end -- 407
+									____options_onChanged_6(____result_success_5) -- 407
+									panel = "changes" -- 408
+									render() -- 409
+								end -- 403
+							) -- 403
+						else -- 403
+							render() -- 411
+						end -- 411
+					end -- 397
+				} -- 397
+			))) -- 397
+		else -- 397
+			local scroll = ScrollArea({width = w - 40, height = h - 145, paddingY = 0, scrollBar = false}) -- 417
+			scroll.tag = "workspace-scroll" -- 418
+			scroll.position = Vec2(w / 2, 70 + (h - 145) / 2) -- 419
+			sheet:addChild(scroll) -- 420
+			local y = h - 145 -- 421
+			local function text(value, color) -- 422
+				if color == nil then -- 422
+					color = 6253120 -- 422
 				end -- 422
-				label.anchor = Vec2(0, 1) -- 423
-				label.position = Vec2(0, y) -- 424
-				label.textWidth = w - 48 -- 425
-				label.alignment = "Left" -- 426
-				label.color3 = Color3(color) -- 427
-				label.text = value -- 428
-				scroll.view:addChild(label) -- 429
-				y = y - (label.height + 14) -- 430
-			end -- 420
-			if panel == "files" then -- 420
-				local list = files() -- 433
-				if #list == 0 then -- 433
-					text(zh and "还没有项目文件" or "No project files yet") -- 434
-				end -- 434
-				__TS__ArrayForEach( -- 435
-					list, -- 435
-					function(____, file) -- 435
-						local node = toNode(React.createElement( -- 436
-							"node", -- 436
-							{ -- 436
-								onMount = pressFeedback, -- 436
-								tag = "workspace-file-" .. file, -- 436
-								x = 0, -- 436
-								y = y - 40, -- 436
-								width = w - 40, -- 436
-								height = 40, -- 436
-								anchorX = 0, -- 436
-								anchorY = 0, -- 436
-								touchEnabled = true, -- 436
-								swallowTouches = true, -- 436
-								onTapped = function() -- 436
-									local resolved = resolveWorkspaceFilePath(workspace, file) -- 449
-									if not resolved then -- 449
-										return -- 450
-									end -- 450
-									local content = Content:load(resolved) -- 451
-									if content == nil then -- 451
-										notice = zh and "无法读取文件" or "Cannot read file" -- 453
-										render() -- 454
-										return -- 455
-									end -- 455
-									if #content > 128000 then -- 455
-										notice = zh and "文件过大，请在 Web IDE 打开" or "Open large files in Web IDE" -- 458
-										render() -- 459
-										return -- 460
-									end -- 460
-									path = file -- 462
-									if drafts[file] == nil then -- 462
-										bases[file] = content -- 463
-									end -- 463
-									draft = drafts[file] or content -- 464
-									switchTo("code") -- 465
-								end -- 448
-							}, -- 448
-							React.createElement("label", { -- 448
-								x = 4, -- 448
-								y = 20, -- 448
-								anchorX = 0, -- 448
-								fontName = goTheme.font, -- 448
-								fontSize = 12, -- 448
-								text = file, -- 448
-								textWidth = w - 55, -- 448
-								alignment = "Left", -- 448
-								color3 = 6253120 -- 448
-							}) -- 448
-						)) -- 448
-						if node then -- 448
-							scroll.view:addChild(node) -- 481
-						end -- 481
-						y = y - 44 -- 482
-					end -- 435
-				) -- 435
-			elseif panel == "changes" then -- 435
-				local id = taskId() -- 485
-				local diff = id > 0 and getTaskChangeSetDiff(id) or nil -- 486
-				if diff and diff.success and #diff.files > 0 then -- 486
-					__TS__ArrayForEach( -- 488
-						diff.files, -- 488
-						function(____, f) -- 488
-							text(f.path, 3159339) -- 489
-							text( -- 490
-								"− " .. string.sub(f.beforeContent, 1, 2000), -- 490
-								11036246 -- 490
-							) -- 490
-							text( -- 491
-								"+ " .. string.sub(f.afterContent, 1, 2000), -- 491
-								6062163 -- 491
-							) -- 491
-						end -- 488
-					) -- 488
-					add(toNode(React.createElement( -- 493
-						MobileButton, -- 495
-						{ -- 495
-							tag = "workspace-rollback", -- 495
-							x = 20, -- 495
-							y = 20, -- 495
-							width = 150, -- 495
-							height = 36, -- 495
-							text = zh and "回退本轮修改" or "Restore task", -- 495
-							disabled = busy(), -- 495
-							onTapped = function() return switchTo("rollback") end -- 495
-						} -- 495
-					))) -- 495
-				else -- 495
-					text(zh and "当前没有待查看的修改" or "No changes to review") -- 507
-				end -- 507
-			else -- 507
-				local detail = options.getDetail() -- 509
-				if detail.success and #detail.steps > 0 then -- 509
-					__TS__ArrayForEach( -- 511
-						detail.steps, -- 511
-						function(____, step) return text((((step.status .. " · ") .. step.tool) .. "\n") .. step.reason) end -- 511
-					) -- 511
-				else -- 511
-					text(zh and "暂无运行记录" or "No activity yet") -- 512
-				end -- 512
-			end -- 512
-			local maxOffset = math.max(0, -y) -- 514
-			scrollContent = function(amount) -- 515
-				scroll.offset = Vec2( -- 516
-					0, -- 516
-					math.max( -- 516
-						0, -- 516
-						math.min(maxOffset, scroll.offset.y + amount) -- 516
-					) -- 516
-				) -- 516
-				scroll.view:moveAndCullItems(Vec2.zero) -- 517
-			end -- 515
-			scroll:resetSize( -- 519
-				w - 40, -- 520
-				h - 145, -- 521
+				local label = Label(goTheme.font, 13, true) -- 423
+				if not label then -- 423
+					return -- 424
+				end -- 424
+				label.anchor = Vec2(0, 1) -- 425
+				label.position = Vec2(0, y) -- 426
+				label.textWidth = w - 48 -- 427
+				label.alignment = "Left" -- 428
+				label.color3 = Color3(color) -- 429
+				label.text = value -- 430
+				scroll.view:addChild(label) -- 431
+				y = y - (label.height + 14) -- 432
+			end -- 422
+			if panel == "files" then -- 422
+				local list = files() -- 435
+				if #list == 0 then -- 435
+					text(zh and "还没有项目文件" or "No project files yet") -- 436
+				end -- 436
+				__TS__ArrayForEach( -- 437
+					list, -- 437
+					function(____, file) -- 437
+						local node = toNode(React.createElement( -- 438
+							"node", -- 438
+							{ -- 438
+								onMount = pressFeedback, -- 438
+								tag = "workspace-file-" .. file, -- 438
+								x = 0, -- 438
+								y = y - 40, -- 438
+								width = w - 40, -- 438
+								height = 40, -- 438
+								anchorX = 0, -- 438
+								anchorY = 0, -- 438
+								touchEnabled = true, -- 438
+								swallowTouches = true, -- 438
+								onTapped = function() -- 438
+									local resolved = resolveWorkspaceFilePath(workspace, file) -- 451
+									if not resolved then -- 451
+										return -- 452
+									end -- 452
+									local content = Content:load(resolved) -- 453
+									if content == nil then -- 453
+										notice = zh and "无法读取文件" or "Cannot read file" -- 455
+										render() -- 456
+										return -- 457
+									end -- 457
+									if #content > 128000 then -- 457
+										notice = zh and "文件过大，请在 Web IDE 打开" or "Open large files in Web IDE" -- 460
+										render() -- 461
+										return -- 462
+									end -- 462
+									path = file -- 464
+									if drafts[file] == nil then -- 464
+										bases[file] = content -- 465
+									end -- 465
+									draft = drafts[file] or content -- 466
+									switchTo("code") -- 467
+								end -- 450
+							}, -- 450
+							React.createElement("label", { -- 450
+								x = 4, -- 450
+								y = 20, -- 450
+								anchorX = 0, -- 450
+								fontName = goTheme.font, -- 450
+								fontSize = 12, -- 450
+								text = file, -- 450
+								textWidth = w - 55, -- 450
+								alignment = "Left", -- 450
+								color3 = 6253120 -- 450
+							}) -- 450
+						)) -- 450
+						if node then -- 450
+							scroll.view:addChild(node) -- 483
+						end -- 483
+						y = y - 44 -- 484
+					end -- 437
+				) -- 437
+			elseif panel == "changes" then -- 437
+				local id = taskId() -- 487
+				local diff = id > 0 and getTaskChangeSetDiff(id) or nil -- 488
+				if diff and diff.success and #diff.files > 0 then -- 488
+					__TS__ArrayForEach( -- 490
+						diff.files, -- 490
+						function(____, f) -- 490
+							text(f.path, 3159339) -- 491
+							text( -- 492
+								"− " .. string.sub(f.beforeContent, 1, 2000), -- 492
+								11036246 -- 492
+							) -- 492
+							text( -- 493
+								"+ " .. string.sub(f.afterContent, 1, 2000), -- 493
+								6062163 -- 493
+							) -- 493
+						end -- 490
+					) -- 490
+					add(toNode(React.createElement( -- 495
+						MobileButton, -- 497
+						{ -- 497
+							tag = "workspace-rollback", -- 497
+							x = 20, -- 497
+							y = 20, -- 497
+							width = 150, -- 497
+							height = 36, -- 497
+							text = zh and "回退本轮修改" or "Restore task", -- 497
+							disabled = busy(), -- 497
+							onTapped = function() return switchTo("rollback") end -- 497
+						} -- 497
+					))) -- 497
+				else -- 497
+					text(zh and "当前没有待查看的修改" or "No changes to review") -- 509
+				end -- 509
+			else -- 509
+				local detail = options.getDetail() -- 511
+				if detail.success and #detail.steps > 0 then -- 511
+					__TS__ArrayForEach( -- 513
+						detail.steps, -- 513
+						function(____, step) return text((((step.status .. " · ") .. step.tool) .. "\n") .. step.reason) end -- 513
+					) -- 513
+				else -- 513
+					text(zh and "暂无运行记录" or "No activity yet") -- 514
+				end -- 514
+			end -- 514
+			local maxOffset = math.max(0, -y) -- 516
+			scrollContent = function(amount) -- 517
+				scroll.offset = Vec2( -- 518
+					0, -- 518
+					math.max( -- 518
+						0, -- 518
+						math.min(maxOffset, scroll.offset.y + amount) -- 518
+					) -- 518
+				) -- 518
+				scroll.view:moveAndCullItems(Vec2.zero) -- 519
+			end -- 517
+			scroll:resetSize( -- 521
 				w - 40, -- 522
-				math.max(h - 145, h - 145 - y) -- 523
-			) -- 523
-		end -- 523
-		if conflict and panel == "code" then -- 523
-			add(toNode(React.createElement( -- 527
-				MobileButton, -- 529
-				{ -- 529
-					tag = "workspace-reload", -- 529
-					x = 110, -- 529
-					y = 24, -- 529
-					width = 90, -- 529
-					height = 36, -- 529
-					text = zh and "载入磁盘" or "Reload", -- 529
-					onTapped = function() -- 529
-						local full = resolveWorkspaceFilePath(workspace, path) -- 537
-						if not full then -- 537
-							return -- 538
-						end -- 538
-						local content = Content:load(full) -- 539
-						if content == nil then -- 539
+				h - 145, -- 523
+				w - 40, -- 524
+				math.max(h - 145, h - 145 - y) -- 525
+			) -- 525
+		end -- 525
+		if conflict and panel == "code" then -- 525
+			add(toNode(React.createElement( -- 529
+				MobileButton, -- 531
+				{ -- 531
+					tag = "workspace-reload", -- 531
+					x = 110, -- 531
+					y = 24, -- 531
+					width = 90, -- 531
+					height = 36, -- 531
+					text = zh and "载入磁盘" or "Reload", -- 531
+					onTapped = function() -- 531
+						local full = resolveWorkspaceFilePath(workspace, path) -- 539
+						if not full then -- 539
 							return -- 540
 						end -- 540
-						draft = content -- 541
-						bases[path] = content -- 542
-						__TS__Delete(drafts, path) -- 543
-						conflict = false -- 544
-						notice = "" -- 545
-						render() -- 546
-					end -- 536
-				} -- 536
-			))) -- 536
-		end -- 536
-		if focused and (panel == "code" or panel == "rename") and not busy() then -- 536
-			editor.focus(false) -- 551
-		end -- 551
-		if notice ~= "" then -- 551
-			add(toNode(React.createElement("label", { -- 553
-				x = 20, -- 553
-				y = 64, -- 553
-				anchorX = 0, -- 553
-				fontName = goTheme.font, -- 553
-				fontSize = 12, -- 553
-				text = notice, -- 553
-				textWidth = w - 40, -- 553
-				color3 = 10053197, -- 553
-				alignment = "Left" -- 553
-			}))) -- 553
+						local content = Content:load(full) -- 541
+						if content == nil then -- 541
+							return -- 542
+						end -- 542
+						draft = content -- 543
+						bases[path] = content -- 544
+						__TS__Delete(drafts, path) -- 545
+						conflict = false -- 546
+						notice = "" -- 547
+						render() -- 548
+					end -- 538
+				} -- 538
+			))) -- 538
+		end -- 538
+		if focused and (panel == "code" or panel == "rename") and not busy() then -- 538
+			editor.focus(false) -- 553
 		end -- 553
-	end -- 206
-	local function back() -- 569
-		if editor.isFocused() then -- 569
-			editor.blur() -- 570
-		elseif not saving and panel == "code" then -- 570
-			switchTo("files") -- 571
-		elseif not saving and panel == "rollback" then -- 571
-			switchTo("changes") -- 572
-		elseif not saving and panel == "rename" and options.panel ~= "rename" then -- 572
-			switchTo("settings") -- 573
-		else -- 573
-			close() -- 574
-		end -- 574
-	end -- 569
-	attachGamepad( -- 576
-		host, -- 576
-		{ -- 576
-			initialTag = "workspace-close", -- 577
-			isEnabled = function() return not closing and not disposed end, -- 578
-			onBack = back, -- 579
-			onScroll = function(amount) return scrollContent and scrollContent(amount) end, -- 580
-			onActivate = function(target) -- 581
-				if target.tag == "workspace-editor" then -- 581
-					target:emit("GamepadActivate") -- 582
-				elseif editor.isComposing() then -- 582
-					editor.blur() -- 583
-				else -- 583
+		if notice ~= "" then -- 553
+			add(toNode(React.createElement("label", { -- 555
+				x = 20, -- 555
+				y = 64, -- 555
+				anchorX = 0, -- 555
+				fontName = goTheme.font, -- 555
+				fontSize = 12, -- 555
+				text = notice, -- 555
+				textWidth = w - 40, -- 555
+				color3 = 10053197, -- 555
+				alignment = "Left" -- 555
+			}))) -- 555
+		end -- 555
+	end -- 208
+	local function back() -- 571
+		if editor.isFocused() then -- 571
+			editor.blur() -- 572
+		elseif not saving and panel == "code" then -- 572
+			switchTo("files") -- 573
+		elseif not saving and panel == "rollback" then -- 573
+			switchTo("changes") -- 574
+		elseif not saving and panel == "rename" and options.panel ~= "rename" then -- 574
+			switchTo("settings") -- 575
+		else -- 575
+			close() -- 576
+		end -- 576
+	end -- 571
+	attachGamepad( -- 578
+		host, -- 578
+		{ -- 578
+			initialTag = "workspace-close", -- 579
+			isEnabled = function() return not closing and not disposed end, -- 580
+			onBack = back, -- 581
+			onScroll = function(amount) return scrollContent and scrollContent(amount) end, -- 582
+			onActivate = function(target) -- 583
+				if target.tag == "workspace-editor" then -- 583
+					target:emit("GamepadActivate") -- 584
+				elseif editor.isComposing() then -- 584
 					editor.blur() -- 585
-					target:emit("Tapped") -- 586
-				end -- 586
-			end -- 581
-		} -- 581
-	) -- 581
-	host:slot("CloseWorkspace", back) -- 590
-	host:slot("SuspendLocalUI", editor.blur) -- 591
-	host:onAppEvent(function(event) -- 592
-		if event == "WillEnterBackground" or event == "DidEnterBackground" then -- 592
-			editor.blur() -- 593
-		end -- 593
-	end) -- 592
-	host:onCleanup(function() -- 595
-		disposed = true -- 596
-		editor.unmount() -- 597
-	end) -- 595
-	host:onAppChange(function(setting) -- 599
-		if setting == "Size" then -- 599
-			render() -- 600
-		end -- 600
-	end) -- 599
-	render() -- 602
-	host.position = Vec2(0, App.reducedMotion and 0 or -24) -- 603
-	host:perform(Spawn( -- 604
-		Opacity(0.18, 0, 1), -- 604
-		Move(App.reducedMotion and 0 or 0.28, host.position, Vec2.zero, Ease.OutCubic) -- 604
-	)) -- 604
-	return host -- 605
+				else -- 585
+					editor.blur() -- 587
+					target:emit("Tapped") -- 588
+				end -- 588
+			end -- 583
+		} -- 583
+	) -- 583
+	host:slot("CloseWorkspace", back) -- 592
+	host:slot("SuspendLocalUI", editor.blur) -- 593
+	host:onAppEvent(function(event) -- 594
+		if event == "WillEnterBackground" or event == "DidEnterBackground" then -- 594
+			editor.blur() -- 595
+		end -- 595
+	end) -- 594
+	host:onCleanup(function() -- 597
+		disposed = true -- 598
+		editor.unmount() -- 599
+	end) -- 597
+	host:onAppChange(function(setting) -- 601
+		if setting == "Size" then -- 601
+			render() -- 602
+		end -- 602
+	end) -- 601
+	render() -- 604
+	host.position = Vec2(0, App.reducedMotion and 0 or -24) -- 605
+	host:perform(Spawn( -- 606
+		Opacity(0.18, 0, 1), -- 606
+		Move(App.reducedMotion and 0 or 0.28, host.position, Vec2.zero, Ease.OutCubic) -- 606
+	)) -- 606
+	return host -- 607
 end -- 44
 return ____exports -- 44

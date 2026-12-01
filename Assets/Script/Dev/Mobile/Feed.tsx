@@ -119,7 +119,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let dragAxis: "none" | "horizontal" | "vertical" = "none";
 	let discoverError = "";
 	let preparing = false;
-	let transitioning = false;
+	let transitioning: false | "browse" | "play" = false;
 	let prepareStatus = "";
 	let prepareProgress = 0;
 	let prepareTransferredBytes = 0;
@@ -277,7 +277,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		createOpen = false;
 		createName = "";
 		render();
-		onRemix(draftEntry, () => options.createProject!(name, language));
+		onRemix(draftEntry, () => options.createProject!(draftEntry.title, language));
 	};
 
 	const openPackage = (mode: "add" | "share" | "receive", path?: string, pickOnOpen = false) => {
@@ -422,8 +422,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			}
 		}
 	};
-	const activate = (action: "play" | "remix") => {
-		const item = current();
+	const activate = (action: "play" | "remix", item: FeedEntry | undefined) => {
 		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || item === undefined || preparing || transitioning || syncConfirmation || managementOpen || updatePanel) return;
 		if (item.webPlayUrl) {
 			render();
@@ -553,7 +552,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				};
 				const card = cardRef.current;
 				if (duration > 0 && card) {
-					transitioning = true;
+					transitioning = "browse";
 					card.perform(Move(duration, card.position, Vec2(0, (action === "next" ? 1 : -1) * App.safeArea.height), Ease.OutCubic));
 					thread(() => {
 						sleep(duration);
@@ -563,13 +562,14 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				return;
 			}
 			case "play": {
+				const item = current();
 				const cartridge = launchRef.current,
 					slot = slotRef.current;
-				if (!cartridge || App.reducedMotion || current()?.webPlayUrl) {
-					activate("play");
+				if (!cartridge || App.reducedMotion || item?.webPlayUrl) {
+					activate("play", item);
 					return;
 				}
-				transitioning = true;
+				transitioning = "play";
 				const revision = ++transitionRevision;
 				for (const ref of [infoRef, headerRef, indexRef]) {
 					const node = ref.current;
@@ -600,12 +600,12 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					sleep(0.74);
 					if (!isActive() || revision !== transitionRevision || !host.visible) return;
 					transitioning = false;
-					activate("play");
+					activate("play", item);
 				});
 				return;
 			}
 			case "remix":
-				activate("remix");
+				activate("remix", current());
 				return;
 			default:
 				return;
@@ -948,7 +948,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 													{activePage && canManage ? (
 														<MobileButton tag="mobile-feed-manage" x={infoWidth - 3 * actionWidth - 2 * actionGap} y={0}
 															width={actionWidth} height={actionHeight} fontSize={actionFontSize} text={zh ? "管理" : "Manage"}
-															disabled={preparing || transitioning} onTapped={openManagement} />
+															disabled={preparing || transitioning !== false} onTapped={openManagement} />
 													) : undefined}
 													{!entry.webPlayUrl || entry.sourceUrl ? (
 														<MobileButton
@@ -959,7 +959,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 															height={actionHeight}
 															fontSize={actionFontSize}
 															text={entry.webPlayUrl ? (zh ? "源码" : "Source") : entry.kind === "local" ? (zh ? "开发" : "Edit") : "Remix"}
-															disabled={!activePage || preparing || transitioning}
+															disabled={!activePage || preparing || transitioning !== false}
 															onTapped={() => commit("remix")}
 														/>
 													) : undefined}
@@ -972,7 +972,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 														fontSize={actionFontSize}
 														text={entry.webPlayUrl ? (zh ? "在线试玩" : actionWidth < 95 ? "Play" : "Play online") : (zh ? "试玩" : "Play")}
 														primary={true}
-														disabled={!activePage || preparing || transitioning}
+														disabled={!activePage || preparing || transitioning !== false}
 														onTapped={() => commit("play")}
 													/>
 												</node>
@@ -1644,7 +1644,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				if (location.tab === tab) index = location.index;
 			}
 			index = normalizeFeedIndex(index, entries().length);
-			render();
+			// Keep the inserted cartridge on screen until its launch hands off to the game or installer.
+			if (transitioning !== "play") render();
 		}, force);
 	};
 	if (syncDiscover) refreshDiscover(false);

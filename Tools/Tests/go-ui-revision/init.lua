@@ -5,7 +5,28 @@ local previousModules={}
 for k,v in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then previousModules[k]=v;package.loaded[k]=nil end end
 D.App.winSize=D.Size(585,1266)
 for k in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then package.loaded[k]=nil end end
-local Feed=require('Dev/Mobile/Feed');local Remix=require('Dev/Mobile/Remix');local LLM=require('Dev/Mobile/LLMSetup')
+-- Only the fixture's model panel reads these rows. Restore the real provider
+-- and migration module before the rest of the UI or any other script runs.
+local modelRows = {}
+local modelDB = {}
+function modelDB:query(sql)
+ if sql:find("from LLMConfig", 1, true) then return modelRows end
+ if sql:find("mobileRemixLLMConfigId", 1, true) then return {} end
+ error("unexpected model query: " .. sql)
+end
+function modelDB:exec(sql)
+ assert(sql:find("CREATE TABLE IF NOT EXISTS LLMConfig", 1, true), "unexpected model write")
+ return 0
+end
+local migrationName = "Agent.Config.LLMConfigMigration"
+local originalMigration = package.loaded[migrationName]
+package.loaded[migrationName] = {upgradeLLMConfig = function() end}
+package.loaded.Dora = setmetatable({DB = modelDB}, {__index = D})
+local loaded, modelPanel = pcall(require, "Dev.Mobile.LLMSetup")
+package.loaded.Dora = D
+package.loaded[migrationName] = originalMigration
+assert(loaded, modelPanel)
+local Feed=require('Dev/Mobile/Feed');local Remix=require('Dev/Mobile/Remix')
 local find=require('Dev/Mobile/Gamepad').findGamepadNode
 local out=D.Path(D.Content.writablePath,'go-ui-revision')..'/'
 D.Content:mkdir(out)
@@ -31,6 +52,11 @@ D.thread(function()
   scroll:emit('TapBegan');scroll:emit('TapMoved',{delta=D.Vec2(0,18)});scroll:emit('TapEnded');D.sleep(.1);check(find(feed,'mobile-feed-description-scroll')~=nil,'dragging description does not collapse it')
   scroll:emit('TapBegan');scroll:emit('TapEnded');D.sleep(.35);check(find(feed,'mobile-feed-description-scroll')==nil,'tapping expanded description collapses it');check(math.abs(card.y-beforeY)<.1,'collapsed layout restores card position')
   local scene=find(feed,'mobile-feed-scene');scene:emit('TapBegan');D.sleep(.18);scene:emit('TapMoved',{delta=D.Vec2(-60,0)});check(card.scaleX<1 and card.angleY>0,'left drag scales and tilts card into depth');shot('revision-drag');scene:emit('TapEnded');D.sleep(.3);check(math.abs(card.scaleX-1)<.001 and math.abs(card.angleY)<.001,'cancel restores scale and perspective')
+  tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
+  local setup=D.Director.systemUI:getChildByTag('mobile-llm-setup')
+  check(setup and feed.visible and find(setup,'mobile-llm-key'),'first use opens model setup without any saved configuration')
+  tap(setup,'mobile-llm-cancel');D.sleep(.3)
+  modelRows[1]={999,'Fixture model','https://offline.invalid','test',8192,1}
   tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
   local manager=D.Director.systemUI:getChildByTag('mobile-llm-manager');check(manager~=nil and feed.visible,'home opens Agent settings over visible feed');check(find(manager,'mobile-llm-config-scroll')~=nil,'Agent configurations use scroll list');shot('revision-agent-home')
   tap(manager,'mobile-llm-manager-close');D.sleep(.3);check(feed.visible,'closing settings retains home')
@@ -74,6 +100,9 @@ D.thread(function()
   find(h,'remix-input'):emit('TextInput','做一个跳跳球游戏')
   allowConfig=false;tap(h,'remix-send');D.sleep(.35);check(writes==0 and created==0,'missing API config does not create project');manager=D.Director.systemUI:getChildByTag('mobile-llm-manager');check(manager and h.visible,'conversation remains visible under model settings');shot('revision-agent-chat');tap(manager,'mobile-llm-manager-close');D.sleep(.3)
   allowConfig=true;tap(h,'remix-send');D.sleep(.3);check(writes==1 and created==1 and sends==1,'first valid send creates project and session once');check(session.workMode=='plan','draft work mode survives creation');check(#D.Content:getDirs(root)==1,'exactly one project directory exists')
+  local renamedPath=D.Path(root,'中文名称')
+  check(draftEntry.title=='中文名称' and draftEntry.workDir==renamedPath and D.Content:exist(D.Path(renamedPath,'init.ts')),
+    'first send creates the project on disk under the confirmed draft name')
   tap(h,'remix-send');check(writes==1 and created==1 and sends==2,'retry after send failure reuses project and session')
   tap(h,'remix-title-edit');find(h,'remix-title-input'):emit('TextInput','保存');tap(h,'remix-title-confirm')
   check(require('Dev/Mobile/ProjectPresentation').projectDisplayName(draftEntry.workDir,'')==draftEntry.title,'existing project title persists through display-name storage')
@@ -107,7 +136,9 @@ D.thread(function()
   end
  end,debug.traceback)
  for _,n in ipairs(fixtures)do if n.parent then n:removeFromParent(true)end end
- local modal=D.Director.systemUI:getChildByTag('mobile-llm-manager');if modal then modal:removeFromParent(true)end
+ for _,tag in ipairs({'mobile-llm-manager','mobile-llm-setup'})do
+  local modal=D.Director.systemUI:getChildByTag(tag);if modal then modal:removeFromParent(true)end
+ end
  for k in pairs(package.loaded)do if k:match('Dev[/%.]Mobile')then package.loaded[k]=nil end end
  for k,v in pairs(previousModules)do package.loaded[k]=v end
  D.App.winSize=previousSize

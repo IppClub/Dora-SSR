@@ -36,6 +36,7 @@ interface RemixEntry {
 	title: string;
 	workDir?: string;
 	fileName?: string;
+	needsBuild?: boolean;
 }
 
 type MobileLLMConfigResult = { success: true; id: number; config: LLMConfig } | { success: false; message: string };
@@ -343,9 +344,11 @@ export function startMobileRemix(options: RemixOptions) {
 			detail.session.currentTaskStatus === "WAITING_USER" ||
 			detail.session.currentTaskFinalizing === true ||
 			detail.pendingQuestionnaire !== undefined);
+	const needsEntryBuild = () =>
+		options.entry.needsBuild === true && options.entry.fileName !== undefined && !Content.exist(options.entry.fileName + ".lua");
 	const hasPreview = () => {
 		const entry = options.entry.fileName;
-		if (entry === undefined || Object.keys(workspaceState.failedBuilds).length > 0) return false;
+		if (entry === undefined || needsEntryBuild() || Object.keys(workspaceState.failedBuilds).length > 0) return false;
 		for (const ext of ["ts", "lua"]) {
 			const file = entry + "." + ext;
 			if (Content.exist(file)) {
@@ -706,7 +709,9 @@ export function startMobileRemix(options: RemixOptions) {
 					? zh
 						? "Agent 工作中，请先停止再返回"
 						: "Stop the Agent before going back"
-					: "";
+					: needsEntryBuild()
+						? (zh ? "请先编译项目入口，再试玩。" : "Build the project entry before playing.")
+						: "";
 		errorLabel = undefined;
 		voiceMeter = reference<Node.Type>();
 		// Resizing/rebuilding cancels any old gesture and its delayed completion.
@@ -987,6 +992,7 @@ export function startMobileRemix(options: RemixOptions) {
 							onTapped={() => {
 								refresh();
 								if (
+									voice.phase() !== "idle" ||
 									!host.visible ||
 									Object.keys(workspaceState.failedBuilds).length > 0 ||
 									workspacePanel ||
@@ -1536,7 +1542,7 @@ export function startMobileRemix(options: RemixOptions) {
 		if (packagePanel) packagePanel.visible = false;
 	});
 	host.slot("ResumePreview", (message?: string) => {
-		error = message ? (zh ? "试玩失败，请修改后重试。" : "Preview failed. Update the game and try again.") : "";
+		error = message ?? "";
 		refresh();
 		render();
 	});

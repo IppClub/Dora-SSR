@@ -37,14 +37,18 @@ end
 
 -- The returned Remix captures the inert recorder. Restore the shared loader
 -- immediately so other screens and fixtures continue to use their native modules.
-local function remixWithFixtureRecorder()
+local function remixWithFixtureRecorder(scenario)
 	local names = {"Dev.Mobile.Remix", "Dev.Mobile.RemixVoice", "dora.remix_voice"}
 	local previous = {}
 	for _, name in ipairs(names) do previous[name] = package.loaded[name] end
-	local function forbidden() error("fixture must never capture or transcribe audio") end
 	package.loaded[names[1]] = nil
 	package.loaded[names[2]] = nil
-	package.loaded[names[3]] = {start = forbidden, poll = forbidden, transcribe = forbidden, cancel = forbidden}
+	package.loaded[names[3]] = {
+		start = function() scenario.voiceStarts = scenario.voiceStarts + 1; return {} end,
+		poll = function() return "recording" end,
+		transcribe = function() error("unexpected fixture transcription") end,
+		cancel = function() scenario.voiceCancels = scenario.voiceCancels + 1 end,
+	}
 	local ok, module = pcall(require, names[1])
 	for _, name in ipairs(names) do package.loaded[name] = previous[name] end
 	assert(ok, module)
@@ -77,12 +81,13 @@ D.thread(function()
 		local root = D.Path(out, "fixture")
 		D.Content:mkdir(root)
 		local entryFile = D.Path(root, "init")
-		assert(D.Content:save(entryFile .. ".lua", "return true"))
+		if D.Content:exist(entryFile .. ".lua") then assert(D.Content:remove(entryFile .. ".lua")) end
+		assert(D.Content:save(entryFile .. ".ts", "export const score = 1;"))
 		local notes = D.Path(root, "notes.txt")
 		assert(D.Content:save(notes, "base"))
-		local scenario = {voice = true, sessions = 0, previews = 0}
+		local scenario = {voice = true, sessions = 0, previews = 0, voiceStarts = 0, voiceCancels = 0}
 		local remixOptions = {
-			entry = {id = "workspace-fixture", kind = "local", title = "Workspace", fileName = entryFile, workDir = root},
+			entry = {id = "workspace-fixture", kind = "local", title = "Workspace", fileName = entryFile, workDir = root, needsBuild = true},
 			services = services(root, scenario),
 			onBack = function() closed = closed + 1 end,
 			onPlay = function(entry)
@@ -92,18 +97,33 @@ D.thread(function()
 		}
 		host = Remix.startMobileRemix(remixOptions)
 		D.sleep(0.25)
+		local pendingPlay = assert(find(host, "remix-play"))
+		check(not pendingPlay.touchEnabled and find(host, "remix-error"), "unbuilt project shows a build hint and disables preview")
+		pendingPlay:emit("Tapped")
+		check(host.visible and scenario.previews == 0, "activating an unbuilt entry keeps Remix visible")
+		assert(D.Content:save(entryFile .. ".lua", "return {score = 1}"))
+		host:emit("ResumeLocalUI")
+		check(find(host, "remix-play").touchEnabled, "the same Remix session can play once the entry has been built")
 		local voiceAvailable, recorder = pcall(require, "dora.remix_voice")
 		local voice = find(host, "remix-voice")
 		if voiceAvailable and type(recorder.start) == "function" then
 			check(voice and voice.touchEnabled, "official DeepSeek configuration enables voice input")
 		else
 			check(not voice, "voice control remains hidden without native recorder support")
-			host:removeFromParent(true)
-			scenario.sessions = 0
-			host = remixWithFixtureRecorder().startMobileRemix(remixOptions)
-			voice = find(host, "remix-voice")
-			check(voice and voice.touchEnabled, "official DeepSeek configuration enables voice input with fixture recorder")
 		end
+		host:removeFromParent(true)
+		scenario.sessions = 0
+		host = remixWithFixtureRecorder(scenario).startMobileRemix(remixOptions)
+		voice = find(host, "remix-voice")
+		check(voice and voice.touchEnabled, "official DeepSeek configuration enables voice input with fixture recorder")
+		voice:emit("Tapped")
+		D.sleep(0.1)
+		local play = assert(find(host, "remix-play"))
+		check(scenario.voiceStarts == 1 and not play.touchEnabled, "GO is disabled while voice input is active")
+		play:emit("Tapped")
+		check(scenario.previews == 0 and host.visible, "a queued activation cannot preview during voice input")
+		assert(find(host, "remix-voice-cancel")):emit("Tapped")
+		check(scenario.voiceCancels == 1 and find(host, "remix-play").touchEnabled, "canceling voice input enables preview again")
 		scenario.voice = false
 		host:emit("ResumeLocalUI")
 		check(not find(host, "remix-voice"), "unsupported provider hides voice input")
@@ -146,6 +166,24 @@ D.thread(function()
 		local label = find(find(panel, "workspace-editor"), "remix-input-text")
 		check(label and label.text == "base-draft", "unsaved text survives closing and reopening workspace")
 		check(D.Content:load(notes) == "base", "navigation leaves the saved file intact")
+		local declarations = D.Path(root, "types.d.ts")
+		local declaration = "declare const score: number;"
+		assert(D.Content:save(declarations, ""))
+		selectAndActivate(panel, "workspace-editor-back")
+		selectAndActivate(panel, "workspace-file-types.d.ts")
+		find(panel, "workspace-editor"):emit("TextInput", declaration)
+		selectAndActivate(panel, "workspace-save")
+		check(D.Content:load(declarations) == declaration, "saving a TypeScript declaration writes the edit")
+		selectAndActivate(panel, "workspace-close")
+		D.sleep(0.25)
+		if D.App.platform ~= "Web" then
+			open("settings")
+			check(find(panel, "workspace-setting-2"), "saving a declaration keeps project export available")
+			selectAndActivate(panel, "workspace-close")
+			D.sleep(0.25)
+		end
+		selectAndActivate(host, "remix-play")
+		check(scenario.previews == 2 and not host.visible, "saving a declaration keeps the project playable")
 	end, debug.traceback)
 	if panel and panel.parent then panel:removeFromParent(true) end
 	if host and host.parent then host:removeFromParent(true) end

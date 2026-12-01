@@ -367,7 +367,7 @@ function ____exports.startMobileFeed(options) -- 106
 		render() -- 279
 		onRemix( -- 280
 			draftEntry, -- 280
-			function() return options.createProject(name, language) end -- 280
+			function() return options.createProject(draftEntry.title, language) end -- 280
 		) -- 280
 	end -- 265
 	local function openPackage(mode, path, pickOnOpen) -- 283
@@ -547,245 +547,240 @@ function ____exports.startMobileFeed(options) -- 106
 			end -- 418
 		end -- 418
 	end -- 372
-	local function activate(action) -- 425
-		local item = current() -- 426
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 426
-			return -- 427
-		end -- 427
-		if item.webPlayUrl then -- 427
-			render() -- 429
-			local url = action == "play" and item.webPlayUrl or item.sourceUrl -- 430
-			if url then -- 430
-				App:openURL(url) -- 431
-			end -- 431
-			return -- 432
-		end -- 432
-		item.launchError = nil -- 434
-		local function done() -- 435
-			returnEntry = item -- 436
-			local ____temp_17 -- 437
-			if action == "play" then -- 437
-				____temp_17 = onPlay(item) -- 437
-			else -- 437
-				____temp_17 = onRemix(item) -- 437
-			end -- 437
-			return ____temp_17 -- 437
-		end -- 435
-		if item.kind == "local" or item.installed then -- 435
-			done() -- 440
-			return -- 441
-		end -- 441
-		preparing = true -- 443
-		prepareProgress = 0 -- 444
-		prepareTransferredBytes = 0 -- 445
-		prepareCanceled = false -- 446
-		prepareStatus = zh and "准备安装…" or "Preparing install…" -- 447
-		render() -- 448
-		local repairIncomplete = repairResourceId == item.id -- 449
-		repairResourceId = "" -- 450
-		prepare( -- 451
-			item, -- 451
-			repairIncomplete, -- 451
-			function(progress, message, transferredBytes) -- 451
-				if not isActive() then -- 451
-					return -- 452
-				end -- 452
-				prepareProgress = math.max( -- 453
-					0, -- 453
-					math.min(1, progress) -- 453
-				) -- 453
-				if transferredBytes ~= nil then -- 453
-					prepareTransferredBytes = math.max(prepareTransferredBytes, transferredBytes) -- 454
-				end -- 454
-				prepareStatus = message -- 455
-				render() -- 456
-			end, -- 451
-			function(success, ready, message, repairable) -- 457
-				if not isActive() then -- 457
-					return -- 458
-				end -- 458
-				preparing = false -- 459
-				if not success or not ready then -- 459
-					repairResourceId = repairable and item.id or "" -- 461
-					prepareStatus = message or (zh and "安装失败，点击按钮重试" or "Install failed; tap to retry") -- 462
-					render() -- 463
-					return -- 464
-				end -- 464
-				item.fileName = ready.fileName -- 466
-				item.workDir = ready.workDir -- 467
-				item.installed = true -- 468
-				prepareStatus = "" -- 469
-				if HttpServer.wsConnectionCount == 0 and host.visible then -- 469
-					done() -- 470
-				else -- 470
-					render() -- 471
-				end -- 471
-			end, -- 457
-			function() return prepareCanceled or not isActive() end -- 472
-		) -- 472
+	local function activate(action, item) -- 425
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 425
+			return -- 426
+		end -- 426
+		if item.webPlayUrl then -- 426
+			render() -- 428
+			local url = action == "play" and item.webPlayUrl or item.sourceUrl -- 429
+			if url then -- 429
+				App:openURL(url) -- 430
+			end -- 430
+			return -- 431
+		end -- 431
+		item.launchError = nil -- 433
+		local function done() -- 434
+			returnEntry = item -- 435
+			local ____temp_17 -- 436
+			if action == "play" then -- 436
+				____temp_17 = onPlay(item) -- 436
+			else -- 436
+				____temp_17 = onRemix(item) -- 436
+			end -- 436
+			return ____temp_17 -- 436
+		end -- 434
+		if item.kind == "local" or item.installed then -- 434
+			done() -- 439
+			return -- 440
+		end -- 440
+		preparing = true -- 442
+		prepareProgress = 0 -- 443
+		prepareTransferredBytes = 0 -- 444
+		prepareCanceled = false -- 445
+		prepareStatus = zh and "准备安装…" or "Preparing install…" -- 446
+		render() -- 447
+		local repairIncomplete = repairResourceId == item.id -- 448
+		repairResourceId = "" -- 449
+		prepare( -- 450
+			item, -- 450
+			repairIncomplete, -- 450
+			function(progress, message, transferredBytes) -- 450
+				if not isActive() then -- 450
+					return -- 451
+				end -- 451
+				prepareProgress = math.max( -- 452
+					0, -- 452
+					math.min(1, progress) -- 452
+				) -- 452
+				if transferredBytes ~= nil then -- 452
+					prepareTransferredBytes = math.max(prepareTransferredBytes, transferredBytes) -- 453
+				end -- 453
+				prepareStatus = message -- 454
+				render() -- 455
+			end, -- 450
+			function(success, ready, message, repairable) -- 456
+				if not isActive() then -- 456
+					return -- 457
+				end -- 457
+				preparing = false -- 458
+				if not success or not ready then -- 458
+					repairResourceId = repairable and item.id or "" -- 460
+					prepareStatus = message or (zh and "安装失败，点击按钮重试" or "Install failed; tap to retry") -- 461
+					render() -- 462
+					return -- 463
+				end -- 463
+				item.fileName = ready.fileName -- 465
+				item.workDir = ready.workDir -- 466
+				item.installed = true -- 467
+				prepareStatus = "" -- 468
+				if HttpServer.wsConnectionCount == 0 and host.visible then -- 468
+					done() -- 469
+				else -- 469
+					render() -- 470
+				end -- 470
+			end, -- 456
+			function() return prepareCanceled or not isActive() end -- 471
+		) -- 471
 	end -- 425
-	local function cancelPrepare() -- 474
-		if not preparing or prepareCanceled then -- 474
-			return -- 475
-		end -- 475
-		prepareCanceled = true -- 476
-		prepareStatus = zh and "正在中断下载…" or "Canceling download…" -- 477
-		render() -- 478
-	end -- 474
-	local function closeManagement() -- 480
-		managementOpen = false -- 480
-		render() -- 480
+	local function cancelPrepare() -- 473
+		if not preparing or prepareCanceled then -- 473
+			return -- 474
+		end -- 474
+		prepareCanceled = true -- 475
+		prepareStatus = zh and "正在中断下载…" or "Canceling download…" -- 476
+		render() -- 477
+	end -- 473
+	local function closeManagement() -- 479
+		managementOpen = false -- 479
+		render() -- 479
+	end -- 479
+	local function openManagement() -- 480
+		local item = current() -- 481
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or item.kind ~= "local" or preparing or transitioning or createOpen or packagePanel or syncConfirmation then -- 481
+			return -- 483
+		end -- 483
+		managementOpen = not managementOpen -- 484
+		render() -- 485
 	end -- 480
-	local function openManagement() -- 481
-		local item = current() -- 482
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or item == nil or item.kind ~= "local" or preparing or transitioning or createOpen or packagePanel or syncConfirmation then -- 482
-			return -- 484
-		end -- 484
-		managementOpen = not managementOpen -- 485
-		render() -- 486
-	end -- 481
-	local function dismissSyncConfirmation() -- 488
-		syncConfirmation = nil -- 488
-		render() -- 488
-	end -- 488
-	local function synchronize(item, force) -- 489
-		if not options.sync or not item.resource or item.kind ~= "local" or preparing or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 489
-			return -- 491
-		end -- 491
-		syncConfirmation = nil -- 492
-		managementOpen = false -- 493
-		preparing = true -- 494
-		synchronizing = true -- 495
-		prepareProgress = 0 -- 496
-		prepareTransferredBytes = 0 -- 497
-		prepareCanceled = false -- 498
-		prepareStatus = zh and "正在同步…" or "Synchronizing…" -- 499
-		render() -- 500
-		options.sync( -- 501
-			item, -- 501
-			force, -- 501
-			function(progress, message, transferredBytes) -- 501
-				if not isActive() then -- 501
-					return -- 502
-				end -- 502
-				prepareProgress = math.max( -- 503
-					0, -- 503
-					math.min(1, progress) -- 503
-				) -- 503
-				prepareTransferredBytes = transferredBytes or prepareTransferredBytes -- 504
-				prepareStatus = message -- 505
-				render() -- 506
-			end, -- 501
-			function(success, ready, message, forceable) -- 507
-				if not isActive() then -- 507
-					return -- 508
-				end -- 508
-				preparing = false -- 509
-				synchronizing = false -- 510
-				if success and ready then -- 510
-					____local = getLocalEntries(ready.workDir) -- 512
-					discover = getDiscoverEntries() -- 513
-					local sameEntry = __TS__ArrayFindIndex( -- 514
+	local function dismissSyncConfirmation() -- 487
+		syncConfirmation = nil -- 487
+		render() -- 487
+	end -- 487
+	local function synchronize(item, force) -- 488
+		if not options.sync or not item.resource or item.kind ~= "local" or preparing or not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 488
+			return -- 490
+		end -- 490
+		syncConfirmation = nil -- 491
+		managementOpen = false -- 492
+		preparing = true -- 493
+		synchronizing = true -- 494
+		prepareProgress = 0 -- 495
+		prepareTransferredBytes = 0 -- 496
+		prepareCanceled = false -- 497
+		prepareStatus = zh and "正在同步…" or "Synchronizing…" -- 498
+		render() -- 499
+		options.sync( -- 500
+			item, -- 500
+			force, -- 500
+			function(progress, message, transferredBytes) -- 500
+				if not isActive() then -- 500
+					return -- 501
+				end -- 501
+				prepareProgress = math.max( -- 502
+					0, -- 502
+					math.min(1, progress) -- 502
+				) -- 502
+				prepareTransferredBytes = transferredBytes or prepareTransferredBytes -- 503
+				prepareStatus = message -- 504
+				render() -- 505
+			end, -- 500
+			function(success, ready, message, forceable) -- 506
+				if not isActive() then -- 506
+					return -- 507
+				end -- 507
+				preparing = false -- 508
+				synchronizing = false -- 509
+				if success and ready then -- 509
+					____local = getLocalEntries(ready.workDir) -- 511
+					discover = getDiscoverEntries() -- 512
+					local sameEntry = __TS__ArrayFindIndex( -- 513
+						____local, -- 513
+						function(____, entry) return entry.fileName == item.fileName end -- 513
+					) -- 513
+					local sameResource = __TS__ArrayFindIndex( -- 514
 						____local, -- 514
-						function(____, entry) return entry.fileName == item.fileName end -- 514
+						function(____, entry) -- 514
+							local ____opt_18 = entry.resource -- 514
+							local ____temp_22 = ____opt_18 and ____opt_18.id -- 514
+							local ____opt_20 = item.resource -- 514
+							return ____temp_22 == (____opt_20 and ____opt_20.id) -- 514
+						end -- 514
 					) -- 514
-					local sameResource = __TS__ArrayFindIndex( -- 515
-						____local, -- 515
-						function(____, entry) -- 515
-							local ____opt_18 = entry.resource -- 515
-							local ____temp_22 = ____opt_18 and ____opt_18.id -- 515
-							local ____opt_20 = item.resource -- 515
-							return ____temp_22 == (____opt_20 and ____opt_20.id) -- 515
-						end -- 515
-					) -- 515
-					index = normalizeFeedIndex(sameEntry >= 0 and sameEntry or (sameResource >= 0 and sameResource or index), #____local) -- 516
-					prepareStatus = message or (zh and "同步完成" or "Synchronized") -- 517
-				else -- 517
-					prepareStatus = message or (zh and "同步失败" or "Synchronization failed") -- 519
-					if not force and forceable and not prepareCanceled then -- 519
-						syncFailure = prepareStatus -- 521
-						syncConfirmation = item -- 522
-					end -- 522
-				end -- 522
-				render() -- 525
-			end, -- 507
-			function() return prepareCanceled or not isActive() end -- 526
-		) -- 526
-	end -- 489
-	local function commit(action) -- 529
-		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 529
-			return -- 530
-		end -- 530
-		if action == "play" or action == "remix" then -- 530
-			local card = cardRef.current -- 532
-			if card then -- 532
-				card.position = Vec2.zero -- 533
-			end -- 533
-		end -- 533
-		repeat -- 533
-			local ____switch106 = action -- 533
-			local ____cond106 = ____switch106 == "previous" or ____switch106 == "next" -- 533
-			if ____cond106 then -- 533
-				do -- 533
-					returnEntry = nil -- 538
-					local target = nextFeedIndex( -- 539
-						index + (action == "next" and 1 or -1), -- 539
-						#entries(), -- 539
-						tab -- 539
-					) -- 539
-					if target == index then -- 539
-						local card = cardRef.current -- 541
-						if card then -- 541
-							card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 542
-						end -- 542
-						return -- 543
-					end -- 543
-					transitionRevision = transitionRevision + 1 -- 545
-					local revision = transitionRevision -- 545
-					local duration = App.reducedMotion and 0 or 0.32 -- 546
-					local function finish() -- 547
-						if not isActive() or revision ~= transitionRevision or not host.visible then -- 547
-							return -- 548
-						end -- 548
-						index = target -- 549
-						transitioning = false -- 550
-						App:vibrate(0.012) -- 551
-						render() -- 552
-					end -- 547
-					local card = cardRef.current -- 554
-					if duration > 0 and card then -- 554
-						transitioning = true -- 556
-						card:perform(Move( -- 557
-							duration, -- 557
-							card.position, -- 557
-							Vec2(0, (action == "next" and 1 or -1) * App.safeArea.height), -- 557
-							Ease.OutCubic -- 557
-						)) -- 557
-						thread(function() -- 558
-							sleep(duration) -- 559
-							finish() -- 560
-						end) -- 558
-					else -- 558
-						finish() -- 562
-					end -- 562
-					return -- 563
-				end -- 563
-			end -- 563
-			____cond106 = ____cond106 or ____switch106 == "play" -- 563
-			if ____cond106 then -- 563
-				do -- 563
+					index = normalizeFeedIndex(sameEntry >= 0 and sameEntry or (sameResource >= 0 and sameResource or index), #____local) -- 515
+					prepareStatus = message or (zh and "同步完成" or "Synchronized") -- 516
+				else -- 516
+					prepareStatus = message or (zh and "同步失败" or "Synchronization failed") -- 518
+					if not force and forceable and not prepareCanceled then -- 518
+						syncFailure = prepareStatus -- 520
+						syncConfirmation = item -- 521
+					end -- 521
+				end -- 521
+				render() -- 524
+			end, -- 506
+			function() return prepareCanceled or not isActive() end -- 525
+		) -- 525
+	end -- 488
+	local function commit(action) -- 528
+		if not isActive() or not host.visible or HttpServer.wsConnectionCount > 0 or preparing or transitioning or syncConfirmation or managementOpen or updatePanel then -- 528
+			return -- 529
+		end -- 529
+		if action == "play" or action == "remix" then -- 529
+			local card = cardRef.current -- 531
+			if card then -- 531
+				card.position = Vec2.zero -- 532
+			end -- 532
+		end -- 532
+		repeat -- 532
+			local ____switch106 = action -- 532
+			local ____cond106 = ____switch106 == "previous" or ____switch106 == "next" -- 532
+			if ____cond106 then -- 532
+				do -- 532
+					returnEntry = nil -- 537
+					local target = nextFeedIndex( -- 538
+						index + (action == "next" and 1 or -1), -- 538
+						#entries(), -- 538
+						tab -- 538
+					) -- 538
+					if target == index then -- 538
+						local card = cardRef.current -- 540
+						if card then -- 540
+							card:perform(Move(App.reducedMotion and 0 or 0.16, card.position, Vec2.zero, Ease.OutQuad)) -- 541
+						end -- 541
+						return -- 542
+					end -- 542
+					transitionRevision = transitionRevision + 1 -- 544
+					local revision = transitionRevision -- 544
+					local duration = App.reducedMotion and 0 or 0.32 -- 545
+					local function finish() -- 546
+						if not isActive() or revision ~= transitionRevision or not host.visible then -- 546
+							return -- 547
+						end -- 547
+						index = target -- 548
+						transitioning = false -- 549
+						App:vibrate(0.012) -- 550
+						render() -- 551
+					end -- 546
+					local card = cardRef.current -- 553
+					if duration > 0 and card then -- 553
+						transitioning = "browse" -- 555
+						card:perform(Move( -- 556
+							duration, -- 556
+							card.position, -- 556
+							Vec2(0, (action == "next" and 1 or -1) * App.safeArea.height), -- 556
+							Ease.OutCubic -- 556
+						)) -- 556
+						thread(function() -- 557
+							sleep(duration) -- 558
+							finish() -- 559
+						end) -- 557
+					else -- 557
+						finish() -- 561
+					end -- 561
+					return -- 562
+				end -- 562
+			end -- 562
+			____cond106 = ____cond106 or ____switch106 == "play" -- 562
+			if ____cond106 then -- 562
+				do -- 562
+					local item = current() -- 565
 					local cartridge = launchRef.current -- 566
 					local slot = slotRef.current -- 567
-					local ____temp_25 = not cartridge or App.reducedMotion -- 568
-					if not ____temp_25 then -- 568
-						local ____opt_23 = current() -- 568
-						____temp_25 = ____opt_23 and ____opt_23.webPlayUrl -- 568
-					end -- 568
-					if ____temp_25 then -- 568
-						activate("play") -- 569
+					if not cartridge or App.reducedMotion or item and item.webPlayUrl then -- 567
+						activate("play", item) -- 569
 						return -- 570
 					end -- 570
-					transitioning = true -- 572
+					transitioning = "play" -- 572
 					transitionRevision = transitionRevision + 1 -- 573
 					local revision = transitionRevision -- 573
 					for ____, ref in ipairs({infoRef, headerRef, indexRef}) do -- 574
@@ -837,21 +832,24 @@ function ____exports.startMobileFeed(options) -- 106
 							return -- 601
 						end -- 601
 						transitioning = false -- 602
-						activate("play") -- 603
+						activate("play", item) -- 603
 					end) -- 599
 					return -- 605
 				end -- 605
 			end -- 605
 			____cond106 = ____cond106 or ____switch106 == "remix" -- 605
 			if ____cond106 then -- 605
-				activate("remix") -- 608
+				activate( -- 608
+					"remix", -- 608
+					current() -- 608
+				) -- 608
 				return -- 609
 			end -- 609
 			do -- 609
 				return -- 611
 			end -- 611
 		until true -- 611
-	end -- 529
+	end -- 528
 	local function openAgentConfig() -- 615
 		settingsOpen = false -- 616
 		render() -- 617
@@ -893,12 +891,12 @@ function ____exports.startMobileFeed(options) -- 106
 			math.floor(safeContentWidth * 0.42) -- 645
 		) -- 645
 		local expectedInputWidth = App.safeArea.width >= 760 and App.safeArea.height < 500 and shortLandscapeInputWidth or safeContentWidth -- 646
-		local ____createOpen_28 = createOpen -- 647
-		if ____createOpen_28 then -- 647
-			local ____opt_26 = createInputRef.current -- 647
-			____createOpen_28 = (____opt_26 and ____opt_26.width) == expectedInputWidth -- 647
+		local ____createOpen_27 = createOpen -- 647
+		if ____createOpen_27 then -- 647
+			local ____opt_25 = createInputRef.current -- 647
+			____createOpen_27 = (____opt_25 and ____opt_25.width) == expectedInputWidth -- 647
 		end -- 647
-		local keptInput = ____createOpen_28 and createInputRef.current or nil -- 647
+		local keptInput = ____createOpen_27 and createInputRef.current or nil -- 647
 		local restoreFocus = createInput.isFocused() -- 648
 		if keptInput ~= nil then -- 648
 			keptInput:removeFromParent(false) -- 649
@@ -911,9 +909,9 @@ function ____exports.startMobileFeed(options) -- 106
 		host:removeAllChildren() -- 655
 		host.scaleX = App.devicePixelRatio -- 656
 		host.scaleY = App.devicePixelRatio -- 657
-		local ____App_visualSize_31 = App.visualSize -- 658
-		local width = ____App_visualSize_31.width -- 658
-		local height = ____App_visualSize_31.height -- 658
+		local ____App_visualSize_30 = App.visualSize -- 658
+		local width = ____App_visualSize_30.width -- 658
+		local height = ____App_visualSize_30.height -- 658
 		local safe = App.safeArea -- 659
 		local left = safe.left -- 660
 		local bottom = safe.bottom -- 661
@@ -960,7 +958,7 @@ function ____exports.startMobileFeed(options) -- 106
 		) -- 700
 		local pages = visibleFeedPages(index, #data, tab) -- 701
 		local headerRenderOrder = 1000 -- 702
-		local ____array_36 = __TS__SparseArrayNew( -- 702
+		local ____array_35 = __TS__SparseArrayNew( -- 702
 			{tag = "mobile-agent-config", icon = "settings", text = zh and "Agent 配置" or "Agent settings", run = openAgentConfig}, -- 704
 			{tag = "mobile-feed-index-menu", icon = "files", text = zh and "作品目录" or "Game index", run = openProjectIndex}, -- 705
 			{ -- 706
@@ -972,17 +970,17 @@ function ____exports.startMobileFeed(options) -- 106
 			table.unpack(updateAvailable and ({{tag = "mobile-engine-update", icon = "up", text = zh and "引擎更新" or "Engine update", run = openUpdate}}) or ({})) -- 707
 		) -- 707
 		__TS__SparseArrayPush( -- 707
-			____array_36, -- 707
+			____array_35, -- 707
 			table.unpack(options.onSwitchMode and ({{tag = "mobile-ui-mode-switch", icon = "exit", text = zh and "退出 Go 模式" or "Exit Go mode", run = switchMode}}) or ({})) -- 708
 		) -- 708
-		local settingsActions = {__TS__SparseArraySpread(____array_36)} -- 703
+		local settingsActions = {__TS__SparseArraySpread(____array_35)} -- 703
 		local settingsHeight = 12 + #settingsActions * 48 -- 710
 		local function feedInputBlocked() -- 713
 			return isMobileLLMOpen() or updatePanel ~= nil or packagePanel ~= nil or managementOpen or syncConfirmation ~= nil or preparing or transitioning or settingsOpen or projectIndexOpen or createOpen -- 713
 		end -- 713
-		local ____toNode_98 = toNode -- 716
-		local ____React_createElement_97 = React.createElement -- 716
-		local ____array_96 = __TS__SparseArrayNew( -- 716
+		local ____toNode_97 = toNode -- 716
+		local ____React_createElement_96 = React.createElement -- 716
+		local ____array_95 = __TS__SparseArrayNew( -- 716
 			"node", -- 716
 			{ -- 716
 				tag = "mobile-feed-scene", -- 716
@@ -1002,22 +1000,22 @@ function ____exports.startMobileFeed(options) -- 106
 					dragAxis = "none" -- 730
 					dragSampleTime = App.runningTime -- 731
 					dragVelocityX = 0 -- 732
-					local ____opt_37 = cardRef.current -- 732
-					if ____opt_37 ~= nil then -- 732
-						____opt_37:stopAllActions() -- 733
+					local ____opt_36 = cardRef.current -- 732
+					if ____opt_36 ~= nil then -- 732
+						____opt_36:stopAllActions() -- 733
 					end -- 733
-					local ____opt_39 = launchRef.current -- 733
-					if ____opt_39 ~= nil then -- 733
-						____opt_39:stopAllActions() -- 734
+					local ____opt_38 = launchRef.current -- 733
+					if ____opt_38 ~= nil then -- 733
+						____opt_38:stopAllActions() -- 734
 					end -- 734
-					local ____opt_41 = slotRef.current -- 734
-					if ____opt_41 ~= nil then -- 734
-						____opt_41:stopAllActions() -- 735
+					local ____opt_40 = slotRef.current -- 734
+					if ____opt_40 ~= nil then -- 734
+						____opt_40:stopAllActions() -- 735
 					end -- 735
-					local ____opt_43 = launchRef.current -- 735
-					dragStartX = (____opt_43 and ____opt_43.x or coverX + coverWidth / 2) - coverX - coverWidth / 2 -- 736
-					local ____opt_45 = cardRef.current -- 736
-					dragStartY = ____opt_45 and ____opt_45.y or 0 -- 737
+					local ____opt_42 = launchRef.current -- 735
+					dragStartX = (____opt_42 and ____opt_42.x or coverX + coverWidth / 2) - coverX - coverWidth / 2 -- 736
+					local ____opt_44 = cardRef.current -- 736
+					dragStartY = ____opt_44 and ____opt_44.y or 0 -- 737
 					if indexRef.current then -- 737
 						indexRef.current.opacity = 1 -- 738
 					end -- 738
@@ -1055,10 +1053,10 @@ function ____exports.startMobileFeed(options) -- 106
 								launchRef.current.x = coverX + coverWidth / 2 + (distance <= 0 and -math.min(-distance * 0.3, 42) or distance * 0.14) -- 758
 								launchRef.current.angle = App.reducedMotion and 0 or progress * 2 -- 759
 								launchRef.current.angleY = App.reducedMotion and 0 or progress * 12 -- 760
-								local ____launchRef_current_48 = launchRef.current -- 761
-								local ____temp_47 = App.reducedMotion and 1 or 1 - progress * 0.075 -- 761
-								launchRef.current.scaleY = ____temp_47 -- 761
-								____launchRef_current_48.scaleX = ____temp_47 -- 761
+								local ____launchRef_current_47 = launchRef.current -- 761
+								local ____temp_46 = App.reducedMotion and 1 or 1 - progress * 0.075 -- 761
+								launchRef.current.scaleY = ____temp_46 -- 761
+								____launchRef_current_47.scaleX = ____temp_46 -- 761
 								slotRef.current.y = launchRef.current.y - 140 -- 762
 							end -- 762
 						end -- 762
@@ -1150,8 +1148,8 @@ function ____exports.startMobileFeed(options) -- 106
 				React.createElement(CartridgeSlot, {x = 0, y = 0}) -- 814
 			) -- 814
 		) -- 814
-		local ____React_createElement_94 = React.createElement -- 814
-		local ____array_93 = __TS__SparseArrayNew( -- 814
+		local ____React_createElement_93 = React.createElement -- 814
+		local ____array_92 = __TS__SparseArrayNew( -- 814
 			"node", -- 814
 			{visible = not projectIndexOpen, order = 2}, -- 814
 			React.createElement( -- 814
@@ -1171,32 +1169,32 @@ function ____exports.startMobileFeed(options) -- 106
 				} -- 833
 			) -- 833
 		) -- 833
-		local ____createOpen_67 -- 838
+		local ____createOpen_66 -- 838
 		if createOpen then -- 838
-			____createOpen_67 = nil -- 838
+			____createOpen_66 = nil -- 838
 		else -- 838
-			local ____temp_66 -- 838
+			local ____temp_65 -- 838
 			if item ~= nil then -- 838
-				local ____React_createElement_65 = React.createElement -- 838
-				local ____temp_64 = { -- 838
+				local ____React_createElement_64 = React.createElement -- 838
+				local ____temp_63 = { -- 838
 					width = width, -- 838
 					height = height, -- 838
 					anchorX = 0, -- 838
 					anchorY = 0, -- 838
 					stencil = React.createElement(RoundedStencil, {width = width, height = bottom + usableHeight - 76, radius = 0}) -- 838
 				} -- 838
-				local ____React_createElement_63 = React.createElement -- 838
-				local ____temp_61 = {tag = "mobile-feed-card-" .. item.id, ref = cardRef, key = (tab .. "-") .. item.id} -- 838
-				local ____TS__ArrayMap_result_62 = __TS__ArrayMap( -- 847
+				local ____React_createElement_62 = React.createElement -- 838
+				local ____temp_60 = {tag = "mobile-feed-card-" .. item.id, ref = cardRef, key = (tab .. "-") .. item.id} -- 838
+				local ____TS__ArrayMap_result_61 = __TS__ArrayMap( -- 847
 					pages, -- 847
 					function(____, page) -- 847
 						local entry = data[page.index + 1] -- 848
 						local activePage = page.offset == 0 -- 849
 						local displayTitle = projectDisplayName(entry.workDir, entry.title) -- 850
 						local authorRef = reference() -- 851
-						local ____React_createElement_59 = React.createElement -- 851
-						local ____temp_57 = {y = -page.offset * usableHeight} -- 851
-						local ____React_createElement_result_58 = React.createElement( -- 851
+						local ____React_createElement_58 = React.createElement -- 851
+						local ____temp_56 = {y = -page.offset * usableHeight} -- 851
+						local ____React_createElement_result_57 = React.createElement( -- 851
 							"node", -- 851
 							{ -- 851
 								tag = activePage and "mobile-feed-cartridge" or nil, -- 851
@@ -1216,9 +1214,9 @@ function ____exports.startMobileFeed(options) -- 106
 								height = coverHeight -- 851
 							}) -- 851
 						) -- 851
-						local ____temp_49 -- 866
+						local ____temp_48 -- 866
 						if #data > 0 then -- 866
-							____temp_49 = React.createElement( -- 866
+							____temp_48 = React.createElement( -- 866
 								"node", -- 866
 								{ -- 866
 									tag = activePage and "mobile-feed-index" or nil, -- 866
@@ -1247,10 +1245,10 @@ function ____exports.startMobileFeed(options) -- 106
 								) -- 866
 							) -- 866
 						else -- 866
-							____temp_49 = nil -- 890
+							____temp_48 = nil -- 890
 						end -- 890
-						local ____React_createElement_56 = React.createElement -- 890
-						local ____array_55 = __TS__SparseArrayNew( -- 890
+						local ____React_createElement_55 = React.createElement -- 890
+						local ____array_54 = __TS__SparseArrayNew( -- 890
 							"node", -- 890
 							{ref = activePage and infoRef or nil}, -- 890
 							React.createElement( -- 890
@@ -1328,11 +1326,11 @@ function ____exports.startMobileFeed(options) -- 106
 								} -- 910
 							) -- 910
 						) -- 910
-						local ____React_createElement_54 = React.createElement -- 910
-						local ____temp_53 = {ref = authorRef, x = infoX, y = horizontal and infoTop - 110 or actionsY} -- 910
-						local ____temp_50 -- 936
+						local ____React_createElement_53 = React.createElement -- 910
+						local ____temp_52 = {ref = authorRef, x = infoX, y = horizontal and infoTop - 110 or actionsY} -- 910
+						local ____temp_49 -- 936
 						if not canManage and infoWidth - actionWidth * 2 >= 62 and (entry.kind == "local" or entry.author ~= nil) then -- 936
-							____temp_50 = React.createElement( -- 936
+							____temp_49 = React.createElement( -- 936
 								"node", -- 936
 								nil, -- 936
 								React.createElement( -- 936
@@ -1366,11 +1364,11 @@ function ____exports.startMobileFeed(options) -- 106
 								) -- 944
 							) -- 944
 						else -- 944
-							____temp_50 = nil -- 947
+							____temp_49 = nil -- 947
 						end -- 947
-						local ____temp_51 -- 948
+						local ____temp_50 -- 948
 						if activePage and canManage then -- 948
-							____temp_51 = React.createElement(MobileButton, { -- 948
+							____temp_50 = React.createElement(MobileButton, { -- 948
 								tag = "mobile-feed-manage", -- 948
 								x = infoWidth - 3 * actionWidth - 2 * actionGap, -- 948
 								y = 0, -- 948
@@ -1378,15 +1376,15 @@ function ____exports.startMobileFeed(options) -- 106
 								height = actionHeight, -- 948
 								fontSize = actionFontSize, -- 948
 								text = zh and "管理" or "Manage", -- 948
-								disabled = preparing or transitioning, -- 948
+								disabled = preparing or transitioning ~= false, -- 948
 								onTapped = openManagement -- 948
 							}) -- 948
 						else -- 948
-							____temp_51 = nil -- 952
+							____temp_50 = nil -- 952
 						end -- 952
-						local ____temp_52 -- 953
+						local ____temp_51 -- 953
 						if not entry.webPlayUrl or entry.sourceUrl then -- 953
-							____temp_52 = React.createElement( -- 953
+							____temp_51 = React.createElement( -- 953
 								MobileButton, -- 954
 								{ -- 954
 									tag = activePage and "mobile-feed-remix" or nil, -- 954
@@ -1396,21 +1394,21 @@ function ____exports.startMobileFeed(options) -- 106
 									height = actionHeight, -- 954
 									fontSize = actionFontSize, -- 954
 									text = entry.webPlayUrl and (zh and "源码" or "Source") or (entry.kind == "local" and (zh and "开发" or "Edit") or "Remix"), -- 954
-									disabled = not activePage or preparing or transitioning, -- 954
+									disabled = not activePage or preparing or transitioning ~= false, -- 954
 									onTapped = function() return commit("remix") end -- 954
 								} -- 954
 							) -- 954
 						else -- 954
-							____temp_52 = nil -- 965
+							____temp_51 = nil -- 965
 						end -- 965
 						__TS__SparseArrayPush( -- 965
-							____array_55, -- 965
-							____React_createElement_54( -- 965
+							____array_54, -- 965
+							____React_createElement_53( -- 965
 								"node", -- 965
-								____temp_53, -- 965
+								____temp_52, -- 965
+								____temp_49, -- 965
 								____temp_50, -- 965
 								____temp_51, -- 965
-								____temp_52, -- 965
 								React.createElement( -- 965
 									MobileButton, -- 966
 									{ -- 966
@@ -1422,24 +1420,24 @@ function ____exports.startMobileFeed(options) -- 106
 										fontSize = actionFontSize, -- 966
 										text = entry.webPlayUrl and (zh and "在线试玩" or (actionWidth < 95 and "Play" or "Play online")) or (zh and "试玩" or "Play"), -- 966
 										primary = true, -- 966
-										disabled = not activePage or preparing or transitioning, -- 966
+										disabled = not activePage or preparing or transitioning ~= false, -- 966
 										onTapped = function() return commit("play") end -- 966
 									} -- 966
 								) -- 966
 							) -- 966
 						) -- 966
-						return ____React_createElement_59( -- 852
+						return ____React_createElement_58( -- 852
 							"node", -- 852
-							____temp_57, -- 852
-							____React_createElement_result_58, -- 852
-							____temp_49, -- 852
-							____React_createElement_56(__TS__SparseArraySpread(____array_55)) -- 852
+							____temp_56, -- 852
+							____React_createElement_result_57, -- 852
+							____temp_48, -- 852
+							____React_createElement_55(__TS__SparseArraySpread(____array_54)) -- 852
 						) -- 852
 					end -- 847
 				) -- 847
-				local ____temp_60 -- 983
+				local ____temp_59 -- 983
 				if prepareStatus ~= "" or item.launchError or gamepadUsed then -- 983
-					____temp_60 = React.createElement("label", { -- 983
+					____temp_59 = React.createElement("label", { -- 983
 						x = infoX, -- 983
 						y = gestureHintY, -- 983
 						anchorX = 0, -- 983
@@ -1451,15 +1449,15 @@ function ____exports.startMobileFeed(options) -- 106
 						color3 = 8159855 -- 983
 					}) -- 983
 				else -- 983
-					____temp_60 = nil -- 1002
+					____temp_59 = nil -- 1002
 				end -- 1002
-				____temp_66 = ____React_createElement_65( -- 838
+				____temp_65 = ____React_createElement_64( -- 838
 					"clip-node", -- 838
-					____temp_64, -- 838
-					____React_createElement_63("node", ____temp_61, ____TS__ArrayMap_result_62, ____temp_60) -- 838
+					____temp_63, -- 838
+					____React_createElement_62("node", ____temp_60, ____TS__ArrayMap_result_61, ____temp_59) -- 838
 				) -- 838
 			else -- 838
-				____temp_66 = React.createElement( -- 1005
+				____temp_65 = React.createElement( -- 1005
 					"node", -- 1005
 					nil, -- 1005
 					React.createElement("label", { -- 1005
@@ -1481,12 +1479,12 @@ function ____exports.startMobileFeed(options) -- 106
 					}) -- 1005
 				) -- 1005
 			end -- 1005
-			____createOpen_67 = ____temp_66 -- 838
+			____createOpen_66 = ____temp_65 -- 838
 		end -- 838
-		__TS__SparseArrayPush(____array_93, ____createOpen_67) -- 838
-		local ____temp_68 -- 1026
+		__TS__SparseArrayPush(____array_92, ____createOpen_66) -- 838
+		local ____temp_67 -- 1026
 		if not createOpen and item == nil and tab == "local" then -- 1026
-			____temp_68 = React.createElement( -- 1026
+			____temp_67 = React.createElement( -- 1026
 				"node", -- 1026
 				nil, -- 1026
 				React.createElement(MobileButton, { -- 1026
@@ -1512,12 +1510,12 @@ function ____exports.startMobileFeed(options) -- 106
 				) -- 1036
 			) -- 1036
 		else -- 1036
-			____temp_68 = nil -- 1047
+			____temp_67 = nil -- 1047
 		end -- 1047
-		__TS__SparseArrayPush(____array_93, ____temp_68) -- 1047
-		local ____temp_69 -- 1048
+		__TS__SparseArrayPush(____array_92, ____temp_67) -- 1047
+		local ____temp_68 -- 1048
 		if item == nil and tab == "discover" and syncDiscover then -- 1048
-			____temp_69 = React.createElement( -- 1048
+			____temp_68 = React.createElement( -- 1048
 				MobileButton, -- 1049
 				{ -- 1049
 					tag = "mobile-feed-empty-index", -- 1049
@@ -1535,11 +1533,11 @@ function ____exports.startMobileFeed(options) -- 106
 				} -- 1055
 			) -- 1055
 		else -- 1055
-			____temp_69 = nil -- 1057
+			____temp_68 = nil -- 1057
 		end -- 1057
-		__TS__SparseArrayPush(____array_93, ____temp_69) -- 1057
-		local ____React_createElement_74 = React.createElement -- 1057
-		local ____array_73 = __TS__SparseArrayNew( -- 1057
+		__TS__SparseArrayPush(____array_92, ____temp_68) -- 1057
+		local ____React_createElement_73 = React.createElement -- 1057
+		local ____array_72 = __TS__SparseArrayNew( -- 1057
 			"node", -- 1057
 			{tag = "mobile-feed-header", ref = headerRef, order = headerRenderOrder}, -- 1057
 			React.createElement(RoundedSurface, { -- 1057
@@ -1551,9 +1549,9 @@ function ____exports.startMobileFeed(options) -- 106
 				fillColor = goTheme.backgroundTop -- 1057
 			}) -- 1057
 		) -- 1057
-		local ____settingsOpen_70 -- 1067
+		local ____settingsOpen_69 -- 1067
 		if settingsOpen then -- 1067
-			____settingsOpen_70 = React.createElement("node", { -- 1067
+			____settingsOpen_69 = React.createElement("node", { -- 1067
 				width = width, -- 1067
 				height = height, -- 1067
 				anchorX = 0, -- 1067
@@ -1563,11 +1561,11 @@ function ____exports.startMobileFeed(options) -- 106
 				onTapped = closeSettings -- 1067
 			}) -- 1067
 		else -- 1067
-			____settingsOpen_70 = nil -- 1077
+			____settingsOpen_69 = nil -- 1077
 		end -- 1077
 		__TS__SparseArrayPush( -- 1077
-			____array_73, -- 1077
-			____settingsOpen_70, -- 1077
+			____array_72, -- 1077
+			____settingsOpen_69, -- 1077
 			React.createElement( -- 1077
 				"node", -- 1077
 				{ -- 1077
@@ -1619,9 +1617,9 @@ function ____exports.startMobileFeed(options) -- 106
 				}) -- 1089
 			) -- 1089
 		) -- 1089
-		local ____options_createProject_71 -- 1118
+		local ____options_createProject_70 -- 1118
 		if options.createProject then -- 1118
-			____options_createProject_71 = React.createElement(MobileNewButton, { -- 1118
+			____options_createProject_70 = React.createElement(MobileNewButton, { -- 1118
 				tag = "mobile-feed-create", -- 1118
 				x = left + usableWidth - 140, -- 1118
 				y = bottom + usableHeight - 54, -- 1118
@@ -1629,11 +1627,11 @@ function ____exports.startMobileFeed(options) -- 106
 				onTapped = openCreate -- 1118
 			}) -- 1118
 		else -- 1118
-			____options_createProject_71 = nil -- 1126
+			____options_createProject_70 = nil -- 1126
 		end -- 1126
 		__TS__SparseArrayPush( -- 1126
-			____array_73, -- 1126
-			____options_createProject_71, -- 1126
+			____array_72, -- 1126
+			____options_createProject_70, -- 1126
 			React.createElement( -- 1126
 				"node", -- 1126
 				{ -- 1126
@@ -1673,9 +1671,9 @@ function ____exports.startMobileFeed(options) -- 106
 				) -- 1151
 			) -- 1151
 		) -- 1151
-		local ____settingsOpen_72 -- 1158
+		local ____settingsOpen_71 -- 1158
 		if settingsOpen then -- 1158
-			____settingsOpen_72 = React.createElement( -- 1158
+			____settingsOpen_71 = React.createElement( -- 1158
 				"node", -- 1158
 				{ -- 1158
 					ref = menuRef, -- 1158
@@ -1736,18 +1734,18 @@ function ____exports.startMobileFeed(options) -- 106
 				) -- 1190
 			) -- 1190
 		else -- 1190
-			____settingsOpen_72 = nil -- 1201
+			____settingsOpen_71 = nil -- 1201
 		end -- 1201
-		__TS__SparseArrayPush(____array_73, ____settingsOpen_72) -- 1201
+		__TS__SparseArrayPush(____array_72, ____settingsOpen_71) -- 1201
 		__TS__SparseArrayPush( -- 1201
-			____array_93, -- 1201
-			____React_createElement_74(__TS__SparseArraySpread(____array_73)) -- 1201
+			____array_92, -- 1201
+			____React_createElement_73(__TS__SparseArraySpread(____array_72)) -- 1201
 		) -- 1201
-		local ____temp_76 -- 1204
+		local ____temp_75 -- 1204
 		if managementOpen and canManage and item then -- 1204
-			____temp_76 = (function() -- 1204
+			____temp_75 = (function() -- 1204
 				local menuWidth = math.min(208, infoWidth) -- 1205
-				local ____array_75 = __TS__SparseArrayNew(table.unpack(canShare and ({{ -- 1205
+				local ____array_74 = __TS__SparseArrayNew(table.unpack(canShare and ({{ -- 1205
 					tag = "mobile-feed-share", -- 1207
 					text = zh and "分享作品" or "Share game", -- 1207
 					action = function() -- 1207
@@ -1756,7 +1754,7 @@ function ____exports.startMobileFeed(options) -- 106
 					end -- 1207
 				}}) or ({}))) -- 1207
 				__TS__SparseArrayPush( -- 1207
-					____array_75, -- 1207
+					____array_74, -- 1207
 					table.unpack(canSync and ({{ -- 1208
 						tag = "mobile-feed-sync", -- 1208
 						text = zh and "同步上游" or "Sync upstream", -- 1208
@@ -1766,7 +1764,7 @@ function ____exports.startMobileFeed(options) -- 106
 						end -- 1208
 					}}) or ({})) -- 1208
 				) -- 1208
-				local actions = {__TS__SparseArraySpread(____array_75)} -- 1206
+				local actions = {__TS__SparseArraySpread(____array_74)} -- 1206
 				local menuPadding = 12 -- 1210
 				local actionGap = 8 -- 1211
 				local menuHeight = menuPadding * 2 + #actions * 48 + (#actions - 1) * actionGap -- 1212
@@ -1832,12 +1830,12 @@ function ____exports.startMobileFeed(options) -- 106
 				) -- 1219
 			end)() -- 1204
 		else -- 1204
-			____temp_76 = nil -- 1224
+			____temp_75 = nil -- 1224
 		end -- 1224
-		__TS__SparseArrayPush(____array_93, ____temp_76) -- 1224
-		local ____syncConfirmation_77 -- 1225
+		__TS__SparseArrayPush(____array_92, ____temp_75) -- 1224
+		local ____syncConfirmation_76 -- 1225
 		if syncConfirmation then -- 1225
-			____syncConfirmation_77 = React.createElement( -- 1225
+			____syncConfirmation_76 = React.createElement( -- 1225
 				"node", -- 1225
 				{ -- 1225
 					tag = "mobile-feed-sync-confirmation", -- 1225
@@ -1964,13 +1962,13 @@ function ____exports.startMobileFeed(options) -- 106
 				) -- 1242
 			) -- 1242
 		else -- 1242
-			____syncConfirmation_77 = nil -- 1244
+			____syncConfirmation_76 = nil -- 1244
 		end -- 1244
-		__TS__SparseArrayPush(____array_93, ____syncConfirmation_77) -- 1244
-		local ____preparing_84 -- 1245
+		__TS__SparseArrayPush(____array_92, ____syncConfirmation_76) -- 1244
+		local ____preparing_83 -- 1245
 		if preparing then -- 1245
-			local ____React_createElement_83 = React.createElement -- 1245
-			local ____array_82 = __TS__SparseArrayNew( -- 1245
+			local ____React_createElement_82 = React.createElement -- 1245
+			local ____array_81 = __TS__SparseArrayNew( -- 1245
 				"node", -- 1245
 				{ -- 1245
 					tag = "mobile-feed-download", -- 1245
@@ -1993,9 +1991,9 @@ function ____exports.startMobileFeed(options) -- 106
 					color3 = 3159339 -- 1245
 				}) -- 1245
 			) -- 1245
-			local ____React_createElement_81 = React.createElement -- 1245
-			local ____temp_79 = {tag = "mobile-feed-download-track"} -- 1245
-			local ____React_createElement_result_80 = React.createElement(RoundedSurface, { -- 1245
+			local ____React_createElement_80 = React.createElement -- 1245
+			local ____temp_78 = {tag = "mobile-feed-download-track"} -- 1245
+			local ____React_createElement_result_79 = React.createElement(RoundedSurface, { -- 1245
 				x = width / 2 - 100, -- 1245
 				y = height / 2 - 24, -- 1245
 				width = 200, -- 1245
@@ -2003,9 +2001,9 @@ function ____exports.startMobileFeed(options) -- 106
 				radius = 2.5, -- 1245
 				fillColor = goTheme.border -- 1245
 			}) -- 1245
-			local ____temp_78 -- 1267
+			local ____temp_77 -- 1267
 			if prepareProgress > 0 then -- 1267
-				____temp_78 = React.createElement(RoundedSurface, { -- 1267
+				____temp_77 = React.createElement(RoundedSurface, { -- 1267
 					x = width / 2 - 100, -- 1267
 					y = height / 2 - 24, -- 1267
 					width = 200 * prepareProgress, -- 1267
@@ -2014,11 +2012,11 @@ function ____exports.startMobileFeed(options) -- 106
 					fillColor = goTheme.brand -- 1267
 				}) -- 1267
 			else -- 1267
-				____temp_78 = nil -- 1276
+				____temp_77 = nil -- 1276
 			end -- 1276
 			__TS__SparseArrayPush( -- 1276
-				____array_82, -- 1276
-				____React_createElement_81("node", ____temp_79, ____React_createElement_result_80, ____temp_78), -- 1276
+				____array_81, -- 1276
+				____React_createElement_80("node", ____temp_78, ____React_createElement_result_79, ____temp_77), -- 1276
 				React.createElement( -- 1276
 					"label", -- 1276
 					{ -- 1276
@@ -2043,14 +2041,14 @@ function ____exports.startMobileFeed(options) -- 106
 					onTapped = cancelPrepare -- 1276
 				}) -- 1276
 			) -- 1276
-			____preparing_84 = ____React_createElement_83(__TS__SparseArraySpread(____array_82)) -- 1245
+			____preparing_83 = ____React_createElement_82(__TS__SparseArraySpread(____array_81)) -- 1245
 		else -- 1245
-			____preparing_84 = nil -- 1292
+			____preparing_83 = nil -- 1292
 		end -- 1292
-		__TS__SparseArrayPush(____array_93, ____preparing_84) -- 1292
-		local ____createOpen_92 -- 1293
+		__TS__SparseArrayPush(____array_92, ____preparing_83) -- 1292
+		local ____createOpen_91 -- 1293
 		if createOpen then -- 1293
-			____createOpen_92 = (function() -- 1294
+			____createOpen_91 = (function() -- 1294
 				local sheetHeight = math.min(createSheetHeight, usableHeight - 64) -- 1295
 				local sheetWidth = usableWidth -- 1296
 				local contentWidth = sheetWidth - 40 -- 1297
@@ -2063,8 +2061,8 @@ function ____exports.startMobileFeed(options) -- 106
 				local actionX = shortLandscape and 20 + inputWidth + actionGap or 20 -- 1301
 				local actionY = shortLandscape and sheetHeight - createInputTop - createInputHeight or 20 -- 1302
 				local cancelWidth = math.floor((actionsWidth - actionGap) * (shortLandscape and 0.34 or 0.38)) -- 1303
-				local ____React_createElement_91 = React.createElement -- 1303
-				local ____array_90 = __TS__SparseArrayNew( -- 1303
+				local ____React_createElement_90 = React.createElement -- 1303
+				local ____array_89 = __TS__SparseArrayNew( -- 1303
 					"node", -- 1303
 					{ -- 1303
 						tag = "mobile-project-create-sheet", -- 1303
@@ -2115,8 +2113,8 @@ function ____exports.startMobileFeed(options) -- 106
 						React.createElement("rect-shape", {width = width, height = height - bottom - sheetHeight, fillColor = 2348810240}) -- 1325
 					) -- 1325
 				) -- 1325
-				local ____React_createElement_89 = React.createElement -- 1325
-				local ____array_88 = __TS__SparseArrayNew( -- 1325
+				local ____React_createElement_88 = React.createElement -- 1325
+				local ____array_87 = __TS__SparseArrayNew( -- 1325
 					"node", -- 1325
 					{ -- 1325
 						ref = createPanelRef, -- 1325
@@ -2178,11 +2176,11 @@ function ____exports.startMobileFeed(options) -- 106
 						alignment = "Left" -- 1378
 					}) -- 1378
 				) -- 1378
-				local ____keptInput_87 -- 1397
+				local ____keptInput_86 -- 1397
 				if keptInput then -- 1397
-					____keptInput_87 = nil -- 1397
+					____keptInput_86 = nil -- 1397
 				else -- 1397
-					____keptInput_87 = React.createElement("node", { -- 1397
+					____keptInput_86 = React.createElement("node", { -- 1397
 						tag = "mobile-project-create-input", -- 1397
 						ref = createInputRef, -- 1397
 						renderOrder = 10, -- 1397
@@ -2196,8 +2194,8 @@ function ____exports.startMobileFeed(options) -- 106
 					}) -- 1397
 				end -- 1397
 				__TS__SparseArrayPush( -- 1397
-					____array_88, -- 1397
-					____keptInput_87, -- 1397
+					____array_87, -- 1397
+					____keptInput_86, -- 1397
 					React.createElement("label", { -- 1397
 						tag = "mobile-project-create-error", -- 1397
 						x = 20, -- 1397
@@ -2240,22 +2238,22 @@ function ____exports.startMobileFeed(options) -- 106
 					) -- 1447
 				) -- 1447
 				__TS__SparseArrayPush( -- 1447
-					____array_90, -- 1447
-					____React_createElement_89(__TS__SparseArraySpread(____array_88)) -- 1447
+					____array_89, -- 1447
+					____React_createElement_88(__TS__SparseArraySpread(____array_87)) -- 1447
 				) -- 1447
-				return ____React_createElement_91(__TS__SparseArraySpread(____array_90)) -- 1304
+				return ____React_createElement_90(__TS__SparseArraySpread(____array_89)) -- 1304
 			end)() -- 1294
 		else -- 1294
-			____createOpen_92 = nil -- 1456
+			____createOpen_91 = nil -- 1456
 		end -- 1456
-		__TS__SparseArrayPush(____array_93, ____createOpen_92) -- 1456
+		__TS__SparseArrayPush(____array_92, ____createOpen_91) -- 1456
 		__TS__SparseArrayPush( -- 1456
-			____array_96, -- 1456
-			____React_createElement_94(__TS__SparseArraySpread(____array_93)) -- 1456
+			____array_95, -- 1456
+			____React_createElement_93(__TS__SparseArraySpread(____array_92)) -- 1456
 		) -- 1456
-		local ____projectIndexOpen_95 -- 1458
+		local ____projectIndexOpen_94 -- 1458
 		if projectIndexOpen then -- 1458
-			____projectIndexOpen_95 = React.createElement( -- 1458
+			____projectIndexOpen_94 = React.createElement( -- 1458
 				ProjectIndex, -- 1459
 				{ -- 1459
 					entries = entries(), -- 1459
@@ -2287,10 +2285,10 @@ function ____exports.startMobileFeed(options) -- 106
 				} -- 1479
 			) -- 1479
 		else -- 1479
-			____projectIndexOpen_95 = nil -- 1487
+			____projectIndexOpen_94 = nil -- 1487
 		end -- 1487
-		__TS__SparseArrayPush(____array_96, ____projectIndexOpen_95) -- 1487
-		local scene = ____toNode_98(____React_createElement_97(__TS__SparseArraySpread(____array_96))) -- 716
+		__TS__SparseArrayPush(____array_95, ____projectIndexOpen_94) -- 1487
+		local scene = ____toNode_97(____React_createElement_96(__TS__SparseArraySpread(____array_95))) -- 716
 		if scene ~= nil then -- 716
 			host:addChild(scene) -- 1490
 		end -- 1490
@@ -2388,9 +2386,9 @@ function ____exports.startMobileFeed(options) -- 106
 					end -- 1551
 					____cond220 = ____cond220 or ____switch220 == "y" -- 1551
 					if ____cond220 then -- 1551
-						local ____opt_99 = findGamepadNode(host, "mobile-feed-create") -- 1551
-						if ____opt_99 ~= nil then -- 1551
-							____opt_99:emit("Tapped") -- 1553
+						local ____opt_98 = findGamepadNode(host, "mobile-feed-create") -- 1551
+						if ____opt_98 ~= nil then -- 1551
+							____opt_98:emit("Tapped") -- 1553
 						end -- 1553
 						return true -- 1554
 					end -- 1554
@@ -2541,16 +2539,18 @@ function ____exports.startMobileFeed(options) -- 106
 					index, -- 1646
 					#entries() -- 1646
 				) -- 1646
-				render() -- 1647
+				if transitioning ~= "play" then -- 1646
+					render() -- 1648
+				end -- 1648
 			end, -- 1630
-			force -- 1648
-		) -- 1648
+			force -- 1649
+		) -- 1649
 	end -- 1620
 	if syncDiscover then -- 1620
-		refreshDiscover(false) -- 1650
-	else -- 1650
-		render() -- 1651
-	end -- 1651
-	return host -- 1652
+		refreshDiscover(false) -- 1651
+	else -- 1651
+		render() -- 1652
+	end -- 1652
+	return host -- 1653
 end -- 106
 return ____exports -- 106

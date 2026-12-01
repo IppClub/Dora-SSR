@@ -30,6 +30,7 @@ export function pressFeedback(target: Node.Type) {
 			),
 		);
 	};
-	target.onTapBegan(() => animate(true));
-	target.onTapEnded(() => animate(false));
+	// onTapBegan/onTapEnded would also enable touches on disabled controls.
+	target.slot("TapBegan", () => animate(true));
+	target.slot("TapEnded", () => animate(false));
 }
