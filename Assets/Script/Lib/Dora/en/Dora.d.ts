@@ -1660,6 +1660,8 @@ class Audio {
 		request: string,
 		progress: (this: void, value: number) => void
 	): string;
+	/** Converts a 16-bit PCM WAV to Ogg Vorbis using the native engine. Paths must be absolute. The optional quality ranges from 0 to 1 and defaults to 0.5. Returns success and an error message on failure. */
+	encodeOgg(inputPath: string, outputPath: string, quality?: number): LuaMultiReturn<[boolean, string?]>;
 }
 
 const audio: Audio;
