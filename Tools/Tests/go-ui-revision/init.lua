@@ -5,11 +5,13 @@ local previousModules={}
 for k,v in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then previousModules[k]=v;package.loaded[k]=nil end end
 D.App.winSize=D.Size(585,1266)
 for k in pairs(package.loaded) do if k:match('Dev[/%.]Mobile') then package.loaded[k]=nil end end
--- Only the fixture's model panel reads these rows. Restore the real provider
--- and migration module before the rest of the UI or any other script runs.
+-- Only the fixture's model panel reads these rows or this clipboard.
 local modelRows = {}
+local modelClipboard = ""
 local modelDB = {}
 function modelDB:query(sql)
+ -- Older databases have no legacy function-calling flag. Dora returns nil for unknown columns.
+ if sql:find("supports_function_calling", 1, true) then return nil end
  if sql:find("from LLMConfig", 1, true) then return modelRows end
  if sql:find("mobileRemixLLMConfigId", 1, true) then return {} end
  error("unexpected model query: " .. sql)
@@ -19,11 +21,17 @@ function modelDB:exec(sql)
  return 0
 end
 local migrationName = "Agent.Config.LLMConfigMigration"
+local panelName, inputName = "Dev.Mobile.LLMSetup", "Dev.Mobile.TextInput"
+require(panelName)
+local originalInput = package.loaded[inputName]
 local originalMigration = package.loaded[migrationName]
+package.loaded[panelName], package.loaded[inputName] = nil, nil
 package.loaded[migrationName] = {upgradeLLMConfig = function() end}
-package.loaded.Dora = setmetatable({DB = modelDB}, {__index = D})
-local loaded, modelPanel = pcall(require, "Dev.Mobile.LLMSetup")
+local modelApp = setmetatable({getClipboardText = function() return modelClipboard end}, {__index = D.App})
+package.loaded.Dora = setmetatable({DB = modelDB, App = modelApp}, {__index = D})
+local loaded, modelPanel = pcall(require, panelName)
 package.loaded.Dora = D
+package.loaded[inputName] = originalInput
 package.loaded[migrationName] = originalMigration
 assert(loaded, modelPanel)
 local Feed=require('Dev/Mobile/Feed');local Remix=require('Dev/Mobile/Remix')
@@ -57,10 +65,47 @@ D.thread(function()
   check(setup and feed.visible and find(setup,'mobile-llm-key'),'first use opens model setup without any saved configuration')
   local keyField, keyLabel = find(setup,'mobile-llm-key'), find(setup,'mobile-llm-key-label')
   check(keyLabel.y - keyLabel.anchor.y * keyLabel.height > keyField.y + keyField.height, 'API key label clears the input border')
+  tap(setup,'mobile-llm-paste')
+  local keyError = find(setup,'mobile-llm-error')
+  check(keyError.text~='', 'empty clipboard is reported immediately when adding a model')
+  keyField:emit('TextInput','fixture-key')
+  check(keyError.text=='', 'typing a key clears the add form error')
+  keyField:emit('TextEditing','suffix',6)
+  tap(setup,'mobile-llm-save')
+  check(find(setup,'mobile-llm-key')==keyField, 'add does not save a key with unfinished composition')
+  keyField:emit('TextEditing','',0)
+  tap(setup,'mobile-llm-provider-next')
+  check(find(setup,'remix-input-text').text=='', 'switching providers clears the draft key')
+  for i=2,#modelPanel.mobileLLMPresets do
+   if modelPanel.mobileLLMPresets[i].id=='volcengine' then break end
+   tap(setup,'mobile-llm-provider-next')
+  end
+  modelClipboard = 'fixture-pasted-key'
+  tap(setup,'mobile-llm-paste')
+  local maskedKey = find(setup,'remix-input-text').text
+  tap(setup,'mobile-llm-provider-next')
+  check(maskedKey==string.rep('•',#modelClipboard) and find(setup,'remix-input-text').text==maskedKey,
+    'templates sharing a service retain the masked draft key')
   tap(setup,'mobile-llm-cancel');D.sleep(.3)
-  modelRows[1]={999,'Fixture model','https://offline.invalid','test',8192,1}
+  modelRows[1]={999,'Fixture model','https://offline.invalid','test',8192}
   tap(feed,'mobile-feed-settings');D.sleep(.3);tap(feed,'mobile-agent-config');D.sleep(.4)
   local manager=D.Director.systemUI:getChildByTag('mobile-llm-manager');check(manager~=nil and feed.visible,'home opens Agent settings over visible feed');check(find(manager,'mobile-llm-config-scroll')~=nil,'Agent configurations use scroll list');shot('revision-agent-home')
+  check(find(manager,'mobile-llm-config-999'),'saved models list without the legacy function-calling column')
+  tap(manager,'mobile-llm-detail-999')
+  tap(manager,'mobile-llm-detail-key-edit')
+  modelClipboard = ''
+  tap(manager,'mobile-llm-detail-key-paste')
+  local detailError = find(manager,'mobile-llm-detail-key-error')
+  check(detailError.text~='', 'empty clipboard is reported immediately when editing a key')
+  modelClipboard = 'fixture-replacement'
+  tap(manager,'mobile-llm-detail-key-paste')
+  check(detailError.text=='', 'pasting a replacement key clears the edit form error')
+  local detailKeyField = find(manager,'mobile-llm-detail-key-input')
+  detailKeyField:emit('TextEditing','suffix',6)
+  tap(manager,'mobile-llm-detail-key-save')
+  check(find(manager,'mobile-llm-detail-key-input')==detailKeyField, 'edit does not save a key with unfinished composition')
+  tap(manager,'mobile-llm-detail-key-cancel')
+  tap(manager,'mobile-llm-detail-back')
   tap(manager,'mobile-llm-manager-close');D.sleep(.3);check(feed.visible,'closing settings retains home')
   tap(feed,'mobile-feed-create');D.sleep(.2)
   check(writes==0 and #D.Content:getDirs(root)==0,'new button creates no directory')
