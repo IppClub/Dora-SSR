@@ -1392,9 +1392,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 											order={0}
 											renderOrder={0}
 											x={width / 2}
-											y={bottom + sheetHeight + (height - bottom - sheetHeight) / 2}
+											y={height / 2}
 										>
-											<rect-shape width={width} height={height - bottom - sheetHeight} fillColor={0x8c000000} />
+											<rect-shape width={width} height={height} fillColor={0x8c000000} />
 										</draw-node>
 										<node
 											ref={createPanelRef}

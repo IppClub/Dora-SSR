@@ -2248,9 +2248,9 @@ function ____exports.startMobileFeed(options) -- 106
 							order = 0, -- 1380
 							renderOrder = 0, -- 1380
 							x = width / 2, -- 1380
-							y = bottom + sheetHeight + (height - bottom - sheetHeight) / 2 -- 1380
+							y = height / 2 -- 1380
 						}, -- 1380
-						React.createElement("rect-shape", {width = width, height = height - bottom - sheetHeight, fillColor = 2348810240}) -- 1380
+						React.createElement("rect-shape", {width = width, height = height, fillColor = 2348810240}) -- 1380
 					) -- 1380
 				) -- 1380
 				local ____React_createElement_90 = React.createElement -- 1380

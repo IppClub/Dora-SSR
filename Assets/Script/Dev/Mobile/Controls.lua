@@ -145,7 +145,7 @@ function ____exports.MobileChoiceButton(props) -- 101
 	local ____array_25 = __TS__SparseArrayNew( -- 132
 		"draw-node", -- 132
 		{tag = props.tag and props.tag .. "-radio" or nil, x = 17, y = 20}, -- 132
-		React.createElement("dot-shape", {radius = 7, color = props.selected and goTheme.text or goTheme.muted}), -- 132
+		React.createElement("dot-shape", {radius = 7, color = props.selected and goTheme.onAccent or goTheme.muted}), -- 132
 		React.createElement("dot-shape", {radius = 5, color = props.selected and goTheme.brand or goTheme.panel}) -- 132
 	) -- 132
 	local ____props_selected_24 -- 141
@@ -153,7 +153,7 @@ function ____exports.MobileChoiceButton(props) -- 101
 		____props_selected_24 = React.createElement( -- 141
 			"draw-node", -- 141
 			{tag = props.tag and props.tag .. "-radio-dot" or nil}, -- 141
-			React.createElement("dot-shape", {radius = 2.5, color = goTheme.text}) -- 141
+			React.createElement("dot-shape", {radius = 2.5, color = goTheme.onAccent}) -- 141
 		) -- 141
 	else -- 141
 		____props_selected_24 = nil -- 145
