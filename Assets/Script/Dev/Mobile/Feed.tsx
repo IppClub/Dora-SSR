@@ -324,6 +324,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let updateAvailable = Updater.getState().available;
 	const openUpdate = () => {
 		if (updatePanel || preparing || createOpen || packagePanel || transitioning || syncConfirmation || managementOpen) return;
+		if (!Updater.getState().available) Updater.checkForUpdates();
 		updatePanel = createGoUpdaterPanel(() => { updatePanel = undefined; });
 		updatePanel.addTo(Director.systemUI);
 	};
@@ -712,7 +713,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			{ tag: "mobile-agent-config", icon: "settings" as const, text: zh ? "Agent 配置" : "Agent settings", run: openAgentConfig },
 			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: openProjectIndex },
 			{ tag: "mobile-feed-import", icon: "plus" as const, text: zh ? "导入作品包" : "Import package", run: () => openPackage("add", undefined, true) },
-			...(updateAvailable ? [{ tag: "mobile-engine-update", icon: "up" as const, text: zh ? "引擎更新" : "Engine update", run: openUpdate }] : []),
+			{ tag: "mobile-engine-update", icon: "up" as const, text: updateAvailable ? (zh ? "引擎更新" : "Engine update") : (zh ? "检查更新" : "Check for updates"), run: openUpdate },
 			...(options.onSwitchMode ? [{ tag: "mobile-ui-mode-switch", icon: "exit" as const, text: zh ? "退出 Go 模式" : "Exit Go mode", run: switchMode }] : []),
 		];
 		const settingsHeight = 12 + settingsActions.length * 48;
