@@ -24,6 +24,7 @@
     "circle": "circle",
     "checked": "circle-check",
     "edit": "pencil",
-    "check": "check"
+    "check": "check",
+    "mic": "mic"
   }
 }
