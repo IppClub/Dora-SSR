@@ -30,6 +30,7 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 - [LOVE](https://github.com/love2d/love): [zlib and bundled third-party licenses](Source/3rdParty/Love/license.txt)
 - [Box2D 2.3.2, LOVE-modified](https://github.com/love2d/love/tree/11.5/src/libraries/Box2D): [zlib License](Source/3rdParty/Love/src/libraries/Box2D/Common/b2Settings.h)
 - [Lua](https://github.com/lua/lua): [MIT License](Source/3rdParty/Lua/LICENSE)
+- [Lucide and Feather icons](https://lucide.dev/): [ISC and MIT licenses](Assets/Image/GoUI/Lucide-LICENSE.txt)
 - [LuaSocket](https://github.com/lunarmodules/luasocket): [MIT License](Source/3rdParty/LuaSocket/LICENSE)
 - ml ([MachineLearning-DecisionTree](https://github.com/PiggyGaGa/MachineLearning-DecisionTree)): [BSD-2 License](Source/3rdParty/ml/LICENSE)
 - [nanovg](https://github.com/memononen/nanovg): [zlib License](Source/3rdParty/nanovg/LICENSE.txt)

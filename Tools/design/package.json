@@ -1,0 +1,13 @@
+{
+  "name": "dora-go-design-assets",
+  "private": true,
+  "scripts": {
+    "icons": "node export-go-icons.cjs"
+  },
+  "devDependencies": {
+    "clipper-lib": "6.4.2",
+    "earcut": "3.2.4",
+    "lucide-static": "1.46.0",
+    "svgpath": "2.6.0"
+  }
+}

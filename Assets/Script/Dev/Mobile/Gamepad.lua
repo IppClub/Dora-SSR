@@ -9,7 +9,11 @@ local targets = {
 	["mobile-feed-play"] = true, ["mobile-feed-remix"] = true,
 	["mobile-feed-manage"] = true, ["mobile-feed-share"] = true,
 	["mobile-feed-sync"] = true, ["mobile-feed-sync-cancel"] = true, ["mobile-feed-sync-force"] = true,
-	["mobile-feed-create"] = true,
+	["mobile-feed-create"] = true, ["mobile-feed-settings"] = true, ["mobile-feed-index"] = true,
+	["mobile-feed-scene-toggle"] = true, ["mobile-feed-empty-index"] = true,
+	["mobile-empty-new"] = true, ["mobile-empty-import"] = true, ["mobile-feed-download-cancel"] = true,
+	["mobile-agent-config"] = true, ["mobile-feed-index-menu"] = true, ["mobile-feed-import"] = true,
+	["mobile-engine-update"] = true, ["mobile-ui-mode-switch"] = true,
 	["mobile-project-index-back"] = true,
 	["mobile-project-create-input"] = true, ["mobile-project-create-cancel"] = true,
 	["mobile-project-create-submit"] = true,
@@ -22,7 +26,12 @@ local targets = {
 	["remix-voice"] = true, ["remix-voice-cancel"] = true, ["remix-voice-finish"] = true,
 	["remix-send"] = true, ["remix-stop"] = true, ["remix-play"] = true,
 	["remix-action-continue"] = true, ["remix-action-start-development"] = true,
-	["remix-latest"] = true,
+	["remix-latest"] = true, ["remix-copy"] = true, ["remix-question-skip"] = true,
+	["remix-title-edit"] = true, ["remix-title-input"] = true, ["remix-title-confirm"] = true,
+	["remix-title-cancel"] = true,
+	["workspace-close"] = true, ["workspace-editor"] = true, ["workspace-editor-back"] = true,
+	["workspace-save"] = true, ["workspace-reload"] = true,
+	["workspace-rollback"] = true, ["workspace-rollback-confirm"] = true,
 }
 local function visible(node)
 	if not node.parent then return false end
@@ -51,25 +60,33 @@ function exports.selectGamepadNode(host, tag)
 	end
 	return false
 end
+local function selectionKey(node)
+	if node.tag == "remix-copy" then return "remix-copy:" .. node.parent.tag end
+	return node.tag
+end
 local function collect(host)
 	local result = {}
 	local sheet = exports.findGamepadNode(host, "mobile-project-create-sheet")
 		or exports.findGamepadNode(host, "mobile-feed-sync-confirmation")
 		or exports.findGamepadNode(host, "mobile-feed-management-menu")
+		or exports.findGamepadNode(host, "mobile-feed-settings-menu")
+		or exports.findGamepadNode(host, "mobile-feed-download")
 	local function visit(node)
 		if not node.visible then return end
 		local tag = node.tag
 		if node.touchEnabled and node.width > 0 and node.height > 0 and
 			(targets[tag] or tag:match("^import%-") or tag == "repository-input" or tag:match("^mobile%-project%-index%-entry%-%d+$") or
-			tag:match("^remix%-question%-.+%-option%-") or
+			tag:match("^remix%-question%-.+%-option%-") or tag:match("^remix%-tool%-") or
+			tag:match("^workspace%-file%-") or tag:match("^workspace%-setting%-%d+$") or
 			(tag:match("^mobile%-llm%-") and not tag:match("backdrop$"))) then
 			local center = node:convertToWorldSpace(Vec2(node.width / 2, node.height / 2))
 			-- Do not focus transcript actions outside their scrolling viewport.
 			local parent, inside = node.parent, true
 			while parent and parent ~= host do
-				if parent.tag == "remix-transcript" then
-					local p = parent:convertToNodeSpace(center)
-					inside = p.y >= 0 and p.y <= parent.height
+				if parent.tag == "remix-transcript" or parent.tag == "workspace-scroll" or parent.tag == "remix-question-scroll" then
+					local viewport = parent.tag == "remix-transcript" and parent or parent.area
+					local p = viewport:convertToNodeSpace(center)
+					inside = p.y >= 0 and p.y <= viewport.height
 					break
 				end
 				parent = parent.parent
@@ -109,7 +126,7 @@ function exports.attachGamepad(host, options)
 	end
 	local function selection()
 		local nextScope = host.tag
-		for _, tag in ipairs({"mobile-project-create-sheet", "mobile-feed-sync-confirmation", "mobile-feed-management-menu", "mobile-llm-detail-key", "mobile-llm-detail-delete", "mobile-llm-detail", "mobile-llm-list", "remix-questionnaire"}) do
+		for _, tag in ipairs({"mobile-project-create-sheet", "mobile-feed-sync-confirmation", "mobile-feed-management-menu", "mobile-feed-settings-menu", "mobile-feed-download", "mobile-llm-detail-key", "mobile-llm-detail-delete", "mobile-llm-detail", "mobile-llm-list", "remix-questionnaire"}) do
 			local container = exports.findGamepadNode(host, tag)
 			if container and (tag ~= "mobile-llm-detail-delete" or not container.touchEnabled) then nextScope = tag; break end
 		end
@@ -119,11 +136,11 @@ function exports.attachGamepad(host, options)
 			selectedTag = selectedByScope[scope] or options.initialTag
 		end
 		local items = collect(host)
-		for _, item in ipairs(items) do if item.tag == selectedTag then return item, items end end
+		for _, item in ipairs(items) do if selectionKey(item) == selectedTag then return item, items end end
 		local first = items[1]
 		-- A card transition can briefly have no interactive controls. Keep the
 		-- remembered tag until the rebuilt page supplies its buttons again.
-		if first then selectedTag = first.tag end
+		if first then selectedTag = selectionKey(first) end
 		return first, items
 	end
 	local function draw()
@@ -163,7 +180,7 @@ function exports.attachGamepad(host, options)
 				if forward > 1 and (not score or candidate < score) then best, score = item, candidate end
 			end
 		end
-		if best then selectedTag = best.tag end
+		if best then selectedTag = selectionKey(best) end
 	end
 	local function dispatch(button)
 		if not ownsInput() then return end

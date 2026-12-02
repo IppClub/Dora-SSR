@@ -6,8 +6,8 @@ requests independently.
 
 | Screen | Controls |
 | --- | --- |
-| Feed | Up/down: previous/next card; left/right: focus buttons; A: activate; X: Remix; Y: new project; LB/RB: Discover/Local; B: traditional UI |
-| Remix and dialogs | D-pad/left stick: move focus; A: activate/focus input; B: dismiss input first, then return/close; right stick up/down: scroll Remix messages |
+| Feed | Up/down: previous/next card; left/right: focus buttons; A: activate; X: Remix; Y: new project; LB/RB: Discover/Local; Back/Select: settings; B: close open menu or return to traditional UI |
+| Remix and dialogs | D-pad/left stick: move focus; A: activate/focus input; B: dismiss input first, then return/close; right stick up/down: scroll messages, questionnaire options, or workspace lists |
 | Play | Back/Select + Start/Menu: reveal exit; repeat while visible to exit; B: collapse; auto-hides after 3 seconds |
 
 Only the top visible Go screen handles UI actions. Focus survives redraws and
