@@ -1,8 +1,8 @@
 import { goTheme } from "Dev/Mobile/Theme";
 import { pressFeedback } from "Dev/Mobile/Motion";
 import { toNode } from "DoraX";
-import { createGoIcon, RoundedStencil, SceneSurface } from "Dev/Mobile/Visual";
-import { App, Color, Color3, DrawNode, Label, Node, Size, Sprite, TextAlign, Vec2 } from "Dora";
+import { createGoIcon, SceneSurface } from "Dev/Mobile/Visual";
+import { App, Color, Color3, DrawNode, Label, Node, Rect, Size, Sprite, TextAlign, TextureFilter, Vec2 } from "Dora";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 import type { AgentSessionDetailResult } from "Agent/Session";
 import { safeJsonEncode } from "Agent/Utils";
@@ -254,34 +254,24 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 				y: card.height - 26,
 				width: 26,
 				height: 26,
-				radius: 9,
-				fillColor: 0x88ffffff,
-				borderWidth: goTheme.borderWidth,
-				borderColor: 0xffffffff,
+				radius: 6,
+				fillColor: goTheme.panelRaised,
 			}),
 		);
 		if (avatarBg) card.addChild(avatarBg);
-		const avatarClip = toNode({
-			type: "clip-node",
-			children: [],
-			props: {
-				x: 2,
-				y: card.height - 24,
-				width: 22,
-				height: 22,
-				anchorX: 0,
-				anchorY: 0,
-				stencil: RoundedStencil({ width: 22, height: 22, radius: 7 }),
-			},
-		});
-		if (avatarClip) card.addChild(avatarClip);
-		const avatar = Sprite("Image/GoUI/mascot.png");
-		if (avatar && avatarClip) {
-			const scale = 22 / math.max(avatar.width, avatar.height);
+		const avatar = Sprite("Image/Mobile/dora-remix-states.png");
+		if (avatar) {
+			// At 24 UI units wide, the eyes land five units apart on the sampling grid.
+			const portrait = Rect(18.2, 28, 237.6, 148);
+			const scale = 24 / portrait.width;
+			avatar.textureRect = portrait;
+			avatar.width = portrait.width;
+			avatar.height = portrait.height;
+			avatar.filter = TextureFilter.Point;
 			avatar.scaleX = scale;
 			avatar.scaleY = scale;
-			avatar.position = Vec2(11, 11);
-			avatarClip.addChild(avatar);
+			avatar.position = Vec2(13, card.height - 13);
+			card.addChild(avatar);
 		}
 	}
 	for (const row of labels) {
