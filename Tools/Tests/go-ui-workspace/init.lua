@@ -2,6 +2,8 @@
 local D = require("Dora")
 local json = require("json")
 local Remix = require("Dev/Mobile/Remix")
+local Checkpoint = require("Agent.Tool.Checkpoint")
+local buildWorkspaceDiff = require("Dev.Mobile.WorkspaceDiff").buildWorkspaceDiff
 -- Compiled runtime screens share the controller registry under the dotted module name.
 local gamepad = require("Dev.Mobile.Gamepad")
 local find = gamepad.findGamepadNode
@@ -33,6 +35,33 @@ local function selectAndActivate(host, tag)
 	assert(find(host, tag), "missing " .. tag)
 	assert(gamepad.selectGamepadNode(host, tag))
 	button("a")
+end
+
+local function checkVerticalScroll(panel, name)
+	local scroll = assert(find(panel, "workspace-scroll"))
+	scroll.offset = D.Vec2.zero
+	local top = scroll.offset.y
+	scroll:emit("TapBegan", {})
+	scroll:emit("TapMoved", {delta = D.Vec2(90, 0)})
+	local right = scroll.offset.x
+	scroll:emit("TapMoved", {delta = D.Vec2(-180, 0)})
+	check(right == 0 and scroll.offset.x == 0 and math.abs(scroll.offset.y - top) < 0.01, name .. " ignores horizontal drags")
+	scroll:emit("TapMoved", {delta = D.Vec2(75, 72)})
+	check(scroll.offset.x == 0 and scroll.offset.y > 0, name .. " scrolls vertically during a diagonal drag")
+	scroll:emit("TapEnded")
+	local bottom = scroll.viewSize.height - scroll.area.height
+	for _, edge in ipairs({{offset = 0, delta = -72, label = "top"}, {offset = bottom, delta = 72, label = "bottom"}}) do
+		scroll.offset = D.Vec2(0, edge.offset)
+		scroll:emit("TapBegan", {})
+		scroll:emit("TapMoved", {delta = D.Vec2(75, edge.delta)})
+		check(scroll.offset.x == 0 and (scroll.offset.y - edge.offset) * edge.delta > 0,
+			name .. " stretches past the " .. edge.label .. " only vertically")
+		scroll:emit("TapEnded")
+		D.sleep(0.35)
+		check(scroll.offset.x == 0 and math.abs(scroll.offset.y - edge.offset) < 0.01,
+			name .. " springs back to the " .. edge.label)
+	end
+	scroll.offset = D.Vec2.zero
 end
 
 -- The returned Remix captures the inert recorder. Restore the shared loader
@@ -68,16 +97,36 @@ local function services(root, scenario)
 	end
 	return {
 		createSession = function() scenario.sessions = scenario.sessions + 1; return {success = true, session = session} end,
-		getSession = function() return detail end,
+		getSession = function()
+			session.currentTaskId = scenario.taskId
+			return detail
+		end,
 		getActiveLLMConfig = config, getLLMConfig = config,
 		getLLMConfigSummaries = function() return {{id = 91, name = "Offline", model = "offline"}} end,
 	}
 end
 
 D.thread(function()
-	local host, panel
+	local host, panel, scrollFixture
 	local closed = 0
 	local ok, err = xpcall(function()
+		local before, after = {}, {}
+		for i = 1, 24 do
+			before[i] = "original " .. i .. "\n"
+			after[i] = i == 5 and "replacement\n" or before[i]
+		end
+		table.insert(after, 20, "inserted\n")
+		local hunks = assert(buildWorkspaceDiff(table.concat(before), table.concat(after)))
+		check(#hunks == 2 and hunks[1].oldStart == 2 and hunks[1].oldCount == 7
+			and hunks[2].oldStart == 17 and hunks[2].newCount == 7, "distant changes have separate hunks with three lines of context")
+		check(hunks[1].lines[4].kind == "delete" and hunks[1].lines[4].text == "original 5\n"
+			and hunks[1].lines[5].kind == "add" and hunks[1].lines[5].text == "replacement\n"
+			and hunks[2].lines[4].kind == "add" and hunks[2].lines[5].kind == "context",
+			"replacements and insertions label only the changed lines")
+		local deletion = buildWorkspaceDiff("first\nlast\n", "first\n")
+		local noNewline = buildWorkspaceDiff("first\nlast\n", "first\nlast")
+		check(deletion[1].lines[2].kind == "delete" and noNewline[1].lines[3].text == "last"
+			and #buildWorkspaceDiff("same\n", "same\n") == 0, "deleted lines and final newline changes remain visible")
 		local root = D.Path(out, "fixture")
 		D.Content:mkdir(root)
 		local entryFile = D.Path(root, "init")
@@ -167,7 +216,7 @@ D.thread(function()
 		check(label and label.text == "base-draft", "unsaved text survives closing and reopening workspace")
 		check(D.Content:load(notes) == "base", "navigation leaves the saved file intact")
 		local declarations = D.Path(root, "types.d.ts")
-		local declaration = "declare const score: number;"
+		local declaration = "declare const score: number;\n" .. ("// A long change that wraps in the workspace panel.\n"):rep(36)
 		assert(D.Content:save(declarations, ""))
 		selectAndActivate(panel, "workspace-editor-back")
 		selectAndActivate(panel, "workspace-file-types.d.ts")
@@ -187,6 +236,13 @@ D.thread(function()
 		host.visible = true
 		host:emit("ResumePreview")
 		open("changes")
+		check(find(panel, "workspace-change-file-types.d.ts") and not find(panel, "workspace-change-diff-types.d.ts"),
+			"change previews start collapsed")
+		selectAndActivate(panel, "workspace-change-file-types.d.ts")
+		local diff = assert(find(panel, "workspace-change-diff-types.d.ts"))
+		check(find(diff, "workspace-diff-hunk") and find(diff, "workspace-diff-add") and not find(diff, "workspace-diff-delete"),
+			"opening a newly written file displays added lines without deletion rows")
+		checkVerticalScroll(panel, "Changes list")
 		selectAndActivate(panel, "workspace-rollback")
 		assert(D.Content:save(declarations, "declare const external: number;"))
 		selectAndActivate(panel, "workspace-rollback-confirm")
@@ -195,9 +251,64 @@ D.thread(function()
 		selectAndActivate(panel, "workspace-rollback")
 		selectAndActivate(panel, "workspace-rollback-confirm")
 		check(D.Content:load(declarations) == "" and not find(panel, "workspace-rollback"), "confirmed rollback restores the file and consumes the checkpoint")
+		button("b")
+		D.sleep(0.25)
+
+		local task = Checkpoint.createTask("Workspace change list fixture")
+		assert(task.success, task.message)
+		local changes = {{path = "notes.txt", op = "write", content = "edited note"}}
+		for i = 1, 18 do
+			changes[#changes + 1] = {path = string.format("review-%02d.txt", i), op = "write", content = "review fixture"}
+		end
+		local applied = Checkpoint.applyFileChanges(task.taskId, root, changes)
+		assert(applied.success, applied.message)
+		scenario.taskId = task.taskId
+		D.sleep(0.35)
+		open("changes")
+		selectAndActivate(panel, "workspace-change-file-notes.txt")
+		check(find(panel, "workspace-change-diff-notes.txt") and not find(panel, "workspace-change-diff-review-01.txt"),
+			"expanding one file leaves the other files collapsed")
+		local changeScroll = assert(find(panel, "workspace-scroll"))
+		changeScroll.offset = D.Vec2(0, 80)
+		assert(find(panel, "workspace-change-file-review-03.txt")):emit("Tapped")
+		check(find(panel, "workspace-change-diff-notes.txt") and find(panel, "workspace-change-diff-review-03.txt")
+			and math.abs(changeScroll.offset.y - 80) < 0.01, "tapping another file preserves open sections and scroll position")
+		selectAndActivate(panel, "workspace-change-file-review-03.txt")
+		check(find(panel, "workspace-change-diff-notes.txt") and not find(panel, "workspace-change-diff-review-03.txt"),
+			"controller collapses only the selected file")
+		button("b")
+		D.sleep(0.25)
+		open("changes")
+		check(not find(panel, "workspace-change-diff-notes.txt"), "reopening the changes panel starts collapsed again")
+		selectAndActivate(panel, "workspace-rollback")
+		selectAndActivate(panel, "workspace-rollback-confirm")
+		check(D.Content:load(notes) == "base" and not D.Content:exist(D.Path(root, "review-03.txt")),
+			"rollback includes files whose previews were never expanded")
+		scenario.taskId = nil
+		button("b")
+		D.sleep(0.25)
+		scrollFixture = D.Path(root, "scroll-fixtures")
+		D.Content:mkdir(scrollFixture)
+		local longFile = ("long filename "):rep(16) .. "notes.txt"
+		assert(D.Content:save(D.Path(scrollFixture, longFile), "long filename fixture"))
+		for i = 1, 18 do
+			assert(D.Content:save(D.Path(scrollFixture, "scroll-fixture-" .. i .. ".txt"), "fixture"))
+		end
+		open("files")
+		local row = assert(find(panel, "workspace-file-scroll-fixtures/" .. longFile))
+		local filename
+		row:eachChild(function(child) filename = child; return true end)
+		check(filename and row.height > 40 and row.height >= filename.height + 12, "wrapped file name fits its expanded row")
+		checkVerticalScroll(panel, "File list")
+		button("b")
+		D.sleep(0.25)
+		for i = 1, 30 do D.Log("Info", "Workspace scroll fixture " .. i .. (" long log text"):rep(15)) end
+		open("logs")
+		checkVerticalScroll(panel, "Log list")
 	end, debug.traceback)
 	if panel and panel.parent then panel:removeFromParent(true) end
 	if host and host.parent then host:removeFromParent(true) end
+	if scrollFixture then D.Content:remove(scrollFixture) end
 	D.Content:save(report, json.encode({status = ok and "passed" or "failed", checks = checks,
 		startedAt = startedAt, finishedAt = os.time(), error = ok and "" or tostring(err)}))
 	print("Go workspace check " .. tostring(ok) .. " " .. #checks .. " checks")

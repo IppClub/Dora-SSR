@@ -17,6 +17,27 @@ D.thread(function()
   local services={createSession=function()return {success=true,session=session}end,getSession=function()return detail end,setWorkMode=function()return {success=true}end,sendPrompt=function()error('unexpected model request')end,respondQuestionnaire=function()return {success=false}end,stopSessionTask=function()end,getActiveLLMConfig=function()return {success=false}end,getLLMConfig=function()return {success=false}end,getLLMConfigSummaries=function()return {{id=999,name='测试',model='mock'}}end}
   h=Remix.startMobileRemix({entry={id='scroll-test',title='Scroll regression'},services=services,onBack=function()end,onPlay=function()end})
   D.sleep(.3)
+  local status=assert(find(h,'remix-status-text'))
+  local preview=assert(find(h,'remix-thinking-preview'))
+  local fade=assert(find(h,'remix-thinking-fade'))
+  local page=assert(find(h,'remix-page'))
+  local thinking={id=90,taskId=999,step=1,tool='message',status='RUNNING',reason='',reasoningContent='First line\r\nSecond\tline'}
+  detail.steps={thinking}
+  D.sleep(.35)
+  check(preview.visible and preview.text=='First line Second line' and not status.text:find('First line',1,true)
+   and fade.visible and preview.x==fade.x and preview.x>status.width,
+   'reasoning uses a separate faded preview after the clear status label')
+  thinking.reasoningContent=('older text '):rep(120)..'latest reasoning'
+  D.sleep(.35)
+  check(preview.text:find('…',1,true) and preview.text:sub(-16)=='latest reasoning'
+   and find(h,'remix-page')==page and find(h,'remix-thinking-preview')==preview and not preview.touchEnabled,
+   'long reasoning follows its latest text without rebuilding the page or adding a touch action')
+  local length=utf8.len(preview.text)
+  check(length>33 and length<=57, 'reasoning shows a longer preview up to 56 characters plus the ellipsis')
+  thinking.reason='First visible response'
+  D.sleep(.35)
+  check(not preview.visible and not fade.visible,'visible output clears the reasoning preview and fade')
+  detail.steps={}
   local observer=find(h,'remix-focus-observer')
   observer:emit('TapBegan',{location=D.Vec2(150,300)})
   observer:emit('TapMoved',{location=D.Vec2(152,400)})

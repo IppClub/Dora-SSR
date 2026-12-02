@@ -69,6 +69,7 @@ type RemixThinkingStep = Pick<AgentSessionStepItem, "id" | "taskId" | "step" | "
 export const resolveRemixThinkingStatus = (
 	steps: RemixThinkingStep[],
 	currentTaskId: number | undefined,
+	preview = false,
 ): string | undefined => {
 	if (currentTaskId === undefined) return undefined;
 	let current: RemixThinkingStep | undefined;
@@ -78,6 +79,13 @@ export const resolveRemixThinkingStatus = (
 	}
 	if (!current || current.tool !== "message" || current.status !== "RUNNING"
 		|| string.match(current.reason, "^%s*$")[0] === undefined) return undefined;
+	if (preview) {
+		const content = current.reasoningContent;
+		const start = utf8.offset(content, -1000) ?? 1;
+		const flattened = string.gsub(string.sub(content, start), "%s+", " ")[0];
+		const trimmed = string.match(flattened, "^ *(.-) *$")[0];
+		return trimmed === "" ? undefined : trimmed;
+	}
 	let reasoning = string.gsub(current.reasoningContent, "\r\n", "\n")[0];
 	reasoning = string.gsub(reasoning, "\r", "\n")[0];
 	reasoning = string.gsub(reasoning, "[ \t\n]+$", "")[0];

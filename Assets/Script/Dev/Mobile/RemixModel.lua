@@ -59,32 +59,52 @@ ____exports.compactAgentActivity = function(tool, reason, zh, active) -- 52
 	local clean = __TS__StringTrim(reason) -- 63
 	return clean == "" and label or (label .. " · ") .. string.sub(clean, 1, 72) -- 64
 end -- 52
-____exports.resolveRemixThinkingStatus = function(steps, currentTaskId) -- 69
-	if currentTaskId == nil then -- 69
-		return nil -- 73
-	end -- 73
-	local current -- 74
-	for ____, step in ipairs(steps) do -- 75
-		do -- 75
-			if step.taskId ~= currentTaskId then -- 75
-				goto __continue19 -- 76
-			end -- 76
-			if not current or step.step > current.step or step.step == current.step and step.id > current.id then -- 76
-				current = step -- 77
+____exports.resolveRemixThinkingStatus = function(steps, currentTaskId, preview) -- 69
+	if preview == nil then -- 69
+		preview = false -- 72
+	end -- 72
+	if currentTaskId == nil then -- 72
+		return nil -- 74
+	end -- 74
+	local current -- 75
+	for ____, step in ipairs(steps) do -- 76
+		do -- 76
+			if step.taskId ~= currentTaskId then -- 76
+				goto __continue19 -- 77
 			end -- 77
-		end -- 77
-		::__continue19:: -- 77
-	end -- 77
-	if not current or current.tool ~= "message" or current.status ~= "RUNNING" or (string.match(current.reason, "^%s*$")) == nil then -- 77
-		return nil -- 80
-	end -- 80
-	local reasoning = (string.gsub(current.reasoningContent, "\r\n", "\n")) -- 81
-	reasoning = (string.gsub(reasoning, "\r", "\n")) -- 82
-	reasoning = (string.gsub(reasoning, "[ \t\n]+$", "")) -- 83
-	local lastLine = (string.match(reasoning, "([^\n]+)$")) or "" -- 84
-	if lastLine == "" then -- 84
-		return nil -- 85
-	end -- 85
-	return lastLine -- 86
+			if not current or step.step > current.step or step.step == current.step and step.id > current.id then -- 77
+				current = step -- 78
+			end -- 78
+		end -- 78
+		::__continue19:: -- 78
+	end -- 78
+	if not current or current.tool ~= "message" or current.status ~= "RUNNING" or (string.match(current.reason, "^%s*$")) == nil then -- 78
+		return nil -- 81
+	end -- 81
+	if preview then -- 81
+		local content = current.reasoningContent -- 83
+		local start = utf8.offset(content, -1000) or 1 -- 84
+		local flattened = (string.gsub( -- 85
+			string.sub(content, start), -- 85
+			"%s+", -- 85
+			" " -- 85
+		)) -- 85
+		local trimmed = (string.match(flattened, "^ *(.-) *$")) -- 86
+		local ____temp_4 -- 87
+		if trimmed == "" then -- 87
+			____temp_4 = nil -- 87
+		else -- 87
+			____temp_4 = trimmed -- 87
+		end -- 87
+		return ____temp_4 -- 87
+	end -- 87
+	local reasoning = (string.gsub(current.reasoningContent, "\r\n", "\n")) -- 89
+	reasoning = (string.gsub(reasoning, "\r", "\n")) -- 90
+	reasoning = (string.gsub(reasoning, "[ \t\n]+$", "")) -- 91
+	local lastLine = (string.match(reasoning, "([^\n]+)$")) or "" -- 92
+	if lastLine == "" then -- 92
+		return nil -- 93
+	end -- 93
+	return lastLine -- 94
 end -- 69
 return ____exports -- 69

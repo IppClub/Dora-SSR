@@ -13,15 +13,15 @@ const vertices = (width: number, height: number, radius = 14) => {
 function MobilePanelSurface(props: {width: number; height: number; renderOrder?: number}) {
  return <draw-node renderOrder={props.renderOrder}><polygon-shape verts={vertices(props.width,props.height,24)} fillColor={0xff212225} borderWidth={1} borderColor={0xff525458} /></draw-node>;
 }
-function MobileButton(props: {x:number;y:number;width:number;height?:number;text:string;tag?:string;fontSize?:number;primary?:boolean;renderOrder?:number;onTapped():void}) {
+function MobileButton(props: {x:number;y:number;width:number;height?:number;text:string;tag?:string;fontSize?:number;primary?:boolean;disabled?:boolean;renderOrder?:number;onTapped():void}) {
  const height=props.height??48;
- return <node tag={props.tag} x={props.x} y={props.y} width={props.width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={props.onTapped}>
+ return <node tag={props.tag} x={props.x} y={props.y} width={props.width} height={height} anchorX={0} anchorY={0} touchEnabled={!props.disabled} swallowTouches={true} onTapped={props.onTapped}>
   <draw-node renderOrder={props.renderOrder}><polygon-shape verts={vertices(props.width,height)} fillColor={props.primary?0xffffcc33:0xff2f3134} borderWidth={1} borderColor={props.primary?0xffffdd63:0xff525458} /></draw-node>
   <label x={props.width/2} y={height/2} renderOrder={0} fontName="sarasa-mono-sc-regular" fontSize={props.fontSize??17} text={props.text} color3={props.primary?0x17130a:0xf4f1e8} />
  </node>;
 }
-function MobileChoiceButton(props: {x:number;y:number;width:number;text:string;selected:boolean;disabled?:boolean;renderOrder?:number;onTapped():void}) {
- return <node opacity={props.disabled?0.45:1}><MobileButton {...props} height={40} fontSize={14} primary={props.selected} onTapped={()=>{if(!props.disabled)props.onTapped();}} /></node>;
+function MobileChoiceButton(props: {x:number;y:number;width:number;text:string;tag:string;selected:boolean;disabled?:boolean;renderOrder?:number;onTapped():void}) {
+ return <node opacity={props.disabled?0.45:1}><MobileButton {...props} height={40} fontSize={14} primary={props.selected} /></node>;
 }
 import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { NativeDownloadProgress } from "Dev/Mobile/NativeControls";
@@ -71,9 +71,8 @@ export const createGoUpdaterPanel = (onClosed: (this: void) => void) => {
   if (details) contentHeight += 120 + (state.windows && state.canDownload ? 100 : 0) + (state.prepared || state.canDownload ? 50 : 0);
   const scrollNode = () => {
    scroll = ScrollArea({width: viewportWidth, height: viewHeight, viewWidth: viewportWidth, viewHeight: contentHeight, paddingX: 0, paddingY: 0, scrollBar: true}) as Scroll;
-   scroll.renderOrder = 0;
+   scroll.tag = "engine-update-scroll"; scroll.renderOrder = 0;
    maxScroll = math.max(0, contentHeight - viewHeight);
-   scroll.offset = Vec2(0, math.min(maxScroll, offset?.y ?? 0));
    let top = 180 + messageHeight;
    const notesTop = top; if (state.releaseUrl) top += 48;
    const detailTop = top; top += 46;
@@ -87,8 +86,8 @@ export const createGoUpdaterPanel = (onClosed: (this: void) => void) => {
     {text(state.targetVersion ?? "—", 30, 24)}
     {text(`${zh ? "当前版本" : "Installed"} ${state.currentVersion}`, 70, 12, 0xa8afbd)}
     {text(`${state.platform}${state.packageSize ? ` · ${string.format("%.1f", state.packageSize / 1048576)} MiB` : ""}`, 96, 12, 0xa8afbd)}
-    <MobileChoiceButton renderOrder={0} x={0} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="AtomGit" selected={state.source === "AtomGit"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("AtomGit"); })} />
-    <MobileChoiceButton renderOrder={0} x={10 + (contentWidth - 10) / 2} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="GitHub" selected={state.source === "GitHub"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("GitHub"); })} />
+    <MobileChoiceButton tag="engine-update-source-atomgit" renderOrder={0} x={0} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="AtomGit" selected={state.source === "AtomGit"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("AtomGit"); })} />
+    <MobileChoiceButton tag="engine-update-source-github" renderOrder={0} x={10 + (contentWidth - 10) / 2} y={contentHeight - 165} width={(contentWidth - 10) / 2} text="GitHub" selected={state.source === "GitHub"} disabled={busy || state.prepared} onTapped={click(() => { Updater.checkForUpdates("GitHub"); })} />
     {messageHeight > 0 ? text(message, 180, 12, 0xa8afbd) : undefined}
     {state.progress ? <NativeDownloadProgress x={0} y={contentHeight - 248} width={contentWidth} progress={state.progress.progress} renderOrder={0} /> : undefined}
     {state.releaseUrl ? <MobileButton renderOrder={0} tag="engine-update-notes" x={0} y={contentHeight - notesTop - 36} width={contentWidth} height={36} fontSize={13} text={zh ? "查看发布说明" : "Release notes"} onTapped={() => App.openURL(state.releaseUrl!)} /> : undefined}
@@ -101,7 +100,7 @@ export const createGoUpdaterPanel = (onClosed: (this: void) => void) => {
     </node> : undefined}
     {details && ((state.canDownload && state.comparison === 0) || state.prepared) ? <MobileButton renderOrder={0} tag="engine-update-repair" x={0} y={contentHeight - repairTop - 40} width={contentWidth} height={40} fontSize={13} text={state.prepared ? (zh ? "丢弃安装包" : "Discard package") : (zh ? "重新下载安装包" : "Redownload package")} onTapped={click(() => { if (state.prepared) { confirm = false; Updater.discardPrepared(); } else Updater.downloadUpdate(); })} /> : undefined}
    </node>);
-   body?.addTo(scroll.view);
+   body?.addTo(scroll.view); scroll.offset = Vec2(0, math.min(maxScroll, offset?.y ?? 0));
    return scroll;
   };
   const scene = toNode(<node>

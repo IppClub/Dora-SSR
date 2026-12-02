@@ -49,8 +49,14 @@ export function Description(props: {
 				const expandedHeight = label.height;
 				label.cleanup();
 				let expanded = false;
+				let viewport: (ReturnType<typeof ScrollArea> & {offset: Vec2.Type}) | undefined;
+				let maxScroll = 0;
+				root.slot("GamepadScroll", (amount: number) => {
+					if (viewport) viewport.offset = Vec2(0, math.min(maxScroll, math.max(0, viewport.offset.y + amount)));
+				});
 				const render = () => {
 					root.removeAllChildren();
+					viewport = undefined;
 					root.size = Size(props.width, expanded ? expandedHeight : summaryHeight);
 					const toggle = () => {
 						if (!props.active || !expandable) return;
@@ -74,7 +80,9 @@ export function Description(props: {
 							paddingX: 0,
 							paddingY: 0,
 							scrollBar: false,
-						});
+						}) as ReturnType<typeof ScrollArea> & {offset: Vec2.Type};
+						viewport = scroll;
+						maxScroll = math.max(0, text.height - expandedHeight);
 						scroll.swallowTouches = true;
 						// ScrollArea distinguishes a tap from a drag before emitting this event.
 						scroll.slot("NoneScrollTapped", toggle);
