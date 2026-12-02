@@ -488,20 +488,26 @@ export function summarizeTaskChangeSet(taskId: number): TaskChangeSetSummary {
 	};
 }
 
-export function getTaskChangeSetDiff(taskId: number): CheckpointDiffResult {
+function readTaskChangeSetDiff(taskId: number, appliedIds?: number[]): CheckpointDiffResult {
 	if (!getTaskStatus(taskId)) {
 		return { success: false, message: "task not found" };
 	}
 	const entryRows = DB.query(
-		`SELECT e.id, e.path, e.before_exists, e.after_exists
+		`SELECT e.id, e.path, e.before_exists, e.after_exists, c.id
 		FROM ${TABLE_ENTRY} e
 		JOIN ${TABLE_CP} c ON c.id = e.checkpoint_id
-		WHERE c.task_id = ? AND c.status IN ('APPLIED', 'REVERTED')
+		WHERE c.task_id = ? AND ${appliedIds ? "c.status = 'APPLIED'" : "c.status IN ('APPLIED', 'REVERTED')"}
 		ORDER BY c.seq ASC, e.ord ASC`,
 		[taskId],
 	);
 	if (!entryRows || entryRows.length === 0) {
 		return { success: false, message: "change set not found or empty" };
+	}
+	if (appliedIds) {
+		const loaded = new Set(entryRows.map(row => row[4] as number));
+		if (loaded.size !== appliedIds.length || appliedIds.some(id => !loaded.has(id))) {
+			return { success: false, message: "could not read all applied checkpoints" };
+		}
 	}
 	const filesByPath: Record<string, {
 		path: string;
@@ -536,7 +542,8 @@ export function getTaskChangeSetDiff(taskId: number): CheckpointDiffResult {
 				(SELECT dora_decompress_text(after_data) FROM ${TABLE_ENTRY} WHERE id = ?)`,
 			[item.firstEntryId, item.lastEntryId],
 		);
-		if (!contentRows || contentRows.length === 0) {
+		if (!contentRows || contentRows.length === 0 || (appliedIds &&
+			((item.beforeExists && typeof contentRows[0][0] !== "string") || (item.afterExists && typeof contentRows[0][1] !== "string")))) {
 			return { success: false, message: `failed to read checkpoint data for ${item.path}` };
 		}
 		files.push({
@@ -550,6 +557,82 @@ export function getTaskChangeSetDiff(taskId: number): CheckpointDiffResult {
 	}
 	files.sort((a, b) => a.path < b.path ? -1 : (a.path > b.path ? 1 : 0));
 	return { success: true, files };
+}
+
+export function getTaskChangeSetDiff(taskId: number): CheckpointDiffResult {
+	return readTaskChangeSetDiff(taskId);
+}
+
+export interface ReviewedTaskChanges {
+	taskId: number;
+	checkpointIds: number[];
+	files: CheckpointDiffFile[];
+}
+
+const appliedCheckpointIds = (taskId: number) =>
+	listCheckpoints(taskId).filter(checkpoint => checkpoint.status === "APPLIED").map(checkpoint => checkpoint.id);
+
+export function reviewAppliedTaskChanges(taskId: number): ReviewedTaskChanges | undefined {
+	const checkpointIds = appliedCheckpointIds(taskId);
+	if (checkpointIds.length === 0) return undefined;
+	const diff = readTaskChangeSetDiff(taskId, checkpointIds);
+	return diff.success ? { taskId, checkpointIds, files: diff.files } : undefined;
+}
+
+// Go shows the diff before asking for confirmation. A different checkpoint or
+// a newer disk edit must invalidate that review before any file is touched.
+export function restoreReviewedTaskChanges(review: ReviewedTaskChanges, workDir: string):
+	{ success: true } | { success: false; message: string; changedFile?: string } {
+	const revision = review.checkpointIds.join(",");
+	const current = reviewAppliedTaskChanges(review.taskId);
+	if (!current || current.checkpointIds.join(",") !== revision) {
+		return { success: false, message: "The task changes have been updated. Review them again." };
+	}
+	const writes: { path: string; file: CheckpointDiffFile }[] = [];
+	for (const file of current.files) {
+		const path = resolveWorkspaceFilePath(workDir, file.path);
+		if (!path || Content.isdir(path) || Content.exist(path) !== file.afterExists ||
+			(file.afterExists && Content.load(path) !== file.afterContent)) {
+			return { success: false, message: `File changed since the task: ${file.path}`, changedFile: file.path };
+		}
+		if (file.beforeExists !== file.afterExists || file.beforeContent !== file.afterContent) writes.push({ path, file });
+	}
+	let attempted = 0;
+	let error = "";
+	for (const {path, file} of writes) {
+		attempted++;
+		if (!applySingleFile(path, file.beforeExists, file.beforeContent)) {
+			error = `Failed to restore ${file.path}`;
+			break;
+		}
+	}
+	if (error === "") {
+		// Mark the reviewed set together, only if it is still exactly the one on screen.
+		// The Lua DB binding converts a numeric-only string such as "12" to REAL.
+		const updated = DB.exec(`UPDATE ${TABLE_CP} SET status = 'REVERTED', reverted_at = ?
+			WHERE task_id = ? AND status = 'APPLIED' AND
+			(SELECT 'ids:' || group_concat(id, ',') FROM (SELECT id FROM ${TABLE_CP}
+			 WHERE task_id = ? AND status = 'APPLIED' ORDER BY seq DESC)) = ?`,
+			[now(), review.taskId, review.taskId, `ids:${revision}`]);
+		if (updated !== review.checkpointIds.length) error = "Failed to record the restored checkpoints.";
+	}
+	if (error !== "") {
+		const failures: string[] = [];
+		for (let i = attempted - 1; i >= 0; i--) {
+			const {path, file} = writes[i];
+			if (!applySingleFile(path, file.afterExists, file.afterContent)) failures.push(file.path);
+		}
+		if (failures.length > 0) error += ` Could not recover: ${failures.join(", ")}`;
+		sendWebIDERefreshTree();
+		return { success: false, message: error };
+	}
+	for (const {path, file} of writes) {
+		if (!sendWebIDEFileUpdate(path, file.beforeExists, file.beforeContent)) {
+			sendWebIDERefreshTree();
+			break;
+		}
+	}
+	return { success: true };
 }
 
 

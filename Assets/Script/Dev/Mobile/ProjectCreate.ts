@@ -32,7 +32,7 @@ const defaultStorage = (): MobileProjectStorage => ({
 });
 
 export const normalizeMobileProjectName = (name: string) => {
-	const normalized = name.trim();
+	const normalized = string.match(name, "^%s*(.-)%s*$")[0] ?? "";
 	if (normalized === "" || normalized === "." || normalized === "..") return undefined;
 	if (normalized.indexOf("/") >= 0 || normalized.indexOf("\\") >= 0) return undefined;
 	return normalized;
