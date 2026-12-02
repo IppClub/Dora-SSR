@@ -58,85 +58,104 @@ function ____exports.Description(props) -- 14
 			local expandedHeight = label.height -- 49
 			label:cleanup() -- 50
 			local expanded = false -- 51
-			local render -- 52
-			render = function() -- 52
-				root:removeAllChildren() -- 53
-				root.size = Size(props.width, expanded and expandedHeight or summaryHeight) -- 54
-				local function toggle() -- 55
-					if not props.active or not expandable then -- 55
-						return -- 56
-					end -- 56
-					expanded = not expanded -- 57
-					render() -- 58
-					props.onExpand(expanded, expandedHeight - summaryHeight) -- 59
-				end -- 55
-				if expanded then -- 55
-					local text = Label(goTheme.font, descriptionFontSize, true) -- 62
-					text.color3 = Color3(goTheme.muted) -- 63
-					text.textWidth = props.width - 30 -- 64
-					text.lineGap = 4 -- 65
-					text.alignment = "Left" -- 66
-					text.text = props.text -- 67
-					text.anchor = Vec2(0, 1) -- 68
-					text.position = Vec2(0, expandedHeight) -- 69
-					local scroll = ScrollArea({ -- 70
-						width = props.width - 30, -- 71
-						height = expandedHeight, -- 72
-						viewHeight = math.max(expandedHeight, text.height), -- 73
-						paddingX = 0, -- 74
-						paddingY = 0, -- 75
-						scrollBar = false -- 76
-					}) -- 76
-					scroll.swallowTouches = true -- 78
-					scroll:slot("NoneScrollTapped", toggle) -- 80
-					scroll.tag = "mobile-feed-description-scroll" -- 81
-					scroll.position = Vec2((props.width - 30) / 2, expandedHeight / 2) -- 82
-					scroll.view:addChild(text) -- 83
-					root:addChild(scroll) -- 84
-				else -- 84
-					local text = toNode(React.createElement("label", { -- 86
-						x = 0, -- 86
-						y = summaryHeight / 2, -- 86
-						anchorX = 0, -- 86
-						fontName = goTheme.font, -- 86
-						fontSize = descriptionFontSize, -- 86
-						text = summary, -- 86
-						color3 = goTheme.muted, -- 86
-						alignment = "Left" -- 86
-					})) -- 86
-					if text then -- 86
-						root:addChild(text) -- 98
-					end -- 98
-				end -- 98
-				if expandable then -- 98
-					local button = toNode(React.createElement( -- 101
-						"node", -- 101
-						{ -- 101
-							tag = props.active and "mobile-feed-description-toggle" or nil, -- 101
-							x = expanded and props.width - 28 or 0, -- 101
-							y = expanded and expandedHeight - 28 or -3, -- 101
-							width = expanded and 28 or props.width, -- 101
-							height = 28, -- 101
-							anchorX = 0, -- 101
-							anchorY = 0, -- 101
-							touchEnabled = props.active, -- 101
-							swallowTouches = true, -- 101
-							onTapped = toggle, -- 101
-							onMount = pressFeedback -- 101
-						}, -- 101
-						React.createElement( -- 101
-							"node", -- 101
-							{x = expanded and 14 or props.width - 10, y = 14, angle = expanded and 180 or 0}, -- 101
-							React.createElement(GoIcon, {name = "dropdown", x = -7, y = -7, size = 14}) -- 101
-						) -- 101
-					)) -- 101
-					if button then -- 101
-						root:addChild(button) -- 120
-					end -- 120
-				end -- 120
-			end -- 52
-			render() -- 123
-			return root -- 124
+			local viewport -- 52
+			local maxScroll = 0 -- 53
+			root:slot( -- 54
+				"GamepadScroll", -- 54
+				function(amount) -- 54
+					if viewport then -- 54
+						viewport.offset = Vec2( -- 55
+							0, -- 55
+							math.min( -- 55
+								maxScroll, -- 55
+								math.max(0, viewport.offset.y + amount) -- 55
+							) -- 55
+						) -- 55
+					end -- 55
+				end -- 54
+			) -- 54
+			local render -- 57
+			render = function() -- 57
+				root:removeAllChildren() -- 58
+				viewport = nil -- 59
+				root.size = Size(props.width, expanded and expandedHeight or summaryHeight) -- 60
+				local function toggle() -- 61
+					if not props.active or not expandable then -- 61
+						return -- 62
+					end -- 62
+					expanded = not expanded -- 63
+					render() -- 64
+					props.onExpand(expanded, expandedHeight - summaryHeight) -- 65
+				end -- 61
+				if expanded then -- 61
+					local text = Label(goTheme.font, descriptionFontSize, true) -- 68
+					text.color3 = Color3(goTheme.muted) -- 69
+					text.textWidth = props.width - 30 -- 70
+					text.lineGap = 4 -- 71
+					text.alignment = "Left" -- 72
+					text.text = props.text -- 73
+					text.anchor = Vec2(0, 1) -- 74
+					text.position = Vec2(0, expandedHeight) -- 75
+					local scroll = ScrollArea({ -- 76
+						width = props.width - 30, -- 77
+						height = expandedHeight, -- 78
+						viewHeight = math.max(expandedHeight, text.height), -- 79
+						paddingX = 0, -- 80
+						paddingY = 0, -- 81
+						scrollBar = false -- 82
+					}) -- 82
+					viewport = scroll -- 84
+					maxScroll = math.max(0, text.height - expandedHeight) -- 85
+					scroll.swallowTouches = true -- 86
+					scroll:slot("NoneScrollTapped", toggle) -- 88
+					scroll.tag = "mobile-feed-description-scroll" -- 89
+					scroll.position = Vec2((props.width - 30) / 2, expandedHeight / 2) -- 90
+					scroll.view:addChild(text) -- 91
+					root:addChild(scroll) -- 92
+				else -- 92
+					local text = toNode(React.createElement("label", { -- 94
+						x = 0, -- 94
+						y = summaryHeight / 2, -- 94
+						anchorX = 0, -- 94
+						fontName = goTheme.font, -- 94
+						fontSize = descriptionFontSize, -- 94
+						text = summary, -- 94
+						color3 = goTheme.muted, -- 94
+						alignment = "Left" -- 94
+					})) -- 94
+					if text then -- 94
+						root:addChild(text) -- 106
+					end -- 106
+				end -- 106
+				if expandable then -- 106
+					local button = toNode(React.createElement( -- 109
+						"node", -- 109
+						{ -- 109
+							tag = props.active and "mobile-feed-description-toggle" or nil, -- 109
+							x = expanded and props.width - 28 or 0, -- 109
+							y = expanded and expandedHeight - 28 or -3, -- 109
+							width = expanded and 28 or props.width, -- 109
+							height = 28, -- 109
+							anchorX = 0, -- 109
+							anchorY = 0, -- 109
+							touchEnabled = props.active, -- 109
+							swallowTouches = true, -- 109
+							onTapped = toggle, -- 109
+							onMount = pressFeedback -- 109
+						}, -- 109
+						React.createElement( -- 109
+							"node", -- 109
+							{x = expanded and 14 or props.width - 10, y = 14, angle = expanded and 180 or 0}, -- 109
+							React.createElement(GoIcon, {name = "dropdown", x = -7, y = -7, size = 14}) -- 109
+						) -- 109
+					)) -- 109
+					if button then -- 109
+						root:addChild(button) -- 128
+					end -- 128
+				end -- 128
+			end -- 57
+			render() -- 131
+			return root -- 132
 		end} -- 24
 	) -- 24
 end -- 14

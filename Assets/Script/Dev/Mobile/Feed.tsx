@@ -63,6 +63,7 @@ interface MobileFeedOptions {
 		language: MobileProjectLanguage,
 	) => { success: true; entry: FeedEntry } | { success: false; error: string };
 	onSwitchMode?: (this: void) => void;
+	onOpenWebIDE?: (this: void) => void;
 	prepare: (this: void, entry: FeedEntry, repairIncomplete: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { fileName: string; workDir: string }, message?: string, repairable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
 	sync?: (this: void, entry: FeedEntry, force: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { workDir: string }, message?: string, forceable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
 }
@@ -711,6 +712,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const headerRenderOrder = 1000;
 		const settingsActions = [
 			{ tag: "mobile-agent-config", icon: "settings" as const, text: zh ? "Agent 配置" : "Agent settings", run: openAgentConfig },
+			...(options.onOpenWebIDE ? [{ tag: "mobile-web-ide", icon: "code" as const, text: "Web IDE", run: options.onOpenWebIDE }] : []),
 			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: openProjectIndex },
 			{ tag: "mobile-feed-import", icon: "plus" as const, text: zh ? "导入作品包" : "Import package", run: () => openPackage("add", undefined, true) },
 			{ tag: "mobile-engine-update", icon: "up" as const, text: updateAvailable ? (zh ? "引擎更新" : "Engine update") : (zh ? "检查更新" : "Check for updates"), run: openUpdate },
@@ -1559,6 +1561,11 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			gamepadUsed = true;
 			render();
 		},
+		onScroll: (amount) => {
+			if (!preparing && !createOpen && !syncConfirmation && !managementOpen && !projectIndexOpen && !settingsOpen && !transitioning) {
+				findGamepadNode(host, "mobile-feed-description")?.emit("GamepadScroll", amount);
+			}
+		},
 		onBack: () => {
 			if (preparing) cancelPrepare();
 			else if (managementOpen) closeManagement();
@@ -1610,6 +1617,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					return true;
 				case "start":
 					openProjectIndex();
+					return true;
+				case "rightstick":
+					findGamepadNode(host, "mobile-feed-description-toggle")?.emit("Tapped");
 					return true;
 				default:
 					return false;
