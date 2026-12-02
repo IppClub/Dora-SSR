@@ -1062,7 +1062,7 @@ export function startMobileRemix(options: RemixOptions) {
 									onTapped={confirm ? confirmTitle : cancelTitle}
 								>
 									<RoundedSurface width={36} height={36} radius={10} fillColor={confirm ? goTheme.brand : goTheme.panelRaised} />
-									<GoIcon name={confirm ? "check" : "close"} x={9} y={9} size={18} />
+									<GoIcon name={confirm ? "check" : "close"} color={confirm ? goTheme.onAccent : goTheme.buttonText} x={9} y={9} size={18} />
 								</node>
 							))}
 							{titleError !== "" ? (

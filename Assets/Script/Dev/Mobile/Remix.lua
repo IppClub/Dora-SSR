@@ -1283,7 +1283,13 @@ function ____exports.startMobileRemix(options) -- 145
 						onTapped = confirm and confirmTitle or cancelTitle -- 1050
 					}, -- 1050
 					React.createElement(RoundedSurface, {width = 36, height = 36, radius = 10, fillColor = confirm and goTheme.brand or goTheme.panelRaised}), -- 1050
-					React.createElement(GoIcon, {name = confirm and "check" or "close", x = 9, y = 9, size = 18}) -- 1050
+					React.createElement(GoIcon, { -- 1050
+						name = confirm and "check" or "close", -- 1050
+						color = confirm and goTheme.onAccent or goTheme.buttonText, -- 1050
+						x = 9, -- 1050
+						y = 9, -- 1050
+						size = 18 -- 1050
+					}) -- 1050
 				) end -- 1050
 			) -- 1050
 			local ____temp_47 -- 1068
