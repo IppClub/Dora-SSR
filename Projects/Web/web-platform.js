@@ -370,8 +370,12 @@ SOFTWARE. */
 	}, true);
 	listen(canvas, "pointerup", (event) => {
 		activePointers.delete(event.pointerId);
-		// A canvas click can take focus away from the active text control.
-		if (imeWantsFocus) imeInput.focus({preventScroll: true});
+		if (imeWantsFocus) {
+			imeInput.focus({preventScroll: true});
+		} else if (event.pointerType === "touch") {
+			// SDL cancels the default touch action, including click-to-focus in an iframe.
+			canvas.focus({preventScroll: true});
+		}
 	}, true);
 	listen(canvas, "pointercancel", (event) => activePointers.delete(event.pointerId), true);
 	listen(global, "blur", () => releaseInput("blur"));
