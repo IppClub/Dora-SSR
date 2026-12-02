@@ -27,7 +27,7 @@ local RoundedSurface = ____Visual.SceneSurface -- 6
 local fontName = goTheme.font -- 13
 local expandedWidth = 108 -- 14
 local collapsedTouchWidth = 26 -- 15
-local handleWidth = 6 -- 16
+local handleWidth = 13 -- 16
 local controlHeight = 44 -- 17
 local collapseDelay = 3 -- 18
 local dragThreshold = 5 -- 19
@@ -241,14 +241,25 @@ function ____exports.startMobilePlayOverlay(options) -- 37
 			__TS__SparseArrayPush(____array_9, ____gamepadExit_8) -- 127
 			____expanded_11 = ____React_createElement_10(__TS__SparseArraySpread(____array_9)) -- 127
 		else -- 127
-			____expanded_11 = React.createElement(RoundedSurface, { -- 127
-				x = collapsedTouchWidth - handleWidth, -- 127
-				y = 5, -- 127
-				width = handleWidth, -- 127
-				height = controlHeight - 10, -- 127
-				radius = 3, -- 127
-				fillColor = 2583691263 -- 127
-			}) -- 127
+			____expanded_11 = React.createElement( -- 127
+				"node", -- 127
+				{x = collapsedTouchWidth - handleWidth, y = 6}, -- 127
+				React.createElement(RoundedSurface, { -- 127
+					width = handleWidth + 5, -- 127
+					height = controlHeight - 12, -- 127
+					radius = 7, -- 127
+					fillColor = 3223594020, -- 127
+					borderWidth = goTheme.borderWidth, -- 127
+					borderColor = goTheme.buttonBorder -- 127
+				}), -- 127
+				React.createElement(GoIcon, { -- 127
+					name = "back", -- 127
+					x = (handleWidth - 12) / 2, -- 127
+					y = 10, -- 127
+					size = 12, -- 127
+					color = goTheme.brand -- 127
+				}) -- 127
+			) -- 127
 		end -- 127
 		local scene = ____toNode_16(____React_createElement_15( -- 92
 			"node", -- 92
@@ -256,65 +267,65 @@ function ____exports.startMobilePlayOverlay(options) -- 37
 			____React_createElement_13("node", ____temp_12, ____expanded_11) -- 92
 		)) -- 92
 		if scene then -- 92
-			host:addChild(scene) -- 132
-		end -- 132
+			host:addChild(scene) -- 135
+		end -- 135
 	end -- 78
-	attachGamepad( -- 135
-		host, -- 135
-		{ -- 135
-			onBack = function() return nil end, -- 136
-			onButton = function(button) -- 137
-				if button == "b" and expanded then -- 137
-					expanded = false -- 139
-					render() -- 139
-				end -- 139
-				return true -- 140
-			end -- 137
-		} -- 137
-	) -- 137
-	host:gslot( -- 143
-		"ControllerShortcut", -- 143
-		function(_id, shortcut) -- 143
-			if shortcut ~= "back+start" or exiting or not host.visible or HttpServer.wsConnectionCount > 0 then -- 143
-				return -- 144
-			end -- 144
-			if expanded then -- 144
-				exit() -- 145
-			else -- 145
-				expanded = true -- 146
-				gamepadExit = true -- 146
-				expandedTime = 0 -- 146
-				render() -- 146
-			end -- 146
-		end -- 143
-	) -- 143
-	host:schedule(function(dt) -- 148
-		if not expanded or exiting or pointerDown then -- 148
-			return false -- 149
-		end -- 149
-		expandedTime = expandedTime + dt -- 150
-		if expandedTime >= collapseDelay then -- 150
-			expanded = false -- 152
-			expandedTime = 0 -- 153
-			render() -- 154
-		end -- 154
-		return false -- 156
-	end) -- 148
-	host:onAppChange(function(setting) -- 158
-		if setting == "Locale" then -- 158
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 159
-		end -- 159
-		if setting == "Size" or setting == "Locale" then -- 159
-			render() -- 160
-		end -- 160
-	end) -- 158
-	host:onAppEvent(function(event) -- 162
-		if event == "BackButton" then -- 162
-			exit() -- 162
+	attachGamepad( -- 138
+		host, -- 138
+		{ -- 138
+			onBack = function() return nil end, -- 139
+			onButton = function(button) -- 140
+				if button == "b" and expanded then -- 140
+					expanded = false -- 142
+					render() -- 142
+				end -- 142
+				return true -- 143
+			end -- 140
+		} -- 140
+	) -- 140
+	host:gslot( -- 146
+		"ControllerShortcut", -- 146
+		function(_id, shortcut) -- 146
+			if shortcut ~= "back+start" or exiting or not host.visible or HttpServer.wsConnectionCount > 0 then -- 146
+				return -- 147
+			end -- 147
+			if expanded then -- 147
+				exit() -- 148
+			else -- 148
+				expanded = true -- 149
+				gamepadExit = true -- 149
+				expandedTime = 0 -- 149
+				render() -- 149
+			end -- 149
+		end -- 146
+	) -- 146
+	host:schedule(function(dt) -- 151
+		if not expanded or exiting or pointerDown then -- 151
+			return false -- 152
+		end -- 152
+		expandedTime = expandedTime + dt -- 153
+		if expandedTime >= collapseDelay then -- 153
+			expanded = false -- 155
+			expandedTime = 0 -- 156
+			render() -- 157
+		end -- 157
+		return false -- 159
+	end) -- 151
+	host:onAppChange(function(setting) -- 161
+		if setting == "Locale" then -- 161
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 162
 		end -- 162
-	end) -- 162
-	host:gslot("ScriptError", fail) -- 163
-	render() -- 164
-	return host -- 165
+		if setting == "Size" or setting == "Locale" then -- 162
+			render() -- 163
+		end -- 163
+	end) -- 161
+	host:onAppEvent(function(event) -- 165
+		if event == "BackButton" then -- 165
+			exit() -- 165
+		end -- 165
+	end) -- 165
+	host:gslot("ScriptError", fail) -- 166
+	render() -- 167
+	return host -- 168
 end -- 37
 return ____exports -- 37
