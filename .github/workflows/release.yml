@@ -414,7 +414,7 @@ jobs:
           version="${DORA_VERSION#v}"
           sha256="$(sha256sum "$HOMEBREW_PACKAGE" | awk '{print $1}')"
           cask="homebrew-tap/Casks/dora-ssr.rb"
-          DORA_VERSION="$version" DORA_SHA256="$sha256" ruby -0pi -e 'version = ENV.fetch("DORA_VERSION"); sha256 = ENV.fetch("DORA_SHA256"); gsub(/version "[^"]+"/, "version \"#{version}\""); gsub(/macos-universal\.zip/, "macos-arm64.zip"); gsub(/depends_on :macos(?:\n  depends_on arch: :arm64)?/, "depends_on :macos\n  depends_on arch: :arm64"); gsub(/sha256 "[a-fA-F0-9]+"/, "sha256 \"#{sha256}\"")' "$cask"
+          DORA_VERSION="$version" DORA_SHA256="$sha256" ruby -0pi -e 'version = ENV.fetch("DORA_VERSION"); sha256 = ENV.fetch("DORA_SHA256"); gsub(/version "[^"]+"/, "version \"#{version}\""); gsub(/sha256 "[a-fA-F0-9]+"/, "sha256 \"#{sha256}\"")' "$cask"
           if git -C homebrew-tap diff --quiet -- Casks/dora-ssr.rb; then
             exit 0
           fi
