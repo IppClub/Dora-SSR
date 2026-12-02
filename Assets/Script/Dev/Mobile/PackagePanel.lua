@@ -33,7 +33,7 @@ local exportPackage = ____Package.exportPackage -- 6
 local exportPlayable = ____Package.exportPlayable -- 6
 local inspectPackage = ____Package.inspectPackage -- 6
 local installPackage = ____Package.installPackage -- 6
-local ____UpdateSync = require("Tools.SelfUpdater.UpdateSync") -- 8
+local ____UpdateSync = require("Script.Tools.SelfUpdater.UpdateSync") -- 8
 local updateSourcesForLocale = ____UpdateSync.updateSourcesForLocale -- 8
 local ScrollArea = require("UI.Control.Basic.ScrollArea") -- 9
 local function DownloadProgress(props) -- 11
@@ -429,7 +429,7 @@ function ____exports.startPackagePanel(options) -- 19
 				centerY = App.visualSize.height / 2, -- 213
 				width = App.visualSize.width, -- 213
 				height = App.visualSize.height, -- 213
-				fillColor = 1345007654 -- 213
+				fillColor = 1342177280 -- 213
 			}) -- 213
 		) -- 213
 		local ____React_createElement_54 = React.createElement -- 213
