@@ -203,7 +203,7 @@ function ____exports.startMobilePlayOverlay(options) -- 37
 					height = controlHeight, -- 121
 					radius = goTheme.radius, -- 121
 					fillColor = goTheme.panelRaised, -- 121
-					borderWidth = 1, -- 121
+					borderWidth = goTheme.borderWidth, -- 121
 					borderColor = goTheme.buttonBorder -- 121
 				}), -- 121
 				React.createElement(GoIcon, { -- 121

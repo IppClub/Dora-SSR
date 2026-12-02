@@ -1,3 +1,4 @@
+import { goTheme } from "Dev/Mobile/Theme";
 import { Color, DrawNode, Vec2 } from "Dora";
 
 export interface SurfaceStyle {
@@ -49,5 +50,5 @@ export function paintSurface(draw: DrawNode.Type, width: number, height: number,
 		verts.push([center, centerColor], [a, colorAt(a.y)], [b, colorAt(b.y)]);
 	}
 	draw.drawVertices(verts);
-	if (style.borderColor !== undefined) draw.drawPolygon(outline, Color(0), style.borderWidth ?? 1, Color(style.borderColor));
+	if (style.borderColor !== undefined) draw.drawPolygon(outline, Color(0), (style.borderWidth ?? goTheme.borderWidth) / 2, Color(style.borderColor));
 }

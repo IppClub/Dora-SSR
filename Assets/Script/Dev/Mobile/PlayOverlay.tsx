@@ -120,7 +120,7 @@ export function startMobilePlayOverlay(options: PlayOverlayOptions) {
 				}}>
 				{expanded ? <node>
 					<RoundedSurface width={controlWidth} height={controlHeight} radius={goTheme.radius}
-						fillColor={goTheme.panelRaised} borderWidth={1} borderColor={goTheme.buttonBorder} />
+						fillColor={goTheme.panelRaised} borderWidth={goTheme.borderWidth} borderColor={goTheme.buttonBorder} />
 					<GoIcon name="exit" x={9} y={gamepadExit ? 21 : 13} size={18} color={goTheme.brand} />
 					<label x={(controlWidth + 26) / 2} y={gamepadExit ? 29 : controlHeight / 2} fontName={fontName}
 						fontSize={math.floor(14 * mobileFontScale)} text={zh ? "退出试玩" : "Exit"} color3={goTheme.text} />

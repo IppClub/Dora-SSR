@@ -73,7 +73,7 @@ export function MobileButton(props: {
 								? goTheme.brand
 								: goTheme.button
 				}
-				borderWidth={props.segmented ? 0 : 1}
+				borderWidth={props.segmented ? 0 : goTheme.borderWidth}
 				borderColor={props.danger ? goTheme.danger : props.primary ? goTheme.brand : goTheme.buttonBorder}
 				shadow={false}
 			/>
@@ -132,7 +132,7 @@ export function MobileChoiceButton(props: {
 				renderOrder={props.renderOrder === undefined ? undefined : props.renderOrder + 1}
 				topColor={props.selected ? goTheme.brand : goTheme.panelRaised}
 				bottomColor={props.selected ? goTheme.brand : goTheme.panelRaised}
-				borderWidth={1}
+				borderWidth={goTheme.borderWidth}
 				borderColor={props.selected ? goTheme.brand : goTheme.buttonBorder}
 			/>
 			<draw-node tag={props.tag ? `${props.tag}-radio` : undefined} x={17} y={20}>
@@ -168,7 +168,7 @@ export function MobilePanelSurface(props: { width: number; height: number; rende
 			bottomRadius={0}
 			topColor={goTheme.panel}
 			bottomColor={goTheme.panel}
-			borderWidth={1}
+			borderWidth={goTheme.borderWidth}
 			borderColor={goTheme.border}
 			shadow={true}
 			renderOrder={props.renderOrder}

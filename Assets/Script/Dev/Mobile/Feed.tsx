@@ -80,7 +80,7 @@ function OverlayActionButton(props: { key?: string; tag: string; x: number; y?: 
 	return <node key={props.key} tag={props.tag} x={props.x} y={props.y ?? 20} width={props.width} height={48} anchorX={0} anchorY={0}
 		touchEnabled={true} swallowTouches={true} onTapped={props.onTapped}>
 		<draw-node renderOrder={2}><polygon-shape verts={roundedRectVerts(props.width, 48, 14)}
-			fillColor={props.danger ? goTheme.danger : goTheme.button} borderWidth={1} borderColor={props.danger ? goTheme.danger : colors.border} /></draw-node>
+			fillColor={props.danger ? goTheme.danger : goTheme.button} borderWidth={goTheme.borderWidth / 2} borderColor={props.danger ? goTheme.danger : colors.border} /></draw-node>
 		<label x={props.width / 2} y={24} fontName={fontName} fontSize={props.fontSize ?? 17} text={props.text} color3={props.danger ? 0xffffff : goTheme.buttonText} renderOrder={3} />
 	</node>;
 }
@@ -859,7 +859,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<CartridgeSlot x={0} y={0} />
 				</node>
 				<node tag="mobile-feed-remix-cable" ref={cableRef} x={width + 8} y={coverY + coverHeight / 2} opacity={0} order={3}>
-					<RoundedSurface x={0} y={-32} width={16} height={64} radius={3} fillColor={0xff263c37} borderWidth={1} borderColor={0xff759484} />
+					<RoundedSurface x={0} y={-32} width={16} height={64} radius={3} fillColor={0xff263c37} borderWidth={goTheme.borderWidth} borderColor={0xff759484} />
 					<draw-node onMount={board => {
 						for (let pin = 0; pin < 8; pin++) {
 							const lane = pin - 3.5;
@@ -1235,7 +1235,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 									height={settingsHeight}
 									radius={12}
 									fillColor={goTheme.panel}
-									borderWidth={0.7}
+									borderWidth={goTheme.borderWidth}
 									borderColor={goTheme.border}
 									shadow={true}
 								/>
@@ -1271,7 +1271,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							<draw-node x={width / 2} y={height / 2}><rect-shape width={width} height={height} fillColor={0x33000000} /></draw-node>
 							<node x={infoX + infoWidth - menuWidth} y={math.max(bottom + 16, infoTop - 26 - menuHeight)}
 								width={menuWidth} height={menuHeight} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true}>
-								<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(menuWidth, menuHeight, 16)} fillColor={colors.panelRaised} borderWidth={1} borderColor={colors.border} /></draw-node>
+								<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(menuWidth, menuHeight, 16)} fillColor={colors.panelRaised} borderWidth={goTheme.borderWidth / 2} borderColor={colors.border} /></draw-node>
 								{actions.map((action, i) => <OverlayActionButton key={action.tag} tag={action.tag} x={menuPadding}
 									y={menuHeight - menuPadding - 48 - i * (48 + actionGap)} width={menuWidth - menuPadding * 2}
 									text={action.text} fontSize={15} onTapped={action.action} />)}
@@ -1284,7 +1284,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						<node x={left + (usableWidth - math.min(440, usableWidth - 24)) / 2} y={bottom + (usableHeight - math.min(310, usableHeight - 24)) / 2}
 							width={math.min(440, usableWidth - 24)} height={math.min(310, usableHeight - 24)} anchorX={0} anchorY={0}>
 							<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(math.min(440, usableWidth - 24), math.min(310, usableHeight - 24), 24)}
-								fillColor={goTheme.panel} borderWidth={1} borderColor={goTheme.border} /></draw-node>
+								fillColor={goTheme.panel} borderWidth={goTheme.borderWidth / 2} borderColor={goTheme.border} /></draw-node>
 							<label x={20} y={math.min(310, usableHeight - 24) - 32} anchorX={0} fontName={fontName} fontSize={20} color3={goTheme.text}
 								text={zh ? "同步失败，是否强制同步？" : "Sync failed. Force sync?"} textWidth={math.min(440, usableWidth - 24) - 40} alignment={TextAlign.Left} renderOrder={2} />
 							<label x={20} y={math.min(310, usableHeight - 24) - 82} anchorX={0} fontName={fontName} fontSize={13} color3={goTheme.muted}

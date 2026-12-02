@@ -304,7 +304,7 @@ local function makeCard(item, width, scale, zh) -- 185
 			height = card.height, -- 240
 			radius = item.user and 15 or 10, -- 241
 			fillColor = item.user and goTheme.panel or goTheme.panelRaised, -- 242
-			borderWidth = item.user and 0.6 or 0, -- 243
+			borderWidth = item.user and goTheme.borderWidth or 0, -- 243
 			borderColor = goTheme.border, -- 244
 			shadow = item.user -- 245
 		})) -- 245
@@ -320,7 +320,7 @@ local function makeCard(item, width, scale, zh) -- 185
 			height = 26, -- 256
 			radius = 9, -- 257
 			fillColor = 2298478591, -- 258
-			borderWidth = 0.6, -- 259
+			borderWidth = goTheme.borderWidth, -- 259
 			borderColor = 4294967295 -- 260
 		})) -- 260
 		if avatarBg then -- 260

@@ -1004,7 +1004,7 @@ export function startMobileLLMManager(options: MobileLLMManagerOptions) {
 													height={54}
 													radius={10}
 													fillColor={selected ? goTheme.selected : 0x00000000}
-													borderWidth={selected ? 1 : 0}
+													borderWidth={selected ? goTheme.borderWidth : 0}
 													borderColor={goTheme.border}
 												/>
 												<GoIcon name={selected ? "checked" : "circle"} x={11} y={18} size={18} color={selected ? goTheme.brand : goTheme.muted} />

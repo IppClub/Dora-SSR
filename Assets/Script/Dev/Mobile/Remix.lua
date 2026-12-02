@@ -196,73 +196,73 @@ function ____exports.startMobileRemix(options) -- 145
 	local questionnaireSelections = {} -- 188
 	local questionnaireTexts = {} -- 189
 	local inputRef = reference() -- 190
-	local disposed = false -- 191
-	local dismissedComposition = false -- 192
-	local swipeBackPending = false -- 193
-	local swipeDragging = false -- 194
-	local swipeRevision = 0 -- 195
-	local swipeLastMotion = 0 -- 196
-	local projectChangeNotified = false -- 197
-	local editingTitle = false -- 198
-	local titleDraft = "" -- 199
-	local titleError = "" -- 200
-	local titleInputNode -- 201
-	local titleInput = createTextInput({ -- 202
-		fontSize = 15, -- 203
-		fontName = goTheme.headingFont, -- 204
-		singleLine = true, -- 205
-		getText = function() return titleDraft end, -- 206
-		setText = function(value) -- 207
-			titleDraft = value -- 208
-		end, -- 207
-		getPlaceholder = function() return zh and "项目名称" or "Project name" end, -- 210
-		isEnabled = function() return editingTitle and not disposed and host.visible and not isMobileLLMOpen() and HttpServer.wsConnectionCount == 0 end, -- 211
-		onReturn = function() -- 212
-			confirmTitle() -- 213
-			return true -- 214
-		end -- 212
-	}) -- 212
-	local function cancelTitle() -- 217
-		titleInput.unmount() -- 218
-		titleInputNode = nil -- 219
-		editingTitle = false -- 220
-		titleError = "" -- 221
-		render() -- 222
-	end -- 217
-	confirmTitle = function() -- 224
-		if not editingTitle or titleInput.isComposing() or isMobileLLMOpen() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 224
-			return -- 225
-		end -- 225
-		local title = (string.match(titleDraft, "^%s*(.-)%s*$")) or "" -- 226
-		if title == "" then -- 226
-			titleError = zh and "请输入项目名称" or "Enter a project name" -- 228
-			render() -- 229
-			return -- 230
-		end -- 230
-		if options.entry.workDir and not saveProjectDisplayName(options.entry.workDir, title) then -- 230
-			titleError = zh and "保存失败，请重试" or "Could not save. Try again." -- 233
-			render() -- 234
-			return -- 235
-		end -- 235
-		options.entry.title = title -- 237
-		local ____opt_0 = options.onProjectChanged -- 237
-		if ____opt_0 ~= nil then -- 237
-			____opt_0(options.entry) -- 238
-		end -- 238
-		cancelTitle() -- 239
-	end -- 224
-	local function currentQuestion() -- 241
-		local ____detail_success_4 -- 241
-		if detail.success then -- 241
-			local ____opt_2 = detail.pendingQuestionnaire -- 241
-			____detail_success_4 = ____opt_2 and ____opt_2.schema.questions[questionIndex + 1] -- 241
-		else -- 241
-			____detail_success_4 = nil -- 241
-		end -- 241
-		return ____detail_success_4 -- 241
-	end -- 241
-	local promptInput = createTextInput({ -- 242
-		borderless = true, -- 243
+	local focusRing = reference() -- 191
+	local disposed = false -- 192
+	local dismissedComposition = false -- 193
+	local swipeBackPending = false -- 194
+	local swipeDragging = false -- 195
+	local swipeRevision = 0 -- 196
+	local swipeLastMotion = 0 -- 197
+	local projectChangeNotified = false -- 198
+	local editingTitle = false -- 199
+	local titleDraft = "" -- 200
+	local titleError = "" -- 201
+	local titleInputNode -- 202
+	local titleInput = createTextInput({ -- 203
+		fontSize = 15, -- 204
+		fontName = goTheme.headingFont, -- 205
+		singleLine = true, -- 206
+		getText = function() return titleDraft end, -- 207
+		setText = function(value) -- 208
+			titleDraft = value -- 209
+		end, -- 208
+		getPlaceholder = function() return zh and "项目名称" or "Project name" end, -- 211
+		isEnabled = function() return editingTitle and not disposed and host.visible and not isMobileLLMOpen() and HttpServer.wsConnectionCount == 0 end, -- 212
+		onReturn = function() -- 213
+			confirmTitle() -- 214
+			return true -- 215
+		end -- 213
+	}) -- 213
+	local function cancelTitle() -- 218
+		titleInput.unmount() -- 219
+		titleInputNode = nil -- 220
+		editingTitle = false -- 221
+		titleError = "" -- 222
+		render() -- 223
+	end -- 218
+	confirmTitle = function() -- 225
+		if not editingTitle or titleInput.isComposing() or isMobileLLMOpen() or not host.visible or HttpServer.wsConnectionCount > 0 then -- 225
+			return -- 226
+		end -- 226
+		local title = (string.match(titleDraft, "^%s*(.-)%s*$")) or "" -- 227
+		if title == "" then -- 227
+			titleError = zh and "请输入项目名称" or "Enter a project name" -- 229
+			render() -- 230
+			return -- 231
+		end -- 231
+		if options.entry.workDir and not saveProjectDisplayName(options.entry.workDir, title) then -- 231
+			titleError = zh and "保存失败，请重试" or "Could not save. Try again." -- 234
+			render() -- 235
+			return -- 236
+		end -- 236
+		options.entry.title = title -- 238
+		local ____opt_0 = options.onProjectChanged -- 238
+		if ____opt_0 ~= nil then -- 238
+			____opt_0(options.entry) -- 239
+		end -- 239
+		cancelTitle() -- 240
+	end -- 225
+	local function currentQuestion() -- 242
+		local ____detail_success_4 -- 242
+		if detail.success then -- 242
+			local ____opt_2 = detail.pendingQuestionnaire -- 242
+			____detail_success_4 = ____opt_2 and ____opt_2.schema.questions[questionIndex + 1] -- 242
+		else -- 242
+			____detail_success_4 = nil -- 242
+		end -- 242
+		return ____detail_success_4 -- 242
+	end -- 242
+	local promptInput = createTextInput({ -- 243
 		fontSize = math.floor(13 * mobileFontScale), -- 244
 		getText = function() -- 245
 			local question = currentQuestion() -- 246
@@ -908,1201 +908,1234 @@ function ____exports.startMobileRemix(options) -- 145
 			promptInput.unmount() -- 734
 			inputRef = reference() -- 735
 		end -- 735
-		host:removeAllChildren() -- 737
-		inputLayout = layout -- 738
-		host.scaleX = App.devicePixelRatio -- 739
-		host.scaleY = App.devicePixelRatio -- 740
-		local ____App_visualSize_32 = App.visualSize -- 741
-		local width = ____App_visualSize_32.width -- 741
-		local height = ____App_visualSize_32.height -- 741
-		local safe = getLayoutArea() -- 742
-		local left = safe.x -- 743
-		local bottom = safe.y -- 744
-		local state = detail.success and detail.session or nil -- 746
-		local workMode = state and resolveRemixWorkMode(state) or draftWorkMode -- 747
-		local stopping = hasActiveTask() -- 748
-		local layoutComposerBottom = 60 -- 749
-		local layoutComposerHeight = 54 -- 750
-		local toolbarBottom = bottom + 24 -- 751
-		local layoutComposerTop = composerTop -- 752
-		layoutTranscriptBottom = layoutComposerTop + 12 -- 753
-		local contentWidth = safe.width - 32 -- 754
-		local voicePhase = voice.phase() -- 755
-		local voiceActive = voicePhase ~= "idle" -- 756
-		local meterWidth = math.max(24, contentWidth - 152) -- 757
-		local voiceLabel = voicePhase == "opening" and (zh and "正在打开麦克风…" or "Opening microphone…") or (voicePhase == "waiting" and (zh and "等待开口…" or "Waiting for speech…") or (voicePhase == "recording" and (zh and "正在收音…" or "Listening…") or (zh and "DeepSeek 正在转写…" or "Transcribing with DeepSeek…"))) -- 758
-		local inputWidth = contentWidth - 24 -- 762
-		local modeStartX = left + 26 -- 764
-		local modeButtonWidth = safe.width < 360 and 36 or 46 -- 765
-		local modelX = modeStartX + 2 * modeButtonWidth + 10 -- 766
-		local actionsX = left + safe.width - (voiceEnabled and 100 or 60) -- 767
-		local ____detail_success_33 -- 769
-		if detail.success then -- 769
-			____detail_success_33 = detail.pendingQuestionnaire -- 769
-		else -- 769
-			____detail_success_33 = nil -- 769
-		end -- 769
-		local questionnaire = ____detail_success_33 -- 769
-		local question = questionnaire and questionnaire.schema.questions[questionIndex + 1] -- 770
-		local questionPromptWidth = contentWidth - 32 -- 771
-		local questionPromptHeight = question and measureWrappedTextHeight(question.prompt, questionPromptWidth, 16) or 0 -- 772
-		local questionOptions = question and question.type ~= "text" and __TS__ArraySlice(question.options or ({}), 0, 8) or ({}) -- 773
-		local questionAnswerHeight = #questionOptions > 0 and 40 + 43 * (#questionOptions - 1) or 92 -- 774
-		local questionCardHeight = math.max(150, safe.height - 188) -- 775
-		local questionBodyHeight = 36 + questionPromptHeight + 16 + questionAnswerHeight + 12 -- 776
-		local questionAnswerTop = questionBodyHeight - 36 - questionPromptHeight - 16 -- 777
-		local questionKey = (tostring(questionnaire and questionnaire.id or 0) .. ":") .. tostring(questionIndex) -- 778
-		local questionOffset = questionKey == questionScrollKey and oldQuestionOffset or 0 -- 779
-		questionScrollKey = questionKey -- 780
-		local questionHasBack = questionIndex > 0 -- 781
-		local questionCanSkip = question ~= nil and not question.required -- 782
-		local questionActionGap = 8 -- 783
-		local questionBackWidth = 76 -- 784
-		local questionSkipWidth = 64 -- 785
-		local questionSkipX = 16 + (questionHasBack and questionBackWidth + questionActionGap or 0) -- 786
-		local questionSubmitX = questionSkipX + (questionCanSkip and questionSkipWidth + questionActionGap or 0) -- 787
-		local headerY = getHeaderY(safe) -- 789
-		local compactHeaderStatus = useCompactHeaderStatus(safe) -- 790
-		compactHeaderStatusActive = compactHeaderStatus -- 791
-		local modelMaxWidth = math.max( -- 793
-			14, -- 793
-			math.min(actionsX - modelX - 8, 180) -- 793
-		) -- 793
-		local headerBackX = left + 12 -- 795
-		local headerTitleWidth = math.max(40, safe.width - 184) -- 796
-		local titleMeasure = Label(goTheme.headingFont, 15, true) -- 797
-		titleMeasure.text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15) -- 798
-		local headerEditX = left + 52 + math.min(headerTitleWidth, titleMeasure.width) + 2 -- 799
-		titleMeasure:cleanup() -- 800
-		local selectedConfig = __TS__ArrayFind( -- 801
-			llmConfigs, -- 801
-			function(____, item) return item.id == selectedLLMConfigId end -- 801
-		) -- 801
-		local switchPending = hasActiveTask() and taskLLMConfigId > 0 and taskLLMConfigId ~= selectedLLMConfigId -- 802
-		local modelName = selectedConfig and selectedConfig.name or (zh and "配置 AI" or "Set up AI") -- 803
-		local modelText = (switchPending and (zh and "下一轮·" or "Next·") or "") .. modelName -- 804
-		local modelLabel = modelMaxWidth >= 40 and ellipsizeSingleLine(modelText, modelMaxWidth - 31, 12) or "" -- 805
-		local modelMeasure = Label(fontName, 12, true) -- 806
-		modelMeasure.text = modelLabel -- 807
-		local modelButtonWidth = math.min( -- 808
-			modelMaxWidth, -- 808
-			math.max( -- 808
-				36, -- 808
-				math.ceil(modelMeasure.width) + 31 -- 808
-			) -- 808
-		) -- 808
-		modelMeasure:cleanup() -- 809
-		local swipeStart = Vec2.zero -- 811
-		local swipeAxis = "none" -- 812
-		local pageRef = reference() -- 813
-		local hitsTranscriptButton -- 814
-		hitsTranscriptButton = function(node, world) -- 814
-			if not node.visible then -- 814
-				return false -- 815
-			end -- 815
-			if node.tag == "remix-copy" or node.tag == "remix-latest" or node.tag == "remix-action-continue" or node.tag == "remix-action-start-development" then -- 815
-				local p = node:convertToNodeSpace(world) -- 822
-				if p.x >= 0 and p.y >= 0 and p.x <= node.width and p.y <= node.height then -- 822
-					return true -- 823
-				end -- 823
-			end -- 823
-			local hit = false -- 825
-			node:eachChild(function(child) -- 826
-				hit = hitsTranscriptButton(child, world) -- 827
-				return hit -- 828
-			end) -- 826
-			return hit -- 830
-		end -- 814
-		local ____toNode_86 = toNode -- 832
-		local ____React_createElement_85 = React.createElement -- 832
-		local ____array_84 = __TS__SparseArrayNew( -- 832
-			"node", -- 832
-			{ -- 832
-				tag = "remix-scene", -- 832
-				x = -width / 2, -- 832
-				y = -height / 2, -- 832
-				width = width, -- 832
-				height = height, -- 832
-				anchorX = 0, -- 832
-				anchorY = 0 -- 832
-			}, -- 832
-			React.createElement( -- 832
-				"node", -- 832
-				{ -- 832
-					tag = "remix-focus-observer", -- 832
-					order = 1000, -- 832
-					width = width, -- 832
-					height = height, -- 832
-					anchorX = 0, -- 832
-					anchorY = 0, -- 832
-					touchEnabled = true, -- 832
-					swallowTouches = false, -- 832
-					swallowMouseWheel = false, -- 832
-					onTapFilter = function(touch) -- 832
-						touch.enabled = false -- 846
-						if editingTitle or packagePanel or workspacePanel or swipeBackPending or not host.visible or HttpServer.wsConnectionCount > 0 then -- 846
-							return -- 848
-						end -- 848
-						local input = inputRef.current -- 849
-						local point = input and input:convertToNodeSpace(touch.worldLocation) -- 850
-						local inside = input and point and point.x >= 0 and point.y >= 0 and point.x <= input.width and point.y <= input.height -- 851
-						dismissedComposition = not inside and promptInput.isComposing() -- 852
-						if not inside then -- 852
-							blurInput() -- 853
-						end -- 853
-						if not inside and not questionnaire and touch.first ~= false and touch.location.y >= bottom + layoutTranscriptBottom and touch.location.y < bottom + safe.height - 64 and not hitsTranscriptButton(transcript.node, touch.worldLocation) then -- 853
-							touch.enabled = true -- 863
-						end -- 863
-					end, -- 845
-					onTapBegan = function(touch) -- 845
-						swipeStart = touch.location -- 867
-						swipeAxis = "none" -- 868
-						swipeDragging = false -- 869
-						swipeLastMotion = App.runningTime -- 870
-						local ____opt_42 = pageRef.current -- 870
-						if ____opt_42 ~= nil then -- 870
-							____opt_42:stopAllActions() -- 871
-						end -- 871
-					end, -- 866
-					onTapMoved = function(touch) -- 866
-						swipeLastMotion = App.runningTime -- 874
-						local delta = touch.location:sub(swipeStart) -- 875
-						if swipeAxis == "none" and math.max( -- 875
-							math.abs(delta.x), -- 876
-							math.abs(delta.y) -- 876
-						) >= 12 then -- 876
-							swipeAxis = math.abs(delta.x) > math.abs(delta.y) * 1.2 and "horizontal" or "vertical" -- 877
-						end -- 877
-						swipeDragging = swipeAxis == "horizontal" -- 879
-						if pageRef.current and swipeDragging then -- 879
-							pageRef.current.x = math.min(0, delta.x) * 0.18 -- 881
-						end -- 881
-					end, -- 873
-					onTapEnded = function(touch) -- 873
-						swipeLastMotion = App.runningTime -- 884
-						local delta = touch.location:sub(swipeStart) -- 885
-						swipeDragging = false -- 886
-						if swipeBackPending then -- 886
-							return -- 887
-						end -- 887
-						local requested = swipeAxis ~= "vertical" and resolveFeedGesture(delta.x, delta.y, safe.width, safe.height) == "play" -- 888
-						local leaving = requested and (not detail.success or canLeaveRemix(detail.session.status)) -- 889
-						local page = pageRef.current -- 890
-						if not page or not requested and page.x == 0 then -- 890
-							return -- 891
-						end -- 891
-						local duration = (leaving or App.reducedMotion) and 0 or 0.16 -- 892
-						local revision = swipeRevision -- 893
-						swipeBackPending = true -- 894
-						if not leaving then -- 894
-							page:perform(Move(duration, page.position, Vec2.zero, Ease.OutQuad)) -- 896
-						end -- 896
-						thread(function() -- 898
-							sleep(duration) -- 899
-							if disposed or revision ~= swipeRevision or not host.parent then -- 899
-								return -- 900
-							end -- 900
-							swipeBackPending = false -- 901
-							if requested and host.visible and HttpServer.wsConnectionCount == 0 then -- 901
-								refresh() -- 903
-								goBack() -- 904
-							else -- 904
-								page.position = Vec2.zero -- 905
-							end -- 905
-						end) -- 898
-					end -- 883
-				} -- 883
-			), -- 883
-			React.createElement(VerticalGradient, {width = width, height = height, topColor = goTheme.backgroundTop, bottomColor = goTheme.background}) -- 883
-		) -- 883
-		local ____React_createElement_83 = React.createElement -- 883
-		local ____array_82 = __TS__SparseArrayNew( -- 883
-			"node", -- 883
-			{tag = "remix-page", ref = pageRef}, -- 883
-			React.createElement( -- 883
-				"node", -- 883
-				{ -- 883
-					tag = "remix-back", -- 883
-					x = headerBackX, -- 883
-					y = headerY, -- 883
-					width = 32, -- 883
-					height = 44, -- 883
-					anchorX = 0, -- 883
-					anchorY = 0, -- 883
-					touchEnabled = true, -- 883
-					swallowTouches = true, -- 883
-					onMount = pressFeedback, -- 883
-					onTapped = goBack -- 883
-				}, -- 883
-				React.createElement(GoIcon, {name = "back", x = 4, y = 12, size = 20}) -- 883
-			) -- 883
-		) -- 883
-		local ____temp_44 -- 926
-		if not editingTitle then -- 926
-			____temp_44 = React.createElement( -- 926
-				"clip-node", -- 926
-				{ -- 926
-					x = left + 52, -- 926
-					y = headerY, -- 926
-					width = headerTitleWidth, -- 926
-					height = 44, -- 926
-					anchorX = 0, -- 926
-					anchorY = 0, -- 926
-					stencil = React.createElement( -- 926
-						"draw-node", -- 926
-						{x = headerTitleWidth / 2, y = 22}, -- 926
-						React.createElement("rect-shape", {width = headerTitleWidth, height = 44, fillColor = 4294967295}) -- 926
-					) -- 926
-				}, -- 926
-				React.createElement( -- 926
-					"label", -- 926
-					{ -- 926
-						tag = "remix-title", -- 926
-						x = 0, -- 926
-						y = 29, -- 926
-						anchorX = 0, -- 926
-						fontName = goTheme.headingFont, -- 926
-						fontSize = 15, -- 926
-						text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15), -- 926
-						color3 = goTheme.text, -- 926
-						alignment = "Left" -- 926
-					} -- 926
-				), -- 926
-				React.createElement("label", { -- 926
-					tag = "remix-status-text", -- 926
-					x = 0, -- 926
-					y = 10, -- 926
-					anchorX = 0, -- 926
-					fontName = fontName, -- 926
-					fontSize = 10, -- 926
-					text = questionnaire and (zh and "等待你的回答" or "Waiting for your answer") or (stopping and (zh and "Dora 正在创作…" or "Dora is working…") or (zh and (pendingProject and "新项目" or "已保存到本地") or (pendingProject and "New project" or "Saved locally"))), -- 926
-					color3 = goTheme.muted, -- 926
-					alignment = "Left" -- 926
-				}) -- 926
-			) -- 926
-		else -- 926
-			____temp_44 = nil -- 979
-		end -- 979
-		__TS__SparseArrayPush(____array_82, ____temp_44) -- 979
-		local ____temp_45 -- 980
-		if not editingTitle then -- 980
-			____temp_45 = React.createElement( -- 980
-				ActionButton, -- 981
-				{ -- 981
-					tag = "remix-play", -- 981
-					x = left + safe.width - 92, -- 981
-					y = headerY + 8, -- 981
-					width = 70, -- 981
-					height = 32, -- 981
-					text = "GO!", -- 981
-					primary = true, -- 981
-					disabled = voiceActive or stopping or not hasPreview(), -- 981
-					onTapped = function() -- 981
-						refresh() -- 991
-						if voice.phase() ~= "idle" or not host.visible or #__TS__ObjectKeys(workspaceState.failedBuilds) > 0 or workspacePanel or hasActiveTask() or HttpServer.wsConnectionCount > 0 or not hasPreview() then -- 991
-							return -- 1001
-						end -- 1001
-						blurInput() -- 1002
-						notifyProjectChanged() -- 1003
-						host.visible = false -- 1004
-						onPlay(options.entry) -- 1005
-					end -- 990
-				} -- 990
-			) -- 990
-		else -- 990
-			____temp_45 = nil -- 1008
-		end -- 1008
-		__TS__SparseArrayPush(____array_82, ____temp_45) -- 1008
-		local ____temp_50 -- 1009
-		if not editingTitle then -- 1009
-			____temp_50 = React.createElement( -- 1009
-				"node", -- 1009
-				{ -- 1009
-					tag = "remix-title-edit", -- 1009
-					x = headerEditX, -- 1009
-					y = headerY + 11, -- 1009
-					width = 32, -- 1009
-					height = 36, -- 1009
-					anchorX = 0, -- 1009
-					anchorY = 0, -- 1009
-					touchEnabled = true, -- 1009
-					swallowTouches = true, -- 1009
-					onMount = pressFeedback, -- 1009
-					onTapped = function() -- 1009
-						if voice.phase() ~= "idle" or not host.visible or workspacePanel or packagePanel or isMobileLLMOpen() or HttpServer.wsConnectionCount > 0 then -- 1009
-							return -- 1022
-						end -- 1022
-						blurInput() -- 1023
-						titleDraft = options.entry.title -- 1024
-						titleError = "" -- 1025
-						editingTitle = true -- 1026
-						render() -- 1027
-						titleInput.deferFocus() -- 1028
-					end -- 1021
-				}, -- 1021
-				React.createElement(GoIcon, {name = "edit", x = 8, y = 10, size = 16}) -- 1021
-			) -- 1021
-		else -- 1021
-			local ____React_createElement_49 = React.createElement -- 1021
-			local ____temp_46 -- 1035
-			if not keptTitleInput then -- 1035
-				____temp_46 = React.createElement( -- 1035
-					"node", -- 1035
-					{ -- 1035
-						tag = "remix-title-input", -- 1035
-						x = left + 52, -- 1035
-						y = headerY + 7, -- 1035
-						width = safe.width - 152, -- 1035
-						height = 36, -- 1035
-						anchorX = 0, -- 1035
-						anchorY = 0, -- 1035
-						onMount = function(node) -- 1035
-							titleInputNode = node -- 1045
-							titleInput.mount(node) -- 1046
-						end -- 1044
-					} -- 1044
-				) -- 1044
-			else -- 1044
-				____temp_46 = nil -- 1049
-			end -- 1049
-			local ____TS__ArrayMap_result_48 = __TS__ArrayMap( -- 1050
-				{false, true}, -- 1050
-				function(____, confirm) return React.createElement( -- 1050
-					"node", -- 1050
-					{ -- 1050
-						tag = confirm and "remix-title-confirm" or "remix-title-cancel", -- 1050
-						x = left + safe.width - (confirm and 50 or 90), -- 1050
-						y = headerY + 7, -- 1050
-						width = 36, -- 1050
-						height = 36, -- 1050
-						anchorX = 0, -- 1050
-						anchorY = 0, -- 1050
-						touchEnabled = true, -- 1050
-						swallowTouches = true, -- 1050
-						onMount = pressFeedback, -- 1050
-						onTapped = confirm and confirmTitle or cancelTitle -- 1050
-					}, -- 1050
-					React.createElement(RoundedSurface, {width = 36, height = 36, radius = 10, fillColor = confirm and goTheme.brand or goTheme.panelRaised}), -- 1050
-					React.createElement(GoIcon, { -- 1050
-						name = confirm and "check" or "close", -- 1050
-						color = confirm and goTheme.onAccent or goTheme.buttonText, -- 1050
-						x = 9, -- 1050
-						y = 9, -- 1050
-						size = 18 -- 1050
-					}) -- 1050
-				) end -- 1050
-			) -- 1050
-			local ____temp_47 -- 1068
-			if titleError ~= "" then -- 1068
-				____temp_47 = React.createElement("label", { -- 1068
-					x = left + 52, -- 1068
-					y = headerY, -- 1068
-					anchorX = 0, -- 1068
-					fontName = fontName, -- 1068
-					fontSize = 10, -- 1068
-					text = titleError, -- 1068
-					color3 = goTheme.danger -- 1068
-				}) -- 1068
-			else -- 1068
-				____temp_47 = nil -- 1070
-			end -- 1070
-			____temp_50 = ____React_createElement_49( -- 1033
-				"node", -- 1033
-				nil, -- 1033
-				____temp_46, -- 1033
-				____TS__ArrayMap_result_48, -- 1050
-				____temp_47 -- 1050
-			) -- 1050
-		end -- 1050
-		__TS__SparseArrayPush( -- 1050
-			____array_82, -- 1050
-			____temp_50, -- 1050
-			React.createElement(RoundedSurface, { -- 1050
-				x = left + 22, -- 1050
-				y = headerY - 36, -- 1050
-				width = safe.width - 44, -- 1050
-				height = 0.6, -- 1050
-				radius = 0, -- 1050
-				fillColor = goTheme.border -- 1050
-			}), -- 1050
-			React.createElement( -- 1050
-				"node", -- 1050
-				{y = headerY - 34}, -- 1050
-				__TS__ArrayMap( -- 1075
-					{"files", "changes", "logs", "settings"}, -- 1075
-					function(____, name, i) return React.createElement( -- 1075
-						"node", -- 1075
-						{ -- 1075
-							tag = "remix-tool-" .. name, -- 1075
-							x = left + 22 + i * 68, -- 1075
-							width = 62, -- 1075
-							height = 30, -- 1075
-							anchorX = 0, -- 1075
-							anchorY = 0, -- 1075
-							touchEnabled = true, -- 1075
-							swallowTouches = true, -- 1075
-							onMount = pressFeedback, -- 1075
-							onTapped = function() return openWorkspace(name) end -- 1075
-						}, -- 1075
-						React.createElement(GoIcon, {name = name, x = 4, y = 7.5, size = 15}), -- 1075
-						React.createElement("label", { -- 1075
-							x = 24, -- 1075
-							y = 15, -- 1075
-							anchorX = 0, -- 1075
-							fontName = fontName, -- 1075
-							fontSize = 11, -- 1075
-							text = zh and ({"文件", "修改", "日志", "设置"})[i + 1] or ({"Files", "Changes", "Logs", "Settings"})[i + 1], -- 1075
-							color3 = goTheme.muted, -- 1075
-							alignment = "Left" -- 1075
-						}) -- 1075
-					) end -- 1075
-				) -- 1075
-			) -- 1075
-		) -- 1075
-		local ____temp_51 -- 1102
-		if not hasTranscriptContent() and not questionnaire then -- 1102
-			____temp_51 = React.createElement( -- 1102
-				"node", -- 1102
-				{tag = "remix-welcome", x = left + safe.width / 2, y = bottom + layoutTranscriptBottom + (safe.height - 112 - layoutTranscriptBottom) / 2}, -- 1102
-				React.createElement( -- 1102
-					"clip-node", -- 1102
-					{ -- 1102
-						x = -29, -- 1102
-						y = 7, -- 1102
-						width = 58, -- 1102
-						height = 58, -- 1102
-						anchorX = 0, -- 1102
-						anchorY = 0, -- 1102
-						stencil = React.createElement(RoundedStencil, {width = 58, height = 58, radius = 14}) -- 1102
-					}, -- 1102
-					React.createElement("sprite", { -- 1102
-						file = "Image/GoUI/mascot.png", -- 1102
-						x = 29, -- 1102
-						y = 29, -- 1102
-						scaleX = 58 / 128, -- 1102
-						scaleY = 58 / 128 -- 1102
-					}) -- 1102
-				), -- 1102
-				React.createElement("label", { -- 1102
-					x = 0, -- 1102
-					y = -12, -- 1102
-					fontName = fontName, -- 1102
-					fontSize = 21, -- 1102
-					text = zh and "从一个想法开始" or "Start with an idea", -- 1102
-					color3 = goTheme.text -- 1102
-				}), -- 1102
-				React.createElement("label", { -- 1102
-					x = 0, -- 1102
-					y = -47, -- 1102
-					fontName = fontName, -- 1102
-					fontSize = 13, -- 1102
-					text = zh and "你想做一款什么样的游戏？" or "What would you like to create?", -- 1102
-					color3 = goTheme.muted -- 1102
-				}) -- 1102
-			) -- 1102
-		else -- 1102
-			____temp_51 = nil -- 1136
-		end -- 1136
-		__TS__SparseArrayPush(____array_82, ____temp_51) -- 1136
-		local ____temp_60 -- 1137
-		if questionnaire and question then -- 1137
-			local ____React_createElement_59 = React.createElement -- 1137
-			local ____array_58 = __TS__SparseArrayNew( -- 1137
-				"node", -- 1137
-				{ -- 1137
-					tag = "remix-questionnaire", -- 1137
-					x = left + 16, -- 1137
-					y = bottom + 72, -- 1137
-					width = contentWidth, -- 1137
-					height = questionCardHeight, -- 1137
-					anchorX = 0, -- 1137
-					anchorY = 0 -- 1137
-				}, -- 1137
-				React.createElement(RoundedSurface, { -- 1137
-					width = contentWidth, -- 1137
-					height = questionCardHeight, -- 1137
-					radius = 20, -- 1137
-					topColor = goTheme.panel, -- 1137
-					bottomColor = goTheme.panel, -- 1137
-					borderWidth = 1, -- 1137
-					borderColor = goTheme.border, -- 1137
-					shadow = true -- 1137
-				}), -- 1137
-				React.createElement( -- 1137
-					"custom-node", -- 1137
-					{onCreate = function() -- 1137
-						local viewportHeight = questionCardHeight - 72 -- 1159
-						local scroll = ScrollArea({ -- 1160
-							width = contentWidth - 32, -- 1161
-							height = viewportHeight, -- 1162
-							paddingX = 0, -- 1163
-							paddingY = 0, -- 1164
-							scrollBar = false -- 1165
-						}) -- 1165
-						scroll.tag = "remix-question-scroll" -- 1170
-						questionMaxOffset = math.max(0, questionBodyHeight - viewportHeight) -- 1171
-						scroll.position = Vec2(contentWidth / 2, 60 + viewportHeight / 2) -- 1172
-						local body = toNode(React.createElement( -- 1173
-							"node", -- 1173
-							{ -- 1173
-								width = contentWidth - 32, -- 1173
-								height = questionBodyHeight, -- 1173
-								x = 0, -- 1173
-								y = viewportHeight, -- 1173
-								anchorX = 0, -- 1173
-								anchorY = 1 -- 1173
-							}, -- 1173
-							React.createElement( -- 1173
-								"label", -- 1173
-								{ -- 1173
-									x = 0, -- 1173
-									y = questionBodyHeight - 8, -- 1173
-									anchorX = 0, -- 1173
-									anchorY = 1, -- 1173
-									fontName = fontName, -- 1173
-									fontSize = 12, -- 1173
-									text = (((tostring(questionIndex + 1) .. " / ") .. tostring(#questionnaire.schema.questions)) .. " · ") .. questionnaire.schema.title, -- 1173
-									textWidth = contentWidth - 32, -- 1173
-									alignment = "Left", -- 1173
-									color3 = goTheme.brand -- 1173
-								} -- 1173
-							), -- 1173
-							React.createElement("label", { -- 1173
-								tag = "remix-question-prompt", -- 1173
-								x = 0, -- 1173
-								y = questionBodyHeight - 36, -- 1173
-								anchorX = 0, -- 1173
-								anchorY = 1, -- 1173
-								fontName = fontName, -- 1173
-								fontSize = 16, -- 1173
-								text = question.prompt, -- 1173
-								textWidth = questionPromptWidth, -- 1173
-								alignment = "Left", -- 1173
-								color3 = goTheme.text -- 1173
-							}), -- 1173
-							question.type ~= "text" and __TS__ArrayMap( -- 1200
-								questionOptions, -- 1201
-								function(____, option, optionIndex) return React.createElement( -- 1201
-									ChoiceButton, -- 1202
-									{ -- 1202
-										tag = (("remix-question-" .. question.id) .. "-option-") .. option.id, -- 1202
-										x = 0, -- 1202
-										y = questionAnswerTop - 40 - optionIndex * 43, -- 1202
-										width = contentWidth - 32, -- 1202
-										text = option.label .. (option.recommended and (zh and "（推荐）" or " (recommended)") or ""), -- 1202
-										selected = __TS__ArrayIndexOf(questionnaireSelections[question.id] or ({}), option.id) >= 0, -- 1202
-										onTapped = function() -- 1202
-											local selected = questionnaireSelections[question.id] or ({}) -- 1210
-											local ____question_id_55 = question.id -- 1211
-											local ____temp_54 -- 1212
-											if question.type == "single_choice" then -- 1212
-												____temp_54 = {option.id} -- 1213
-											else -- 1213
-												local ____temp_53 -- 1214
-												if __TS__ArrayIndexOf(selected, option.id) >= 0 then -- 1214
-													____temp_53 = __TS__ArrayFilter( -- 1215
-														selected, -- 1215
-														function(____, id) return id ~= option.id end -- 1215
-													) -- 1215
-												else -- 1215
-													local ____array_52 = __TS__SparseArrayNew(table.unpack(selected)) -- 1215
-													__TS__SparseArrayPush(____array_52, option.id) -- 1215
-													____temp_53 = {__TS__SparseArraySpread(____array_52)} -- 1216
-												end -- 1216
-												____temp_54 = ____temp_53 -- 1214
-											end -- 1214
-											questionnaireSelections[____question_id_55] = ____temp_54 -- 1211
-											render() -- 1217
-										end -- 1209
-									} -- 1209
-								) end -- 1209
-							) or React.createElement("node", { -- 1209
-								tag = "remix-question-input", -- 1209
-								ref = inputRef, -- 1209
-								x = 0, -- 1209
-								y = questionAnswerTop - 92, -- 1209
-								width = contentWidth - 32, -- 1209
-								height = 92, -- 1209
-								anchorX = 0, -- 1209
-								anchorY = 0, -- 1209
-								onMount = promptInput.mount -- 1209
-							}) -- 1209
-						)) -- 1209
-						if body then -- 1209
-							scroll.view:addChild(body) -- 1236
-						end -- 1236
-						scroll:resetSize(contentWidth - 32, viewportHeight, contentWidth - 32, questionBodyHeight) -- 1237
-						scroll.offset = Vec2( -- 1238
-							0, -- 1238
-							math.max( -- 1238
-								0, -- 1238
-								math.min(questionOffset, questionBodyHeight - viewportHeight) -- 1238
-							) -- 1238
-						) -- 1238
-						scroll.view:moveAndCullItems(Vec2.zero) -- 1239
-						questionScroll = scroll -- 1240
-						return scroll -- 1241
-					end} -- 1158
-				) -- 1158
-			) -- 1158
-			local ____questionHasBack_56 -- 1245
-			if questionHasBack then -- 1245
-				____questionHasBack_56 = React.createElement( -- 1245
-					ActionButton, -- 1246
-					{ -- 1246
-						tag = "remix-question-back", -- 1246
-						x = 16, -- 1246
-						y = 12, -- 1246
-						width = questionBackWidth, -- 1246
-						text = zh and "上一步" or "Back", -- 1246
-						onTapped = function() -- 1246
-							questionIndex = questionIndex - 1 -- 1253
-							render() -- 1254
-						end -- 1252
-					} -- 1252
-				) -- 1252
-			else -- 1252
-				____questionHasBack_56 = nil -- 1257
-			end -- 1257
-			__TS__SparseArrayPush(____array_58, ____questionHasBack_56) -- 1257
-			local ____questionCanSkip_57 -- 1258
-			if questionCanSkip then -- 1258
-				____questionCanSkip_57 = React.createElement( -- 1258
-					ActionButton, -- 1259
-					{ -- 1259
-						tag = "remix-question-skip", -- 1259
-						x = questionSkipX, -- 1259
-						y = 12, -- 1259
-						width = questionSkipWidth, -- 1259
-						text = zh and "跳过" or "Skip", -- 1259
-						onTapped = function() return advanceQuestionnaire(true) end -- 1259
-					} -- 1259
-				) -- 1259
-			else -- 1259
-				____questionCanSkip_57 = nil -- 1267
-			end -- 1267
-			__TS__SparseArrayPush( -- 1267
-				____array_58, -- 1267
-				____questionCanSkip_57, -- 1267
-				React.createElement( -- 1267
-					ActionButton, -- 1268
-					{ -- 1268
-						tag = "remix-question-submit", -- 1268
-						x = questionSubmitX, -- 1268
-						y = 12, -- 1268
-						width = contentWidth - questionSubmitX - 16, -- 1268
-						text = questionIndex + 1 == #questionnaire.schema.questions and (zh and "提交回答" or "Submit") or (zh and "下一步" or "Next"), -- 1268
-						primary = true, -- 1268
-						onTapped = function() -- 1268
-							if not dismissedComposition then -- 1268
-								advanceQuestionnaire() -- 1276
-							end -- 1276
-							dismissedComposition = false -- 1277
-						end -- 1275
-					} -- 1275
-				) -- 1275
-			) -- 1275
-			____temp_60 = ____React_createElement_59(__TS__SparseArraySpread(____array_58)) -- 1137
-		else -- 1137
-			____temp_60 = nil -- 1281
-		end -- 1281
-		__TS__SparseArrayPush(____array_82, ____temp_60) -- 1281
-		local ____temp_61 -- 1282
-		if visibleError ~= "" then -- 1282
-			____temp_61 = React.createElement( -- 1282
-				"label", -- 1282
-				{ -- 1282
-					tag = "remix-error", -- 1282
-					x = left + 20, -- 1282
-					y = bottom + (questionnaire and 58 or layoutComposerTop + composerGap), -- 1282
-					anchorX = 0, -- 1282
-					anchorY = 0, -- 1282
-					fontName = fontName, -- 1282
-					fontSize = 13, -- 1282
-					text = visibleError, -- 1282
-					textWidth = contentWidth, -- 1282
-					alignment = "Left", -- 1282
-					color3 = goTheme.danger, -- 1282
-					onMount = function(label) -- 1282
-						errorLabel = label -- 1296
-					end -- 1295
-				} -- 1295
-			) -- 1295
-		else -- 1295
-			____temp_61 = nil -- 1299
-		end -- 1299
-		__TS__SparseArrayPush(____array_82, ____temp_61) -- 1299
-		local ____temp_65 -- 1300
-		if questionnaire == nil and voiceActive then -- 1300
-			local ____React_createElement_64 = React.createElement -- 1300
-			local ____array_63 = __TS__SparseArrayNew( -- 1300
-				"node", -- 1300
-				nil, -- 1300
-				React.createElement(ActionButton, { -- 1300
-					tag = "remix-voice-cancel", -- 1300
-					x = left + 16, -- 1300
-					y = bottom + 64, -- 1300
-					width = 64, -- 1300
-					height = 40, -- 1300
-					text = zh and "取消" or "Cancel", -- 1300
-					onTapped = voice.cancel -- 1300
-				}), -- 1300
-				React.createElement( -- 1300
-					"label", -- 1300
-					{ -- 1300
-						x = left + 16 + contentWidth / 2, -- 1300
-						y = bottom + 90, -- 1300
-						fontName = fontName, -- 1300
-						fontSize = 13, -- 1300
-						text = ellipsizeSingleLine(voiceLabel, meterWidth, 13), -- 1300
-						color3 = goTheme.buttonText -- 1300
-					} -- 1300
-				), -- 1300
-				React.createElement( -- 1300
-					"node", -- 1300
-					{x = left + 16 + (contentWidth - meterWidth) / 2, y = bottom + 75}, -- 1300
-					React.createElement( -- 1300
-						"draw-node", -- 1300
-						nil, -- 1300
-						React.createElement("rect-shape", {centerX = meterWidth / 2, width = meterWidth, height = 3, fillColor = goTheme.border}) -- 1300
-					), -- 1300
-					React.createElement( -- 1300
-						"node", -- 1300
-						{tag = "remix-voice-level", ref = voiceMeter, scaleX = displayedVoiceLevel, visible = displayedVoiceLevel > 0}, -- 1300
-						React.createElement( -- 1300
-							"draw-node", -- 1300
-							nil, -- 1300
-							React.createElement("rect-shape", {centerX = meterWidth / 2, width = meterWidth, height = 3, fillColor = goTheme.brand}) -- 1300
-						) -- 1300
-					) -- 1300
-				) -- 1300
-			) -- 1300
-			local ____temp_62 -- 1311
-			if voicePhase == "waiting" or voicePhase == "recording" then -- 1311
-				____temp_62 = React.createElement(ActionButton, { -- 1311
-					tag = "remix-voice-finish", -- 1311
-					x = left + 16 + contentWidth - 64, -- 1311
-					y = bottom + 64, -- 1311
-					width = 64, -- 1311
-					height = 40, -- 1311
-					text = zh and "完成" or "Done", -- 1311
-					onTapped = voice.finish -- 1311
-				}) -- 1311
-			else -- 1311
-				____temp_62 = nil -- 1313
-			end -- 1313
-			__TS__SparseArrayPush(____array_63, ____temp_62) -- 1313
-			____temp_65 = ____React_createElement_64(__TS__SparseArraySpread(____array_63)) -- 1313
-		else -- 1313
-			____temp_65 = nil -- 1314
-		end -- 1314
-		__TS__SparseArrayPush(____array_82, ____temp_65) -- 1314
-		local ____temp_69 -- 1315
-		if questionnaire == nil and not voiceActive then -- 1315
-			local ____React_createElement_68 = React.createElement -- 1315
-			local ____array_67 = __TS__SparseArrayNew( -- 1315
-				"node", -- 1315
-				nil, -- 1315
-				React.createElement(RoundedSurface, { -- 1315
-					x = left + 16, -- 1315
-					y = bottom + 16, -- 1315
-					width = contentWidth, -- 1315
-					height = layoutComposerTop - 16, -- 1315
-					radius = 18, -- 1315
-					fillColor = goTheme.panel, -- 1315
-					borderWidth = 1, -- 1315
-					borderColor = goTheme.border -- 1315
-				}), -- 1315
-				React.createElement(RoundedSurface, { -- 1315
-					x = modeStartX - 2, -- 1315
-					y = toolbarBottom + 1, -- 1315
-					width = 2 * modeButtonWidth + 6, -- 1315
-					height = 30, -- 1315
-					radius = 7, -- 1315
-					fillColor = goTheme.panelRaised -- 1315
-				}), -- 1315
-				React.createElement( -- 1315
-					MobileButton, -- 1328
-					{ -- 1328
-						tag = "remix-mode-code", -- 1328
-						x = modeStartX, -- 1328
-						y = toolbarBottom + 3, -- 1328
-						width = modeButtonWidth, -- 1328
-						height = 26, -- 1328
-						fontSize = 11, -- 1328
-						text = zh and "执行" or "Code", -- 1328
-						segmented = true, -- 1328
-						selected = workMode == "code", -- 1328
-						disabled = not canSubmit(), -- 1328
-						onTapped = function() return changeWorkMode("code") end -- 1328
-					} -- 1328
-				), -- 1328
-				React.createElement( -- 1328
-					MobileButton, -- 1341
-					{ -- 1341
-						tag = "remix-mode-plan", -- 1341
-						x = modeStartX + modeButtonWidth + 2, -- 1341
-						y = toolbarBottom + 3, -- 1341
-						width = modeButtonWidth, -- 1341
-						height = 26, -- 1341
-						fontSize = 11, -- 1341
-						text = zh and "计划" or "Plan", -- 1341
-						segmented = true, -- 1341
-						selected = workMode == "plan", -- 1341
-						disabled = not canSubmit(), -- 1341
-						onTapped = function() return changeWorkMode("plan") end -- 1341
-					} -- 1341
-				) -- 1341
-			) -- 1341
-			local ____temp_66 -- 1354
-			if not keptInput then -- 1354
-				____temp_66 = React.createElement("node", { -- 1354
-					tag = "remix-input", -- 1354
-					ref = inputRef, -- 1354
-					x = left + 28, -- 1354
-					y = bottom + layoutComposerBottom, -- 1354
-					width = inputWidth, -- 1354
-					height = layoutComposerHeight, -- 1354
-					anchorX = 0, -- 1354
-					anchorY = 0, -- 1354
-					onMount = promptInput.mount -- 1354
-				}) -- 1354
-			else -- 1354
-				____temp_66 = nil -- 1366
-			end -- 1366
-			__TS__SparseArrayPush( -- 1366
-				____array_67, -- 1366
-				____temp_66, -- 1366
-				React.createElement( -- 1366
-					"node", -- 1366
-					{ -- 1366
-						tag = "remix-model-config", -- 1366
-						x = modelX, -- 1366
-						y = toolbarBottom + 1, -- 1366
-						width = modelButtonWidth, -- 1366
-						height = 30, -- 1366
-						anchorX = 0, -- 1366
-						anchorY = 0, -- 1366
-						touchEnabled = true, -- 1366
-						swallowTouches = true, -- 1366
-						onMount = pressFeedback, -- 1366
-						onTapped = configureLLM -- 1366
-					}, -- 1366
-					React.createElement(RoundedSurface, {width = modelButtonWidth, height = 30, radius = 7, fillColor = goTheme.panelRaised}), -- 1366
-					React.createElement(GoIcon, { -- 1366
-						name = "dropdown", -- 1366
-						x = modelLabel == "" and (modelButtonWidth - 12) / 2 or modelButtonWidth - 18, -- 1366
-						y = 9, -- 1366
-						size = 12, -- 1366
-						color = goTheme.muted -- 1366
-					}), -- 1366
-					React.createElement("label", { -- 1366
-						x = 8, -- 1366
-						y = 15, -- 1366
-						anchorX = 0, -- 1366
-						fontName = fontName, -- 1366
-						fontSize = 12, -- 1366
-						text = modelLabel, -- 1366
-						color3 = goTheme.buttonText, -- 1366
-						alignment = "Left" -- 1366
-					}) -- 1366
-				) -- 1366
-			) -- 1366
-			____temp_69 = ____React_createElement_68(__TS__SparseArraySpread(____array_67)) -- 1315
-		else -- 1315
-			____temp_69 = nil -- 1394
-		end -- 1394
-		__TS__SparseArrayPush(____array_82, ____temp_69) -- 1394
-		local ____temp_70 -- 1395
-		if voiceEnabled and not voiceActive and not questionnaire then -- 1395
-			____temp_70 = React.createElement( -- 1395
-				ActionButton, -- 1395
-				{ -- 1395
-					tag = "remix-voice", -- 1395
-					x = actionsX, -- 1395
-					y = bottom + 24, -- 1395
-					width = 32, -- 1395
-					height = 32, -- 1395
-					text = "", -- 1395
-					icon = "mic", -- 1395
-					disabled = not canSubmit(), -- 1395
-					onTapped = startVoice -- 1395
-				} -- 1395
-			) -- 1395
-		else -- 1395
-			____temp_70 = nil -- 1395
-		end -- 1395
-		__TS__SparseArrayPush(____array_82, ____temp_70) -- 1395
-		local ____temp_81 -- 1396
-		if stopping or questionnaire == nil and not voiceActive then -- 1396
-			local ____React_createElement_80 = React.createElement -- 1396
-			local ____ActionButton_79 = ActionButton -- 1397
-			local ____temp_74 = stopping and "remix-stop" or "remix-send" -- 1398
-			local ____temp_75 = left + safe.width - 60 -- 1399
-			local ____temp_76 = bottom + 24 -- 1400
-			local ____temp_77 = stopping and "stop" or "up" -- 1404
-			local ____temp_78 = not stopping -- 1405
-			local ____stopping_73 -- 1407
-			if stopping then -- 1407
-				____stopping_73 = stopRequested or (state and state.currentTaskFinalizing) == true -- 1407
-			else -- 1407
-				____stopping_73 = not canSubmit() -- 1407
-			end -- 1407
-			____temp_81 = ____React_createElement_80( -- 1396
-				____ActionButton_79, -- 1397
-				{ -- 1397
-					tag = ____temp_74, -- 1397
-					x = ____temp_75, -- 1397
-					y = ____temp_76, -- 1397
-					width = 32, -- 1397
-					height = 32, -- 1397
-					text = "", -- 1397
-					icon = ____temp_77, -- 1397
-					primary = ____temp_78, -- 1397
-					danger = stopping, -- 1397
-					disabled = ____stopping_73, -- 1397
-					onTapped = function() -- 1397
-						if stopping then -- 1397
-							stop() -- 1409
-						elseif not dismissedComposition then -- 1409
-							send() -- 1410
-						end -- 1410
-						dismissedComposition = false -- 1411
-					end -- 1408
-				} -- 1408
-			) -- 1408
-		else -- 1408
-			____temp_81 = nil -- 1414
-		end -- 1414
-		__TS__SparseArrayPush(____array_82, ____temp_81) -- 1414
-		__TS__SparseArrayPush( -- 1414
-			____array_84, -- 1414
-			____React_createElement_83(__TS__SparseArraySpread(____array_82)) -- 1414
-		) -- 1414
-		local scene = ____toNode_86(____React_createElement_85(__TS__SparseArraySpread(____array_84))) -- 832
-		if scene then -- 832
-			host:addChild(scene) -- 1419
-			if keptInput then -- 1419
-				keptInput.position = Vec2(left + 28, bottom + layoutComposerBottom) -- 1421
-				keptInput.width = inputWidth -- 1422
-				keptInput.height = layoutComposerHeight -- 1423
-				local ____opt_87 = pageRef.current -- 1423
-				if ____opt_87 ~= nil then -- 1423
-					____opt_87:addChild(keptInput) -- 1424
-				end -- 1424
-			end -- 1424
-			if not questionnaire then -- 1424
-				transcript.node.position = Vec2( -- 1427
-					left + 22, -- 1427
-					bottom + getTranscriptBottom() -- 1427
-				) -- 1427
-				local ____opt_89 = pageRef.current -- 1427
-				if ____opt_89 ~= nil then -- 1427
-					____opt_89:addChild(transcript.node) -- 1428
-				end -- 1428
-				updateTranscript() -- 1429
-			end -- 1429
-		end -- 1429
-		if restoreInputFocus and inputRef.current and not keptInput then -- 1429
-			promptInput.focus(false) -- 1432
-		end -- 1432
-		if keptInput then -- 1432
-			promptInput.refresh() -- 1433
-		end -- 1433
-		if keptTitleInput then -- 1433
-			local ____opt_91 = pageRef.current -- 1433
-			if ____opt_91 ~= nil then -- 1433
-				____opt_91:addChild(keptTitleInput) -- 1434
-			end -- 1434
-		elseif editingTitle and restoreTitleFocus then -- 1434
-			titleInput.focus(false) -- 1435
-		end -- 1435
-		shellRevision = getShellRevision() -- 1436
-		displayRevision = remixDisplayRevision(detail) -- 1437
+		focusRing = reference() -- 737
+		host:removeAllChildren() -- 738
+		inputLayout = layout -- 739
+		host.scaleX = App.devicePixelRatio -- 740
+		host.scaleY = App.devicePixelRatio -- 741
+		local ____App_visualSize_32 = App.visualSize -- 742
+		local width = ____App_visualSize_32.width -- 742
+		local height = ____App_visualSize_32.height -- 742
+		local safe = getLayoutArea() -- 743
+		local left = safe.x -- 744
+		local bottom = safe.y -- 745
+		local state = detail.success and detail.session or nil -- 747
+		local workMode = state and resolveRemixWorkMode(state) or draftWorkMode -- 748
+		local stopping = hasActiveTask() -- 749
+		local layoutComposerBottom = 60 -- 750
+		local layoutComposerHeight = 54 -- 751
+		local toolbarBottom = bottom + 24 -- 752
+		local layoutComposerTop = composerTop -- 753
+		layoutTranscriptBottom = layoutComposerTop + 12 -- 754
+		local contentWidth = safe.width - 32 -- 755
+		local voicePhase = voice.phase() -- 756
+		local voiceActive = voicePhase ~= "idle" -- 757
+		local meterWidth = math.max(24, contentWidth - 152) -- 758
+		local voiceLabel = voicePhase == "opening" and (zh and "正在打开麦克风…" or "Opening microphone…") or (voicePhase == "waiting" and (zh and "等待开口…" or "Waiting for speech…") or (voicePhase == "recording" and (zh and "正在收音…" or "Listening…") or (zh and "DeepSeek 正在转写…" or "Transcribing with DeepSeek…"))) -- 759
+		local inputWidth = contentWidth - 24 -- 763
+		local modeStartX = left + 26 -- 765
+		local modeButtonWidth = safe.width < 360 and 36 or 46 -- 766
+		local modelX = modeStartX + 2 * modeButtonWidth + 10 -- 767
+		local actionsX = left + safe.width - (voiceEnabled and 100 or 60) -- 768
+		local ____detail_success_33 -- 770
+		if detail.success then -- 770
+			____detail_success_33 = detail.pendingQuestionnaire -- 770
+		else -- 770
+			____detail_success_33 = nil -- 770
+		end -- 770
+		local questionnaire = ____detail_success_33 -- 770
+		local question = questionnaire and questionnaire.schema.questions[questionIndex + 1] -- 771
+		local questionPromptWidth = contentWidth - 32 -- 772
+		local questionPromptHeight = question and measureWrappedTextHeight(question.prompt, questionPromptWidth, 16) or 0 -- 773
+		local questionOptions = question and question.type ~= "text" and __TS__ArraySlice(question.options or ({}), 0, 8) or ({}) -- 774
+		local questionAnswerHeight = #questionOptions > 0 and 40 + 43 * (#questionOptions - 1) or 92 -- 775
+		local questionCardHeight = math.max(150, safe.height - 188) -- 776
+		local questionBodyHeight = 36 + questionPromptHeight + 16 + questionAnswerHeight + 12 -- 777
+		local questionAnswerTop = questionBodyHeight - 36 - questionPromptHeight - 16 -- 778
+		local questionKey = (tostring(questionnaire and questionnaire.id or 0) .. ":") .. tostring(questionIndex) -- 779
+		local questionOffset = questionKey == questionScrollKey and oldQuestionOffset or 0 -- 780
+		questionScrollKey = questionKey -- 781
+		local questionHasBack = questionIndex > 0 -- 782
+		local questionCanSkip = question ~= nil and not question.required -- 783
+		local questionActionGap = 8 -- 784
+		local questionBackWidth = 76 -- 785
+		local questionSkipWidth = 64 -- 786
+		local questionSkipX = 16 + (questionHasBack and questionBackWidth + questionActionGap or 0) -- 787
+		local questionSubmitX = questionSkipX + (questionCanSkip and questionSkipWidth + questionActionGap or 0) -- 788
+		local headerY = getHeaderY(safe) -- 790
+		local compactHeaderStatus = useCompactHeaderStatus(safe) -- 791
+		compactHeaderStatusActive = compactHeaderStatus -- 792
+		local modelMaxWidth = math.max( -- 794
+			14, -- 794
+			math.min(actionsX - modelX - 8, 180) -- 794
+		) -- 794
+		local headerBackX = left + 12 -- 796
+		local headerTitleWidth = math.max(40, safe.width - 184) -- 797
+		local titleMeasure = Label(goTheme.headingFont, 15, true) -- 798
+		titleMeasure.text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15) -- 799
+		local headerEditX = left + 52 + math.min(headerTitleWidth, titleMeasure.width) + 2 -- 800
+		titleMeasure:cleanup() -- 801
+		local selectedConfig = __TS__ArrayFind( -- 802
+			llmConfigs, -- 802
+			function(____, item) return item.id == selectedLLMConfigId end -- 802
+		) -- 802
+		local switchPending = hasActiveTask() and taskLLMConfigId > 0 and taskLLMConfigId ~= selectedLLMConfigId -- 803
+		local modelName = selectedConfig and selectedConfig.name or (zh and "配置 AI" or "Set up AI") -- 804
+		local modelText = (switchPending and (zh and "下一轮·" or "Next·") or "") .. modelName -- 805
+		local modelLabel = modelMaxWidth >= 40 and ellipsizeSingleLine(modelText, modelMaxWidth - 31, 12) or "" -- 806
+		local modelMeasure = Label(fontName, 12, true) -- 807
+		modelMeasure.text = modelLabel -- 808
+		local modelButtonWidth = math.min( -- 809
+			modelMaxWidth, -- 809
+			math.max( -- 809
+				36, -- 809
+				math.ceil(modelMeasure.width) + 31 -- 809
+			) -- 809
+		) -- 809
+		modelMeasure:cleanup() -- 810
+		local swipeStart = Vec2.zero -- 812
+		local swipeAxis = "none" -- 813
+		local pageRef = reference() -- 814
+		local hitsTranscriptButton -- 815
+		hitsTranscriptButton = function(node, world) -- 815
+			if not node.visible then -- 815
+				return false -- 816
+			end -- 816
+			if node.tag == "remix-copy" or node.tag == "remix-latest" or node.tag == "remix-action-continue" or node.tag == "remix-action-start-development" then -- 816
+				local p = node:convertToNodeSpace(world) -- 823
+				if p.x >= 0 and p.y >= 0 and p.x <= node.width and p.y <= node.height then -- 823
+					return true -- 824
+				end -- 824
+			end -- 824
+			local hit = false -- 826
+			node:eachChild(function(child) -- 827
+				hit = hitsTranscriptButton(child, world) -- 828
+				return hit -- 829
+			end) -- 827
+			return hit -- 831
+		end -- 815
+		local ____toNode_86 = toNode -- 833
+		local ____React_createElement_85 = React.createElement -- 833
+		local ____array_84 = __TS__SparseArrayNew( -- 833
+			"node", -- 833
+			{ -- 833
+				tag = "remix-scene", -- 833
+				x = -width / 2, -- 833
+				y = -height / 2, -- 833
+				width = width, -- 833
+				height = height, -- 833
+				anchorX = 0, -- 833
+				anchorY = 0 -- 833
+			}, -- 833
+			React.createElement( -- 833
+				"node", -- 833
+				{ -- 833
+					tag = "remix-focus-observer", -- 833
+					order = 1000, -- 833
+					width = width, -- 833
+					height = height, -- 833
+					anchorX = 0, -- 833
+					anchorY = 0, -- 833
+					touchEnabled = true, -- 833
+					swallowTouches = false, -- 833
+					swallowMouseWheel = false, -- 833
+					onTapFilter = function(touch) -- 833
+						touch.enabled = false -- 847
+						if editingTitle or packagePanel or workspacePanel or swipeBackPending or not host.visible or HttpServer.wsConnectionCount > 0 then -- 847
+							return -- 849
+						end -- 849
+						local input = inputRef.current -- 850
+						local point = input and input:convertToNodeSpace(touch.worldLocation) -- 851
+						local inside = input and point and point.x >= 0 and point.y >= 0 and point.x <= input.width and point.y <= input.height -- 852
+						dismissedComposition = not inside and promptInput.isComposing() -- 853
+						if not inside then -- 853
+							blurInput() -- 854
+						end -- 854
+						if not inside and not questionnaire and touch.first ~= false and touch.location.y >= bottom + layoutTranscriptBottom and touch.location.y < bottom + safe.height - 64 and not hitsTranscriptButton(transcript.node, touch.worldLocation) then -- 854
+							touch.enabled = true -- 864
+						end -- 864
+					end, -- 846
+					onTapBegan = function(touch) -- 846
+						swipeStart = touch.location -- 868
+						swipeAxis = "none" -- 869
+						swipeDragging = false -- 870
+						swipeLastMotion = App.runningTime -- 871
+						local ____opt_42 = pageRef.current -- 871
+						if ____opt_42 ~= nil then -- 871
+							____opt_42:stopAllActions() -- 872
+						end -- 872
+					end, -- 867
+					onTapMoved = function(touch) -- 867
+						swipeLastMotion = App.runningTime -- 875
+						local delta = touch.location:sub(swipeStart) -- 876
+						if swipeAxis == "none" and math.max( -- 876
+							math.abs(delta.x), -- 877
+							math.abs(delta.y) -- 877
+						) >= 12 then -- 877
+							swipeAxis = math.abs(delta.x) > math.abs(delta.y) * 1.2 and "horizontal" or "vertical" -- 878
+						end -- 878
+						swipeDragging = swipeAxis == "horizontal" -- 880
+						if pageRef.current and swipeDragging then -- 880
+							pageRef.current.x = math.min(0, delta.x) * 0.18 -- 882
+						end -- 882
+					end, -- 874
+					onTapEnded = function(touch) -- 874
+						swipeLastMotion = App.runningTime -- 885
+						local delta = touch.location:sub(swipeStart) -- 886
+						swipeDragging = false -- 887
+						if swipeBackPending then -- 887
+							return -- 888
+						end -- 888
+						local requested = swipeAxis ~= "vertical" and resolveFeedGesture(delta.x, delta.y, safe.width, safe.height) == "play" -- 889
+						local leaving = requested and (not detail.success or canLeaveRemix(detail.session.status)) -- 890
+						local page = pageRef.current -- 891
+						if not page or not requested and page.x == 0 then -- 891
+							return -- 892
+						end -- 892
+						local duration = (leaving or App.reducedMotion) and 0 or 0.16 -- 893
+						local revision = swipeRevision -- 894
+						swipeBackPending = true -- 895
+						if not leaving then -- 895
+							page:perform(Move(duration, page.position, Vec2.zero, Ease.OutQuad)) -- 897
+						end -- 897
+						thread(function() -- 899
+							sleep(duration) -- 900
+							if disposed or revision ~= swipeRevision or not host.parent then -- 900
+								return -- 901
+							end -- 901
+							swipeBackPending = false -- 902
+							if requested and host.visible and HttpServer.wsConnectionCount == 0 then -- 902
+								refresh() -- 904
+								goBack() -- 905
+							else -- 905
+								page.position = Vec2.zero -- 906
+							end -- 906
+						end) -- 899
+					end -- 884
+				} -- 884
+			), -- 884
+			React.createElement(VerticalGradient, {width = width, height = height, topColor = goTheme.backgroundTop, bottomColor = goTheme.background}) -- 884
+		) -- 884
+		local ____React_createElement_83 = React.createElement -- 884
+		local ____array_82 = __TS__SparseArrayNew( -- 884
+			"node", -- 884
+			{tag = "remix-page", ref = pageRef}, -- 884
+			React.createElement( -- 884
+				"node", -- 884
+				{ -- 884
+					tag = "remix-back", -- 884
+					x = headerBackX, -- 884
+					y = headerY, -- 884
+					width = 32, -- 884
+					height = 44, -- 884
+					anchorX = 0, -- 884
+					anchorY = 0, -- 884
+					touchEnabled = true, -- 884
+					swallowTouches = true, -- 884
+					onMount = pressFeedback, -- 884
+					onTapped = goBack -- 884
+				}, -- 884
+				React.createElement(GoIcon, {name = "back", x = 4, y = 12, size = 20}) -- 884
+			) -- 884
+		) -- 884
+		local ____temp_44 -- 927
+		if not editingTitle then -- 927
+			____temp_44 = React.createElement( -- 927
+				"clip-node", -- 927
+				{ -- 927
+					x = left + 52, -- 927
+					y = headerY, -- 927
+					width = headerTitleWidth, -- 927
+					height = 44, -- 927
+					anchorX = 0, -- 927
+					anchorY = 0, -- 927
+					stencil = React.createElement( -- 927
+						"draw-node", -- 927
+						{x = headerTitleWidth / 2, y = 22}, -- 927
+						React.createElement("rect-shape", {width = headerTitleWidth, height = 44, fillColor = 4294967295}) -- 927
+					) -- 927
+				}, -- 927
+				React.createElement( -- 927
+					"label", -- 927
+					{ -- 927
+						tag = "remix-title", -- 927
+						x = 0, -- 927
+						y = 29, -- 927
+						anchorX = 0, -- 927
+						fontName = goTheme.headingFont, -- 927
+						fontSize = 15, -- 927
+						text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15), -- 927
+						color3 = goTheme.text, -- 927
+						alignment = "Left" -- 927
+					} -- 927
+				), -- 927
+				React.createElement("label", { -- 927
+					tag = "remix-status-text", -- 927
+					x = 0, -- 927
+					y = 10, -- 927
+					anchorX = 0, -- 927
+					fontName = fontName, -- 927
+					fontSize = 10, -- 927
+					text = questionnaire and (zh and "等待你的回答" or "Waiting for your answer") or (stopping and (zh and "Dora 正在创作…" or "Dora is working…") or (zh and (pendingProject and "新项目" or "已保存到本地") or (pendingProject and "New project" or "Saved locally"))), -- 927
+					color3 = goTheme.muted, -- 927
+					alignment = "Left" -- 927
+				}) -- 927
+			) -- 927
+		else -- 927
+			____temp_44 = nil -- 980
+		end -- 980
+		__TS__SparseArrayPush(____array_82, ____temp_44) -- 980
+		local ____temp_45 -- 981
+		if not editingTitle then -- 981
+			____temp_45 = React.createElement( -- 981
+				ActionButton, -- 982
+				{ -- 982
+					tag = "remix-play", -- 982
+					x = left + safe.width - 92, -- 982
+					y = headerY + 8, -- 982
+					width = 70, -- 982
+					height = 32, -- 982
+					text = "GO!", -- 982
+					primary = true, -- 982
+					disabled = voiceActive or stopping or not hasPreview(), -- 982
+					onTapped = function() -- 982
+						refresh() -- 992
+						if voice.phase() ~= "idle" or not host.visible or #__TS__ObjectKeys(workspaceState.failedBuilds) > 0 or workspacePanel or hasActiveTask() or HttpServer.wsConnectionCount > 0 or not hasPreview() then -- 992
+							return -- 1002
+						end -- 1002
+						blurInput() -- 1003
+						notifyProjectChanged() -- 1004
+						host.visible = false -- 1005
+						onPlay(options.entry) -- 1006
+					end -- 991
+				} -- 991
+			) -- 991
+		else -- 991
+			____temp_45 = nil -- 1009
+		end -- 1009
+		__TS__SparseArrayPush(____array_82, ____temp_45) -- 1009
+		local ____temp_50 -- 1010
+		if not editingTitle then -- 1010
+			____temp_50 = React.createElement( -- 1010
+				"node", -- 1010
+				{ -- 1010
+					tag = "remix-title-edit", -- 1010
+					x = headerEditX, -- 1010
+					y = headerY + 11, -- 1010
+					width = 32, -- 1010
+					height = 36, -- 1010
+					anchorX = 0, -- 1010
+					anchorY = 0, -- 1010
+					touchEnabled = true, -- 1010
+					swallowTouches = true, -- 1010
+					onMount = pressFeedback, -- 1010
+					onTapped = function() -- 1010
+						if voice.phase() ~= "idle" or not host.visible or workspacePanel or packagePanel or isMobileLLMOpen() or HttpServer.wsConnectionCount > 0 then -- 1010
+							return -- 1023
+						end -- 1023
+						blurInput() -- 1024
+						titleDraft = options.entry.title -- 1025
+						titleError = "" -- 1026
+						editingTitle = true -- 1027
+						render() -- 1028
+						titleInput.deferFocus() -- 1029
+					end -- 1022
+				}, -- 1022
+				React.createElement(GoIcon, {name = "edit", x = 8, y = 10, size = 16}) -- 1022
+			) -- 1022
+		else -- 1022
+			local ____React_createElement_49 = React.createElement -- 1022
+			local ____temp_46 -- 1036
+			if not keptTitleInput then -- 1036
+				____temp_46 = React.createElement( -- 1036
+					"node", -- 1036
+					{ -- 1036
+						tag = "remix-title-input", -- 1036
+						x = left + 52, -- 1036
+						y = headerY + 7, -- 1036
+						width = safe.width - 152, -- 1036
+						height = 36, -- 1036
+						anchorX = 0, -- 1036
+						anchorY = 0, -- 1036
+						onMount = function(node) -- 1036
+							titleInputNode = node -- 1046
+							titleInput.mount(node) -- 1047
+						end -- 1045
+					} -- 1045
+				) -- 1045
+			else -- 1045
+				____temp_46 = nil -- 1050
+			end -- 1050
+			local ____TS__ArrayMap_result_48 = __TS__ArrayMap( -- 1051
+				{false, true}, -- 1051
+				function(____, confirm) return React.createElement( -- 1051
+					"node", -- 1051
+					{ -- 1051
+						tag = confirm and "remix-title-confirm" or "remix-title-cancel", -- 1051
+						x = left + safe.width - (confirm and 50 or 90), -- 1051
+						y = headerY + 7, -- 1051
+						width = 36, -- 1051
+						height = 36, -- 1051
+						anchorX = 0, -- 1051
+						anchorY = 0, -- 1051
+						touchEnabled = true, -- 1051
+						swallowTouches = true, -- 1051
+						onMount = pressFeedback, -- 1051
+						onTapped = confirm and confirmTitle or cancelTitle -- 1051
+					}, -- 1051
+					React.createElement(RoundedSurface, {width = 36, height = 36, radius = 10, fillColor = confirm and goTheme.brand or goTheme.panelRaised}), -- 1051
+					React.createElement(GoIcon, { -- 1051
+						name = confirm and "check" or "close", -- 1051
+						color = confirm and goTheme.onAccent or goTheme.buttonText, -- 1051
+						x = 9, -- 1051
+						y = 9, -- 1051
+						size = 18 -- 1051
+					}) -- 1051
+				) end -- 1051
+			) -- 1051
+			local ____temp_47 -- 1069
+			if titleError ~= "" then -- 1069
+				____temp_47 = React.createElement("label", { -- 1069
+					x = left + 52, -- 1069
+					y = headerY, -- 1069
+					anchorX = 0, -- 1069
+					fontName = fontName, -- 1069
+					fontSize = 10, -- 1069
+					text = titleError, -- 1069
+					color3 = goTheme.danger -- 1069
+				}) -- 1069
+			else -- 1069
+				____temp_47 = nil -- 1071
+			end -- 1071
+			____temp_50 = ____React_createElement_49( -- 1034
+				"node", -- 1034
+				nil, -- 1034
+				____temp_46, -- 1034
+				____TS__ArrayMap_result_48, -- 1051
+				____temp_47 -- 1051
+			) -- 1051
+		end -- 1051
+		__TS__SparseArrayPush( -- 1051
+			____array_82, -- 1051
+			____temp_50, -- 1051
+			React.createElement(RoundedSurface, { -- 1051
+				x = left + 22, -- 1051
+				y = headerY - 36, -- 1051
+				width = safe.width - 44, -- 1051
+				height = 0.6, -- 1051
+				radius = 0, -- 1051
+				fillColor = goTheme.border -- 1051
+			}), -- 1051
+			React.createElement( -- 1051
+				"node", -- 1051
+				{y = headerY - 34}, -- 1051
+				__TS__ArrayMap( -- 1076
+					{"files", "changes", "logs", "settings"}, -- 1076
+					function(____, name, i) return React.createElement( -- 1076
+						"node", -- 1076
+						{ -- 1076
+							tag = "remix-tool-" .. name, -- 1076
+							x = left + 22 + i * 68, -- 1076
+							width = 62, -- 1076
+							height = 30, -- 1076
+							anchorX = 0, -- 1076
+							anchorY = 0, -- 1076
+							touchEnabled = true, -- 1076
+							swallowTouches = true, -- 1076
+							onMount = pressFeedback, -- 1076
+							onTapped = function() return openWorkspace(name) end -- 1076
+						}, -- 1076
+						React.createElement(GoIcon, {name = name, x = 4, y = 7.5, size = 15}), -- 1076
+						React.createElement("label", { -- 1076
+							x = 24, -- 1076
+							y = 15, -- 1076
+							anchorX = 0, -- 1076
+							fontName = fontName, -- 1076
+							fontSize = 11, -- 1076
+							text = zh and ({"文件", "修改", "日志", "设置"})[i + 1] or ({"Files", "Changes", "Logs", "Settings"})[i + 1], -- 1076
+							color3 = goTheme.muted, -- 1076
+							alignment = "Left" -- 1076
+						}) -- 1076
+					) end -- 1076
+				) -- 1076
+			) -- 1076
+		) -- 1076
+		local ____temp_51 -- 1103
+		if not hasTranscriptContent() and not questionnaire then -- 1103
+			____temp_51 = React.createElement( -- 1103
+				"node", -- 1103
+				{tag = "remix-welcome", x = left + safe.width / 2, y = bottom + layoutTranscriptBottom + (safe.height - 112 - layoutTranscriptBottom) / 2}, -- 1103
+				React.createElement( -- 1103
+					"clip-node", -- 1103
+					{ -- 1103
+						x = -29, -- 1103
+						y = 7, -- 1103
+						width = 58, -- 1103
+						height = 58, -- 1103
+						anchorX = 0, -- 1103
+						anchorY = 0, -- 1103
+						stencil = React.createElement(RoundedStencil, {width = 58, height = 58, radius = 14}) -- 1103
+					}, -- 1103
+					React.createElement("sprite", { -- 1103
+						file = "Image/GoUI/mascot.png", -- 1103
+						x = 29, -- 1103
+						y = 29, -- 1103
+						scaleX = 58 / 128, -- 1103
+						scaleY = 58 / 128 -- 1103
+					}) -- 1103
+				), -- 1103
+				React.createElement("label", { -- 1103
+					x = 0, -- 1103
+					y = -12, -- 1103
+					fontName = fontName, -- 1103
+					fontSize = 21, -- 1103
+					text = zh and "从一个想法开始" or "Start with an idea", -- 1103
+					color3 = goTheme.text -- 1103
+				}), -- 1103
+				React.createElement("label", { -- 1103
+					x = 0, -- 1103
+					y = -47, -- 1103
+					fontName = fontName, -- 1103
+					fontSize = 13, -- 1103
+					text = zh and "你想做一款什么样的游戏？" or "What would you like to create?", -- 1103
+					color3 = goTheme.muted -- 1103
+				}) -- 1103
+			) -- 1103
+		else -- 1103
+			____temp_51 = nil -- 1137
+		end -- 1137
+		__TS__SparseArrayPush(____array_82, ____temp_51) -- 1137
+		local ____temp_60 -- 1138
+		if questionnaire and question then -- 1138
+			local ____React_createElement_59 = React.createElement -- 1138
+			local ____array_58 = __TS__SparseArrayNew( -- 1138
+				"node", -- 1138
+				{ -- 1138
+					tag = "remix-questionnaire", -- 1138
+					x = left + 16, -- 1138
+					y = bottom + 72, -- 1138
+					width = contentWidth, -- 1138
+					height = questionCardHeight, -- 1138
+					anchorX = 0, -- 1138
+					anchorY = 0 -- 1138
+				}, -- 1138
+				React.createElement(RoundedSurface, { -- 1138
+					width = contentWidth, -- 1138
+					height = questionCardHeight, -- 1138
+					radius = 20, -- 1138
+					topColor = goTheme.panel, -- 1138
+					bottomColor = goTheme.panel, -- 1138
+					borderWidth = goTheme.borderWidth, -- 1138
+					borderColor = goTheme.border, -- 1138
+					shadow = true -- 1138
+				}), -- 1138
+				React.createElement( -- 1138
+					"custom-node", -- 1138
+					{onCreate = function() -- 1138
+						local viewportHeight = questionCardHeight - 72 -- 1160
+						local scroll = ScrollArea({ -- 1161
+							width = contentWidth - 32, -- 1162
+							height = viewportHeight, -- 1163
+							paddingX = 0, -- 1164
+							paddingY = 0, -- 1165
+							scrollBar = false -- 1166
+						}) -- 1166
+						scroll.tag = "remix-question-scroll" -- 1171
+						questionMaxOffset = math.max(0, questionBodyHeight - viewportHeight) -- 1172
+						scroll.position = Vec2(contentWidth / 2, 60 + viewportHeight / 2) -- 1173
+						local body = toNode(React.createElement( -- 1174
+							"node", -- 1174
+							{ -- 1174
+								width = contentWidth - 32, -- 1174
+								height = questionBodyHeight, -- 1174
+								x = 0, -- 1174
+								y = viewportHeight, -- 1174
+								anchorX = 0, -- 1174
+								anchorY = 1 -- 1174
+							}, -- 1174
+							React.createElement( -- 1174
+								"label", -- 1174
+								{ -- 1174
+									x = 0, -- 1174
+									y = questionBodyHeight - 8, -- 1174
+									anchorX = 0, -- 1174
+									anchorY = 1, -- 1174
+									fontName = fontName, -- 1174
+									fontSize = 12, -- 1174
+									text = (((tostring(questionIndex + 1) .. " / ") .. tostring(#questionnaire.schema.questions)) .. " · ") .. questionnaire.schema.title, -- 1174
+									textWidth = contentWidth - 32, -- 1174
+									alignment = "Left", -- 1174
+									color3 = goTheme.brand -- 1174
+								} -- 1174
+							), -- 1174
+							React.createElement("label", { -- 1174
+								tag = "remix-question-prompt", -- 1174
+								x = 0, -- 1174
+								y = questionBodyHeight - 36, -- 1174
+								anchorX = 0, -- 1174
+								anchorY = 1, -- 1174
+								fontName = fontName, -- 1174
+								fontSize = 16, -- 1174
+								text = question.prompt, -- 1174
+								textWidth = questionPromptWidth, -- 1174
+								alignment = "Left", -- 1174
+								color3 = goTheme.text -- 1174
+							}), -- 1174
+							question.type ~= "text" and __TS__ArrayMap( -- 1201
+								questionOptions, -- 1202
+								function(____, option, optionIndex) return React.createElement( -- 1202
+									ChoiceButton, -- 1203
+									{ -- 1203
+										tag = (("remix-question-" .. question.id) .. "-option-") .. option.id, -- 1203
+										x = 0, -- 1203
+										y = questionAnswerTop - 40 - optionIndex * 43, -- 1203
+										width = contentWidth - 32, -- 1203
+										text = option.label .. (option.recommended and (zh and "（推荐）" or " (recommended)") or ""), -- 1203
+										selected = __TS__ArrayIndexOf(questionnaireSelections[question.id] or ({}), option.id) >= 0, -- 1203
+										onTapped = function() -- 1203
+											local selected = questionnaireSelections[question.id] or ({}) -- 1211
+											local ____question_id_55 = question.id -- 1212
+											local ____temp_54 -- 1213
+											if question.type == "single_choice" then -- 1213
+												____temp_54 = {option.id} -- 1214
+											else -- 1214
+												local ____temp_53 -- 1215
+												if __TS__ArrayIndexOf(selected, option.id) >= 0 then -- 1215
+													____temp_53 = __TS__ArrayFilter( -- 1216
+														selected, -- 1216
+														function(____, id) return id ~= option.id end -- 1216
+													) -- 1216
+												else -- 1216
+													local ____array_52 = __TS__SparseArrayNew(table.unpack(selected)) -- 1216
+													__TS__SparseArrayPush(____array_52, option.id) -- 1216
+													____temp_53 = {__TS__SparseArraySpread(____array_52)} -- 1217
+												end -- 1217
+												____temp_54 = ____temp_53 -- 1215
+											end -- 1215
+											questionnaireSelections[____question_id_55] = ____temp_54 -- 1212
+											render() -- 1218
+										end -- 1210
+									} -- 1210
+								) end -- 1210
+							) or React.createElement("node", { -- 1210
+								tag = "remix-question-input", -- 1210
+								ref = inputRef, -- 1210
+								x = 0, -- 1210
+								y = questionAnswerTop - 92, -- 1210
+								width = contentWidth - 32, -- 1210
+								height = 92, -- 1210
+								anchorX = 0, -- 1210
+								anchorY = 0, -- 1210
+								onMount = promptInput.mount -- 1210
+							}) -- 1210
+						)) -- 1210
+						if body then -- 1210
+							scroll.view:addChild(body) -- 1237
+						end -- 1237
+						scroll:resetSize(contentWidth - 32, viewportHeight, contentWidth - 32, questionBodyHeight) -- 1238
+						scroll.offset = Vec2( -- 1239
+							0, -- 1239
+							math.max( -- 1239
+								0, -- 1239
+								math.min(questionOffset, questionBodyHeight - viewportHeight) -- 1239
+							) -- 1239
+						) -- 1239
+						scroll.view:moveAndCullItems(Vec2.zero) -- 1240
+						questionScroll = scroll -- 1241
+						return scroll -- 1242
+					end} -- 1159
+				) -- 1159
+			) -- 1159
+			local ____questionHasBack_56 -- 1246
+			if questionHasBack then -- 1246
+				____questionHasBack_56 = React.createElement( -- 1246
+					ActionButton, -- 1247
+					{ -- 1247
+						tag = "remix-question-back", -- 1247
+						x = 16, -- 1247
+						y = 12, -- 1247
+						width = questionBackWidth, -- 1247
+						text = zh and "上一步" or "Back", -- 1247
+						onTapped = function() -- 1247
+							questionIndex = questionIndex - 1 -- 1254
+							render() -- 1255
+						end -- 1253
+					} -- 1253
+				) -- 1253
+			else -- 1253
+				____questionHasBack_56 = nil -- 1258
+			end -- 1258
+			__TS__SparseArrayPush(____array_58, ____questionHasBack_56) -- 1258
+			local ____questionCanSkip_57 -- 1259
+			if questionCanSkip then -- 1259
+				____questionCanSkip_57 = React.createElement( -- 1259
+					ActionButton, -- 1260
+					{ -- 1260
+						tag = "remix-question-skip", -- 1260
+						x = questionSkipX, -- 1260
+						y = 12, -- 1260
+						width = questionSkipWidth, -- 1260
+						text = zh and "跳过" or "Skip", -- 1260
+						onTapped = function() return advanceQuestionnaire(true) end -- 1260
+					} -- 1260
+				) -- 1260
+			else -- 1260
+				____questionCanSkip_57 = nil -- 1268
+			end -- 1268
+			__TS__SparseArrayPush( -- 1268
+				____array_58, -- 1268
+				____questionCanSkip_57, -- 1268
+				React.createElement( -- 1268
+					ActionButton, -- 1269
+					{ -- 1269
+						tag = "remix-question-submit", -- 1269
+						x = questionSubmitX, -- 1269
+						y = 12, -- 1269
+						width = contentWidth - questionSubmitX - 16, -- 1269
+						text = questionIndex + 1 == #questionnaire.schema.questions and (zh and "提交回答" or "Submit") or (zh and "下一步" or "Next"), -- 1269
+						primary = true, -- 1269
+						onTapped = function() -- 1269
+							if not dismissedComposition then -- 1269
+								advanceQuestionnaire() -- 1277
+							end -- 1277
+							dismissedComposition = false -- 1278
+						end -- 1276
+					} -- 1276
+				) -- 1276
+			) -- 1276
+			____temp_60 = ____React_createElement_59(__TS__SparseArraySpread(____array_58)) -- 1138
+		else -- 1138
+			____temp_60 = nil -- 1282
+		end -- 1282
+		__TS__SparseArrayPush(____array_82, ____temp_60) -- 1282
+		local ____temp_61 -- 1283
+		if visibleError ~= "" then -- 1283
+			____temp_61 = React.createElement( -- 1283
+				"label", -- 1283
+				{ -- 1283
+					tag = "remix-error", -- 1283
+					x = left + 20, -- 1283
+					y = bottom + (questionnaire and 58 or layoutComposerTop + composerGap), -- 1283
+					anchorX = 0, -- 1283
+					anchorY = 0, -- 1283
+					fontName = fontName, -- 1283
+					fontSize = 13, -- 1283
+					text = visibleError, -- 1283
+					textWidth = contentWidth, -- 1283
+					alignment = "Left", -- 1283
+					color3 = goTheme.danger, -- 1283
+					onMount = function(label) -- 1283
+						errorLabel = label -- 1297
+					end -- 1296
+				} -- 1296
+			) -- 1296
+		else -- 1296
+			____temp_61 = nil -- 1300
+		end -- 1300
+		__TS__SparseArrayPush(____array_82, ____temp_61) -- 1300
+		local ____temp_65 -- 1301
+		if questionnaire == nil and voiceActive then -- 1301
+			local ____React_createElement_64 = React.createElement -- 1301
+			local ____array_63 = __TS__SparseArrayNew( -- 1301
+				"node", -- 1301
+				nil, -- 1301
+				React.createElement(ActionButton, { -- 1301
+					tag = "remix-voice-cancel", -- 1301
+					x = left + 16, -- 1301
+					y = bottom + 64, -- 1301
+					width = 64, -- 1301
+					height = 40, -- 1301
+					text = zh and "取消" or "Cancel", -- 1301
+					onTapped = voice.cancel -- 1301
+				}), -- 1301
+				React.createElement( -- 1301
+					"label", -- 1301
+					{ -- 1301
+						x = left + 16 + contentWidth / 2, -- 1301
+						y = bottom + 90, -- 1301
+						fontName = fontName, -- 1301
+						fontSize = 13, -- 1301
+						text = ellipsizeSingleLine(voiceLabel, meterWidth, 13), -- 1301
+						color3 = goTheme.buttonText -- 1301
+					} -- 1301
+				), -- 1301
+				React.createElement( -- 1301
+					"node", -- 1301
+					{x = left + 16 + (contentWidth - meterWidth) / 2, y = bottom + 75}, -- 1301
+					React.createElement( -- 1301
+						"draw-node", -- 1301
+						nil, -- 1301
+						React.createElement("rect-shape", {centerX = meterWidth / 2, width = meterWidth, height = 3, fillColor = goTheme.border}) -- 1301
+					), -- 1301
+					React.createElement( -- 1301
+						"node", -- 1301
+						{tag = "remix-voice-level", ref = voiceMeter, scaleX = displayedVoiceLevel, visible = displayedVoiceLevel > 0}, -- 1301
+						React.createElement( -- 1301
+							"draw-node", -- 1301
+							nil, -- 1301
+							React.createElement("rect-shape", {centerX = meterWidth / 2, width = meterWidth, height = 3, fillColor = goTheme.brand}) -- 1301
+						) -- 1301
+					) -- 1301
+				) -- 1301
+			) -- 1301
+			local ____temp_62 -- 1312
+			if voicePhase == "waiting" or voicePhase == "recording" then -- 1312
+				____temp_62 = React.createElement(ActionButton, { -- 1312
+					tag = "remix-voice-finish", -- 1312
+					x = left + 16 + contentWidth - 64, -- 1312
+					y = bottom + 64, -- 1312
+					width = 64, -- 1312
+					height = 40, -- 1312
+					text = zh and "完成" or "Done", -- 1312
+					onTapped = voice.finish -- 1312
+				}) -- 1312
+			else -- 1312
+				____temp_62 = nil -- 1314
+			end -- 1314
+			__TS__SparseArrayPush(____array_63, ____temp_62) -- 1314
+			____temp_65 = ____React_createElement_64(__TS__SparseArraySpread(____array_63)) -- 1314
+		else -- 1314
+			____temp_65 = nil -- 1315
+		end -- 1315
+		__TS__SparseArrayPush(____array_82, ____temp_65) -- 1315
+		local ____temp_69 -- 1316
+		if questionnaire == nil and not voiceActive then -- 1316
+			local ____React_createElement_68 = React.createElement -- 1316
+			local ____array_67 = __TS__SparseArrayNew( -- 1316
+				"node", -- 1316
+				nil, -- 1316
+				React.createElement(RoundedSurface, { -- 1316
+					x = left + 16, -- 1316
+					y = bottom + 16, -- 1316
+					width = contentWidth, -- 1316
+					height = layoutComposerTop - 16, -- 1316
+					radius = 18, -- 1316
+					fillColor = goTheme.panel, -- 1316
+					borderWidth = goTheme.borderWidth, -- 1316
+					borderColor = goTheme.border -- 1316
+				}), -- 1316
+				React.createElement( -- 1316
+					"node", -- 1316
+					{ -- 1316
+						ref = focusRing, -- 1316
+						visible = promptInput.isFocused() -- 1316
+					}, -- 1316
+					React.createElement(RoundedSurface, { -- 1316
+						x = left + 16, -- 1316
+						y = bottom + 16, -- 1316
+						width = contentWidth, -- 1316
+						height = layoutComposerTop - 16, -- 1316
+						radius = 18, -- 1316
+						fillColor = 0, -- 1316
+						borderWidth = goTheme.borderWidth, -- 1316
+						borderColor = goTheme.brand -- 1316
+					}) -- 1316
+				), -- 1316
+				React.createElement(RoundedSurface, { -- 1316
+					x = modeStartX - 2, -- 1316
+					y = toolbarBottom + 1, -- 1316
+					width = 2 * modeButtonWidth + 6, -- 1316
+					height = 30, -- 1316
+					radius = 7, -- 1316
+					fillColor = goTheme.panelRaised -- 1316
+				}), -- 1316
+				React.createElement( -- 1316
+					MobileButton, -- 1333
+					{ -- 1333
+						tag = "remix-mode-code", -- 1333
+						x = modeStartX, -- 1333
+						y = toolbarBottom + 3, -- 1333
+						width = modeButtonWidth, -- 1333
+						height = 26, -- 1333
+						fontSize = 11, -- 1333
+						text = zh and "执行" or "Code", -- 1333
+						segmented = true, -- 1333
+						selected = workMode == "code", -- 1333
+						disabled = not canSubmit(), -- 1333
+						onTapped = function() return changeWorkMode("code") end -- 1333
+					} -- 1333
+				), -- 1333
+				React.createElement( -- 1333
+					MobileButton, -- 1346
+					{ -- 1346
+						tag = "remix-mode-plan", -- 1346
+						x = modeStartX + modeButtonWidth + 2, -- 1346
+						y = toolbarBottom + 3, -- 1346
+						width = modeButtonWidth, -- 1346
+						height = 26, -- 1346
+						fontSize = 11, -- 1346
+						text = zh and "计划" or "Plan", -- 1346
+						segmented = true, -- 1346
+						selected = workMode == "plan", -- 1346
+						disabled = not canSubmit(), -- 1346
+						onTapped = function() return changeWorkMode("plan") end -- 1346
+					} -- 1346
+				) -- 1346
+			) -- 1346
+			local ____temp_66 -- 1359
+			if not keptInput then -- 1359
+				____temp_66 = React.createElement( -- 1359
+					"node", -- 1359
+					{ -- 1359
+						tag = "remix-input", -- 1359
+						ref = inputRef, -- 1359
+						x = left + 28, -- 1359
+						y = bottom + layoutComposerBottom, -- 1359
+						width = inputWidth, -- 1359
+						height = layoutComposerHeight, -- 1359
+						anchorX = 0, -- 1359
+						anchorY = 0, -- 1359
+						onMount = function(node) -- 1359
+							promptInput.mount(node, true) -- 1370
+							node:onAttachIME(function() -- 1371
+								if focusRing.current then -- 1371
+									focusRing.current.visible = true -- 1371
+								end -- 1371
+							end) -- 1371
+							node:onDetachIME(function() -- 1372
+								if focusRing.current then -- 1372
+									focusRing.current.visible = false -- 1372
+								end -- 1372
+							end) -- 1372
+						end -- 1369
+					} -- 1369
+				) -- 1369
+			else -- 1369
+				____temp_66 = nil -- 1375
+			end -- 1375
+			__TS__SparseArrayPush( -- 1375
+				____array_67, -- 1375
+				____temp_66, -- 1375
+				React.createElement( -- 1375
+					"node", -- 1375
+					{ -- 1375
+						tag = "remix-model-config", -- 1375
+						x = modelX, -- 1375
+						y = toolbarBottom + 1, -- 1375
+						width = modelButtonWidth, -- 1375
+						height = 30, -- 1375
+						anchorX = 0, -- 1375
+						anchorY = 0, -- 1375
+						touchEnabled = true, -- 1375
+						swallowTouches = true, -- 1375
+						onMount = pressFeedback, -- 1375
+						onTapped = configureLLM -- 1375
+					}, -- 1375
+					React.createElement(RoundedSurface, {width = modelButtonWidth, height = 30, radius = 7, fillColor = goTheme.panelRaised}), -- 1375
+					React.createElement(GoIcon, { -- 1375
+						name = "dropdown", -- 1375
+						x = modelLabel == "" and (modelButtonWidth - 12) / 2 or modelButtonWidth - 18, -- 1375
+						y = 9, -- 1375
+						size = 12, -- 1375
+						color = goTheme.muted -- 1375
+					}), -- 1375
+					React.createElement("label", { -- 1375
+						x = 8, -- 1375
+						y = 15, -- 1375
+						anchorX = 0, -- 1375
+						fontName = fontName, -- 1375
+						fontSize = 12, -- 1375
+						text = modelLabel, -- 1375
+						color3 = goTheme.buttonText, -- 1375
+						alignment = "Left" -- 1375
+					}) -- 1375
+				) -- 1375
+			) -- 1375
+			____temp_69 = ____React_createElement_68(__TS__SparseArraySpread(____array_67)) -- 1316
+		else -- 1316
+			____temp_69 = nil -- 1403
+		end -- 1403
+		__TS__SparseArrayPush(____array_82, ____temp_69) -- 1403
+		local ____temp_70 -- 1404
+		if voiceEnabled and not voiceActive and not questionnaire then -- 1404
+			____temp_70 = React.createElement( -- 1404
+				ActionButton, -- 1404
+				{ -- 1404
+					tag = "remix-voice", -- 1404
+					x = actionsX, -- 1404
+					y = bottom + 24, -- 1404
+					width = 32, -- 1404
+					height = 32, -- 1404
+					text = "", -- 1404
+					icon = "mic", -- 1404
+					disabled = not canSubmit(), -- 1404
+					onTapped = startVoice -- 1404
+				} -- 1404
+			) -- 1404
+		else -- 1404
+			____temp_70 = nil -- 1404
+		end -- 1404
+		__TS__SparseArrayPush(____array_82, ____temp_70) -- 1404
+		local ____temp_81 -- 1405
+		if stopping or questionnaire == nil and not voiceActive then -- 1405
+			local ____React_createElement_80 = React.createElement -- 1405
+			local ____ActionButton_79 = ActionButton -- 1406
+			local ____temp_74 = stopping and "remix-stop" or "remix-send" -- 1407
+			local ____temp_75 = left + safe.width - 60 -- 1408
+			local ____temp_76 = bottom + 24 -- 1409
+			local ____temp_77 = stopping and "stop" or "up" -- 1413
+			local ____temp_78 = not stopping -- 1414
+			local ____stopping_73 -- 1416
+			if stopping then -- 1416
+				____stopping_73 = stopRequested or (state and state.currentTaskFinalizing) == true -- 1416
+			else -- 1416
+				____stopping_73 = not canSubmit() -- 1416
+			end -- 1416
+			____temp_81 = ____React_createElement_80( -- 1405
+				____ActionButton_79, -- 1406
+				{ -- 1406
+					tag = ____temp_74, -- 1406
+					x = ____temp_75, -- 1406
+					y = ____temp_76, -- 1406
+					width = 32, -- 1406
+					height = 32, -- 1406
+					text = "", -- 1406
+					icon = ____temp_77, -- 1406
+					primary = ____temp_78, -- 1406
+					danger = stopping, -- 1406
+					disabled = ____stopping_73, -- 1406
+					onTapped = function() -- 1406
+						if stopping then -- 1406
+							stop() -- 1418
+						elseif not dismissedComposition then -- 1418
+							send() -- 1419
+						end -- 1419
+						dismissedComposition = false -- 1420
+					end -- 1417
+				} -- 1417
+			) -- 1417
+		else -- 1417
+			____temp_81 = nil -- 1423
+		end -- 1423
+		__TS__SparseArrayPush(____array_82, ____temp_81) -- 1423
+		__TS__SparseArrayPush( -- 1423
+			____array_84, -- 1423
+			____React_createElement_83(__TS__SparseArraySpread(____array_82)) -- 1423
+		) -- 1423
+		local scene = ____toNode_86(____React_createElement_85(__TS__SparseArraySpread(____array_84))) -- 833
+		if scene then -- 833
+			host:addChild(scene) -- 1428
+			if keptInput then -- 1428
+				keptInput.position = Vec2(left + 28, bottom + layoutComposerBottom) -- 1430
+				keptInput.width = inputWidth -- 1431
+				keptInput.height = layoutComposerHeight -- 1432
+				local ____opt_87 = pageRef.current -- 1432
+				if ____opt_87 ~= nil then -- 1432
+					____opt_87:addChild(keptInput) -- 1433
+				end -- 1433
+			end -- 1433
+			if not questionnaire then -- 1433
+				transcript.node.position = Vec2( -- 1436
+					left + 22, -- 1436
+					bottom + getTranscriptBottom() -- 1436
+				) -- 1436
+				local ____opt_89 = pageRef.current -- 1436
+				if ____opt_89 ~= nil then -- 1436
+					____opt_89:addChild(transcript.node) -- 1437
+				end -- 1437
+				updateTranscript() -- 1438
+			end -- 1438
+		end -- 1438
+		if restoreInputFocus and inputRef.current and not keptInput then -- 1438
+			promptInput.focus(false) -- 1441
+		end -- 1441
+		if keptInput then -- 1441
+			promptInput.refresh() -- 1442
+		end -- 1442
+		if keptTitleInput then -- 1442
+			local ____opt_91 = pageRef.current -- 1442
+			if ____opt_91 ~= nil then -- 1442
+				____opt_91:addChild(keptTitleInput) -- 1443
+			end -- 1443
+		elseif editingTitle and restoreTitleFocus then -- 1443
+			titleInput.focus(false) -- 1444
+		end -- 1444
+		shellRevision = getShellRevision() -- 1445
+		displayRevision = remixDisplayRevision(detail) -- 1446
 	end -- 698
-	attachGamepad( -- 1440
-		host, -- 1440
-		{ -- 1440
-			initialTag = "remix-input", -- 1441
-			isEnabled = function() return not workspacePanel and not packagePanel and not disposed end, -- 1442
-			onBack = function() -- 1443
-				if editingTitle then -- 1443
-					cancelTitle() -- 1444
-				elseif promptInput.isFocused() then -- 1444
-					blurInput() -- 1445
-				else -- 1445
-					goBack() -- 1446
-				end -- 1446
-			end, -- 1443
-			onScroll = function(amount) -- 1448
-				if questionScroll then -- 1448
-					questionScroll.offset = Vec2( -- 1450
-						0, -- 1450
-						math.max( -- 1450
-							0, -- 1450
-							math.min(questionMaxOffset, questionScroll.offset.y + amount) -- 1450
-						) -- 1450
-					) -- 1450
-					questionScroll.view:moveAndCullItems(Vec2.zero) -- 1451
-				else -- 1451
-					transcript:scrollBy(amount) -- 1452
-				end -- 1452
-			end, -- 1448
-			onActivate = function(target) -- 1454
-				if target.tag == "remix-title-input" or target.tag == "remix-input" or target.tag == "remix-question-input" then -- 1454
-					target:emit("GamepadActivate") -- 1456
-				else -- 1456
-					if promptInput.isComposing() then -- 1456
-						blurInput() -- 1459
-						return -- 1460
-					end -- 1460
-					blurInput() -- 1462
-					dismissedComposition = false -- 1463
-					target:emit("Tapped") -- 1464
-				end -- 1464
-			end -- 1454
-		} -- 1454
-	) -- 1454
-	host:schedule(function(dt) -- 1468
-		if voiceForeground and voice.phase() ~= "idle" then -- 1468
-			if not host.visible or packagePanel or workspacePanel or HttpServer.wsConnectionCount > 0 or not canSubmit() then -- 1468
-				voice.cancel() -- 1470
-			else -- 1470
-				voice.tick() -- 1471
-			end -- 1471
-		end -- 1471
-		local meter = voiceMeter.current -- 1473
-		if meter then -- 1473
-			local target = voice.level() -- 1475
-			displayedVoiceLevel = displayedVoiceLevel + (target - displayedVoiceLevel) * math.min(1, dt / 0.08) -- 1476
-			meter.scaleX = displayedVoiceLevel -- 1477
-			meter.visible = displayedVoiceLevel >= 0.002 -- 1478
-		else -- 1478
-			displayedVoiceLevel = 0 -- 1479
-		end -- 1479
-		if (swipeDragging or swipeBackPending) and App.runningTime - swipeLastMotion > 0.5 then -- 1479
-			swipeDragging = false -- 1483
-			swipeBackPending = false -- 1484
-			swipeRevision = swipeRevision + 1 -- 1485
-			local ____opt_93 = host:getChildByTag("remix-scene") -- 1485
-			local page = ____opt_93 and ____opt_93:getChildByTag("remix-page") -- 1486
-			if page ~= nil then -- 1486
-				page:perform(Move(App.reducedMotion and 0 or 0.12, page.position, Vec2.zero, Ease.OutQuad)) -- 1487
-			end -- 1487
-		end -- 1487
-		pollElapsed = pollElapsed + dt -- 1489
-		if pollElapsed < 0.25 then -- 1489
-			return false -- 1490
-		end -- 1490
-		if swipeDragging or swipeBackPending or transcript:isInteracting() then -- 1490
-			return false -- 1491
-		end -- 1491
-		pollElapsed = 0 -- 1492
-		refresh() -- 1493
-		if backNoticeUntil > 0 and App.runningTime >= backNoticeUntil then -- 1493
-			backNoticeUntil = 0 -- 1495
-			render() -- 1496
-			return false -- 1497
-		end -- 1497
-		local next = remixDisplayRevision(detail) -- 1499
-		if shellRevision ~= getShellRevision() or compactHeaderStatusActive ~= useCompactHeaderStatus(getLayoutArea()) then -- 1499
-			render() -- 1500
-		elseif displayRevision ~= next then -- 1500
-			updateTranscript() -- 1501
-		end -- 1501
-		return false -- 1502
-	end) -- 1468
-	host:onAppChange(function(setting) -- 1504
-		if setting == "Locale" then -- 1504
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 1505
-		end -- 1505
-		if setting == "Size" or setting == "Locale" then -- 1505
-			render() -- 1506
+	attachGamepad( -- 1449
+		host, -- 1449
+		{ -- 1449
+			initialTag = "remix-input", -- 1450
+			isEnabled = function() return not workspacePanel and not packagePanel and not disposed end, -- 1451
+			onBack = function() -- 1452
+				if editingTitle then -- 1452
+					cancelTitle() -- 1453
+				elseif promptInput.isFocused() then -- 1453
+					blurInput() -- 1454
+				else -- 1454
+					goBack() -- 1455
+				end -- 1455
+			end, -- 1452
+			onScroll = function(amount) -- 1457
+				if questionScroll then -- 1457
+					questionScroll.offset = Vec2( -- 1459
+						0, -- 1459
+						math.max( -- 1459
+							0, -- 1459
+							math.min(questionMaxOffset, questionScroll.offset.y + amount) -- 1459
+						) -- 1459
+					) -- 1459
+					questionScroll.view:moveAndCullItems(Vec2.zero) -- 1460
+				else -- 1460
+					transcript:scrollBy(amount) -- 1461
+				end -- 1461
+			end, -- 1457
+			onActivate = function(target) -- 1463
+				if target.tag == "remix-title-input" or target.tag == "remix-input" or target.tag == "remix-question-input" then -- 1463
+					target:emit("GamepadActivate") -- 1465
+				else -- 1465
+					if promptInput.isComposing() then -- 1465
+						blurInput() -- 1468
+						return -- 1469
+					end -- 1469
+					blurInput() -- 1471
+					dismissedComposition = false -- 1472
+					target:emit("Tapped") -- 1473
+				end -- 1473
+			end -- 1463
+		} -- 1463
+	) -- 1463
+	host:schedule(function(dt) -- 1477
+		if voiceForeground and voice.phase() ~= "idle" then -- 1477
+			if not host.visible or packagePanel or workspacePanel or HttpServer.wsConnectionCount > 0 or not canSubmit() then -- 1477
+				voice.cancel() -- 1479
+			else -- 1479
+				voice.tick() -- 1480
+			end -- 1480
+		end -- 1480
+		local meter = voiceMeter.current -- 1482
+		if meter then -- 1482
+			local target = voice.level() -- 1484
+			displayedVoiceLevel = displayedVoiceLevel + (target - displayedVoiceLevel) * math.min(1, dt / 0.08) -- 1485
+			meter.scaleX = displayedVoiceLevel -- 1486
+			meter.visible = displayedVoiceLevel >= 0.002 -- 1487
+		else -- 1487
+			displayedVoiceLevel = 0 -- 1488
+		end -- 1488
+		if (swipeDragging or swipeBackPending) and App.runningTime - swipeLastMotion > 0.5 then -- 1488
+			swipeDragging = false -- 1492
+			swipeBackPending = false -- 1493
+			swipeRevision = swipeRevision + 1 -- 1494
+			local ____opt_93 = host:getChildByTag("remix-scene") -- 1494
+			local page = ____opt_93 and ____opt_93:getChildByTag("remix-page") -- 1495
+			if page ~= nil then -- 1495
+				page:perform(Move(App.reducedMotion and 0 or 0.12, page.position, Vec2.zero, Ease.OutQuad)) -- 1496
+			end -- 1496
+		end -- 1496
+		pollElapsed = pollElapsed + dt -- 1498
+		if pollElapsed < 0.25 then -- 1498
+			return false -- 1499
+		end -- 1499
+		if swipeDragging or swipeBackPending or transcript:isInteracting() then -- 1499
+			return false -- 1500
+		end -- 1500
+		pollElapsed = 0 -- 1501
+		refresh() -- 1502
+		if backNoticeUntil > 0 and App.runningTime >= backNoticeUntil then -- 1502
+			backNoticeUntil = 0 -- 1504
+			render() -- 1505
+			return false -- 1506
 		end -- 1506
-	end) -- 1504
-	host:onAppEvent(function(event) -- 1508
-		if event == "BackButton" then -- 1508
-			if workspacePanel then -- 1508
-				workspacePanel:emit("CloseWorkspace") -- 1511
-				return -- 1512
-			end -- 1512
-			if promptInput.isFocused() then -- 1512
-				blurInput() -- 1514
-			else -- 1514
-				goBack() -- 1515
-			end -- 1515
-		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 1515
-			voiceForeground = false -- 1517
-			if voice.phase() ~= "opening" then -- 1517
-				voice.cancel() -- 1518
-			end -- 1518
-			blurInput() -- 1519
-			titleInput.blur() -- 1520
-		elseif event == "DidEnterForeground" then -- 1520
-			voiceForeground = true -- 1521
-		end -- 1521
-	end) -- 1508
-	host:onCleanup(function() -- 1523
-		titleInput.unmount() -- 1524
-		if workspacePanel ~= nil then -- 1524
-			workspacePanel:removeFromParent(true) -- 1525
-		end -- 1525
-		workspacePanel = nil -- 1526
-		if packagePanel ~= nil then -- 1526
-			packagePanel:removeFromParent(true) -- 1527
-		end -- 1527
-		packagePanel = nil -- 1528
-		disposed = true -- 1529
-		voice.cancel() -- 1530
-		blurInput() -- 1531
-	end) -- 1523
-	host:slot( -- 1533
-		"SuspendLocalUI", -- 1533
-		function() -- 1533
-			voice.cancel() -- 1534
-			titleInput.blur() -- 1535
-			blurInput() -- 1536
-			if workspacePanel then -- 1536
-				workspacePanel:emit("SuspendLocalUI") -- 1538
-				workspacePanel.visible = false -- 1539
-			end -- 1539
-			if packagePanel then -- 1539
-				packagePanel.visible = false -- 1541
-			end -- 1541
-		end -- 1533
-	) -- 1533
-	host:slot( -- 1543
-		"ResumePreview", -- 1543
-		function(message) -- 1543
-			____error = message or "" -- 1544
-			refresh() -- 1545
-			render() -- 1546
-		end -- 1543
-	) -- 1543
-	host:slot( -- 1548
-		"ResumeLocalUI", -- 1548
-		function() -- 1548
-			llmConfigs = services.getLLMConfigSummaries() -- 1549
-			voiceEnabled = getVoiceKey() ~= nil -- 1550
-			if workspacePanel then -- 1550
-				workspacePanel.visible = host.visible -- 1551
-			end -- 1551
-			if packagePanel then -- 1551
-				packagePanel.visible = host.visible -- 1552
-			end -- 1552
-			refresh() -- 1553
-			render() -- 1554
-		end -- 1548
-	) -- 1548
-	render() -- 1556
-	if needsLLMSetup then -- 1556
-		thread(function() -- 1558
-			sleep(0) -- 1559
-			if not disposed and host.parent then -- 1559
-				configureLLM() -- 1560
+		local next = remixDisplayRevision(detail) -- 1508
+		if shellRevision ~= getShellRevision() or compactHeaderStatusActive ~= useCompactHeaderStatus(getLayoutArea()) then -- 1508
+			render() -- 1509
+		elseif displayRevision ~= next then -- 1509
+			updateTranscript() -- 1510
+		end -- 1510
+		return false -- 1511
+	end) -- 1477
+	host:onAppChange(function(setting) -- 1513
+		if setting == "Locale" then -- 1513
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 1514
+		end -- 1514
+		if setting == "Size" or setting == "Locale" then -- 1514
+			render() -- 1515
+		end -- 1515
+	end) -- 1513
+	host:onAppEvent(function(event) -- 1517
+		if event == "BackButton" then -- 1517
+			if workspacePanel then -- 1517
+				workspacePanel:emit("CloseWorkspace") -- 1520
+				return -- 1521
+			end -- 1521
+			if promptInput.isFocused() then -- 1521
+				blurInput() -- 1523
+			else -- 1523
+				goBack() -- 1524
+			end -- 1524
+		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 1524
+			voiceForeground = false -- 1526
+			if voice.phase() ~= "opening" then -- 1526
+				voice.cancel() -- 1527
+			end -- 1527
+			blurInput() -- 1528
+			titleInput.blur() -- 1529
+		elseif event == "DidEnterForeground" then -- 1529
+			voiceForeground = true -- 1530
+		end -- 1530
+	end) -- 1517
+	host:onCleanup(function() -- 1532
+		titleInput.unmount() -- 1533
+		if workspacePanel ~= nil then -- 1533
+			workspacePanel:removeFromParent(true) -- 1534
+		end -- 1534
+		workspacePanel = nil -- 1535
+		if packagePanel ~= nil then -- 1535
+			packagePanel:removeFromParent(true) -- 1536
+		end -- 1536
+		packagePanel = nil -- 1537
+		disposed = true -- 1538
+		voice.cancel() -- 1539
+		blurInput() -- 1540
+	end) -- 1532
+	host:slot( -- 1542
+		"SuspendLocalUI", -- 1542
+		function() -- 1542
+			voice.cancel() -- 1543
+			titleInput.blur() -- 1544
+			blurInput() -- 1545
+			if workspacePanel then -- 1545
+				workspacePanel:emit("SuspendLocalUI") -- 1547
+				workspacePanel.visible = false -- 1548
+			end -- 1548
+			if packagePanel then -- 1548
+				packagePanel.visible = false -- 1550
+			end -- 1550
+		end -- 1542
+	) -- 1542
+	host:slot( -- 1552
+		"ResumePreview", -- 1552
+		function(message) -- 1552
+			____error = message or "" -- 1553
+			refresh() -- 1554
+			render() -- 1555
+		end -- 1552
+	) -- 1552
+	host:slot( -- 1557
+		"ResumeLocalUI", -- 1557
+		function() -- 1557
+			llmConfigs = services.getLLMConfigSummaries() -- 1558
+			voiceEnabled = getVoiceKey() ~= nil -- 1559
+			if workspacePanel then -- 1559
+				workspacePanel.visible = host.visible -- 1560
 			end -- 1560
-		end) -- 1558
-	end -- 1558
-	return host -- 1562
+			if packagePanel then -- 1560
+				packagePanel.visible = host.visible -- 1561
+			end -- 1561
+			refresh() -- 1562
+			render() -- 1563
+		end -- 1557
+	) -- 1557
+	render() -- 1565
+	if needsLLMSetup then -- 1565
+		thread(function() -- 1567
+			sleep(0) -- 1568
+			if not disposed and host.parent then -- 1568
+				configureLLM() -- 1569
+			end -- 1569
+		end) -- 1567
+	end -- 1567
+	return host -- 1571
 end -- 145
 return ____exports -- 145

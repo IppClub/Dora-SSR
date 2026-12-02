@@ -144,7 +144,7 @@ export function ProjectIndex(props: {
 
 		const popup = Node(); popup.visible = false; popup.position = Vec2(railWidth + 48, props.height / 2); popup.addTo(root);
 		const popupShape = DrawNode();
-		popupShape.drawPolygon(roundedVerts(-28, -28, 56, 56, 16), Color(goTheme.panel), 1, Color(goTheme.border)); popupShape.addTo(popup);
+		popupShape.drawPolygon(roundedVerts(-28, -28, 56, 56, 16), Color(goTheme.panel), goTheme.borderWidth / 2, Color(goTheme.border)); popupShape.addTo(popup);
 		const popupLabel = addLabel(popup, "", 18, goTheme.brand, 0, 0, Vec2(0.5, 0.5));
 		popupLabel.tag = "mobile-project-index-popup-label";
 		const rail = Node(); rail.tag = "mobile-project-index-rail"; rail.anchor = Vec2.zero;
@@ -185,7 +185,7 @@ export function ProjectIndex(props: {
 			refresh.touchEnabled = !props.refreshing; refresh.swallowTouches = true;
 			pressFeedback(refresh); refresh.onTapped(() => { if (!props.refreshing) props.onRefresh?.(); }); refresh.addTo(root);
 			const border = DrawNode(); border.renderOrder = 15001;
-			border.drawPolygon(roundedVerts(0, 6, 76, 32, 16), Color(0), 0.5, Color(props.refreshing ? goTheme.border : goTheme.border)); border.addTo(refresh);
+			border.drawPolygon(roundedVerts(0, 6, 76, 32, 16), Color(0), goTheme.borderWidth / 2, Color(goTheme.border)); border.addTo(refresh);
 			addLabel(refresh, props.refreshing ? (props.zh ? "刷新中…" : "Syncing…") : (props.zh ? "刷新" : "Refresh"), 12,
 				props.refreshing ? goTheme.muted : goTheme.brand, 38, 22, Vec2(0.5, 0.5));
 			const status = addLabel(root, "", 11, goTheme.muted, 104, 32);

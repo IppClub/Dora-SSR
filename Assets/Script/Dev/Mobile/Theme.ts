@@ -4,6 +4,7 @@ const font = "sarasa-mono-sc-regular";
 
 /** Mirrors the Web IDE palette in Tools/dora-dora/src/Theme.ts. ARGB surfaces and RGB text use the same palette. */
 export const goTheme = {
+	borderWidth: 1, // Full stroke width in logical pixels.
 	background: 0xff1d1d1d,
 	backgroundTop: 0xff1d1d1d,
 	panel: 0xff161616,
