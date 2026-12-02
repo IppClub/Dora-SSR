@@ -1929,15 +1929,23 @@ startMobileUI = ->
 		initialEntries["discover"] = rememberedMobileFeedState["discover"]
 		feedOptions.initialEntries = initialEntries
 		feedHost = trackMobileHost mobileFeed.startMobileFeed feedOptions
-	startMobilePlay = (entry) ->
+	startMobilePlay = (entry, resumeRemix = false) ->
 		return if HttpServer.wsConnectionCount > 0
-		if entry.needsBuild
-			mobileLaunchErrors[entry.id] = useChinese and "请先在 IDE 中编译项目" or "Build the project in the IDE first"
-			restartMobileFeed entry
+		if entry.needsBuild and not Content\exist(entry.fileName .. ".lua")
+			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing."
+			if resumeRemix and remixHost and remixHost.parent
+				remixHost.visible = true
+				remixHost\emit "ResumePreview", mobileLaunchErrors[entry.id]
+			else
+				restartMobileFeed entry
 			return
 		originFeed = feedHost
-		remixHost\removeFromParent true if remixHost
-		remixHost = nil
+		originRemix = resumeRemix and remixHost or nil
+		if originRemix
+			originRemix.visible = false
+		else
+			remixHost\removeFromParent true if remixHost
+			remixHost = nil
 		mobileLaunchErrors[entry.id] = nil
 		entry.launchError = nil
 		playActive = true
@@ -1951,11 +1959,15 @@ startMobileUI = ->
 			allClear!
 			isInEntry = true
 			currentEntry = nil
-			restartMobileFeed entry
+			if originRemix and originRemix.parent and mobileMode
+				originRemix.visible = true
+				originRemix\emit "ResumePreview", mobileLaunchErrors[entry.id]
+			else
+				restartMobileFeed entry
 		playHost = trackMobileHost playOverlay.startMobilePlayOverlay {
 			onExit: -> restoreMobileFeed!
 			onRuntimeError: ->
-				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，已安全返回作品卡，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again."
+				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again."
 				restoreMobileFeed!
 		}
 		thread ->
@@ -1967,7 +1979,7 @@ startMobileUI = ->
 			if success
 				originFeed.visible = false if originFeed and originFeed.parent
 				return
-			mobileLaunchErrors[entry.id] = useChinese and "作品启动失败，已返回作品卡，请修改后重试。" or "The game failed to start. Fix it and try again."
+			mobileLaunchErrors[entry.id] = useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again."
 			restoreMobileFeed!
 	feedOptions = {
 		takeReceivedFile: ->
@@ -2030,19 +2042,20 @@ startMobileUI = ->
 					return success: true, :entry
 			success: false, error: "created-project-not-found"
 		onPlay: (entry) -> startMobilePlay entry
-		onRemix: (entry) ->
+		onRemix: (entry, createProject) ->
 			return if HttpServer.wsConnectionCount > 0
 			remix = oldRequire "Script.Dev.Mobile.Remix"
 			originFeed = feedHost
 			feedHost.visible = false
 			remixHost = trackMobileHost remix.startMobileRemix {
 				:entry
+				:createProject
 				onProjectChanged: (current) -> feedOptions.dirtyProjectPath = current.workDir
 				onBack: ->
 					if mobileMode and feedHost == originFeed and originFeed.parent
-						originFeed\emit "RestoreFeedEntry", entry
+						originFeed\emit "RestoreFeedEntry", entry if entry.workDir
 						originFeed.visible = true
-				onPlay: (current) -> startMobilePlay current
+				onPlay: (current) -> startMobilePlay current, true
 			}
 	}
 	restartMobileFeed!
