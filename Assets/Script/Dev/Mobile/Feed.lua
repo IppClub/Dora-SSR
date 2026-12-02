@@ -111,7 +111,7 @@ local function OverlayActionButton(props) -- 79
 				{ -- 80
 					verts = roundedRectVerts(props.width, 48, 14), -- 80
 					fillColor = props.danger and goTheme.danger or goTheme.button, -- 80
-					borderWidth = 1, -- 80
+					borderWidth = goTheme.borderWidth / 2, -- 80
 					borderColor = props.danger and goTheme.danger or colors.border -- 80
 				} -- 80
 			) -- 80
@@ -1228,7 +1228,7 @@ function ____exports.startMobileFeed(options) -- 106
 					height = 64, -- 851
 					radius = 3, -- 851
 					fillColor = 4280695863, -- 851
-					borderWidth = 1, -- 851
+					borderWidth = goTheme.borderWidth, -- 851
 					borderColor = 4285895812 -- 851
 				}), -- 851
 				React.createElement( -- 851
@@ -1833,7 +1833,7 @@ function ____exports.startMobileFeed(options) -- 106
 					height = settingsHeight, -- 1228
 					radius = 12, -- 1228
 					fillColor = goTheme.panel, -- 1228
-					borderWidth = 0.7, -- 1228
+					borderWidth = goTheme.borderWidth, -- 1228
 					borderColor = goTheme.border, -- 1228
 					shadow = true -- 1228
 				}), -- 1228
@@ -1947,7 +1947,7 @@ function ____exports.startMobileFeed(options) -- 106
 								{ -- 1269
 									verts = roundedRectVerts(menuWidth, menuHeight, 16), -- 1269
 									fillColor = colors.panelRaised, -- 1269
-									borderWidth = 1, -- 1269
+									borderWidth = goTheme.borderWidth / 2, -- 1269
 									borderColor = colors.border -- 1269
 								} -- 1269
 							) -- 1269
@@ -2023,7 +2023,7 @@ function ____exports.startMobileFeed(options) -- 106
 									24 -- 1286
 								), -- 1286
 								fillColor = goTheme.panel, -- 1286
-								borderWidth = 1, -- 1286
+								borderWidth = goTheme.borderWidth / 2, -- 1286
 								borderColor = goTheme.border -- 1286
 							} -- 1286
 						) -- 1286

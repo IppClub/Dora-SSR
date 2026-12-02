@@ -240,7 +240,7 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 				height: card.height,
 				radius: item.user ? 15 : 10,
 				fillColor: item.user ? goTheme.panel : goTheme.panelRaised,
-				borderWidth: item.user ? 0.6 : 0,
+				borderWidth: item.user ? goTheme.borderWidth : 0,
 				borderColor: goTheme.border,
 				shadow: item.user,
 			}),
@@ -256,7 +256,7 @@ function makeCard(item: Item, width: number, scale: number, zh: boolean): Node.T
 				height: 26,
 				radius: 9,
 				fillColor: 0x88ffffff,
-				borderWidth: 0.6,
+				borderWidth: goTheme.borderWidth,
 				borderColor: 0xffffffff,
 			}),
 		);

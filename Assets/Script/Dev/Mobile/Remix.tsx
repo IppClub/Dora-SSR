@@ -188,6 +188,7 @@ export function startMobileRemix(options: RemixOptions) {
 	const questionnaireSelections: Record<string, string[]> = {};
 	const questionnaireTexts: Record<string, string> = {};
 	let inputRef = reference<Node.Type>();
+	let focusRing = reference<Node.Type>();
 	let disposed = false;
 	let dismissedComposition = false;
 	let swipeBackPending = false;
@@ -240,7 +241,6 @@ export function startMobileRemix(options: RemixOptions) {
 	};
 	const currentQuestion = () => (detail.success ? detail.pendingQuestionnaire?.schema.questions[questionIndex] : undefined);
 	const promptInput = createTextInput({
-		borderless: true,
 		fontSize: math.floor(13 * mobileFontScale),
 		getText: () => {
 			const question = currentQuestion();
@@ -734,6 +734,7 @@ export function startMobileRemix(options: RemixOptions) {
 			promptInput.unmount();
 			inputRef = reference<Node.Type>();
 		}
+		focusRing = reference<Node.Type>();
 		host.removeAllChildren();
 		inputLayout = layout;
 		host.scaleX = App.devicePixelRatio;
@@ -1150,7 +1151,7 @@ export function startMobileRemix(options: RemixOptions) {
 								radius={20}
 								topColor={goTheme.panel}
 								bottomColor={goTheme.panel}
-								borderWidth={1}
+								borderWidth={goTheme.borderWidth}
 								borderColor={goTheme.border}
 								shadow={true}
 							/>
@@ -1321,9 +1322,13 @@ export function startMobileRemix(options: RemixOptions) {
 								height={layoutComposerTop - 16}
 								radius={18}
 								fillColor={goTheme.panel}
-								borderWidth={1}
+								borderWidth={goTheme.borderWidth}
 								borderColor={goTheme.border}
 							/>
+							<node ref={focusRing} visible={promptInput.isFocused()}>
+								<RoundedSurface x={left + 16} y={bottom + 16} width={contentWidth} height={layoutComposerTop - 16}
+									radius={18} fillColor={0} borderWidth={goTheme.borderWidth} borderColor={goTheme.brand} />
+							</node>
 							<RoundedSurface x={modeStartX - 2} y={toolbarBottom + 1} width={2 * modeButtonWidth + 6} height={30} radius={7} fillColor={goTheme.panelRaised} />
 							<MobileButton
 								tag="remix-mode-code"
@@ -1361,7 +1366,11 @@ export function startMobileRemix(options: RemixOptions) {
 									height={layoutComposerHeight}
 									anchorX={0}
 									anchorY={0}
-									onMount={promptInput.mount}
+									onMount={(node) => {
+										promptInput.mount(node, true);
+										node.onAttachIME(() => { if (focusRing.current) focusRing.current.visible = true; });
+										node.onDetachIME(() => { if (focusRing.current) focusRing.current.visible = false; });
+									}}
 								/>
 							) : undefined}
 							<node

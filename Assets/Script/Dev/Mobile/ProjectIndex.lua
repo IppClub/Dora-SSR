@@ -309,7 +309,7 @@ function ____exports.ProjectIndex(props) -- 54
 				16 -- 147
 			), -- 147
 			Color(goTheme.panel), -- 147
-			1, -- 147
+			goTheme.borderWidth / 2, -- 147
 			Color(goTheme.border) -- 147
 		) -- 147
 		popupShape:addTo(popup) -- 147
@@ -446,8 +446,8 @@ function ____exports.ProjectIndex(props) -- 54
 					16 -- 188
 				), -- 188
 				Color(0), -- 188
-				0.5, -- 188
-				Color(props.refreshing and goTheme.border or goTheme.border) -- 188
+				goTheme.borderWidth / 2, -- 188
+				Color(goTheme.border) -- 188
 			) -- 188
 			border:addTo(refresh) -- 188
 			addLabel( -- 189

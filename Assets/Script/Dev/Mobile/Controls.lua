@@ -54,7 +54,7 @@ function ____exports.MobileButton(props) -- 13
 		renderOrder = surfaceRenderOrder, -- 46
 		topColor = props.segmented and (props.selected and goTheme.selected or 0) or (props.danger and goTheme.danger or (props.primary and goTheme.brand or goTheme.button)), -- 46
 		bottomColor = props.segmented and (props.selected and goTheme.selected or 0) or (props.danger and goTheme.danger or (props.primary and goTheme.brand or goTheme.button)), -- 46
-		borderWidth = props.segmented and 0 or 1, -- 46
+		borderWidth = props.segmented and 0 or goTheme.borderWidth, -- 46
 		borderColor = props.danger and goTheme.danger or (props.primary and goTheme.brand or goTheme.buttonBorder), -- 46
 		shadow = false -- 46
 	}) -- 46
@@ -138,7 +138,7 @@ function ____exports.MobileChoiceButton(props) -- 101
 		renderOrder = ____temp_20, -- 132
 		topColor = props.selected and goTheme.brand or goTheme.panelRaised, -- 132
 		bottomColor = props.selected and goTheme.brand or goTheme.panelRaised, -- 132
-		borderWidth = 1, -- 132
+		borderWidth = goTheme.borderWidth, -- 132
 		borderColor = props.selected and goTheme.brand or goTheme.buttonBorder -- 132
 	}) -- 132
 	local ____React_createElement_26 = React.createElement -- 132
@@ -185,7 +185,7 @@ function ____exports.MobilePanelSurface(props) -- 162
 		bottomRadius = 0, -- 163
 		topColor = goTheme.panel, -- 163
 		bottomColor = goTheme.panel, -- 163
-		borderWidth = 1, -- 163
+		borderWidth = goTheme.borderWidth, -- 163
 		borderColor = goTheme.border, -- 163
 		shadow = true, -- 163
 		renderOrder = props.renderOrder -- 163

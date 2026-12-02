@@ -1261,7 +1261,7 @@ function ____exports.startMobileLLMManager(options) -- 428
 										height = 54, -- 988
 										radius = 10, -- 988
 										fillColor = selected and goTheme.selected or 0, -- 988
-										borderWidth = selected and 1 or 0, -- 988
+										borderWidth = selected and goTheme.borderWidth or 0, -- 988
 										borderColor = goTheme.border -- 988
 									}), -- 988
 									React.createElement(GoIcon, { -- 988

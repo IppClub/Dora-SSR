@@ -1,5 +1,7 @@
 import { paintSurface, roundedSurfaceVertices } from "Dev/Mobile/Surface";
 import { App, ClipNode, Color, Color3, DrawNode, Keyboard, KeyName, Label, Node, Size, sleep, TextAlign, thread, Vec2 } from "Dora";
+import { SceneSurface } from "Dev/Mobile/Visual";
+import { toNode } from "DoraX";
 import { goTheme } from "Dev/Mobile/Theme";
 
 export const inputLength = (text: string) => utf8.len(text)[0] ?? 0;
@@ -59,11 +61,13 @@ export function createTextInputView(
 		fill.drawPolygon(vertices, Color(background ?? goTheme.panel));
 	}
 	input.addChild(fill, -2);
-	const border = DrawNode();
+	const border = borderless ? Node() : toNode(SceneSurface({
+		width: fieldWidth, height: fieldHeight, radius,
+		fillColor: 0, borderWidth: goTheme.borderWidth, borderColor: 0xffffffff,
+	}))!;
 	border.tag = `${input.tag}-border`;
 	const borderColor = goTheme.border;
 	border.color3 = Color3(borderColor);
-	border.drawPolygon(vertices, Color(0), nativeSurface ? 1.5 : 1, Color(0xffffffff));
 	input.addChild(border, -1);
 	fill.visible = !borderless;
 	border.visible = !borderless;
@@ -218,7 +222,6 @@ export interface TextInputOptions {
 	singleLine?: boolean;
 	background?: number;
 	nativeSurface?: boolean;
-	borderless?: boolean;
 	isSecure?(): boolean;
 	getText(this: void): string;
 	setText(this: void, text: string): void;
@@ -359,12 +362,12 @@ export function createTextInput(options: TextInputOptions) {
 				if (captured === revision) focus();
 			});
 		},
-		mount: (target: Node.Type) => {
+		mount: (target: Node.Type, borderless = false) => {
 			unmount();
 			node = target;
 			view = createTextInputView(
 				target, options.fontSize, options.singleLine, options.background,
-				options.nativeSurface, options.borderless, options.fontName,
+				options.nativeSurface, borderless, options.fontName,
 			);
 			target.touchEnabled = true;
 			target.swallowTouches = true;
