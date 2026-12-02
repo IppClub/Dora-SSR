@@ -1,7 +1,7 @@
 import { goTheme } from "Dev/Mobile/Theme";
 import { React } from "DoraX";
-import { Color, Content, DrawNode, json, Node, Size, Vec2, View } from "Dora";
-import { goIconMeshFile, goIconSize, type GoIconMesh, type GoIconName } from "Dev/Mobile/GoIconPaths";
+import { Color, DrawNode, Node, Size, Vec2, View } from "Dora";
+import { goIconMeshes, goIconSize, type GoIconMesh, type GoIconName } from "Dev/Mobile/GoIconPaths";
 export type { GoIconName } from "Dev/Mobile/GoIconPaths";
 const nvg = require("nvg") as typeof import("nvg");
 
@@ -216,17 +216,6 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 	);
 }
 
-let iconMeshes: Record<GoIconName, GoIconMesh> | undefined;
-
-function getIconMesh(name: GoIconName) {
-	if (!iconMeshes) {
-		const [meshes, error] = json.decode(Content.load(goIconMeshFile));
-		if (!meshes) throw new Error(`Could not read Go icon outlines: ${error}`);
-		iconMeshes = meshes as Record<GoIconName, GoIconMesh>;
-	}
-	return iconMeshes[name];
-}
-
 type IconVertex = [Vec2.Type, Color.Type];
 
 function between(a: Vec2.Type, b: Vec2.Type, t: number) {
@@ -312,7 +301,7 @@ export function createGoIcon(name: GoIconName, size: number, color = goTheme.but
 	icon.color3 = tint.toColor3();
 	icon.opacity = tint.opacity;
 
-	const mesh = getIconMesh(name);
+	const mesh = goIconMeshes[name];
 	let lastHalfPixel = 0;
 	// A negative-order child runs before DrawNode submits, including the first offscreen render.
 	const beforeDraw = Node();

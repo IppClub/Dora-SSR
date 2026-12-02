@@ -3,13 +3,6 @@ local ____lualib = require("lualib_bundle") -- 1
 local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local __TS__ArrayPush = ____lualib.__TS__ArrayPush -- 1
 local __TS__ArraySlice = ____lualib.__TS__ArraySlice -- 1
-local Error = ____lualib.Error -- 1
-local RangeError = ____lualib.RangeError -- 1
-local ReferenceError = ____lualib.ReferenceError -- 1
-local SyntaxError = ____lualib.SyntaxError -- 1
-local TypeError = ____lualib.TypeError -- 1
-local URIError = ____lualib.URIError -- 1
-local __TS__New = ____lualib.__TS__New -- 1
 local ____exports = {} -- 1
 local ____Theme = require("Dev.Mobile.Theme") -- 1
 local goTheme = ____Theme.goTheme -- 1
@@ -17,15 +10,13 @@ local ____DoraX = require("DoraX") -- 2
 local React = ____DoraX.React -- 2
 local ____Dora = require("Dora") -- 3
 local Color = ____Dora.Color -- 3
-local Content = ____Dora.Content -- 3
 local DrawNode = ____Dora.DrawNode -- 3
-local json = ____Dora.json -- 3
 local Node = ____Dora.Node -- 3
 local Size = ____Dora.Size -- 3
 local Vec2 = ____Dora.Vec2 -- 3
 local View = ____Dora.View -- 3
 local ____GoIconPaths = require("Dev.Mobile.GoIconPaths") -- 4
-local goIconMeshFile = ____GoIconPaths.goIconMeshFile -- 4
+local goIconMeshes = ____GoIconPaths.goIconMeshes -- 4
 local goIconSize = ____GoIconPaths.goIconSize -- 4
 local nvg = require("nvg") -- 6
 --- NanoVG surface following Dora-Example/UIX's PaintNode + roundedPanel pattern.
@@ -346,180 +337,166 @@ function ____exports.SceneSurface(props) -- 130
 		) -- 211
 	) -- 211
 end -- 130
-local iconMeshes -- 219
-local function getIconMesh(name) -- 221
-	if not iconMeshes then -- 221
-		local meshes, ____error = json.decode(Content:load(goIconMeshFile)) -- 223
-		if not meshes then -- 223
-			error( -- 224
-				__TS__New(Error, "Could not read Go icon outlines: " .. ____error), -- 224
-				0 -- 224
-			) -- 224
-		end -- 224
-		iconMeshes = meshes -- 225
-	end -- 225
-	return iconMeshes[name] -- 227
+local function between(a, b, t) -- 221
+	return Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) -- 222
 end -- 221
-local function between(a, b, t) -- 232
-	return Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) -- 233
-end -- 232
-local function drawCornerEdge(icon, insideA, outsideA, insideB, outsideB, alphaA, alphaB, halfPixel) -- 236
-	local function section(t, middle) -- 240
-		if middle == nil then -- 240
-			middle = 0.5 -- 240
-		end -- 240
-		local inside = between(insideA[1], insideB[1], t) -- 241
-		local outside = between(outsideA[1], outsideB[1], t) -- 242
-		local function colorAt(coverage) -- 243
-			return Color( -- 243
-				255, -- 243
-				255, -- 243
-				255, -- 243
-				math.floor(255 * coverage + 0.5) -- 243
-			) -- 243
-		end -- 243
-		return { -- 244
-			{inside, insideA[2]}, -- 245
-			{ -- 246
-				between(outside, inside, 0.75), -- 246
-				colorAt(0.75 + 0.75 * (middle - 0.5)) -- 246
-			}, -- 246
-			{ -- 247
-				between(outside, inside, 0.5), -- 247
-				colorAt(middle) -- 247
-			}, -- 247
-			{outside, outsideA[2]} -- 248
-		} -- 248
-	end -- 240
-	local previous = section(0, alphaA) -- 251
-	local ____end = section(1, alphaB) -- 252
-	local length = previous[3][1]:distance(____end[3][1]) -- 253
-	local function connect(next) -- 254
-		do -- 254
-			local k = 0 -- 255
-			while k < 3 do -- 255
-				icon:drawVertices({previous[k + 1], next[k + 1], next[k + 1 + 1], previous[k + 1 + 1]}) -- 256
-				k = k + 1 -- 255
-			end -- 255
-		end -- 255
-		previous = next -- 258
-	end -- 254
-	local correctedEnds = (alphaA ~= nil and 1 or 0) + (alphaB ~= nil and 1 or 0) -- 260
-	if length > halfPixel * correctedEnds then -- 260
-		local t = halfPixel / length -- 262
-		if alphaA ~= nil then -- 262
-			connect(section(t)) -- 263
-		end -- 263
-		if alphaB ~= nil then -- 263
-			connect(section(1 - t)) -- 264
-		end -- 264
-	end -- 264
-	connect(____end) -- 266
-end -- 236
-local function drawIconMesh(icon, mesh, size, halfPixel) -- 269
-	local scale = size / goIconSize -- 270
-	local solid = Color(4294967295) -- 271
-	local clear = Color(16777215) -- 272
-	local inner = {} -- 273
-	local outer = {} -- 274
-	local corners = {} -- 275
-	do -- 275
-		local k = 0 -- 276
-		while k < #mesh.corners do -- 276
-			corners[mesh.corners[k + 1]] = mesh.corners[k + 1 + 1] / 255 -- 277
-			k = k + 2 -- 276
-		end -- 276
-	end -- 276
+local function drawCornerEdge(icon, insideA, outsideA, insideB, outsideB, alphaA, alphaB, halfPixel) -- 225
+	local function section(t, middle) -- 229
+		if middle == nil then -- 229
+			middle = 0.5 -- 229
+		end -- 229
+		local inside = between(insideA[1], insideB[1], t) -- 230
+		local outside = between(outsideA[1], outsideB[1], t) -- 231
+		local function colorAt(coverage) -- 232
+			return Color( -- 232
+				255, -- 232
+				255, -- 232
+				255, -- 232
+				math.floor(255 * coverage + 0.5) -- 232
+			) -- 232
+		end -- 232
+		return { -- 233
+			{inside, insideA[2]}, -- 234
+			{ -- 235
+				between(outside, inside, 0.75), -- 235
+				colorAt(0.75 + 0.75 * (middle - 0.5)) -- 235
+			}, -- 235
+			{ -- 236
+				between(outside, inside, 0.5), -- 236
+				colorAt(middle) -- 236
+			}, -- 236
+			{outside, outsideA[2]} -- 237
+		} -- 237
+	end -- 229
+	local previous = section(0, alphaA) -- 240
+	local ____end = section(1, alphaB) -- 241
+	local length = previous[3][1]:distance(____end[3][1]) -- 242
+	local function connect(next) -- 243
+		do -- 243
+			local k = 0 -- 244
+			while k < 3 do -- 244
+				icon:drawVertices({previous[k + 1], next[k + 1], next[k + 1 + 1], previous[k + 1 + 1]}) -- 245
+				k = k + 1 -- 244
+			end -- 244
+		end -- 244
+		previous = next -- 247
+	end -- 243
+	local correctedEnds = (alphaA ~= nil and 1 or 0) + (alphaB ~= nil and 1 or 0) -- 249
+	if length > halfPixel * correctedEnds then -- 249
+		local t = halfPixel / length -- 251
+		if alphaA ~= nil then -- 251
+			connect(section(t)) -- 252
+		end -- 252
+		if alphaB ~= nil then -- 252
+			connect(section(1 - t)) -- 253
+		end -- 253
+	end -- 253
+	connect(____end) -- 255
+end -- 225
+local function drawIconMesh(icon, mesh, size, halfPixel) -- 258
+	local scale = size / goIconSize -- 259
+	local solid = Color(4294967295) -- 260
+	local clear = Color(16777215) -- 261
+	local inner = {} -- 262
+	local outer = {} -- 263
+	local corners = {} -- 264
+	do -- 264
+		local k = 0 -- 265
+		while k < #mesh.corners do -- 265
+			corners[mesh.corners[k + 1]] = mesh.corners[k + 1 + 1] / 255 -- 266
+			k = k + 2 -- 265
+		end -- 265
+	end -- 265
+	do -- 265
+		local i = 0 -- 268
+		while i < #mesh.vertices do -- 268
+			local x = mesh.vertices[i + 1] * scale -- 269
+			local y = size - mesh.vertices[i + 1 + 1] * scale -- 270
+			local dx = mesh.vertices[i + 2 + 1] * halfPixel -- 271
+			local dy = -mesh.vertices[i + 3 + 1] * halfPixel -- 272
+			inner[#inner + 1] = { -- 273
+				Vec2(x - dx, y - dy), -- 273
+				solid -- 273
+			} -- 273
+			outer[#outer + 1] = { -- 274
+				Vec2(x + dx, y + dy), -- 274
+				clear -- 274
+			} -- 274
+			i = i + 4 -- 268
+		end -- 268
+	end -- 268
+	icon:clear() -- 276
 	do -- 276
-		local i = 0 -- 279
-		while i < #mesh.vertices do -- 279
-			local x = mesh.vertices[i + 1] * scale -- 280
-			local y = size - mesh.vertices[i + 1 + 1] * scale -- 281
-			local dx = mesh.vertices[i + 2 + 1] * halfPixel -- 282
-			local dy = -mesh.vertices[i + 3 + 1] * halfPixel -- 283
-			inner[#inner + 1] = { -- 284
-				Vec2(x - dx, y - dy), -- 284
-				solid -- 284
-			} -- 284
-			outer[#outer + 1] = { -- 285
-				Vec2(x + dx, y + dy), -- 285
-				clear -- 285
-			} -- 285
-			i = i + 4 -- 279
-		end -- 279
-	end -- 279
-	icon:clear() -- 287
-	do -- 287
-		local i = 0 -- 288
-		while i < #mesh.indices do -- 288
-			icon:drawVertices({inner[mesh.indices[i + 1] + 1], inner[mesh.indices[i + 1 + 1] + 1], inner[mesh.indices[i + 2 + 1] + 1]}) -- 289
-			i = i + 3 -- 288
-		end -- 288
-	end -- 288
-	local start = 0 -- 292
-	for ____, count in ipairs(mesh.rings) do -- 293
-		local ____end = start + count -- 294
-		do -- 294
-			local i = start -- 295
-			while i < ____end do -- 295
-				local next = i + 1 == ____end and start or i + 1 -- 296
-				if corners[i] ~= nil or corners[next] ~= nil then -- 296
-					drawCornerEdge( -- 298
-						icon, -- 298
-						inner[i + 1], -- 298
-						outer[i + 1], -- 298
-						inner[next + 1], -- 298
-						outer[next + 1], -- 298
-						corners[i], -- 298
-						corners[next], -- 298
-						halfPixel -- 298
-					) -- 298
-				else -- 298
-					icon:drawVertices({inner[i + 1], inner[next + 1], outer[next + 1], outer[i + 1]}) -- 300
-				end -- 300
-				i = i + 1 -- 295
-			end -- 295
-		end -- 295
-		start = ____end -- 303
-	end -- 303
-end -- 269
+		local i = 0 -- 277
+		while i < #mesh.indices do -- 277
+			icon:drawVertices({inner[mesh.indices[i + 1] + 1], inner[mesh.indices[i + 1 + 1] + 1], inner[mesh.indices[i + 2 + 1] + 1]}) -- 278
+			i = i + 3 -- 277
+		end -- 277
+	end -- 277
+	local start = 0 -- 281
+	for ____, count in ipairs(mesh.rings) do -- 282
+		local ____end = start + count -- 283
+		do -- 283
+			local i = start -- 284
+			while i < ____end do -- 284
+				local next = i + 1 == ____end and start or i + 1 -- 285
+				if corners[i] ~= nil or corners[next] ~= nil then -- 285
+					drawCornerEdge( -- 287
+						icon, -- 287
+						inner[i + 1], -- 287
+						outer[i + 1], -- 287
+						inner[next + 1], -- 287
+						outer[next + 1], -- 287
+						corners[i], -- 287
+						corners[next], -- 287
+						halfPixel -- 287
+					) -- 287
+				else -- 287
+					icon:drawVertices({inner[i + 1], inner[next + 1], outer[next + 1], outer[i + 1]}) -- 289
+				end -- 289
+				i = i + 1 -- 284
+			end -- 284
+		end -- 284
+		start = ____end -- 292
+	end -- 292
+end -- 258
 --- Render tintable, antialiased Lucide geometry in normal scene order.
-function ____exports.createGoIcon(name, size, color) -- 308
-	if color == nil then -- 308
-		color = goTheme.buttonText -- 308
-	end -- 308
-	local icon = DrawNode() -- 309
-	icon.size = Size(size, size) -- 310
-	local tint = Color(color) -- 311
-	icon.color3 = tint:toColor3() -- 312
-	icon.opacity = tint.opacity -- 313
-	local mesh = getIconMesh(name) -- 315
-	local lastHalfPixel = 0 -- 316
-	local beforeDraw = Node() -- 318
-	icon:addChild(beforeDraw, -1) -- 319
-	beforeDraw:onRender(function() -- 320
-		local origin = icon:convertToWorldSpace(Vec2.zero) -- 321
-		local pixelsPerUnit = origin:distance(icon:convertToWorldSpace(Vec2(1, 0))) * View.scale -- 322
-		if pixelsPerUnit > 0 then -- 322
-			local halfPixel = math.min(0.5 / pixelsPerUnit, size / goIconSize) -- 324
-			if math.abs(halfPixel - lastHalfPixel) > halfPixel * 0.1 then -- 324
-				lastHalfPixel = halfPixel -- 327
-				drawIconMesh(icon, mesh, size, halfPixel) -- 328
-			end -- 328
-		end -- 328
-		return false -- 331
-	end) -- 320
-	return icon -- 333
-end -- 308
-function ____exports.GoIcon(props) -- 336
-	local size = props.size or 20 -- 337
-	return React.createElement( -- 338
-		"custom-node", -- 338
-		{ -- 338
-			x = (props.x or 0) + size / 2, -- 338
-			y = (props.y or 0) + size / 2, -- 338
-			onCreate = function() return ____exports.createGoIcon(props.name, size, props.color) end -- 338
-		} -- 338
-	) -- 338
-end -- 336
-return ____exports -- 336
+function ____exports.createGoIcon(name, size, color) -- 297
+	if color == nil then -- 297
+		color = goTheme.buttonText -- 297
+	end -- 297
+	local icon = DrawNode() -- 298
+	icon.size = Size(size, size) -- 299
+	local tint = Color(color) -- 300
+	icon.color3 = tint:toColor3() -- 301
+	icon.opacity = tint.opacity -- 302
+	local mesh = goIconMeshes[name] -- 304
+	local lastHalfPixel = 0 -- 305
+	local beforeDraw = Node() -- 307
+	icon:addChild(beforeDraw, -1) -- 308
+	beforeDraw:onRender(function() -- 309
+		local origin = icon:convertToWorldSpace(Vec2.zero) -- 310
+		local pixelsPerUnit = origin:distance(icon:convertToWorldSpace(Vec2(1, 0))) * View.scale -- 311
+		if pixelsPerUnit > 0 then -- 311
+			local halfPixel = math.min(0.5 / pixelsPerUnit, size / goIconSize) -- 313
+			if math.abs(halfPixel - lastHalfPixel) > halfPixel * 0.1 then -- 313
+				lastHalfPixel = halfPixel -- 316
+				drawIconMesh(icon, mesh, size, halfPixel) -- 317
+			end -- 317
+		end -- 317
+		return false -- 320
+	end) -- 309
+	return icon -- 322
+end -- 297
+function ____exports.GoIcon(props) -- 325
+	local size = props.size or 20 -- 326
+	return React.createElement( -- 327
+		"custom-node", -- 327
+		{ -- 327
+			x = (props.x or 0) + size / 2, -- 327
+			y = (props.y or 0) + size / 2, -- 327
+			onCreate = function() return ____exports.createGoIcon(props.name, size, props.color) end -- 327
+		} -- 327
+	) -- 327
+end -- 325
+return ____exports -- 325

@@ -9,7 +9,7 @@ npm ci --prefix Tools/design
 npm run icons --prefix Tools/design
 ```
 
-The generator expands Lucide’s SVG strokes with round joins and caps, merges overlapping strokes and triangulates the resulting outlines. It writes the [contours and triangles](../../Assets/Image/GoUI/icon-meshes.json), the [typed icon names](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. At the requested size and tint, `GoIcon` uses a native `DrawNode` to draw the solid interior and fade coverage across one display pixel along each contour, including holes.
+The generator expands Lucide’s SVG strokes with round joins and caps, merges overlapping strokes and triangulates the resulting outlines. It writes the [typed icon names and mesh tables](../../Assets/Script/Dev/Mobile/GoIconPaths.ts) and the [Lucide and Feather license notices](../../Assets/Image/GoUI/Lucide-LICENSE.txt). Rebuild the Mobile runtime scripts with Dora to update the generated Lua. At the requested size and tint, `GoIcon` uses a native `DrawNode` to draw the solid interior and fade coverage across one display pixel along each contour, including holes.
 
 `Mobile/Motion.ts` supplies shared centered press feedback, leaving native touch bounds unchanged and resuming from the current animated value. Feed dragging uses the live card pose, 230ms cancellation, 280ms of alignment followed by a 280ms straight slide behind the slot opening, and a 180ms seated hold before launch. System reduced-motion skips decorative transforms.
 
