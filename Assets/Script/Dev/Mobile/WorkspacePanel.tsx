@@ -46,6 +46,27 @@ function needsBuild(path: string) {
 	return !declaration && ["ts", "tsx", "lua", "yue", "tl", "xml", "yarn"].indexOf(ext) >= 0;
 }
 
+// App.saveLog flushes the runtime logger and includes its rotated files.
+function recentLogLines(): string[] | undefined {
+	const folder = Path(Content.writablePath, ".download");
+	Content.mkdir(folder);
+	const file = Path(folder, "go-runtime-log.tmp");
+	if (!App.saveLog(file)) return undefined;
+	const raw = Content.load(file);
+	Content.remove(file);
+	let end = string.len(raw);
+	if (string.sub(raw, end, end) === "\n") end--;
+	const lines: string[] = [];
+	let stop = end;
+	for (let i = end; i >= 0 && lines.length < 100; i--) {
+		if (i === 0 || string.byte(raw, i) === 10) {
+			if (end > 0) lines.push(string.sub(raw, i + 1, string.sub(raw, stop, stop) === "\r" ? stop - 1 : stop));
+			stop = i - 1;
+		}
+	}
+	return lines.reverse();
+}
+
 type Panel = "files" | "changes" | "logs" | "settings" | "code" | "rename" | "rollback";
 export function startWorkspacePanel(options: {
 	state: WorkspaceState;
@@ -260,7 +281,7 @@ export function startWorkspacePanel(options: {
 					? {
 							files: "项目文件",
 							changes: "修改记录",
-							logs: "运行日志",
+							logs: "日志",
 							settings: "项目设置",
 							rename: "项目名称",
 							rollback: "回退本轮修改",
@@ -532,10 +553,10 @@ export function startWorkspacePanel(options: {
 					);
 				} else text(zh ? "当前没有待查看的修改" : "No changes to review");
 			} else {
-				const detail = options.getDetail();
-				if (detail.success && detail.steps.length > 0)
-					detail.steps.forEach((step) => text(`${step.status} · ${step.tool}\n${step.reason}`));
-				else text(zh ? "暂无运行记录" : "No activity yet");
+				const lines = recentLogLines();
+				if (!lines) text(zh ? "无法读取日志" : "Could not read log");
+				else if (lines.length === 0) text(zh ? "暂无日志" : "No logs yet");
+				else for (const line of lines) text(line);
 			}
 			const maxOffset = math.max(0, -y);
 			scrollContent = amount => {
@@ -548,6 +569,7 @@ export function startWorkspacePanel(options: {
 				w - 40,
 				math.max(h - 145, h - 145 - y),
 			);
+			if (panel === "logs") scrollContent(maxOffset);
 		}
 		if (conflict && panel === "code")
 			add(

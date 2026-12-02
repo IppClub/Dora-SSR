@@ -136,11 +136,11 @@ export function MobileChoiceButton(props: {
 				borderColor={props.selected ? goTheme.brand : goTheme.buttonBorder}
 			/>
 			<draw-node tag={props.tag ? `${props.tag}-radio` : undefined} x={17} y={20}>
-				<dot-shape radius={7} color={props.selected ? goTheme.text : goTheme.muted} />
+				<dot-shape radius={7} color={props.selected ? goTheme.onAccent : goTheme.muted} />
 				<dot-shape radius={5} color={props.selected ? goTheme.brand : goTheme.panel} />
 				{props.selected ? (
 					<draw-node tag={props.tag ? `${props.tag}-radio-dot` : undefined}>
-						<dot-shape radius={2.5} color={goTheme.text} />
+						<dot-shape radius={2.5} color={goTheme.onAccent} />
 					</draw-node>
 				) : undefined}
 			</draw-node>

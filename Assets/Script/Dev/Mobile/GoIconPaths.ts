@@ -31,4 +31,5 @@ export type GoIconName =
 	| "circle"
 	| "checked"
 	| "edit"
-	| "check";
+	| "check"
+	| "mic";

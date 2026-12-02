@@ -13,7 +13,7 @@ interface PlayOverlayOptions {
 const fontName = goTheme.font;
 const expandedWidth = 108;
 const collapsedTouchWidth = 26;
-const handleWidth = 19;
+const handleWidth = 6;
 const controlHeight = 44;
 const collapseDelay = 3;
 const dragThreshold = 5;
@@ -125,11 +125,8 @@ export function startMobilePlayOverlay(options: PlayOverlayOptions) {
 					<label x={(controlWidth + 26) / 2} y={gamepadExit ? 29 : controlHeight / 2} fontName={fontName}
 						fontSize={math.floor(14 * mobileFontScale)} text={zh ? "退出试玩" : "Exit"} color3={goTheme.text} />
 					{gamepadExit ? <label x={controlWidth / 2} y={10} fontName={fontName} fontSize={10} text="Back + Start" color3={goTheme.muted} /> : undefined}
-				</node> : <node x={collapsedTouchWidth - handleWidth} y={6}>
-					<RoundedSurface width={handleWidth + 5} height={controlHeight - 12} radius={7}
-						fillColor={goTheme.panelRaised} borderWidth={1} borderColor={goTheme.buttonBorder} />
-					<GoIcon name="back" x={2} y={9} size={14} color={goTheme.brand} />
-				</node>}
+				</node> : <RoundedSurface x={collapsedTouchWidth - handleWidth} y={5}
+					width={handleWidth} height={controlHeight - 10} radius={3} fillColor={0x99ffffff} />}
 			</node>
 		</node>);
 		if (scene) host.addChild(scene);

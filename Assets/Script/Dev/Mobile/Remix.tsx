@@ -85,11 +85,7 @@ const fontName = goTheme.font;
 
 // One layout rhythm for both composer rows, in logical (not framebuffer) pixels.
 const composerGap = 12;
-const composerBottom = 76;
-const composerHeight = 60;
-
-const modeBottom = composerBottom + composerHeight + composerGap;
-const composerTop = modeBottom + 40;
+const composerTop = 126;
 const transcriptBottom = composerTop + composerGap;
 
 const ellipsizeSingleLine = (text: string, width: number, fontSize: number) => {
@@ -137,7 +133,7 @@ function ActionButton(props: {
 	height?: number;
 	text: string;
 	tag?: string;
-	icon?: "up" | "stop";
+	icon?: "up" | "stop" | "mic";
 	primary?: boolean;
 	danger?: boolean;
 	disabled?: boolean;
@@ -752,8 +748,8 @@ export function startMobileRemix(options: RemixOptions) {
 		const stopping = hasActiveTask();
 		const layoutComposerBottom = 60;
 		const layoutComposerHeight = 54;
-		const layoutModeBottom = 122;
-		const layoutComposerTop = 164;
+		const toolbarBottom = bottom + 24;
+		const layoutComposerTop = composerTop;
 		layoutTranscriptBottom = layoutComposerTop + 12;
 		const contentWidth = safe.width - 32;
 		const voicePhase = voice.phase();
@@ -766,6 +762,9 @@ export function startMobileRemix(options: RemixOptions) {
 		const inputWidth = contentWidth - 24;
 
 		const modeStartX = left + 26;
+		const modeButtonWidth = safe.width < 360 ? 36 : 46;
+		const modelX = modeStartX + 2 * modeButtonWidth + 10;
+		const actionsX = left + safe.width - (voiceEnabled ? 100 : 60);
 
 		const questionnaire = detail.success ? detail.pendingQuestionnaire : undefined;
 		const question = questionnaire?.schema.questions[questionIndex];
@@ -791,7 +790,7 @@ export function startMobileRemix(options: RemixOptions) {
 		const compactHeaderStatus = useCompactHeaderStatus(safe);
 		compactHeaderStatusActive = compactHeaderStatus;
 
-		const modelButtonWidth = math.max(42, math.min(contentWidth - (voiceEnabled ? 132 : 70), 180));
+		const modelMaxWidth = math.max(14, math.min(actionsX - modelX - 8, 180));
 
 		const headerBackX = left + 12;
 		const headerTitleWidth = math.max(40, safe.width - 184);
@@ -802,13 +801,12 @@ export function startMobileRemix(options: RemixOptions) {
 		const selectedConfig = llmConfigs.find((item) => item.id === selectedLLMConfigId);
 		const switchPending = hasActiveTask() && taskLLMConfigId > 0 && taskLLMConfigId !== selectedLLMConfigId;
 		const modelName = selectedConfig?.name ?? (zh ? "配置 AI" : "Set up AI");
-		const modelNameLimit = 18;
-		const shortModelName = inputLength(modelName) > modelNameLimit ? `${inputSlice(modelName, 0, modelNameLimit)}…` : modelName;
-		const modelLabel = ellipsizeSingleLine(
-			`${switchPending ? (zh ? "下一轮·" : "Next·") : ""}${shortModelName}`,
-			modelButtonWidth - 22,
-			11,
-		);
+		const modelText = `${switchPending ? (zh ? "下一轮·" : "Next·") : ""}${modelName}`;
+		const modelLabel = modelMaxWidth >= 40 ? ellipsizeSingleLine(modelText, modelMaxWidth - 31, 12) : "";
+		const modelMeasure = Label(fontName, 12, true)!;
+		modelMeasure.text = modelLabel;
+		const modelButtonWidth = math.min(modelMaxWidth, math.max(36, math.ceil(modelMeasure.width) + 31));
+		modelMeasure.cleanup();
 
 		let swipeStart = Vec2.zero;
 		let swipeAxis: "none" | "horizontal" | "vertical" = "none";
@@ -1320,18 +1318,18 @@ export function startMobileRemix(options: RemixOptions) {
 								x={left + 16}
 								y={bottom + 16}
 								width={contentWidth}
-								height={148}
+								height={layoutComposerTop - 16}
 								radius={18}
 								fillColor={goTheme.panel}
 								borderWidth={1}
 								borderColor={goTheme.border}
 							/>
-							<RoundedSurface x={modeStartX - 2} y={bottom + layoutModeBottom} width={110} height={30} radius={7} fillColor={goTheme.panelRaised} />
+							<RoundedSurface x={modeStartX - 2} y={toolbarBottom + 1} width={2 * modeButtonWidth + 6} height={30} radius={7} fillColor={goTheme.panelRaised} />
 							<MobileButton
 								tag="remix-mode-code"
 								x={modeStartX}
-								y={bottom + layoutModeBottom + 2}
-								width={52}
+								y={toolbarBottom + 3}
+								width={modeButtonWidth}
 								height={26}
 								fontSize={11}
 								text={zh ? "执行" : "Code"}
@@ -1342,9 +1340,9 @@ export function startMobileRemix(options: RemixOptions) {
 							/>
 							<MobileButton
 								tag="remix-mode-plan"
-								x={modeStartX + 54}
-								y={bottom + layoutModeBottom + 2}
-								width={52}
+								x={modeStartX + modeButtonWidth + 2}
+								y={toolbarBottom + 3}
+								width={modeButtonWidth}
 								height={26}
 								fontSize={11}
 								text={zh ? "计划" : "Plan"}
@@ -1368,8 +1366,8 @@ export function startMobileRemix(options: RemixOptions) {
 							) : undefined}
 							<node
 								tag="remix-model-config"
-								x={left + 28}
-								y={bottom + 23}
+								x={modelX}
+								y={toolbarBottom + 1}
 								width={modelButtonWidth}
 								height={30}
 								anchorX={0}
@@ -1379,21 +1377,22 @@ export function startMobileRemix(options: RemixOptions) {
 								onMount={pressFeedback}
 								onTapped={configureLLM}
 							>
-								<GoIcon name="dropdown" x={modelButtonWidth - 14} y={8} size={14} color={goTheme.muted} />
+								<RoundedSurface width={modelButtonWidth} height={30} radius={7} fillColor={goTheme.panelRaised} />
+								<GoIcon name="dropdown" x={modelLabel === "" ? (modelButtonWidth - 12) / 2 : modelButtonWidth - 18} y={9} size={12} color={goTheme.muted} />
 								<label
-									x={0}
+									x={8}
 									y={15}
 									anchorX={0}
 									fontName={fontName}
-									fontSize={11}
+									fontSize={12}
 									text={modelLabel}
-									color3={goTheme.muted}
+									color3={goTheme.buttonText}
 									alignment={TextAlign.Left}
 								/>
 							</node>
 						</node>
 					) : undefined}
-					{voiceEnabled && !voiceActive && !questionnaire ? <ActionButton tag="remix-voice" x={left + safe.width - 128} y={bottom + 24} width={60} height={32} text={zh ? "语音" : "Voice"} disabled={!canSubmit()} onTapped={startVoice} /> : undefined}
+					{voiceEnabled && !voiceActive && !questionnaire ? <ActionButton tag="remix-voice" x={actionsX} y={bottom + 24} width={32} height={32} text="" icon="mic" disabled={!canSubmit()} onTapped={startVoice} /> : undefined}
 					{stopping || (questionnaire === undefined && !voiceActive) ? (
 						<ActionButton
 							tag={stopping ? "remix-stop" : "remix-send"}

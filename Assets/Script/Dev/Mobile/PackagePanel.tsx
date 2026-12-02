@@ -211,7 +211,7 @@ export function startPackagePanel(options: {
 		const actionWidth = (width - 52) / 2;
 		const statusLabel = (x: number, y: number, textWidth: number) => <label tag="mobile-package-status" x={x} y={y} anchorX={0} anchorY={1} fontName={goTheme.font} fontSize={14} text={status} color3={(failed || templateError ? goTheme.danger : goTheme.muted) % 0x1000000} textWidth={textWidth} alignment={TextAlign.Left} />;
 		const node = toNode(<node x={-App.visualSize.width / 2} y={-App.visualSize.height / 2} anchorX={0} anchorY={0} width={App.visualSize.width} height={App.visualSize.height} touchEnabled={true} swallowTouches={true}>
-			<draw-node><rect-shape centerX={App.visualSize.width / 2} centerY={App.visualSize.height / 2} width={App.visualSize.width} height={App.visualSize.height} fillColor={0x502b3026} /></draw-node>
+			<draw-node><rect-shape centerX={App.visualSize.width / 2} centerY={App.visualSize.height / 2} width={App.visualSize.width} height={App.visualSize.height} fillColor={0x50000000} /></draw-node>
 			<node tag="mobile-package-sheet" x={safe.left + (safe.width - width) / 2} y={safe.bottom + (template ? (safe.height - height) / 2 : 8)} width={width} height={height} anchorX={0} anchorY={0}>
 				<MobilePanelSurface width={width} height={height} />
 				<label x={20} y={height - titleTop} anchorX={0} anchorY={1} fontName={goTheme.headingFont} fontSize={22} color3={goTheme.text % 0x1000000} text={title} textWidth={width - 40} alignment={TextAlign.Left} />
