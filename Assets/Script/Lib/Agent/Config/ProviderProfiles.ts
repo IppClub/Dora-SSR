@@ -11,6 +11,13 @@ export const DEEPSEEK_WEB_TOOLS_URL = DEEPSEEK_ORIGIN + "/v1/tools";
 
 export const FAST_GLM_TOOL_DECISION_OPTIONS = {reasoning_effort: "minimal"};
 
+export function getProviderRequestHeaders(url: string, sessionId: string): string[] {
+	let endpoint = url.trim();
+	while (endpoint.endsWith("/")) endpoint = endpoint.slice(0, -1);
+	if (endpoint !== "https://opencode.ai/inference/go/openai/v1/chat/completions") return [];
+	return ["User-Agent: DoraSSR-Agent", `x-opencode-session: ${sessionId}`];
+}
+
 // Explicit reasoning settings take precedence over the tool-decision default.
 export function useFastGlmToolDecision(model: string, options: Record<string, unknown>): boolean {
 	const name = model.toLowerCase();

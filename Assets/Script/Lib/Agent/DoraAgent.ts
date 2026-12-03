@@ -2660,6 +2660,10 @@ async function runCodingAgentAsync(options: CodingAgentRunOptions): Promise<Codi
 		return { success: false, message: llmConfigRes.message };
 	}
 	const llmConfig = {...llmConfigRes.config};
+	// A saved session keeps its routing identity across turns and resumed runs.
+	llmConfig.requestSessionId = options.sessionId !== undefined
+		? `dora-session-${options.sessionId}`
+		: AgentUtils.createLocalToolCallId();
 	const disabledAgentTools = (options.disabledAgentTools ?? []).slice();
 	const visionEnabled = disabledAgentTools.indexOf("analyze_image") < 0;
 	const visionBinding = visionEnabled ? resolveTaskVisionBinding(llmConfig, AgentUtils.getSavedLLMConfigs) : undefined;

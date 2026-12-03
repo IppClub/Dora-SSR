@@ -2720,271 +2720,272 @@ local function runCodingAgentAsync(options) -- 2651
 			return ____awaiter_resolve(nil, {success = false, message = llmConfigRes.message}) -- 2656
 		end -- 2656
 		local llmConfig = __TS__ObjectAssign({}, llmConfigRes.config) -- 2662
-		local disabledAgentTools = __TS__ArraySlice(options.disabledAgentTools or ({})) -- 2663
-		local visionEnabled = __TS__ArrayIndexOf(disabledAgentTools, "analyze_image") < 0 -- 2664
-		local ____visionEnabled_106 -- 2665
-		if visionEnabled then -- 2665
-			____visionEnabled_106 = resolveTaskVisionBinding(llmConfig, AgentUtils.getSavedLLMConfigs) -- 2665
-		else -- 2665
-			____visionEnabled_106 = nil -- 2665
-		end -- 2665
-		local visionBinding = ____visionEnabled_106 -- 2665
-		local visionUnavailable = visionEnabled and not visionBinding -- 2666
-		if visionUnavailable then -- 2666
-			disabledAgentTools[#disabledAgentTools + 1] = "analyze_image" -- 2667
-		end -- 2667
-		local taskRes = options.taskId ~= nil and ({success = true, taskId = options.taskId}) or Tools.createTask(normalizedPrompt, options.workMode or "code") -- 2668
-		if not taskRes.success then -- 2668
-			return ____awaiter_resolve(nil, {success = false, message = taskRes.message}) -- 2668
-		end -- 2668
-		local compressor = __TS__New(MemoryCompressor, { -- 2675
-			compressionTargetThreshold = 0.5, -- 2676
-			maxCompressionRounds = 3, -- 2677
-			projectDir = options.workDir, -- 2678
-			llmConfig = llmConfig, -- 2679
-			promptPack = options.promptPack, -- 2680
-			scope = options.memoryScope -- 2681
-		}) -- 2681
-		local persistedSession = compressor:getStorage():readSessionState() -- 2683
-		local effectiveUserQuery = normalizedPrompt -- 2684
-		if options.resumeConversation == true and __TS__StringTrim(normalizedPrompt) == "" then -- 2684
-			do -- 2684
-				local i = #persistedSession.messages - 1 -- 2686
-				while i >= 0 do -- 2686
-					local message = persistedSession.messages[i + 1] -- 2687
-					if isTaskInstruction(message) and type(message.content) == "string" and __TS__StringTrim(message.content) ~= "" then -- 2687
-						effectiveUserQuery = message.content -- 2689
-						break -- 2690
-					end -- 2690
-					i = i - 1 -- 2686
-				end -- 2686
-			end -- 2686
-		end -- 2686
-		local promptPack = compressor:getPromptPack() -- 2694
-		local freshProject = inspectFreshProject(options.workDir) -- 2695
-		local freshProjectBuildPending = freshProject.fresh -- 2696
-		local freshProjectCodeFile = freshProject.codeFile -- 2697
-		local shared = { -- 2699
-			inputSource = options.inputSource, -- 2700
-			handoffSource = options.handoffSource, -- 2701
-			memoryScope = options.memoryScope or "main", -- 2702
-			sessionId = options.sessionId, -- 2703
-			taskId = taskRes.taskId, -- 2704
-			role = options.role or "main", -- 2705
-			maxSteps = math.max( -- 2706
-				1, -- 2706
-				math.floor(options.maxSteps or AgentConfig.AGENT_DEFAULTS.maxSteps) -- 2706
-			), -- 2706
-			llmMaxTry = math.max( -- 2707
-				1, -- 2707
-				math.floor(options.llmMaxTry or AgentConfig.AGENT_DEFAULTS.llmMaxTry) -- 2707
-			), -- 2707
-			step = math.max( -- 2708
-				0, -- 2708
-				math.floor(options.initialStep or 0) -- 2708
-			), -- 2708
-			agentStepCount = math.max( -- 2709
-				0, -- 2709
-				math.floor(options.initialAgentStepCount or 0) -- 2709
-			), -- 2709
-			done = false, -- 2710
-			stopToken = options.stopToken or ({stopped = false}), -- 2711
-			repeatedOutput = __TS__New(RepeatedOutputRecovery), -- 2712
-			response = "", -- 2713
-			userQuery = effectiveUserQuery, -- 2714
-			workingDir = options.workDir, -- 2715
-			useChineseResponse = options.useChineseResponse == true, -- 2716
-			workMode = options.workMode or "code", -- 2717
-			llmOptions = buildRawLLMOptions(llmConfig, options.llmOptions), -- 2718
-			visionBinding = visionBinding, -- 2719
-			visionUnavailable = visionUnavailable, -- 2720
-			llmConfig = llmConfig, -- 2721
-			onEvent = options.onEvent, -- 2722
-			promptPack = promptPack, -- 2723
-			history = {}, -- 2724
-			messages = persistedSession.messages, -- 2725
-			lastConsolidatedIndex = persistedSession.lastConsolidatedIndex, -- 2726
-			carryMessageIndex = persistedSession.carryMessageIndex, -- 2727
-			resumeCheckpointPending = persistedSession.lastConsolidatedIndex > 0, -- 2728
-			workflow = {freshProjectBuildPending = freshProjectBuildPending, freshProjectCodeFile = freshProjectCodeFile, hasSpawnedSubAgentThisTask = false, delegatedForegroundBatches = 0}, -- 2729
-			memory = {compressor = compressor}, -- 2736
-			skills = {loader = AgentSkills.createSkillsLoader({ -- 2740
-				projectDir = options.workDir, -- 2742
-				disabledAgentTools = disabledAgentTools, -- 2743
-				workMode = options.workMode or "code", -- 2744
-				allowedAgentTools = AgentToolRegistry.getAllowedToolsForRole(options.role or "main", {workMode = options.workMode or "code", disabledAgentTools = disabledAgentTools}) -- 2745
-			})}, -- 2745
-			spawnSubAgent = options.spawnSubAgent, -- 2751
-			listSubAgents = options.listSubAgents, -- 2752
-			publishQuestionnaire = options.publishQuestionnaire, -- 2753
-			disabledAgentTools = disabledAgentTools, -- 2754
-			tokenUsage = options.initialTokenUsage -- 2755
-		} -- 2755
-		local ____hasReturned, ____returnValue -- 2755
-		local ____try = __TS__AsyncAwaiter(function() -- 2755
-			restoreValidationState(shared) -- 2759
-			if shared.workMode == "plan" then -- 2759
-				local planDocuments = AgentRuntimePolicy.ensureAgentPlanDocuments(shared.workingDir) -- 2761
-				if not planDocuments.success then -- 2761
-					Tools.setTaskStatus(shared.taskId, "FAILED") -- 2763
-					____hasReturned = true -- 2764
-					____returnValue = {success = false, taskId = shared.taskId, message = planDocuments.message} -- 2764
-					return -- 2764
-				end -- 2764
-			end -- 2764
-			emitAgentEvent(shared, { -- 2767
-				type = "task_started", -- 2768
-				sessionId = shared.sessionId, -- 2769
-				taskId = shared.taskId, -- 2770
-				prompt = shared.userQuery, -- 2771
-				workDir = shared.workingDir, -- 2772
-				maxSteps = shared.maxSteps, -- 2773
-				resumed = options.resumeTask == true -- 2774
-			}) -- 2774
-			if shared.stopToken.stopped then -- 2774
-				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2777
-				____hasReturned = true -- 2778
-				____returnValue = emitAgentTaskFinishEvent( -- 2778
-					shared, -- 2778
-					false, -- 2778
-					getCancelledReason(shared) -- 2778
-				) -- 2778
-				return -- 2778
-			end -- 2778
-			Tools.setTaskStatus(shared.taskId, "RUNNING") -- 2780
-			local ____temp_107 -- 2781
-			if options.resumeConversation == true then -- 2781
-				____temp_107 = nil -- 2781
-			else -- 2781
-				____temp_107 = getPromptCommand(shared.userQuery) -- 2781
-			end -- 2781
-			local promptCommand = ____temp_107 -- 2781
-			if promptCommand == "clear" then -- 2781
-				____hasReturned = true -- 2783
-				____returnValue = clearSessionHistory(shared) -- 2783
-				return -- 2783
-			end -- 2783
-			if promptCommand == "compact" then -- 2783
-				if shared.role == "sub" then -- 2783
-					Tools.setTaskStatus(shared.taskId, "FAILED") -- 2787
-					____hasReturned = true -- 2788
-					____returnValue = emitAgentTaskFinishEvent(shared, false, shared.useChineseResponse and "子代理会话不支持 /compact。" or "Sub-agent sessions do not support /compact.") -- 2788
-					return -- 2788
-				end -- 2788
-				____hasReturned = true -- 2796
-				____returnValue = __TS__Await(compactAllHistory(shared)) -- 2796
-				return -- 2796
-			end -- 2796
-			__TS__Await(maybeCompressHistory(shared, true, options.resumeConversation == true and "" or normalizedPrompt)) -- 2798
-			if shared.stopToken.stopped then -- 2798
-				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2800
-				____hasReturned = true -- 2801
-				____returnValue = emitAgentTaskFinishEvent( -- 2801
-					shared, -- 2801
-					false, -- 2801
-					getCancelledReason(shared) -- 2801
-				) -- 2801
-				return -- 2801
-			end -- 2801
-			if options.resumeConversation ~= true then -- 2801
-				appendConversationMessage(shared, { -- 2804
-					role = "user", -- 2805
-					content = normalizedPrompt, -- 2806
-					inputKind = "prompt", -- 2807
-					inputId = options.inputId, -- 2807
-					taskId = shared.taskId -- 2807
-				}) -- 2807
-				persistHistoryState(shared) -- 2809
-				if options.inputId ~= nil then -- 2809
-					local ____opt_108 = shared.inputSource -- 2809
-					if ____opt_108 ~= nil then -- 2809
-						____opt_108.delivered(options.inputId, 0) -- 2810
-					end -- 2810
-				end -- 2810
-			end -- 2810
-			local flow = __TS__New(CodingAgentFlow, shared.role) -- 2812
-			__TS__Await(flow:run(shared)) -- 2813
-			if shared.stopToken.stopped then -- 2813
-				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2815
-				____hasReturned = true -- 2816
-				____returnValue = emitAgentTaskFinishEvent( -- 2816
-					shared, -- 2816
-					false, -- 2816
-					getCancelledReason(shared) -- 2816
-				) -- 2816
-				return -- 2816
-			end -- 2816
-			if shared.error then -- 2816
-				____hasReturned = true -- 2819
-				____returnValue = finalizeAgentFailure(shared, shared.response and shared.response ~= "" and shared.response or shared.error) -- 2819
-				return -- 2819
-			end -- 2819
-			if shared.workflow.waitingQuestionnaireId ~= nil then -- 2819
-				Tools.setTaskStatus(shared.taskId, "WAITING_USER") -- 2823
-				emitAgentEvent(shared, { -- 2824
-					type = "task_waiting_for_user", -- 2825
-					sessionId = shared.sessionId, -- 2826
-					taskId = shared.taskId, -- 2827
-					step = shared.step, -- 2828
-					questionnaireId = shared.workflow.waitingQuestionnaireId -- 2829
-				}) -- 2829
-				____hasReturned = true -- 2831
-				____returnValue = { -- 2831
-					success = true, -- 2832
-					taskId = shared.taskId, -- 2833
-					message = shared.useChineseResponse and "等待用户填写调查问卷。" or "Waiting for questionnaire feedback.", -- 2834
-					steps = shared.step, -- 2835
-					waitingForUser = true, -- 2836
-					questionnaireId = shared.workflow.waitingQuestionnaireId -- 2837
-				} -- 2837
-				return -- 2831
-			end -- 2831
-			local ____isFinalDecisionTurn_result_112 = isFinalDecisionTurn(shared) -- 2840
-			if ____isFinalDecisionTurn_result_112 then -- 2840
-				local ____opt_110 = shared.completion -- 2840
-				____isFinalDecisionTurn_result_112 = (____opt_110 and ____opt_110.outcome) == "partial" -- 2840
-			end -- 2840
-			if ____isFinalDecisionTurn_result_112 then -- 2840
-				Tools.setTaskStatus(shared.taskId, "FAILED") -- 2841
-				____hasReturned = true -- 2842
-				____returnValue = emitAgentTaskFinishEvent(shared, false, shared.response or (shared.useChineseResponse and "本轮达到处理上限，工作尚未完成。" or "This task reached its processing limit with work remaining.")) -- 2842
-				return -- 2842
-			end -- 2842
-			refreshSessionContextEstimate(shared, "after_response") -- 2845
-			Tools.setTaskStatus(shared.taskId, "DONE") -- 2846
-			____hasReturned = true -- 2847
-			____returnValue = emitAgentTaskFinishEvent(shared, true, shared.response or (shared.useChineseResponse and "任务完成。" or "Task completed.")) -- 2847
-			return -- 2847
-		end) -- 2847
-		____try = ____try.catch( -- 2847
-			____try, -- 2847
-			function(____, e) -- 2847
-				return __TS__AsyncAwaiter(function() -- 2847
-					____hasReturned = true -- 2850
-					____returnValue = finalizeAgentFailure( -- 2850
-						shared, -- 2850
-						tostring(e) -- 2850
-					) -- 2850
-					return -- 2850
-				end) -- 2850
-			end -- 2850
-		) -- 2850
-		__TS__Await(____try) -- 2758
-		if ____hasReturned then -- 2758
-			return ____awaiter_resolve(nil, ____returnValue) -- 2758
-		end -- 2758
-	end) -- 2758
+		llmConfig.requestSessionId = options.sessionId ~= nil and "dora-session-" .. tostring(options.sessionId) or AgentUtils.createLocalToolCallId() -- 2664
+		local disabledAgentTools = __TS__ArraySlice(options.disabledAgentTools or ({})) -- 2667
+		local visionEnabled = __TS__ArrayIndexOf(disabledAgentTools, "analyze_image") < 0 -- 2668
+		local ____visionEnabled_106 -- 2669
+		if visionEnabled then -- 2669
+			____visionEnabled_106 = resolveTaskVisionBinding(llmConfig, AgentUtils.getSavedLLMConfigs) -- 2669
+		else -- 2669
+			____visionEnabled_106 = nil -- 2669
+		end -- 2669
+		local visionBinding = ____visionEnabled_106 -- 2669
+		local visionUnavailable = visionEnabled and not visionBinding -- 2670
+		if visionUnavailable then -- 2670
+			disabledAgentTools[#disabledAgentTools + 1] = "analyze_image" -- 2671
+		end -- 2671
+		local taskRes = options.taskId ~= nil and ({success = true, taskId = options.taskId}) or Tools.createTask(normalizedPrompt, options.workMode or "code") -- 2672
+		if not taskRes.success then -- 2672
+			return ____awaiter_resolve(nil, {success = false, message = taskRes.message}) -- 2672
+		end -- 2672
+		local compressor = __TS__New(MemoryCompressor, { -- 2679
+			compressionTargetThreshold = 0.5, -- 2680
+			maxCompressionRounds = 3, -- 2681
+			projectDir = options.workDir, -- 2682
+			llmConfig = llmConfig, -- 2683
+			promptPack = options.promptPack, -- 2684
+			scope = options.memoryScope -- 2685
+		}) -- 2685
+		local persistedSession = compressor:getStorage():readSessionState() -- 2687
+		local effectiveUserQuery = normalizedPrompt -- 2688
+		if options.resumeConversation == true and __TS__StringTrim(normalizedPrompt) == "" then -- 2688
+			do -- 2688
+				local i = #persistedSession.messages - 1 -- 2690
+				while i >= 0 do -- 2690
+					local message = persistedSession.messages[i + 1] -- 2691
+					if isTaskInstruction(message) and type(message.content) == "string" and __TS__StringTrim(message.content) ~= "" then -- 2691
+						effectiveUserQuery = message.content -- 2693
+						break -- 2694
+					end -- 2694
+					i = i - 1 -- 2690
+				end -- 2690
+			end -- 2690
+		end -- 2690
+		local promptPack = compressor:getPromptPack() -- 2698
+		local freshProject = inspectFreshProject(options.workDir) -- 2699
+		local freshProjectBuildPending = freshProject.fresh -- 2700
+		local freshProjectCodeFile = freshProject.codeFile -- 2701
+		local shared = { -- 2703
+			inputSource = options.inputSource, -- 2704
+			handoffSource = options.handoffSource, -- 2705
+			memoryScope = options.memoryScope or "main", -- 2706
+			sessionId = options.sessionId, -- 2707
+			taskId = taskRes.taskId, -- 2708
+			role = options.role or "main", -- 2709
+			maxSteps = math.max( -- 2710
+				1, -- 2710
+				math.floor(options.maxSteps or AgentConfig.AGENT_DEFAULTS.maxSteps) -- 2710
+			), -- 2710
+			llmMaxTry = math.max( -- 2711
+				1, -- 2711
+				math.floor(options.llmMaxTry or AgentConfig.AGENT_DEFAULTS.llmMaxTry) -- 2711
+			), -- 2711
+			step = math.max( -- 2712
+				0, -- 2712
+				math.floor(options.initialStep or 0) -- 2712
+			), -- 2712
+			agentStepCount = math.max( -- 2713
+				0, -- 2713
+				math.floor(options.initialAgentStepCount or 0) -- 2713
+			), -- 2713
+			done = false, -- 2714
+			stopToken = options.stopToken or ({stopped = false}), -- 2715
+			repeatedOutput = __TS__New(RepeatedOutputRecovery), -- 2716
+			response = "", -- 2717
+			userQuery = effectiveUserQuery, -- 2718
+			workingDir = options.workDir, -- 2719
+			useChineseResponse = options.useChineseResponse == true, -- 2720
+			workMode = options.workMode or "code", -- 2721
+			llmOptions = buildRawLLMOptions(llmConfig, options.llmOptions), -- 2722
+			visionBinding = visionBinding, -- 2723
+			visionUnavailable = visionUnavailable, -- 2724
+			llmConfig = llmConfig, -- 2725
+			onEvent = options.onEvent, -- 2726
+			promptPack = promptPack, -- 2727
+			history = {}, -- 2728
+			messages = persistedSession.messages, -- 2729
+			lastConsolidatedIndex = persistedSession.lastConsolidatedIndex, -- 2730
+			carryMessageIndex = persistedSession.carryMessageIndex, -- 2731
+			resumeCheckpointPending = persistedSession.lastConsolidatedIndex > 0, -- 2732
+			workflow = {freshProjectBuildPending = freshProjectBuildPending, freshProjectCodeFile = freshProjectCodeFile, hasSpawnedSubAgentThisTask = false, delegatedForegroundBatches = 0}, -- 2733
+			memory = {compressor = compressor}, -- 2740
+			skills = {loader = AgentSkills.createSkillsLoader({ -- 2744
+				projectDir = options.workDir, -- 2746
+				disabledAgentTools = disabledAgentTools, -- 2747
+				workMode = options.workMode or "code", -- 2748
+				allowedAgentTools = AgentToolRegistry.getAllowedToolsForRole(options.role or "main", {workMode = options.workMode or "code", disabledAgentTools = disabledAgentTools}) -- 2749
+			})}, -- 2749
+			spawnSubAgent = options.spawnSubAgent, -- 2755
+			listSubAgents = options.listSubAgents, -- 2756
+			publishQuestionnaire = options.publishQuestionnaire, -- 2757
+			disabledAgentTools = disabledAgentTools, -- 2758
+			tokenUsage = options.initialTokenUsage -- 2759
+		} -- 2759
+		local ____hasReturned, ____returnValue -- 2759
+		local ____try = __TS__AsyncAwaiter(function() -- 2759
+			restoreValidationState(shared) -- 2763
+			if shared.workMode == "plan" then -- 2763
+				local planDocuments = AgentRuntimePolicy.ensureAgentPlanDocuments(shared.workingDir) -- 2765
+				if not planDocuments.success then -- 2765
+					Tools.setTaskStatus(shared.taskId, "FAILED") -- 2767
+					____hasReturned = true -- 2768
+					____returnValue = {success = false, taskId = shared.taskId, message = planDocuments.message} -- 2768
+					return -- 2768
+				end -- 2768
+			end -- 2768
+			emitAgentEvent(shared, { -- 2771
+				type = "task_started", -- 2772
+				sessionId = shared.sessionId, -- 2773
+				taskId = shared.taskId, -- 2774
+				prompt = shared.userQuery, -- 2775
+				workDir = shared.workingDir, -- 2776
+				maxSteps = shared.maxSteps, -- 2777
+				resumed = options.resumeTask == true -- 2778
+			}) -- 2778
+			if shared.stopToken.stopped then -- 2778
+				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2781
+				____hasReturned = true -- 2782
+				____returnValue = emitAgentTaskFinishEvent( -- 2782
+					shared, -- 2782
+					false, -- 2782
+					getCancelledReason(shared) -- 2782
+				) -- 2782
+				return -- 2782
+			end -- 2782
+			Tools.setTaskStatus(shared.taskId, "RUNNING") -- 2784
+			local ____temp_107 -- 2785
+			if options.resumeConversation == true then -- 2785
+				____temp_107 = nil -- 2785
+			else -- 2785
+				____temp_107 = getPromptCommand(shared.userQuery) -- 2785
+			end -- 2785
+			local promptCommand = ____temp_107 -- 2785
+			if promptCommand == "clear" then -- 2785
+				____hasReturned = true -- 2787
+				____returnValue = clearSessionHistory(shared) -- 2787
+				return -- 2787
+			end -- 2787
+			if promptCommand == "compact" then -- 2787
+				if shared.role == "sub" then -- 2787
+					Tools.setTaskStatus(shared.taskId, "FAILED") -- 2791
+					____hasReturned = true -- 2792
+					____returnValue = emitAgentTaskFinishEvent(shared, false, shared.useChineseResponse and "子代理会话不支持 /compact。" or "Sub-agent sessions do not support /compact.") -- 2792
+					return -- 2792
+				end -- 2792
+				____hasReturned = true -- 2800
+				____returnValue = __TS__Await(compactAllHistory(shared)) -- 2800
+				return -- 2800
+			end -- 2800
+			__TS__Await(maybeCompressHistory(shared, true, options.resumeConversation == true and "" or normalizedPrompt)) -- 2802
+			if shared.stopToken.stopped then -- 2802
+				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2804
+				____hasReturned = true -- 2805
+				____returnValue = emitAgentTaskFinishEvent( -- 2805
+					shared, -- 2805
+					false, -- 2805
+					getCancelledReason(shared) -- 2805
+				) -- 2805
+				return -- 2805
+			end -- 2805
+			if options.resumeConversation ~= true then -- 2805
+				appendConversationMessage(shared, { -- 2808
+					role = "user", -- 2809
+					content = normalizedPrompt, -- 2810
+					inputKind = "prompt", -- 2811
+					inputId = options.inputId, -- 2811
+					taskId = shared.taskId -- 2811
+				}) -- 2811
+				persistHistoryState(shared) -- 2813
+				if options.inputId ~= nil then -- 2813
+					local ____opt_108 = shared.inputSource -- 2813
+					if ____opt_108 ~= nil then -- 2813
+						____opt_108.delivered(options.inputId, 0) -- 2814
+					end -- 2814
+				end -- 2814
+			end -- 2814
+			local flow = __TS__New(CodingAgentFlow, shared.role) -- 2816
+			__TS__Await(flow:run(shared)) -- 2817
+			if shared.stopToken.stopped then -- 2817
+				Tools.setTaskStatus(shared.taskId, "STOPPED") -- 2819
+				____hasReturned = true -- 2820
+				____returnValue = emitAgentTaskFinishEvent( -- 2820
+					shared, -- 2820
+					false, -- 2820
+					getCancelledReason(shared) -- 2820
+				) -- 2820
+				return -- 2820
+			end -- 2820
+			if shared.error then -- 2820
+				____hasReturned = true -- 2823
+				____returnValue = finalizeAgentFailure(shared, shared.response and shared.response ~= "" and shared.response or shared.error) -- 2823
+				return -- 2823
+			end -- 2823
+			if shared.workflow.waitingQuestionnaireId ~= nil then -- 2823
+				Tools.setTaskStatus(shared.taskId, "WAITING_USER") -- 2827
+				emitAgentEvent(shared, { -- 2828
+					type = "task_waiting_for_user", -- 2829
+					sessionId = shared.sessionId, -- 2830
+					taskId = shared.taskId, -- 2831
+					step = shared.step, -- 2832
+					questionnaireId = shared.workflow.waitingQuestionnaireId -- 2833
+				}) -- 2833
+				____hasReturned = true -- 2835
+				____returnValue = { -- 2835
+					success = true, -- 2836
+					taskId = shared.taskId, -- 2837
+					message = shared.useChineseResponse and "等待用户填写调查问卷。" or "Waiting for questionnaire feedback.", -- 2838
+					steps = shared.step, -- 2839
+					waitingForUser = true, -- 2840
+					questionnaireId = shared.workflow.waitingQuestionnaireId -- 2841
+				} -- 2841
+				return -- 2835
+			end -- 2835
+			local ____isFinalDecisionTurn_result_112 = isFinalDecisionTurn(shared) -- 2844
+			if ____isFinalDecisionTurn_result_112 then -- 2844
+				local ____opt_110 = shared.completion -- 2844
+				____isFinalDecisionTurn_result_112 = (____opt_110 and ____opt_110.outcome) == "partial" -- 2844
+			end -- 2844
+			if ____isFinalDecisionTurn_result_112 then -- 2844
+				Tools.setTaskStatus(shared.taskId, "FAILED") -- 2845
+				____hasReturned = true -- 2846
+				____returnValue = emitAgentTaskFinishEvent(shared, false, shared.response or (shared.useChineseResponse and "本轮达到处理上限，工作尚未完成。" or "This task reached its processing limit with work remaining.")) -- 2846
+				return -- 2846
+			end -- 2846
+			refreshSessionContextEstimate(shared, "after_response") -- 2849
+			Tools.setTaskStatus(shared.taskId, "DONE") -- 2850
+			____hasReturned = true -- 2851
+			____returnValue = emitAgentTaskFinishEvent(shared, true, shared.response or (shared.useChineseResponse and "任务完成。" or "Task completed.")) -- 2851
+			return -- 2851
+		end) -- 2851
+		____try = ____try.catch( -- 2851
+			____try, -- 2851
+			function(____, e) -- 2851
+				return __TS__AsyncAwaiter(function() -- 2851
+					____hasReturned = true -- 2854
+					____returnValue = finalizeAgentFailure( -- 2854
+						shared, -- 2854
+						tostring(e) -- 2854
+					) -- 2854
+					return -- 2854
+				end) -- 2854
+			end -- 2854
+		) -- 2854
+		__TS__Await(____try) -- 2762
+		if ____hasReturned then -- 2762
+			return ____awaiter_resolve(nil, ____returnValue) -- 2762
+		end -- 2762
+	end) -- 2762
 end -- 2651
-function ____exports.runCodingAgent(options, callback) -- 2854
-	local ____self_113 = runCodingAgentAsync(options) -- 2854
-	____self_113["then"]( -- 2854
-		____self_113, -- 2854
-		function(____, result) return callback(result) end, -- 2856
-		function(____, errorValue) return callback({ -- 2857
-			success = false, -- 2858
-			taskId = options.taskId, -- 2859
-			message = "coding agent failed before finalization: " .. tostring(errorValue) -- 2860
-		}) end -- 2860
-	) -- 2860
-end -- 2854
-return ____exports -- 2854
+function ____exports.runCodingAgent(options, callback) -- 2858
+	local ____self_113 = runCodingAgentAsync(options) -- 2858
+	____self_113["then"]( -- 2858
+		____self_113, -- 2858
+		function(____, result) return callback(result) end, -- 2860
+		function(____, errorValue) return callback({ -- 2861
+			success = false, -- 2862
+			taskId = options.taskId, -- 2863
+			message = "coding agent failed before finalization: " .. tostring(errorValue) -- 2864
+		}) end -- 2864
+	) -- 2864
+end -- 2858
+return ____exports -- 2858
