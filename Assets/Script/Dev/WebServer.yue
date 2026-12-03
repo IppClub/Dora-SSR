@@ -2305,15 +2305,21 @@ HttpServer\post "/run/status", ->
 	Entry.getCurrentEntryStatus!
 
 HttpServer\postSchedule "/run", (req): success: false ->
-	switch req when {body: {:file, :asProj}}
+	switch req when {body: {:file}}
+		return success: false unless type(file) == "string" and file ~= ""
 		if not Content\isAbsolutePath file
 			devFile = Path Content.writablePath, file
 			file = devFile if Content\exist devFile
+		:asProj = req.body
+		isDir = Content\exist(file) and Content\isdir(file)
+		return success: false if isDir and asProj == false
 		import "Script.Dev.Entry"
 		local workDir
-		if asProj
+		if asProj or (isDir and asProj == nil)
 			projectRoot = req.body.projectRoot
-			workDir = if projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
+			workDir = if isDir
+				file
+			elseif projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 				projectRoot
 			else
 				getProjectDirFromFile file
