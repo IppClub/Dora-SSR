@@ -6,7 +6,8 @@ These notes were verified against a real Dora SSR 1.10.2.7 Windows run on 2026-1
 
 | API | Meaning | What to use it for |
 | --- | --- | --- |
-| `View.size` | Game-facing view size in pixels used by the 2D camera. It is buffer pixels divided by `View.scale`; with scale 1 it equals the framebuffer dimensions. [measured 1.10.2.7] | Camera zoom, world/content rect, screen-space bars. |
+| `View.size` | Game-facing view size used by the 2D camera. The engine rounds each framebuffer dimension down after dividing by `View.scale`. | Camera zoom, game-view content rect, `Touch.viewLocation`. |
+| `App.bufferSize` | Actual framebuffer dimensions in pixels. `Director.ui` uses these dimensions with its origin at the center. | Screen-space bars and HUD under `Director.ui`. |
 | `App.visualSize` | Logical window size after device-pixel-ratio conversion. | OS/logical coordinates, converting `App.safeArea`. |
 | `App.winSize` | Size in SDL window units. On high-DPI desktops it can differ from buffer pixels. Settable on desktop; not on Android/iOS. | Window-level input, test harness resize. |
 | `App.safeArea` | `Rect` in visual coordinates, bottom-left origin, already excluding system insets. Desktop returns the full visual rect. [source: `Source/Basic/Application.cpp`; the mobile inset sign is not device-verified] | HUD/button insets on mobile. |
@@ -29,7 +30,7 @@ contentW = DESIGN_W * scale
 contentH = DESIGN_H * scale
 ```
 
-The content rect is centered at `(0, 0)` in `Director.entry`/`Director.ui` screen-center coordinates:
+The content rect is centered at `(0, 0)` in game-view coordinates:
 
 ```text
 left   = -View.size.width / 2
@@ -87,29 +88,30 @@ if (camera) {
 
 ## Bars in screen space
 
-`Director.ui` has screen-center origin and is not affected by the game camera zoom. Draw four filled rectangles around the content rect with the same left/right/bottom/top values used for hit testing. The minimal `DrawNode` pattern is in `SKILL.md`; do not duplicate it here.
+`Director.ui` uses a centered framebuffer projection independent of the game camera's zoom. Multiply the centered content rect's X coordinates by `App.bufferSize.width / View.size.width` and its Y coordinates by `App.bufferSize.height / View.size.height`. Draw from those inner edges to the outer framebuffer bounds `±App.bufferSize.width / 2` and `±App.bufferSize.height / 2`. The measured ratios account for rounding in `View.size`. The minimal `DrawNode` pattern is in `SKILL.md`.
 
 Do not put bars under a scaled content root, and do not let a full-screen background root cover them. Do not use the game clear color as the bar color without checking it.
 
 ## Safe area
 
-`App.safeArea` is in visual coordinates with a bottom-left origin. The origin comes from the engine source; a desktop full-screen rect cannot distinguish bottom-left from top-left, so verify the sign on a notched device before relying on it. Convert it to view-center coordinates before insetting HUD:
+`App.safeArea` is in visual coordinates with a bottom-left origin. The origin comes from the engine source; a desktop full-screen rect cannot distinguish bottom-left from top-left, so verify the sign on a notched device before relying on it. For a HUD under `Director.ui`, convert it to centered framebuffer coordinates:
 
 ```ts
-const sx = View.size.width / App.visualSize.width;
-const sy = View.size.height / App.visualSize.height;
-const safeLeft = App.safeArea.x * sx - View.size.width / 2;
-const safeBottom = App.safeArea.y * sy - View.size.height / 2;
-const safeRight = (App.safeArea.x + App.safeArea.width) * sx - View.size.width / 2;
-const safeTop = (App.safeArea.y + App.safeArea.height) * sy - View.size.height / 2;
+const { width, height } = App.bufferSize;
+const sx = width / App.visualSize.width;
+const sy = height / App.visualSize.height;
+const safeLeft = App.safeArea.x * sx - width / 2;
+const safeBottom = App.safeArea.y * sy - height / 2;
+const safeRight = (App.safeArea.x + App.safeArea.width) * sx - width / 2;
+const safeTop = (App.safeArea.y + App.safeArea.height) * sy - height / 2;
 ```
 
-On desktop these values are the full view rect. On mobile they exclude notches and system bars. Keep critical HUD inside this rect; do not inset the entire game content unless the design requires it.
+For a HUD laid out in game-view coordinates, use `View.size` as the target size instead. On desktop these values span the full target rect. On mobile they exclude notches and system bars. Keep critical HUD inside this rect; do not inset the entire game content unless the design requires it.
 
 ## Input
 
 - `Touch.location` is in the touched node's local coordinates. Node-local hit testing normally handles a scaled content root correctly.
-- `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Convert it to the screen-centered coordinates used by the bars before comparing bounds.
+- `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Center it and compare it with the original game-view content bounds before the conversion used to draw the bars.
 - If a full-window input node exists, reject touches outside the content rect when bars must not receive gameplay input:
 
 ```ts
