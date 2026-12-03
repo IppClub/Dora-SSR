@@ -6,9 +6,9 @@ These notes were verified against a real Dora SSR 1.10.2.7 Windows run on 2026-1
 
 | API | Meaning | What to use it for |
 | --- | --- | --- |
-| `View.size` | Game-facing view size in pixels used by the 2D camera. It is buffer pixels divided by `View.scale`; with scale 1 it equals the buffer/window pixels. [measured 1.10.2.7] | Camera zoom, world/content rect, screen-space bars. |
+| `View.size` | Game-facing view size in pixels used by the 2D camera. It is buffer pixels divided by `View.scale`; with scale 1 it equals the framebuffer dimensions. [measured 1.10.2.7] | Camera zoom, world/content rect, screen-space bars. |
 | `App.visualSize` | Logical window size after device-pixel-ratio conversion. | OS/logical coordinates, converting `App.safeArea`. |
-| `App.winSize` | Operating-system window size in pixels. Settable on desktop; not on Android/iOS. | Window-level input, test harness resize. |
+| `App.winSize` | Size in SDL window units. On high-DPI desktops it can differ from buffer pixels. Settable on desktop; not on Android/iOS. | Window-level input, test harness resize. |
 | `App.safeArea` | `Rect` in visual coordinates, bottom-left origin, already excluding system insets. Desktop returns the full visual rect. [source: `Source/Basic/Application.cpp`; the mobile inset sign is not device-verified] | HUD/button insets on mobile. |
 
 Measured example: a 1024x768 desktop window reported `App.winSize = 1024x768`, `View.size = 1024x768`, `App.visualSize = 683x512`, and `App.safeArea = (0,0,683,512)`. `App.devicePixelRatio` was about 1.5. Do not assume `View.size == App.visualSize`.
@@ -109,12 +109,15 @@ On desktop these values are the full view rect. On mobile they exclude notches a
 ## Input
 
 - `Touch.location` is in the touched node's local coordinates. Node-local hit testing normally handles a scaled content root correctly.
-- `Touch.viewLocation` is in the current view's logical coordinates. Use it when comparing against the content rect or implementing manual hit tests.
+- `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Convert it to the screen-centered coordinates used by the bars before comparing bounds.
 - If a full-window input node exists, reject touches outside the content rect when bars must not receive gameplay input:
 
 ```ts
-if (touch.viewLocation.x < contentLeft || touch.viewLocation.x > contentRight ||
-	touch.viewLocation.y < contentBottom || touch.viewLocation.y > contentTop) {
+const viewSize = View.size;
+const p = touch.viewLocation;
+const x = p.x - viewSize.width / 2;
+const y = p.y - viewSize.height / 2;
+if (x < contentLeft || x > contentRight || y < contentBottom || y > contentTop) {
 	return;
 }
 ```

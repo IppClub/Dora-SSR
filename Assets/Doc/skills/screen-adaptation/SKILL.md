@@ -61,13 +61,13 @@ Prefer one small adapter function or module. Do not scatter magic numbers throug
 
 ## Implement
 
-- Apply adaptation at the real entry path before the first presented frame, and recompute on `Director.entry.onAppChange` when `name === "Size"`. Some resize paths call the callback before `View.size` reflects the new size. Prefer a cheap per-frame `ensureFit()` that compares `View.size` with the last applied size and returns immediately when unchanged, or defer one frame.
+- Apply adaptation at the real entry path before the first presented frame. Check `View.size` again on subsequent frames and recompute only when its dimensions change. Some resize paths report `Size` before the new dimensions are available.
 - Use `View.size` for the camera/world scale. Use `App.visualSize` only when converting logical/OS coordinates. Use `App.winSize` only for window-level input or test harnesses.
 - Center explicitly. If content is centered at `(0, 0)`, setting `camera.position = Vec2(0, 0)` is safe only when the game does not use the camera position for gameplay. Otherwise wrap the scene in a content root and offset that root.
 - Do not rely on `camera.zoom` alone to create visible bars. Zoom preserves scale; the area outside the design rect still shows scene or background.
 - Scaling a content root can leave child world transforms stale after a same-mode resize in some engine versions (measured in Dora SSR 1.10.2.7, 2026-12-02). Prefer camera zoom for a scene-only game. If you use a root scale, rebuild or refresh the affected transforms and test 1600x900 -> 2400x1080, not only orientation changes.
 - Draw letterbox bars in screen space, normally `Director.ui`, using four `DrawNode` rectangles around the content rect. Do not draw bars inside the scaled content root, where they will scale and clip. Do not let a full-screen background root cover the bars.
-- Keep touch hit areas aligned with the visible content. `Touch.location` is node-local; `Touch.viewLocation` is view-logical. If a full-window input node receives touches, reject events outside the content rect or attach input to a content-sized node.
+- Keep touch hit areas aligned with the visible content. `Touch.location` is node-local; `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Subtract half of each view dimension before comparing it with a screen-centered content rect. If a full-window input node receives touches, reject events outside the content rect or attach input to a content-sized node.
 - Respect `App.safeArea` for notches, rounded corners, and system bars. On desktop it is the full visual rect; on mobile it contains insets. Convert it into the coordinate space where the HUD lives before insetting. If mobile/notch support is in scope and you did not map it, report that as an unverified limitation instead of claiming full phone support.
 - Avoid double adaptation. If the engine/content viewport already crops the game, do not apply another camera fit or another set of bars.
 - Do not assume the game clear color is black. Use an explicit bar color and keep it consistent.
@@ -87,9 +87,15 @@ const BAR = Color(8, 10, 14, 255);
 const bars = DrawNode();
 bars.addTo(Director.ui);
 
-const fit = () => {
-	const vw = View.size.width;
-	const vh = View.size.height;
+let lastWidth = 0;
+let lastHeight = 0;
+
+const ensureFit = () => {
+	const { width: vw, height: vh } = View.size;
+	if (vw <= 0 || vh <= 0 || (vw === lastWidth && vh === lastHeight)) return;
+	lastWidth = vw;
+	lastHeight = vh;
+
 	const scale = Math.min(vw / DESIGN_W, vh / DESIGN_H);
 	const camera = tolua.cast(Director.currentCamera, TypeName.Camera2D);
 	if (camera) {
@@ -118,9 +124,10 @@ const fit = () => {
 	if (contentTop < top) bars.drawRect(Rect(Vec2(left, contentTop), Size(vw, top - contentTop)), BAR);
 };
 
-fit();
-Director.entry.onAppChange((name) => {
-	if (name === "Size") fit();
+ensureFit();
+bars.schedule(() => {
+	ensureFit();
+	return false;
 });
 ```
 
@@ -132,25 +139,14 @@ Do not claim adaptation from code inspection alone. Build and exercise the real 
 
 1. Build the authored entry with the project's normal build path.
 2. Run at least 16:9, 4:3, 9:16, and 1:1. Add a tall phone ratio such as 19.5:9 when available. Also run one same-mode resize (for example 1600x900 -> 2400x1080) and one orientation change (for example 1080x1920 -> 1920x1080); these catch stale transform and stale `View.size` bugs that first-frame captures miss.
-3. In a Dora Agent `execute_command` Lua task, resize the desktop window and capture the real entry:
-
-```lua
-App.fullScreen = false
-App.winSize = Size(1024, 768)
-sleep(1)
-local r = previewGame({entry = "init.ts", captureAtSeconds = {1}})
-print(r.success, r.message or "", r.files and table.concat(r.files, ",") or "")
-```
-
-`previewGame` allows 1-3 increasing capture times from 0 to 10 seconds, saves PNGs under `.agent/vision`, has a 40-second internal timeout, and has a task budget of 3 batches / 6 frames. Do not mix it with `enterEntryAsync` in the same command. If the budget would exceed 6 frames, prioritize 16:9, 9:16, 4:3 (3 frames) + one same-mode resize + one orientation change (2 frames) = 5 frames / 2 batches; use deterministic geometry assertions for the remaining ratios and label them geometry-verified, not visually verified.
-
-4. Read back the runtime values after each resize: `View.size`, `App.visualSize`, `App.safeArea`, applied `camera.zoom`, and the content rect. If the requested `App.winSize` was clamped by the display and the read-back differs, mark that viewport not verified instead of treating the screenshot as proof. Assert the content aspect and bounds numerically before judging appearance.
-5. If image analysis is available, inspect each capture for stretched sprites/text, clipped critical HUD, centering, stable bars, safe-area content, and touch/mouse hits. If image analysis is not available, do not claim visual pass; report the captures and the deterministic geometry results separately, and list visual judgment as unverified.
+3. Exercise both resize transitions while the same entry instance is running. After each resize, read back `App.winSize`, `View.size`, `App.visualSize`, `App.safeArea`, the applied scale, and the content rect. Assert aspect, bounds, centering, and expected scale after the new size settles. If the platform clamps the requested window, report the size actually exercised and mark the requested size unverified. Check that gameplay state survives the transition.
+4. For visual review, use the capture command in `references/acceptance.md`. Prioritize representative landscape and portrait views. Each `previewGame` call starts the entry and captures at the requested times. Use one batch per target window unless a test harness changes the viewport during that same run.
+5. Inspect available captures for stretch, clipping, centering, clear bars, and readable HUD. Exercise mouse and touch hit areas separately, including a press inside the content and one in a bar. Report geometry, visual, and input evidence separately.
 6. Exercise the core loop (for example bet -> race -> settle -> restart), not only the first frame. A screenshot does not prove gameplay.
 7. When measuring node bounds in test code, `Node.convertToWorldSpace` already includes the node anchor. Do not add the anchor offset a second time.
 8. Restore `App.winSize` and `App.fullScreen` to the user's original values after testing. Do not commit `.agent/vision` artifacts into the repository. Do not silently lower the design resolution to make text fit; report that as a design decision.
 
-If `execute_command` is unavailable, make the source changes and explicitly report "not run, not verified"; do not claim adaptation passed.
+If `execute_command` is unavailable, use the normal project runner. Mark runtime checks as unverified if the entry cannot be run.
 
 `references/acceptance.md` contains the matrix, rubric, and failure signatures. Score each rubric dimension and report the 0-14 total; below 10 is not fully adapted.
 
