@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "b20941819f85040086e0ba7fc9cfeaf7bded69f6a20d99b493156d018de0fe24",
+  "delta_patch_sha256": "a55b4951f8b99b36891aa68274e7183f7878f2c415ce4aab1d2af44340de9470",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -151,7 +151,7 @@
       "path": "drivers/gles3/rasterizer_scene_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "776739ffe09ba556c90bbec987d900ec035954ef0443d6607ab71c6c9a83019c",
+      "canonical_sha256": "df061fb369ee0e2ed1f7564f68bb337c695aef661654fcc6ae47ab8cc79c5a86",
       "upstream_canonical_sha256": "6d0719c9cd2caf685a9825028183bdf058081d7bc92d4b27ed2587f39b081221"
     },
     {
@@ -172,8 +172,15 @@
       "path": "drivers/gles3/storage/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "5cb847532f01d453a2e20b02bcf2333c7147d43d83242daa05b38e0ec01b6d6b",
+      "canonical_sha256": "38fbaa5d9f3cf122c380664fb9d5f43a4b51c9d680ec09f3c050ff8d19cd3f8d",
       "upstream_canonical_sha256": "061ffc38fe2a378b61661c90bce54ffe4c5a7724c4c95d3c9acc0b300a67e6ad"
+    },
+    {
+      "path": "drivers/gles3/storage/texture_storage.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "7facafd2a172d5a022371f51bf580182b57ff1108850924a9e5e38801fa7c359",
+      "upstream_canonical_sha256": "7e28363633cf294046546c664da823907f9c35945ae96ccdf795f66c0a812db1"
     },
     {
       "path": "drivers/metal/rendering_device_driver_metal.cpp",
