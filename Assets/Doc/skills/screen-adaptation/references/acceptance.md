@@ -6,13 +6,13 @@ Use this after the implementation builds. The point is to separate build success
 
 For a 1920x1080 landscape design:
 
-| Viewport | Window | Expected content | Expected bars | Evidence |
+| Viewport | View.size | Expected content | Expected bars | Evidence |
 | --- | --- | --- | --- | --- |
-| 16:9 | 1920x1080 | 1920x1080 | none | screenshot + note |
-| 4:3 | 1024x768 | 1024x576 | 96 px top/bottom | screenshot + note |
-| 9:16 | 1080x1920 | 1080x607.5 | 656.25 px top/bottom | screenshot + note |
-| 1:1 | 1080x1080 | 1080x607.5 | 236.25 px top/bottom | screenshot + note |
-| tall phone | 1080x2340 | 1080x607.5 | ~866 px top/bottom | screenshot + note |
+| 16:9 | 1920x1080 | 1920x1080 | none | geometry + optional capture |
+| 4:3 | 1024x768 | 1024x576 | 96 px top/bottom | geometry + optional capture |
+| 9:16 | 1080x1920 | 1080x607.5 | 656.25 px top/bottom | geometry + optional capture |
+| 1:1 | 1080x1080 | 1080x607.5 | 236.25 px top/bottom | geometry + optional capture |
+| tall phone | 1080x2340 | 1080x607.5 | ~866 px top/bottom | geometry + optional capture |
 
 For a 1080x1920 portrait design, swap the design dimensions and recompute. Do not copy the landscape numbers blindly.
 
@@ -21,23 +21,31 @@ Also test two resize transitions that first-frame captures miss:
 - same-mode: 1600x900 -> 2400x1080;
 - orientation change: 1080x1920 -> 1920x1080.
 
-Check that the applied scale, centering, bars, and widget positions all update. A stale `View.size` or stale child transform can leave the first frame correct and the resized frame wrong.
+Perform both transitions without restarting the entry. Use a test-only in-game resize harness or resize the running window and instrument the live game. Wait for the requested size to settle and check applied scale, centering, bars, widget positions, and retained gameplay state. Record clamped targets as unverified and record any different sizes that actually ran.
 
 ## Commands
 
-Build with the project's normal path, then use the Agent Lua command to resize and capture the real entry:
+Build and stop any manually running game before previewing that entry. Use an Agent Lua command for each selected fixed-window visual check. Set the command's `timeoutSeconds` to at least 50:
 
 ```lua
-App.fullScreen = false
-App.winSize = Size(1024, 768)
+local oldSize, oldFullScreen = App.winSize, App.fullScreen
+App.winSize = Size(1024, 768) -- Also exits full screen.
 sleep(1)
-local r = previewGame({entry = "init.ts", captureAtSeconds = {1}})
-print(r.success, r.files and table.concat(r.files, ",") or "")
+if App.winSize.width == 1024 and App.winSize.height == 768 then
+	local r = previewGame({entry = "init.ts", captureAtSeconds = {1}})
+	print(r.success, r.message or "", r.files and table.concat(r.files, ",") or "")
+else
+	print("Requested viewport unverified", App.winSize.width, App.winSize.height)
+end
+App.winSize = oldSize
+App.fullScreen = oldFullScreen
 ```
 
-`previewGame` allows 1-3 increasing capture times from 0 to 10 seconds and has a task budget of 3 batches / 6 frames. Do not mix it with `enterEntryAsync` in the same command. Use `captureAtSeconds` values that show the main gameplay or HUD state, not only a splash screen. If the entry file is not `init.ts`, use the built project-relative Lua entry. Restore `App.winSize` and `App.fullScreen` after testing.
+Run this on a desktop Dora runtime where the command and preview share the same window. Studio can run previews in a separate Player, so changing the command host's window does not select the Player viewport. Use a Player-side resize harness or run the check directly in the target runtime in that case. Compare the capture dimensions with the actual buffer size. On high-DPI displays, `App.winSize` can use window units while the capture uses buffer pixels. Compare the resulting aspect ratio and verify `View.size` inside the entry when `View.scale` differs from 1.
 
-`previewGame` captures the full window, including bars. That is what the player sees. Do not crop the screenshot before judging the bars.
+`previewGame` starts the entry for each call. The capture times are 1–3 strictly increasing values from 0 through 10 seconds within that run. Normally use one or two batches, with the third reserved for a failed attempt or a high-confidence blocker. The task limit is 3 batches / 6 frames. Use one frame per chosen fixed viewport unless you need more gameplay coverage. Use geometry checks for the remaining viewports and both resize transitions. A transition capture is meaningful only if the same running entry resized between frames. Do not mix `previewGame` and `enterEntryAsync` in the same command.
+
+Keep the bars in the captured frame. A capture can show the layout and bars. Test input by actually exercising the controls and checking the result.
 
 ## Rubric
 
@@ -95,6 +103,6 @@ viewport | capture | verified by | result | notes
 tall     | .agent/vision/...png | visual/geometry | pass | bars ~866 px
 ```
 
-If image analysis is unavailable, use `geometry` for every row and add a sentence that visual judgment is unverified. If `execute_command` is unavailable, report "not run, not verified" instead of filling the table.
+If image analysis is unavailable, use `geometry` for every row and add a sentence that visual judgment is unverified. If the entry cannot be run, report which runtime checks remain unverified.
 
 Also report the build result, the acceptance score, and any runtime or input limitation. "Build passed" is not adaptation evidence. Do not commit `.agent/vision` artifacts. Do not silently reduce the design resolution to make text fit; report that as a design decision.
