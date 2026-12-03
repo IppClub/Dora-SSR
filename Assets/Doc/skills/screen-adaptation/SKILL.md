@@ -34,7 +34,7 @@ Read the entry and the existing layout before choosing a policy:
 4. Check input: `Touch.location`, `Touch.viewLocation`, `Touch.worldLocation`, full-window input nodes, and any manual coordinate conversion.
 5. Check project memory for an orientation or design-size decision: `.agent/plan/PLAN.md`, `.agent/plan/PROGRESS.md`, `.agent/main/`, `AGENTS.md`, docs. If none exists, do not block; state the assumed default.
 6. Check whether the engine already provides a content viewport. If `View.size` already equals the intended content area, do not add a second fit or a second set of bars.
-7. Check `View.scale`. `View.size` is in buffer/scaled pixels; `App.visualSize` is logical. Do not mix them in one conversion.
+7. Check `View.scale`. `View.size` is the scaled game view, `App.bufferSize` is the framebuffer size used by `Director.ui`, and `App.visualSize` is logical.
 
 ## Decide
 
@@ -61,24 +61,23 @@ Prefer one small adapter function or module. Do not scatter magic numbers throug
 
 ## Implement
 
-- Apply adaptation at the real entry path before the first presented frame. Check `View.size` again on subsequent frames and recompute only when its dimensions change. Some resize paths report `Size` before the new dimensions are available.
+- Apply adaptation at the real entry path before the first presented frame. Check `View.size` and `App.bufferSize` again on subsequent frames and recompute when either size changes. Some resize paths report `Size` before the new dimensions are available.
 - Use `View.size` for the camera/world scale. Use `App.visualSize` only when converting logical/OS coordinates. Use `App.winSize` only for window-level input or test harnesses.
 - Center explicitly. If content is centered at `(0, 0)`, setting `camera.position = Vec2(0, 0)` is safe only when the game does not use the camera position for gameplay. Otherwise wrap the scene in a content root and offset that root.
 - Do not rely on `camera.zoom` alone to create visible bars. Zoom preserves scale; the area outside the design rect still shows scene or background.
 - Scaling a content root can leave child world transforms stale after a same-mode resize in some engine versions (measured in Dora SSR 1.10.2.7, 2026-12-02). Prefer camera zoom for a scene-only game. If you use a root scale, rebuild or refresh the affected transforms and test 1600x900 -> 2400x1080, not only orientation changes.
-- Draw letterbox bars in screen space, normally `Director.ui`, using four `DrawNode` rectangles around the content rect. Do not draw bars inside the scaled content root, where they will scale and clip. Do not let a full-screen background root cover the bars.
-- Keep touch hit areas aligned with the visible content. `Touch.location` is node-local; `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Subtract half of each view dimension before comparing it with a screen-centered content rect. If a full-window input node receives touches, reject events outside the content rect or attach input to a content-sized node.
+- Draw letterbox bars in `Director.ui` using four `DrawNode` rectangles. Convert content bounds from the centered game view to framebuffer coordinates using `App.bufferSize / View.size` per axis. Keep bars outside the scaled content root and above any full-screen background.
+- Keep touch hit areas aligned with the visible content. `Touch.location` is node-local; `Touch.viewLocation` uses `View.size` units with a bottom-left origin. Subtract half of each view dimension and compare with the centered content rect in game-view units. If a full-window input node receives touches, reject events outside the content rect or attach input to a content-sized node.
 - Respect `App.safeArea` for notches, rounded corners, and system bars. On desktop it is the full visual rect; on mobile it contains insets. Convert it into the coordinate space where the HUD lives before insetting. If mobile/notch support is in scope and you did not map it, report that as an unverified limitation instead of claiming full phone support.
 - Avoid double adaptation. If the engine/content viewport already crops the game, do not apply another camera fit or another set of bars.
 - Do not assume the game clear color is black. Use an explicit bar color and keep it consistent.
-- If `View.scale` is changed by the game, recompute the content rect after the change; `View.size` is buffer divided by scale.
 
 ### Minimal verified pattern
 
 This is the verified 2D scene pattern; adapt names and structure. It assumes the design content is centered at the world origin. Full math and coordinate-space notes are in `references/dora-letterbox.md`.
 
 ```ts
-import { Color, Director, DrawNode, Rect, Size, TypeName, Vec2, View, tolua } from "Dora";
+import { App, Color, Director, DrawNode, Rect, Size, TypeName, Vec2, View, tolua } from "Dora";
 
 const DESIGN_W = 1920;
 const DESIGN_H = 1080;
@@ -87,14 +86,20 @@ const BAR = Color(8, 10, 14, 255);
 const bars = DrawNode();
 bars.addTo(Director.ui);
 
-let lastWidth = 0;
-let lastHeight = 0;
+let lastViewWidth = 0;
+let lastViewHeight = 0;
+let lastBufferWidth = 0;
+let lastBufferHeight = 0;
 
 const ensureFit = () => {
 	const { width: vw, height: vh } = View.size;
-	if (vw <= 0 || vh <= 0 || (vw === lastWidth && vh === lastHeight)) return;
-	lastWidth = vw;
-	lastHeight = vh;
+	const { width: bw, height: bh } = App.bufferSize;
+	if (vw <= 0 || vh <= 0 || bw <= 0 || bh <= 0) return;
+	if (vw === lastViewWidth && vh === lastViewHeight && bw === lastBufferWidth && bh === lastBufferHeight) return;
+	lastViewWidth = vw;
+	lastViewHeight = vh;
+	lastBufferWidth = bw;
+	lastBufferHeight = bh;
 
 	const scale = Math.min(vw / DESIGN_W, vh / DESIGN_H);
 	const camera = tolua.cast(Director.currentCamera, TypeName.Camera2D);
@@ -106,22 +111,23 @@ const ensureFit = () => {
 		camera.position = Vec2(0, 0);
 	}
 
-	const cw = DESIGN_W * scale;
-	const ch = DESIGN_H * scale;
-	const left = -vw / 2;
-	const right = vw / 2;
-	const bottom = -vh / 2;
-	const top = vh / 2;
+	// Map centered game-view coordinates to the UI camera's framebuffer coordinates.
+	const cw = DESIGN_W * scale * (bw / vw);
+	const ch = DESIGN_H * scale * (bh / vh);
+	const left = -bw / 2;
+	const right = bw / 2;
+	const bottom = -bh / 2;
+	const top = bh / 2;
 	const contentLeft = -cw / 2;
 	const contentRight = cw / 2;
 	const contentBottom = -ch / 2;
 	const contentTop = ch / 2;
 
 	bars.clear();
-	if (contentLeft > left) bars.drawRect(Rect(Vec2(left, bottom), Size(contentLeft - left, vh)), BAR);
-	if (contentRight < right) bars.drawRect(Rect(Vec2(contentRight, bottom), Size(right - contentRight, vh)), BAR);
-	if (contentBottom > bottom) bars.drawRect(Rect(Vec2(left, bottom), Size(vw, contentBottom - bottom)), BAR);
-	if (contentTop < top) bars.drawRect(Rect(Vec2(left, contentTop), Size(vw, top - contentTop)), BAR);
+	if (contentLeft > left) bars.drawRect(Rect(Vec2(left, bottom), Size(contentLeft - left, bh)), BAR);
+	if (contentRight < right) bars.drawRect(Rect(Vec2(contentRight, bottom), Size(right - contentRight, bh)), BAR);
+	if (contentBottom > bottom) bars.drawRect(Rect(Vec2(left, bottom), Size(bw, contentBottom - bottom)), BAR);
+	if (contentTop < top) bars.drawRect(Rect(Vec2(left, contentTop), Size(bw, top - contentTop)), BAR);
 };
 
 ensureFit();
@@ -141,7 +147,7 @@ Do not claim adaptation from code inspection alone. Build and exercise the real 
 2. Run at least 16:9, 4:3, 9:16, and 1:1. Add a tall phone ratio such as 19.5:9 when available. Also run one same-mode resize (for example 1600x900 -> 2400x1080) and one orientation change (for example 1080x1920 -> 1920x1080); these catch stale transform and stale `View.size` bugs that first-frame captures miss.
 3. Exercise both resize transitions while the same entry instance is running. After each resize, read back `App.winSize`, `View.size`, `App.visualSize`, `App.safeArea`, the applied scale, and the content rect. Assert aspect, bounds, centering, and expected scale after the new size settles. If the platform clamps the requested window, report the size actually exercised and mark the requested size unverified. Check that gameplay state survives the transition.
 4. For visual review, use the capture command in `references/acceptance.md`. Prioritize representative landscape and portrait views. Each `previewGame` call starts the entry and captures at the requested times. Use one batch per target window unless a test harness changes the viewport during that same run.
-5. Inspect available captures for stretch, clipping, centering, clear bars, and readable HUD. Exercise mouse and touch hit areas separately, including a press inside the content and one in a bar. Report geometry, visual, and input evidence separately.
+5. Inspect available captures for stretch, clipping, centering, clear bars, and readable HUD. If the game uses a non-default `View.scale`, capture at that scale and check that the bars cover every pixel from the content edge to the framebuffer edge. Exercise mouse and touch hit areas separately, including a press inside the content and one in a bar. Report geometry, visual, and input evidence separately.
 6. Exercise the core loop (for example bet -> race -> settle -> restart), not only the first frame. A screenshot does not prove gameplay.
 7. When measuring node bounds in test code, `Node.convertToWorldSpace` already includes the node anchor. Do not add the anchor offset a second time.
 8. Restore `App.winSize` and `App.fullScreen` to the user's original values after testing. Do not commit `.agent/vision` artifacts into the repository. Do not silently lower the design resolution to make text fit; report that as a design decision.
