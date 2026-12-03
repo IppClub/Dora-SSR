@@ -76,6 +76,13 @@ namespace bgfx
     void setNativeShutdownCallback(NativeShutdownCallback _callback, void* _userData);
     void shutdownNativeInterop(RendererType::Enum _renderer);
 
+#if BX_PLATFORM_WINDOWS
+    /// Report Windows D3D12 startup diagnostics from the render thread.
+    /// Set before bgfx::init and clear after it returns.
+    typedef void (*D3D12StartupLogCallback)(bool _error, const char* _message);
+    void setD3D12StartupLogCallback(D3D12StartupLogCallback _callback);
+#endif
+
 	/// Set platform data.
 	///
 	/// @warning Must be called before `bgfx::init`.

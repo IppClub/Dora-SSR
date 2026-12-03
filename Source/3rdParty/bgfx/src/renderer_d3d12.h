@@ -400,7 +400,7 @@ namespace bgfx { namespace d3d12
 			static_assert(BX_COUNTOF(m_commandList) == BX_COUNTOF(m_release) );
 		}
 
-		void init(ID3D12Device* _device);
+		bool init(ID3D12Device* _device);
 		void shutdown();
 		ID3D12GraphicsCommandList* alloc();
 		uint64_t kick();

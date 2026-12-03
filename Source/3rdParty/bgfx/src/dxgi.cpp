@@ -206,7 +206,33 @@ namespace bgfx
 	{
 	}
 
-	bool Dxgi::init(Caps& _caps)
+#if BX_PLATFORM_WINDOWS
+	static D3D12StartupLogCallback s_d3d12StartupLogCallback = NULL;
+
+	void setD3D12StartupLogCallback(D3D12StartupLogCallback _callback)
+	{
+		s_d3d12StartupLogCallback = _callback;
+	}
+#endif
+
+	void logD3D12Startup(bool _error, const char* _format, ...)
+	{
+#if BX_PLATFORM_WINDOWS
+		if (NULL != s_d3d12StartupLogCallback)
+		{
+			char message[768];
+			va_list args;
+			va_start(args, _format);
+			bx::vsnprintf(message, sizeof(message), _format, args);
+			va_end(args);
+			s_d3d12StartupLogCallback(_error, message);
+		}
+#else
+		BX_UNUSED(_error, _format);
+#endif
+	}
+
+	bool Dxgi::init(Caps& _caps, bool _d3d12)
 	{
 #if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS
 
@@ -221,6 +247,11 @@ namespace bgfx
 
 		if (NULL == m_dxgiDll)
 		{
+#if BX_PLATFORM_WINDOWS
+			const DWORD error = GetLastError();
+			if (_d3d12)
+				logD3D12Startup(true, "LoadLibrary(%s) failed (Win32 error %lu)", dxgiDllName, error);
+#endif
 			BX_TRACE("Init error: Failed to load %s.", dxgiDllName);
 			return false;
 		}
@@ -249,6 +280,8 @@ namespace bgfx
 
 		if (NULL == CreateDXGIFactory)
 		{
+			if (_d3d12)
+				logD3D12Startup(true, "CreateDXGIFactory entry point is missing from dxgi.dll");
 			BX_TRACE("Init error: Function CreateDXGIFactory not found.");
 			return false;
 		}
@@ -265,6 +298,8 @@ namespace bgfx
 
 		if (FAILED(hr))
 		{
+			if (_d3d12)
+				logD3D12Startup(true, "CreateDXGIFactory failed (HRESULT 0x%08x)", uint32_t(hr));
 			BX_TRACE("Init error: Unable to create DXGI factory.");
 			return false;
 		}
@@ -278,7 +313,7 @@ namespace bgfx
 		{
 			AdapterI* adapter;
 			for (uint32_t ii = 0
-				; ii < BX_COUNTOF(_caps.gpu) && DXGI_ERROR_NOT_FOUND != m_factory->EnumAdapters(ii, reinterpret_cast<IDXGIAdapter**>(&adapter) )
+				; ii < BX_COUNTOF(_caps.gpu) && SUCCEEDED(m_factory->EnumAdapters(ii, reinterpret_cast<IDXGIAdapter**>(&adapter) ) )
 				; ++ii
 				)
 			{
@@ -424,25 +459,74 @@ namespace bgfx
 				{
 					hr = m_factory->EnumAdapters(0, reinterpret_cast<IDXGIAdapter**>(&m_adapter) );
 				}
-				BX_WARN(SUCCEEDED(hr), "EnumAdapters failed 0x%08x.", hr);
+				if (FAILED(hr) || NULL == m_adapter)
+				{
+					if (_d3d12)
+						logD3D12Startup(true, "%s failed to select an adapter (HRESULT 0x%08x)",
+							BGFX_PCI_ID_SOFTWARE_RASTERIZER == _caps.vendorId ? "EnumWarpAdapter" : "EnumAdapters", uint32_t(hr));
+					return false;
+				}
 				m_driverType = D3D_DRIVER_TYPE_UNKNOWN;
 			}
 
-			bx::memSet(&m_adapterDesc, 0, sizeof(m_adapterDesc) );
-			hr = m_adapter->GetDesc(&m_adapterDesc);
-			BX_WARN(SUCCEEDED(hr), "Adapter GetDesc failed 0x%08x.", hr);
-
-			m_adapter->EnumOutputs(0, &m_output);
-
-			_caps.vendorId = 0 == m_adapterDesc.VendorId
-				? BGFX_PCI_ID_SOFTWARE_RASTERIZER
-				: (uint16_t)m_adapterDesc.VendorId
-				;
-			_caps.deviceId = (uint16_t)m_adapterDesc.DeviceId;
+			updateAdapterCaps(_caps);
 		}
 
 		return true;
 	}
+
+	void Dxgi::updateAdapterCaps(Caps& _caps)
+	{
+		bx::memSet(&m_adapterDesc, 0, sizeof(m_adapterDesc) );
+		const HRESULT hr = m_adapter->GetDesc(&m_adapterDesc);
+		BX_WARN(SUCCEEDED(hr), "Adapter GetDesc failed 0x%08x.", hr);
+
+		DX_RELEASE_W(m_output, 0);
+		m_adapter->EnumOutputs(0, &m_output);
+		_caps.vendorId = 0 == m_adapterDesc.VendorId
+			? BGFX_PCI_ID_SOFTWARE_RASTERIZER
+			: uint16_t(m_adapterDesc.VendorId);
+		_caps.deviceId = uint16_t(m_adapterDesc.DeviceId);
+	}
+
+#if BX_PLATFORM_WINDOWS
+	bool Dxgi::selectHighPerformanceAdapter(Caps& _caps, uint32_t& _index)
+	{
+		IDXGIFactory6* factory = NULL;
+		if (FAILED(m_factory->QueryInterface(IID_PPV_ARGS(&factory) ) ) )
+			return false;
+
+		AdapterI* adapter = NULL;
+		HRESULT hr;
+		while (SUCCEEDED(hr = factory->EnumAdapterByGpuPreference(
+			_index++, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE, IID_PPV_ARGS(&adapter) ) ) )
+		{
+			DXGI_ADAPTER_DESC1 desc;
+			if (SUCCEEDED(adapter->GetDesc1(&desc) ) && 0 == (desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+			{
+				DX_RELEASE_W(m_adapter, 0);
+				m_adapter = adapter;
+				updateAdapterCaps(_caps);
+				factory->Release();
+				return true;
+			}
+			adapter->Release();
+		}
+		factory->Release();
+
+		if (DXGI_ERROR_NOT_FOUND != hr)
+			logD3D12Startup(true, "EnumAdapterByGpuPreference failed (HRESULT 0x%08x)", uint32_t(hr));
+		return false;
+	}
+
+	void Dxgi::logSelectedAdapter(const char* _selection) const
+	{
+		char name[BX_COUNTOF(m_adapterDesc.Description) * 4] = {};
+		WideCharToMultiByte(CP_UTF8, 0, m_adapterDesc.Description, -1, name, sizeof(name), NULL, NULL);
+		logD3D12Startup(false, "Trying adapter %s (vendor 0x%04x, device 0x%04x, %s)",
+			name[0] ? name : "unknown", uint32_t(m_adapterDesc.VendorId), uint32_t(m_adapterDesc.DeviceId), _selection);
+	}
+#endif
 
 	void Dxgi::shutdown()
 	{

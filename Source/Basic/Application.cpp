@@ -906,7 +906,26 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
         init.vendorId=BGFX_PCI_ID_SOFTWARE_RASTERIZER;
 #endif
 	bx::memCopy(&init.platformData, &data, sizeof(bgfx::PlatformData));
+#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    bgfx::setD3D12StartupLogCallback([](bool error, const char* message) {
+        const auto line = fmt::format("[D3D12] {}", message);
+        if (error) {
+            LogError(line);
+        } else {
+            LogInfo(line);
+        }
+    });
+#endif
 	_initialized = bgfx::init(init);
+#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    bgfx::setD3D12StartupLogCallback(nullptr);
+    if (_initialized && bgfx::getRendererType() != bgfx::RendererType::Direct3D12) {
+        LogError(fmt::format("[D3D12] Initialization failed. Dora is using {}.",
+            bgfx::getRendererName(bgfx::getRendererType())));
+    } else if (!_initialized) {
+        LogError("[D3D12] Dora could not initialize a renderer.");
+    }
+#endif
 #if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && !defined(DORA_AS_LIB)
     if (!_initialized) {
         // This path cannot rely on ImGui or SelfUpdater: no renderer exists.
