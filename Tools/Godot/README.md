@@ -680,10 +680,10 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 
 ### Windows D3D12 单后端与物理机交接包
 
-Windows宿主按构建环境只编入一种Godot桥接。默认是WGL；设置
-`DORA_GODOT_WINDOWS_D3D12=1`时只编入`GodotRuntimeD3D12.cpp`，节点创建、能力检查
-和关闭均固定为D3D12。bgfx仍可保留Dora自身的常规多渲染器代码，这不表示同一进程
-同时运行两套Godot图形后端。
+Windows 宿主按 xmake 的 `dora_godot_windows_backend` 选项编入对应的 Godot 桥接。
+默认的 `d3d12` 同时启用 bgfx 的 D3D12 渲染器，`wgl` 用于 OpenGL 兼容包。
+D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
+初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。
 
 Godot D3D12运行库需要Godot NIR依赖；先按上游脚本安装，再显式给出目录：
 

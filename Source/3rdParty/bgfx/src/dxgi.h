@@ -18,6 +18,7 @@
 
 namespace bgfx
 {
+	void logD3D12Startup(bool _error, const char* _format, ...);
 #if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_WINRT
 	typedef ::IUnknown IUnknown;
 #else
@@ -77,7 +78,14 @@ namespace bgfx
 		Dxgi();
 
 		///
-		bool init(Caps& _caps);
+		bool init(Caps& _caps, bool _d3d12 = false);
+
+#if BX_PLATFORM_WINDOWS
+		bool selectHighPerformanceAdapter(Caps& _caps, uint32_t& _index);
+		void logSelectedAdapter(const char* _selection) const;
+#endif
+
+		void updateAdapterCaps(Caps& _caps);
 
 		///
 		void shutdown();
