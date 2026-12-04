@@ -66,9 +66,12 @@ IDI_ICON1               ICON                    "Dora SSR.ico"
 // Version
 //
 
+#define DORA_STRINGIFY_IMPL(value) #value
+#define DORA_STRINGIFY(value) DORA_STRINGIFY_IMPL(value)
+
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 1,10,2,0
- PRODUCTVERSION 1,10,2,0
+ FILEVERSION DORA_FILE_VERSION
+ PRODUCTVERSION DORA_FILE_VERSION
  FILEFLAGSMASK 0x3fL
 #ifdef _DEBUG
  FILEFLAGS 0x1L
@@ -85,12 +88,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "IppClub"
             VALUE "FileDescription", "Dora SSR - A game engine for rapid development"
-            VALUE "FileVersion", "1.10.2.0"
+            VALUE "FileVersion", DORA_STRINGIFY(DORA_FILE_VERSION_TEXT)
             VALUE "InternalName", "Dora.exe"
             VALUE "LegalCopyright", "Copyright (C) 2025"
             VALUE "OriginalFilename", "Dora.exe"
             VALUE "ProductName", "Dora SSR"
-            VALUE "ProductVersion", "1.10.2.0"
+            VALUE "ProductVersion", DORA_STRINGIFY(DORA_FILE_VERSION_TEXT)
         END
     END
     BLOCK "VarFileInfo"

@@ -25,17 +25,6 @@ for platform in *{"macOS", "iOS"}
 			\write content
 			\close!
 
-with io.open "../../Projects/Windows/Dora/Resource.rc", "rb"
-	content = \read "*a"
-	\close!
-	content = content\gsub "(FILEVERSION )[^\n]+(\n)", "%1#{version\gsub '%.', ','},0%2"
-	content = content\gsub "(PRODUCTVERSION )[^\n]+(\n)", "%1#{version\gsub '%.', ','},0%2"
-	content = content\gsub "(VALUE \"FileVersion\", \")[^\"]+(\")", "%1#{version}.0%2"
-	content = content\gsub "(VALUE \"ProductVersion\", \")[^\"]+(\")", "%1#{version}.0%2"
-	with io.open "../../Projects/Windows/Dora/Resource.rc", "w+"
-		\write content
-		\close!
-
 with io.open "../../Projects/Android/Dora/app/build.gradle", "r"
 	content = \read "*a"
 	\close!

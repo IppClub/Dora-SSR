@@ -182,6 +182,17 @@ target("Dora")
         end
         local bx_debug = is_mode("debug") and os.getenv("DORA_GODOT_D3D12_WARP") ~= "1"
         target:add("defines", bx_debug and "BX_CONFIG_DEBUG=1" or "BX_CONFIG_DEBUG=0")
+        if target:is_plat("windows") then
+            -- MSI compares the executable's file version when replacing it.
+            local version_source = io.readfile(rootpath("Source/Basic/Application.cpp"))
+            local version = assert(version_source:match('#define DORA_VERSION "(%d+%.%d+%.%d+)"'))
+            local revision = assert(version_source:match('#define DORA_REVISION "(%d+)"'))
+            local file_version = version .. "." .. revision
+            target:add("files", rootpath("Projects/Windows/Dora/Resource.rc"), {defines = {
+                "DORA_FILE_VERSION=" .. file_version:gsub("%.", ","),
+                "DORA_FILE_VERSION_TEXT=" .. file_version
+            }})
+        end
     end)
 
     if is_plat("macosx") then
@@ -341,7 +352,6 @@ target("Dora")
         end
         add_packages("dora-webview2")
         add_files(rootpath("Source/Basic/CompilerWebViewWin.cpp"))
-        add_files(rootpath("Projects/Windows/Dora/Resource.rc"))
         -- xmake's standalone .manifest rule is MSVC-specific. MinGW embeds
         -- the same file from Resource.rc so cross-built Windows hosts retain
         -- the requested-execution-level metadata without an unknown input.
