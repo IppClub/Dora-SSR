@@ -15,6 +15,14 @@ public:
     bool has_feature(DisplayServerEnums::Feature feature) const override {
         return feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD || DisplayServerWindows::has_feature(feature);
     }
+#if defined(WINDOWS_ENABLED) || defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED)
+    void mouse_set_mode(DisplayServerEnums::MouseMode mode) override {
+        DoraGodotIME::set_mouse_captured(mode==DisplayServerEnums::MOUSE_MODE_CAPTURED);
+    }
+    DisplayServerEnums::MouseMode mouse_get_mode() const override {
+        return DoraGodotIME::mouse_captured ? DisplayServerEnums::MOUSE_MODE_CAPTURED : DisplayServerEnums::MOUSE_MODE_VISIBLE;
+    }
+#endif
     void window_set_ime_active(const bool active, DisplayServerEnums::WindowID = DisplayServerEnums::MAIN_WINDOW_ID) override { DoraGodotIME::set_active(active); }
     void window_set_ime_position(const Point2i &position, DisplayServerEnums::WindowID = DisplayServerEnums::MAIN_WINDOW_ID) override { DoraGodotIME::set_position(position.x, position.y); }
     void virtual_keyboard_show(const String &, const Rect2 &rect = Rect2(), DisplayServerEnums::VirtualKeyboardType = DisplayServerEnums::KEYBOARD_TYPE_DEFAULT, int = -1, int = -1, int = -1) override {

@@ -1,5 +1,7 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
 #include "Const/Header.h"
+#include "SDL.h"
+
 #include "Godot/GodotNode.h"
 #include "Basic/Content.h"
 #include "Basic/Application.h"
@@ -36,6 +38,10 @@ std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std
 #endif
 namespace {
 std::atomic<bool> runtimeShutdownRequired{false};
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
+bool godotOwnsSDLRelativeMode=false; // SDL thread.
+#endif
 bool validateGodotProject(std::string &project, int width, int height, int buffers) {
     if (width < 1 || height < 1 || width > 8192 || height > 8192 || buffers < 2 || buffers > DORA_GODOT_MAX_BUFFERS) {
         Error("GodotNode: invalid viewport dimensions or buffer count"); return false;
@@ -143,7 +149,7 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
 }
 GodotNode::GodotNode(String project, String scene, int width, int height, int buffers)
     : _project(project.toString()), _scene(scene.toString()), _pixelWidth(width), _pixelHeight(height), _buffers(buffers) {}
-GodotNode::~GodotNode() { if (_session) _session->close(); }
+GodotNode::~GodotNode() { setMouseCaptured(false); if (_session) _session->close(); }
 bool GodotNode::init() {
     bool initialized=false;
     DEFER(if (!initialized) {
@@ -218,6 +224,7 @@ bool GodotNode::update(double deltaTime) {
     return Sprite::update(deltaTime);
 }
 void GodotNode::cleanup() {
+    setMouseCaptured(false);
     if (_session) { _session->close(); _session.reset(); }
     _running = false;
     Sprite::cleanup();
@@ -240,8 +247,8 @@ void GodotNode::unloadAsync(const std::function<void(bool,std::string)> &callbac
     if (callback) _unload->callbacks.push_back(callback);
     removeFromParent(); // cleanup closes the retained session asynchronously
 }
-void GodotNode::pause() { _paused = true; if (_session) _session->pause(true); }
-void GodotNode::resume() { _paused = false; if (_session) _session->pause(false); }
+void GodotNode::pause() { _paused = true; if (_session) { _session->refreshWindowInput(); _session->pause(true); } }
+void GodotNode::resume() { _paused = false; if (_session) { _session->refreshWindowInput(); _session->pause(false); } }
 bool GodotNode::restart(String scene) {
     if (!_session || !_session->restart(scene.toString())) return false;
     if (!scene.empty()) _scene=scene.toString();
@@ -288,7 +295,10 @@ static int godotMouseButton(Touch *touch) {
     }
 }
 void GodotNode::setupInput() {
-    auto focused=std::make_shared<bool>(true);
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    _inputFocused=SDL_GetKeyboardFocus()!=nullptr;
+#endif
+    auto focused=std::make_shared<bool>(_inputFocused);
     auto modifiers=std::make_shared<unsigned>(0);
     gslot("AppEvent"_slice, [this,focused,modifiers](Event *event) {
         std::string name; if (!event->get(name)) return;
@@ -296,10 +306,12 @@ void GodotNode::setupInput() {
         const bool gained=name=="WindowFocusGained" || name=="DidEnterForeground";
         if ((!lost && !gained) || *focused==gained) return;
         *focused=gained;
+        _inputFocused=gained;
         if (lost) *modifiers=0;
         if (_session) {
             DoraGodotInput input{}; input.size=sizeof(input); input.kind=DORA_GODOT_FOCUS;
             input.pressed=gained; _session->input(input);
+            _session->refreshWindowInput();
         }
     });
     // Keyboard slots only receive host events after registering with Keyboard.
@@ -351,19 +363,82 @@ void GodotNode::setupInput() {
     });
     slot("DetachIME"_slice, [this](Event *) { if (_session) _session->imeDetached(); });
 }
-void GodotSession::applyIME(const DoraGodotIMEState &state) {
-    auto *target=node();if (!target) return;
-    if (!state.active) {
-        if (_imeAttached) target->detachIME();
-        _imeAttached=false;return;
+void GodotNode::setMouseCaptured(bool captured) {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    if ((capturedMouseNode==this)==captured) return;
+    capturedMouseNode=captured ? this : nullptr;
+    if (!captured) {
+        for (int button=1; button<=9; ++button) {
+            if (_capturedButtons & (1u<<(button-1))) sendPointer(_pixelWidth*0.5,_pixelHeight*0.5,button,false);
+        }
+        _capturedButtons=0;
     }
-    if (!_imeAttached) { target->attachIME(true);_imeAttached=true; }
-    const Vec2 position{float(state.x),float(target->_pixelHeight-state.y)};
+    SharedApplication.invokeInRender([captured] {
+        if (captured && !SDL_GetRelativeMouseMode()) {
+            if (SDL_SetRelativeMouseMode(SDL_TRUE)==0) godotOwnsSDLRelativeMode=true;
+            else LogError(fmt::format("GodotNode could not capture the mouse: {}",SDL_GetError()));
+        } else if (!captured && godotOwnsSDLRelativeMode) {
+            SDL_SetRelativeMouseMode(SDL_FALSE);
+            godotOwnsSDLRelativeMode=false;
+        }
+    });
+#endif
+}
+bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    auto *target=capturedMouseNode;
+    if (!target || !target->_session) return false;
+    if ((event.type==SDL_FINGERDOWN || event.type==SDL_FINGERUP || event.type==SDL_FINGERMOTION)
+        && event.tfinger.touchId==SDL_MOUSE_TOUCHID) return true;
+    if (event.type==SDL_MOUSEMOTION) {
+        if (event.motion.which!=SDL_TOUCH_MOUSEID && SDL_GetRelativeMouseMode()
+            && (event.motion.xrel || event.motion.yrel)) {
+            DoraGodotInput input{};
+            input.size=sizeof(input); input.kind=DORA_GODOT_POINTER_RELATIVE;
+            input.x=event.motion.xrel; input.y=event.motion.yrel;
+            godotInputModifiers(input); target->_session->input(input);
+        }
+        return true;
+    }
+    if (event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) {
+        if (event.button.which==SDL_TOUCH_MOUSEID) return true;
+        const auto button=event.button.button;
+        if (button<SDL_BUTTON_LEFT || button>SDL_BUTTON_X2) return true;
+        const int godotButton=button==SDL_BUTTON_X1 ? 8 : button==SDL_BUTTON_X2 ? 9 : button;
+        const bool pressed=event.type==SDL_MOUSEBUTTONDOWN;
+        const uint32_t bit=1u<<(godotButton-1);
+        if (pressed) target->_capturedButtons|=bit;
+        else target->_capturedButtons&=~bit;
+        target->sendPointer(target->_pixelWidth*0.5,target->_pixelHeight*0.5,godotButton,pressed);
+        return true;
+    }
+#endif
+    return false;
+}
+void GodotSession::applyWindowInput(const DoraGodotWindowInputState &state) {
+    if (_inputReleased) return;
+    _windowInput=state;
+    refreshWindowInput();
+}
+void GodotSession::refreshWindowInput() {
+    auto *target=node();
+    if (!target || _inputReleased) return;
+    const bool active=target->_inputFocused && !target->_paused;
+    target->setMouseCaptured(active && _windowInput.ime.size>=sizeof(_windowInput) && _windowInput.mouse_captured);
+    const auto &ime=_windowInput.ime;
+    if (!active || !ime.active) {
+        if (_imeAttached) target->detachIME();
+        _imeAttached=false; return;
+    }
+    if (!_imeAttached) { target->attachIME(true); _imeAttached=true; }
+    const Vec2 position{float(ime.x),float(target->_pixelHeight-ime.y)};
     target->convertToWindowSpace(position,[](const Vec2 &windowPosition) { SharedKeyboard.updateIMEPosHint(windowPosition); });
 }
-void GodotSession::releaseIME() {
-    if (_imeAttached) {
-        if (auto *target=node()) target->detachIME();
+void GodotSession::releaseWindowInput() {
+    _inputReleased=true;
+    if (auto *target=node()) {
+        target->setMouseCaptured(false);
+        if (_imeAttached) target->detachIME();
     }
     _imeAttached=false;
 }

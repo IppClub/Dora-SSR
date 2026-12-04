@@ -151,9 +151,9 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
                 std::chrono::duration<double, std::milli>(now - _startupTime).count());
         }
     }
-    bool queryIME(DoraGodotIMEState &state) {
-        state={sizeof(state),0,0,0,0};
-        return imeAPI.get_state && imeAPI.get_state(_handle,&state) && acceptIMEState(state);
+    bool queryIME(DoraGodotWindowInputState &state) {
+        state={}; state.ime.size=sizeof(state);
+        return imeAPI.get_state && imeAPI.get_state(_handle,&state.ime) && acceptIMEState(state.ime);
     }
     void fail(std::string message) {
         if (message.empty()) message="Godot operation failed without a runtime diagnostic";
@@ -195,7 +195,7 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
             phase = StartupClock::now();
             const uint64_t first=api.advance(self->_handle,0,0);
             self->traceStartup("submit first frame", phase);
-            DoraGodotIMEState initialIME{};const bool hasInitialIME=self->queryIME(initialIME);
+            DoraGodotWindowInputState initialIME{};const bool hasInitialIME=self->queryIME(initialIME);
             DoraGodotOutputSize initialOutput{};initialOutput.size=sizeof(initialOutput);
             if (!first && !(outputAPI.get_size && outputAPI.get_size(self->_handle,&initialOutput) && initialOutput.resize_pending
                 && initialOutput.width && initialOutput.height && initialOutput.width<=8192 && initialOutput.height<=8192
@@ -214,7 +214,7 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
                 auto *node=self->node();
                 if (!node) { self->close(); return; }
                 self->runtimeDiagnostic(diagnostic);
-                if (hasInitialIME) self->applyIME(initialIME);
+                if (hasInitialIME) self->applyWindowInput(initialIME);
                 bgfx::TextureInfo info{}; bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
                 for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
                 self->_pendingHandles.clear();
@@ -300,12 +300,12 @@ public:
                     self->fail(api.last_error(self->_handle)); return;
                 }
                 if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GPU publication"); return; }
-                DoraGodotIMEState ime{};const bool imeChanged=self->queryIME(ime);
+                DoraGodotWindowInputState ime{};const bool imeChanged=self->queryIME(ime);
                 const std::string diagnostic=api.last_error(self->_handle);
                 SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
                     if (self->_closing || self->_generation!=generation) return;
                     self->runtimeDiagnostic(diagnostic);
-                    if (imeChanged) self->applyIME(ime);
+                    if (imeChanged) self->applyWindowInput(ime);
                     if (!self->_ring.publish(reservation,sequence)) { self->fail("stale Godot producer publication"); return; }
                     if (auto *node=self->node()) node->setTexture(self->_textures[reservation.slot]);
                 });
@@ -426,7 +426,7 @@ public:
     }
     void close() override {
         if (_closing.exchange(true) || !_ownsReservation) return;
-        releaseIME();
+        releaseWindowInput();
         _audio.stop();
         running(false);
         _ring.close();

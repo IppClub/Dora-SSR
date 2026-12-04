@@ -1336,6 +1336,10 @@ int Application::run(MainFunc mainFunc) {
 		return 1;
 	}
 
+	// SDL starts text input during video initialization. Focused input controls
+	// enable it through their existing IME handlers.
+	SDL_StopTextInput();
+
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	int displayIndex = SDL_GetWindowDisplayIndex(_sdlWindow);
 	SDL_Rect rect;

@@ -76,6 +76,16 @@ int input(void *handle, const DoraGodotInput *event) {
             mouse->set_relative(mouse->get_position()-Input::get_singleton()->get_mouse_position());
             mouse->set_button_mask(Input::get_singleton()->get_mouse_button_mask()); native = mouse;
         } break;
+        case DORA_GODOT_POINTER_RELATIVE: {
+            Ref<InputEventMouseMotion> mouse; mouse.instantiate();
+            const Vector2 delta(event->x,event->y);
+            const Vector2 center=Vector2(runtime.root->get_size())*0.5;
+            mouse->set_position(center); mouse->set_global_position(center);
+            mouse->set_relative(delta); mouse->set_relative_screen_position(delta);
+            mouse->set_shift_pressed(event->shift); mouse->set_ctrl_pressed(event->ctrl);
+            mouse->set_alt_pressed(event->alt); mouse->set_meta_pressed(event->meta);
+            mouse->set_button_mask(Input::get_singleton()->get_mouse_button_mask()); native=mouse;
+        } break;
         case DORA_GODOT_KEY: {
             Ref<InputEventKey> key; key.instantiate(); key->set_pressed(event->pressed);
             const Key code=find_keycode(String::utf8(event->text ? event->text : ""));

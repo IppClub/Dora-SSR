@@ -148,9 +148,9 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         });
     }
     void retireShared() { retireSlots(_slots); }
-    bool queryIME(DoraGodotIMEState &state) {
-        state={sizeof(state),0,0,0,0};
-        return imeAPI.get_state && imeAPI.get_state(_handle,&state) && acceptIMEState(state);
+    bool queryIME(DoraGodotWindowInputState &state) {
+        state={}; state.ime.size=sizeof(state);
+        return imeAPI.get_state && imeAPI.get_state(_handle,&state.ime) && acceptIMEState(state.ime);
     }
     bool produce(uint32_t slot,bool publishToLogic=true) {
         const uint64_t sequence=api.advance(_handle,slot,0);
@@ -160,13 +160,13 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         if (bgfx::overrideInternal(_slots[slot].wrapper,(uintptr_t)_slots[slot].resource)!=(uintptr_t)_slots[slot].resource)
             return false;
         if (!publishToLogic) return true;
-        DoraGodotIMEState ime{};const bool imeChanged=queryIME(ime);
+        DoraGodotWindowInputState ime{};const bool imeChanged=queryIME(ime);
         auto self=shared_from_this();
         const std::string diagnostic=api.last_error(_handle);
         SharedApplication.invokeInLogic([self,slot,ime,imeChanged,diagnostic] {
             if (self->_closing || !self->_ready) return;
             self->runtimeDiagnostic(diagnostic);
-            if (imeChanged) self->applyIME(ime);
+            if (imeChanged) self->applyWindowInput(ime);
             if (auto *target=self->node()) target->setTexture(self->_textures[slot]);
         });
         return true;
@@ -194,7 +194,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         }
         api.set_paused(_handle,_paused.load());
         if (!produce(0,false)) { fail(api.last_error(_handle));return; }
-        DoraGodotIMEState initialIME{};const bool hasInitialIME=queryIME(initialIME);
+        DoraGodotWindowInputState initialIME{};const bool hasInitialIME=queryIME(initialIME);
         if (audioAPI.read_pcm && !_audio.configure(audioAPI,_handle)) { fail("Godot D3D12 audio configuration failed");return; }
         auto self=shared_from_this();
         const std::string diagnostic=api.last_error(_handle);
@@ -206,7 +206,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
             for (auto &slot:self->_slots) self->_textures.emplace_back(Texture2D::create(slot.wrapper,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
             self->_ready=true;self->_next=1%self->_buffers;
             target->setTexture(self->_textures[0]);target->setTextureRect({0,0,float(self->_width),float(self->_height)});
-            if (hasInitialIME) self->applyIME(initialIME);
+            if (hasInitialIME) self->applyWindowInput(initialIME);
             if (!self->_audio.start()) { self->fail("Dora host audio mixer could not start Godot D3D12 stream");return; }
             self->_started=true;self->running(true);
         });
@@ -308,7 +308,7 @@ public:
     }
     void close() override {
         if (_closing.exchange(true) || !_ownsReservation) return;
-        releaseIME();_audio.stop();running(false);_textures.clear();
+        releaseWindowInput();_audio.stop();running(false);_textures.clear();
         auto self=shared_from_this();SharedApplication.invokeInRender([self] { self->_closeRequested=true; });
     }
     void pause(bool value) override {

@@ -80,20 +80,24 @@ SOFTWARE. */
 		if (imeInput || !global.document?.body) return imeInput;
 		imeInput = global.document.createElement("textarea");
 		imeInput.id = "dora-ime-input";
+		imeInput.disabled = true;
 		imeInput.setAttribute("aria-label", "Game text input");
 		imeInput.autocapitalize = "off"; imeInput.autocomplete = "off"; imeInput.spellcheck = false;
 		Object.assign(imeInput.style, {position: "fixed", left: "0px", top: "0px", width: "1px", height: "1px", opacity: "0.01", padding: "0", border: "0", zIndex: "-1"});
 		listen(imeInput, "compositionstart", () => { imeComposing = true; imeSkipCommit = ""; });
 		listen(imeInput, "compositionupdate", event => {
+			if (imeInput.disabled) return;
 			const text = event.data || "";
 			if (new TextEncoder().encode(text).length < 32)
 				callEngine("dora_web_text_editing", "number", ["string", "number", "number"], [text, 0, Array.from(text).length]);
 		});
 		listen(imeInput, "compositionend", event => {
-			imeComposing = false; imeSkipCommit = event.data || ""; sendIMEText(imeSkipCommit); imeInput.value = "";
+			imeComposing = false;
+			if (imeInput.disabled) return;
+			imeSkipCommit = event.data || ""; sendIMEText(imeSkipCommit); imeInput.value = "";
 		});
 		listen(imeInput, "input", event => {
-			if (imeComposing) return;
+			if (imeInput.disabled || imeComposing) return;
 			const text = event.data || imeInput.value;
 			if (imeSkipCommit && text === imeSkipCommit) imeSkipCommit = "";
 			else sendIMEText(text);
@@ -112,6 +116,11 @@ SOFTWARE. */
 		imeWantsFocus = value && focus;
 		const hadFocus = global.document.activeElement === input;
 		input.disabled = !value;
+		if (!value) {
+			imeComposing = false;
+			imeSkipCommit = "";
+			input.value = "";
+		}
 		if (imeWantsFocus) input.focus({preventScroll: true});
 		else if (hadFocus) canvas?.focus?.({preventScroll: true});
 		return true;
