@@ -384,41 +384,6 @@ export getProjectEntries = (path, noPreview = false) ->
 local gamesInDev
 local doraTools
 
-windowsExport = {busy: false}
-allEntries.exportWindowsGame = (game, title) ->
-	return if windowsExport.busy
-	windowsExport.busy = true
-	windowsExport.message = nil
-	App\openFileDialog true, (folder) ->
-		if folder == ""
-			windowsExport.busy = false
-			return
-		windowsExport.routine = thread ->
-			canceled = false
-			success, result = pcall ->
-				:exportWindows = oldRequire "Script.Dev.NativeGameExport"
-				template = {
-					chooseSource: (target, errorMessage) ->
-						state = {:target, :errorMessage, progress: 0}
-						windowsExport.template = state
-						wait -> state.source or state.canceled or config.mobileFeed or HttpServer.wsConnectionCount > 0
-						canceled = not state.source
-						state.source
-					onProgress: (status) ->
-						if status.progress >= 1
-							windowsExport.template = nil
-						elseif state := windowsExport.template
-							state.progress = status.progress
-				}
-				exportWindows game.projectPath, game.fileName, title, folder, template
-			windowsExport.busy = false
-			windowsExport.routine = nil
-			windowsExport.template = nil
-			windowsExport.message = if success
-				(useChinese and "已导出 " or "Exported ") .. result
-			elseif not canceled
-				(useChinese and "导出失败：" or "Export failed: ") .. tostring result
-
 isToolEntry = (entry): false ->
 	switch entry when repo: :categories
 		for category in *categories
@@ -788,7 +753,7 @@ export allClear = ->
 			false
 	for routine in *Routine
 		switch routine
-			when footerWindow, entryWindow, testingThread, windowsExport.routine
+			when footerWindow, entryWindow, testingThread
 				continue
 			else
 				Routine\remove routine
@@ -1670,41 +1635,6 @@ entryWindow = do
 				Dora.globals.webProjects.draw zh, themeColor
 				allEntries.anyEntryMatched = true
 			if #gamesInDev > 0
-				if App.platform in ["Windows", "macOS", "Linux"]
-					ImGui.TextDisabled zh and "正在导出 Windows 游戏…" or "Exporting Windows game…" if windowsExport.busy
-					TextWrapped windowsExport.message if windowsExport.message
-					popup = zh and "下载 Windows 导出模板###windows-export-template" or "Download Windows export template###windows-export-template"
-					if state := windowsExport.template
-						unless state.opened
-							state.opened = true
-							ImGui.OpenPopup popup
-					ImGui.BeginPopupModal popup, {"AlwaysAutoResize"}, ->
-						if state := windowsExport.template
-							TextWrapped "Dora #{App.version}"
-							sourceLabel = (s) -> s == "AtomGit" and "AtomGit (Git LFS)" or "GitHub (HTTP)"
-							if state.source
-								TextWrapped sourceLabel state.source
-								phase = if state.progress >= 0.95
-									zh and "正在解压模板…" or "Extracting template…"
-								elseif state.progress >= 0.9
-									zh and "正在校验模板…" or "Verifying template…"
-								ImGui.ProgressBar state.progress, Vec2(300, 22), phase
-							else
-								if state.errorMessage
-									ImGui.BeginChild "##template-error", Vec2(math.min(420, width - 40), ImGui.GetTextLineHeightWithSpacing! * 3), ->
-										TextWrapped state.errorMessage
-									TextWrapped zh and "请选择下载源重试。" or "Choose a source to retry."
-								else
-									TextWrapped zh and "请选择模板下载源。" or "Choose a download source."
-								:updateSourcesForLocale = oldRequire "Script.Tools.SelfUpdater.UpdateSync"
-								for source in *updateSourcesForLocale(App.locale)
-									state.source = source if Button sourceLabel source
-									SameLine!
-								if Button zh and "取消" or "Cancel"
-									state.canceled = true
-									ImGui.CloseCurrentPopup!
-						else
-							ImGui.CloseCurrentPopup!
 				columns = math.max math.floor(width / DemoViewWidth), 1
 				Columns columns, false
 				realViewWidth = GetColumnWidth! - 50
@@ -1764,9 +1694,6 @@ entryWindow = do
 								ImGui.TextDisabled zh and "请先在 IDE 中编译项目" or "Build in the IDE first"
 							elseif Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
 								enterDemoEntry game
-						if App.platform in ["Windows", "macOS", "Linux"] and not windowsExport.busy and not game.needsBuild
-							if Button "#{zh and "导出 Windows ZIP" or "Export Windows ZIP"}###{fileName}", Vec2 -1, 30
-								allEntries.exportWindowsGame game, displayName
 						if #tests == 0 and #examples == 0
 							allEntries.thinSep!
 						NextColumn!
