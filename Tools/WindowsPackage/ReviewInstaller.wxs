@@ -1,0 +1,37 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="原子派 Dora SSR 评审版" Manufacturer="AtomPie" Version="1.10.221"
+           UpgradeCode="CAE03F2D-16F2-4826-BA85-860D76282875" Scope="perUser"
+           Language="2052" Codepage="65001" InstallerVersion="500">
+    <MajorUpgrade DowngradeErrorMessage="已安装更新的原子派 Dora SSR 评审版。" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="medium" />
+    <StandardDirectory Id="LocalAppDataFolder">
+      <Directory Id="AtomPieDir" Name="AtomPie">
+        <Directory Id="INSTALLFOLDER" Name="DoraReviewPlayer"
+                   ComponentGuidGenerationSeed="4DDAEE9A-5B2D-4F1D-A39C-E567F49EDAC4">
+          <Directory Id="D3D" Name="d3d12" />
+          <Directory Id="GL" Name="opengl" />
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+    <StandardDirectory Id="ProgramMenuFolder" />
+    <Feature Id="ReviewPlayer" Title="Dora SSR" Level="1">
+      <Files Directory="D3D" Include="$(Stage)\d3d12\**" />
+      <Files Directory="GL" Include="$(Stage)\opengl\**" />
+      <Component Directory="INSTALLFOLDER" Guid="FC9DF082-4053-40B3-8865-860B2DA31567">
+        <File Id="Launcher" Source="$(Stage)\DoraReview.exe" />
+        <Shortcut Id="MenuShortcut" Directory="ProgramMenuFolder" Name="原子派 Dora SSR"
+                  Target="[#Launcher]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKCU" Key="Software\AtomPie\DoraReview" Name="Launcher" Value="[#Launcher]" Type="string" KeyPath="yes" />
+      </Component>
+      <Component Directory="INSTALLFOLDER" Guid="CE20BDBF-2CEF-4AC5-8502-431AAD6D4277">
+        <RegistryKey Root="HKCU" Key="Software\Classes\dora-ssr">
+          <RegistryValue Type="string" Value="URL:Dora SSR" />
+          <RegistryValue Type="string" Name="URL Protocol" Value="" />
+          <RegistryKey Key="shell\open\command">
+            <RegistryValue Type="string" Value="&quot;[#Launcher]&quot; &quot;%1&quot;" KeyPath="yes" />
+          </RegistryKey>
+        </RegistryKey>
+      </Component>
+    </Feature>
+  </Package>
+</Wix>
