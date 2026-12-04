@@ -2174,9 +2174,15 @@ See the Apache License 2.0 text above.
 
 --------
 
-OpenSSL: Apache License 2.0
-Copyright (c) 1998-2026 The OpenSSL Project Authors. All Rights Reserved.
-https://www.openssl.org/
+Mbed TLS: Apache License 2.0
+Copyright The Mbed TLS Contributors
+https://github.com/Mbed-TLS/mbedtls
+See the Apache License 2.0 text above.
+
+--------
+
+p12-keystore: Apache License 2.0
+https://github.com/ancwrd1/p12-keystore
 See the Apache License 2.0 text above.
 
 --------

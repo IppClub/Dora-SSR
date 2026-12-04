@@ -33,19 +33,14 @@ local dora_includedirs = {
 if is_plat("windows") then
     add_requires("dora-webview2 1.0.2903.40")
 end
-if is_plat("macosx", "linux", "windows", "iphoneos") then
-    local crypto_configs = {shared = false}
+local desktop_apk_godot = is_plat("macosx", "linux", "windows") and has_config("dora_godot_runtime")
+if is_plat("macosx", "linux", "windows", "iphoneos") and not desktop_apk_godot then
+    includes("dependencies/apk_crypto.lua")
     if is_plat("macosx", "iphoneos") then
-        -- Package toolchains do not inherit Dora's target_minver. Keep the
-        -- static crypto objects deployable to the same OS versions as Dora.
-        local arch = get_config("arch") or os.arch()
-        local sdk = is_plat("macosx") and ("macos" .. macos_minver)
-            or ("ios" .. ios_minver .. (get_config("appledev") == "simulator" and "-simulator" or ""))
-        local target = "--target=" .. arch .. "-apple-" .. sdk
-        crypto_configs.cflags = {target}
-        crypto_configs.asflags = {target}
+        target("dora-apk-crypto")
+            set_toolchains("xcode", {target_minver = is_plat("macosx") and macos_minver or ios_minver})
+        target_end()
     end
-    add_requires("openssl3 3.5.7", {system = false, configs = crypto_configs})
 end
 
 -- The source corpus is generated, not checked in as a second Godot snapshot.
@@ -94,7 +89,11 @@ target("Dora")
     add_includedirs(table.unpack(dora_includedirs))
     add_defines("WITH_SDL2_STATIC", "d_m3HasWASI", "SPDLOG_FMT_EXTERNAL")
     if is_plat("macosx", "linux", "windows", "iphoneos") then
-        add_packages("openssl3")
+        if desktop_apk_godot then
+            add_files(rootpath("Source/Godot/GodotApkCrypto.cpp"))
+        else
+            add_deps("dora-apk-crypto")
+        end
         add_defines("DORA_APK_EXPORT=1")
     end
     add_defines(has_config("dora_native_tests") and "DORA_TEST=1" or "DORA_TEST=0")
@@ -138,6 +137,12 @@ target("Dora")
                 and source:endswith(".c") then
                 -- Genuine C units stay in C mode; C++ code uses .cpp.
                 config = {force = {cxflags = {"/TC"}}}
+            end
+            if source == "Source/Basic/AndroidGamePackage.cpp" and target:is_plat("macosx", "linux", "windows", "iphoneos") then
+                config = desktop_apk_godot and {defines = {"DORA_APK_GODOT_CRYPTO=1"}} or {
+                    includedirs = {rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/include"), rootpath("Source/Basic")},
+                    defines = {'MBEDTLS_CONFIG_FILE="DoraApkMbedTlsConfig.h"'}
+                }
             end
             -- Only the native entrypoint and exported C ABI layer use this
             -- host mode. Keep other engine/vendor units reusable by the GUI.

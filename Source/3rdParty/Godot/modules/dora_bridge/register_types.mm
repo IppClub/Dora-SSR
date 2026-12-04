@@ -382,7 +382,14 @@ void shutdown() {
     runtime.instance = nullptr; runtime.terminated = true;
 }
 }
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+int godot_get_apk_crypto_api(uint32_t requested, DoraGodotAPI* api);
+#endif
+
 extern "C" DORA_GODOT_EXPORT int dora_godot_get_api(uint32_t requested, DoraGodotAPI *api) {
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+    if (requested != DORA_GODOT_ABI_VERSION) return godot_get_apk_crypto_api(requested, api);
+#endif
     if (requested != DORA_GODOT_ABI_VERSION || !api || api->size < sizeof(*api)) return 0;
     *api = {sizeof(*api), DORA_GODOT_ABI_VERSION, version, open, last_error, get_slot, advance, input, set_paused, restart_scene, close, shutdown};
     return 1;

@@ -2,6 +2,8 @@
 extern crate bitflags;
 
 pub use dora_ssr::*;
+#[cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))]
+mod apk_keystore;
 mod bgfx_rs;
 pub mod dora_3d;
 #[cfg(feature = "music")]
