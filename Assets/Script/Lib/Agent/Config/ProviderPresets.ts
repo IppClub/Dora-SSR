@@ -21,6 +21,7 @@ const zaiOptions = '{"thinking":{"type":"enabled"},"auxiliaryOptions":{"reasonin
 export const LLM_PROVIDER_PRESETS: readonly LLMProviderPreset[] = [
 	{id: "deepseek", name: "DeepSeek", url: "https://api.deepseek.com/v1/chat/completions", model: "deepseek-flash", contextWindow: 1_000_000, customOptions: disabledThinking},
 	{id: "atomrouter", name: "AtomRouter", url: "https://atomrouter.osgame.org/v1/chat/completions", model: "deepseek-flash", contextWindow: 1_000_000, customOptions: disabledThinking},
+	{id: "opencode-go", name: "OpenCode Go", url: "https://opencode.ai/inference/go/openai/v1/chat/completions", model: "deepseek-v4.1-flash", contextWindow: 1_000_000, customOptions: disabledThinking},
 	// Kimi K3.1 Pro cannot disable thinking. Low is its smallest supported effort.
 	{id: "moonshot", name: "Moonshot", url: "https://api.moonshot.cn/v1/chat/completions", model: "kimi-k3.1-pro", contextWindow: 1_000_000, customOptions: auxiliary('{"reasoning_effort":"low"}')},
 	{id: "qwen", name: "Qwen", url: "https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions", model: "qwen3.8-max", contextWindow: 1_000_000, customOptions: qwenAuxiliary},

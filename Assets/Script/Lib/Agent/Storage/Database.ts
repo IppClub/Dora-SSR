@@ -1,9 +1,9 @@
 // @preview-file off clear
 import { App, Content, DB, Path } from 'Dora';
 import { Log } from 'Agent/Utils';
-import { toStr } from 'Agent/Storage/Support';
+import { queryOne, toStr } from 'Agent/Storage/Support';
 
-export const AGENT_SCHEMA_VERSION = 2;
+export const AGENT_SCHEMA_VERSION = 3;
 export const AGENT_SCHEMA = "agent";
 export const TABLE_SESSION = "agent.AgentSession";
 export const TABLE_MESSAGE = "agent.AgentSessionMessage";
@@ -31,7 +31,7 @@ const REQUIRED_TABLES: { name: string; columns: string[] }[] = [
 			"id", "project_root", "title", "kind", "root_session_id",
 			"parent_session_id", "memory_scope", "status", "current_task_id",
 			"current_task_status", "created_at", "updated_at", "metrics_json",
-			"work_mode",
+			"work_mode", "request_session_id",
 		],
 	},
 	{
@@ -116,7 +116,8 @@ const CREATE_AGENT_SCHEMA_SQL = [
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL,
 		metrics_json TEXT NOT NULL DEFAULT '',
-		work_mode TEXT NOT NULL DEFAULT 'code'
+		work_mode TEXT NOT NULL DEFAULT 'code',
+		request_session_id TEXT
 	);`,
 	`CREATE INDEX agent.idx_agent_session_project_root
 		ON AgentSession(project_root, updated_at DESC);`,
@@ -222,6 +223,15 @@ function getSchemaVersion(): number | undefined {
 	return math.max(0, math.floor(rows[0][0] as number));
 }
 
+function upgradeSchema(version: number): boolean {
+	if (version === 0) return rebuildSchema();
+	return DB.transaction([
+		...(version === 1 ? INPUT_SCHEMA_SQL : []),
+		`ALTER TABLE ${TABLE_SESSION} ADD COLUMN request_session_id TEXT;`,
+		`PRAGMA agent.user_version = ${AGENT_SCHEMA_VERSION};`,
+	]);
+}
+
 function rebuildSchema(): boolean {
 	const tableRows = DB.query(
 		"SELECT name FROM agent.sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
@@ -316,9 +326,7 @@ function initializeAgentStorage() {
 		storageError = `agent.db schema ${version} is newer than supported ${AGENT_SCHEMA_VERSION}`;
 		return;
 	}
-	if (version < AGENT_SCHEMA_VERSION && !(version === 1
- ? DB.transaction([...INPUT_SCHEMA_SQL, `PRAGMA agent.user_version = ${AGENT_SCHEMA_VERSION};`])
- : rebuildSchema())) {
+	if (version < AGENT_SCHEMA_VERSION && !upgradeSchema(version)) {
 		storageError = "failed to create current agent.db schema";
 		return;
 	}
@@ -337,6 +345,16 @@ function initializeAgentStorage() {
 	}
 	storageReady = true;
 	Log("Info", `[AgentStorage] ready path=${dbPath} schema=${AGENT_SCHEMA_VERSION}`);
+}
+
+export function getOrCreateSessionRequestId(sessionId: number): string | undefined {
+	// SQLite generates and persists the identity atomically, including for older sessions.
+	DB.exec(
+		`UPDATE ${TABLE_SESSION} SET request_session_id = lower(hex(randomblob(16))) WHERE id = ? AND request_session_id IS NULL`,
+		[sessionId],
+	);
+	const row = queryOne(`SELECT request_session_id FROM ${TABLE_SESSION} WHERE id = ?`, [sessionId]);
+	return row && typeof row[0] === "string" ? row[0] : undefined;
 }
 
 export function isAgentStorageReady(): boolean {
