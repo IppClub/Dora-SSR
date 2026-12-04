@@ -48,6 +48,7 @@ import type { CodeWireData } from './CodeWire';
 import { AutoTypings } from './3rdParty/monaco-editor-auto-typings';
 import { TbSwitchVertical } from "react-icons/tb";
 import SearchIcon from '@mui/icons-material/Search';
+import SettingsIcon from '@mui/icons-material/Settings';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import BottomLog from './BottomLog';
 import Modal from '@mui/material/Modal';
@@ -795,7 +796,8 @@ export default function PersistentDrawerLeft() {
 	} | null>(null);
 
 	const [openFilter, setOpenFilter] = useState(false);
-	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools">("explorer");
+	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools" | "settings">("explorer");
+	const [workspaceChanging, setWorkspaceChanging] = useState(false);
 	const [filterOptionCount, setFilterOptionCount] = useState(0);
 	const [filterOptionsLoading, setFilterOptionsLoading] = useState(false);
 	const filterOptionsRequestRef = useRef<{
@@ -1394,6 +1396,20 @@ export default function PersistentDrawerLeft() {
 
 	const handleDrawerOpen = () => {
 		setDrawerOpen(open => !open);
+	};
+
+	const changeWorkspace = async (action: "choose" | "default") => {
+		setWorkspaceChanging(true);
+		try {
+			const result = await Service.workspace(action);
+			if (!result.success && !result.cancelled) {
+				addAlert(t(result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed"), "error");
+			}
+		} catch {
+			addAlert(t("settings.changeFailed"), "error");
+		} finally {
+			setWorkspaceChanging(false);
+		}
 	};
 
 	const switchTab = useCallback(async (newValue: number | null, fileToFocus?: EditingFile) => {
@@ -5882,6 +5898,22 @@ export default function PersistentDrawerLeft() {
 										<SearchIcon fontSize="small" />
 									</IconButton>
 								</Tooltip>
+								<Tooltip title={t("settings.title")}>
+									<IconButton
+										size="small"
+										color="inherit"
+										aria-label={t("settings.title")}
+										aria-pressed={leftDockTab === "settings"}
+										onClick={() => setLeftDockTab("settings")}
+										sx={{
+											backgroundColor: leftDockTab === "settings" ? Color.Theme + "11" : "transparent",
+											border: `1px solid ${leftDockTab === "settings" ? Color.Theme + "55" : Color.Line}`,
+											borderRadius: 1.5,
+										}}
+									>
+										<SettingsIcon fontSize="small" />
+									</IconButton>
+								</Tooltip>
 								{narrowLayout ? (
 									<Tooltip title={t("action.closeResourcePanel")}>
 										<IconButton
@@ -5899,6 +5931,25 @@ export default function PersistentDrawerLeft() {
 											<CloseIcon fontSize="small" />
 										</IconButton>
 									</Tooltip>
+								) : null}
+							</Stack>
+						</div>
+						<div style={{ flex: 1, minHeight: 0, overflow: 'auto' }} hidden={leftDockTab !== "settings"}>
+							<Stack spacing={1.5} sx={{ p: 1.5 }}>
+								<Typography variant="subtitle2">{t("settings.title")}</Typography>
+								<Typography variant="body2">{t("settings.workspace")}</Typography>
+								<Typography variant="body2" sx={{ color: Color.TextSecondary, overflowWrap: 'anywhere', userSelect: 'text' }}>
+									{treeData.at(0)?.key ?? ""}
+								</Typography>
+								{["Windows", "macOS", "Linux"].includes(Info.platform) ? (
+									<Stack direction="row" spacing={1}>
+										<Button size="small" variant="outlined" disabled={workspaceChanging} onClick={() => void changeWorkspace("choose")}>
+											{t("settings.setFolder")}
+										</Button>
+										<Button size="small" variant="outlined" disabled={workspaceChanging} onClick={() => void changeWorkspace("default")}>
+											{t("settings.useDefault")}
+										</Button>
+									</Stack>
 								) : null}
 							</Stack>
 						</div>
