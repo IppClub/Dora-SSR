@@ -23,6 +23,12 @@ local __TS__Delete = ____lualib.__TS__Delete -- 1
 local __TS__StringEndsWith = ____lualib.__TS__StringEndsWith -- 1
 local __TS__StringIncludes = ____lualib.__TS__StringIncludes -- 1
 local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
+local Error = ____lualib.Error -- 1
+local RangeError = ____lualib.RangeError -- 1
+local ReferenceError = ____lualib.ReferenceError -- 1
+local SyntaxError = ____lualib.SyntaxError -- 1
+local TypeError = ____lualib.TypeError -- 1
+local URIError = ____lualib.URIError -- 1
 local __TS__AsyncAwaiter = ____lualib.__TS__AsyncAwaiter -- 1
 local __TS__Await = ____lualib.__TS__Await -- 1
 local __TS__ArrayFlatMap = ____lualib.__TS__ArrayFlatMap -- 1
@@ -47,6 +53,7 @@ local ____LLMConfigMigration = require("Agent.Config.LLMConfigMigration") -- 4
 local upgradeLLMConfig = ____LLMConfigMigration.upgradeLLMConfig -- 4
 local ____ProviderProfiles = require("Agent.Config.ProviderProfiles") -- 5
 local getProviderRequestHeaders = ____ProviderProfiles.getProviderRequestHeaders -- 5
+local isOpenCodeGoEndpoint = ____ProviderProfiles.isOpenCodeGoEndpoint -- 5
 local ____RequestOptions = require("Agent.Config.RequestOptions") -- 6
 local resolveLLMRequestOptions = ____RequestOptions.resolveLLMRequestOptions -- 6
 function ____exports.sanitizeUTF8(text) -- 418
@@ -95,14 +102,14 @@ function ____exports.safeJsonDecode(text) -- 492
 	end -- 495
 	return sanitizeJSONValue(value), err -- 497
 end -- 492
-function normalizeReasoningEffort(value) -- 1351
-	if type(value) ~= "string" then -- 1351
-		return nil -- 1352
-	end -- 1352
-	local normalized = __TS__StringTrim(____exports.sanitizeUTF8(value)) -- 1353
-	return normalized ~= "" and normalized or nil -- 1354
-end -- 1354
-do -- 1354
+function normalizeReasoningEffort(value) -- 1356
+	if type(value) ~= "string" then -- 1356
+		return nil -- 1357
+	end -- 1357
+	local normalized = __TS__StringTrim(____exports.sanitizeUTF8(value)) -- 1358
+	return normalized ~= "" and normalized or nil -- 1359
+end -- 1359
+do -- 1359
 	local ____RequestOptions = require("Agent.Config.RequestOptions") -- 7
 	____exports.applyCustomLLMOptions = ____RequestOptions.applyCustomLLMOptions -- 7
 end -- 7
@@ -1203,1107 +1210,1112 @@ local function postLLM(messages, config, options, stream, receiver, stopToken) -
 	local apiKey = ____config_9.apiKey -- 920
 	local model = ____config_9.model -- 920
 	local studioGateway = ____config_9.studioGateway -- 920
-	local ____config_10, ____requestSessionId_11 = config, "requestSessionId" -- 920
-	if ____config_10[____requestSessionId_11] == nil then -- 920
-		____config_10[____requestSessionId_11] = ____exports.createLocalToolCallId() -- 922
-	end -- 922
-	local requestSessionId = config.requestSessionId -- 922
-	local requestTimeout = stream and LLM_STREAM_TIMEOUT or LLM_TIMEOUT -- 923
-	local data = __TS__ObjectAssign({model = model}, options, {messages = messages, stream = stream}) -- 924
-	local studioRequestId = studioGateway and ____exports.createStudioModelRequestId() or nil -- 930
-	if stopToken == nil then -- 930
-		stopToken = {stopped = false} -- 931
-	end -- 931
-	return __TS__New( -- 932
-		__TS__Promise, -- 932
-		function(____, resolve, reject) -- 932
-			local requestId = 0 -- 933
-			local settled = false -- 934
-			local function finishResolve(text) -- 935
-				if settled then -- 935
-					return -- 936
-				end -- 936
-				settled = true -- 937
-				resolve(nil, text) -- 938
-			end -- 935
-			local function finishReject(err) -- 940
+	if not studioGateway and isOpenCodeGoEndpoint(url) and config.requestSessionId == nil then -- 920
+		local ____opt_12 = DB:query("SELECT lower(hex(randomblob(16)))") -- 920
+		local ____opt_10 = ____opt_12 and ____opt_12[1] -- 920
+		local id = ____opt_10 and ____opt_10[1] -- 923
+		if type(id) ~= "string" then -- 923
+			return __TS__Promise.reject(__TS__New(Error, "Could not allocate an OpenCode Go conversation ID")) -- 924
+		end -- 924
+		config.requestSessionId = id -- 925
+	end -- 925
+	local requestSessionId = config.requestSessionId -- 927
+	local requestTimeout = stream and LLM_STREAM_TIMEOUT or LLM_TIMEOUT -- 928
+	local data = __TS__ObjectAssign({model = model}, options, {messages = messages, stream = stream}) -- 929
+	local studioRequestId = studioGateway and ____exports.createStudioModelRequestId() or nil -- 935
+	if stopToken == nil then -- 935
+		stopToken = {stopped = false} -- 936
+	end -- 936
+	return __TS__New( -- 937
+		__TS__Promise, -- 937
+		function(____, resolve, reject) -- 937
+			local requestId = 0 -- 938
+			local settled = false -- 939
+			local function finishResolve(text) -- 940
 				if settled then -- 940
 					return -- 941
 				end -- 941
 				settled = true -- 942
-				reject(nil, err) -- 943
+				resolve(nil, text) -- 943
 			end -- 940
-			Director.systemScheduler:schedule(function() -- 945
-				if not settled then -- 945
-					if stopToken.stopped then -- 945
-						if requestId ~= 0 then -- 945
-							HttpClient:cancel(requestId) -- 949
-							requestId = 0 -- 950
-						end -- 950
-						finishReject("request cancelled") -- 952
-						return true -- 953
-					end -- 953
-					return false -- 955
-				end -- 955
-				return true -- 957
-			end) -- 945
-			Director.systemScheduler:schedule(once(function() -- 959
-				emit( -- 960
-					"LLM_IN", -- 960
-					table.concat( -- 960
-						__TS__ArrayMap( -- 960
-							messages, -- 960
-							function(____, m, i) return (tostring(i) .. ": ") .. tostring(m.content) end -- 960
-						), -- 960
-						"\n" -- 960
-					) -- 960
-				) -- 960
-				local jsonStr, err = ____exports.safeStableJsonEncode(data) -- 961
-				if jsonStr ~= nil then -- 961
-					local ____array_13 = __TS__SparseArrayNew( -- 961
-						"Authorization: Bearer " .. apiKey, -- 964
-						"Content-Type: application/json", -- 965
-						receiver and "Accept: text/event-stream" or "Accept: application/json", -- 966
-						table.unpack(studioRequestId and ({"X-Studio-Model-Request-Id: " .. studioRequestId}) or ({})) -- 967
-					) -- 967
-					__TS__SparseArrayPush( -- 967
-						____array_13, -- 967
-						table.unpack(not studioGateway and getProviderRequestHeaders(url, requestSessionId) or ({})) -- 968
-					) -- 968
-					local headers = {__TS__SparseArraySpread(____array_13)} -- 963
-					requestId = receiver and HttpClient:post( -- 970
-						url, -- 971
-						headers, -- 971
-						jsonStr, -- 971
-						requestTimeout, -- 971
-						function(data) -- 971
-							if stopToken.stopped then -- 971
-								return true -- 972
-							end -- 972
-							return receiver(data) -- 973
-						end, -- 971
-						function(data) -- 974
-							requestId = 0 -- 975
-							if data ~= nil then -- 975
-								finishResolve(data) -- 977
-							else -- 977
-								finishReject("failed to get http response") -- 979
-							end -- 979
-						end -- 974
-					) or HttpClient:post( -- 974
-						url, -- 982
-						headers, -- 982
-						jsonStr, -- 982
-						requestTimeout, -- 982
-						function(data) -- 982
-							requestId = 0 -- 983
-							if stopToken.stopped then -- 983
-								finishReject("request cancelled") -- 985
-								return -- 986
-							end -- 986
-							if data ~= nil then -- 986
-								finishResolve(data) -- 989
-							else -- 989
-								finishReject("failed to get http response") -- 991
+			local function finishReject(err) -- 945
+				if settled then -- 945
+					return -- 946
+				end -- 946
+				settled = true -- 947
+				reject(nil, err) -- 948
+			end -- 945
+			Director.systemScheduler:schedule(function() -- 950
+				if not settled then -- 950
+					if stopToken.stopped then -- 950
+						if requestId ~= 0 then -- 950
+							HttpClient:cancel(requestId) -- 954
+							requestId = 0 -- 955
+						end -- 955
+						finishReject("request cancelled") -- 957
+						return true -- 958
+					end -- 958
+					return false -- 960
+				end -- 960
+				return true -- 962
+			end) -- 950
+			Director.systemScheduler:schedule(once(function() -- 964
+				emit( -- 965
+					"LLM_IN", -- 965
+					table.concat( -- 965
+						__TS__ArrayMap( -- 965
+							messages, -- 965
+							function(____, m, i) return (tostring(i) .. ": ") .. tostring(m.content) end -- 965
+						), -- 965
+						"\n" -- 965
+					) -- 965
+				) -- 965
+				local jsonStr, err = ____exports.safeStableJsonEncode(data) -- 966
+				if jsonStr ~= nil then -- 966
+					local ____array_14 = __TS__SparseArrayNew( -- 966
+						"Authorization: Bearer " .. apiKey, -- 969
+						"Content-Type: application/json", -- 970
+						receiver and "Accept: text/event-stream" or "Accept: application/json", -- 971
+						table.unpack(studioRequestId and ({"X-Studio-Model-Request-Id: " .. studioRequestId}) or ({})) -- 972
+					) -- 972
+					__TS__SparseArrayPush( -- 972
+						____array_14, -- 972
+						table.unpack(not studioGateway and requestSessionId ~= nil and getProviderRequestHeaders(url, requestSessionId) or ({})) -- 973
+					) -- 973
+					local headers = {__TS__SparseArraySpread(____array_14)} -- 968
+					requestId = receiver and HttpClient:post( -- 975
+						url, -- 976
+						headers, -- 976
+						jsonStr, -- 976
+						requestTimeout, -- 976
+						function(data) -- 976
+							if stopToken.stopped then -- 976
+								return true -- 977
+							end -- 977
+							return receiver(data) -- 978
+						end, -- 976
+						function(data) -- 979
+							requestId = 0 -- 980
+							if data ~= nil then -- 980
+								finishResolve(data) -- 982
+							else -- 982
+								finishReject("failed to get http response") -- 984
+							end -- 984
+						end -- 979
+					) or HttpClient:post( -- 979
+						url, -- 987
+						headers, -- 987
+						jsonStr, -- 987
+						requestTimeout, -- 987
+						function(data) -- 987
+							requestId = 0 -- 988
+							if stopToken.stopped then -- 988
+								finishReject("request cancelled") -- 990
+								return -- 991
 							end -- 991
-						end -- 982
-					) -- 982
-					if requestId == 0 then -- 982
-						finishReject("failed to schedule http request") -- 995
-					elseif stopToken.stopped then -- 995
-						HttpClient:cancel(requestId) -- 997
-						requestId = 0 -- 998
-						finishReject("request cancelled") -- 999
-					end -- 999
-				else -- 999
-					finishReject(err) -- 1002
-				end -- 1002
-			end)) -- 959
-		end -- 932
-	) -- 932
+							if data ~= nil then -- 991
+								finishResolve(data) -- 994
+							else -- 994
+								finishReject("failed to get http response") -- 996
+							end -- 996
+						end -- 987
+					) -- 987
+					if requestId == 0 then -- 987
+						finishReject("failed to schedule http request") -- 1000
+					elseif stopToken.stopped then -- 1000
+						HttpClient:cancel(requestId) -- 1002
+						requestId = 0 -- 1003
+						finishReject("request cancelled") -- 1004
+					end -- 1004
+				else -- 1004
+					finishReject(err) -- 1007
+				end -- 1007
+			end)) -- 964
+		end -- 937
+	) -- 937
 end -- 912
-function ____exports.createSSEJSONParser(opts) -- 1012
-	local buffer = "" -- 1017
-	local eventDataLines = {} -- 1018
-	local function flushEventIfAny() -- 1020
-		if #eventDataLines == 0 then -- 1020
-			return -- 1021
-		end -- 1021
-		local dataPayload = table.concat(eventDataLines, "\n") -- 1023
-		eventDataLines = {} -- 1024
-		if dataPayload == "[DONE]" then -- 1024
-			local ____opt_14 = opts.onDone -- 1024
-			if ____opt_14 ~= nil then -- 1024
-				____opt_14(dataPayload) -- 1027
-			end -- 1027
-			return -- 1028
-		end -- 1028
-		local obj, err = ____exports.safeJsonDecode(dataPayload) -- 1031
-		if err == nil then -- 1031
-			opts.onJSON(obj, dataPayload) -- 1033
-		else -- 1033
-			local ____opt_16 = opts.onError -- 1033
-			if ____opt_16 ~= nil then -- 1033
-				____opt_16(err, {raw = dataPayload}) -- 1035
-			end -- 1035
-		end -- 1035
-	end -- 1020
-	local function append(chunk) -- 1039
-		buffer = buffer .. chunk -- 1040
-	end -- 1039
-	local function drain(maxLines) -- 1043
-		local processedLines = 0 -- 1044
-		while maxLines == nil or processedLines < maxLines do -- 1044
-			do -- 1044
-				local nl = (string.find(buffer, "\n", nil, true) or 0) - 1 -- 1046
-				if nl < 0 then -- 1046
-					break -- 1047
-				end -- 1047
-				processedLines = processedLines + 1 -- 1048
-				local line = __TS__StringSlice(buffer, 0, nl) -- 1050
-				buffer = __TS__StringSlice(buffer, nl + 1) -- 1051
-				if __TS__StringEndsWith(line, "\r") then -- 1051
-					line = string.sub(line, 1, -2) -- 1053
-				end -- 1053
-				if line == "" then -- 1053
-					flushEventIfAny() -- 1056
-					goto __continue260 -- 1057
-				end -- 1057
-				if __TS__StringStartsWith(line, ":") then -- 1057
-					goto __continue260 -- 1061
-				end -- 1061
-				if __TS__StringStartsWith(line, "data:") then -- 1061
-					local v = string.sub(line, 6) -- 1064
-					if __TS__StringStartsWith(v, " ") then -- 1064
-						v = string.sub(v, 2) -- 1065
-					end -- 1065
-					eventDataLines[#eventDataLines + 1] = v -- 1066
-					goto __continue260 -- 1067
-				end -- 1067
-			end -- 1067
-			::__continue260:: -- 1067
-		end -- 1067
-		return (string.find(buffer, "\n", nil, true) or 0) - 1 >= 0 -- 1070
-	end -- 1043
-	local function feed(chunk) -- 1073
-		append(chunk) -- 1074
-		drain() -- 1075
-	end -- 1073
-	local function ____end() -- 1078
-		if #buffer > 0 then -- 1078
-			local line = buffer -- 1080
-			buffer = "" -- 1081
-			if __TS__StringEndsWith(line, "\r") then -- 1081
-				line = string.sub(line, 1, -2) -- 1082
-			end -- 1082
-			if __TS__StringStartsWith(line, "data:") then -- 1082
-				local v = string.sub(line, 6) -- 1085
-				if __TS__StringStartsWith(v, " ") then -- 1085
-					v = string.sub(v, 2) -- 1086
-				end -- 1086
-				eventDataLines[#eventDataLines + 1] = v -- 1087
-			end -- 1087
-		end -- 1087
-		flushEventIfAny() -- 1090
+function ____exports.createSSEJSONParser(opts) -- 1017
+	local buffer = "" -- 1022
+	local eventDataLines = {} -- 1023
+	local function flushEventIfAny() -- 1025
+		if #eventDataLines == 0 then -- 1025
+			return -- 1026
+		end -- 1026
+		local dataPayload = table.concat(eventDataLines, "\n") -- 1028
+		eventDataLines = {} -- 1029
+		if dataPayload == "[DONE]" then -- 1029
+			local ____opt_15 = opts.onDone -- 1029
+			if ____opt_15 ~= nil then -- 1029
+				____opt_15(dataPayload) -- 1032
+			end -- 1032
+			return -- 1033
+		end -- 1033
+		local obj, err = ____exports.safeJsonDecode(dataPayload) -- 1036
+		if err == nil then -- 1036
+			opts.onJSON(obj, dataPayload) -- 1038
+		else -- 1038
+			local ____opt_17 = opts.onError -- 1038
+			if ____opt_17 ~= nil then -- 1038
+				____opt_17(err, {raw = dataPayload}) -- 1040
+			end -- 1040
+		end -- 1040
+	end -- 1025
+	local function append(chunk) -- 1044
+		buffer = buffer .. chunk -- 1045
+	end -- 1044
+	local function drain(maxLines) -- 1048
+		local processedLines = 0 -- 1049
+		while maxLines == nil or processedLines < maxLines do -- 1049
+			do -- 1049
+				local nl = (string.find(buffer, "\n", nil, true) or 0) - 1 -- 1051
+				if nl < 0 then -- 1051
+					break -- 1052
+				end -- 1052
+				processedLines = processedLines + 1 -- 1053
+				local line = __TS__StringSlice(buffer, 0, nl) -- 1055
+				buffer = __TS__StringSlice(buffer, nl + 1) -- 1056
+				if __TS__StringEndsWith(line, "\r") then -- 1056
+					line = string.sub(line, 1, -2) -- 1058
+				end -- 1058
+				if line == "" then -- 1058
+					flushEventIfAny() -- 1061
+					goto __continue262 -- 1062
+				end -- 1062
+				if __TS__StringStartsWith(line, ":") then -- 1062
+					goto __continue262 -- 1066
+				end -- 1066
+				if __TS__StringStartsWith(line, "data:") then -- 1066
+					local v = string.sub(line, 6) -- 1069
+					if __TS__StringStartsWith(v, " ") then -- 1069
+						v = string.sub(v, 2) -- 1070
+					end -- 1070
+					eventDataLines[#eventDataLines + 1] = v -- 1071
+					goto __continue262 -- 1072
+				end -- 1072
+			end -- 1072
+			::__continue262:: -- 1072
+		end -- 1072
+		return (string.find(buffer, "\n", nil, true) or 0) - 1 >= 0 -- 1075
+	end -- 1048
+	local function feed(chunk) -- 1078
+		append(chunk) -- 1079
+		drain() -- 1080
 	end -- 1078
-	local function discard() -- 1093
-		buffer = "" -- 1094
-		eventDataLines = {} -- 1095
-	end -- 1093
-	return { -- 1098
-		append = append, -- 1098
-		drain = drain, -- 1098
-		feed = feed, -- 1098
-		["end"] = ____end, -- 1098
-		discard = discard -- 1098
-	} -- 1098
-end -- 1012
-local SSE_PARSE_LINES_PER_FRAME = 256 -- 1101
-local function createScheduledSSEJSONParser(opts, isCancelled) -- 1103
-	local parser = ____exports.createSSEJSONParser(opts) -- 1107
-	local inputFinished = false -- 1108
-	local settled = false -- 1109
-	local resolveFinished -- 1110
-	local finished = __TS__New( -- 1111
-		__TS__Promise, -- 1111
-		function(____, resolve) -- 1111
-			resolveFinished = resolve -- 1112
-		end -- 1111
-	) -- 1111
-	local function settle() -- 1114
-		if settled then -- 1114
-			return -- 1115
-		end -- 1115
-		settled = true -- 1116
-		if resolveFinished ~= nil then -- 1116
-			resolveFinished() -- 1117
-		end -- 1117
-	end -- 1114
-	Director.systemScheduler:schedule(function() -- 1119
+	local function ____end() -- 1083
+		if #buffer > 0 then -- 1083
+			local line = buffer -- 1085
+			buffer = "" -- 1086
+			if __TS__StringEndsWith(line, "\r") then -- 1086
+				line = string.sub(line, 1, -2) -- 1087
+			end -- 1087
+			if __TS__StringStartsWith(line, "data:") then -- 1087
+				local v = string.sub(line, 6) -- 1090
+				if __TS__StringStartsWith(v, " ") then -- 1090
+					v = string.sub(v, 2) -- 1091
+				end -- 1091
+				eventDataLines[#eventDataLines + 1] = v -- 1092
+			end -- 1092
+		end -- 1092
+		flushEventIfAny() -- 1095
+	end -- 1083
+	local function discard() -- 1098
+		buffer = "" -- 1099
+		eventDataLines = {} -- 1100
+	end -- 1098
+	return { -- 1103
+		append = append, -- 1103
+		drain = drain, -- 1103
+		feed = feed, -- 1103
+		["end"] = ____end, -- 1103
+		discard = discard -- 1103
+	} -- 1103
+end -- 1017
+local SSE_PARSE_LINES_PER_FRAME = 256 -- 1106
+local function createScheduledSSEJSONParser(opts, isCancelled) -- 1108
+	local parser = ____exports.createSSEJSONParser(opts) -- 1112
+	local inputFinished = false -- 1113
+	local settled = false -- 1114
+	local resolveFinished -- 1115
+	local finished = __TS__New( -- 1116
+		__TS__Promise, -- 1116
+		function(____, resolve) -- 1116
+			resolveFinished = resolve -- 1117
+		end -- 1116
+	) -- 1116
+	local function settle() -- 1119
 		if settled then -- 1119
-			return true -- 1120
+			return -- 1120
 		end -- 1120
-		if isCancelled and isCancelled() then -- 1120
-			parser.discard() -- 1122
-			settle() -- 1123
-			return true -- 1124
-		end -- 1124
-		local hasMoreCompleteLines = parser.drain(SSE_PARSE_LINES_PER_FRAME) -- 1126
-		if inputFinished and not hasMoreCompleteLines then -- 1126
-			parser["end"]() -- 1128
-			settle() -- 1129
-			return true -- 1130
-		end -- 1130
-		return false -- 1132
-	end) -- 1119
-	return { -- 1134
-		append = parser.append, -- 1135
-		finish = function() -- 1136
-			return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1136
-				inputFinished = true -- 1137
-				__TS__Await(finished) -- 1138
-			end) -- 1138
-		end, -- 1136
-		cancel = function() -- 1140
-			parser.discard() -- 1141
-			settle() -- 1142
-		end -- 1140
-	} -- 1140
-end -- 1103
-function ____exports.extractLLMTokenUsage(response) -- 1238
-	local usage = response and response.usage -- 1239
-	if not usage or type(usage) ~= "table" then -- 1239
-		return nil -- 1240
-	end -- 1240
-	local inputTokens = type(usage.prompt_tokens) == "number" and usage.prompt_tokens or usage.input_tokens -- 1241
-	local outputTokens = type(usage.completion_tokens) == "number" and usage.completion_tokens or usage.output_tokens -- 1244
-	if type(inputTokens) ~= "number" or type(outputTokens) ~= "number" then -- 1244
-		return nil -- 1247
-	end -- 1247
-	local ____temp_29 -- 1248
-	if type(usage.prompt_cache_hit_tokens) == "number" then -- 1248
-		____temp_29 = usage.prompt_cache_hit_tokens -- 1249
-	else -- 1249
-		local ____temp_28 -- 1250
-		local ____opt_24 = usage.prompt_tokens_details -- 1250
-		if type(____opt_24 and ____opt_24.cached_tokens) == "number" then -- 1250
-			____temp_28 = usage.prompt_tokens_details.cached_tokens -- 1251
-		else -- 1251
-			local ____opt_26 = usage.input_tokens_details -- 1251
-			____temp_28 = type(____opt_26 and ____opt_26.cached_tokens) == "number" and usage.input_tokens_details.cached_tokens or usage.cache_read_input_tokens -- 1252
-		end -- 1252
-		____temp_29 = ____temp_28 -- 1250
-	end -- 1250
-	local cachedInputTokens = ____temp_29 -- 1248
-	local ____inputTokens_32 = inputTokens -- 1256
-	local ____outputTokens_33 = outputTokens -- 1257
-	local ____temp_34 = type(usage.total_tokens) == "number" and usage.total_tokens or nil -- 1258
-	local ____temp_35 = type(cachedInputTokens) == "number" and cachedInputTokens or nil -- 1259
-	local ____temp_36 = type(usage.prompt_cache_miss_tokens) == "number" and usage.prompt_cache_miss_tokens or nil -- 1260
-	local ____opt_30 = usage.completion_tokens_details -- 1260
-	return { -- 1255
-		inputTokens = ____inputTokens_32, -- 1256
-		outputTokens = ____outputTokens_33, -- 1257
-		totalTokens = ____temp_34, -- 1258
-		cachedInputTokens = ____temp_35, -- 1259
-		cacheMissInputTokens = ____temp_36, -- 1260
-		reasoningOutputTokens = type(____opt_30 and ____opt_30.reasoning_tokens) == "number" and usage.completion_tokens_details.reasoning_tokens or nil -- 1263
-	} -- 1263
-end -- 1238
-function ____exports.validateAgentLLMConfig(config) -- 1309
-	local ____opt_37 = config.customOptions -- 1309
-	local visionModel = ____opt_37 and ____opt_37.visionModel -- 1310
-	if visionModel ~= nil and visionModel ~= json.null and type(visionModel) ~= "string" then -- 1310
-		return {success = false, message = "视觉模型名称 visionModel 必须是字符串；留空使用默认行为。"} -- 1312
-	end -- 1312
-	local ____opt_39 = config.customOptions -- 1312
-	local auxiliaryOptions = ____opt_39 and ____opt_39.auxiliaryOptions -- 1314
-	if auxiliaryOptions == nil then -- 1314
-		return {success = true} -- 1315
-	end -- 1315
-	local emptyOptions = type(auxiliaryOptions) == "table" and auxiliaryOptions ~= nil and auxiliaryOptions ~= json.null and #__TS__ObjectKeys(auxiliaryOptions) == 0 -- 1316
-	if isPlainRecord(auxiliaryOptions) or emptyOptions then -- 1316
-		return {success = true} -- 1322
-	end -- 1322
-	return {success = false, message = "LLM 配置的 auxiliaryOptions 如有填写必须是对象（可以为空），请检查 LLM 配置"} -- 1324
-end -- 1309
-local function normalizeContextWindow(value) -- 1330
-	if type(value) == "number" and value > 0 then -- 1330
-		return math.floor(value) -- 1332
-	end -- 1332
-	return 64000 -- 1334
-end -- 1330
-local function normalizeLLMTemperature(value) -- 1337
-	if type(value) == "number" then -- 1337
-		return math.max( -- 1339
-			0, -- 1339
-			math.min(2, value) -- 1339
-		) -- 1339
-	end -- 1339
-	return 0.1 -- 1341
-end -- 1337
-local function normalizeLLMMaxTokens(value) -- 1344
-	if type(value) == "number" then -- 1344
-		return math.max( -- 1346
-			1, -- 1346
-			math.floor(value) -- 1346
-		) -- 1346
-	end -- 1346
-	return AgentConfig.AGENT_DEFAULTS.llmMaxTokens -- 1348
-end -- 1344
-local function normalizeLLMCustomOptions(value) -- 1357
-	if type(value) ~= "string" then -- 1357
-		return nil -- 1358
-	end -- 1358
-	local text = __TS__StringTrim(____exports.sanitizeUTF8(value)) -- 1359
-	if text == "" then -- 1359
-		return nil -- 1360
-	end -- 1360
-	local decoded = ____exports.safeJsonDecode(text) -- 1361
-	return isPlainRecord(decoded) and decoded or nil -- 1362
-end -- 1357
-function ____exports.getLLMConfigRecords() -- 1365
-	upgradeLLMConfig() -- 1366
-	local rows = DB:query("select * from LLMConfig", true) -- 1367
-	local records = {} -- 1368
-	if rows and #rows > 1 then -- 1368
-		do -- 1368
-			local i = 1 -- 1370
-			while i < #rows do -- 1370
-				local record = {} -- 1371
-				do -- 1371
-					local c = 0 -- 1372
-					while c < #rows[i + 1] do -- 1372
-						record[rows[1][c + 1]] = rows[i + 1][c + 1] -- 1373
-						c = c + 1 -- 1372
-					end -- 1372
-				end -- 1372
-				records[#records + 1] = record -- 1375
-				i = i + 1 -- 1370
-			end -- 1370
-		end -- 1370
-	end -- 1370
-	return records -- 1378
-end -- 1365
-function ____exports.getLLMConfigSummaries() -- 1388
-	return __TS__ArrayFlatMap( -- 1389
-		____exports.getLLMConfigRecords(), -- 1389
-		function(____, record) -- 1389
-			local id = record.id -- 1390
-			local name = record.name -- 1391
-			local model = record.model -- 1392
-			if type(id) ~= "number" or type(name) ~= "string" or type(model) ~= "string" then -- 1392
-				return {} -- 1393
-			end -- 1393
-			return {{id = id, name = name, model = model, active = record.active ~= 0}} -- 1394
-		end -- 1389
-	) -- 1389
-end -- 1388
-local function parseLLMConfig(config) -- 1398
-	if not config then -- 1398
-		return {success = false, message = "LLM config not found"} -- 1400
-	end -- 1400
-	local ____config_41 = config -- 1402
-	local id = ____config_41.id -- 1402
-	local url = ____config_41.url -- 1402
-	local model = ____config_41.model -- 1402
-	local api_key = ____config_41.api_key -- 1402
-	if type(id) ~= "number" or type(url) ~= "string" or type(model) ~= "string" or type(api_key) ~= "string" then -- 1402
-		return {success = false, message = "got invalid LLM config"} -- 1404
-	end -- 1404
-	return { -- 1406
-		success = true, -- 1407
-		id = id, -- 1408
-		config = { -- 1409
-			url = url, -- 1410
-			model = model, -- 1411
-			apiKey = api_key, -- 1412
-			contextWindow = normalizeContextWindow(config.context_window), -- 1413
-			temperature = normalizeLLMTemperature(config.temperature), -- 1414
-			maxTokens = normalizeLLMMaxTokens(config.max_tokens), -- 1415
-			reasoningEffort = normalizeReasoningEffort(config.reasoning_effort), -- 1416
-			customOptions = normalizeLLMCustomOptions(config.custom_options) -- 1417
-		} -- 1417
-	} -- 1417
-end -- 1398
-function ____exports.getSavedLLMConfigs() -- 1422
-	local records = ____exports.getLLMConfigRecords() -- 1423
-	__TS__ArraySort( -- 1425
-		records, -- 1425
-		function(____, a, b) -- 1425
-			local activeOrder = __TS__Number(b.active ~= 0) - __TS__Number(a.active ~= 0) -- 1426
-			return activeOrder ~= 0 and activeOrder or __TS__Number(a.id) - __TS__Number(b.id) -- 1427
-		end -- 1425
-	) -- 1425
-	return __TS__ArrayFlatMap( -- 1429
-		records, -- 1429
-		function(____, record) -- 1429
-			local result = parseLLMConfig(record) -- 1430
-			return result.success and ({result.config}) or ({}) -- 1431
-		end -- 1429
-	) -- 1429
-end -- 1422
-function ____exports.getLLMConfig(configId) -- 1435
-	local normalizedId = type(configId) == "number" and math.floor(configId) or tonumber(configId) -- 1436
-	if normalizedId == nil or normalizedId <= 0 then -- 1436
-		return {success = false, message = "LLM config is not selected"} -- 1438
-	end -- 1438
-	return parseLLMConfig(__TS__ArrayFind( -- 1440
-		____exports.getLLMConfigRecords(), -- 1440
-		function(____, record) return record.id == normalizedId end -- 1440
-	)) -- 1440
-end -- 1435
-function ____exports.getActiveLLMConfig() -- 1443
-	local records = ____exports.getLLMConfigRecords() -- 1444
-	local config = __TS__ArrayFind( -- 1445
-		records, -- 1445
-		function(____, r) return r.active ~= 0 end -- 1445
-	) -- 1445
-	if not config then -- 1445
-		return {success = false, message = "no active LLM config"} -- 1447
-	end -- 1447
-	return parseLLMConfig(config) -- 1449
-end -- 1443
-____exports.callLLMStream = function(messages, options, event, llmConfig) -- 1452
-	local callEvent -- 1458
-	if event.id ~= nil then -- 1458
-		local id = event.id -- 1460
-		callEvent = { -- 1461
-			id = nil, -- 1462
-			onData = function(data) -- 1463
-				emit("AppWS", "Send", {name = "LLMContent", id = id, data = data}) -- 1464
-				return event.stopToken.stopped -- 1465
-			end, -- 1463
-			onCancel = function(reason) -- 1467
-				emit("AppWS", "Send", {name = "LLMCancel", id = id, reason = reason}) -- 1468
-			end, -- 1467
-			onDone = function() -- 1470
-				emit("AppWS", "Send", {name = "LLMDone", id = id}) -- 1471
-			end -- 1470
-		} -- 1470
-	else -- 1470
-		callEvent = event -- 1475
-	end -- 1475
-	local ____callEvent_42 = callEvent -- 1477
-	local onData = ____callEvent_42.onData -- 1477
-	local onDone = ____callEvent_42.onDone -- 1477
-	local ____callEvent_43 = callEvent -- 1478
-	local onCancel = ____callEvent_43.onCancel -- 1478
-	local config = llmConfig or (function() -- 1479
-		local configRes = ____exports.getActiveLLMConfig() -- 1480
-		if not configRes.success then -- 1480
-			if onCancel then -- 1480
-				onCancel(configRes.message) -- 1482
-			end -- 1482
-			return nil -- 1483
-		end -- 1483
-		return configRes.config -- 1485
-	end)() -- 1479
-	if not config then -- 1479
-		return {success = false, message = "no active LLM config"} -- 1488
-	end -- 1488
-	local requestOptions = resolveLLMRequestOptions(options, config, "direct") -- 1490
-	local fitted = ____exports.fitMessagesToContext(messages, requestOptions, config) -- 1491
-	if fitted.fittedTokens > fitted.budgetTokens then -- 1491
-		return {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."} -- 1493
+		settled = true -- 1121
+		if resolveFinished ~= nil then -- 1121
+			resolveFinished() -- 1122
+		end -- 1122
+	end -- 1119
+	Director.systemScheduler:schedule(function() -- 1124
+		if settled then -- 1124
+			return true -- 1125
+		end -- 1125
+		if isCancelled and isCancelled() then -- 1125
+			parser.discard() -- 1127
+			settle() -- 1128
+			return true -- 1129
+		end -- 1129
+		local hasMoreCompleteLines = parser.drain(SSE_PARSE_LINES_PER_FRAME) -- 1131
+		if inputFinished and not hasMoreCompleteLines then -- 1131
+			parser["end"]() -- 1133
+			settle() -- 1134
+			return true -- 1135
+		end -- 1135
+		return false -- 1137
+	end) -- 1124
+	return { -- 1139
+		append = parser.append, -- 1140
+		finish = function() -- 1141
+			return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1141
+				inputFinished = true -- 1142
+				__TS__Await(finished) -- 1143
+			end) -- 1143
+		end, -- 1141
+		cancel = function() -- 1145
+			parser.discard() -- 1146
+			settle() -- 1147
+		end -- 1145
+	} -- 1145
+end -- 1108
+function ____exports.extractLLMTokenUsage(response) -- 1243
+	local usage = response and response.usage -- 1244
+	if not usage or type(usage) ~= "table" then -- 1244
+		return nil -- 1245
+	end -- 1245
+	local inputTokens = type(usage.prompt_tokens) == "number" and usage.prompt_tokens or usage.input_tokens -- 1246
+	local outputTokens = type(usage.completion_tokens) == "number" and usage.completion_tokens or usage.output_tokens -- 1249
+	if type(inputTokens) ~= "number" or type(outputTokens) ~= "number" then -- 1249
+		return nil -- 1252
+	end -- 1252
+	local ____temp_30 -- 1253
+	if type(usage.prompt_cache_hit_tokens) == "number" then -- 1253
+		____temp_30 = usage.prompt_cache_hit_tokens -- 1254
+	else -- 1254
+		local ____temp_29 -- 1255
+		local ____opt_25 = usage.prompt_tokens_details -- 1255
+		if type(____opt_25 and ____opt_25.cached_tokens) == "number" then -- 1255
+			____temp_29 = usage.prompt_tokens_details.cached_tokens -- 1256
+		else -- 1256
+			local ____opt_27 = usage.input_tokens_details -- 1256
+			____temp_29 = type(____opt_27 and ____opt_27.cached_tokens) == "number" and usage.input_tokens_details.cached_tokens or usage.cache_read_input_tokens -- 1257
+		end -- 1257
+		____temp_30 = ____temp_29 -- 1255
+	end -- 1255
+	local cachedInputTokens = ____temp_30 -- 1253
+	local ____inputTokens_33 = inputTokens -- 1261
+	local ____outputTokens_34 = outputTokens -- 1262
+	local ____temp_35 = type(usage.total_tokens) == "number" and usage.total_tokens or nil -- 1263
+	local ____temp_36 = type(cachedInputTokens) == "number" and cachedInputTokens or nil -- 1264
+	local ____temp_37 = type(usage.prompt_cache_miss_tokens) == "number" and usage.prompt_cache_miss_tokens or nil -- 1265
+	local ____opt_31 = usage.completion_tokens_details -- 1265
+	return { -- 1260
+		inputTokens = ____inputTokens_33, -- 1261
+		outputTokens = ____outputTokens_34, -- 1262
+		totalTokens = ____temp_35, -- 1263
+		cachedInputTokens = ____temp_36, -- 1264
+		cacheMissInputTokens = ____temp_37, -- 1265
+		reasoningOutputTokens = type(____opt_31 and ____opt_31.reasoning_tokens) == "number" and usage.completion_tokens_details.reasoning_tokens or nil -- 1268
+	} -- 1268
+end -- 1243
+function ____exports.validateAgentLLMConfig(config) -- 1314
+	local ____opt_38 = config.customOptions -- 1314
+	local visionModel = ____opt_38 and ____opt_38.visionModel -- 1315
+	if visionModel ~= nil and visionModel ~= json.null and type(visionModel) ~= "string" then -- 1315
+		return {success = false, message = "视觉模型名称 visionModel 必须是字符串；留空使用默认行为。"} -- 1317
+	end -- 1317
+	local ____opt_40 = config.customOptions -- 1317
+	local auxiliaryOptions = ____opt_40 and ____opt_40.auxiliaryOptions -- 1319
+	if auxiliaryOptions == nil then -- 1319
+		return {success = true} -- 1320
+	end -- 1320
+	local emptyOptions = type(auxiliaryOptions) == "table" and auxiliaryOptions ~= nil and auxiliaryOptions ~= json.null and #__TS__ObjectKeys(auxiliaryOptions) == 0 -- 1321
+	if isPlainRecord(auxiliaryOptions) or emptyOptions then -- 1321
+		return {success = true} -- 1327
+	end -- 1327
+	return {success = false, message = "LLM 配置的 auxiliaryOptions 如有填写必须是对象（可以为空），请检查 LLM 配置"} -- 1329
+end -- 1314
+local function normalizeContextWindow(value) -- 1335
+	if type(value) == "number" and value > 0 then -- 1335
+		return math.floor(value) -- 1337
+	end -- 1337
+	return 64000 -- 1339
+end -- 1335
+local function normalizeLLMTemperature(value) -- 1342
+	if type(value) == "number" then -- 1342
+		return math.max( -- 1344
+			0, -- 1344
+			math.min(2, value) -- 1344
+		) -- 1344
+	end -- 1344
+	return 0.1 -- 1346
+end -- 1342
+local function normalizeLLMMaxTokens(value) -- 1349
+	if type(value) == "number" then -- 1349
+		return math.max( -- 1351
+			1, -- 1351
+			math.floor(value) -- 1351
+		) -- 1351
+	end -- 1351
+	return AgentConfig.AGENT_DEFAULTS.llmMaxTokens -- 1353
+end -- 1349
+local function normalizeLLMCustomOptions(value) -- 1362
+	if type(value) ~= "string" then -- 1362
+		return nil -- 1363
+	end -- 1363
+	local text = __TS__StringTrim(____exports.sanitizeUTF8(value)) -- 1364
+	if text == "" then -- 1364
+		return nil -- 1365
+	end -- 1365
+	local decoded = ____exports.safeJsonDecode(text) -- 1366
+	return isPlainRecord(decoded) and decoded or nil -- 1367
+end -- 1362
+function ____exports.getLLMConfigRecords() -- 1370
+	upgradeLLMConfig() -- 1371
+	local rows = DB:query("select * from LLMConfig", true) -- 1372
+	local records = {} -- 1373
+	if rows and #rows > 1 then -- 1373
+		do -- 1373
+			local i = 1 -- 1375
+			while i < #rows do -- 1375
+				local record = {} -- 1376
+				do -- 1376
+					local c = 0 -- 1377
+					while c < #rows[i + 1] do -- 1377
+						record[rows[1][c + 1]] = rows[i + 1][c + 1] -- 1378
+						c = c + 1 -- 1377
+					end -- 1377
+				end -- 1377
+				records[#records + 1] = record -- 1380
+				i = i + 1 -- 1375
+			end -- 1375
+		end -- 1375
+	end -- 1375
+	return records -- 1383
+end -- 1370
+function ____exports.getLLMConfigSummaries() -- 1393
+	return __TS__ArrayFlatMap( -- 1394
+		____exports.getLLMConfigRecords(), -- 1394
+		function(____, record) -- 1394
+			local id = record.id -- 1395
+			local name = record.name -- 1396
+			local model = record.model -- 1397
+			if type(id) ~= "number" or type(name) ~= "string" or type(model) ~= "string" then -- 1397
+				return {} -- 1398
+			end -- 1398
+			return {{id = id, name = name, model = model, active = record.active ~= 0}} -- 1399
+		end -- 1394
+	) -- 1394
+end -- 1393
+local function parseLLMConfig(config) -- 1403
+	if not config then -- 1403
+		return {success = false, message = "LLM config not found"} -- 1405
+	end -- 1405
+	local ____config_42 = config -- 1407
+	local id = ____config_42.id -- 1407
+	local url = ____config_42.url -- 1407
+	local model = ____config_42.model -- 1407
+	local api_key = ____config_42.api_key -- 1407
+	if type(id) ~= "number" or type(url) ~= "string" or type(model) ~= "string" or type(api_key) ~= "string" then -- 1407
+		return {success = false, message = "got invalid LLM config"} -- 1409
+	end -- 1409
+	return { -- 1411
+		success = true, -- 1412
+		id = id, -- 1413
+		config = { -- 1414
+			url = url, -- 1415
+			model = model, -- 1416
+			apiKey = api_key, -- 1417
+			contextWindow = normalizeContextWindow(config.context_window), -- 1418
+			temperature = normalizeLLMTemperature(config.temperature), -- 1419
+			maxTokens = normalizeLLMMaxTokens(config.max_tokens), -- 1420
+			reasoningEffort = normalizeReasoningEffort(config.reasoning_effort), -- 1421
+			customOptions = normalizeLLMCustomOptions(config.custom_options) -- 1422
+		} -- 1422
+	} -- 1422
+end -- 1403
+function ____exports.getSavedLLMConfigs() -- 1427
+	local records = ____exports.getLLMConfigRecords() -- 1428
+	__TS__ArraySort( -- 1430
+		records, -- 1430
+		function(____, a, b) -- 1430
+			local activeOrder = __TS__Number(b.active ~= 0) - __TS__Number(a.active ~= 0) -- 1431
+			return activeOrder ~= 0 and activeOrder or __TS__Number(a.id) - __TS__Number(b.id) -- 1432
+		end -- 1430
+	) -- 1430
+	return __TS__ArrayFlatMap( -- 1434
+		records, -- 1434
+		function(____, record) -- 1434
+			local result = parseLLMConfig(record) -- 1435
+			return result.success and ({result.config}) or ({}) -- 1436
+		end -- 1434
+	) -- 1434
+end -- 1427
+function ____exports.getLLMConfig(configId) -- 1440
+	local normalizedId = type(configId) == "number" and math.floor(configId) or tonumber(configId) -- 1441
+	if normalizedId == nil or normalizedId <= 0 then -- 1441
+		return {success = false, message = "LLM config is not selected"} -- 1443
+	end -- 1443
+	return parseLLMConfig(__TS__ArrayFind( -- 1445
+		____exports.getLLMConfigRecords(), -- 1445
+		function(____, record) return record.id == normalizedId end -- 1445
+	)) -- 1445
+end -- 1440
+function ____exports.getActiveLLMConfig() -- 1448
+	local records = ____exports.getLLMConfigRecords() -- 1449
+	local config = __TS__ArrayFind( -- 1450
+		records, -- 1450
+		function(____, r) return r.active ~= 0 end -- 1450
+	) -- 1450
+	if not config then -- 1450
+		return {success = false, message = "no active LLM config"} -- 1452
+	end -- 1452
+	return parseLLMConfig(config) -- 1454
+end -- 1448
+____exports.callLLMStream = function(messages, options, event, llmConfig) -- 1457
+	local callEvent -- 1463
+	if event.id ~= nil then -- 1463
+		local id = event.id -- 1465
+		callEvent = { -- 1466
+			id = nil, -- 1467
+			onData = function(data) -- 1468
+				emit("AppWS", "Send", {name = "LLMContent", id = id, data = data}) -- 1469
+				return event.stopToken.stopped -- 1470
+			end, -- 1468
+			onCancel = function(reason) -- 1472
+				emit("AppWS", "Send", {name = "LLMCancel", id = id, reason = reason}) -- 1473
+			end, -- 1472
+			onDone = function() -- 1475
+				emit("AppWS", "Send", {name = "LLMDone", id = id}) -- 1476
+			end -- 1475
+		} -- 1475
+	else -- 1475
+		callEvent = event -- 1480
+	end -- 1480
+	local ____callEvent_43 = callEvent -- 1482
+	local onData = ____callEvent_43.onData -- 1482
+	local onDone = ____callEvent_43.onDone -- 1482
+	local ____callEvent_44 = callEvent -- 1483
+	local onCancel = ____callEvent_44.onCancel -- 1483
+	local config = llmConfig or (function() -- 1484
+		local configRes = ____exports.getActiveLLMConfig() -- 1485
+		if not configRes.success then -- 1485
+			if onCancel then -- 1485
+				onCancel(configRes.message) -- 1487
+			end -- 1487
+			return nil -- 1488
+		end -- 1488
+		return configRes.config -- 1490
+	end)() -- 1484
+	if not config then -- 1484
+		return {success = false, message = "no active LLM config"} -- 1493
 	end -- 1493
-	if fitted.trimmed then -- 1493
-		____exports.Log( -- 1496
-			"Warn", -- 1496
-			(((("[Agent.Utils] callLLMStream trimmed input tokens=" .. tostring(fitted.originalTokens)) .. " budget=") .. tostring(fitted.budgetTokens)) .. " fitted=") .. tostring(fitted.fittedTokens) -- 1496
-		) -- 1496
-	end -- 1496
-	local stopLLM = false -- 1498
-	local streamStopToken = event.stopToken ~= nil and event.stopToken and event.stopToken or ({stopped = false}) -- 1499
-	local parser = createScheduledSSEJSONParser( -- 1502
-		{onJSON = function(obj) -- 1502
-			local result = onData(obj) -- 1504
-			if result then -- 1504
-				stopLLM = true -- 1506
-				streamStopToken.stopped = true -- 1507
-				streamStopToken.reason = "LLM Stopped" -- 1508
-			end -- 1508
-		end}, -- 1503
-		function() return streamStopToken.stopped end -- 1511
-	); -- 1511
-	(function() -- 1512
-		return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1512
-			local ____try = __TS__AsyncAwaiter(function() -- 1512
-				local result = __TS__Await(postLLM( -- 1514
-					fitted.messages, -- 1514
-					config, -- 1514
-					requestOptions, -- 1514
-					true, -- 1514
-					function(data) -- 1514
-						if stopLLM then -- 1514
-							if onCancel then -- 1514
-								onCancel("LLM Stopped") -- 1517
-								onCancel = nil -- 1518
-							end -- 1518
-							return true -- 1520
-						end -- 1520
-						parser.append(data) -- 1522
-						return false -- 1523
-					end, -- 1514
-					streamStopToken -- 1524
-				)) -- 1524
-				__TS__Await(parser.finish()) -- 1525
-				if onDone then -- 1525
-					onDone(result) -- 1527
-				end -- 1527
-			end) -- 1527
-			____try = ____try.catch( -- 1527
-				____try, -- 1527
-				function(____, e) -- 1527
-					return __TS__AsyncAwaiter(function() -- 1527
-						parser.cancel() -- 1530
-						stopLLM = true -- 1531
-						if onCancel then -- 1531
-							onCancel(tostring(e)) -- 1533
-							onCancel = nil -- 1534
-						end -- 1534
-					end) -- 1534
-				end -- 1534
-			) -- 1534
-			__TS__Await(____try) -- 1513
-		end) -- 1513
-	end)() -- 1512
-	return {success = true} -- 1538
-end -- 1452
-local function mergeStreamToolCall(target, delta) -- 1541
-	if type(delta.id) == "string" and delta.id ~= "" then -- 1541
-		target.id = delta.id -- 1543
-	end -- 1543
-	if type(delta.type) == "string" and delta.type ~= "" then -- 1543
-		target.type = delta.type -- 1546
-	end -- 1546
-	if delta["function"] then -- 1546
-		if target["function"] == nil then -- 1546
-			target["function"] = {} -- 1549
-		end -- 1549
-		if type(delta["function"].name) == "string" and delta["function"].name ~= "" then -- 1549
-			target["function"].name = (target["function"].name or "") .. delta["function"].name -- 1551
-		end -- 1551
-		if type(delta["function"].arguments) == "string" and delta["function"].arguments ~= "" then -- 1551
-			target["function"].arguments = (target["function"].arguments or "") .. delta["function"].arguments -- 1554
+	local requestOptions = resolveLLMRequestOptions(options, config, "direct") -- 1495
+	local fitted = ____exports.fitMessagesToContext(messages, requestOptions, config) -- 1496
+	if fitted.fittedTokens > fitted.budgetTokens then -- 1496
+		return {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."} -- 1498
+	end -- 1498
+	if fitted.trimmed then -- 1498
+		____exports.Log( -- 1501
+			"Warn", -- 1501
+			(((("[Agent.Utils] callLLMStream trimmed input tokens=" .. tostring(fitted.originalTokens)) .. " budget=") .. tostring(fitted.budgetTokens)) .. " fitted=") .. tostring(fitted.fittedTokens) -- 1501
+		) -- 1501
+	end -- 1501
+	local stopLLM = false -- 1503
+	local streamStopToken = event.stopToken ~= nil and event.stopToken and event.stopToken or ({stopped = false}) -- 1504
+	local parser = createScheduledSSEJSONParser( -- 1507
+		{onJSON = function(obj) -- 1507
+			local result = onData(obj) -- 1509
+			if result then -- 1509
+				stopLLM = true -- 1511
+				streamStopToken.stopped = true -- 1512
+				streamStopToken.reason = "LLM Stopped" -- 1513
+			end -- 1513
+		end}, -- 1508
+		function() return streamStopToken.stopped end -- 1516
+	); -- 1516
+	(function() -- 1517
+		return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1517
+			local ____try = __TS__AsyncAwaiter(function() -- 1517
+				local result = __TS__Await(postLLM( -- 1519
+					fitted.messages, -- 1519
+					config, -- 1519
+					requestOptions, -- 1519
+					true, -- 1519
+					function(data) -- 1519
+						if stopLLM then -- 1519
+							if onCancel then -- 1519
+								onCancel("LLM Stopped") -- 1522
+								onCancel = nil -- 1523
+							end -- 1523
+							return true -- 1525
+						end -- 1525
+						parser.append(data) -- 1527
+						return false -- 1528
+					end, -- 1519
+					streamStopToken -- 1529
+				)) -- 1529
+				__TS__Await(parser.finish()) -- 1530
+				if onDone then -- 1530
+					onDone(result) -- 1532
+				end -- 1532
+			end) -- 1532
+			____try = ____try.catch( -- 1532
+				____try, -- 1532
+				function(____, e) -- 1532
+					return __TS__AsyncAwaiter(function() -- 1532
+						parser.cancel() -- 1535
+						stopLLM = true -- 1536
+						if onCancel then -- 1536
+							onCancel(tostring(e)) -- 1538
+							onCancel = nil -- 1539
+						end -- 1539
+					end) -- 1539
+				end -- 1539
+			) -- 1539
+			__TS__Await(____try) -- 1518
+		end) -- 1518
+	end)() -- 1517
+	return {success = true} -- 1543
+end -- 1457
+local function mergeStreamToolCall(target, delta) -- 1546
+	if type(delta.id) == "string" and delta.id ~= "" then -- 1546
+		target.id = delta.id -- 1548
+	end -- 1548
+	if type(delta.type) == "string" and delta.type ~= "" then -- 1548
+		target.type = delta.type -- 1551
+	end -- 1551
+	if delta["function"] then -- 1551
+		if target["function"] == nil then -- 1551
+			target["function"] = {} -- 1554
 		end -- 1554
-	end -- 1554
-end -- 1541
-local function isToolCallComplete(tc) -- 1559
-	if type(tc.id) ~= "string" or tc.id == "" then -- 1559
-		return false -- 1560
-	end -- 1560
-	if not tc["function"] or type(tc["function"].name) ~= "string" or tc["function"].name == "" then -- 1560
-		return false -- 1561
-	end -- 1561
-	if type(tc["function"].arguments) ~= "string" or tc["function"].arguments == "" then -- 1561
-		return false -- 1562
-	end -- 1562
-	local args = tc["function"].arguments -- 1563
-	if __TS__StringCharCodeAt(args, #args - 1) ~= 125 then -- 1563
-		return false -- 1564
-	end -- 1564
-	local decoded = ____exports.safeJsonDecode(args) -- 1565
-	return decoded ~= nil -- 1566
-end -- 1559
-local function mergeStreamChoice(acc, choice, onToolCallReady, emittedToolCallIds) -- 1569
-	local delta = choice.delta or ({}) -- 1570
-	local fullMessage = choice.message or ({}) -- 1571
-	local message = acc.message -- 1572
-	local role = type(delta.role) == "string" and delta.role ~= "" and delta.role or (type(fullMessage.role) == "string" and fullMessage.role or nil) -- 1573
-	if type(role) == "string" and role ~= "" then -- 1573
-		message.role = role -- 1577
-	end -- 1577
-	local content = type(delta.content) == "string" and delta.content ~= "" and delta.content or (type(fullMessage.content) == "string" and fullMessage.content or nil) -- 1579
-	if type(content) == "string" and content ~= "" then -- 1579
-		message.content = (message.content or "") .. content -- 1583
-	end -- 1583
-	local reasoningContent = type(delta.reasoning_content) == "string" and delta.reasoning_content ~= "" and delta.reasoning_content or (type(fullMessage.reasoning_content) == "string" and fullMessage.reasoning_content or nil) -- 1585
-	if type(reasoningContent) == "string" and reasoningContent ~= "" then -- 1585
-		message.reasoning_content = (message.reasoning_content or "") .. reasoningContent -- 1589
-	end -- 1589
-	local toolCalls = delta.tool_calls and #delta.tool_calls > 0 and delta.tool_calls or (fullMessage.tool_calls or ({})) -- 1591
-	if #toolCalls > 0 then -- 1591
-		if message.tool_calls == nil then -- 1591
-			message.tool_calls = {} -- 1595
-		end -- 1595
-		do -- 1595
-			local i = 0 -- 1596
-			while i < #toolCalls do -- 1596
-				local item = toolCalls[i + 1] -- 1597
-				local index = type(item.index) == "number" and item.index >= 0 and math.floor(item.index) or i -- 1598
-				local ____message_tool_calls_44, ____temp_45 = message.tool_calls, index + 1 -- 1598
-				if ____message_tool_calls_44[____temp_45] == nil then -- 1598
-					____message_tool_calls_44[____temp_45] = {} -- 1601
-				end -- 1601
-				mergeStreamToolCall(message.tool_calls[index + 1], item) -- 1602
-				if onToolCallReady and emittedToolCallIds then -- 1602
-					local tc = message.tool_calls[index + 1] -- 1604
-					if isToolCallComplete(tc) and not emittedToolCallIds[tc.id] then -- 1604
-						emittedToolCallIds[tc.id] = true -- 1606
-						onToolCallReady(tc) -- 1607
-					end -- 1607
-				end -- 1607
-				i = i + 1 -- 1596
-			end -- 1596
-		end -- 1596
-	end -- 1596
-	if type(choice.finish_reason) == "string" and choice.finish_reason ~= "" then -- 1596
-		acc.finish_reason = choice.finish_reason -- 1613
-	end -- 1613
-end -- 1569
-local function buildStreamResponse(states, model, id, created, object, providerError, usage) -- 1617
-	local indexes = __TS__ArraySort( -- 1626
-		__TS__ArrayFilter( -- 1626
-			__TS__ArrayMap( -- 1626
-				__TS__ObjectKeys(states), -- 1626
-				function(____, key) return __TS__Number(key) end -- 1627
-			), -- 1627
-			function(____, index) return __TS__NumberIsFinite(index) end -- 1628
-		), -- 1628
-		function(____, a, b) return a - b end -- 1629
-	) -- 1629
-	return { -- 1630
-		id = id, -- 1631
-		created = created, -- 1632
-		object = object, -- 1633
-		model = model, -- 1634
-		choices = __TS__ArrayMap( -- 1635
-			indexes, -- 1635
-			function(____, index) -- 1635
-				local state = states[index] -- 1636
-				return {index = index, message = {role = state.message.role or "assistant", content = state.message.content, reasoning_content = state.message.reasoning_content, tool_calls = state.message.tool_calls}, finish_reason = state.finish_reason} -- 1637
-			end -- 1635
-		), -- 1635
-		usage = usage, -- 1648
-		error = providerError -- 1649
-	} -- 1649
-end -- 1617
-function ____exports.callLLMStreamAggregated(messages, options, stopTokenOrConfig, llmConfig, onChunk, onToolCallReady, optionState) -- 1653
-	if optionState == nil then -- 1653
-		optionState = "raw" -- 1660
-	end -- 1660
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1660
-		local stopToken = stopTokenOrConfig and stopTokenOrConfig.stopped ~= nil and stopTokenOrConfig or nil -- 1665
-		local config = stopTokenOrConfig and stopTokenOrConfig.url ~= nil and stopTokenOrConfig or llmConfig -- 1666
-		local resolvedConfig = config or (function() -- 1669
-			local configRes = ____exports.getActiveLLMConfig() -- 1670
-			if not configRes.success then -- 1670
-				____exports.Log("Error", "[Agent.Utils] callLLMStreamAggregated config error: " .. configRes.message) -- 1672
-				return nil -- 1673
-			end -- 1673
-			return configRes.config -- 1675
-		end)() -- 1669
-		if not resolvedConfig then -- 1669
-			return ____awaiter_resolve(nil, {success = false, message = "no active LLM config"}) -- 1669
-		end -- 1669
-		local url = resolvedConfig.url -- 1669
-		local model = resolvedConfig.model -- 1669
-		local requestOptions = optionState == "resolved" and options or resolveLLMRequestOptions(options, resolvedConfig, "direct") -- 1681
-		local fitted = ____exports.fitMessagesToContext(messages, requestOptions, resolvedConfig) -- 1682
-		if fitted.fittedTokens > fitted.budgetTokens then -- 1682
-			return ____awaiter_resolve(nil, {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."}) -- 1682
-		end -- 1682
-		local toolCount = __TS__ArrayIsArray(requestOptions.tools) and #requestOptions.tools or 0 -- 1686
-		local toolChoice = type(requestOptions.tool_choice) == "string" and requestOptions.tool_choice or (requestOptions.tool_choice ~= nil and "object" or "unset") -- 1687
-		local ____model_51 = model -- 1690
-		local ____url_52 = url -- 1690
-		local ____temp_53 = #messages -- 1690
-		local ____tostring_48 = tostring -- 1690
-		local ____requestOptions_max_completion_tokens_46 = requestOptions.max_completion_tokens -- 1690
-		if ____requestOptions_max_completion_tokens_46 == nil then -- 1690
-			____requestOptions_max_completion_tokens_46 = requestOptions.max_tokens -- 1690
-		end -- 1690
-		local ____requestOptions_max_completion_tokens_46_47 = ____requestOptions_max_completion_tokens_46 -- 1690
-		if ____requestOptions_max_completion_tokens_46_47 == nil then -- 1690
-			____requestOptions_max_completion_tokens_46_47 = "unset" -- 1690
-		end -- 1690
-		local ____tostring_48_result_54 = ____tostring_48(____requestOptions_max_completion_tokens_46_47) -- 1690
-		local ____tostring_50 = tostring -- 1690
-		local ____requestOptions_temperature_49 = requestOptions.temperature -- 1690
-		if ____requestOptions_temperature_49 == nil then -- 1690
-			____requestOptions_temperature_49 = "unset" -- 1690
-		end -- 1690
-		____exports.Log( -- 1690
-			"Info", -- 1690
-			((((((((((((("[Agent.Utils] callLLMStreamAggregated request model=" .. ____model_51) .. " url=") .. ____url_52) .. " messages=") .. tostring(____temp_53)) .. " tools=") .. tostring(toolCount)) .. " tool_choice=") .. toolChoice) .. " max_output=") .. ____tostring_48_result_54) .. " temperature=") .. ____tostring_50(____requestOptions_temperature_49)) .. (fitted.trimmed and ((((" trimmed_tokens=" .. tostring(fitted.originalTokens)) .. "->") .. tostring(fitted.fittedTokens)) .. "/") .. tostring(fitted.budgetTokens) or "") -- 1690
-		) -- 1690
-		if stopToken and stopToken.stopped then -- 1690
-			local reason = stopToken.reason or "request cancelled" -- 1692
-			____exports.Log("Info", "[Agent.Utils] callLLMStreamAggregated cancelled before request: " .. reason) -- 1693
-			return ____awaiter_resolve(nil, {success = false, message = reason}) -- 1693
-		end -- 1693
-		local ____hasReturned, ____returnValue -- 1693
-		local ____try = __TS__AsyncAwaiter(function() -- 1693
-			local states = {} -- 1697
-			local emittedToolCallIds = {} -- 1698
-			local responseId = nil -- 1699
-			local responseCreated = nil -- 1700
-			local responseObject = nil -- 1701
-			local providerError -- 1702
-			local responseUsage -- 1703
-			local httpChunkCount = 0 -- 1704
-			local rawStreamBytes = 0 -- 1705
-			local rawStreamPreview = "" -- 1706
-			local sseJSONChunkCount = 0 -- 1707
-			local choiceJSONChunkCount = 0 -- 1708
-			local emptyChoicesChunkCount = 0 -- 1709
-			local missingChoicesChunkCount = 0 -- 1710
-			local parseErrorCount = 0 -- 1711
-			local doneChunkSeen = false -- 1712
-			local lastJSONPreview = "" -- 1713
-			local parser = createScheduledSSEJSONParser( -- 1714
-				{ -- 1714
-					onJSON = function(obj, raw) -- 1715
-						sseJSONChunkCount = sseJSONChunkCount + 1 -- 1716
-						lastJSONPreview = previewText(raw, 500) -- 1717
-						if not obj or type(obj) ~= "table" then -- 1717
-							return -- 1719
-						end -- 1719
-						local chunk = obj -- 1721
-						if chunk.error then -- 1721
-							providerError = chunk.error -- 1723
-							____exports.Log( -- 1724
-								"Warn", -- 1724
-								"[Agent.Utils] callLLMStreamAggregated provider error chunk: " .. previewText(raw, 300) -- 1724
-							) -- 1724
-							return -- 1725
-						end -- 1725
-						responseId = type(chunk.id) == "string" and chunk.id or responseId -- 1727
-						responseCreated = type(chunk.created) == "number" and chunk.created or responseCreated -- 1728
-						responseObject = type(chunk.object) == "string" and chunk.object or responseObject -- 1729
-						if chunk.usage and type(chunk.usage) == "table" then -- 1729
-							responseUsage = chunk.usage -- 1731
-						end -- 1731
-						local choices = __TS__ArrayIsArray(chunk.choices) and chunk.choices or ({}) -- 1733
-						if not __TS__ArrayIsArray(chunk.choices) then -- 1733
-							missingChoicesChunkCount = missingChoicesChunkCount + 1 -- 1735
-							if missingChoicesChunkCount <= LLM_STREAM_CHUNK_DEBUG_LOG_LIMIT then -- 1735
-								____exports.Log( -- 1737
-									"Warn", -- 1737
-									"[Agent.Utils] callLLMStreamAggregated chunk missing choices raw=" .. previewText(raw, 300) -- 1737
-								) -- 1737
-							end -- 1737
-						elseif #choices == 0 then -- 1737
-							emptyChoicesChunkCount = emptyChoicesChunkCount + 1 -- 1740
-							if emptyChoicesChunkCount <= LLM_STREAM_CHUNK_DEBUG_LOG_LIMIT then -- 1740
+		if type(delta["function"].name) == "string" and delta["function"].name ~= "" then -- 1554
+			target["function"].name = (target["function"].name or "") .. delta["function"].name -- 1556
+		end -- 1556
+		if type(delta["function"].arguments) == "string" and delta["function"].arguments ~= "" then -- 1556
+			target["function"].arguments = (target["function"].arguments or "") .. delta["function"].arguments -- 1559
+		end -- 1559
+	end -- 1559
+end -- 1546
+local function isToolCallComplete(tc) -- 1564
+	if type(tc.id) ~= "string" or tc.id == "" then -- 1564
+		return false -- 1565
+	end -- 1565
+	if not tc["function"] or type(tc["function"].name) ~= "string" or tc["function"].name == "" then -- 1565
+		return false -- 1566
+	end -- 1566
+	if type(tc["function"].arguments) ~= "string" or tc["function"].arguments == "" then -- 1566
+		return false -- 1567
+	end -- 1567
+	local args = tc["function"].arguments -- 1568
+	if __TS__StringCharCodeAt(args, #args - 1) ~= 125 then -- 1568
+		return false -- 1569
+	end -- 1569
+	local decoded = ____exports.safeJsonDecode(args) -- 1570
+	return decoded ~= nil -- 1571
+end -- 1564
+local function mergeStreamChoice(acc, choice, onToolCallReady, emittedToolCallIds) -- 1574
+	local delta = choice.delta or ({}) -- 1575
+	local fullMessage = choice.message or ({}) -- 1576
+	local message = acc.message -- 1577
+	local role = type(delta.role) == "string" and delta.role ~= "" and delta.role or (type(fullMessage.role) == "string" and fullMessage.role or nil) -- 1578
+	if type(role) == "string" and role ~= "" then -- 1578
+		message.role = role -- 1582
+	end -- 1582
+	local content = type(delta.content) == "string" and delta.content ~= "" and delta.content or (type(fullMessage.content) == "string" and fullMessage.content or nil) -- 1584
+	if type(content) == "string" and content ~= "" then -- 1584
+		message.content = (message.content or "") .. content -- 1588
+	end -- 1588
+	local reasoningContent = type(delta.reasoning_content) == "string" and delta.reasoning_content ~= "" and delta.reasoning_content or (type(fullMessage.reasoning_content) == "string" and fullMessage.reasoning_content or nil) -- 1590
+	if type(reasoningContent) == "string" and reasoningContent ~= "" then -- 1590
+		message.reasoning_content = (message.reasoning_content or "") .. reasoningContent -- 1594
+	end -- 1594
+	local toolCalls = delta.tool_calls and #delta.tool_calls > 0 and delta.tool_calls or (fullMessage.tool_calls or ({})) -- 1596
+	if #toolCalls > 0 then -- 1596
+		if message.tool_calls == nil then -- 1596
+			message.tool_calls = {} -- 1600
+		end -- 1600
+		do -- 1600
+			local i = 0 -- 1601
+			while i < #toolCalls do -- 1601
+				local item = toolCalls[i + 1] -- 1602
+				local index = type(item.index) == "number" and item.index >= 0 and math.floor(item.index) or i -- 1603
+				local ____message_tool_calls_45, ____temp_46 = message.tool_calls, index + 1 -- 1603
+				if ____message_tool_calls_45[____temp_46] == nil then -- 1603
+					____message_tool_calls_45[____temp_46] = {} -- 1606
+				end -- 1606
+				mergeStreamToolCall(message.tool_calls[index + 1], item) -- 1607
+				if onToolCallReady and emittedToolCallIds then -- 1607
+					local tc = message.tool_calls[index + 1] -- 1609
+					if isToolCallComplete(tc) and not emittedToolCallIds[tc.id] then -- 1609
+						emittedToolCallIds[tc.id] = true -- 1611
+						onToolCallReady(tc) -- 1612
+					end -- 1612
+				end -- 1612
+				i = i + 1 -- 1601
+			end -- 1601
+		end -- 1601
+	end -- 1601
+	if type(choice.finish_reason) == "string" and choice.finish_reason ~= "" then -- 1601
+		acc.finish_reason = choice.finish_reason -- 1618
+	end -- 1618
+end -- 1574
+local function buildStreamResponse(states, model, id, created, object, providerError, usage) -- 1622
+	local indexes = __TS__ArraySort( -- 1631
+		__TS__ArrayFilter( -- 1631
+			__TS__ArrayMap( -- 1631
+				__TS__ObjectKeys(states), -- 1631
+				function(____, key) return __TS__Number(key) end -- 1632
+			), -- 1632
+			function(____, index) return __TS__NumberIsFinite(index) end -- 1633
+		), -- 1633
+		function(____, a, b) return a - b end -- 1634
+	) -- 1634
+	return { -- 1635
+		id = id, -- 1636
+		created = created, -- 1637
+		object = object, -- 1638
+		model = model, -- 1639
+		choices = __TS__ArrayMap( -- 1640
+			indexes, -- 1640
+			function(____, index) -- 1640
+				local state = states[index] -- 1641
+				return {index = index, message = {role = state.message.role or "assistant", content = state.message.content, reasoning_content = state.message.reasoning_content, tool_calls = state.message.tool_calls}, finish_reason = state.finish_reason} -- 1642
+			end -- 1640
+		), -- 1640
+		usage = usage, -- 1653
+		error = providerError -- 1654
+	} -- 1654
+end -- 1622
+function ____exports.callLLMStreamAggregated(messages, options, stopTokenOrConfig, llmConfig, onChunk, onToolCallReady, optionState) -- 1658
+	if optionState == nil then -- 1658
+		optionState = "raw" -- 1665
+	end -- 1665
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1665
+		local stopToken = stopTokenOrConfig and stopTokenOrConfig.stopped ~= nil and stopTokenOrConfig or nil -- 1670
+		local config = stopTokenOrConfig and stopTokenOrConfig.url ~= nil and stopTokenOrConfig or llmConfig -- 1671
+		local resolvedConfig = config or (function() -- 1674
+			local configRes = ____exports.getActiveLLMConfig() -- 1675
+			if not configRes.success then -- 1675
+				____exports.Log("Error", "[Agent.Utils] callLLMStreamAggregated config error: " .. configRes.message) -- 1677
+				return nil -- 1678
+			end -- 1678
+			return configRes.config -- 1680
+		end)() -- 1674
+		if not resolvedConfig then -- 1674
+			return ____awaiter_resolve(nil, {success = false, message = "no active LLM config"}) -- 1674
+		end -- 1674
+		local url = resolvedConfig.url -- 1674
+		local model = resolvedConfig.model -- 1674
+		local requestOptions = optionState == "resolved" and options or resolveLLMRequestOptions(options, resolvedConfig, "direct") -- 1686
+		local fitted = ____exports.fitMessagesToContext(messages, requestOptions, resolvedConfig) -- 1687
+		if fitted.fittedTokens > fitted.budgetTokens then -- 1687
+			return ____awaiter_resolve(nil, {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."}) -- 1687
+		end -- 1687
+		local toolCount = __TS__ArrayIsArray(requestOptions.tools) and #requestOptions.tools or 0 -- 1691
+		local toolChoice = type(requestOptions.tool_choice) == "string" and requestOptions.tool_choice or (requestOptions.tool_choice ~= nil and "object" or "unset") -- 1692
+		local ____model_52 = model -- 1695
+		local ____url_53 = url -- 1695
+		local ____temp_54 = #messages -- 1695
+		local ____tostring_49 = tostring -- 1695
+		local ____requestOptions_max_completion_tokens_47 = requestOptions.max_completion_tokens -- 1695
+		if ____requestOptions_max_completion_tokens_47 == nil then -- 1695
+			____requestOptions_max_completion_tokens_47 = requestOptions.max_tokens -- 1695
+		end -- 1695
+		local ____requestOptions_max_completion_tokens_47_48 = ____requestOptions_max_completion_tokens_47 -- 1695
+		if ____requestOptions_max_completion_tokens_47_48 == nil then -- 1695
+			____requestOptions_max_completion_tokens_47_48 = "unset" -- 1695
+		end -- 1695
+		local ____tostring_49_result_55 = ____tostring_49(____requestOptions_max_completion_tokens_47_48) -- 1695
+		local ____tostring_51 = tostring -- 1695
+		local ____requestOptions_temperature_50 = requestOptions.temperature -- 1695
+		if ____requestOptions_temperature_50 == nil then -- 1695
+			____requestOptions_temperature_50 = "unset" -- 1695
+		end -- 1695
+		____exports.Log( -- 1695
+			"Info", -- 1695
+			((((((((((((("[Agent.Utils] callLLMStreamAggregated request model=" .. ____model_52) .. " url=") .. ____url_53) .. " messages=") .. tostring(____temp_54)) .. " tools=") .. tostring(toolCount)) .. " tool_choice=") .. toolChoice) .. " max_output=") .. ____tostring_49_result_55) .. " temperature=") .. ____tostring_51(____requestOptions_temperature_50)) .. (fitted.trimmed and ((((" trimmed_tokens=" .. tostring(fitted.originalTokens)) .. "->") .. tostring(fitted.fittedTokens)) .. "/") .. tostring(fitted.budgetTokens) or "") -- 1695
+		) -- 1695
+		if stopToken and stopToken.stopped then -- 1695
+			local reason = stopToken.reason or "request cancelled" -- 1697
+			____exports.Log("Info", "[Agent.Utils] callLLMStreamAggregated cancelled before request: " .. reason) -- 1698
+			return ____awaiter_resolve(nil, {success = false, message = reason}) -- 1698
+		end -- 1698
+		local ____hasReturned, ____returnValue -- 1698
+		local ____try = __TS__AsyncAwaiter(function() -- 1698
+			local states = {} -- 1702
+			local emittedToolCallIds = {} -- 1703
+			local responseId = nil -- 1704
+			local responseCreated = nil -- 1705
+			local responseObject = nil -- 1706
+			local providerError -- 1707
+			local responseUsage -- 1708
+			local httpChunkCount = 0 -- 1709
+			local rawStreamBytes = 0 -- 1710
+			local rawStreamPreview = "" -- 1711
+			local sseJSONChunkCount = 0 -- 1712
+			local choiceJSONChunkCount = 0 -- 1713
+			local emptyChoicesChunkCount = 0 -- 1714
+			local missingChoicesChunkCount = 0 -- 1715
+			local parseErrorCount = 0 -- 1716
+			local doneChunkSeen = false -- 1717
+			local lastJSONPreview = "" -- 1718
+			local parser = createScheduledSSEJSONParser( -- 1719
+				{ -- 1719
+					onJSON = function(obj, raw) -- 1720
+						sseJSONChunkCount = sseJSONChunkCount + 1 -- 1721
+						lastJSONPreview = previewText(raw, 500) -- 1722
+						if not obj or type(obj) ~= "table" then -- 1722
+							return -- 1724
+						end -- 1724
+						local chunk = obj -- 1726
+						if chunk.error then -- 1726
+							providerError = chunk.error -- 1728
+							____exports.Log( -- 1729
+								"Warn", -- 1729
+								"[Agent.Utils] callLLMStreamAggregated provider error chunk: " .. previewText(raw, 300) -- 1729
+							) -- 1729
+							return -- 1730
+						end -- 1730
+						responseId = type(chunk.id) == "string" and chunk.id or responseId -- 1732
+						responseCreated = type(chunk.created) == "number" and chunk.created or responseCreated -- 1733
+						responseObject = type(chunk.object) == "string" and chunk.object or responseObject -- 1734
+						if chunk.usage and type(chunk.usage) == "table" then -- 1734
+							responseUsage = chunk.usage -- 1736
+						end -- 1736
+						local choices = __TS__ArrayIsArray(chunk.choices) and chunk.choices or ({}) -- 1738
+						if not __TS__ArrayIsArray(chunk.choices) then -- 1738
+							missingChoicesChunkCount = missingChoicesChunkCount + 1 -- 1740
+							if missingChoicesChunkCount <= LLM_STREAM_CHUNK_DEBUG_LOG_LIMIT then -- 1740
 								____exports.Log( -- 1742
 									"Warn", -- 1742
-									"[Agent.Utils] callLLMStreamAggregated chunk empty choices raw=" .. previewText(raw, 300) -- 1742
+									"[Agent.Utils] callLLMStreamAggregated chunk missing choices raw=" .. previewText(raw, 300) -- 1742
 								) -- 1742
 							end -- 1742
-						else -- 1742
-							choiceJSONChunkCount = choiceJSONChunkCount + 1 -- 1745
-						end -- 1745
-						do -- 1745
-							local i = 0 -- 1747
-							while i < #choices do -- 1747
-								local choice = choices[i + 1] -- 1748
-								local index = type(choice.index) == "number" and choice.index or i -- 1749
-								if states[index] == nil then -- 1749
-									states[index] = {index = index, message = {role = "assistant"}} -- 1750
-								end -- 1750
-								mergeStreamChoice(states[index], choice, onToolCallReady, emittedToolCallIds) -- 1754
-								i = i + 1 -- 1747
+						elseif #choices == 0 then -- 1742
+							emptyChoicesChunkCount = emptyChoicesChunkCount + 1 -- 1745
+							if emptyChoicesChunkCount <= LLM_STREAM_CHUNK_DEBUG_LOG_LIMIT then -- 1745
+								____exports.Log( -- 1747
+									"Warn", -- 1747
+									"[Agent.Utils] callLLMStreamAggregated chunk empty choices raw=" .. previewText(raw, 300) -- 1747
+								) -- 1747
 							end -- 1747
-						end -- 1747
-						if onChunk ~= nil then -- 1747
-							onChunk( -- 1756
-								buildStreamResponse( -- 1757
-									states, -- 1757
-									model, -- 1757
-									responseId, -- 1757
-									responseCreated, -- 1757
-									responseObject, -- 1757
-									providerError, -- 1757
-									responseUsage -- 1757
-								), -- 1757
-								{ -- 1758
-									id = chunk.id or "", -- 1759
-									created = chunk.created or 0, -- 1760
-									object = chunk.object or "", -- 1761
-									model = chunk.model or model, -- 1762
-									choices = choices -- 1763
-								} -- 1763
-							) -- 1763
-						end -- 1763
-					end, -- 1715
-					onDone = function() -- 1767
-						doneChunkSeen = true -- 1768
-					end, -- 1767
-					onError = function(err, context) -- 1770
-						parseErrorCount = parseErrorCount + 1 -- 1771
-						____exports.Log( -- 1772
-							"Warn", -- 1772
-							(("[Agent.Utils] callLLMStreamAggregated parse error: " .. tostring(err)) .. " raw=") .. previewText(context and context.raw or "", 300) -- 1772
-						) -- 1772
-					end -- 1770
-				}, -- 1770
-				function() return (stopToken and stopToken.stopped) == true end -- 1774
-			) -- 1774
-			local ____try = __TS__AsyncAwaiter(function() -- 1774
-				__TS__Await(postLLM( -- 1776
-					fitted.messages, -- 1776
-					resolvedConfig, -- 1776
-					requestOptions, -- 1776
-					true, -- 1776
-					function(data) -- 1776
-						if stopToken and stopToken.stopped then -- 1776
-							return true -- 1777
-						end -- 1777
-						httpChunkCount = httpChunkCount + 1 -- 1778
-						rawStreamBytes = rawStreamBytes + #data -- 1779
-						if #rawStreamPreview < LLM_STREAM_RAW_DEBUG_MAX then -- 1779
-							rawStreamPreview = rawStreamPreview .. __TS__StringSlice(data, 0, LLM_STREAM_RAW_DEBUG_MAX - #rawStreamPreview) -- 1781
-						end -- 1781
-						parser.append(data) -- 1783
-						return false -- 1784
-					end, -- 1776
-					stopToken -- 1785
-				)) -- 1785
-				__TS__Await(parser.finish()) -- 1786
-			end) -- 1786
-			____try = ____try.catch( -- 1786
-				____try, -- 1786
-				function(____, e) -- 1786
-					return __TS__AsyncAwaiter(function() -- 1786
-						parser.cancel() -- 1788
-						error(e, 0) -- 1789
-					end) -- 1789
-				end -- 1789
-			) -- 1789
-			__TS__Await(____try) -- 1775
-			if sseJSONChunkCount == 0 and __TS__StringTrim(rawStreamPreview) ~= "" then -- 1775
-				local rawResponse = ____exports.safeJsonDecode(normalizeLLMJSONResponse(rawStreamPreview)) -- 1792
-				if rawResponse and type(rawResponse) == "table" then -- 1792
-					local rawResponseObj = rawResponse -- 1794
-					if rawResponseObj.error then -- 1794
-						providerError = rawResponseObj.error -- 1796
-						lastJSONPreview = previewText( -- 1797
-							normalizeLLMJSONResponse(rawStreamPreview), -- 1797
-							500 -- 1797
-						) -- 1797
-						____exports.Log( -- 1798
-							"Warn", -- 1798
-							"[Agent.Utils] callLLMStreamAggregated non-SSE provider error raw=" .. previewText(rawStreamPreview, 500) -- 1798
-						) -- 1798
-					end -- 1798
-					if rawResponseObj.usage and type(rawResponseObj.usage) == "table" then -- 1798
-						responseUsage = rawResponseObj.usage -- 1801
-					end -- 1801
-				end -- 1801
-			end -- 1801
-			local response = buildStreamResponse( -- 1805
-				states, -- 1805
-				model, -- 1805
-				responseId, -- 1805
-				responseCreated, -- 1805
-				responseObject, -- 1805
-				providerError, -- 1805
-				responseUsage -- 1805
-			) -- 1805
-			local tokenUsage = ____exports.extractLLMTokenUsage(response) -- 1806
-			local choiceCount = response.choices and #response.choices or 0 -- 1807
-			local streamStats = (((((((((((((("http_chunks=" .. tostring(httpChunkCount)) .. " raw_bytes=") .. tostring(rawStreamBytes)) .. " sse_json_chunks=") .. tostring(sseJSONChunkCount)) .. " choice_chunks=") .. tostring(choiceJSONChunkCount)) .. " empty_choice_chunks=") .. tostring(emptyChoicesChunkCount)) .. " missing_choice_chunks=") .. tostring(missingChoicesChunkCount)) .. " parse_errors=") .. tostring(parseErrorCount)) .. " done=") .. (doneChunkSeen and "true" or "false") -- 1808
-			____exports.Log( -- 1809
-				"Info", -- 1809
-				(("[Agent.Utils] callLLMStreamAggregated decoded response choices=" .. tostring(choiceCount)) .. " ") .. streamStats -- 1809
-			) -- 1809
-			if not doneChunkSeen then -- 1809
-				local rawPreview = previewText( -- 1811
-					____exports.sanitizeUTF8(rawStreamPreview), -- 1811
-					1200 -- 1811
-				) -- 1811
-				local lastJSON = lastJSONPreview ~= "" and " last_json=" .. lastJSONPreview or "" -- 1812
-				local message = ((("stream incomplete: missing [DONE]; " .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON -- 1813
-				____exports.Log("Error", ((("[Agent.Utils] callLLMStreamAggregated incomplete stream " .. streamStats) .. " raw_preview=") .. rawPreview) .. lastJSON) -- 1814
-				____hasReturned = true -- 1815
-				____returnValue = { -- 1815
-					success = false, -- 1816
-					message = message, -- 1817
-					raw = rawStreamPreview, -- 1818
-					response = response, -- 1819
-					tokenUsage = tokenUsage -- 1820
-				} -- 1820
-				return -- 1815
-			end -- 1815
-			if not response.choices or #response.choices == 0 then -- 1815
-				local providerMessage = providerError and providerError.message or "" -- 1824
-				local providerType = providerError and providerError.type or "" -- 1825
-				local providerCode = providerError and (type(providerError.code) == "string" or type(providerError.code) == "number") and tostring(providerError.code) or "" -- 1826
-				local details = table.concat( -- 1829
-					__TS__ArrayFilter( -- 1829
-						{providerType, providerCode}, -- 1829
-						function(____, part) return part ~= "" end -- 1829
-					), -- 1829
-					"/" -- 1829
-				) -- 1829
-				local rawPreview = previewText( -- 1830
-					____exports.sanitizeUTF8(rawStreamPreview), -- 1830
-					1200 -- 1830
-				) -- 1830
-				local lastJSON = lastJSONPreview ~= "" and " last_json=" .. lastJSONPreview or "" -- 1831
-				local message = providerMessage ~= "" and (((((("LLM returned no choices: " .. providerMessage) .. (details ~= "" and (" (" .. details) .. ")" or "")) .. "; ") .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON or ((("LLM returned no choices; " .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON -- 1832
-				____exports.Log("Error", ((("[Agent.Utils] callLLMStreamAggregated empty choices " .. streamStats) .. " raw_preview=") .. rawPreview) .. lastJSON) -- 1835
-				____hasReturned = true -- 1836
-				____returnValue = {success = false, message = message, raw = rawStreamPreview, tokenUsage = tokenUsage} -- 1836
-				return -- 1836
-			end -- 1836
-			____hasReturned = true -- 1843
-			____returnValue = {success = true, response = response, tokenUsage = tokenUsage} -- 1843
-			return -- 1843
-		end) -- 1843
-		____try = ____try.catch( -- 1843
-			____try, -- 1843
-			function(____, e) -- 1843
-				return __TS__AsyncAwaiter(function() -- 1843
-					if stopToken and stopToken.stopped then -- 1843
-						local reason = stopToken.reason or "request cancelled" -- 1850
-						____exports.Log("Info", "[Agent.Utils] callLLMStreamAggregated cancelled during request: " .. reason) -- 1851
-						____hasReturned = true -- 1852
-						____returnValue = {success = false, message = reason} -- 1852
-						return -- 1852
-					end -- 1852
-					____exports.Log( -- 1854
-						"Error", -- 1854
-						"[Agent.Utils] callLLMStreamAggregated exception: " .. tostring(e) -- 1854
-					) -- 1854
-					____hasReturned = true -- 1855
-					____returnValue = { -- 1855
-						success = false, -- 1855
-						message = tostring(e) -- 1855
-					} -- 1855
-					return -- 1855
-				end) -- 1855
-			end -- 1855
-		) -- 1855
-		__TS__Await(____try) -- 1696
-		if ____hasReturned then -- 1696
-			return ____awaiter_resolve(nil, ____returnValue) -- 1696
-		end -- 1696
-	end) -- 1696
-end -- 1653
-function ____exports.callLLM(messages, options, stopTokenOrConfig, llmConfig, optionState) -- 1859
-	if optionState == nil then -- 1859
-		optionState = "raw" -- 1864
-	end -- 1864
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1864
-		local stopToken = stopTokenOrConfig and stopTokenOrConfig.stopped ~= nil and stopTokenOrConfig or nil -- 1866
-		local config = stopTokenOrConfig and stopTokenOrConfig.url ~= nil and stopTokenOrConfig or llmConfig -- 1867
-		local resolvedConfig = config or (function() -- 1870
-			local configRes = ____exports.getActiveLLMConfig() -- 1871
-			if not configRes.success then -- 1871
-				____exports.Log("Error", "[Agent.Utils] callLLMOnce config error: " .. configRes.message) -- 1873
-				return nil -- 1874
-			end -- 1874
-			return configRes.config -- 1876
-		end)() -- 1870
-		if not resolvedConfig then -- 1870
-			return ____awaiter_resolve(nil, {success = false, message = "no active LLM config"}) -- 1870
-		end -- 1870
-		local url = resolvedConfig.url -- 1870
-		local model = resolvedConfig.model -- 1870
-		local requestOptions = optionState == "resolved" and options or resolveLLMRequestOptions(options, resolvedConfig, "direct") -- 1882
-		local fitted = ____exports.fitMessagesToContext(messages, requestOptions, resolvedConfig) -- 1883
-		if fitted.fittedTokens > fitted.budgetTokens then -- 1883
-			return ____awaiter_resolve(nil, {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."}) -- 1883
-		end -- 1883
-		____exports.Log( -- 1887
-			"Info", -- 1887
-			((((("[Agent.Utils] callLLMOnce request model=" .. model) .. " url=") .. url) .. " messages=") .. tostring(#messages)) .. (fitted.trimmed and ((((" trimmed_tokens=" .. tostring(fitted.originalTokens)) .. "->") .. tostring(fitted.fittedTokens)) .. "/") .. tostring(fitted.budgetTokens) or "") -- 1887
-		) -- 1887
-		if stopToken and stopToken.stopped then -- 1887
-			local reason = stopToken.reason or "request cancelled" -- 1889
-			____exports.Log("Info", "[Agent.Utils] callLLMOnce cancelled before request: " .. reason) -- 1890
-			return ____awaiter_resolve(nil, {success = false, message = reason}) -- 1890
-		end -- 1890
-		local ____hasReturned, ____returnValue -- 1890
-		local ____try = __TS__AsyncAwaiter(function() -- 1890
-			local raw = ____exports.sanitizeUTF8(__TS__Await(postLLM( -- 1894
-				fitted.messages, -- 1894
-				resolvedConfig, -- 1894
-				requestOptions, -- 1894
-				false, -- 1894
-				nil, -- 1894
-				stopToken -- 1894
-			))) -- 1894
-			local normalizedRaw = normalizeLLMJSONResponse(raw) -- 1895
-			____exports.Log( -- 1896
-				"Info", -- 1896
-				("[Agent.Utils] callLLMOnce raw response length=" .. tostring(#raw)) .. (#normalizedRaw ~= #raw and " normalized=" .. tostring(#normalizedRaw) or "") -- 1896
-			) -- 1896
-			local response, err = ____exports.safeJsonDecode(normalizedRaw) -- 1897
-			if err ~= nil or response == nil or type(response) ~= "table" then -- 1897
-				local rawPreview = previewText(raw) -- 1899
-				____exports.Log( -- 1900
-					"Error", -- 1900
-					(("[Agent.Utils] callLLMOnce invalid JSON: " .. tostring(err)) .. " raw_preview=") .. rawPreview -- 1900
-				) -- 1900
-				____hasReturned = true -- 1901
-				____returnValue = { -- 1901
-					success = false, -- 1902
-					message = (("invalid LLM response JSON: " .. tostring(err)) .. "; raw=") .. rawPreview, -- 1903
-					raw = raw -- 1904
-				} -- 1904
-				return -- 1901
-			end -- 1901
-			local responseObj = response -- 1907
-			local choiceCount = responseObj.choices and #responseObj.choices or 0 -- 1908
-			____exports.Log( -- 1909
-				"Info", -- 1909
-				"[Agent.Utils] callLLMOnce decoded response choices=" .. tostring(choiceCount) -- 1909
-			) -- 1909
-			if not responseObj.choices or #responseObj.choices == 0 then -- 1909
-				local providerError = responseObj.error -- 1911
-				local providerMessage = providerError and type(providerError.message) == "string" and providerError.message or "" -- 1912
-				local providerType = providerError and type(providerError.type) == "string" and providerError.type or "" -- 1915
-				local providerCode = providerError and (type(providerError.code) == "string" or type(providerError.code) == "number") and tostring(providerError.code) or "" -- 1918
-				local details = table.concat( -- 1921
-					__TS__ArrayFilter( -- 1921
-						{providerType, providerCode}, -- 1921
-						function(____, part) return part ~= "" end -- 1921
-					), -- 1921
-					"/" -- 1921
-				) -- 1921
-				local rawPreview = previewText(raw, 400) -- 1922
-				local message = providerMessage ~= "" and ("LLM returned no choices: " .. providerMessage) .. (details ~= "" and (" (" .. details) .. ")" or "") or "LLM returned no choices; raw=" .. rawPreview -- 1923
-				____exports.Log("Error", "[Agent.Utils] callLLMOnce empty choices raw_preview=" .. rawPreview) -- 1926
-				____hasReturned = true -- 1927
-				____returnValue = {success = false, message = message, raw = raw} -- 1927
-				return -- 1927
-			end -- 1927
-			____hasReturned = true -- 1933
-			____returnValue = {success = true, response = responseObj} -- 1933
-			return -- 1933
-		end) -- 1933
-		____try = ____try.catch( -- 1933
-			____try, -- 1933
-			function(____, e) -- 1933
-				return __TS__AsyncAwaiter(function() -- 1933
-					if stopToken and stopToken.stopped then -- 1933
-						local reason = stopToken.reason or "request cancelled" -- 1939
-						____exports.Log("Info", "[Agent.Utils] callLLMOnce cancelled during request: " .. reason) -- 1940
-						____hasReturned = true -- 1941
-						____returnValue = {success = false, message = reason} -- 1941
-						return -- 1941
-					end -- 1941
-					____exports.Log( -- 1943
-						"Error", -- 1943
-						"[Agent.Utils] callLLMOnce exception: " .. tostring(e) -- 1943
-					) -- 1943
-					____hasReturned = true -- 1944
-					____returnValue = { -- 1944
-						success = false, -- 1944
-						message = tostring(e) -- 1944
-					} -- 1944
-					return -- 1944
-				end) -- 1944
-			end -- 1944
-		) -- 1944
-		__TS__Await(____try) -- 1893
-		if ____hasReturned then -- 1893
-			return ____awaiter_resolve(nil, ____returnValue) -- 1893
-		end -- 1893
-	end) -- 1893
-end -- 1859
-return ____exports -- 1859
+						else -- 1747
+							choiceJSONChunkCount = choiceJSONChunkCount + 1 -- 1750
+						end -- 1750
+						do -- 1750
+							local i = 0 -- 1752
+							while i < #choices do -- 1752
+								local choice = choices[i + 1] -- 1753
+								local index = type(choice.index) == "number" and choice.index or i -- 1754
+								if states[index] == nil then -- 1754
+									states[index] = {index = index, message = {role = "assistant"}} -- 1755
+								end -- 1755
+								mergeStreamChoice(states[index], choice, onToolCallReady, emittedToolCallIds) -- 1759
+								i = i + 1 -- 1752
+							end -- 1752
+						end -- 1752
+						if onChunk ~= nil then -- 1752
+							onChunk( -- 1761
+								buildStreamResponse( -- 1762
+									states, -- 1762
+									model, -- 1762
+									responseId, -- 1762
+									responseCreated, -- 1762
+									responseObject, -- 1762
+									providerError, -- 1762
+									responseUsage -- 1762
+								), -- 1762
+								{ -- 1763
+									id = chunk.id or "", -- 1764
+									created = chunk.created or 0, -- 1765
+									object = chunk.object or "", -- 1766
+									model = chunk.model or model, -- 1767
+									choices = choices -- 1768
+								} -- 1768
+							) -- 1768
+						end -- 1768
+					end, -- 1720
+					onDone = function() -- 1772
+						doneChunkSeen = true -- 1773
+					end, -- 1772
+					onError = function(err, context) -- 1775
+						parseErrorCount = parseErrorCount + 1 -- 1776
+						____exports.Log( -- 1777
+							"Warn", -- 1777
+							(("[Agent.Utils] callLLMStreamAggregated parse error: " .. tostring(err)) .. " raw=") .. previewText(context and context.raw or "", 300) -- 1777
+						) -- 1777
+					end -- 1775
+				}, -- 1775
+				function() return (stopToken and stopToken.stopped) == true end -- 1779
+			) -- 1779
+			local ____try = __TS__AsyncAwaiter(function() -- 1779
+				__TS__Await(postLLM( -- 1781
+					fitted.messages, -- 1781
+					resolvedConfig, -- 1781
+					requestOptions, -- 1781
+					true, -- 1781
+					function(data) -- 1781
+						if stopToken and stopToken.stopped then -- 1781
+							return true -- 1782
+						end -- 1782
+						httpChunkCount = httpChunkCount + 1 -- 1783
+						rawStreamBytes = rawStreamBytes + #data -- 1784
+						if #rawStreamPreview < LLM_STREAM_RAW_DEBUG_MAX then -- 1784
+							rawStreamPreview = rawStreamPreview .. __TS__StringSlice(data, 0, LLM_STREAM_RAW_DEBUG_MAX - #rawStreamPreview) -- 1786
+						end -- 1786
+						parser.append(data) -- 1788
+						return false -- 1789
+					end, -- 1781
+					stopToken -- 1790
+				)) -- 1790
+				__TS__Await(parser.finish()) -- 1791
+			end) -- 1791
+			____try = ____try.catch( -- 1791
+				____try, -- 1791
+				function(____, e) -- 1791
+					return __TS__AsyncAwaiter(function() -- 1791
+						parser.cancel() -- 1793
+						error(e, 0) -- 1794
+					end) -- 1794
+				end -- 1794
+			) -- 1794
+			__TS__Await(____try) -- 1780
+			if sseJSONChunkCount == 0 and __TS__StringTrim(rawStreamPreview) ~= "" then -- 1780
+				local rawResponse = ____exports.safeJsonDecode(normalizeLLMJSONResponse(rawStreamPreview)) -- 1797
+				if rawResponse and type(rawResponse) == "table" then -- 1797
+					local rawResponseObj = rawResponse -- 1799
+					if rawResponseObj.error then -- 1799
+						providerError = rawResponseObj.error -- 1801
+						lastJSONPreview = previewText( -- 1802
+							normalizeLLMJSONResponse(rawStreamPreview), -- 1802
+							500 -- 1802
+						) -- 1802
+						____exports.Log( -- 1803
+							"Warn", -- 1803
+							"[Agent.Utils] callLLMStreamAggregated non-SSE provider error raw=" .. previewText(rawStreamPreview, 500) -- 1803
+						) -- 1803
+					end -- 1803
+					if rawResponseObj.usage and type(rawResponseObj.usage) == "table" then -- 1803
+						responseUsage = rawResponseObj.usage -- 1806
+					end -- 1806
+				end -- 1806
+			end -- 1806
+			local response = buildStreamResponse( -- 1810
+				states, -- 1810
+				model, -- 1810
+				responseId, -- 1810
+				responseCreated, -- 1810
+				responseObject, -- 1810
+				providerError, -- 1810
+				responseUsage -- 1810
+			) -- 1810
+			local tokenUsage = ____exports.extractLLMTokenUsage(response) -- 1811
+			local choiceCount = response.choices and #response.choices or 0 -- 1812
+			local streamStats = (((((((((((((("http_chunks=" .. tostring(httpChunkCount)) .. " raw_bytes=") .. tostring(rawStreamBytes)) .. " sse_json_chunks=") .. tostring(sseJSONChunkCount)) .. " choice_chunks=") .. tostring(choiceJSONChunkCount)) .. " empty_choice_chunks=") .. tostring(emptyChoicesChunkCount)) .. " missing_choice_chunks=") .. tostring(missingChoicesChunkCount)) .. " parse_errors=") .. tostring(parseErrorCount)) .. " done=") .. (doneChunkSeen and "true" or "false") -- 1813
+			____exports.Log( -- 1814
+				"Info", -- 1814
+				(("[Agent.Utils] callLLMStreamAggregated decoded response choices=" .. tostring(choiceCount)) .. " ") .. streamStats -- 1814
+			) -- 1814
+			if not doneChunkSeen then -- 1814
+				local rawPreview = previewText( -- 1816
+					____exports.sanitizeUTF8(rawStreamPreview), -- 1816
+					1200 -- 1816
+				) -- 1816
+				local lastJSON = lastJSONPreview ~= "" and " last_json=" .. lastJSONPreview or "" -- 1817
+				local message = ((("stream incomplete: missing [DONE]; " .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON -- 1818
+				____exports.Log("Error", ((("[Agent.Utils] callLLMStreamAggregated incomplete stream " .. streamStats) .. " raw_preview=") .. rawPreview) .. lastJSON) -- 1819
+				____hasReturned = true -- 1820
+				____returnValue = { -- 1820
+					success = false, -- 1821
+					message = message, -- 1822
+					raw = rawStreamPreview, -- 1823
+					response = response, -- 1824
+					tokenUsage = tokenUsage -- 1825
+				} -- 1825
+				return -- 1820
+			end -- 1820
+			if not response.choices or #response.choices == 0 then -- 1820
+				local providerMessage = providerError and providerError.message or "" -- 1829
+				local providerType = providerError and providerError.type or "" -- 1830
+				local providerCode = providerError and (type(providerError.code) == "string" or type(providerError.code) == "number") and tostring(providerError.code) or "" -- 1831
+				local details = table.concat( -- 1834
+					__TS__ArrayFilter( -- 1834
+						{providerType, providerCode}, -- 1834
+						function(____, part) return part ~= "" end -- 1834
+					), -- 1834
+					"/" -- 1834
+				) -- 1834
+				local rawPreview = previewText( -- 1835
+					____exports.sanitizeUTF8(rawStreamPreview), -- 1835
+					1200 -- 1835
+				) -- 1835
+				local lastJSON = lastJSONPreview ~= "" and " last_json=" .. lastJSONPreview or "" -- 1836
+				local message = providerMessage ~= "" and (((((("LLM returned no choices: " .. providerMessage) .. (details ~= "" and (" (" .. details) .. ")" or "")) .. "; ") .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON or ((("LLM returned no choices; " .. streamStats) .. "; raw=") .. rawPreview) .. lastJSON -- 1837
+				____exports.Log("Error", ((("[Agent.Utils] callLLMStreamAggregated empty choices " .. streamStats) .. " raw_preview=") .. rawPreview) .. lastJSON) -- 1840
+				____hasReturned = true -- 1841
+				____returnValue = {success = false, message = message, raw = rawStreamPreview, tokenUsage = tokenUsage} -- 1841
+				return -- 1841
+			end -- 1841
+			____hasReturned = true -- 1848
+			____returnValue = {success = true, response = response, tokenUsage = tokenUsage} -- 1848
+			return -- 1848
+		end) -- 1848
+		____try = ____try.catch( -- 1848
+			____try, -- 1848
+			function(____, e) -- 1848
+				return __TS__AsyncAwaiter(function() -- 1848
+					if stopToken and stopToken.stopped then -- 1848
+						local reason = stopToken.reason or "request cancelled" -- 1855
+						____exports.Log("Info", "[Agent.Utils] callLLMStreamAggregated cancelled during request: " .. reason) -- 1856
+						____hasReturned = true -- 1857
+						____returnValue = {success = false, message = reason} -- 1857
+						return -- 1857
+					end -- 1857
+					____exports.Log( -- 1859
+						"Error", -- 1859
+						"[Agent.Utils] callLLMStreamAggregated exception: " .. tostring(e) -- 1859
+					) -- 1859
+					____hasReturned = true -- 1860
+					____returnValue = { -- 1860
+						success = false, -- 1860
+						message = tostring(e) -- 1860
+					} -- 1860
+					return -- 1860
+				end) -- 1860
+			end -- 1860
+		) -- 1860
+		__TS__Await(____try) -- 1701
+		if ____hasReturned then -- 1701
+			return ____awaiter_resolve(nil, ____returnValue) -- 1701
+		end -- 1701
+	end) -- 1701
+end -- 1658
+function ____exports.callLLM(messages, options, stopTokenOrConfig, llmConfig, optionState) -- 1864
+	if optionState == nil then -- 1864
+		optionState = "raw" -- 1869
+	end -- 1869
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 1869
+		local stopToken = stopTokenOrConfig and stopTokenOrConfig.stopped ~= nil and stopTokenOrConfig or nil -- 1871
+		local config = stopTokenOrConfig and stopTokenOrConfig.url ~= nil and stopTokenOrConfig or llmConfig -- 1872
+		local resolvedConfig = config or (function() -- 1875
+			local configRes = ____exports.getActiveLLMConfig() -- 1876
+			if not configRes.success then -- 1876
+				____exports.Log("Error", "[Agent.Utils] callLLMOnce config error: " .. configRes.message) -- 1878
+				return nil -- 1879
+			end -- 1879
+			return configRes.config -- 1881
+		end)() -- 1875
+		if not resolvedConfig then -- 1875
+			return ____awaiter_resolve(nil, {success = false, message = "no active LLM config"}) -- 1875
+		end -- 1875
+		local url = resolvedConfig.url -- 1875
+		local model = resolvedConfig.model -- 1875
+		local requestOptions = optionState == "resolved" and options or resolveLLMRequestOptions(options, resolvedConfig, "direct") -- 1887
+		local fitted = ____exports.fitMessagesToContext(messages, requestOptions, resolvedConfig) -- 1888
+		if fitted.fittedTokens > fitted.budgetTokens then -- 1888
+			return ____awaiter_resolve(nil, {success = false, message = "LLM context budget is insufficient for the configured output limit and request. Reduce max_tokens/max_completion_tokens or increase contextWindow."}) -- 1888
+		end -- 1888
+		____exports.Log( -- 1892
+			"Info", -- 1892
+			((((("[Agent.Utils] callLLMOnce request model=" .. model) .. " url=") .. url) .. " messages=") .. tostring(#messages)) .. (fitted.trimmed and ((((" trimmed_tokens=" .. tostring(fitted.originalTokens)) .. "->") .. tostring(fitted.fittedTokens)) .. "/") .. tostring(fitted.budgetTokens) or "") -- 1892
+		) -- 1892
+		if stopToken and stopToken.stopped then -- 1892
+			local reason = stopToken.reason or "request cancelled" -- 1894
+			____exports.Log("Info", "[Agent.Utils] callLLMOnce cancelled before request: " .. reason) -- 1895
+			return ____awaiter_resolve(nil, {success = false, message = reason}) -- 1895
+		end -- 1895
+		local ____hasReturned, ____returnValue -- 1895
+		local ____try = __TS__AsyncAwaiter(function() -- 1895
+			local raw = ____exports.sanitizeUTF8(__TS__Await(postLLM( -- 1899
+				fitted.messages, -- 1899
+				resolvedConfig, -- 1899
+				requestOptions, -- 1899
+				false, -- 1899
+				nil, -- 1899
+				stopToken -- 1899
+			))) -- 1899
+			local normalizedRaw = normalizeLLMJSONResponse(raw) -- 1900
+			____exports.Log( -- 1901
+				"Info", -- 1901
+				("[Agent.Utils] callLLMOnce raw response length=" .. tostring(#raw)) .. (#normalizedRaw ~= #raw and " normalized=" .. tostring(#normalizedRaw) or "") -- 1901
+			) -- 1901
+			local response, err = ____exports.safeJsonDecode(normalizedRaw) -- 1902
+			if err ~= nil or response == nil or type(response) ~= "table" then -- 1902
+				local rawPreview = previewText(raw) -- 1904
+				____exports.Log( -- 1905
+					"Error", -- 1905
+					(("[Agent.Utils] callLLMOnce invalid JSON: " .. tostring(err)) .. " raw_preview=") .. rawPreview -- 1905
+				) -- 1905
+				____hasReturned = true -- 1906
+				____returnValue = { -- 1906
+					success = false, -- 1907
+					message = (("invalid LLM response JSON: " .. tostring(err)) .. "; raw=") .. rawPreview, -- 1908
+					raw = raw -- 1909
+				} -- 1909
+				return -- 1906
+			end -- 1906
+			local responseObj = response -- 1912
+			local choiceCount = responseObj.choices and #responseObj.choices or 0 -- 1913
+			____exports.Log( -- 1914
+				"Info", -- 1914
+				"[Agent.Utils] callLLMOnce decoded response choices=" .. tostring(choiceCount) -- 1914
+			) -- 1914
+			if not responseObj.choices or #responseObj.choices == 0 then -- 1914
+				local providerError = responseObj.error -- 1916
+				local providerMessage = providerError and type(providerError.message) == "string" and providerError.message or "" -- 1917
+				local providerType = providerError and type(providerError.type) == "string" and providerError.type or "" -- 1920
+				local providerCode = providerError and (type(providerError.code) == "string" or type(providerError.code) == "number") and tostring(providerError.code) or "" -- 1923
+				local details = table.concat( -- 1926
+					__TS__ArrayFilter( -- 1926
+						{providerType, providerCode}, -- 1926
+						function(____, part) return part ~= "" end -- 1926
+					), -- 1926
+					"/" -- 1926
+				) -- 1926
+				local rawPreview = previewText(raw, 400) -- 1927
+				local message = providerMessage ~= "" and ("LLM returned no choices: " .. providerMessage) .. (details ~= "" and (" (" .. details) .. ")" or "") or "LLM returned no choices; raw=" .. rawPreview -- 1928
+				____exports.Log("Error", "[Agent.Utils] callLLMOnce empty choices raw_preview=" .. rawPreview) -- 1931
+				____hasReturned = true -- 1932
+				____returnValue = {success = false, message = message, raw = raw} -- 1932
+				return -- 1932
+			end -- 1932
+			____hasReturned = true -- 1938
+			____returnValue = {success = true, response = responseObj} -- 1938
+			return -- 1938
+		end) -- 1938
+		____try = ____try.catch( -- 1938
+			____try, -- 1938
+			function(____, e) -- 1938
+				return __TS__AsyncAwaiter(function() -- 1938
+					if stopToken and stopToken.stopped then -- 1938
+						local reason = stopToken.reason or "request cancelled" -- 1944
+						____exports.Log("Info", "[Agent.Utils] callLLMOnce cancelled during request: " .. reason) -- 1945
+						____hasReturned = true -- 1946
+						____returnValue = {success = false, message = reason} -- 1946
+						return -- 1946
+					end -- 1946
+					____exports.Log( -- 1948
+						"Error", -- 1948
+						"[Agent.Utils] callLLMOnce exception: " .. tostring(e) -- 1948
+					) -- 1948
+					____hasReturned = true -- 1949
+					____returnValue = { -- 1949
+						success = false, -- 1949
+						message = tostring(e) -- 1949
+					} -- 1949
+					return -- 1949
+				end) -- 1949
+			end -- 1949
+		) -- 1949
+		__TS__Await(____try) -- 1898
+		if ____hasReturned then -- 1898
+			return ____awaiter_resolve(nil, ____returnValue) -- 1898
+		end -- 1898
+	end) -- 1898
+end -- 1864
+return ____exports -- 1864

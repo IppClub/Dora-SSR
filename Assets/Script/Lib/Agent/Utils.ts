@@ -2,7 +2,7 @@
 import { json, HttpClient, DB, emit, Log as DoraLog, Director, once, App } from 'Dora';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
-import { getProviderRequestHeaders, type BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
+import { getProviderRequestHeaders, isOpenCodeGoEndpoint, type BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
 import { resolveLLMRequestOptions } from 'Agent/Config/RequestOptions';
 export { applyCustomLLMOptions } from 'Agent/Config/RequestOptions';
 
@@ -918,8 +918,13 @@ const postLLM = (
 	stopToken?: StopToken
 ) => {
 	const {url, apiKey, model, studioGateway} = config;
-	// Reuse the identity for retries and auxiliary calls using this runtime config.
-	const requestSessionId = config.requestSessionId ??= createLocalToolCallId();
+	if (!studioGateway && isOpenCodeGoEndpoint(url) && config.requestSessionId === undefined) {
+		// Standalone requests lack a saved session. Reuse a random ID for this runtime config.
+		const id = DB.query("SELECT lower(hex(randomblob(16)))")?.[0]?.[0];
+		if (typeof id !== "string") return Promise.reject(new Error("Could not allocate an OpenCode Go conversation ID"));
+		config.requestSessionId = id;
+	}
+	const requestSessionId = config.requestSessionId;
 	const requestTimeout = stream ? LLM_STREAM_TIMEOUT : LLM_TIMEOUT;
 	const data: Record<string, unknown> = {
 		model,
@@ -965,7 +970,7 @@ const postLLM = (
 					"Content-Type: application/json",
 					receiver ? "Accept: text/event-stream" : "Accept: application/json",
 					...(studioRequestId ? [`X-Studio-Model-Request-Id: ${studioRequestId}`] : []),
-					...(!studioGateway ? getProviderRequestHeaders(url, requestSessionId) : []),
+					...(!studioGateway && requestSessionId !== undefined ? getProviderRequestHeaders(url, requestSessionId) : []),
 				];
 				requestId = receiver
 					? HttpClient.post(url, headers, jsonStr, requestTimeout, (data) => {
