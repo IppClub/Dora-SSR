@@ -71,6 +71,23 @@ int godot_mbedtls_mutex_unlock(mbedtls_threading_mutex_t *p_mutex) {
 };
 #endif
 
+#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
+// Desktop Dora also uses Mbed TLS before Godot starts or after Godot shuts
+// down. The mutex hooks therefore follow the shared library's lifetime.
+void godot_initialize_mbedtls_threading() {
+#ifdef GODOT_MBEDTLS_THREADING_ALT
+	struct Threading {
+		Threading() {
+			mbedtls_threading_set_alt(godot_mbedtls_mutex_init, godot_mbedtls_mutex_free,
+					godot_mbedtls_mutex_lock, godot_mbedtls_mutex_unlock);
+		}
+		~Threading() { mbedtls_threading_free_alt(); }
+	};
+	static Threading threading;
+#endif
+}
+#endif
+
 static bool godot_mbedtls_initialized = false;
 
 void initialize_mbedtls_module(ModuleInitializationLevel p_level) {
@@ -80,7 +97,9 @@ void initialize_mbedtls_module(ModuleInitializationLevel p_level) {
 
 	GLOBAL_DEF("network/tls/enable_tls_v1.3", true);
 
-#ifdef GODOT_MBEDTLS_THREADING_ALT
+#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
+	godot_initialize_mbedtls_threading();
+#elif defined(GODOT_MBEDTLS_THREADING_ALT)
 	mbedtls_threading_set_alt(
 			godot_mbedtls_mutex_init,
 			godot_mbedtls_mutex_free,
@@ -125,7 +144,7 @@ void uninitialize_mbedtls_module(ModuleInitializationLevel p_level) {
 	StreamPeerMbedTLS::finalize_tls();
 	CryptoMbedTLS::finalize_crypto();
 
-#ifdef GODOT_MBEDTLS_THREADING_ALT
+#if defined(GODOT_MBEDTLS_THREADING_ALT) && !defined(MACOS_ENABLED) && !defined(LINUXBSD_ENABLED) && !defined(WINDOWS_ENABLED)
 	mbedtls_threading_free_alt();
 #endif
 }

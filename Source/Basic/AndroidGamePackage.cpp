@@ -6,15 +6,19 @@
 #if DORA_APK_EXPORT
 #include "Other/utf8.h"
 #include "miniz.h"
-#include <openssl/evp.h>
-#include <openssl/pkcs12.h>
-#include <openssl/rand.h>
-#include <openssl/rsa.h>
-#include <openssl/x509.h>
+#include "Basic/ApkCrypto.h"
+#if !DORA_APK_GODOT_CRYPTO
+#include "Basic/ApkCryptoMbedTLS.h"
+#endif
+#include <array>
+#include <ctime>
 #include <regex>
 #include <unordered_set>
 
 namespace Dora::GamePackage {
+#if DORA_APK_GODOT_CRYPTO
+const ApkCryptoAPI& godotApkCrypto();
+#endif
 namespace {
 using Bytes = std::string;
 using View = std::string_view;
@@ -207,89 +211,130 @@ private:
 	std::vector<std::string> _extra;
 };
 
-template <typename T, auto Free> using SSL = std::unique_ptr<T, decltype(Free)>;
+struct KeystoreResult {
+	void* owner;
+	const unsigned char* data;
+	size_t size;
+};
+
+extern "C" {
+using ReadIdentity = bool (*)(void*, const unsigned char*, size_t,
+	const unsigned char*, size_t, const unsigned char*, size_t);
+bool dora_apk_keystore_read(const unsigned char*, size_t, const unsigned char*, size_t, void*, ReadIdentity);
+}
+extern "C" KeystoreResult dora_apk_keystore_write(const unsigned char*, size_t, const unsigned char*, size_t, const unsigned char*, size_t);
+extern "C" void dora_apk_keystore_free(void*);
+
+const unsigned char* bytes(View value) {
+	return reinterpret_cast<const unsigned char*>(value.data());
+}
+
+View view(const unsigned char* data, size_t size) {
+	return {reinterpret_cast<const char*>(data), size};
+}
+
+extern "C" int dora_apk_entropy(void*, unsigned char*, size_t);
+
+const ApkCryptoAPI& apkCrypto() {
+#if DORA_APK_GODOT_CRYPTO
+	return godotApkCrypto();
+#else
+	static const auto api = DoraApkMbedTLS::api();
+	return api;
+#endif
+}
 
 struct SigningIdentity {
-	SSL<EVP_PKEY, EVP_PKEY_free> key{nullptr, EVP_PKEY_free};
-	SSL<X509, X509_free> cert{nullptr, X509_free};
+	const ApkCryptoAPI& crypto = apkCrypto();
+	std::unique_ptr<void, decltype(ApkCryptoAPI::destroy)> key{crypto.create(dora_apk_entropy), crypto.destroy};
+	Bytes cert;
+	Bytes publicKey;
 	Bytes store;
 };
 
-template <typename T> Bytes der(T* value, int (*encode)(const T*, unsigned char**)) {
-	auto size = encode(value, nullptr);
-	require(size > 0, "Cannot encode APK signing identity");
-	Bytes data(size, '\0');
-	auto buffer = reinterpret_cast<unsigned char*>(data.data());
-	require(encode(value, &buffer) == size, "Cannot encode APK signing identity");
-	return data;
+std::array<char, 15> certificateTime(std::time_t timestamp) {
+	std::tm utc{};
+#if defined(_WIN32)
+	require(gmtime_s(&utc, &timestamp) == 0, "Cannot set APK signing certificate validity");
+#else
+	require(gmtime_r(&timestamp, &utc) != nullptr, "Cannot set APK signing certificate validity");
+#endif
+	std::array<char, 15> date{};
+	require(std::strftime(date.data(), date.size(), "%Y%m%d%H%M%S", &utc) == date.size() - 1,
+		"Cannot set APK signing certificate validity");
+	return date;
 }
 
-SigningIdentity identity(const rapidjson::Value& options) {
-	SigningIdentity identity;
-	auto secret = Bytes(text(options, "password"));
-	require(!secret.empty() && secret.size() <= 1024 && secret.find('\0') == std::string::npos, "Invalid APK signing password");
+extern "C" bool dora_apk_read_identity(void* context, const unsigned char* key, size_t keySize,
+	const unsigned char* cert, size_t certSize, const unsigned char* publicKey, size_t publicKeySize) noexcept {
+	auto& identity = *static_cast<SigningIdentity*>(context);
+	if (!identity.crypto.load(identity.key.get(), key, keySize, publicKey, publicKeySize)) return false;
+
+	// Preserve the original DER so Android sees the same signing certificate.
+	try {
+		identity.cert = view(cert, certSize);
+		identity.publicKey = view(publicKey, publicKeySize);
+		return true;
+	} catch (...) {
+		return false;
+	}
+}
+
+void loadIdentity(SigningIdentity& identity, const rapidjson::Value& options) {
+	auto secret = text(options, "password");
+	require(!secret.empty() && secret.size() <= 1024 && secret.find('\0') == View::npos, "Invalid APK signing password");
+	require(identity.key != nullptr, "Cannot initialize APK signing random generator");
 	auto stored = options.FindMember("key");
 	if (stored != options.MemberEnd() && !stored->value.IsNull()) {
 		auto encoded = text(stored->value);
 		require(encoded.size() <= 1400000, "PKCS#12 file is too large");
-		auto bytes = unbase64(encoded);
-		auto data = reinterpret_cast<const unsigned char*>(bytes.data());
-		SSL<PKCS12, PKCS12_free> store(d2i_PKCS12(nullptr, &data, static_cast<long>(bytes.size())), PKCS12_free);
-		EVP_PKEY* key = nullptr;
-		X509* cert = nullptr;
-		bool valid = store && data == reinterpret_cast<const unsigned char*>(bytes.data() + bytes.size())
-			&& PKCS12_parse(store.get(), secret.c_str(), &key, &cert, nullptr);
-		identity.key.reset(key);
-		identity.cert.reset(cert);
-		require(valid && key && cert && EVP_PKEY_is_a(key, "RSA") && X509_check_private_key(cert, key) == 1,
+		auto store = unbase64(encoded);
+		require(dora_apk_keystore_read(bytes(store), store.size(), bytes(secret), secret.size(), &identity, dora_apk_read_identity),
 			"Could not read the RSA signing key. Check the PKCS#12 file and password.");
-		return identity;
+		return;
 	}
 
-	identity.key.reset(EVP_PKEY_Q_keygen(nullptr, nullptr, "RSA", size_t(3072)));
-	identity.cert.reset(X509_new());
-	auto cert = identity.cert.get();
-	require(identity.key && cert, "Cannot create APK signing identity");
-	unsigned char serial[16];
-	require(RAND_bytes(serial, sizeof(serial)) == 1, "Cannot generate certificate serial");
-	serial[0] = (serial[0] & 0x7f) | 1;
-	SSL<BIGNUM, BN_free> serialNumber(BN_bin2bn(serial, sizeof(serial), nullptr), BN_free);
-	auto name = X509_get_subject_name(cert);
-	require(serialNumber && name && X509_set_version(cert, 2) == 1
-		&& BN_to_ASN1_INTEGER(serialNumber.get(), X509_get_serialNumber(cert))
-		&& X509_gmtime_adj(X509_getm_notBefore(cert), -86400)
-		&& X509_gmtime_adj(X509_getm_notAfter(cert), 50L * 365 * 86400)
-		&& X509_NAME_add_entry_by_txt(name, "CN", MBSTRING_ASC, reinterpret_cast<const unsigned char*>("Dora Game"), -1, -1, 0) == 1
-		&& X509_set_issuer_name(cert, name) == 1 && X509_set_pubkey(cert, identity.key.get()) == 1
-		&& X509_sign(cert, identity.key.get(), EVP_sha256()) > 0, "Cannot generate APK signing certificate");
-	SSL<PKCS12, PKCS12_free> store(PKCS12_create(secret.c_str(), "game", identity.key.get(), cert, nullptr, 0, 0, 0, 0, 0), PKCS12_free);
-	require(store != nullptr, "Cannot create PKCS#12 signing key");
-	identity.store = base64(der(store.get(), i2d_PKCS12));
-	return identity;
+	auto now = std::time(nullptr);
+	auto notBefore = certificateTime(now - 86400);
+	auto notAfter = certificateTime(now + 50LL * 365 * 86400);
+	std::array<unsigned char, 4096> keyDer, certDer, publicDer;
+	ApkCryptoBuffer key{keyDer.data(), keyDer.size(), 0};
+	ApkCryptoBuffer cert{certDer.data(), certDer.size(), 0};
+	ApkCryptoBuffer publicKey{publicDer.data(), publicDer.size(), 0};
+	auto generated = identity.crypto.generate(identity.key.get(), notBefore.data(), notAfter.data(), &key, &cert, &publicKey);
+	KeystoreResult result{};
+	if (generated) {
+		result = dora_apk_keystore_write(key.data, key.size, cert.data, cert.size, bytes(secret), secret.size());
+	}
+	identity.crypto.zeroize(keyDer.data(), keyDer.size());
+	require(generated, "Cannot create APK signing identity");
+	std::unique_ptr<void, decltype(&dora_apk_keystore_free)> owner(result.owner, dora_apk_keystore_free);
+	identity.cert = view(cert.data, cert.size);
+	identity.publicKey = view(publicKey.data, publicKey.size);
+	require(owner != nullptr, "Cannot create PKCS#12 signing key");
+	identity.store = base64(view(result.data, result.size));
+}
+
+std::array<unsigned char, 32> sha256Digest(View data) {
+	std::array<unsigned char, 32> digest{};
+	require(apkCrypto().sha256(bytes(data), data.size(), digest.data()) != 0, "Cannot hash APK signing data");
+	return digest;
 }
 
 Bytes sha256(View data) {
-	Bytes result(32, '\0');
-	size_t size = 0;
-	require(EVP_Q_digest(nullptr, "SHA256", nullptr, data.data(), data.size(), reinterpret_cast<unsigned char*>(result.data()), &size) == 1
-		&& size == result.size(), "Cannot hash APK signing data");
-	return result;
+	auto digest = sha256Digest(data);
+	return Bytes(view(digest.data(), digest.size()));
 }
 
-Bytes signBlock(const SigningIdentity& identity, View digest) {
+Bytes signBlock(SigningIdentity& identity, View digest) {
 	auto algorithm = word(0x0103); // RSASSA-PKCS1-v1_5 with SHA-256.
-	auto signedData = field(field(algorithm + field(digest))) + field(field(der(identity.cert.get(), i2d_X509))) + field("");
-	SSL<EVP_MD_CTX, EVP_MD_CTX_free> ctx(EVP_MD_CTX_new(), EVP_MD_CTX_free);
-	EVP_PKEY_CTX* keyContext = nullptr;
-	size_t size = 0;
-	require(ctx && EVP_DigestSignInit(ctx.get(), &keyContext, EVP_sha256(), nullptr, identity.key.get()) == 1
-		&& EVP_PKEY_CTX_set_rsa_padding(keyContext, RSA_PKCS1_PADDING) > 0
-		&& EVP_DigestSign(ctx.get(), nullptr, &size, reinterpret_cast<const unsigned char*>(signedData.data()), signedData.size()) == 1, "Cannot sign APK");
-	Bytes signature(size, '\0');
-	require(EVP_DigestSign(ctx.get(), reinterpret_cast<unsigned char*>(signature.data()), &size,
-		reinterpret_cast<const unsigned char*>(signedData.data()), signedData.size()) == 1, "Cannot sign APK");
-	signature.resize(size);
-	auto signers = field(field(field(signedData) + field(field(algorithm + field(signature))) + field(der(identity.key.get(), i2d_PUBKEY))));
+	auto signedData = field(field(algorithm + field(digest))) + field(field(identity.cert)) + field("");
+	auto hash = sha256Digest(signedData);
+	std::array<unsigned char, 2048> signature;
+	ApkCryptoBuffer signedHash{signature.data(), signature.size(), 0};
+	require(identity.crypto.sign(identity.key.get(), hash.data(), &signedHash) != 0, "Cannot sign APK");
+	auto signers = field(field(field(signedData) + field(field(algorithm + field(view(signedHash.data, signedHash.size))))
+		+ field(identity.publicKey)));
 	auto pair = word(signers.size() + 4, 8) + word(0x7109871a) + signers;
 	auto blockSize = word(pair.size() + 24, 8);
 	return blockSize + pair + blockSize + "APK Sig Block 42";
@@ -330,7 +375,7 @@ public:
 		auto crc = static_cast<uint32_t>(mz_crc32(0, reinterpret_cast<const unsigned char*>(bytes.data()), size));
 		add(name, {Stored, crc, static_cast<uint32_t>(size), std::move(bytes)});
 	}
-	void finish(const SigningIdentity& identity) {
+	void finish(SigningIdentity& identity) {
 		Bytes end = word(0x06054b50) + word(0) + word(_names.size(), 2) + word(_names.size(), 2)
 			+ word(_directory.size()) + word(_offset) + word(0, 2);
 		require(std::fseek(_file.get(), 0, SEEK_SET) == 0, "Cannot read APK for signing");
@@ -448,7 +493,8 @@ std::string buildAndroid(const rapidjson::Value& options) {
 	auto godot = member(options, "needsGodot").IsTrue();
 	Template input(path(options, "template"));
 	require(input.has("AndroidManifest.xml") && input.has("classes.dex") && input.has("resources.arsc"), "Invalid Dora APK template");
-	auto signer = identity(options);
+	SigningIdentity signer;
+	loadIdentity(signer, options);
 	ApkArchive output(path(options, "output"));
 	bool foundRuntime = false;
 	for (uint32_t index = 0; index < input.count(); ++index) {
