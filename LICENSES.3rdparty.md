@@ -52,6 +52,7 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 - [zlib](https://www.zlib.net): [zlib License](Source/3rdParty/Zip/zlib/LICENSE)
 - [concurrentqueue](https://github.com/cameron314/concurrentqueue): [BSD-2 License](Source/3rdParty/Other/LICENSE-concurrentqueue)
 - [utf8](http://bjoern.hoehrmann.de/utf-8/decoder/dfa): [MIT License](http://bjoern.hoehrmann.de/utf-8/decoder/dfa)
+- [Unicode Unihan data](https://www.unicode.org/reports/tr38/): [Unicode License v3](Assets/Script/Dev/Mobile/ProjectPinyin-LICENSE.txt)
 - [septbr/xlsxtext](https://github.com/septbr/xlsxtext): [MIT License](Source/3rdParty/Other/LICENSE-xlsxtext)
 - [timniederhausen/rapidxml](https://github.com/timniederhausen/rapidxml): [MIT License](Source/3rdParty/Other/LICENSE-rapidxml)
 - ZipUtils([Cocos2d-x](https://github.com/cocos2d/cocos2d-x/tree/v2/cocos2dx/support/zip_support)): [MIT License](Source/3rdParty/Zip/LICENSE-ZipUtils)
