@@ -495,6 +495,10 @@ Godot 对象泄漏警告。Linux EGL 与 Windows WGL 的音频 ABI 2 实际运�
 
 1.0 候选的范围与交付缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。运行库为标准原生 Godot 构建，未启用 Godot Mono/C# 项目运行时；GodotNode 不提供 C# 宿主绑定；Dora 原有 C# 功能保留。macOS Metal 有原生运行证据，Linux、Windows、Android 的现有运行证据限虚拟机/模拟器；Web 已通过 Chrome、Firefox、Playwright WebKit，macOS原生Safari26.6.2的2/3/4矩阵也已通过；移动浏览器、完整DOM/IME和真实后台策略仍需单独验收。iOS 保持 Dora Apple2 / Godot Apple4，模拟器仅验证普通 Dora 与 Godot 安全拒绝边界。各平台最新范围与报告统一见 [TRACKING.md](TRACKING.md)。
 
+Windows、macOS 和 Linux 上，活动的 `GodotNode` 响应项目的 `Input.MOUSE_MODE_CAPTURED`，
+以原生鼠标增量生成 `InputEventMouseMotion`。切换回 `MOUSE_MODE_VISIBLE`、窗口失焦或卸载
+节点会退出这次捕获。Dora 默认关闭文本输入，文本控件取得焦点时仍可通过原有 IME 桥接启用。
+
 当前支持单运行时、单个活动 GodotNode。匹配的 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2 运行库默认支持卸载工程后切换不同源码目录/PCK，同时保留 LibGodot；尺寸和2/3/4缓冲环可随工程重建。通过 `unloadAsync` 完成通知或 `GodotPlayer` 串行切换，限制见 [PROJECT_SWITCH.md](PROJECT_SWITCH.md)。其他后端仍保留既有项目边界；节点移除不卸载运行库，最终 shutdown 后不承诺再次初始化。设备丢失恢复、多项目并行、完整 IME、物理控制器热插拔/震动及最终分发仍待完成。
 
 `tests/protocol.sh` 的 macOS/Linux 结果证明共享的 C ABI、缓冲所有权 CPU 协议，以及内嵌着色器源码的有界长度。`tests/embedded_shader.py` 使用全新字节列表，覆盖带/不带末尾零与带/不带末尾逗号的四种组合，编译实际 string_view 封装头，检查长度和与上游源码的逐字节一致性，避免旧生成头掩盖干净构建缺陷。`tests/abi_targets.sh` 只证明目标头文件可编译，均不等于平台 GPU 测试。实验历史见 迁移实施历史（`history/2026-11-02-vendor-xmake-progress/MIGRATION_LOG.md`），当前任务状态见 [TRACKING.md](TRACKING.md)。
