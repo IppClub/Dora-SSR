@@ -84,6 +84,7 @@ jobs:
         with:
           name: release-web-ide
           path: web-ide-files.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
@@ -127,6 +128,7 @@ jobs:
         with:
           name: release-macos
           path: dora-ssr-${{ needs.web-assets.outputs.version }}-macos-arm64.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
@@ -188,6 +190,8 @@ jobs:
           "$env:RUNNER_TEMP/wix" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           & "$env:RUNNER_TEMP/wix/wix.exe" extension add -g WixToolset.UI.wixext/5.0.2
       - name: Package Windows ZIP and MSI
+        env:
+          JOBS: '4'
         run: |
           Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
           xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=${{ matrix.backend }} --format=both
@@ -199,6 +203,7 @@ jobs:
           path: |
             build/package/windows/x64/release/${{ matrix.backend }}/*.zip
             build/package/windows/x64/release/${{ matrix.backend }}/*.msi
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
       - name: Retain failed Windows build logs
@@ -259,6 +264,7 @@ jobs:
 
       - name: Package Android
         env:
+          DORA_ANDROID_JOBS: '4'
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
@@ -281,6 +287,7 @@ jobs:
         with:
           name: release-android
           path: dora-ssr-${{ needs.web-assets.outputs.version }}-android.zip
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
@@ -343,6 +350,7 @@ jobs:
         env:
           APPIMAGE_ARCH: ${{ matrix.arch }}
           XMAKE_ARCH: ${{ matrix.xmake_arch }}
+          JOBS: '4'
         run: |
           xmake app-package --platform=linux --arch="$XMAKE_ARCH" --mode=release
           cp "build/package/linux/$XMAKE_ARCH/release/dora-ssr-linux-${APPIMAGE_ARCH}.AppImage" \
@@ -353,6 +361,7 @@ jobs:
         with:
           name: release-linux-${{ matrix.arch }}
           path: dora-ssr-${{ needs.web-assets.outputs.version }}-linux-${{ matrix.arch }}.AppImage
+          compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
