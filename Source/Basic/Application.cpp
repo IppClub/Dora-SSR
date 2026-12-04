@@ -639,6 +639,26 @@ int cliLuaSystem(lua_State* L) {
 	return 1;
 }
 
+#if BX_PLATFORM_WINDOWS
+int cliLuaSpawn(lua_State* L) {
+	auto command = CodeCvt::utf8to16(cliGetString(L, 1));
+	auto cwd = CodeCvt::utf8to16(cliGetString(L, 2));
+	STARTUPINFOW startup{};
+	startup.cb = sizeof(startup);
+	PROCESS_INFORMATION process{};
+	// The engine outlives the CLI; it must not retain the caller's output pipes.
+	if (!CreateProcessW(nullptr, reinterpret_cast<LPWSTR>(command.data()), nullptr, nullptr,
+			FALSE, 0, nullptr, reinterpret_cast<LPCWSTR>(cwd.c_str()), &startup, &process)) {
+		lua_pushinteger(L, GetLastError());
+		return 1;
+	}
+	CloseHandle(process.hThread);
+	CloseHandle(process.hProcess);
+	lua_pushinteger(L, 0);
+	return 1;
+}
+#endif
+
 int cliLuaHttp(lua_State* L) {
 	auto method = cliGetString(L, 1);
 	auto url = cliGetString(L, 2);
@@ -751,6 +771,9 @@ bool cliRegisterLua(lua_State* L, int argc, char* argv[], const fs::path& script
 	cliSetFunc(L, "listDir", cliLuaListDir);
 	cliSetFunc(L, "mtime", cliLuaMTime);
 	cliSetFunc(L, "system", cliLuaSystem);
+#if BX_PLATFORM_WINDOWS
+	cliSetFunc(L, "spawn", cliLuaSpawn);
+#endif
 	cliSetFunc(L, "http", cliLuaHttp);
 	lua_setfield(L, -2, "CLI");
 	lua_setglobal(L, "Dora");
