@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "ec5fa712c049e34b86ead5e828bd31a2ee4a13ede7f8245183cc07fca5d046a4",
+  "delta_patch_sha256": "5388b84726bdf1cc40b346cd3939283a9ab316af71f4e26259b190075d697b19",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -438,21 +438,21 @@
       "path": "modules/dora_bridge/register_types.mm",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "18dd7da067e51d97f1b961dd99f0f40c4187d74e00cd888f606dad41d7f52ebb",
+      "canonical_sha256": "a3700b88022e789e654adff2d6669f63dc8e9eee8d171262f5336f3602bc9758",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_d3d12.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "0e23fbdf18113267f50e0db26b15558f455d6ab83aae04d907a8930443bc3580",
+      "canonical_sha256": "22f58abaecd3661ced5c61dd18f6a2bbf7ccd692340b400c2b1734af88eea565",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e5228c4031cb1a64c426bc869a8395af772fb44ee36a2da82b15dd4dd2d66da4",
+      "canonical_sha256": "72dfc8b58f23bf53bfb48813ce3d746b7281f7f26f67ea3562affac815b4ad7c",
       "upstream_canonical_sha256": null
     },
     {
@@ -615,6 +615,13 @@
       "mode": "100644",
       "canonical_sha256": "f7c3d2e6c68bc30ef9ebb49ffa9a7ae2b538b021a2c16bc979fbbf4d40175763",
       "upstream_canonical_sha256": "1e0ad66b0e6c4390d67c2e83cd6917e3848b1b346207a9870018d53530f1ea37"
+    },
+    {
+      "path": "modules/mbedtls/register_types.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "481c9d86914fb6c243fc7780d1fbb419173c36ecfb509312170db60899af3307",
+      "upstream_canonical_sha256": "8c9734af7f1f5f6d82c9d5e7c5a450b84d217028d6524117ca600008d3b47134"
     },
     {
       "path": "modules/mp3/resource_importer_mp3.cpp",
@@ -839,6 +846,13 @@
       "mode": "100644",
       "canonical_sha256": "886bf10157ec80a381f93468aa180ea4e5fe12e19d291966caf10b01923f57d9",
       "upstream_canonical_sha256": "4f2c00bd178ca7062df626252436e302400efb412a617754eae35d648fd602cc"
+    },
+    {
+      "path": "thirdparty/mbedtls/include/godot_module_mbedtls_config.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "8bad4f77b58e8b4d623c2c84462bc927ad9a3e126f296d0a22378f1280712a14",
+      "upstream_canonical_sha256": "1619db94fdf03e668779353687d45a0971403e63d805c4726e35acfc1ad5038d"
     },
     {
       "path": "thirdparty/metal-cpp/Metal/MTLPrivate.hpp",

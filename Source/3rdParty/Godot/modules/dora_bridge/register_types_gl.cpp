@@ -472,7 +472,14 @@ int can_advance(void *handle,uint32_t slot,uint64_t read) { return valid(handle)
 int consumer_begin(void *handle,uint32_t slot,uint64_t sequence) { return valid(handle) && dora_gl_consumer_begin(runtime.transport,slot,sequence); }
 int consumer_end(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && dora_gl_consumer_end(runtime.transport,slot,read); }
 }
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+int godot_get_apk_crypto_api(uint32_t requested, DoraGodotAPI* api);
+#endif
+
 extern "C" DORA_GODOT_EXPORT int dora_godot_get_api(uint32_t requested,DoraGodotAPI *api) {
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+    if (requested != DORA_GODOT_ABI_VERSION) return godot_get_apk_crypto_api(requested, api);
+#endif
     if (requested!=DORA_GODOT_ABI_VERSION || !api || api->size<sizeof(*api)) return 0;
     *api={sizeof(*api),DORA_GODOT_ABI_VERSION,version,open,last_error,get_slot,advance,input,set_paused,restart_scene,close,shutdown}; return 1;
 }

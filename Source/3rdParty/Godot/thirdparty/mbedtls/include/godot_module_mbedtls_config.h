@@ -43,6 +43,11 @@
 // Include default mbedTLS config.
 #include <mbedtls/mbedtls_config.h>
 
+// Desktop Dora also signs APKs using this build of Mbed TLS.
+#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
+#define MBEDTLS_MPI_MAX_SIZE 2048
+#endif
+
 // Disable weak cryptography.
 #undef MBEDTLS_KEY_EXCHANGE_DHE_PSK_ENABLED
 #undef MBEDTLS_KEY_EXCHANGE_DHE_RSA_ENABLED
