@@ -20,6 +20,7 @@ import {
 	resolveFeedLocation,
 	type FeedAction,
 	type FeedEntry as ModelFeedEntry,
+	type FeedProjectSortCache,
 	type FeedTab,
 } from "Dev/Mobile/FeedModel";
 import { createTextInput } from "Dev/Mobile/TextInput";
@@ -140,6 +141,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let settingsOpen = false;
 	let createOpen = false;
 	let projectIndexOpen = false;
+	const indexSortCaches: Record<FeedTab, FeedProjectSortCache> = { local: {}, discover: {} };
 	let createName = "";
 	let createLanguage: MobileProjectLanguage = "typescript";
 	let dismissedCreateComposition = false;
@@ -1516,6 +1518,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				{projectIndexOpen ? (
 					<ProjectIndex
 						entries={entries()}
+						sortCache={indexSortCaches[tab]}
 						kind={tab}
 						current={current()}
 						x={left}

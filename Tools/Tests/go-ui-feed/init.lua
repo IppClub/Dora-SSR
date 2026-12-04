@@ -3,6 +3,9 @@ local D = require("Dora")
 local json = require("json")
 local Feed = require("Dev/Mobile/Feed")
 local find = require("Dev/Mobile/Gamepad").findGamepadNode
+local ProjectIndex = require("Dev/Mobile/ProjectIndex").ProjectIndex
+local toNode = require("DoraX").toNode
+local groupFeedProjects = require("Dev/Mobile/FeedModel").groupFeedProjects
 local out = D.Path(D.Content.writablePath, "go-ui-feed")
 D.Content:mkdir(out)
 local reportPath = D.Path(out, "results.json")
@@ -34,7 +37,7 @@ local function tap(host, tag)
 end
 
 D.thread(function()
-	local feed
+	local feed, largeIndex
 	local startedAt = os.time()
 	local ok, err = xpcall(function()
 		local localItem = {id = "local", title = "Local fixture", description = "Upstream sync fixture",
@@ -43,6 +46,9 @@ D.thread(function()
 			kind = "discover", resource = {id = "remote"}}
 		local catalogRequests, prepareCalls, syncCalls, plays = {}, {}, {}, {}
 		local catalogEntries = {remote}
+		for _, title in ipairs({"木工坊", "9号作品", "Moon", "迷宫", "飛行挑战", "🎮游戏", "㐀扩展"}) do
+			catalogEntries[#catalogEntries + 1] = {id = title, title = title, kind = "discover"}
+		end
 		local deferRefresh, finishRefresh = false, nil
 		local draft, createDraft
 		local attemptedNames = {}
@@ -115,6 +121,19 @@ D.thread(function()
 		button("start")
 		D.sleep(0.12)
 		check(find(feed, "mobile-project-index-container"), "Start opens Discover index")
+		check(find(feed, "mobile-project-index-group-F") and find(feed, "mobile-project-index-group-M")
+			and find(feed, "mobile-project-index-group-#"), "the project index groups Chinese titles by their pinyin initial")
+		local rowTitles = {}
+		for index = 0, #catalogEntries - 1 do
+			local row = assert(find(feed, "mobile-project-index-entry-" .. index))
+			row:eachChild(function(child)
+				if D.tolua.type(child) ~= "Label" then return false end
+				rowTitles[#rowTitles + 1] = child.text
+				return true
+			end)
+		end
+		check(table.concat(rowTitles, "|") == "飛行挑战|迷宫|Moon|木工坊|Remote fixture|9号作品|㐀扩展|🎮游戏",
+			"the project index mixes English and full pinyin in order and keeps Other last")
 		button("x")
 		check(#catalogRequests == 2 and catalogRequests[2] == true, "X forces catalog refresh from Discover index")
 		D.sleep(0.15)
@@ -147,7 +166,90 @@ D.thread(function()
 		D.sleep(0.9)
 		check(#plays == 2 and plays[2].id == remote.id,
 			"catalog replacement during cartridge insertion plays the originally selected game exactly once")
+
+		local cache = {}
+		groupFeedProjects({{title = "木工坊"}, {title = "迷宫"}}, cache)
+		local originalOrder = cache.order
+		local reloaded = {{id = "fresh", title = "木工坊"}, {title = "迷宫"}}
+		local groups = groupFeedProjects(reloaded, cache)
+		check(cache.order == originalOrder and groups[1].entries[2] == reloaded[1],
+			"reopening with the same titles reuses order and resolves fresh entries")
+		reloaded[1].title = "飞行"
+		groups = groupFeedProjects(reloaded, cache)
+		check(cache.order ~= originalOrder and groups[1].key == "F", "renaming an entry refreshes the cached order")
+
+		local projects = {}
+		for i = 1, 10000 do
+			local prefix = i <= 3333 and "A" or (i <= 6666 and "M" or "Z")
+			projects[i] = {id = tostring(i), kind = "local", title = string.format("%s%05d", prefix, i)}
+		end
+		local picked
+		local function openIndex(current)
+			local node = toNode(ProjectIndex({
+				entries = projects, kind = "local", current = current, sortCache = cache, zh = true,
+				x = 0, y = 0, width = 360, height = 640,
+				onClose = function() end, onSelect = function(_, entry) picked = entry end,
+			}))
+			D.Director.systemUI:addChild(node)
+			D.sleep(0.05)
+			return node
+		end
+		local function countRows(scroll)
+			local count = 0
+			scroll.view:eachChild(function(node)
+				if node.tag:match("^mobile%-project%-index%-entry%-") then count = count + 1 end
+				return false
+			end)
+			return count
+		end
+
+		largeIndex = openIndex(projects[9995])
+		local scroll = assert(find(largeIndex, "mobile-project-index-scroll"))
+		local rowLimit = math.ceil(scroll.area.height / 48) + 6
+		local function row(index) return find(largeIndex, "mobile-project-index-entry-" .. (index - 1)) end
+		local centered = row(9995)
+		assert(centered and centered.visible and not row(1) and countRows(scroll) <= rowLimit,
+			string.format("initial virtual window: current=%s y=%s offset=%s first=%s mounted=%d limit=%d",
+				tostring(centered and centered.visible), tostring(centered and centered.y),
+				tostring(scroll.offset.y), tostring(row(1) ~= nil), countRows(scroll), rowLimit))
+		check(true,
+			"opening at the selected project only mounts nearby rows in a 10,000-entry index")
+		scroll:scrollTo(D.Vec2(0, 0))
+		check(row(1).visible and not row(9995) and countRows(scroll) <= rowLimit,
+			"a long scroll mounts the new window and removes the old rows")
+		local rail = assert(find(largeIndex, "mobile-project-index-rail"))
+		local popup = assert(find(largeIndex, "mobile-project-index-popup-label")).parent
+		local inside = {worldLocation = rail:convertToWorldSpace(D.Vec2(rail.width / 2, rail.height / 6))}
+		local outside = {worldLocation = rail:convertToWorldSpace(D.Vec2(-20, rail.height / 6))}
+		rail:emit("TapBegan", inside)
+		check(row(6667).visible and not row(1) and countRows(scroll) <= rowLimit,
+			"the letter rail jumps to a distant group and mounts its first row")
+		check(popup.visible, "the letter preview appears during a rail drag")
+		rail:emit("TapMoved", outside)
+		rail:emit("TapEnded", outside)
+		-- A captured touch keeps moving after leaving the rail and emits no further TapEnded when released there.
+		rail:emit("TapMoved", outside)
+		check(not popup.visible, "captured motion outside the rail cannot reopen the letter preview")
+		rail:emit("TapBegan", inside)
+		check(popup.visible, "re-entering the rail resumes the letter preview")
+		D.emit("AppEvent", "WindowFocusLost")
+		rail:emit("TapMoved", inside)
+		check(not popup.visible, "losing window focus cancels the letter preview")
+		rail:emit("TapBegan", inside)
+		rail:emit("TapEnded")
+		check(not popup.visible, "releasing inside the rail hides the letter preview")
+		button("dpdown")
+		button("a")
+		check(picked == projects[6668], "gamepad activation selects the logical row after a distant letter jump")
+		button("dpleft")
+		button("a")
+		check(picked == projects[3334], "gamepad group navigation reaches the first row in the previous group")
+		scroll:scrollTo(D.Vec2(0, scroll.viewSize.height - scroll.area.height))
+		assert(row(10000)):emit("Tapped")
+		check(picked == projects[10000] and countRows(scroll) <= rowLimit,
+			"the last project stays clickable after scrolling to the end")
 	end, debug.traceback)
+	if largeIndex and largeIndex.parent then largeIndex:removeFromParent(true) end
 	if feed and feed.parent then feed:removeFromParent(true) end
 	D.Content:save(reportPath, json.encode({
 		status = ok and "passed" or "failed",
