@@ -533,7 +533,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 	const uint64_t generation = ++ideGeneration;
 	auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
 	options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
-	const auto profile = (std::filesystem::u8path(SharedContent.getAppPath()) / "ide-webview2").wstring();
+	const auto profile = (std::filesystem::u8path(SharedContent.getAppPath()) / ".ide-webview2").wstring();
 	const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile.c_str(), options.Get(),
 		Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([generation](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
 			if (generation != ideGeneration) return S_OK;
