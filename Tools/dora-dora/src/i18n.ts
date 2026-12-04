@@ -232,6 +232,16 @@ i18n
 						zoomValue: "Zoom {{zoom}}%",
 						anisotropic: "Anisotropic",
 					},
+					workspaceDirectory: {
+						hint: "The workspace folder can be changed.",
+						showSteps: "Show steps",
+						title: "Change the workspace folder",
+						host: "Follow these steps on the computer running Dora. Choosing a project folder makes it the root of the file tree.",
+						closePages: "Save your changes and close all browser Web IDE tabs connected to this Dora instance.",
+						closeEmbedded: "Then return to the Dora app. If its embedded IDE is still open, choose Close from the side MENU; choosing Engine only hides it.",
+						openSettings: "In the Dora app, click the Dora icon in the bottom-left corner, expand Misc and find Workspace → Set Folder.",
+						selectFolder: "Choose your folder. After the development interface reloads, reopen the Web IDE.",
+					},
 					tree: {
 						assets: "Workspace",
 						builtin: "Built-in",
@@ -1598,6 +1608,16 @@ i18n
 						fixY: "锁定 Y",
 						zoomValue: "缩放 {{zoom}}%",
 						anisotropic: "各向异性过滤",
+					},
+					workspaceDirectory: {
+						hint: "工作目录可以更改。",
+						showSteps: "查看方法",
+						title: "更改工作目录",
+						host: "请在运行 Dora 的电脑上操作。选择项目文件夹后，它将成为文件树的根目录。",
+						closePages: "保存修改，并关闭浏览器中连接到此 Dora 的所有 Web IDE 标签页。",
+						closeEmbedded: "随后回到 Dora 软件；若内置 IDE 仍打开，请从侧边 MENU 选择“关闭”；选择“引擎”只会隐藏页面。",
+						openSettings: "在 Dora 软件中，点击左下角的 Dora 图标，展开“杂项”，找到“工作目录 → 改变目录”。",
+						selectFolder: "选择文件夹，等待开发界面重载后，重新打开 Web IDE。",
 					},
 					tree: {
 						assets: "工作空间",

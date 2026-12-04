@@ -49,6 +49,7 @@ import { AutoTypings } from './3rdParty/monaco-editor-auto-typings';
 import { TbSwitchVertical } from "react-icons/tb";
 import SearchIcon from '@mui/icons-material/Search';
 import KeyboardShortcuts from './KeyboardShortcuts';
+import WorkspaceDirectoryHelp from './WorkspaceDirectoryHelp';
 import BottomLog from './BottomLog';
 import Modal from '@mui/material/Modal';
 import { EditorTheme, setInferDefinitionCommand } from './EditorRuntimeState';
@@ -5902,6 +5903,7 @@ export default function PersistentDrawerLeft() {
 								) : null}
 							</Stack>
 						</div>
+						{leftDockTab === "explorer" && <WorkspaceDirectoryHelp />}
 						<div style={{ flex: 1, minHeight: 0, padding: 0 }} hidden={leftDockTab !== "explorer"}>
 							<FileTree
 								selectedKeys={selectedKeys}
