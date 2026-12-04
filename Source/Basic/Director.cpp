@@ -23,6 +23,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Event/Event.h"
 #include "Event/Listener.h"
 #include "GUI/ImGuiDora.h"
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#include "Godot/GodotNode.h"
+#endif
 #include "Http/HttpServer.h"
 #include "Input/Controller.h"
 #include "Input/Keyboard.h"
@@ -975,6 +978,9 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 		case SDL_MOUSEBUTTONUP:
 		case SDL_FINGERUP:
 		case SDL_FINGERMOTION:
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+			if (GodotNode::dispatchCapturedPointer(event)) break;
+#endif
 			SharedTouchDispatcher.add(event);
 			break;
 		case SDL_MOUSEWHEEL:
