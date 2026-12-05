@@ -37,7 +37,8 @@ local function step(dt)
         end
         return false
     end
-    if game.lastError ~= "" then
+    -- Godot also reports diagnostics while the project is still running.
+    if not game.running and game.lastError ~= "" then
         if readyAt and game.lastError == "Godot project requested quit" then
             game:removeFromParent()
             closeAt = elapsed + 0.25
