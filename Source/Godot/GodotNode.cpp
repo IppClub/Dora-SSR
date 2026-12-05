@@ -402,9 +402,16 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
     }
     if (event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) {
         if (event.button.which==SDL_TOUCH_MOUSEID) return true;
-        const auto button=event.button.button;
-        if (button<SDL_BUTTON_LEFT || button>SDL_BUTTON_X2) return true;
-        const int godotButton=button==SDL_BUTTON_X1 ? 8 : button==SDL_BUTTON_X2 ? 9 : button;
+        // SDL numbers the middle button before the right button. Godot does the reverse.
+        int godotButton;
+        switch (event.button.button) {
+            case SDL_BUTTON_LEFT: godotButton=1; break;
+            case SDL_BUTTON_RIGHT: godotButton=2; break;
+            case SDL_BUTTON_MIDDLE: godotButton=3; break;
+            case SDL_BUTTON_X1: godotButton=8; break;
+            case SDL_BUTTON_X2: godotButton=9; break;
+            default: return true;
+        }
         const bool pressed=event.type==SDL_MOUSEBUTTONDOWN;
         const uint32_t bit=1u<<(godotButton-1);
         if (pressed) target->_capturedButtons|=bit;
