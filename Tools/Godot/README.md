@@ -319,6 +319,8 @@ SHA-256 为 `c13761f608e82fcf08fc3c94bda4cac9b67fa074916dff20eb3c450ce5ce08f7`�
 
 Godot 输出采用预乘透明度。默认节点着色器和混合模式同时处理该编码及 Dora 节点透明度；替换 `effect` 或 `blendFunc` 时需要保留此语义。导入纹理、半透明像素、节点透明度和加法光效已使用实际截图校验。
 
+嵌入视口默认保留透明背景。当前 3D 相机使用天空作为背景时，Dora 自动允许 Godot 绘制天空，切换到没有天空背景的场景后恢复透明。项目可启用 `rendering/viewport/transparent_background` 或透明窗口来保持透明，也可在运行时设置根视口的 `transparent_bg` 来接管背景模式。
+
 ## 同步协议
 
 每个槽位独立持有 RGBA8 Metal 纹理和两条递增的 SharedEvent 时间线。生产者在 Godot 队列上等待该槽位最后一次消费完成，再 blit Viewport 并发布 ready。每个实际 bgfx 帧保守地等待所有已发布槽位的 ready，在全部绘制结束后为所有槽位发布 consumed，覆盖其他 Sprite/effect 保留的纹理引用。逻辑线程只发布已预留的槽位，防止异步回调错配。
