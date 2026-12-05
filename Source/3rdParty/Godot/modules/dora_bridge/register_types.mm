@@ -232,7 +232,6 @@ void *open(const DoraGodotConfig *config) {
     trace("load scene tree");
     if (runtime.supports_project_unload) print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d", uint64_t(runtime.instance->get_instance_id()), uint64_t(runtime.tree->get_instance_id())));
     runtime.tree->set_pause(false);
-    runtime.root->set_transparent_background(true);
     runtime.root->set_disable_input(false);
     for (int i = 0; i < 3; ++i) {
         runtime.instance->iteration();

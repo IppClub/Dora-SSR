@@ -1301,8 +1301,41 @@ void Viewport::_canvas_layer_remove(CanvasLayer *p_canvas_layer) {
 
 void Viewport::set_transparent_background(bool p_enable) {
 	ERR_MAIN_THREAD_GUARD;
+	dora_background_auto = false;
 	transparent_bg = p_enable;
 	RS::get_singleton()->viewport_set_transparent_background(viewport, p_enable);
+}
+
+void Viewport::set_dora_background_auto() {
+	set_transparent_background(true);
+	dora_background_auto = true;
+}
+
+void Viewport::update_dora_background() {
+	if (!dora_background_auto) {
+		return;
+	}
+	bool transparent = true;
+#ifndef _3D_DISABLED
+	if (const Camera3D *camera = get_camera_3d()) {
+		Ref<Environment> environment = camera->get_environment();
+		if (environment.is_null()) {
+			const Ref<World3D> world = find_world_3d();
+			if (world.is_valid()) {
+				environment = world->get_environment();
+				if (environment.is_null()) {
+					environment = world->get_fallback_environment();
+				}
+			}
+		}
+		// The renderer omits the sky pass on a transparent viewport.
+		transparent = !(environment.is_valid() && environment->get_background() == Environment::BG_SKY && environment->get_sky().is_valid());
+	}
+#endif
+	if (transparent != transparent_bg) {
+		transparent_bg = transparent;
+		RS::get_singleton()->viewport_set_transparent_background(viewport, transparent);
+	}
 }
 
 bool Viewport::has_transparent_background() const {

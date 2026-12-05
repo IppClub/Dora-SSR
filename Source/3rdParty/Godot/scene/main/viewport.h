@@ -269,6 +269,7 @@ private:
 	RID contact_3d_debug_instance;
 
 	bool transparent_bg = false;
+	bool dora_background_auto = false;
 	bool use_hdr_2d = false;
 
 	bool snap_controls_to_pixels = true;
@@ -566,6 +567,8 @@ public:
 
 	void set_transparent_background(bool p_enable);
 	bool has_transparent_background() const;
+	void set_dora_background_auto();
+	void update_dora_background();
 
 	void set_use_hdr_2d(bool p_enable);
 	bool is_using_hdr_2d() const;
