@@ -53,13 +53,15 @@ func ObjectAsScheduler(object: Object) => *Scheduler {
 }
 
 /// Sets the time scale factor for the scheduler.
-/// This factor is applied to deltaTime that the scheduled functions will receive.
+/// This factor is applied to the delta time used by actions and fixed updates.
+/// Handlers registered with `schedule` still receive the unscaled frame delta time.
 func Scheduler.SetTimeScale(val: f32) {
 	scheduler_set_time_scale(*this.raw, val)
 }
 
 /// Gets the time scale factor for the scheduler.
-/// This factor is applied to deltaTime that the scheduled functions will receive.
+/// This factor is applied to the delta time used by actions and fixed updates.
+/// Handlers registered with `schedule` still receive the unscaled frame delta time.
 func Scheduler.GetTimeScale() => f32 {
 	return scheduler_get_time_scale(*this.raw)
 }
