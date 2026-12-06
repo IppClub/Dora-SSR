@@ -17,7 +17,14 @@ export function start(repository?: string) {
 	let message = "", project: ImportedProject | undefined;
 	let operation: ImportOperation | undefined;
 	let disposed = false, details = false, targetKey = "";
-	let progressBucket = -1;
+	let shownStatus: string | undefined;
+	const getCloneStatusText = () => {
+		const status = operation?.status;
+		if (operation?.phase !== "clone" || !status) return undefined;
+		const bytes = status.transferredBytes;
+		return `${math.floor(math.max(0, math.min(1, status.progress)) * 100)}%${bytes ? `  ${string.format("%.1f", bytes / 1048576)} MiB` : ""}`;
+	};
+	let shownGitMessage: string | undefined;
 	let lastRefresh = 0, shownPhase = "";
 	type Scroll = ReturnType<typeof ScrollArea> & {offset: Vec2.Type};
 	let scroll: Scroll | undefined;
@@ -68,7 +75,9 @@ export function start(repository?: string) {
 		const buttonWidth = (width - 60) / 2, contentWidth = width - 66;
 		const hasFooterPrimary = phase === "input" || phase === "error" || (phase === "ready" && targets.length === 0);
 		const name = url !== "" ? Path.getFilename(url) : (zh ? "公开开源仓库" : "Public repository");
-		const p = math.max(0, math.min(1, operation?.status?.progress ?? 0)); progressBucket = math.floor(p * 100);
+		const p = math.max(0, math.min(1, operation?.status?.progress ?? 0));
+		shownStatus = getCloneStatusText();
+		shownGitMessage = operation?.status?.message;
 		const items: {node: Node.Type; top: number; label: boolean}[] = [];
 		let top = 0;
 		const add = (node: Node.Type | undefined, height: number) => {if (node) {items.push({node, top, label: false}); top += height + 12;}};
@@ -86,11 +95,14 @@ export function start(repository?: string) {
 		} else text(url, 12);
 		if (phase === "busy") {
 			text(zh ? "下载 → 校验 → 导入" : "Clone → Verify → Import", 13);
-			add(toNode(<node width={contentWidth} height={10} anchorX={0} anchorY={0}>
-				<RoundedSurface width={contentWidth} height={10} radius={5} topColor={0xff151618} bottomColor={0xff151618} />
-				{p > 0 ? <RoundedSurface width={math.max(10, contentWidth * p)} height={10} radius={5} topColor={0xffffdf6b} bottomColor={0xffffbd2e} /> : undefined}
-			</node>), 10);
-			text(`${math.floor(p * 100)}%${operation?.status?.transferredBytes ? `  ${string.format("%.1f", operation.status.transferredBytes / 1048576)} MiB` : ""}`, 13);
+			if (operation?.phase === "clone") {
+				if (shownGitMessage) text(shownGitMessage, 13);
+				add(toNode(<node width={contentWidth} height={10} anchorX={0} anchorY={0}>
+					<RoundedSurface width={contentWidth} height={10} radius={5} topColor={0xff151618} bottomColor={0xff151618} />
+					{p > 0 ? <RoundedSurface width={math.max(10, contentWidth * p)} height={10} radius={5} topColor={0xffffdf6b} bottomColor={0xffffbd2e} /> : undefined}
+				</node>), 10);
+				if (shownStatus) text(shownStatus, 13);
+			}
 		}
 		if (phase === "ready") {
 			text(zh ? "源码已就绪，选择下一步。" : "Source is ready. Choose what to do next.", 13);
@@ -128,7 +140,7 @@ export function start(repository?: string) {
 	host.schedule(() => {
 		if (App.runningTime - lastRefresh < 0.15) return false;
 		lastRefresh = App.runningTime;
-		if ((phase === "busy" && (shownPhase !== operation?.phase || progressBucket !== math.floor((operation?.status?.progress ?? 0) * 100))) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
+		if ((phase === "busy" && (shownPhase !== operation?.phase || shownStatus !== getCloneStatusText() || shownGitMessage !== operation?.status?.message)) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
 		return false;
 	});
 	attachGamepad(host, {initialTag: "import-primary", onBack: finish, onScroll: amount => {if (scroll) scroll.offset = Vec2(0, math.max(0, math.min(scroll.view.height - scroll.height, scroll.offset.y + amount)));}});

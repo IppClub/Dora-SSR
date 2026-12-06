@@ -1,5 +1,5 @@
 // @preview-file off
-import { Content, Path } from "Dora";
+import { App, Content, Path } from "Dora";
 import { runGit, quoteGitArgument, GitOperationStatus } from "Tools/ResourceDownloader/Git";
 
 export function normalizeRepository(input: string): string | undefined {
@@ -36,6 +36,19 @@ export interface ImportOperation {
 	status?: GitOperationStatus;
 }
 
+function gitTransferStage(status: GitOperationStatus): string | undefined {
+	if (status.state !== "running") return undefined;
+	const message = (status.message ?? "").toLowerCase();
+	if (message === "running git clone" || message === "starting clone") return "connecting";
+	if (message === "downloading lfs objects") return "lfs-batch";
+	if (message.startsWith("downloading lfs objects ")) return "lfs-download";
+	const [sideband] = string.gsub(message, "^remote:%s*", "");
+	const [stage] = string.match(sideband, "^(%a+) objects");
+	if (stage === "enumerating" || stage === "counting" || stage === "compressing" || stage === "receiving") return stage;
+	if (sideband.startsWith("total ")) return "pack";
+	return undefined;
+}
+
 // The async continuation owns its temporary directory until Git acknowledges
 // cancellation. Scene cleanup only marks this operation canceled; it must never
 // remove a directory while the worker is still writing into it.
@@ -59,12 +72,35 @@ export async function importRepository(url: string, operation: ImportOperation):
 	do { temporary = Path(Content.writablePath, `.import-${os.time()}-${math.random(1, 2147483647)}`); } while (Content.exist(temporary));
 	try {
 		operation.phase = "clone";
+		let stage: string | undefined;
+		let lastActivity = App.runningTime;
+		let lastBytes = 0;
+		let lastProgress = 0;
+		let stalled = false;
 		const clone = await runGit(Content.writablePath, `clone --depth 1 --no-lfs ${quoteGitArgument(repository)} ${quoteGitArgument(Path.getFilename(temporary))}`, {
-			timeout: 600, isCanceled: () => operation.canceled, onStatus: status => { operation.status = status; },
+			timeout: false,
+			isCanceled: () => {
+				if (operation.canceled) return true;
+				if (stage === undefined) return false;
+				const idleLimit = stage === "connecting" ? 90 : 120;
+				stalled = App.runningTime - lastActivity >= idleLimit;
+				return stalled;
+			},
+			onStatus: status => {
+				operation.status = status;
+				const nextStage = gitTransferStage(status);
+				const bytes = status.transferredBytes ?? 0;
+				if (nextStage !== stage || bytes > lastBytes || status.progress > lastProgress) lastActivity = App.runningTime;
+				lastBytes = nextStage === stage ? math.max(bytes, lastBytes) : bytes;
+				lastProgress = nextStage === stage ? math.max(status.progress, lastProgress) : status.progress;
+				stage = nextStage;
+			},
 		});
 		if (operation.canceled) throw new Error("Canceled");
+		if (stalled) throw new Error("Git download stalled");
 		if (!clone.success) throw new Error(clone.message ?? "Clone failed");
 		operation.phase = "verify";
+		operation.status = undefined;
 		const verified = await runGit(temporary, "verify-resource", {isCanceled: () => operation.canceled});
 		if (operation.canceled) throw new Error("Canceled");
 		if (!verified.success) throw new Error(verified.message ?? "Project verification failed");
