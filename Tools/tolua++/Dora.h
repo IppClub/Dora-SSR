@@ -597,6 +597,50 @@ class Surface3D : public Node3D
 	static Surface3D* create(Node* content, Size size, Size pixelSize = Size::zero);
 };
 
+class Trail3D : public Node3D
+{
+	tolua_property__common float width;
+	tolua_property__common float endWidth;
+	tolua_property__common float lifetime;
+	tolua_property__common float minDistance;
+	tolua_property__common Color color;
+	tolua_property__common Color endColor;
+	tolua_property__common float emissiveIntensity;
+	tolua_property__bool bool emitting;
+	tolua_property__bool bool additive;
+	void clear();
+	void addPoint(Vec3 worldPos);
+	static Trail3D* create(uint32_t maxPoints = 64);
+};
+
+class Particle3D : public Node3D
+{
+	static tolua_readonly uint8_t Orb;
+	static tolua_readonly uint8_t Streak;
+	static tolua_readonly uint8_t Ring;
+	tolua_property__bool bool emitting;
+	tolua_property__common float rate;
+	tolua_property__common float lifetime;
+	tolua_property__common float lifetimeVariance;
+	tolua_property__common float startSize;
+	tolua_property__common float endSize;
+	tolua_property__common float streakLength;
+	tolua_property__common uint8_t shape;
+	tolua_property__common Color startColor;
+	tolua_property__common Color endColor;
+	tolua_property__common float emissiveIntensity;
+	tolua_property__bool bool additive;
+	tolua_property__bool bool worldSpace;
+	tolua_property__common Vec3 gravity;
+	tolua_property__common Vec3 velocity;
+	tolua_property__common Vec3 velocityVariance;
+	tolua_property__common Vec3 spawnBox;
+	void clear();
+	void emit(uint32_t count);
+	void emitAt(Vec3 worldPos, uint32_t count);
+	static Particle3D* create(uint32_t maxParticles = 256);
+};
+
 class Material3D : public Object
 {
 	static tolua_readonly uint8_t Opaque;
@@ -604,6 +648,7 @@ class Material3D : public Object
 	static tolua_readonly uint8_t Blend;
 	tolua_property__common Color baseColor;
 	tolua_property__common Color3 emissive;
+	tolua_property__common float emissiveIntensity;
 	tolua_property__common float metallic;
 	tolua_property__common float roughness;
 	tolua_property__common uint8_t alphaModeValue @ alphaMode;
@@ -652,6 +697,7 @@ class DirectionalLight3D : public Node3D
 	tolua_property__common float shadowBias;
 	tolua_property__common float shadowNormalBias;
 	tolua_property__common float shadowSoftness;
+	tolua_property__common float shadowDistance;
 	static DirectionalLight3D* create();
 };
 
@@ -663,12 +709,23 @@ class PointLight3D : public Node3D
 	static PointLight3D* create();
 };
 
+class SpotLight3D : public Node3D
+{
+	tolua_property__common Color3 color;
+	tolua_property__common float intensity;
+	tolua_property__common float range;
+	tolua_property__common float innerAngle;
+	tolua_property__common float outerAngle;
+	static SpotLight3D* create();
+};
+
 class View3D : public Node
 {
 	tolua_readonly tolua_property__common Node3D* scene;
 	tolua_readonly tolua_property__common RenderStats3D& stats;
 	tolua_property__bool bool showAABB;
 	tolua_property__common uint16_t shadowMapSize;
+	tolua_property__bool bool hdrOutput;
 	void addChild(Node* child, int order, String tag);
 	void addChild(Node* child, int order);
 	void addChild(Node* child);
@@ -680,6 +737,8 @@ class View3D : public Node
 	Model3D* pick(Vec2 viewPoint);
 	bool setEnvironmentMap(String path);
 	void setEnvironmentIntensity(float diffuse, float specular, float exposure = 1.0f);
+	void setFog(Color3 color, float density, float start = 0.0f, float heightFalloff = 0.0f, float heightBase = 0.0f, Color3 sunColor = Color3(0xffffff), float sunScattering = 0.0f, float maxOpacity = 0.96f);
+	void clearFog();
 	static View3D* create();
 };
 
@@ -893,11 +952,13 @@ class RenderTarget : public Object
 	tolua_readonly tolua_property__common uint16_t height;
 	tolua_property__common Camera* camera;
 	tolua_readonly tolua_property__common Texture2D* texture;
+	tolua_readonly tolua_property__common Texture2D* depthTexture;
 	void render(Node* target);
 	void renderWithClear(Color color, float depth = 1.0f, uint8_t stencil = 0);
 	void renderWithClear(Node* target, Color color, float depth = 1.0f, uint8_t stencil = 0);
 	void saveAsync(String filename, tolua_function_void handler);
 	static RenderTarget* create(uint16_t width, uint16_t height);
+	static RenderTarget* create(uint16_t width, uint16_t height, String format, bool readableDepth = false);
 };
 
 class ClipNode : public Node

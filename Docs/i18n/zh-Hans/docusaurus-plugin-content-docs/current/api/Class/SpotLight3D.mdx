@@ -1,0 +1,15 @@
+# SpotLight3D
+
+聚光灯沿节点局部 `-Z` 轴照射，光束随节点旋转。每次绘制最多使用两盏影响该物体的聚光灯。聚光灯不投射阴影。
+
+继承自 [Node3D](/docs/api/Class/Node3D)。
+
+使用 `SpotLight3D()` 创建聚光灯。
+
+| 属性 | 类型 | 说明 |
+| --- | --- | --- |
+| `color` | `Color3` | sRGB 光源颜色。 |
+| `intensity` | `number` | 光照强度。 |
+| `range` | `number` | 最大光照范围（世界单位）。 |
+| `innerAngle` | `number` | 内锥半角（度），默认 20。 |
+| `outerAngle` | `number` | 外锥半角（度），默认 35。 |

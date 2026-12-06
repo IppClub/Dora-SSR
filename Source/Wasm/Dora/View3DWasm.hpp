@@ -29,6 +29,12 @@ DORA_EXPORT void view3d_set_shadow_map_size(int64_t self, int32_t val) {
 DORA_EXPORT int32_t view3d_get_shadow_map_size(int64_t self) {
 	return s_cast<int32_t>(r_cast<View3D*>(self)->getShadowMapSize());
 }
+DORA_EXPORT void view3d_set_hdr_output(int64_t self, int32_t val) {
+	r_cast<View3D*>(self)->setHdrOutput(val != 0);
+}
+DORA_EXPORT int32_t view3d_is_hdr_output(int64_t self) {
+	return r_cast<View3D*>(self)->isHdrOutput() ? 1 : 0;
+}
 DORA_EXPORT void view3d_add_child_3d(int64_t self, int64_t child) {
 	r_cast<View3D*>(self)->addChild(r_cast<Node3D*>(child));
 }
@@ -47,6 +53,12 @@ DORA_EXPORT int32_t view3d_set_environment_map(int64_t self, int64_t path) {
 DORA_EXPORT void view3d_set_environment_intensity(int64_t self, float diffuse, float specular, float exposure) {
 	r_cast<View3D*>(self)->setEnvironmentIntensity(diffuse, specular, exposure);
 }
+DORA_EXPORT void view3d_set_fog(int64_t self, int32_t color, float density, float start, float height_falloff, float height_base, int32_t sun_color, float sun_scattering, float max_opacity) {
+	r_cast<View3D*>(self)->setFog(Color3(s_cast<uint32_t>(color)), density, start, height_falloff, height_base, Color3(s_cast<uint32_t>(sun_color)), sun_scattering, max_opacity);
+}
+DORA_EXPORT void view3d_clear_fog(int64_t self) {
+	r_cast<View3D*>(self)->clearFog();
+}
 DORA_EXPORT int64_t view3d_new() {
 	return Object_From(View3D::create());
 }
@@ -60,11 +72,15 @@ static void linkView3D(wasm3::module3& mod) {
 	mod.link_optional("*", "view3d_is_show_a_a_b_b", view3d_is_show_a_a_b_b);
 	mod.link_optional("*", "view3d_set_shadow_map_size", view3d_set_shadow_map_size);
 	mod.link_optional("*", "view3d_get_shadow_map_size", view3d_get_shadow_map_size);
+	mod.link_optional("*", "view3d_set_hdr_output", view3d_set_hdr_output);
+	mod.link_optional("*", "view3d_is_hdr_output", view3d_is_hdr_output);
 	mod.link_optional("*", "view3d_add_child_3d", view3d_add_child_3d);
 	mod.link_optional("*", "view3d_get_ray_origin", view3d_get_ray_origin);
 	mod.link_optional("*", "view3d_get_ray_direction", view3d_get_ray_direction);
 	mod.link_optional("*", "view3d_pick", view3d_pick);
 	mod.link_optional("*", "view3d_set_environment_map", view3d_set_environment_map);
 	mod.link_optional("*", "view3d_set_environment_intensity", view3d_set_environment_intensity);
+	mod.link_optional("*", "view3d_set_fog", view3d_set_fog);
+	mod.link_optional("*", "view3d_clear_fog", view3d_clear_fog);
 	mod.link_optional("*", "view3d_new", view3d_new);
 }

@@ -44,6 +44,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Shader/Sprite/fs_spritesdfoutline.bin.h"
 #include "Shader/Sprite/vs_sprite.bin.h"
 
+#include "Shader/Vfx3D/fs_vfx3d.bin.h"
+#include "Shader/Vfx3D/vs_vfx3d.bin.h"
+
 #include "Shader/efkbgfx/ad_model_distortion_ps.bin.h"
 #include "Shader/efkbgfx/ad_model_distortion_vs.bin.h"
 #include "Shader/efkbgfx/ad_model_lit_ps.bin.h"
@@ -83,6 +86,8 @@ static const bgfx::EmbeddedShader doraShaders[] = {
 	BGFX_EMBEDDED_SHADER(fs_model3d_thickness_sheen),
 	BGFX_EMBEDDED_SHADER(vs_shadow_model3d),
 	BGFX_EMBEDDED_SHADER(fs_shadow_model3d),
+	BGFX_EMBEDDED_SHADER(vs_vfx3d),
+	BGFX_EMBEDDED_SHADER(fs_vfx3d),
 	BGFX_EMBEDDED_SHADER(vs_poscolor),
 	BGFX_EMBEDDED_SHADER(fs_poscolor),
 	BGFX_EMBEDDED_SHADER(vs_sprite),

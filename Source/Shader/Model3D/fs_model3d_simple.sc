@@ -1,6 +1,7 @@
 $input v_color0, v_texcoord01, v_worldPos, v_worldNormal, v_worldTangent, v_shadowCoord
 
 #include <bgfx_shader.sh>
+#include "specular_aa.sh"
 
 #if defined(DORA_PBR_NORMAL) || defined(DORA_PBR_NORMAL_MR) || defined(DORA_PBR_STANDARD)
 #define DORA_NORMAL_TEXTURE 1
@@ -51,10 +52,20 @@ uniform vec4 u_envSpecular;
 uniform vec4 u_pbrParams;
 uniform vec4 u_directionalLightDirection;
 uniform vec4 u_directionalLightColor;
+uniform vec4 u_directionalLight2Direction;
+uniform vec4 u_directionalLight2Color;
+uniform vec4 u_spotLightPositionRange[2];
+uniform vec4 u_spotLightDirectionInner[2];
+uniform vec4 u_spotLightColorOuter[2];
 uniform vec4 u_pointLightPositionRange[4];
 uniform vec4 u_pointLightColorIntensity[4];
 uniform vec4 u_overflowLightSH[4];
 uniform vec4 u_shadowParams;
+uniform mat4 u_shadowMatrixFar;
+uniform vec4 u_shadowParams2;
+uniform vec4 u_fogColorDensity;
+uniform vec4 u_fogParams;
+uniform vec4 u_fogSunColor;
 uniform vec4 u_baseColor;
 uniform vec4 u_emissiveFactor;
 uniform vec4 u_metallicRoughness;
@@ -129,18 +140,14 @@ vec2 environmentBRDF(float nDotV, float roughness)
 	return vec2(-1.04, 1.04) * a004 + r.zw;
 }
 
-float directionalShadow(vec3 normal, vec3 lightDirection, vec4 shadowCoord)
+float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec2 xBounds)
 {
-	if (u_shadowParams.w < 0.5) return 1.0;
-	vec3 coord = shadowCoord.xyz / max(shadowCoord.w, 0.000001);
-	if (coord.x <= 0.0 || coord.x >= 1.0 || coord.y <= 0.0 || coord.y >= 1.0 || coord.z <= 0.0 || coord.z >= 1.0) return 1.0;
-	float normalOffset = u_shadowParams.y * (1.0 - saturateFloat(dot(normal, lightDirection)));
-	float receiverDepth = coord.z - u_shadowParams.x - normalOffset;
 	float visibility = 0.0;
-	vec2 texel = vec2_splat(u_shadowParams.z);
 #define DORA_SHADOW_SAMPLE(_x, _y, _weight) \
 	{ \
-		vec4 packedDepth = texture2D(s_shadowMap, coord.xy + vec2(_x, _y) * texel); \
+		vec2 uv = atlasUv + vec2(_x, _y) * texel; \
+		if (xBounds.x > 0.0) uv.x = clamp(uv.x, xBounds.x, xBounds.y); \
+		vec4 packedDepth = texture2D(s_shadowMap, uv); \
 		float casterDepth = dot(packedDepth, vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0)); \
 		visibility += (receiverDepth <= casterDepth ? 1.0 : 0.0) * _weight; \
 	}
@@ -162,6 +169,57 @@ float directionalShadow(vec3 normal, vec3 lightDirection, vec4 shadowCoord)
 	DORA_SHADOW_SAMPLE( 1.5,  1.5, 1.0)
 #undef DORA_SHADOW_SAMPLE
 	return visibility / 64.0;
+}
+
+bool shadowCoordInside(vec3 coord, float border)
+{
+	return coord.x > border && coord.x < 1.0 - border
+		&& coord.y > border && coord.y < 1.0 - border && coord.z > 0.0 && coord.z < 1.0;
+}
+
+float directionalShadow(vec3 normal, vec3 lightDirection, vec4 shadowCoord, vec3 worldPos)
+{
+	if (u_shadowParams.w < 0.5) return 1.0;
+	vec3 coord0 = shadowCoord.xyz / max(shadowCoord.w, 0.000001);
+	float normalOffset = u_shadowParams.y * (1.0 - saturateFloat(dot(normal, lightDirection)));
+	float visibility = 1.0;
+	if (u_shadowParams2.w > 1.5)
+	{
+		float edgeDist = min(min(coord0.x, 1.0 - coord0.x), min(coord0.y, 1.0 - coord0.y));
+		float blend = shadowCoordInside(coord0, 0.002) ? smoothstep(0.0, 0.12, edgeDist) : 0.0;
+		if (blend < 1.0)
+		{
+			vec4 farCoord = mul(u_shadowMatrixFar, vec4(worldPos, 1.0));
+			vec3 coord1 = farCoord.xyz / max(farCoord.w, 0.000001);
+			if (shadowCoordInside(coord1, 0.002))
+			{
+				float stepFar = u_shadowParams2.x;
+				visibility = sampleDirectionalShadow(vec2(0.5 + coord1.x * 0.5, coord1.y),
+					coord1.z - u_shadowParams.x * 1.6 - normalOffset * 1.6,
+					vec2(stepFar * 0.5, stepFar), vec2(0.501, 0.999));
+			}
+		}
+		if (blend > 0.0)
+		{
+			float stepNear = u_shadowParams.z;
+			float nearVisibility = sampleDirectionalShadow(vec2(coord0.x * 0.5, coord0.y),
+				coord0.z - u_shadowParams.x - normalOffset,
+				vec2(stepNear * 0.5, stepNear), vec2(0.001, 0.499));
+			visibility = mix(visibility, nearVisibility, blend);
+		}
+	}
+	else if (shadowCoordInside(coord0, 0.0))
+	{
+		// Leave the original single-map PCF tap coordinates unchanged.
+		visibility = sampleDirectionalShadow(coord0.xy, coord0.z - u_shadowParams.x - normalOffset,
+			vec2_splat(u_shadowParams.z), vec2(-2.0, 3.0));
+	}
+	if (u_shadowParams2.z > u_shadowParams2.y)
+	{
+		float camDist = length(worldPos - u_viewPos.xyz);
+		visibility = mix(visibility, 1.0, smoothstep(u_shadowParams2.y, u_shadowParams2.z, camDist));
+	}
+	return visibility;
 }
 
 vec3 evaluateDirectLight(
@@ -206,6 +264,41 @@ vec3 pbrNeutralToneMap(vec3 color)
 	return mix(color, vec3_splat(compressedPeak), grayMix);
 }
 
+highp vec3 applyAtmosphericFog(highp vec3 color, highp vec3 worldPos)
+{
+	if (u_fogColorDensity.w <= 0.0) return color;
+	highp vec3 toFrag = worldPos - u_viewPos.xyz;
+	highp float dist = length(toFrag);
+	highp float effDist = max(dist - u_fogParams.x, 0.0);
+	if (effDist <= 0.0) return color;
+
+	highp float heightFactor = 1.0;
+	if (u_fogParams.y > 0.0)
+	{
+		// Average exponential density over the ray segment beyond the fog start.
+		// Factor out the denser endpoint so the remaining exponent is nonpositive.
+		highp float startY = mix(worldPos.y, u_viewPos.y, effDist / max(dist, 0.0001));
+		highp float span = min(abs(worldPos.y - startY) * u_fogParams.y, 1000000.0);
+		highp float logDensity = clamp((u_fogParams.z - min(startY, worldPos.y)) * u_fogParams.y, -40.0, 40.0);
+		highp float integral = span < 0.001 ? 1.0 - 0.5 * span : (1.0 - exp(-span)) / span;
+		heightFactor = exp(logDensity) * integral;
+	}
+	highp float fogAmount = clamp(1.0 - exp(-effDist * u_fogColorDensity.w * heightFactor), 0.0, u_fogSunColor.w);
+	highp vec3 fogColor = u_fogColorDensity.rgb;
+	if (u_fogParams.w > 0.0001 && u_directionalLightDirection.w > 0.5)
+	{
+		highp float sunCos = max(dot(toFrag / max(dist, 0.0001), normalize(u_directionalLightDirection.xyz)), 0.0);
+		fogColor += u_fogSunColor.rgb * pow(sunCos, 5.0) * u_fogParams.w;
+	}
+	return mix(color, fogColor, fogAmount);
+}
+
+highp vec3 outputColor(highp vec3 color)
+{
+	if (u_pbrParams.y > 0.5) return max(color, vec3_splat(0.0));
+	return linearToSrgb(pbrNeutralToneMap(color));
+}
+
 void main()
 {
 	highp vec4 baseColor = u_baseColor * v_color0;
@@ -214,8 +307,6 @@ void main()
 	highp vec4 baseSample = texture2D(s_baseColor, baseColorUv);
 	baseColor *= vec4(pow(baseSample.rgb, vec3_splat(2.2)), baseSample.a);
 #endif
-	if (u_alphaMode.x > 0.5 && u_alphaMode.x < 1.5 && baseColor.a < u_alphaMode.y) discard;
-
 	highp vec3 n = normalize(v_worldNormal.xyz);
 #ifdef DORA_BASE_COLOR_TEXTURE
 	// Match the full path's tangent basis, including missing/mirrored glTF tangents.
@@ -248,7 +339,9 @@ void main()
 	vec4 metallicRoughness = vec4_splat(1.0);
 #endif
 	float metallic = saturateFloat(u_metallicRoughness.x * metallicRoughness.b);
-	float roughness = max(u_metallicRoughness.y * metallicRoughness.g, 0.04);
+	float roughness = filterSpecularRoughness(n, max(u_metallicRoughness.y * metallicRoughness.g, 0.04));
+	// Evaluate derivatives before discarding individual fragments in a quad.
+	if (u_alphaMode.x > 0.5 && u_alphaMode.x < 1.5 && baseColor.a < u_alphaMode.y) discard;
 #ifdef DORA_PBR_STANDARD
 	vec2 occlusionUv = materialUv(v_texcoord01, u_uvOcclusion, u_uvOcclusionOffset);
 	float occlusion = mix(1.0, texture2D(s_occlusion, occlusionUv).r, u_metallicRoughness.w);
@@ -262,6 +355,12 @@ void main()
 	float occlusion = 1.0;
 	vec3 emissive = u_emissiveFactor.rgb;
 #endif
+	if (u_materialExt.z > 0.5)
+	{
+		highp vec3 unlitColor = (baseColor.rgb + emissive) * u_pbrParams.x;
+		gl_FragColor = vec4(outputColor(unlitColor), baseColor.a);
+		return;
+	}
 	float dielectricF0 = pow((u_materialExt.y - 1.0) / (u_materialExt.y + 1.0), 2.0);
 	float specularStrength = saturateFloat(u_materialExt.x);
 	highp vec3 dielectricF0Color = min(vec3_splat(dielectricF0) * u_specularColor.rgb, vec3_splat(1.0)) * specularStrength;
@@ -270,7 +369,29 @@ void main()
 	if (u_directionalLightDirection.w > 0.5)
 	{
 		vec3 directionalLight = normalize(u_directionalLightDirection.xyz);
-		direct += evaluateDirectLight(n, v, directionalLight, u_directionalLightColor.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness) * directionalShadow(n, directionalLight, v_shadowCoord);
+		direct += evaluateDirectLight(n, v, directionalLight, u_directionalLightColor.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness) * directionalShadow(n, directionalLight, v_shadowCoord, v_worldPos.xyz);
+	}
+	if (u_directionalLight2Direction.w > 0.5)
+	{
+		direct += evaluateDirectLight(n, v, normalize(u_directionalLight2Direction.xyz), u_directionalLight2Color.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness);
+	}
+	for (int spotIndex = 0; spotIndex < 2; ++spotIndex)
+	{
+		float range = u_spotLightPositionRange[spotIndex].w;
+		vec3 offset = u_spotLightPositionRange[spotIndex].xyz - v_worldPos.xyz;
+		float distanceToLight = length(offset);
+		if (range > 0.0 && distanceToLight < range)
+		{
+			vec3 l = offset / max(distanceToLight, 0.0001);
+			float theta = dot(-l, normalize(u_spotLightDirectionInner[spotIndex].xyz));
+			float outer = u_spotLightColorOuter[spotIndex].w;
+			float inner = u_spotLightDirectionInner[spotIndex].w;
+			// Equal cone angles are a hard edge (smoothstep requires distinct edges).
+			float cone = inner > outer ? smoothstep(outer, inner, theta) : step(outer, theta);
+			float cutoff = saturateFloat(1.0 - pow(distanceToLight / range, 4.0));
+			float attenuation = cutoff * cutoff / max(distanceToLight * distanceToLight, 0.01);
+			direct += evaluateDirectLight(n, v, l, u_spotLightColorOuter[spotIndex].rgb * attenuation * cone, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness);
+		}
 	}
 	for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
 	{
@@ -300,6 +421,6 @@ void main()
 	vec3 dielectricSpecularAmbient = specularIrradiance * (dielectricF0Color * envBRDF.x + dielectricF90Color * envBRDF.y);
 	vec3 metalSpecularAmbient = specularIrradiance * (baseColor.rgb * envBRDF.x + vec3_splat(envBRDF.y));
 	highp vec3 color = (diffuseAmbient + mix(dielectricSpecularAmbient, metalSpecularAmbient, metallic) * occlusion + direct + emissive) * u_pbrParams.x;
-	color = pbrNeutralToneMap(color);
-	gl_FragColor = vec4(linearToSrgb(color), baseColor.a);
+	color = applyAtmosphericFog(color, v_worldPos.xyz);
+	gl_FragColor = vec4(outputColor(color), baseColor.a);
 }
