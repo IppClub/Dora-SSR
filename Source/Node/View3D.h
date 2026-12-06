@@ -90,6 +90,7 @@ public:
 	PROPERTY_READONLY_CALL(Node3D*, Scene);
 	PROPERTY_READONLY_CREF(RenderStats3D, Stats);
 	PROPERTY_BOOL(ShowAABB);
+	PROPERTY_BOOL(HdrOutput);
 	PROPERTY(uint16_t, ShadowMapSize);
 	using Node::addChild;
 	void addChild(Node3D* child, int order, String tag);
@@ -100,6 +101,9 @@ public:
 	Model3D* pick(const Vec2& viewPoint) const;
 	bool setEnvironmentMap(String path);
 	void setEnvironmentIntensity(float diffuse, float specular, float exposure = 1.0f);
+	void setFog(Color3 color, float density, float start = 0.0f, float heightFalloff = 0.0f,
+		float heightBase = 0.0f, Color3 sunColor = Color3(0xffffff), float sunScattering = 0.0f, float maxOpacity = 0.96f);
+	void clearFog();
 	virtual bool init() override;
 	virtual void render() override;
 	virtual void cleanup() override;
@@ -118,6 +122,16 @@ private:
 	float _environmentSpecular;
 	float _environmentExposure;
 	bool _showAABB;
+	bool _hdrOutput = false;
+	bool _fogEnabled = false;
+	Color3 _fogColor;
+	Color3 _fogSunColor = Color3(0xffffff);
+	float _fogDensity = 0.0f;
+	float _fogStart = 0.0f;
+	float _fogHeightFalloff = 0.0f;
+	float _fogHeightBase = 0.0f;
+	float _fogSunScattering = 0.0f;
+	float _fogMaxOpacity = 0.96f;
 	uint16_t _shadowMapSize;
 	mutable RenderStats3D _stats;
 	mutable uint16_t _lastViewId;

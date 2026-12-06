@@ -1,0 +1,35 @@
+# Particle3D
+
+A 3D emitter that batches its active particles in one draw. Orb faces the camera, Streak stretches along velocity, and Ring lies perpendicular to velocity. At rest, Ring uses the emitter’s local −Z axis.
+
+Inherits from [Node3D](/docs/api/Class/Node3D). Create it with `Particle3D(maxParticles?)`. Capacity defaults to 256 and is clamped to 1–16,384.
+
+Each node submits at most one draw, depth-tested against 3D models without writing depth. Emissive radiance stays linear when View3D uses HDR output.
+
+Use `Particle3D.Orb`, `Particle3D.Streak`, or `Particle3D.Ring` to set the shape. Alpha blending does not depth-sort individual particles.
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `emitting` | `true` | Enable continuous emission. Manual bursts work regardless. |
+| `rate` | `60.0` | Particles emitted per second. |
+| `lifetime` | `0.6` | Base lifetime in seconds for new particles. |
+| `lifetimeVariance` | `0.15` | Maximum random lifetime offset in either direction. |
+| `startSize` | `0.25` | Particle width or diameter at birth. |
+| `endSize` | `0.02` | Particle width or diameter at expiry. |
+| `streakLength` | `1.2` | Base length multiplier for velocity-aligned streaks. |
+| `shape` | `Orb` | One of Orb, Streak, or Ring. |
+| `startColor` | `Color(0xffffffff)` | Initial sRGB tint and opacity. |
+| `endColor` | `Color(0x00ffffff)` | Final sRGB tint and opacity. |
+| `emissiveIntensity` | `2.0` | Linear radiance multiplier. |
+| `additive` | `true` | Use additive instead of alpha blending. |
+| `worldSpace` | `true` | Keep particles in world space rather than carrying them with the emitter. Changing this clears the pool. |
+| `gravity` | `Vec3(0, 0, 0)` | Acceleration in simulation space. |
+| `velocity` | `Vec3(0, 0, 0)` | Initial velocity in emitter-local coordinates. |
+| `velocityVariance` | `Vec3(1, 1, 1)` | Maximum random velocity offset per emitter-local axis. |
+| `spawnBox` | `Vec3(0, 0, 0)` | Full dimensions of the emitter-local spawn box. |
+
+## Methods
+
+- `emit(count: number)` — Spawns a burst at the emitter. Requests beyond remaining pool capacity are dropped.
+- `emitAt(worldPos: Vec3, count: number)` — Spawns a burst at the given world position, regardless of simulation space.
+- `clear()` — Removes all active particles and resets the fractional emission budget.

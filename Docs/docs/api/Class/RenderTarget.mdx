@@ -151,3 +151,11 @@ saveAsync: function(self: RenderTarget, filename: string)
 | Parameter | Type | Description |
 | --- | --- | --- |
 | filename | string | The name of the file to save the contents to. |
+
+## depthTexture
+
+The depth attachment. It can be sampled only when readable depth was requested and the backend supports a suitable depth format.
+
+```tl
+const depthTexture: Texture2D
+```

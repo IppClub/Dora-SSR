@@ -20,6 +20,7 @@ public:
 	PROPERTY(float, ShadowBias);
 	PROPERTY(float, ShadowNormalBias);
 	PROPERTY(float, ShadowSoftness);
+	PROPERTY(float, ShadowDistance);
 	virtual bool init() override;
 	CREATE_FUNC_NOT_NULL(DirectionalLight3D);
 
@@ -41,6 +42,22 @@ protected:
 	PointLight3D() = default;
 	virtual ~PointLight3D() = default;
 	DORA_TYPE_OVERRIDE(PointLight3D);
+};
+
+class SpotLight3D : public Node3D {
+public:
+	PROPERTY(Color3, Color);
+	PROPERTY(float, Intensity);
+	PROPERTY(float, Range);
+	PROPERTY(float, InnerAngle);
+	PROPERTY(float, OuterAngle);
+	virtual bool init() override;
+	CREATE_FUNC_NOT_NULL(SpotLight3D);
+
+protected:
+	SpotLight3D() = default;
+	virtual ~SpotLight3D() = default;
+	DORA_TYPE_OVERRIDE(SpotLight3D);
 };
 
 NS_DORA_END

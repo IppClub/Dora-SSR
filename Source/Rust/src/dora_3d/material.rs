@@ -113,6 +113,7 @@ pub struct MaterialData {
 	pub depth_write: bool,
 	pub base_color: Vec4,
 	pub emissive_factor: Vec3,
+	pub emissive_intensity: f32,
 	pub metallic: f32,
 	pub roughness: f32,
 	pub normal_scale: f32,
@@ -258,6 +259,7 @@ impl MaterialData {
 			depth_write: true,
 			base_color: Vec4::ONE,
 			emissive_factor: Vec3::ZERO,
+			emissive_intensity: 1.0,
 			metallic: 1.0,
 			roughness: 1.0,
 			normal_scale: 1.0,
@@ -299,7 +301,7 @@ impl MaterialData {
 			self,
 			"u_emissiveFactor",
 			bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
-			ShaderParam::Vec3(self.emissive_factor),
+			ShaderParam::Vec3(self.emissive_factor * self.emissive_intensity),
 		);
 		set_shader_param(
 			self,
@@ -456,6 +458,27 @@ mod base_color_pbr_tests {
 	use super::*;
 	use std::mem::ManuallyDrop;
 
+	// The standalone test binary is not linked against bgfx. The material fixture
+	// supplies its own handles, so any unexpected GPU operation fails the test.
+	#[no_mangle]
+	extern "C" fn bgfx_create_uniform(
+		_name: *const std::os::raw::c_char,
+		_type: bgfx_sys::bgfx_uniform_type_t,
+		_num: u16,
+	) -> bgfx_sys::bgfx_uniform_handle_t {
+		panic!("material unit tests must not create GPU uniforms");
+	}
+
+	#[no_mangle]
+	extern "C" fn bgfx_destroy_uniform(_handle: bgfx_sys::bgfx_uniform_handle_t) {
+		panic!("material unit tests must not destroy GPU uniforms");
+	}
+
+	#[no_mangle]
+	extern "C" fn bgfx_destroy_program(_handle: bgfx_sys::bgfx_program_handle_t) {
+		panic!("material unit tests must not destroy GPU programs");
+	}
+
 	// Selection tests do not create GPU resources or call the bgfx-backed constructor.
 	fn material() -> ManuallyDrop<MaterialData> {
 		ManuallyDrop::new(MaterialData {
@@ -468,6 +491,7 @@ mod base_color_pbr_tests {
 			depth_write: true,
 			base_color: Vec4::ONE,
 			emissive_factor: Vec3::ZERO,
+			emissive_intensity: 1.0,
 			metallic: 0.0,
 			roughness: 0.85,
 			normal_scale: 1.0,
@@ -506,6 +530,42 @@ mod base_color_pbr_tests {
 			stage,
 			flags: u32::MAX,
 		})
+	}
+
+	#[test]
+	fn emissive_intensity_scales_uniform_without_rewriting_color() {
+		let handle = next_handle();
+		let mut m = ManuallyDrop::into_inner(material());
+		m.handle = handle;
+		// Keep uniform updates CPU-only by seeding a non-owning dummy handle.
+		m.uniforms.insert(
+			"u_emissiveFactor".to_owned(),
+			bgfx_sys::bgfx_uniform_handle_t { idx: u16::MAX },
+		);
+		assert_eq!(m.emissive_intensity, 1.0);
+		registry().lock().unwrap().insert(handle, m);
+
+		let assert_emissive = |factor, intensity| {
+			with_material(handle, |m| {
+				assert_eq!(m.emissive_factor, factor);
+				assert_eq!(m.emissive_intensity, intensity);
+				assert!(matches!(
+					m.shader_params.get("u_emissiveFactor"),
+					Some(ShaderParam::Vec3(value)) if *value == factor * intensity
+				));
+			})
+			.unwrap();
+		};
+		let first = Vec3::new(0.25, 0.5, 1.0);
+		assert!(set_emissive_factor(handle, first));
+		assert!(set_emissive_intensity(handle, 4.0));
+		assert_emissive(first, 4.0);
+		let second = Vec3::new(1.0, 0.0, 0.5);
+		assert!(set_emissive_factor(handle, second));
+		assert_emissive(second, 4.0);
+		assert!(set_emissive_intensity(handle, -1.0));
+		assert_emissive(second, 0.0);
+		assert!(destroy(handle));
 	}
 
 	#[test]
@@ -741,6 +801,7 @@ pub fn clone_material(source: Dora3DHandle) -> Option<Dora3DHandle> {
 			material.depth_write,
 			material.base_color,
 			material.emissive_factor,
+			material.emissive_intensity,
 			material.metallic,
 			material.roughness,
 			material.normal_scale,
@@ -775,27 +836,28 @@ pub fn clone_material(source: Dora3DHandle) -> Option<Dora3DHandle> {
 	material.depth_write = snapshot.5;
 	material.base_color = snapshot.6;
 	material.emissive_factor = snapshot.7;
-	material.metallic = snapshot.8;
-	material.roughness = snapshot.9;
-	material.normal_scale = snapshot.10;
-	material.occlusion_strength = snapshot.11;
-	material.alpha_cutoff = snapshot.12;
-	material.specular_factor = snapshot.13;
-	material.specular_color = snapshot.14;
-	material.ior = snapshot.15;
-	material.clearcoat_factor = snapshot.16;
-	material.clearcoat_roughness = snapshot.17;
-	material.clearcoat_normal_scale = snapshot.18;
-	material.transmission_factor = snapshot.19;
-	material.thickness_factor = snapshot.20;
-	material.attenuation_distance = snapshot.21;
-	material.attenuation_color = snapshot.22;
-	material.sheen_color = snapshot.23;
-	material.sheen_roughness = snapshot.24;
-	material.anisotropy_strength = snapshot.25;
-	material.anisotropy_rotation = snapshot.26;
-	material.anisotropy_texture = snapshot.27;
-	for (name, param) in snapshot.28 {
+	material.emissive_intensity = snapshot.8;
+	material.metallic = snapshot.9;
+	material.roughness = snapshot.10;
+	material.normal_scale = snapshot.11;
+	material.occlusion_strength = snapshot.12;
+	material.alpha_cutoff = snapshot.13;
+	material.specular_factor = snapshot.14;
+	material.specular_color = snapshot.15;
+	material.ior = snapshot.16;
+	material.clearcoat_factor = snapshot.17;
+	material.clearcoat_roughness = snapshot.18;
+	material.clearcoat_normal_scale = snapshot.19;
+	material.transmission_factor = snapshot.20;
+	material.thickness_factor = snapshot.21;
+	material.attenuation_distance = snapshot.22;
+	material.attenuation_color = snapshot.23;
+	material.sheen_color = snapshot.24;
+	material.sheen_roughness = snapshot.25;
+	material.anisotropy_strength = snapshot.26;
+	material.anisotropy_rotation = snapshot.27;
+	material.anisotropy_texture = snapshot.28;
+	for (name, param) in snapshot.29 {
 		let uniform_type = match &param {
 			ShaderParam::Float(_) => bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
 			ShaderParam::Vec3(_) | ShaderParam::Vec4(_) => bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
@@ -852,11 +914,28 @@ pub fn set_emissive_factor(handle: Dora3DHandle, emissive_factor: Vec3) -> bool 
 		return false;
 	};
 	material.emissive_factor = emissive_factor;
+	let scaled = material.emissive_factor * material.emissive_intensity;
 	set_shader_param(
 		material,
 		"u_emissiveFactor",
 		bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
-		ShaderParam::Vec3(emissive_factor),
+		ShaderParam::Vec3(scaled),
+	);
+	true
+}
+
+pub fn set_emissive_intensity(handle: Dora3DHandle, intensity: f32) -> bool {
+	let mut materials = registry().lock().unwrap();
+	let Some(material) = materials.get_mut(&handle) else {
+		return false;
+	};
+	material.emissive_intensity = intensity.max(0.0);
+	let scaled = material.emissive_factor * material.emissive_intensity;
+	set_shader_param(
+		material,
+		"u_emissiveFactor",
+		bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+		ShaderParam::Vec3(scaled),
 	);
 	true
 }

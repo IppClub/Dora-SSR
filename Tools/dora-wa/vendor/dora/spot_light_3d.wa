@@ -1,0 +1,127 @@
+/* Copyright (c) 2016-2026 Li Jin <dragon-fly@qq.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+
+import "runtime"
+
+#wa:import dora spotlight3d_type
+func spotlight3d_type() => i32
+
+#wa:import dora spotlight3d_set_color
+func spotlight3d_set_color(slf: i64, val: i32)
+
+#wa:import dora spotlight3d_get_color
+func spotlight3d_get_color(slf: i64) => i32
+
+#wa:import dora spotlight3d_set_intensity
+func spotlight3d_set_intensity(slf: i64, val: f32)
+
+#wa:import dora spotlight3d_get_intensity
+func spotlight3d_get_intensity(slf: i64) => f32
+
+#wa:import dora spotlight3d_set_range
+func spotlight3d_set_range(slf: i64, val: f32)
+
+#wa:import dora spotlight3d_get_range
+func spotlight3d_get_range(slf: i64) => f32
+
+#wa:import dora spotlight3d_set_inner_angle
+func spotlight3d_set_inner_angle(slf: i64, val: f32)
+
+#wa:import dora spotlight3d_get_inner_angle
+func spotlight3d_get_inner_angle(slf: i64) => f32
+
+#wa:import dora spotlight3d_set_outer_angle
+func spotlight3d_set_outer_angle(slf: i64, val: f32)
+
+#wa:import dora spotlight3d_get_outer_angle
+func spotlight3d_get_outer_angle(slf: i64) => f32
+
+#wa:import dora spotlight3d_new
+func spotlight3d_new() => i64
+
+type SpotLight3D :struct{ Node3D }
+
+func SpotLight3DFrom(raw: i64) => *SpotLight3D {
+	if raw == 0 {
+		return nil
+	}
+	object := SpotLight3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	result := &object
+	return result
+}
+func SpotLight3D.GetTypeId() => i32 {
+	return spotlight3d_type()
+}
+func ObjectAsSpotLight3D(object: Object) => *SpotLight3D {
+	if object.GetTypeId() == spotlight3d_type() {
+		ObjectRetain(object.GetRaw())
+		return SpotLight3DFrom(object.GetRaw())
+	}
+	return nil
+}
+
+/// Sets the light color in sRGB space.
+func SpotLight3D.SetColor(val: Color3) {
+	spotlight3d_set_color(*this.raw, val.ToRGB())
+}
+
+/// Gets the light color in sRGB space.
+func SpotLight3D.GetColor() => Color3 {
+	return NewColor3(spotlight3d_get_color(*this.raw))
+}
+
+/// Sets the light intensity.
+func SpotLight3D.SetIntensity(val: f32) {
+	spotlight3d_set_intensity(*this.raw, val)
+}
+
+/// Gets the light intensity.
+func SpotLight3D.GetIntensity() => f32 {
+	return spotlight3d_get_intensity(*this.raw)
+}
+
+/// Sets the maximum effective range in world units.
+func SpotLight3D.SetRange(val: f32) {
+	spotlight3d_set_range(*this.raw, val)
+}
+
+/// Gets the maximum effective range in world units.
+func SpotLight3D.GetRange() => f32 {
+	return spotlight3d_get_range(*this.raw)
+}
+
+/// Sets the inner cone half-angle in degrees.
+func SpotLight3D.SetInnerAngle(val: f32) {
+	spotlight3d_set_inner_angle(*this.raw, val)
+}
+
+/// Gets the inner cone half-angle in degrees.
+func SpotLight3D.GetInnerAngle() => f32 {
+	return spotlight3d_get_inner_angle(*this.raw)
+}
+
+/// Sets the outer cone half-angle in degrees.
+func SpotLight3D.SetOuterAngle(val: f32) {
+	spotlight3d_set_outer_angle(*this.raw, val)
+}
+
+/// Gets the outer cone half-angle in degrees.
+func SpotLight3D.GetOuterAngle() => f32 {
+	return spotlight3d_get_outer_angle(*this.raw)
+}
+
+/// Creates a spotlight.
+func NewSpotLight3D() => SpotLight3D {
+	raw := spotlight3d_new()
+	object := SpotLight3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	return object
+}

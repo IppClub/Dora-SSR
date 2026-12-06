@@ -1988,6 +1988,8 @@ DORA_EXPORT float math_tan(float v) { return std::tan(v); }
 #include "Dora/NVGpaintWasm.hpp"
 #include "Dora/Node3DWasm.hpp"
 #include "Dora/Surface3DWasm.hpp"
+#include "Dora/Trail3DWasm.hpp"
+#include "Dora/Particle3DWasm.hpp"
 #include "Dora/NodeWasm.hpp"
 #include "Dora/ParticleNodeWasm.hpp"
 #include "Dora/PassWasm.hpp"
@@ -1995,6 +1997,7 @@ DORA_EXPORT float math_tan(float v) { return std::tan(v); }
 #include "Dora/PhysicsWorldWasm.hpp"
 #include "Dora/PhysicsWorld3DWasm.hpp"
 #include "Dora/PointLight3DWasm.hpp"
+#include "Dora/SpotLight3DWasm.hpp"
 #include "Dora/Platformer/Behavior/BlackboardWasm.hpp"
 #include "Dora/Platformer/Behavior/LeafWasm.hpp"
 #include "Dora/Platformer/BulletDefWasm.hpp"
@@ -2063,10 +2066,13 @@ static void linkAutoModule(wasm3::module3& mod) {
 	linkView(mod);
 	linkNode3D(mod);
 	linkSurface3D(mod);
+	linkTrail3D(mod);
+	linkParticle3D(mod);
 	linkMaterial3D(mod);
 	linkModel3D(mod);
 	linkDirectionalLight3D(mod);
 	linkPointLight3D(mod);
+	linkSpotLight3D(mod);
 	linkView3D(mod);
 	linkBody3D(mod);
 	linkBodyDef3D(mod);

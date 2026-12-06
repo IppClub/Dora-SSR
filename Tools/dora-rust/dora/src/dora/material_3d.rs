@@ -12,6 +12,8 @@ extern "C" {
 	fn material3d_get_base_color(slf: i64) -> i32;
 	fn material3d_set_emissive(slf: i64, val: i32);
 	fn material3d_get_emissive(slf: i64) -> i32;
+	fn material3d_set_emissive_intensity(slf: i64, val: f32);
+	fn material3d_get_emissive_intensity(slf: i64) -> f32;
 	fn material3d_set_metallic(slf: i64, val: f32);
 	fn material3d_get_metallic(slf: i64) -> f32;
 	fn material3d_set_roughness(slf: i64, val: f32);
@@ -59,6 +61,14 @@ impl Material3D {
 	/// Gets the emissive color factor.
 	pub fn get_emissive(&self) -> crate::dora::Color3 {
 		return unsafe { crate::dora::Color3::from(material3d_get_emissive(self.raw())) };
+	}
+	/// Sets the intensity multiplier for emissive color (defaults to 1).
+	pub fn set_emissive_intensity(&mut self, val: f32) {
+		unsafe { material3d_set_emissive_intensity(self.raw(), val) };
+	}
+	/// Gets the intensity multiplier for emissive color (defaults to 1).
+	pub fn get_emissive_intensity(&self) -> f32 {
+		return unsafe { material3d_get_emissive_intensity(self.raw()) };
 	}
 	/// Sets the metallic factor.
 	pub fn set_metallic(&mut self, val: f32) {

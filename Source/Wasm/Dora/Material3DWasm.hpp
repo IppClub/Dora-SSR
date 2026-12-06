@@ -23,6 +23,12 @@ DORA_EXPORT void material3d_set_emissive(int64_t self, int32_t val) {
 DORA_EXPORT int32_t material3d_get_emissive(int64_t self) {
 	return r_cast<Material3D*>(self)->getEmissive().toRGB();
 }
+DORA_EXPORT void material3d_set_emissive_intensity(int64_t self, float val) {
+	r_cast<Material3D*>(self)->setEmissiveIntensity(val);
+}
+DORA_EXPORT float material3d_get_emissive_intensity(int64_t self) {
+	return r_cast<Material3D*>(self)->getEmissiveIntensity();
+}
 DORA_EXPORT void material3d_set_metallic(int64_t self, float val) {
 	r_cast<Material3D*>(self)->setMetallic(val);
 }
@@ -85,6 +91,8 @@ static void linkMaterial3D(wasm3::module3& mod) {
 	mod.link_optional("*", "material3d_get_base_color", material3d_get_base_color);
 	mod.link_optional("*", "material3d_set_emissive", material3d_set_emissive);
 	mod.link_optional("*", "material3d_get_emissive", material3d_get_emissive);
+	mod.link_optional("*", "material3d_set_emissive_intensity", material3d_set_emissive_intensity);
+	mod.link_optional("*", "material3d_get_emissive_intensity", material3d_get_emissive_intensity);
 	mod.link_optional("*", "material3d_set_metallic", material3d_set_metallic);
 	mod.link_optional("*", "material3d_get_metallic", material3d_get_metallic);
 	mod.link_optional("*", "material3d_set_roughness", material3d_set_roughness);

@@ -1,0 +1,355 @@
+/* Copyright (c) 2016-2026 Li Jin <dragon-fly@qq.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+
+import "runtime"
+
+#wa:import dora particle3d_type
+func particle3d_type() => i32
+
+#wa:import dora particle3d_get_orb
+func particle3d_get_orb() => i32
+
+#wa:import dora particle3d_get_streak
+func particle3d_get_streak() => i32
+
+#wa:import dora particle3d_get_ring
+func particle3d_get_ring() => i32
+
+#wa:import dora particle3d_set_emitting
+func particle3d_set_emitting(slf: i64, val: i32)
+
+#wa:import dora particle3d_is_emitting
+func particle3d_is_emitting(slf: i64) => i32
+
+#wa:import dora particle3d_set_rate
+func particle3d_set_rate(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_rate
+func particle3d_get_rate(slf: i64) => f32
+
+#wa:import dora particle3d_set_lifetime
+func particle3d_set_lifetime(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_lifetime
+func particle3d_get_lifetime(slf: i64) => f32
+
+#wa:import dora particle3d_set_lifetime_variance
+func particle3d_set_lifetime_variance(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_lifetime_variance
+func particle3d_get_lifetime_variance(slf: i64) => f32
+
+#wa:import dora particle3d_set_start_size
+func particle3d_set_start_size(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_start_size
+func particle3d_get_start_size(slf: i64) => f32
+
+#wa:import dora particle3d_set_end_size
+func particle3d_set_end_size(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_end_size
+func particle3d_get_end_size(slf: i64) => f32
+
+#wa:import dora particle3d_set_streak_length
+func particle3d_set_streak_length(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_streak_length
+func particle3d_get_streak_length(slf: i64) => f32
+
+#wa:import dora particle3d_set_shape
+func particle3d_set_shape(slf: i64, val: i32)
+
+#wa:import dora particle3d_get_shape
+func particle3d_get_shape(slf: i64) => i32
+
+#wa:import dora particle3d_set_start_color
+func particle3d_set_start_color(slf: i64, val: i32)
+
+#wa:import dora particle3d_get_start_color
+func particle3d_get_start_color(slf: i64) => i32
+
+#wa:import dora particle3d_set_end_color
+func particle3d_set_end_color(slf: i64, val: i32)
+
+#wa:import dora particle3d_get_end_color
+func particle3d_get_end_color(slf: i64) => i32
+
+#wa:import dora particle3d_set_emissive_intensity
+func particle3d_set_emissive_intensity(slf: i64, val: f32)
+
+#wa:import dora particle3d_get_emissive_intensity
+func particle3d_get_emissive_intensity(slf: i64) => f32
+
+#wa:import dora particle3d_set_additive
+func particle3d_set_additive(slf: i64, val: i32)
+
+#wa:import dora particle3d_is_additive
+func particle3d_is_additive(slf: i64) => i32
+
+#wa:import dora particle3d_set_world_space
+func particle3d_set_world_space(slf: i64, val: i32)
+
+#wa:import dora particle3d_is_world_space
+func particle3d_is_world_space(slf: i64) => i32
+
+#wa:import dora particle3d_set_gravity
+func particle3d_set_gravity(slf: i64, val: i64)
+
+#wa:import dora particle3d_get_gravity
+func particle3d_get_gravity(slf: i64) => i64
+
+#wa:import dora particle3d_set_velocity
+func particle3d_set_velocity(slf: i64, val: i64)
+
+#wa:import dora particle3d_get_velocity
+func particle3d_get_velocity(slf: i64) => i64
+
+#wa:import dora particle3d_set_velocity_variance
+func particle3d_set_velocity_variance(slf: i64, val: i64)
+
+#wa:import dora particle3d_get_velocity_variance
+func particle3d_get_velocity_variance(slf: i64) => i64
+
+#wa:import dora particle3d_set_spawn_box
+func particle3d_set_spawn_box(slf: i64, val: i64)
+
+#wa:import dora particle3d_get_spawn_box
+func particle3d_get_spawn_box(slf: i64) => i64
+
+#wa:import dora particle3d_clear
+func particle3d_clear(slf: i64)
+
+#wa:import dora particle3d_emit
+func particle3d_emit(slf: i64, count: i32)
+
+#wa:import dora particle3d_emit_at
+func particle3d_emit_at(slf: i64, world_pos: i64, count: i32)
+
+#wa:import dora particle3d_new
+func particle3d_new(max_particles: i32) => i64
+
+type Particle3D :struct{ Node3D }
+
+func Particle3DFrom(raw: i64) => *Particle3D {
+	if raw == 0 {
+		return nil
+	}
+	object := Particle3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	result := &object
+	return result
+}
+func Particle3D.GetTypeId() => i32 {
+	return particle3d_type()
+}
+func ObjectAsParticle3D(object: Object) => *Particle3D {
+	if object.GetTypeId() == particle3d_type() {
+		ObjectRetain(object.GetRaw())
+		return Particle3DFrom(object.GetRaw())
+	}
+	return nil
+}
+func Particle3DGetOrb() => i32 {
+	return particle3d_get_orb()
+}
+func Particle3DGetStreak() => i32 {
+	return particle3d_get_streak()
+}
+func Particle3DGetRing() => i32 {
+	return particle3d_get_ring()
+}
+
+/// Sets Enable continuous emission. Manual bursts work regardless.
+func Particle3D.SetEmitting(val: bool) {
+	particle3d_set_emitting(*this.raw, ToDoraBool(val))
+}
+
+/// Gets Enable continuous emission. Manual bursts work regardless.
+func Particle3D.IsEmitting() => bool {
+	return particle3d_is_emitting(*this.raw) != 0
+}
+
+/// Sets Particles emitted per second.
+func Particle3D.SetRate(val: f32) {
+	particle3d_set_rate(*this.raw, val)
+}
+
+/// Gets Particles emitted per second.
+func Particle3D.GetRate() => f32 {
+	return particle3d_get_rate(*this.raw)
+}
+
+/// Sets Base lifetime in seconds for new particles.
+func Particle3D.SetLifetime(val: f32) {
+	particle3d_set_lifetime(*this.raw, val)
+}
+
+/// Gets Base lifetime in seconds for new particles.
+func Particle3D.GetLifetime() => f32 {
+	return particle3d_get_lifetime(*this.raw)
+}
+
+/// Sets Maximum random lifetime offset in either direction.
+func Particle3D.SetLifetimeVariance(val: f32) {
+	particle3d_set_lifetime_variance(*this.raw, val)
+}
+
+/// Gets Maximum random lifetime offset in either direction.
+func Particle3D.GetLifetimeVariance() => f32 {
+	return particle3d_get_lifetime_variance(*this.raw)
+}
+
+/// Sets Particle width or diameter at birth.
+func Particle3D.SetStartSize(val: f32) {
+	particle3d_set_start_size(*this.raw, val)
+}
+
+/// Gets Particle width or diameter at birth.
+func Particle3D.GetStartSize() => f32 {
+	return particle3d_get_start_size(*this.raw)
+}
+
+/// Sets Particle width or diameter at expiry.
+func Particle3D.SetEndSize(val: f32) {
+	particle3d_set_end_size(*this.raw, val)
+}
+
+/// Gets Particle width or diameter at expiry.
+func Particle3D.GetEndSize() => f32 {
+	return particle3d_get_end_size(*this.raw)
+}
+
+/// Sets Base length multiplier for velocity-aligned streaks.
+func Particle3D.SetStreakLength(val: f32) {
+	particle3d_set_streak_length(*this.raw, val)
+}
+
+/// Gets Base length multiplier for velocity-aligned streaks.
+func Particle3D.GetStreakLength() => f32 {
+	return particle3d_get_streak_length(*this.raw)
+}
+
+/// Sets One of Orb, Streak, or Ring.
+func Particle3D.SetShape(val: i32) {
+	particle3d_set_shape(*this.raw, val)
+}
+
+/// Gets One of Orb, Streak, or Ring.
+func Particle3D.GetShape() => i32 {
+	return particle3d_get_shape(*this.raw)
+}
+
+/// Sets Initial sRGB tint and opacity.
+func Particle3D.SetStartColor(val: Color) {
+	particle3d_set_start_color(*this.raw, val.ToARGB())
+}
+
+/// Gets Initial sRGB tint and opacity.
+func Particle3D.GetStartColor() => Color {
+	return NewColor(particle3d_get_start_color(*this.raw))
+}
+
+/// Sets Final sRGB tint and opacity.
+func Particle3D.SetEndColor(val: Color) {
+	particle3d_set_end_color(*this.raw, val.ToARGB())
+}
+
+/// Gets Final sRGB tint and opacity.
+func Particle3D.GetEndColor() => Color {
+	return NewColor(particle3d_get_end_color(*this.raw))
+}
+
+/// Sets Linear radiance multiplier.
+func Particle3D.SetEmissiveIntensity(val: f32) {
+	particle3d_set_emissive_intensity(*this.raw, val)
+}
+
+/// Gets Linear radiance multiplier.
+func Particle3D.GetEmissiveIntensity() => f32 {
+	return particle3d_get_emissive_intensity(*this.raw)
+}
+
+/// Sets Use additive instead of alpha blending.
+func Particle3D.SetAdditive(val: bool) {
+	particle3d_set_additive(*this.raw, ToDoraBool(val))
+}
+
+/// Gets Use additive instead of alpha blending.
+func Particle3D.IsAdditive() => bool {
+	return particle3d_is_additive(*this.raw) != 0
+}
+
+/// Sets Keep particles in world space rather than carrying them with the emitter. Changing this clears the pool.
+func Particle3D.SetWorldSpace(val: bool) {
+	particle3d_set_world_space(*this.raw, ToDoraBool(val))
+}
+
+/// Gets Keep particles in world space rather than carrying them with the emitter. Changing this clears the pool.
+func Particle3D.IsWorldSpace() => bool {
+	return particle3d_is_world_space(*this.raw) != 0
+}
+
+/// Sets Acceleration in simulation space.
+func Particle3D.SetGravity(val: Vec3) {
+	particle3d_set_gravity(*this.raw, val.GetRaw())
+}
+
+/// Gets Acceleration in simulation space.
+func Particle3D.GetGravity() => Vec3 {
+	return *Vec3From(particle3d_get_gravity(*this.raw))
+}
+
+/// Sets Initial velocity in emitter-local coordinates.
+func Particle3D.SetVelocity(val: Vec3) {
+	particle3d_set_velocity(*this.raw, val.GetRaw())
+}
+
+/// Gets Initial velocity in emitter-local coordinates.
+func Particle3D.GetVelocity() => Vec3 {
+	return *Vec3From(particle3d_get_velocity(*this.raw))
+}
+
+/// Sets Maximum random velocity offset per emitter-local axis.
+func Particle3D.SetVelocityVariance(val: Vec3) {
+	particle3d_set_velocity_variance(*this.raw, val.GetRaw())
+}
+
+/// Gets Maximum random velocity offset per emitter-local axis.
+func Particle3D.GetVelocityVariance() => Vec3 {
+	return *Vec3From(particle3d_get_velocity_variance(*this.raw))
+}
+
+/// Sets Full dimensions of the emitter-local spawn box.
+func Particle3D.SetSpawnBox(val: Vec3) {
+	particle3d_set_spawn_box(*this.raw, val.GetRaw())
+}
+
+/// Gets Full dimensions of the emitter-local spawn box.
+func Particle3D.GetSpawnBox() => Vec3 {
+	return *Vec3From(particle3d_get_spawn_box(*this.raw))
+}
+func Particle3D.Clear() {
+	particle3d_clear(*this.raw)
+}
+func Particle3D.Emit(count: i32) {
+	particle3d_emit(*this.raw, count)
+}
+func Particle3D.EmitAt(world_pos: Vec3, count: i32) {
+	particle3d_emit_at(*this.raw, world_pos.GetRaw(), count)
+}
+
+/// Creates an emitter with fixed capacity. The native default is 256.
+func NewParticle3D(max_particles: i32) => Particle3D {
+	raw := particle3d_new(max_particles)
+	object := Particle3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	return object
+}

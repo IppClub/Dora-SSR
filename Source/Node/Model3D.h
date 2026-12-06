@@ -30,6 +30,7 @@ public:
 	static constexpr uint8_t Blend = s_cast<uint8_t>(MaterialAlphaMode3D::Blend);
 	PROPERTY(Color, BaseColor);
 	PROPERTY(Color3, Emissive);
+	PROPERTY(float, EmissiveIntensity);
 	PROPERTY(float, Metallic);
 	PROPERTY(float, Roughness);
 	PROPERTY(MaterialAlphaMode3D, AlphaMode);

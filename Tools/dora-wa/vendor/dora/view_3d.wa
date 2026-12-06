@@ -29,6 +29,12 @@ func view3d_set_shadow_map_size(slf: i64, val: i32)
 #wa:import dora view3d_get_shadow_map_size
 func view3d_get_shadow_map_size(slf: i64) => i32
 
+#wa:import dora view3d_set_hdr_output
+func view3d_set_hdr_output(slf: i64, val: i32)
+
+#wa:import dora view3d_is_hdr_output
+func view3d_is_hdr_output(slf: i64) => i32
+
 #wa:import dora view3d_add_child_3d
 func view3d_add_child_3d(slf: i64, child: i64)
 
@@ -46,6 +52,12 @@ func view3d_set_environment_map(slf: i64, path: i64) => i32
 
 #wa:import dora view3d_set_environment_intensity
 func view3d_set_environment_intensity(slf: i64, diffuse: f32, specular: f32, exposure: f32)
+
+#wa:import dora view3d_set_fog
+func view3d_set_fog(slf: i64, color: i32, density: f32, start: f32, height_falloff: f32, height_base: f32, sun_color: i32, sun_scattering: f32, max_opacity: f32)
+
+#wa:import dora view3d_clear_fog
+func view3d_clear_fog(slf: i64)
 
 #wa:import dora view3d_new
 func view3d_new() => i64
@@ -103,6 +115,16 @@ func View3D.GetShadowMapSize() => i32 {
 	return view3d_get_shadow_map_size(*this.raw)
 }
 
+/// Sets whether to write linear HDR color instead of tone-mapped sRGB.
+func View3D.SetHdrOutput(val: bool) {
+	view3d_set_hdr_output(*this.raw, ToDoraBool(val))
+}
+
+/// Gets whether to write linear HDR color instead of tone-mapped sRGB.
+func View3D.IsHdrOutput() => bool {
+	return view3d_is_hdr_output(*this.raw) != 0
+}
+
 /// Adds a 3D child node to the scene root.
 func View3D.AddChild3D(child: Node3D) {
 	view3d_add_child_3d(*this.raw, child.GetRaw())
@@ -136,6 +158,16 @@ func View3D.SetEnvironmentMap(path: string) => bool {
 /// Sets the environment lighting intensity used by this 3D view.
 func View3D.SetEnvironmentIntensity(diffuse: f32, specular: f32, exposure: f32) {
 	view3d_set_environment_intensity(*this.raw, diffuse, specular, exposure)
+}
+
+/// Sets atmospheric fog on lit materials.
+func View3D.SetFog(color: Color3, density: f32, start: f32, height_falloff: f32, height_base: f32, sun_color: Color3, sun_scattering: f32, max_opacity: f32) {
+	view3d_set_fog(*this.raw, color.ToRGB(), density, start, height_falloff, height_base, sun_color.ToRGB(), sun_scattering, max_opacity)
+}
+
+/// Disables atmospheric fog.
+func View3D.ClearFog() {
+	view3d_clear_fog(*this.raw)
 }
 
 /// Creates a new 3D view node.

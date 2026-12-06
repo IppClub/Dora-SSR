@@ -22,6 +22,7 @@ pub const MAX_JOINTS: usize = 64;
 const DEFAULT_IRRADIANCE_SIZE: u16 = 8;
 const DEFAULT_PREFILTER_SIZE: u16 = 32;
 const DEFAULT_PREFILTER_MIPS: u8 = 5;
+const UV_INVERSED: [f32; 4] = [0.0, 1.0, 0.0, 0.0];
 const IRRADIANCE_SAMPLE_COUNT: u32 = 64;
 const PREFILTER_SAMPLE_COUNT: u32 = 64;
 #[repr(C)]
@@ -60,11 +61,21 @@ struct ShaderState {
 	u_pbr_params: bgfx_sys::bgfx_uniform_handle_t,
 	u_directional_light_direction: bgfx_sys::bgfx_uniform_handle_t,
 	u_directional_light_color: bgfx_sys::bgfx_uniform_handle_t,
+	u_directional_light2_direction: bgfx_sys::bgfx_uniform_handle_t,
+	u_directional_light2_color: bgfx_sys::bgfx_uniform_handle_t,
 	u_point_light_position_range: bgfx_sys::bgfx_uniform_handle_t,
 	u_point_light_color_intensity: bgfx_sys::bgfx_uniform_handle_t,
+	u_spot_light_position_range: bgfx_sys::bgfx_uniform_handle_t,
+	u_spot_light_direction_inner: bgfx_sys::bgfx_uniform_handle_t,
+	u_spot_light_color_outer: bgfx_sys::bgfx_uniform_handle_t,
 	u_overflow_light_sh: bgfx_sys::bgfx_uniform_handle_t,
 	u_shadow_matrix: bgfx_sys::bgfx_uniform_handle_t,
+	u_shadow_matrix_far: bgfx_sys::bgfx_uniform_handle_t,
 	u_shadow_params: bgfx_sys::bgfx_uniform_handle_t,
+	u_shadow_params2: bgfx_sys::bgfx_uniform_handle_t,
+	u_fog_color_density: bgfx_sys::bgfx_uniform_handle_t,
+	u_fog_params: bgfx_sys::bgfx_uniform_handle_t,
+	u_fog_sun_color: bgfx_sys::bgfx_uniform_handle_t,
 	u_emissive_scaling: bgfx_sys::bgfx_uniform_handle_t,
 	u_soft_particle_param: bgfx_sys::bgfx_uniform_handle_t,
 	u_reconstruction_param1: bgfx_sys::bgfx_uniform_handle_t,
@@ -154,16 +165,85 @@ struct EnvironmentTextures {
 pub struct ShadowMap {
 	pub frame_buffer: bgfx_sys::bgfx_frame_buffer_handle_t,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
-	pub size: u16,
+	pub width: u16,
+	pub height: u16,
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct ShadowDrawState {
 	pub matrix: Mat4,
+	pub far_matrix: Mat4,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
 	pub bias: f32,
 	pub normal_bias: f32,
 	pub filter_step: f32,
+	pub far_filter_step: f32,
+	pub fade_start: f32,
+	pub fade_end: f32,
+	pub cascade_count: u8,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct ViewFogSettings {
+	pub color: Vec3,
+	pub density: f32,
+	pub start: f32,
+	pub height_falloff: f32,
+	pub height_base: f32,
+	pub sun_color: Vec3,
+	pub sun_scattering: f32,
+	pub max_opacity: f32,
+}
+
+impl Default for ViewFogSettings {
+	fn default() -> Self {
+		Self {
+			color: Vec3::ZERO,
+			density: 0.0,
+			start: 0.0,
+			height_falloff: 0.0,
+			height_base: 0.0,
+			sun_color: Vec3::ONE,
+			sun_scattering: 0.0,
+			max_opacity: 0.96,
+		}
+	}
+}
+
+#[derive(Debug, Clone, Copy, Default)]
+struct ViewRenderOptions {
+	hdr_output: bool,
+	fog: ViewFogSettings,
+}
+
+fn view_render_options() -> &'static Mutex<HashMap<bgfx_sys::bgfx_view_id_t, ViewRenderOptions>> {
+	static OPTIONS: OnceLock<Mutex<HashMap<bgfx_sys::bgfx_view_id_t, ViewRenderOptions>>> =
+		OnceLock::new();
+	OPTIONS.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+pub fn set_view_hdr_output(view_id: bgfx_sys::bgfx_view_id_t, enabled: bool) {
+	let mut options = view_render_options().lock().unwrap();
+	options.entry(view_id).or_default().hdr_output = enabled;
+}
+
+pub fn set_view_fog(view_id: bgfx_sys::bgfx_view_id_t, fog: ViewFogSettings) {
+	let mut options = view_render_options().lock().unwrap();
+	options.entry(view_id).or_default().fog = fog;
+}
+
+pub fn clear_view_fog(view_id: bgfx_sys::bgfx_view_id_t) {
+	let mut options = view_render_options().lock().unwrap();
+	options.entry(view_id).or_default().fog = ViewFogSettings::default();
+}
+
+fn render_options_for_view(view_id: bgfx_sys::bgfx_view_id_t) -> ViewRenderOptions {
+	view_render_options()
+		.lock()
+		.unwrap()
+		.get(&view_id)
+		.copied()
+		.unwrap_or_default()
 }
 
 impl Drop for ShadowMap {
@@ -179,13 +259,16 @@ fn shadow_maps() -> &'static Mutex<HashMap<Dora3DHandle, ShadowMap>> {
 	MAPS.get_or_init(|| Mutex::new(HashMap::new()))
 }
 
-pub fn prepare_shadow_map(
+fn ensure_shadow_map(
 	root: Dora3DHandle,
-	view_id: bgfx_sys::bgfx_view_id_t,
-	size: u16,
-) -> Option<bgfx_sys::bgfx_texture_handle_t> {
+	width: u16,
+	height: u16,
+) -> Option<(bgfx_sys::bgfx_frame_buffer_handle_t, bgfx_sys::bgfx_texture_handle_t)> {
 	let mut maps = shadow_maps().lock().unwrap();
-	let recreate = maps.get(&root).map(|map| map.size != size).unwrap_or(true);
+	let recreate = maps
+		.get(&root)
+		.map(|map| map.width != width || map.height != height)
+		.unwrap_or(true);
 	if recreate {
 		maps.remove(&root);
 		let flags = bgfx_sys::BGFX_TEXTURE_RT as u64
@@ -195,8 +278,8 @@ pub fn prepare_shadow_map(
 			| bgfx_sys::BGFX_SAMPLER_MAG_POINT as u64;
 		let color = unsafe {
 			bgfx_sys::bgfx_create_texture_2d(
-				size,
-				size,
+				width,
+				height,
 				false,
 				1,
 				bgfx_sys::BGFX_TEXTURE_FORMAT_RGBA8,
@@ -206,8 +289,8 @@ pub fn prepare_shadow_map(
 		};
 		let depth = unsafe {
 			bgfx_sys::bgfx_create_texture_2d(
-				size,
-				size,
+				width,
+				height,
 				false,
 				1,
 				bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8,
@@ -246,14 +329,23 @@ pub fn prepare_shadow_map(
 			ShadowMap {
 				frame_buffer,
 				texture: color,
-				size,
+				width,
+				height,
 			},
 		);
 	}
-	let map = maps.get(&root)?;
+	maps.get(&root).map(|map| (map.frame_buffer, map.texture))
+}
+
+pub fn prepare_shadow_map(
+	root: Dora3DHandle,
+	view_id: bgfx_sys::bgfx_view_id_t,
+	size: u16,
+) -> Option<bgfx_sys::bgfx_texture_handle_t> {
+	let (frame_buffer, texture) = ensure_shadow_map(root, size, size)?;
 	unsafe {
-		bgfx_sys::bgfx_set_view_rect(view_id, 0, 0, map.size, map.size);
-		bgfx_sys::bgfx_set_view_frame_buffer(view_id, map.frame_buffer);
+		bgfx_sys::bgfx_set_view_rect(view_id, 0, 0, size, size);
+		bgfx_sys::bgfx_set_view_frame_buffer(view_id, frame_buffer);
 		bgfx_sys::bgfx_set_view_clear(
 			view_id,
 			(bgfx_sys::BGFX_CLEAR_COLOR | bgfx_sys::BGFX_CLEAR_DEPTH | bgfx_sys::BGFX_CLEAR_STENCIL)
@@ -263,7 +355,42 @@ pub fn prepare_shadow_map(
 			0,
 		);
 	}
-	Some(map.texture)
+	Some(texture)
+}
+
+pub fn prepare_shadow_map_cascades(
+	root: Dora3DHandle,
+	clear_view_id: bgfx_sys::bgfx_view_id_t,
+	near_view_id: bgfx_sys::bgfx_view_id_t,
+	far_view_id: bgfx_sys::bgfx_view_id_t,
+	size: u16,
+) -> Option<(bgfx_sys::bgfx_texture_handle_t, u16, u16)> {
+	let tile_size = size.min(2048);
+	let width = tile_size * 2;
+	let height = tile_size;
+	let (frame_buffer, texture) = ensure_shadow_map(root, width, height)?;
+	unsafe {
+		bgfx_sys::bgfx_set_view_rect(clear_view_id, 0, 0, width, height);
+		bgfx_sys::bgfx_set_view_frame_buffer(clear_view_id, frame_buffer);
+		bgfx_sys::bgfx_set_view_clear(
+			clear_view_id,
+			(bgfx_sys::BGFX_CLEAR_COLOR | bgfx_sys::BGFX_CLEAR_DEPTH | bgfx_sys::BGFX_CLEAR_STENCIL)
+				as u16,
+			0xffff_ffff,
+			1.0,
+			0,
+		);
+		bgfx_sys::bgfx_touch(clear_view_id);
+
+		bgfx_sys::bgfx_set_view_rect(near_view_id, 0, 0, tile_size, height);
+		bgfx_sys::bgfx_set_view_frame_buffer(near_view_id, frame_buffer);
+		bgfx_sys::bgfx_set_view_clear(near_view_id, bgfx_sys::BGFX_CLEAR_NONE as u16, 0, 1.0, 0);
+
+		bgfx_sys::bgfx_set_view_rect(far_view_id, tile_size, 0, tile_size, height);
+		bgfx_sys::bgfx_set_view_frame_buffer(far_view_id, frame_buffer);
+		bgfx_sys::bgfx_set_view_clear(far_view_id, bgfx_sys::BGFX_CLEAR_NONE as u16, 0, 1.0, 0);
+	}
+	Some((texture, tile_size, height))
 }
 
 pub fn remove_shadow_map(root: Dora3DHandle) {
@@ -1228,6 +1355,16 @@ fn shader_state() -> &'static ShaderState {
 				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
 				1,
 			),
+			u_directional_light2_direction: create_uniform(
+				"u_directionalLight2Direction",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				1,
+			),
+			u_directional_light2_color: create_uniform(
+				"u_directionalLight2Color",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				1,
+			),
 			u_point_light_position_range: create_uniform(
 				"u_pointLightPositionRange",
 				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
@@ -1238,13 +1375,41 @@ fn shader_state() -> &'static ShaderState {
 				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
 				4,
 			),
+			u_spot_light_position_range: create_uniform(
+				"u_spotLightPositionRange",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				2,
+			),
+			u_spot_light_direction_inner: create_uniform(
+				"u_spotLightDirectionInner",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				2,
+			),
+			u_spot_light_color_outer: create_uniform(
+				"u_spotLightColorOuter",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				2,
+			),
 			u_overflow_light_sh: create_uniform(
 				"u_overflowLightSH",
 				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
 				4,
 			),
 			u_shadow_matrix: create_uniform("u_shadowMatrix", bgfx_sys::BGFX_UNIFORM_TYPE_MAT4, 1),
+			u_shadow_matrix_far: create_uniform(
+				"u_shadowMatrixFar",
+				bgfx_sys::BGFX_UNIFORM_TYPE_MAT4,
+				1,
+			),
 			u_shadow_params: create_uniform("u_shadowParams", bgfx_sys::BGFX_UNIFORM_TYPE_VEC4, 1),
+			u_shadow_params2: create_uniform("u_shadowParams2", bgfx_sys::BGFX_UNIFORM_TYPE_VEC4, 1),
+			u_fog_color_density: create_uniform(
+				"u_fogColorDensity",
+				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
+				1,
+			),
+			u_fog_params: create_uniform("u_fogParams", bgfx_sys::BGFX_UNIFORM_TYPE_VEC4, 1),
+			u_fog_sun_color: create_uniform("u_fogSunColor", bgfx_sys::BGFX_UNIFORM_TYPE_VEC4, 1),
 			u_emissive_scaling: create_uniform(
 				"u_fsfEmissiveScaling",
 				bgfx_sys::BGFX_UNIFORM_TYPE_VEC4,
@@ -1373,11 +1538,21 @@ pub fn clear_shader_resources() {
 		state.u_pbr_params,
 		state.u_directional_light_direction,
 		state.u_directional_light_color,
+		state.u_directional_light2_direction,
+		state.u_directional_light2_color,
 		state.u_point_light_position_range,
 		state.u_point_light_color_intensity,
+		state.u_spot_light_position_range,
+		state.u_spot_light_direction_inner,
+		state.u_spot_light_color_outer,
 		state.u_overflow_light_sh,
 		state.u_shadow_matrix,
+		state.u_shadow_matrix_far,
 		state.u_shadow_params,
+		state.u_shadow_params2,
+		state.u_fog_color_density,
+		state.u_fog_params,
+		state.u_fog_sun_color,
 		state.u_emissive_scaling,
 		state.u_soft_particle_param,
 		state.u_reconstruction_param1,
@@ -1536,98 +1711,156 @@ pub fn program_index(material_handle: Dora3DHandle) -> u16 {
 	choose_program(shader_state(), material_handle).idx
 }
 
-pub fn set_view_transforms(view_id: bgfx_sys::bgfx_view_id_t, view_proj: &Mat4, view_pos: Vec3) {
-	let state = shader_state();
-	let identity = Mat4::IDENTITY.to_cols_array();
-	let combined = mat4_to_bgfx_array(view_proj);
-	let view_pos_uniform = [view_pos.x, view_pos.y, view_pos.z, 0.0];
-	let environment = environment_for_view(view_id);
-	let env_diffuse = [1.0f32, 1.0, 1.0, environment.settings.diffuse_intensity];
-	let env_specular = [
-		1.0f32,
-		(DEFAULT_PREFILTER_MIPS - 1) as f32,
-		0.0,
-		environment.settings.specular_intensity,
-	];
-	let pbr_params = [environment.settings.exposure, 0.0, 0.0, 0.0];
-	let emissive_scaling = [1.0f32, 0.0, 0.0, 0.0];
-	let uv_inversed = [0.0f32, 1.0, 0.0, 0.0];
-	let zero = [0.0f32, 0.0, 0.0, 0.0];
-	unsafe {
-		// bgfx still needs a view/proj pair for internal view state; model shaders
-		// consume the combined matrix through u_mCameraProj.
-		bgfx_sys::bgfx_set_view_transform(
-			view_id,
-			identity.as_ptr() as *const _,
-			combined.as_ptr() as *const _,
-		);
-		set_uniform(state.u_camera_proj, &combined, 1);
-		set_uniform(state.u_uv_inversed, &uv_inversed, 1);
-		set_uniform(state.u_view_pos, &view_pos_uniform, 1);
-		set_uniform(state.u_env_diffuse, &env_diffuse, 1);
-		set_uniform(state.u_env_specular, &env_specular, 1);
-		set_uniform(state.u_pbr_params, &pbr_params, 1);
-		set_uniform(state.u_emissive_scaling, &emissive_scaling, 1);
-		set_uniform(state.u_soft_particle_param, &zero, 1);
-		set_uniform(state.u_reconstruction_param1, &zero, 1);
-		set_uniform(state.u_reconstruction_param2, &zero, 1);
-		set_uniform(state.u_uv_inversed_back, &uv_inversed, 1);
-		set_uniform(state.u_misc_flags, &zero, 1);
+pub struct ViewDrawUniforms {
+	camera_proj: [f32; 16],
+	uv_inversed: [f32; 4],
+	view_pos: [f32; 4],
+	env_diffuse: [f32; 4],
+	env_specular: [f32; 4],
+	pbr_params: [f32; 4],
+	fog_color_density: [f32; 4],
+	fog_params: [f32; 4],
+	fog_sun_color: [f32; 4],
+	emissive_scaling: [f32; 4],
+	soft_particle_param: [f32; 4],
+	reconstruction_param1: [f32; 4],
+	reconstruction_param2: [f32; 4],
+	uv_inversed_back: [f32; 4],
+	misc_flags: [f32; 4],
+	environment_textures: EnvironmentTextures,
+}
+
+impl ViewDrawUniforms {
+	fn new(
+		view_proj: &Mat4,
+		view_pos: Vec3,
+		environment: ViewEnvironment,
+		render_options: ViewRenderOptions,
+	) -> Self {
+		let fog = render_options.fog;
+		Self {
+			camera_proj: mat4_to_bgfx_array(view_proj),
+			uv_inversed: UV_INVERSED,
+			view_pos: [view_pos.x, view_pos.y, view_pos.z, 0.0],
+			env_diffuse: [1.0, 1.0, 1.0, environment.settings.diffuse_intensity],
+			env_specular: [
+				1.0,
+				(DEFAULT_PREFILTER_MIPS - 1) as f32,
+				0.0,
+				environment.settings.specular_intensity,
+			],
+			pbr_params: [
+				environment.settings.exposure,
+				if render_options.hdr_output { 1.0 } else { 0.0 },
+				0.0,
+				0.0,
+			],
+			fog_color_density: [fog.color.x, fog.color.y, fog.color.z, fog.density],
+			fog_params: [
+				fog.start,
+				fog.height_falloff,
+				fog.height_base,
+				fog.sun_scattering,
+			],
+			fog_sun_color: [
+				fog.sun_color.x,
+				fog.sun_color.y,
+				fog.sun_color.z,
+				fog.max_opacity,
+			],
+			emissive_scaling: [1.0, 0.0, 0.0, 0.0],
+			soft_particle_param: [0.0; 4],
+			reconstruction_param1: [0.0; 4],
+			reconstruction_param2: [0.0; 4],
+			uv_inversed_back: UV_INVERSED,
+			misc_flags: [0.0; 4],
+			environment_textures: environment.textures,
+		}
 	}
 }
 
-unsafe fn apply_draw_uniforms(
+fn set_combined_view_transform(view_id: bgfx_sys::bgfx_view_id_t, camera_proj: &[f32; 16]) {
+	let identity = Mat4::IDENTITY.to_cols_array();
+	unsafe {
+		// bgfx needs a view/proj pair, while model shaders consume u_mCameraProj.
+		bgfx_sys::bgfx_set_view_transform(
+			view_id,
+			identity.as_ptr() as *const _,
+			camera_proj.as_ptr() as *const _,
+		);
+	}
+}
+
+pub fn prepare_view_uniforms(
+	view_id: bgfx_sys::bgfx_view_id_t,
+	view_proj: &Mat4,
+	view_pos: Vec3,
+) -> ViewDrawUniforms {
+	let uniforms = ViewDrawUniforms::new(
+		view_proj,
+		view_pos,
+		environment_for_view(view_id),
+		render_options_for_view(view_id),
+	);
+	set_combined_view_transform(view_id, &uniforms.camera_proj);
+	uniforms
+}
+
+unsafe fn apply_view_uniforms(state: &ShaderState, view_uniforms: &ViewDrawUniforms) {
+	set_uniform(state.u_camera_proj, &view_uniforms.camera_proj, 1);
+	set_uniform(state.u_uv_inversed, &view_uniforms.uv_inversed, 1);
+	set_uniform(state.u_view_pos, &view_uniforms.view_pos, 1);
+	set_uniform(state.u_env_diffuse, &view_uniforms.env_diffuse, 1);
+	set_uniform(state.u_env_specular, &view_uniforms.env_specular, 1);
+	set_uniform(state.u_pbr_params, &view_uniforms.pbr_params, 1);
+	set_uniform(
+		state.u_fog_color_density,
+		&view_uniforms.fog_color_density,
+		1,
+	);
+	set_uniform(state.u_fog_params, &view_uniforms.fog_params, 1);
+	set_uniform(state.u_fog_sun_color, &view_uniforms.fog_sun_color, 1);
+	set_uniform(state.u_emissive_scaling, &view_uniforms.emissive_scaling, 1);
+	set_uniform(
+		state.u_soft_particle_param,
+		&view_uniforms.soft_particle_param,
+		1,
+	);
+	set_uniform(
+		state.u_reconstruction_param1,
+		&view_uniforms.reconstruction_param1,
+		1,
+	);
+	set_uniform(
+		state.u_reconstruction_param2,
+		&view_uniforms.reconstruction_param2,
+		1,
+	);
+	set_uniform(state.u_uv_inversed_back, &view_uniforms.uv_inversed_back, 1);
+	set_uniform(state.u_misc_flags, &view_uniforms.misc_flags, 1);
+}
+
+fn safe_normal_model_matrix(model_matrix: &Mat4) -> Mat4 {
+	let inv = model_matrix.inverse();
+	if inv.is_finite() {
+		inv.transpose()
+	} else {
+		Mat4::IDENTITY
+	}
+}
+
+// Shared by color and shadow draws, including alpha-tested and skinned meshes.
+unsafe fn apply_model_uniforms(
 	state: &ShaderState,
 	model_matrix: &Mat4,
 	joint_matrices: Option<&[Mat4]>,
-	lights: &DrawLights,
-	shadow: Option<&ShadowDrawState>,
 ) {
 	let model = mat4_to_bgfx_array(model_matrix);
-	let normal_model = mat4_to_bgfx_array(&model_matrix.inverse().transpose());
 	let uv = [0.0f32, 0.0, 1.0, 1.0];
 	let model_color = [1.0f32, 1.0, 1.0, 1.0];
 	set_uniform(state.u_model_inst, &model, 1);
-	set_uniform(state.u_normal_model, &normal_model, 1);
 	set_uniform(state.u_uv, &uv, 1);
 	set_uniform(state.u_model_color, &model_color, 1);
-	set_uniform(
-		state.u_directional_light_direction,
-		&lights.directional_direction,
-		1,
-	);
-	set_uniform(
-		state.u_directional_light_color,
-		&lights.directional_color,
-		1,
-	);
-	set_uniform(
-		state.u_point_light_position_range,
-		&lights.point_position_range,
-		4,
-	);
-	set_uniform(
-		state.u_point_light_color_intensity,
-		&lights.point_color_intensity,
-		4,
-	);
-	set_uniform(state.u_overflow_light_sh, &lights.overflow_sh, 4);
-	let (shadow_matrix, shadow_params, shadow_texture) = if let Some(shadow) = shadow {
-		(
-			mat4_to_bgfx_array(&shadow.matrix),
-			[shadow.bias, shadow.normal_bias, shadow.filter_step, 1.0],
-			shadow.texture,
-		)
-	} else {
-		(
-			mat4_to_bgfx_array(&Mat4::IDENTITY),
-			[0.0, 0.0, 0.0, 0.0],
-			state.white_texture_bgfx,
-		)
-	};
-	set_uniform(state.u_shadow_matrix, &shadow_matrix, 1);
-	set_uniform(state.u_shadow_params, &shadow_params, 1);
-	bind_texture_or_skip(10, state.s_shadow_map, shadow_texture);
 	if let Some(joint_matrices) = joint_matrices {
 		let mut joints = JointUniforms {
 			matrices: [0.0; 16 * MAX_JOINTS],
@@ -1648,17 +1881,99 @@ unsafe fn apply_draw_uniforms(
 	}
 }
 
+unsafe fn apply_draw_uniforms(
+	state: &ShaderState,
+	model_matrix: &Mat4,
+	joint_matrices: Option<&[Mat4]>,
+	lights: &DrawLights,
+	shadow: Option<&ShadowDrawState>,
+) {
+	apply_model_uniforms(state, model_matrix, joint_matrices);
+	let normal_model = mat4_to_bgfx_array(&safe_normal_model_matrix(model_matrix));
+	set_uniform(state.u_normal_model, &normal_model, 1);
+	set_uniform(
+		state.u_directional_light_direction,
+		&lights.directional_direction,
+		1,
+	);
+	set_uniform(
+		state.u_directional_light_color,
+		&lights.directional_color,
+		1,
+	);
+	set_uniform(
+		state.u_directional_light2_direction,
+		&lights.secondary_directional_direction,
+		1,
+	);
+	set_uniform(
+		state.u_directional_light2_color,
+		&lights.secondary_directional_color,
+		1,
+	);
+	set_uniform(
+		state.u_point_light_position_range,
+		&lights.point_position_range,
+		4,
+	);
+	set_uniform(
+		state.u_point_light_color_intensity,
+		&lights.point_color_intensity,
+		4,
+	);
+	set_uniform(
+		state.u_spot_light_position_range,
+		&lights.spot_position_range,
+		2,
+	);
+	set_uniform(
+		state.u_spot_light_direction_inner,
+		&lights.spot_direction_inner,
+		2,
+	);
+	set_uniform(
+		state.u_spot_light_color_outer,
+		&lights.spot_color_outer,
+		2,
+	);
+	set_uniform(state.u_overflow_light_sh, &lights.overflow_sh, 4);
+	let (shadow_matrix, shadow_matrix_far, shadow_params, shadow_params2) =
+		if let Some(shadow) = shadow {
+			(
+				mat4_to_bgfx_array(&shadow.matrix),
+				mat4_to_bgfx_array(&shadow.far_matrix),
+				[shadow.bias, shadow.normal_bias, shadow.filter_step, 1.0],
+				[
+					shadow.far_filter_step,
+					shadow.fade_start,
+					shadow.fade_end,
+					shadow.cascade_count as f32,
+				],
+			)
+		} else {
+			(
+				mat4_to_bgfx_array(&Mat4::IDENTITY),
+				mat4_to_bgfx_array(&Mat4::IDENTITY),
+				[0.0, 0.0, 0.0, 0.0],
+				[0.0, 0.0, 0.0, 0.0],
+			)
+		};
+	set_uniform(state.u_shadow_matrix, &shadow_matrix, 1);
+	set_uniform(state.u_shadow_matrix_far, &shadow_matrix_far, 1);
+	set_uniform(state.u_shadow_params, &shadow_params, 1);
+	set_uniform(state.u_shadow_params2, &shadow_params2, 1);
+}
+
 pub fn submit_mesh(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	mesh_handle: Dora3DHandle,
 	material_handle: Dora3DHandle,
 	model_matrix: &Mat4,
 	joint_matrices: Option<&[Mat4]>,
 	lights: &DrawLights,
 	shadow: Option<&ShadowDrawState>,
-	apply_material: bool,
 ) -> bool {
-	let _ = ensure_shaders();
 	let state = shader_state();
 	let program = choose_program(state, material_handle);
 	if program.idx == u16::MAX {
@@ -1667,41 +1982,51 @@ pub fn submit_mesh(
 
 	mesh::with_mesh(mesh_handle, |mesh_data| unsafe {
 		let transform = mat4_to_bgfx_array(model_matrix);
-		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
-		apply_draw_uniforms(state, model_matrix, joint_matrices, lights, shadow);
-		mesh_data.bind_vertex_buffer();
-		if apply_material {
-			let environment = environment_for_view(view_id);
-			set_default_textures(state, &environment.textures);
-			apply_material_or_default(material_handle);
-		}
-		if let Some(shadow) = shadow {
-			bind_texture_or_skip(10, state.s_shadow_map, shadow.texture);
-		}
 		for sub_mesh in &mesh_data.sub_meshes {
+			bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
+			apply_view_uniforms(state, view_uniforms);
+			apply_draw_uniforms(state, model_matrix, joint_matrices, lights, shadow);
+			set_default_textures(state, &view_uniforms.environment_textures);
+			apply_material_or_default(material_handle);
+			if let Some(shadow) = shadow {
+				bind_texture_or_skip(10, state.s_shadow_map, shadow.texture);
+			}
+			mesh_data.bind_vertex_buffer();
 			mesh_data.bind_index_buffer(sub_mesh.start_index, sub_mesh.index_count);
-			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_NONE as u8);
+			// Discard state to advance the encoder's uniform range after each draw.
+			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_ALL as u8);
 		}
 	})
 	.is_some()
 }
 
-pub fn set_shadow_view(view_id: bgfx_sys::bgfx_view_id_t, light_view_proj: &Mat4) {
-	let state = shader_state();
-	let identity = Mat4::IDENTITY.to_cols_array();
-	let packed = mat4_to_bgfx_array(light_view_proj);
-	unsafe {
-		bgfx_sys::bgfx_set_view_transform(
-			view_id,
-			identity.as_ptr() as *const _,
-			packed.as_ptr() as *const _,
-		);
-		set_uniform(state.u_camera_proj, &packed, 1);
+pub struct ShadowViewUniforms {
+	light_view_proj: [f32; 16],
+	depth_params: [f32; 4],
+	environment_textures: EnvironmentTextures,
+}
+
+pub fn prepare_shadow_view(
+	view_id: bgfx_sys::bgfx_view_id_t,
+	light_view_proj: &Mat4,
+	homogeneous_depth: bool,
+) -> ShadowViewUniforms {
+	let light_view_proj = mat4_to_bgfx_array(light_view_proj);
+	set_combined_view_transform(view_id, &light_view_proj);
+	ShadowViewUniforms {
+		light_view_proj,
+		depth_params: if homogeneous_depth {
+			[0.5, 0.5, 0.0, 0.0]
+		} else {
+			[1.0, 0.0, 0.0, 0.0]
+		},
+		environment_textures: environment_for_view(view_id).textures,
 	}
 }
 
 pub fn submit_shadow_mesh(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ShadowViewUniforms,
 	mesh_handle: Dora3DHandle,
 	material_handle: Dora3DHandle,
 	model_matrix: &Mat4,
@@ -1717,29 +2042,18 @@ pub fn submit_shadow_mesh(
 	}
 	mesh::with_mesh(mesh_handle, |mesh_data| unsafe {
 		let transform = mat4_to_bgfx_array(model_matrix);
-		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
-		apply_draw_uniforms(
-			state,
-			model_matrix,
-			joint_matrices,
-			&DrawLights::default(),
-			None,
-		);
-		let caps = &*bgfx_sys::bgfx_get_caps();
-		let depth_params = if caps.homogeneousDepth {
-			[0.5f32, 0.5, 0.0, 0.0]
-		} else {
-			[1.0f32, 0.0, 0.0, 0.0]
-		};
-		set_uniform(state.u_shadow_params, &depth_params, 1);
-		mesh_data.bind_vertex_buffer();
-		let environment = environment_for_view(view_id);
-		set_default_textures(state, &environment.textures);
-		material::apply(material_handle);
-		material::apply_shadow_state(material_handle);
 		for sub_mesh in &mesh_data.sub_meshes {
+			bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
+			set_uniform(state.u_camera_proj, &view_uniforms.light_view_proj, 1);
+			set_uniform(state.u_uv_inversed, &UV_INVERSED, 1);
+			apply_model_uniforms(state, model_matrix, joint_matrices);
+			set_uniform(state.u_shadow_params, &view_uniforms.depth_params, 1);
+			set_default_textures(state, &view_uniforms.environment_textures);
+			material::apply(material_handle);
+			material::apply_shadow_state(material_handle);
+			mesh_data.bind_vertex_buffer();
 			mesh_data.bind_index_buffer(sub_mesh.start_index, sub_mesh.index_count);
-			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_NONE as u8);
+			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_ALL as u8);
 		}
 	})
 	.is_some()
@@ -1747,6 +2061,7 @@ pub fn submit_shadow_mesh(
 
 pub fn submit_debug_bounds(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	bounds: &Aabb,
 	mesh_handle: Dora3DHandle,
 	material_handle: Dora3DHandle,
@@ -1754,22 +2069,24 @@ pub fn submit_debug_bounds(
 	let Some(layout) = mesh::with_mesh(mesh_handle, |mesh| mesh.vertex_layout) else {
 		return false;
 	};
-	submit_debug_bounds_with_layout(view_id, bounds, &layout, material_handle)
+	submit_debug_bounds_with_layout(view_id, view_uniforms, bounds, &layout, material_handle)
 }
 
 pub fn submit_debug_bounds_colored(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	bounds: &Aabb,
 	color: Vec4,
 	material_handle: Dora3DHandle,
 ) -> bool {
 	material::set_base_color(material_handle, color);
 	let layout = mesh::create_vertex_layout();
-	submit_debug_bounds_with_layout(view_id, bounds, &layout, material_handle)
+	submit_debug_bounds_with_layout(view_id, view_uniforms, bounds, &layout, material_handle)
 }
 
 pub fn submit_debug_shape_colored(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	kind: u8,
 	size: Vec3,
 	transform: Mat4,
@@ -1817,7 +2134,7 @@ pub fn submit_debug_shape_colored(
 		_ => return false,
 	}
 	let layout = mesh::create_vertex_layout();
-	submit_debug_line_positions(view_id, &positions, &layout, material_handle)
+	submit_debug_line_positions(view_id, view_uniforms, &positions, &layout, material_handle)
 }
 
 fn append_sphere_debug_lines(segment: &mut impl FnMut(Vec3, Vec3), radius: f32) {
@@ -1878,6 +2195,7 @@ fn append_capsule_debug_lines(segment: &mut impl FnMut(Vec3, Vec3), half_height:
 
 fn submit_debug_line_positions(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	positions: &[Vec3],
 	layout: &bgfx_sys::bgfx_vertex_layout_t,
 	material_handle: Dora3DHandle,
@@ -1918,12 +2236,12 @@ fn submit_debug_line_positions(
 			vertices.len(),
 		);
 		bgfx_sys::bgfx_discard(bgfx_sys::BGFX_DISCARD_ALL as u8);
+		apply_view_uniforms(state, view_uniforms);
 		let identity = Mat4::IDENTITY;
 		let transform = mat4_to_bgfx_array(&identity);
 		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
 		apply_draw_uniforms(state, &identity, None, &DrawLights::default(), None);
-		let environment = environment_for_view(view_id);
-		set_default_textures(state, &environment.textures);
+		set_default_textures(state, &view_uniforms.environment_textures);
 		material::apply(material_handle);
 		let draw_state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
 			| bgfx_sys::BGFX_STATE_WRITE_A as u64
@@ -1939,6 +2257,7 @@ fn submit_debug_line_positions(
 
 fn submit_debug_bounds_with_layout(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &ViewDrawUniforms,
 	bounds: &Aabb,
 	layout: &bgfx_sys::bgfx_vertex_layout_t,
 	material_handle: Dora3DHandle,
@@ -2004,15 +2323,13 @@ fn submit_debug_bounds_with_layout(
 			buffer.data.cast::<mesh::Vertex>(),
 			vertices.len(),
 		);
-		// Mesh submissions preserve their index buffer for batching. Debug bounds
-		// are non-indexed line pairs, so clear inherited bindings before drawing.
 		bgfx_sys::bgfx_discard(bgfx_sys::BGFX_DISCARD_ALL as u8);
+		apply_view_uniforms(state, view_uniforms);
 		let identity = Mat4::IDENTITY;
 		let transform = mat4_to_bgfx_array(&identity);
 		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
 		apply_draw_uniforms(state, &identity, None, &DrawLights::default(), None);
-		let environment = environment_for_view(view_id);
-		set_default_textures(state, &environment.textures);
+		set_default_textures(state, &view_uniforms.environment_textures);
 		material::apply(material_handle);
 		let draw_state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
 			| bgfx_sys::BGFX_STATE_WRITE_A as u64
@@ -2024,4 +2341,90 @@ fn submit_debug_bounds_with_layout(
 		bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_ALL as u8);
 	}
 	true
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+
+	#[test]
+	fn normal_model_matrix_uses_inverse_transpose() {
+		let scale = Mat4::from_scale(Vec3::new(2.0, 4.0, 8.0));
+		let rotation = Mat4::from_rotation_z(0.7);
+		let model = rotation * scale;
+		let expected = rotation * Mat4::from_scale(Vec3::new(0.5, 0.25, 0.125));
+		assert!(safe_normal_model_matrix(&model).abs_diff_eq(expected, 1e-6));
+	}
+
+	#[test]
+	fn normal_model_matrix_falls_back_for_invalid_inverse() {
+		for model in [
+			Mat4::from_scale(Vec3::new(2.0, 0.0, 4.0)),
+			Mat4::from_scale(Vec3::new(f32::NAN, 2.0, 4.0)),
+		] {
+			let normal_model = safe_normal_model_matrix(&model);
+			assert!(normal_model.is_finite());
+			assert_eq!(normal_model, Mat4::IDENTITY);
+		}
+	}
+
+	#[test]
+	fn view_draw_uniforms_pack_view_settings_and_textures() {
+		let view_proj = Mat4::from_translation(Vec3::new(1.0, 2.0, 3.0));
+		let environment = ViewEnvironment {
+			settings: EnvironmentSettings {
+				diffuse_intensity: 0.25,
+				specular_intensity: 0.5,
+				exposure: 2.0,
+			},
+			textures: EnvironmentTextures {
+				irradiance: 11,
+				irradiance_texture: bgfx_sys::bgfx_texture_handle_t { idx: 21 },
+				prefilter: 12,
+				prefilter_texture: bgfx_sys::bgfx_texture_handle_t { idx: 22 },
+			},
+		};
+		let fog = ViewFogSettings {
+			color: Vec3::new(0.1, 0.2, 0.3),
+			density: 0.4,
+			start: 5.0,
+			height_falloff: 0.6,
+			height_base: 7.0,
+			sun_color: Vec3::new(0.8, 0.9, 1.0),
+			sun_scattering: 0.11,
+			max_opacity: 0.12,
+		};
+		let uniforms = ViewDrawUniforms::new(
+			&view_proj,
+			Vec3::new(4.0, 5.0, 6.0),
+			environment,
+			ViewRenderOptions {
+				hdr_output: true,
+				fog,
+			},
+		);
+
+		assert_eq!(uniforms.camera_proj, view_proj.to_cols_array());
+		assert_eq!(uniforms.view_pos, [4.0, 5.0, 6.0, 0.0]);
+		assert_eq!(uniforms.env_diffuse, [1.0, 1.0, 1.0, 0.25]);
+		assert_eq!(
+			uniforms.env_specular,
+			[1.0, (DEFAULT_PREFILTER_MIPS - 1) as f32, 0.0, 0.5]
+		);
+		assert_eq!(uniforms.pbr_params, [2.0, 1.0, 0.0, 0.0]);
+		assert_eq!(uniforms.fog_color_density, [0.1, 0.2, 0.3, 0.4]);
+		assert_eq!(uniforms.fog_params, [5.0, 0.6, 7.0, 0.11]);
+		assert_eq!(uniforms.fog_sun_color, [0.8, 0.9, 1.0, 0.12]);
+		assert_eq!(uniforms.uv_inversed, [0.0, 1.0, 0.0, 0.0]);
+		assert_eq!(uniforms.uv_inversed_back, uniforms.uv_inversed);
+		assert_eq!(uniforms.emissive_scaling, [1.0, 0.0, 0.0, 0.0]);
+		assert_eq!(uniforms.soft_particle_param, [0.0; 4]);
+		assert_eq!(uniforms.reconstruction_param1, [0.0; 4]);
+		assert_eq!(uniforms.reconstruction_param2, [0.0; 4]);
+		assert_eq!(uniforms.misc_flags, [0.0; 4]);
+		assert_eq!(uniforms.environment_textures.irradiance, 11);
+		assert_eq!(uniforms.environment_textures.irradiance_texture.idx, 21);
+		assert_eq!(uniforms.environment_textures.prefilter, 12);
+		assert_eq!(uniforms.environment_textures.prefilter_texture.idx, 22);
+	}
 }

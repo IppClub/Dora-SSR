@@ -175,6 +175,76 @@ pub extern "C" fn dora_3d_render_node_with_shadow(
 }
 
 #[no_mangle]
+pub extern "C" fn dora_3d_render_node_with_shadow_cascades(
+	view_id: u16,
+	shadow_clear_view_id: u16,
+	shadow_near_view_id: u16,
+	shadow_far_view_id: u16,
+	node: Dora3DHandle,
+) -> i32 {
+	renderer3d::render_node_with_shadow_cascades(
+		view_id,
+		shadow_clear_view_id,
+		shadow_near_view_id,
+		shadow_far_view_id,
+		node,
+	) as i32
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_set_view_hdr_output(view_id: u16, enabled: i32) {
+	shader::set_view_hdr_output(view_id, enabled != 0);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_set_view_fog(
+	view_id: u16,
+	r: f32,
+	g: f32,
+	b: f32,
+	density: f32,
+	start: f32,
+	height_falloff: f32,
+	height_base: f32,
+	sun_r: f32,
+	sun_g: f32,
+	sun_b: f32,
+	sun_scattering: f32,
+	max_opacity: f32,
+) {
+	let srgb_to_linear = |v: f32| {
+		let v = v.clamp(0.0, 1.0);
+		if v <= 0.04045 {
+			v / 12.92
+		} else {
+			((v + 0.055) / 1.055).powf(2.4)
+		}
+	};
+	shader::set_view_fog(
+		view_id,
+		shader::ViewFogSettings {
+			color: Vec3::new(srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b)),
+			density: density.max(0.0),
+			start: start.max(0.0),
+			height_falloff: height_falloff.max(0.0),
+			height_base,
+			sun_color: Vec3::new(
+				srgb_to_linear(sun_r),
+				srgb_to_linear(sun_g),
+				srgb_to_linear(sun_b),
+			),
+			sun_scattering: sun_scattering.max(0.0),
+			max_opacity: max_opacity.clamp(0.0, 1.0),
+		},
+	);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_clear_view_fog(view_id: u16) {
+	shader::clear_view_fog(view_id);
+}
+
+#[no_mangle]
 pub extern "C" fn dora_3d_render_with_view(view_id: u16) -> i32 {
 	renderer3d::render_view(view_id) as i32
 }
@@ -286,6 +356,7 @@ pub extern "C" fn dora_3d_node_create() -> Dora3DHandle {
 
 #[no_mangle]
 pub extern "C" fn dora_3d_node_destroy(node: Dora3DHandle) {
+	shader::remove_shadow_map(node);
 	jolt::destroy_node(node);
 	light3d::destroy_node(node);
 	let _ = node3d::destroy(node);
@@ -900,6 +971,24 @@ pub extern "C" fn dora_3d_directional_light_get_shadow_softness(node: Dora3DHand
 }
 
 #[no_mangle]
+pub extern "C" fn dora_3d_directional_light_set_shadow_distance(
+	node: Dora3DHandle,
+	distance: f32,
+) {
+	let _ = light3d::set_directional_shadow_distance(node, distance);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_directional_light_get_shadow_distance(node: Dora3DHandle) -> f32 {
+	light3d::directional_shadow_distance(node).unwrap_or(light3d::DEFAULT_SHADOW_DISTANCE)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_scene_shadow_cascade_count(root: Dora3DHandle) -> i32 {
+	light3d::scene_shadow_cascade_count(root)
+}
+
+#[no_mangle]
 pub extern "C" fn dora_3d_scene_has_shadow_light(root: Dora3DHandle) -> i32 {
 	light3d::scene_has_shadow_light(root) as i32
 }
@@ -939,6 +1028,63 @@ pub extern "C" fn dora_3d_point_light_set_range(node: Dora3DHandle, range: f32) 
 #[no_mangle]
 pub extern "C" fn dora_3d_point_light_get_range(node: Dora3DHandle) -> f32 {
 	light3d::point_range(node).unwrap_or(0.0)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_create(node: Dora3DHandle) -> i32 {
+	light3d::create_spot(node) as i32
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_set_color(node: Dora3DHandle, r: f32, g: f32, b: f32) {
+	let _ = light3d::set_spot_color(node, Vec3::new(r, g, b));
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_get_color(node: Dora3DHandle, out: *mut f32) {
+	if let Some(color) = light3d::spot_color(node) {
+		let _ = write_vec3(out, color);
+	}
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_set_intensity(node: Dora3DHandle, intensity: f32) {
+	let _ = light3d::set_spot_intensity(node, intensity);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_get_intensity(node: Dora3DHandle) -> f32 {
+	light3d::spot_intensity(node).unwrap_or(0.0)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_set_range(node: Dora3DHandle, range: f32) {
+	let _ = light3d::set_spot_range(node, range);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_get_range(node: Dora3DHandle) -> f32 {
+	light3d::spot_range(node).unwrap_or(0.0)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_set_inner_angle(node: Dora3DHandle, degrees: f32) {
+	let _ = light3d::set_spot_inner_angle(node, degrees);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_get_inner_angle(node: Dora3DHandle) -> f32 {
+	light3d::spot_inner_angle(node).unwrap_or(0.0)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_set_outer_angle(node: Dora3DHandle, degrees: f32) {
+	let _ = light3d::set_spot_outer_angle(node, degrees);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_spot_light_get_outer_angle(node: Dora3DHandle) -> f32 {
+	light3d::spot_outer_angle(node).unwrap_or(0.0)
 }
 
 #[no_mangle]
@@ -1669,6 +1815,24 @@ pub extern "C" fn dora_3d_model_instance_material_set_emissive(
 	b: f32,
 ) -> i32 {
 	model_loader::set_material_emissive_instance(instance, index as usize, Vec3::new(r, g, b))
+		as i32
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_instance_material_get_emissive_intensity(
+	instance: Dora3DHandle,
+	index: u32,
+) -> f32 {
+	model_loader::material_emissive_intensity_instance(instance, index as usize).unwrap_or(1.0)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_instance_material_set_emissive_intensity(
+	instance: Dora3DHandle,
+	index: u32,
+	intensity: f32,
+) -> i32 {
+	model_loader::set_material_emissive_intensity_instance(instance, index as usize, intensity)
 		as i32
 }
 

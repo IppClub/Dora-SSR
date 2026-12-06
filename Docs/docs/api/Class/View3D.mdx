@@ -147,3 +147,27 @@ setEnvironmentIntensity: function(
 | diffuse | number | The diffuse lighting intensity. |
 | specular | number | The specular lighting intensity. |
 | exposure | number | [optional] The exposure value. Default is 1.0. |
+
+## hdrOutput
+
+Off by default. When enabled, 3D materials write linear color without tone mapping or sRGB encoding. Use a floating-point render target to retain values above 1.
+
+```tl
+hdrOutput: boolean
+```
+
+## setFog
+
+Sets atmospheric fog on lit materials without affecting unlit materials such as sky. Supply colors in sRGB and distances and base height in world units. The optional arguments default to 0, 0, 0, white, 0, and 0.96 in order. Zero height falloff gives uniform distance fog. The primary directional light sets the direction of sun scattering.
+
+```tl
+setFog: function(self: View3D, color: Color3, density: number, start?: number, heightFalloff?: number, heightBase?: number, sunColor?: Color3, sunScattering?: number, maxOpacity?: number)
+```
+
+## clearFog
+
+Disables atmospheric fog for this view.
+
+```tl
+clearFog: function(self: View3D)
+```

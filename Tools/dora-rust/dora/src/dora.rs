@@ -53,6 +53,10 @@ mod node_3d;
 pub use node_3d::{INode3D, Node3D};
 mod surface_3d;
 pub use surface_3d::Surface3D;
+mod trail_3d;
+pub use trail_3d::Trail3D;
+mod particle_3d;
+pub use particle_3d::Particle3D;
 mod model_3d;
 pub use model_3d::Model3D;
 mod material_3d;
@@ -61,6 +65,8 @@ mod directional_light_3d;
 pub use directional_light_3d::DirectionalLight3D;
 mod point_light_3d;
 pub use point_light_3d::PointLight3D;
+mod spot_light_3d;
+pub use spot_light_3d::SpotLight3D;
 mod view_3d;
 pub use view_3d::{IView3D, View3D};
 mod body_3d;
@@ -215,10 +221,13 @@ thread_local! {
             Node::type_info(),
             Node3D::type_info(),
             Surface3D::type_info(),
+            Trail3D::type_info(),
+            Particle3D::type_info(),
             Model3D::type_info(),
             Material3D::type_info(),
             DirectionalLight3D::type_info(),
             PointLight3D::type_info(),
+            SpotLight3D::type_info(),
             View3D::type_info(),
 			Body3D::type_info(),
 			BodyDef3D::type_info(),

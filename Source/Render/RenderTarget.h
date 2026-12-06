@@ -63,6 +63,7 @@ public:
 protected:
 	RenderTarget(uint16_t width, uint16_t height, bgfx::TextureFormat::Enum format = bgfx::TextureFormat::RGBA8,
 		uint64_t textureFlags = 0);
+	RenderTarget(uint16_t width, uint16_t height, String format, bool readableDepth = false);
 	RenderTarget(std::vector<Texture2D*> colorTextures, Texture2D* depthTexture);
 	RenderTarget(std::vector<Attachment> colorAttachments,
 		std::optional<Attachment> depthAttachment = std::nullopt);
@@ -84,6 +85,7 @@ private:
 	std::vector<Attachment> _colorAttachments;
 	std::optional<Attachment> _depthAttachment;
 	bool _externalAttachments = false;
+	bool _readableDepth = false;
 	Ref<Camera> _camera;
 	Ref<Node> _dummy;
 	bgfx::TextureHandle _textureHandle;

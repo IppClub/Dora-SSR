@@ -58,6 +58,21 @@ RenderTarget::RenderTarget(uint16_t width, uint16_t height, bgfx::TextureFormat:
 	, _dummy(Node::create(false)) {
 }
 
+static bgfx::TextureFormat::Enum parseRenderTargetFormat(String format) {
+	auto name = format.toString();
+	for (char& c : name) {
+		if (c >= 'a' && c <= 'z') c = s_cast<char>(c - 'a' + 'A');
+	}
+	if (name == "RGBA16F") return bgfx::TextureFormat::RGBA16F;
+	if (name == "R11G11B10F" || name == "RG11B10F") return bgfx::TextureFormat::RG11B10F;
+	return bgfx::TextureFormat::RGBA8;
+}
+
+RenderTarget::RenderTarget(uint16_t width, uint16_t height, String format, bool readableDepth)
+	: RenderTarget(width, height, parseRenderTargetFormat(format)) {
+	_readableDepth = readableDepth;
+}
+
 RenderTarget::RenderTarget(std::vector<Texture2D*> colorTextures, Texture2D* depthTexture)
 	: RenderTarget([&]() {
 		std::vector<Attachment> attachments;
@@ -154,12 +169,31 @@ bool RenderTarget::init() {
 
 	const uint64_t textureFlags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP
 		| BGFX_TEXTURE_RT | _textureFlags;
+	if (!bgfx::isTextureValid(0, false, 1, _format, textureFlags)) {
+		_format = bgfx::TextureFormat::RGBA8;
+	}
 	bgfx::TextureHandle textureHandle = bgfx::createTexture2D(_textureWidth, _textureHeight, false, 1, _format, textureFlags);
 	if (!bgfx::isValid(textureHandle)) return false;
 
-	const uint64_t depthTextureFlags = BGFX_TEXTURE_RT | BGFX_TEXTURE_RT_WRITE_ONLY
-		| (_textureFlags & BGFX_TEXTURE_RT_MSAA_MASK);
-	const auto depthTextureFormat = bgfx::TextureFormat::D24S8;
+	const uint64_t depthRtFlags = BGFX_TEXTURE_RT | (_textureFlags & BGFX_TEXTURE_RT_MSAA_MASK);
+	uint64_t depthTextureFlags = depthRtFlags | BGFX_TEXTURE_RT_WRITE_ONLY;
+	auto depthTextureFormat = bgfx::TextureFormat::D24S8;
+	if (_readableDepth) {
+		const uint64_t readableFlags = depthRtFlags | BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP
+			| BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT;
+		const auto* caps = bgfx::getCaps();
+		const auto supportsReadableDepth = [&](bgfx::TextureFormat::Enum format) {
+			// RT validation alone checks framebuffer support, not texture sampling.
+			return (caps->formats[format] & BGFX_CAPS_FORMAT_TEXTURE_2D) != 0
+				&& bgfx::isTextureValid(0, false, 1, format, readableFlags);
+		};
+		if (supportsReadableDepth(bgfx::TextureFormat::D24S8)) {
+			depthTextureFlags = readableFlags;
+		} else if (supportsReadableDepth(bgfx::TextureFormat::D32F)) {
+			depthTextureFormat = bgfx::TextureFormat::D32F;
+			depthTextureFlags = readableFlags;
+		}
+	}
 	bgfx::TextureHandle depthTextureHandle = bgfx::createTexture2D(_textureWidth, _textureHeight, false, 1, depthTextureFormat, depthTextureFlags);
 	if (!bgfx::isValid(depthTextureHandle)) {
 		bgfx::destroy(textureHandle);

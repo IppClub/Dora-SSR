@@ -29,3 +29,7 @@ metamethod __call: function(self: RenderTargetClass, width: integer, height: int
 | Return Type | Description |
 | --- | --- |
 | RenderTarget | The created render target. |
+
+## `RenderTarget(width, height, format, readableDepth)`
+
+Format names are case insensitive. Supported names are `RGBA8`, `RGBA16F`, and `RG11B10F` (also spelled `R11G11B10F`). Unsupported color formats fall back to `RGBA8`. Optional `readableDepth` defaults to false. When requested, the target prefers a sampleable `D24S8` attachment, then `D32F`, and falls back to write-only `D24S8` if neither is supported.

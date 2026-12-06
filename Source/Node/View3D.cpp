@@ -17,6 +17,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Node/Model3D.h"
 #include "Node/Node3D.h"
 #include "Node/Surface3D.h"
+#include "Node/Vfx3D.h"
 #include "Render/Camera.h"
 #include "Render/View.h"
 
@@ -28,7 +29,13 @@ void dora_3d_set_view_show_aabb(uint16_t view_id, int32_t enabled);
 void dora_3d_set_view_shadow_map_size(uint16_t view_id, uint16_t size);
 int32_t dora_3d_render_node(uint16_t view_id, uint64_t node);
 int32_t dora_3d_render_node_with_shadow(uint16_t view_id, uint16_t shadow_view_id, uint64_t node);
-int32_t dora_3d_scene_has_shadow_light(uint64_t node);
+int32_t dora_3d_scene_shadow_cascade_count(uint64_t node);
+int32_t dora_3d_render_node_with_shadow_cascades(uint16_t view_id, uint16_t clear_view_id,
+	uint16_t near_view_id, uint16_t far_view_id, uint64_t node);
+void dora_3d_set_view_hdr_output(uint16_t view_id, int32_t enabled);
+void dora_3d_set_view_fog(uint16_t view_id, float r, float g, float b, float density, float start,
+	float height_falloff, float height_base, float sun_r, float sun_g, float sun_b, float sun_scattering, float max_opacity);
+void dora_3d_clear_view_fog(uint16_t view_id);
 int32_t dora_3d_get_render_stats(uint16_t view_id, uint64_t* out, uint32_t count);
 int32_t dora_3d_set_view_environment(uint16_t view_id, const char* path, float diffuse, float specular, float exposure);
 }
@@ -45,7 +52,9 @@ View3D::View3D()
 	, _shadowMapSize(1024)
 	, _lastViewId(std::numeric_limits<uint16_t>::max()) { }
 
-View3D::~View3D() { }
+View3D::~View3D() {
+	if (_scene) _scene->setInSceneTree(false);
+}
 
 bool View3D::init() {
 	return Node::init();
@@ -54,6 +63,7 @@ bool View3D::init() {
 Node3D* View3D::getScene() {
 	if (!_scene) {
 		_scene = Node3D::create(false);
+		_scene->setInSceneTree(true);
 	}
 	return _scene;
 }
@@ -253,6 +263,31 @@ void View3D::setEnvironmentIntensity(float diffuse, float specular, float exposu
 	_environmentExposure = std::max(exposure, 0.0f);
 }
 
+bool View3D::isHdrOutput() const noexcept {
+	return _hdrOutput;
+}
+
+void View3D::setHdrOutput(bool enabled) {
+	_hdrOutput = enabled;
+}
+
+void View3D::setFog(Color3 color, float density, float start, float heightFalloff,
+	float heightBase, Color3 sunColor, float sunScattering, float maxOpacity) {
+	_fogEnabled = true;
+	_fogColor = color;
+	_fogDensity = density;
+	_fogStart = start;
+	_fogHeightFalloff = heightFalloff;
+	_fogHeightBase = heightBase;
+	_fogSunColor = sunColor;
+	_fogSunScattering = sunScattering;
+	_fogMaxOpacity = maxOpacity;
+}
+
+void View3D::clearFog() {
+	_fogEnabled = false;
+}
+
 void View3D::render3D(bgfx::ViewId viewId) {
 	if (!_scene || !_scene->hasChildren()) return;
 	// View3D may allocate a view after Director bound the ordinary Main/UI
@@ -272,7 +307,26 @@ void View3D::render3D(bgfx::ViewId viewId) {
 	dora_3d_set_view_show_aabb(viewId, _showAABB ? 1 : 0);
 	dora_3d_set_view_shadow_map_size(viewId, _shadowMapSize);
 	dora_3d_set_view_environment(viewId, _environmentMap.c_str(), _environmentDiffuse, _environmentSpecular, _environmentExposure);
-	if (dora_3d_scene_has_shadow_light(_scene->getHandle()) != 0) {
+	dora_3d_set_view_hdr_output(viewId, _hdrOutput ? 1 : 0);
+	if (_fogEnabled && _fogDensity > 0.0f) {
+		auto color = _fogColor.toVec3();
+		auto sun = _fogSunColor.toVec3();
+		dora_3d_set_view_fog(viewId, color.x, color.y, color.z, _fogDensity, _fogStart,
+			_fogHeightFalloff, _fogHeightBase, sun.x, sun.y, sun.z, _fogSunScattering, _fogMaxOpacity);
+	} else {
+		dora_3d_clear_view_fog(viewId);
+	}
+
+	const int32_t cascades = dora_3d_scene_shadow_cascade_count(_scene->getHandle());
+	if (cascades >= 2) {
+		bgfx::ViewId clearId = 0, nearId = 0, farId = 0;
+		SharedView.pushInsertionMode(true, [&]() {
+			SharedView.pushFront("Shadow3DClear"_slice, [&]() { clearId = SharedView.getId(); });
+			SharedView.pushFront("Shadow3DNear"_slice, [&]() { nearId = SharedView.getId(); });
+			SharedView.pushFront("Shadow3DFar"_slice, [&]() { farId = SharedView.getId(); });
+		});
+		dora_3d_render_node_with_shadow_cascades(viewId, clearId, nearId, farId, _scene->getHandle());
+	} else if (cascades == 1) {
 		bgfx::ViewId shadowViewId = 0;
 		SharedView.pushInsertionMode(true, [&]() {
 			SharedView.pushFront("Shadow3D"_slice, [&]() {
@@ -288,12 +342,14 @@ void View3D::render3D(bgfx::ViewId viewId) {
 	// framebuffer without clearing, so it preserves the 3D depth buffer while
 	// keeping C++ 2D submissions ordered after the Rust 3D renderer.
 	std::vector<Surface3D*> surfaces;
-	std::function<void(Node3D*)> collectSurfaces = [&](Node3D* node) {
-		if (!node || !node->isVisible()) return;
-		if (auto surface = DoraAs<Surface3D>(node)) surfaces.push_back(surface);
-		for (const auto& child : node->getChildren()) collectSurfaces(child.get());
+	auto collectSurfacesAndRenderVfx = [&](auto&& visit, Node3D* node) -> void {
+		if (!node->isVisible()) return;
+		if (auto trail = DoraAs<Trail3D>(node)) trail->renderVfx(viewId, viewProj, eye, _hdrOutput);
+		else if (auto particles = DoraAs<Particle3D>(node)) particles->renderVfx(viewId, viewProj, eye, _hdrOutput);
+		else if (auto surface = DoraAs<Surface3D>(node)) surfaces.push_back(surface);
+		for (const auto& child : node->getChildren()) visit(visit, child.get());
 	};
-	collectSurfaces(_scene);
+	collectSurfacesAndRenderVfx(collectSurfacesAndRenderVfx, _scene);
 	std::stable_sort(surfaces.begin(), surfaces.end(), [camera](Surface3D* a, Surface3D* b) {
 		Vec3 ap{a->getWorldMatrix().m[12], a->getWorldMatrix().m[13], a->getWorldMatrix().m[14]};
 		Vec3 bp{b->getWorldMatrix().m[12], b->getWorldMatrix().m[13], b->getWorldMatrix().m[14]};

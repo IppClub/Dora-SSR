@@ -388,19 +388,23 @@ pub fn render_view(view_id: bgfx_sys::bgfx_view_id_t) -> bool {
 		.into_iter()
 		.filter_map(|item| collect_visual_item(item.visual, item.sort_key, &view_state, &mut stats))
 		.collect();
+	let collect_micros = collect_start.elapsed().as_micros() as u64;
+	let view_uniforms =
+		shader::prepare_view_uniforms(view_id, &view_state.view_proj, view_state.view_pos);
 	render_items_sorted(
 		view_id,
+		&view_uniforms,
 		render_items,
 		&view_state,
 		&SceneLights::default(),
 		None,
 		stats,
-		collect_start.elapsed().as_micros() as u64,
+		collect_micros,
 	)
 }
 
 pub fn render_node(view_id: bgfx_sys::bgfx_view_id_t, root: Dora3DHandle) -> bool {
-	render_node_internal(view_id, None, root)
+	render_node_internal(view_id, None, None, root)
 }
 
 pub fn render_node_with_shadow(
@@ -408,21 +412,34 @@ pub fn render_node_with_shadow(
 	shadow_view_id: bgfx_sys::bgfx_view_id_t,
 	root: Dora3DHandle,
 ) -> bool {
-	render_node_internal(view_id, Some(shadow_view_id), root)
+	render_node_internal(view_id, Some(shadow_view_id), None, root)
+}
+
+pub fn render_node_with_shadow_cascades(
+	view_id: bgfx_sys::bgfx_view_id_t,
+	shadow_clear_view_id: bgfx_sys::bgfx_view_id_t,
+	shadow_near_view_id: bgfx_sys::bgfx_view_id_t,
+	shadow_far_view_id: bgfx_sys::bgfx_view_id_t,
+	root: Dora3DHandle,
+) -> bool {
+	render_node_internal(
+		view_id,
+		Some(shadow_near_view_id),
+		Some((shadow_clear_view_id, shadow_far_view_id)),
+		root,
+	)
 }
 
 fn render_node_internal(
 	view_id: bgfx_sys::bgfx_view_id_t,
 	shadow_view_id: Option<bgfx_sys::bgfx_view_id_t>,
+	shadow_cascade_views: Option<(bgfx_sys::bgfx_view_id_t, bgfx_sys::bgfx_view_id_t)>,
 	root: Dora3DHandle,
 ) -> bool {
 	let collect_start = Instant::now();
 	if !node3d::exists(root) {
 		shader::remove_shadow_map(root);
 		return false;
-	}
-	if shadow_view_id.is_none() {
-		shader::remove_shadow_map(root);
 	}
 	let view_state = view_state(view_id);
 	let mut scene_items = Vec::new();
@@ -489,6 +506,7 @@ fn render_node_internal(
 		prepare_shadow_pass(
 			root,
 			shadow_view_id,
+			shadow_cascade_views,
 			&scene_items,
 			&view_state,
 			&scene_lights,
@@ -506,14 +524,18 @@ fn render_node_internal(
 			}
 		})
 		.collect();
+	let collect_micros = collect_start.elapsed().as_micros() as u64;
+	let view_uniforms =
+		shader::prepare_view_uniforms(view_id, &view_state.view_proj, view_state.view_pos);
 	let mut result = render_items_sorted(
 		view_id,
+		&view_uniforms,
 		render_items,
 		&view_state,
 		&scene_lights,
 		shadow.as_ref(),
 		stats,
-		collect_start.elapsed().as_micros() as u64,
+		collect_micros,
 	);
 	let debug_items = take_physics_debug_items(root);
 	if !debug_items.is_empty() {
@@ -522,6 +544,7 @@ fn render_node_internal(
 			result |= match debug.shape {
 				PhysicsDebugShape::Bounds(bounds) => shader::submit_debug_bounds_colored(
 					view_id,
+					&view_uniforms,
 					&bounds,
 					debug.color,
 					debug_material,
@@ -532,6 +555,7 @@ fn render_node_internal(
 					transform,
 				} => shader::submit_debug_shape_colored(
 					view_id,
+					&view_uniforms,
 					kind,
 					size,
 					transform,
@@ -548,37 +572,22 @@ fn render_node_internal(
 	result
 }
 
-fn prepare_shadow_pass(
-	root: Dora3DHandle,
+fn render_shadow_cascade(
 	view_id: bgfx_sys::bgfx_view_id_t,
 	items: &[RenderVisualItem],
-	view_state: &ViewRenderState,
-	scene_lights: &SceneLights,
-) -> Option<shader::ShadowDrawState> {
-	let light = scene_lights.directional.filter(|light| light.cast_shadow)?;
-	if items.is_empty() {
-		return None;
-	}
-	// A single shadow map cannot preserve useful texel density over the camera's
-	// entire far plane. Keep the first-person gameplay region sharp; larger
-	// worlds should move to cascades instead of stretching this projection.
-	const SHADOW_DISTANCE: f32 = 20.0;
-	let shadow_size = view_state.shadow_map_size;
-	let texture = shader::prepare_shadow_map(root, view_id, shadow_size)?;
-	let caps = unsafe { &*bgfx_sys::bgfx_get_caps() };
-	let frustum_corners =
-		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, SHADOW_DISTANCE)?;
+	frustum_corners: [Vec3; 8],
+	direction: Vec3,
+	shadow_size: u16,
+	shadow_depth_span: f32,
+	caps: &bgfx_sys::bgfx_caps_t,
+) -> Option<Mat4> {
 	let center = frustum_corners.iter().copied().sum::<Vec3>() / frustum_corners.len() as f32;
-	let direction = light.direction.normalize_or_zero();
-	if direction.length_squared() <= f32::EPSILON {
-		return None;
-	}
 	let up = if direction.dot(Vec3::Y).abs() > 0.95 {
 		Vec3::X
 	} else {
 		Vec3::Y
 	};
-	let eye = center + direction * (SHADOW_DISTANCE + 1.0);
+	let eye = center + direction * (shadow_depth_span + 4.0);
 	let light_view = Mat4::look_at_rh(eye, center, up);
 	let mut receiver_bounds = Aabb::empty();
 	for corner in frustum_corners {
@@ -632,22 +641,117 @@ fn prepare_shadow_pass(
 	};
 	let light_view_proj = light_projection * light_view;
 	let texture_bias = shadow_texture_bias(caps.originBottomLeft, caps.homogeneousDepth);
-	shader::set_shadow_view(view_id, &light_view_proj);
+	let view_uniforms =
+		shader::prepare_shadow_view(view_id, &light_view_proj, caps.homogeneousDepth);
 	for item in shadow_items {
 		let _ = shader::submit_shadow_mesh(
 			view_id,
+			&view_uniforms,
 			item.mesh,
 			item.material,
 			&item.world_matrix,
 			item.joint_matrices.as_deref(),
 		);
 	}
+	Some(texture_bias * light_view_proj)
+}
+
+fn prepare_shadow_pass(
+	root: Dora3DHandle,
+	view_id: bgfx_sys::bgfx_view_id_t,
+	cascade_views: Option<(bgfx_sys::bgfx_view_id_t, bgfx_sys::bgfx_view_id_t)>,
+	items: &[RenderVisualItem],
+	view_state: &ViewRenderState,
+	scene_lights: &SceneLights,
+) -> Option<shader::ShadowDrawState> {
+	let light = scene_lights.directional.filter(|light| light.cast_shadow)?;
+	if items.is_empty() {
+		return None;
+	}
+	let direction = light.direction.normalize_or_zero();
+	if direction.length_squared() <= f32::EPSILON {
+		return None;
+	}
+	let shadow_distance = light.shadow_distance.max(2.0);
+	let shadow_size = view_state.shadow_map_size;
+	let caps = unsafe { &*bgfx_sys::bgfx_get_caps() };
+
+	if let Some((clear_view_id, far_view_id)) =
+		cascade_views.filter(|_| shadow_distance > light3d::CASCADE_SHADOW_THRESHOLD)
+	{
+		let (texture, tile_size, _) = shader::prepare_shadow_map_cascades(
+			root,
+			clear_view_id,
+			view_id,
+			far_view_id,
+			shadow_size,
+		)?;
+		let near_split = (shadow_distance * 0.24).clamp(16.0, 32.0);
+		let far_start = near_split * 0.80;
+		let near_corners =
+			shadow_frustum_slice_corners(view_state.view_proj, caps.homogeneousDepth, 0.0, near_split)?;
+		let far_corners = shadow_frustum_slice_corners(
+			view_state.view_proj,
+			caps.homogeneousDepth,
+			far_start,
+			shadow_distance,
+		)?;
+		let near_matrix = render_shadow_cascade(
+			view_id,
+			items,
+			near_corners,
+			direction,
+			tile_size,
+			near_split,
+			caps,
+		)?;
+		let far_matrix = render_shadow_cascade(
+			far_view_id,
+			items,
+			far_corners,
+			direction,
+			tile_size,
+			shadow_distance,
+			caps,
+		)
+		.unwrap_or(near_matrix);
+		return Some(shader::ShadowDrawState {
+			matrix: near_matrix,
+			far_matrix,
+			texture,
+			bias: light.shadow_bias,
+			normal_bias: light.shadow_normal_bias,
+			filter_step: shadow_filter_step(tile_size, light.shadow_softness),
+			far_filter_step: shadow_filter_step(tile_size, light.shadow_softness * 1.15),
+			fade_start: shadow_distance * 0.82,
+			fade_end: shadow_distance,
+			cascade_count: 2,
+		});
+	}
+
+	let texture = shader::prepare_shadow_map(root, view_id, shadow_size)?;
+	let frustum_corners =
+		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, shadow_distance)?;
+	let matrix = render_shadow_cascade(
+		view_id,
+		items,
+		frustum_corners,
+		direction,
+		shadow_size,
+		shadow_distance,
+		caps,
+	)?;
 	Some(shader::ShadowDrawState {
-		matrix: texture_bias * light_view_proj,
+		matrix,
+		far_matrix: Mat4::IDENTITY,
 		texture,
 		bias: light.shadow_bias,
 		normal_bias: light.shadow_normal_bias,
 		filter_step: shadow_filter_step(shadow_size, light.shadow_softness),
+		far_filter_step: 0.0,
+		fade_start: shadow_distance * 0.85,
+		fade_end: shadow_distance,
+		cascade_count: 1,
 	})
 }
 
@@ -667,13 +771,14 @@ fn shadow_caster_overlaps_receiver(caster: &Aabb, receiver: &Aabb, padding: f32)
 		&& caster.min.y <= receiver.max.y + padding
 }
 
-fn shadow_frustum_corners(
+fn shadow_frustum_slice_corners(
 	view_projection: Mat4,
 	homogeneous_depth: bool,
+	min_distance: f32,
 	max_distance: f32,
 ) -> Option<[Vec3; 8]> {
 	let inverse = view_projection.inverse();
-	if !inverse.is_finite() || max_distance <= 0.0 {
+	if !inverse.is_finite() || max_distance <= min_distance {
 		return None;
 	}
 	let near_z = if homogeneous_depth { -1.0 } else { 0.0 };
@@ -694,10 +799,18 @@ fn shadow_frustum_corners(
 		if !near.is_finite() || !far.is_finite() || distance <= f32::EPSILON {
 			return None;
 		}
-		corners[index] = near;
+		corners[index] = near + ray * (min_distance.max(0.0).min(distance) / distance);
 		corners[index + 4] = near + ray * (max_distance.min(distance) / distance);
 	}
 	Some(corners)
+}
+
+fn shadow_frustum_corners(
+	view_projection: Mat4,
+	homogeneous_depth: bool,
+	max_distance: f32,
+) -> Option<[Vec3; 8]> {
+	shadow_frustum_slice_corners(view_projection, homogeneous_depth, 0.0, max_distance)
 }
 
 fn shadow_texture_bias(origin_bottom_left: bool, homogeneous_depth: bool) -> Mat4 {
@@ -870,6 +983,7 @@ fn should_render_bounds(
 
 fn render_items_sorted(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &shader::ViewDrawUniforms,
 	render_items: Vec<RenderVisualItem>,
 	view_state: &ViewRenderState,
 	scene_lights: &SceneLights,
@@ -891,10 +1005,10 @@ fn render_items_sorted(
 	stats.sort_micros = sort_start.elapsed().as_micros() as u64;
 	stats.opaque_items = opaque_items.len() as u32;
 	stats.transparent_items = transparent_items.len() as u32;
-	shader::set_view_transforms(view_id, &view_state.view_proj, view_state.view_pos);
 	let submit_start = Instant::now();
 	let mut submitted = render_items_in_order_with_state(
 		view_id,
+		view_uniforms,
 		opaque_items.into_iter().chain(transparent_items),
 		scene_lights,
 		shadow,
@@ -903,7 +1017,8 @@ fn render_items_sorted(
 	if view_state.show_aabb && !debug_bounds.is_empty() {
 		let debug_material = debug_bounds_material();
 		for (bounds, mesh) in debug_bounds {
-			submitted |= shader::submit_debug_bounds(view_id, &bounds, mesh, debug_material);
+			submitted |=
+				shader::submit_debug_bounds(view_id, view_uniforms, &bounds, mesh, debug_material);
 		}
 	}
 	stats.submit_micros = submit_start.elapsed().as_micros() as u64;
@@ -950,6 +1065,7 @@ fn sort_render_items(
 
 fn render_items_in_order_with_state(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &shader::ViewDrawUniforms,
 	items: impl Iterator<Item = RenderVisualItem>,
 	scene_lights: &SceneLights,
 	shadow: Option<&shader::ShadowDrawState>,
@@ -961,8 +1077,7 @@ fn render_items_in_order_with_state(
 	let mut previous_mesh = None;
 	let mut previous_textures: Option<Vec<(u8, u16)>> = None;
 	for item in items {
-		let material_changed = previous_material != Some(item.material);
-		if render_visual_item(view_id, &item, scene_lights, shadow, material_changed) {
+		if render_visual_item(view_id, view_uniforms, &item, scene_lights, shadow) {
 			submitted = true;
 			let program = shader::program_index(item.material);
 			if previous_program != Some(program) {
@@ -993,21 +1108,21 @@ fn render_items_in_order_with_state(
 
 fn render_visual_item(
 	view_id: bgfx_sys::bgfx_view_id_t,
+	view_uniforms: &shader::ViewDrawUniforms,
 	item: &RenderVisualItem,
 	scene_lights: &SceneLights,
 	shadow: Option<&shader::ShadowDrawState>,
-	apply_material: bool,
 ) -> bool {
 	let draw_lights = light3d::prepare_draw(item.visual, &item.world_bounds, scene_lights);
 	shader::submit_mesh(
 		view_id,
+		view_uniforms,
 		item.mesh,
 		item.material,
 		&item.world_matrix,
 		item.joint_matrices.as_deref(),
 		&draw_lights,
 		shadow,
-		apply_material,
 	)
 }
 

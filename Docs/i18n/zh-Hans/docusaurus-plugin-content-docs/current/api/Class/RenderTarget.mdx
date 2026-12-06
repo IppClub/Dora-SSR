@@ -151,3 +151,11 @@ saveAsync: function(self: RenderTarget, filename: string)
 | 参数名 | 类型 | 描述 |
 | --- | --- | --- |
 | filename | string | 新生成的PNG文件的名称。 |
+
+## depthTexture
+
+深度附件。仅在创建时请求可读深度且后端支持相应格式时可采样。
+
+```tl
+const depthTexture: Texture2D
+```
