@@ -20,6 +20,8 @@ extern "C" {
 	fn directionallight3d_get_shadow_normal_bias(slf: i64) -> f32;
 	fn directionallight3d_set_shadow_softness(slf: i64, val: f32);
 	fn directionallight3d_get_shadow_softness(slf: i64) -> f32;
+	fn directionallight3d_set_shadow_distance(slf: i64, val: f32);
+	fn directionallight3d_get_shadow_distance(slf: i64) -> f32;
 	fn directionallight3d_new() -> i64;
 }
 use crate::dora::IObject;
@@ -84,6 +86,14 @@ impl DirectionalLight3D {
 	/// Gets the shadow filter radius in shadow-map texels.
 	pub fn get_shadow_softness(&self) -> f32 {
 		return unsafe { directionallight3d_get_shadow_softness(self.raw()) };
+	}
+	/// Sets the shadow distance in world units. Distances above 30 enable two cascades.
+	pub fn set_shadow_distance(&mut self, val: f32) {
+		unsafe { directionallight3d_set_shadow_distance(self.raw(), val) };
+	}
+	/// Gets the shadow distance in world units. Distances above 30 enable two cascades.
+	pub fn get_shadow_distance(&self) -> f32 {
+		return unsafe { directionallight3d_get_shadow_distance(self.raw()) };
 	}
 	/// Creates a directional light.
 	pub fn new() -> DirectionalLight3D {
