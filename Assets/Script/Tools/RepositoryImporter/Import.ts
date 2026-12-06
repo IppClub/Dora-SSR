@@ -90,9 +90,13 @@ export async function importRepository(url: string, operation: ImportOperation):
 				operation.status = status;
 				const nextStage = gitTransferStage(status);
 				const bytes = status.transferredBytes ?? 0;
-				if (nextStage !== stage || bytes > lastBytes || status.progress > lastProgress) lastActivity = App.runningTime;
+				// The backend's aggregate progress advances per message. Only a
+				// counter reported by Git itself is evidence of remote progress.
+				const [counter] = string.match(status.message ?? "", "(%d+)%%");
+				const progress = tonumber(counter) ?? 0;
+				if (nextStage !== stage || bytes > lastBytes || progress > lastProgress) lastActivity = App.runningTime;
 				lastBytes = nextStage === stage ? math.max(bytes, lastBytes) : bytes;
-				lastProgress = nextStage === stage ? math.max(status.progress, lastProgress) : status.progress;
+				lastProgress = nextStage === stage ? math.max(progress, lastProgress) : progress;
 				stage = nextStage;
 			},
 		});
