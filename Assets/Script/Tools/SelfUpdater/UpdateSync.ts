@@ -401,16 +401,19 @@ const prepareFromAtomGit = async (
 				timeout: 1800,
 				isCanceled: () => {
 					if (options.isCanceled?.()) return true;
-					if (stage !== undefined && App.runningTime - lastActivity >= downloadIdleTimeout) timedOut = true;
+					if (stage !== undefined) {
+						const idleLimit = stage === "connecting" ? 90 : 120;
+						timedOut = App.runningTime - lastActivity >= idleLimit;
+					}
 					return timedOut;
 				},
 				onStatus: (status: GitOperationStatus) => {
 					const nextStage = gitTransferStage(status);
 					const bytes = status.transferredBytes ?? 0;
 					if (nextStage !== stage || bytes > lastBytes || status.progress > lastProgress) lastActivity = App.runningTime;
+					lastBytes = nextStage === stage ? math.max(bytes, lastBytes) : bytes;
+					lastProgress = nextStage === stage ? math.max(status.progress, lastProgress) : status.progress;
 					stage = nextStage;
-					lastBytes = math.max(bytes, lastBytes);
-					lastProgress = math.max(status.progress, lastProgress);
 					if (!githubVersion) emit(options, math.max(0.03, math.min(0.85, status.progress * 0.85)),
 						status.message ?? "Downloading update from AtomGit LFS", "AtomGit");
 				},

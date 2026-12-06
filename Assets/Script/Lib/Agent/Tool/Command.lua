@@ -1031,16 +1031,26 @@ function ____exports.executeCommand(req) -- 662
 			) -- 687
 		end -- 687
 		local operationId = createOperationId() -- 690
-		return ____awaiter_resolve( -- 690
-			nil, -- 690
-			executeGitCommand({ -- 691
-				workDir = req.workDir, -- 692
-				command = req.command or "", -- 693
-				cwd = req.cwd, -- 694
-				timeoutSeconds = math.max( -- 695
-					1, -- 695
-					math.floor(__TS__Number(req.timeoutSeconds or 600)) -- 695
-				), -- 695
+		local ____executeGitCommand_49 = executeGitCommand -- 691
+		local ____req_workDir_46 = req.workDir -- 692
+		local ____temp_47 = req.command or "" -- 693
+		local ____req_cwd_48 = req.cwd -- 694
+		local ____temp_45 -- 695
+		if req.timeoutSeconds == nil then -- 695
+			____temp_45 = nil -- 695
+		else -- 695
+			____temp_45 = math.max( -- 695
+				1, -- 695
+				math.floor(__TS__Number(req.timeoutSeconds)) -- 695
+			) -- 695
+		end -- 695
+		return ____awaiter_resolve( -- 695
+			nil, -- 695
+			____executeGitCommand_49({ -- 691
+				workDir = ____req_workDir_46, -- 692
+				command = ____temp_47, -- 693
+				cwd = ____req_cwd_48, -- 694
+				timeoutSeconds = ____temp_45, -- 695
 				operationId = operationId, -- 696
 				onProgress = req.onProgress, -- 697
 				isCancelled = req.isCancelled -- 698

@@ -19,11 +19,11 @@ local Path = ____Dora.Path -- 2
 local sleep = ____Dora.sleep -- 2
 local thread = ____Dora.thread -- 2
 local wait = ____Dora.wait -- 2
-local ____Git = require("Tools.ResourceDownloader.Git") -- 3
+local ____Git = require("Script.Tools.ResourceDownloader.Git") -- 3
 local gitHeadFromStatus = ____Git.gitHeadFromStatus -- 3
 local quoteGitArgument = ____Git.quoteGitArgument -- 3
 local runGit = ____Git.runGit -- 3
-local ____Manifest = require("Tools.SelfUpdater.Manifest") -- 4
+local ____Manifest = require("Script.Tools.SelfUpdater.Manifest") -- 4
 local loadUpdateManifest = ____Manifest.loadUpdateManifest -- 5
 local updatePlatformsForVersion = ____Manifest.updatePlatformsForVersion -- 6
 local updatePackageFilename = ____Manifest.updatePackageFilename -- 7
@@ -394,354 +394,355 @@ local function prepareFromAtomGit(ref, resolvePackage, options, githubVersion) -
 						if ____opt_6 and ____opt_6(____this_7) then -- 403
 							return true -- 403
 						end -- 403
-						if stage ~= nil and App.runningTime - lastActivity >= downloadIdleTimeout then -- 403
-							timedOut = true -- 404
-						end -- 404
-						return timedOut -- 405
+						if stage ~= nil then -- 403
+							local idleLimit = stage == "connecting" and 90 or 120 -- 405
+							timedOut = App.runningTime - lastActivity >= idleLimit -- 406
+						end -- 406
+						return timedOut -- 408
 					end, -- 402
-					onStatus = function(____, status) -- 407
-						local nextStage = gitTransferStage(status) -- 408
-						local bytes = status.transferredBytes or 0 -- 409
-						if nextStage ~= stage or bytes > lastBytes or status.progress > lastProgress then -- 409
-							lastActivity = App.runningTime -- 410
-						end -- 410
-						stage = nextStage -- 411
-						lastBytes = math.max(bytes, lastBytes) -- 412
-						lastProgress = math.max(status.progress, lastProgress) -- 413
-						if not githubVersion then -- 413
-							emit( -- 414
-								options, -- 414
-								math.max( -- 414
-									0.03, -- 414
-									math.min(0.85, status.progress * 0.85) -- 414
-								), -- 414
-								status.message or "Downloading update from AtomGit LFS", -- 415
-								"AtomGit" -- 415
-							) -- 415
-						end -- 415
-					end -- 407
-				} -- 407
-			)) -- 407
-			if timedOut then -- 407
-				____hasReturned = true -- 419
-				____returnValue = packageFailure(options, "AtomGit", "timeout") -- 419
-				return -- 419
-			end -- 419
-			if not clone.success then -- 419
-				local ____opt_8 = clone.message -- 419
-				if ____opt_8 and __TS__StringIncludes(clone.message, "failed integrity check") then -- 419
-					____hasReturned = true -- 421
-					____returnValue = packageFailure(options, "AtomGit", "integrity") -- 421
-					return -- 421
-				end -- 421
+					onStatus = function(____, status) -- 410
+						local nextStage = gitTransferStage(status) -- 411
+						local bytes = status.transferredBytes or 0 -- 412
+						if nextStage ~= stage or bytes > lastBytes or status.progress > lastProgress then -- 412
+							lastActivity = App.runningTime -- 413
+						end -- 413
+						lastBytes = nextStage == stage and math.max(bytes, lastBytes) or bytes -- 414
+						lastProgress = nextStage == stage and math.max(status.progress, lastProgress) or status.progress -- 415
+						stage = nextStage -- 416
+						if not githubVersion then -- 416
+							emit( -- 417
+								options, -- 417
+								math.max( -- 417
+									0.03, -- 417
+									math.min(0.85, status.progress * 0.85) -- 417
+								), -- 417
+								status.message or "Downloading update from AtomGit LFS", -- 418
+								"AtomGit" -- 418
+							) -- 418
+						end -- 418
+					end -- 410
+				} -- 410
+			)) -- 410
+			if timedOut then -- 410
 				____hasReturned = true -- 422
-				____returnValue = packageFailure(options, "AtomGit", githubVersion and "metadataDownload" or "transfer") -- 422
+				____returnValue = packageFailure(options, "AtomGit", "timeout") -- 422
 				return -- 422
 			end -- 422
-			local commit = gitHeadFromStatus(clone.status) -- 424
-			if not commit then -- 424
+			if not clone.success then -- 422
+				local ____opt_8 = clone.message -- 422
+				if ____opt_8 and __TS__StringIncludes(clone.message, "failed integrity check") then -- 422
+					____hasReturned = true -- 424
+					____returnValue = packageFailure(options, "AtomGit", "integrity") -- 424
+					return -- 424
+				end -- 424
 				____hasReturned = true -- 425
-				____returnValue = packageFailure(options, "AtomGit", "revision") -- 425
+				____returnValue = packageFailure(options, "AtomGit", githubVersion and "metadataDownload" or "transfer") -- 425
 				return -- 425
 			end -- 425
-			local signature = __TS__Await(runGit( -- 426
-				candidatePath, -- 426
-				"verify-update " .. quoteGitArgument(commit), -- 426
-				{timeout = 60, isCanceled = options.isCanceled} -- 426
-			)) -- 426
-			if not signature.success then -- 426
-				____hasReturned = true -- 430
-				____returnValue = packageFailure(options, "AtomGit", "signature") -- 430
-				return -- 430
-			end -- 430
-			local item = resolvePackage(candidatePath, commit) -- 431
-			if not item then -- 431
-				____hasReturned = true -- 432
-				____returnValue = packageFailure(options, "AtomGit", "revision") -- 432
-				return -- 432
-			end -- 432
-			if githubVersion then -- 432
-				____hasReturned = true -- 434
-				____returnValue = prepareFromGitHub( -- 434
-					__TS__ObjectAssign({}, item, {github = (("https://github.com/IppClub/Dora-SSR/releases/download/" .. githubVersion) .. "/") .. item.file}), -- 434
-					options -- 437
-				) -- 437
-				return -- 434
-			end -- 434
-			emit(options, 0.9, "Verifying update package", "AtomGit") -- 439
-			local verified = __TS__Await(verifyPackage(candidatePath, item, options)) -- 440
-			if not verified.success then -- 440
-				____hasReturned = true -- 441
-				____returnValue = packageFailure(options, "AtomGit", "integrity") -- 441
-				return -- 441
-			end -- 441
-			keepPackage = true -- 442
-			____hasReturned = true -- 443
-			____returnValue = { -- 443
-				source = "AtomGit", -- 443
-				file = Path(candidatePath, item.file), -- 443
-				cleanupPath = candidatePath -- 443
-			} -- 443
-			return -- 443
-		end) -- 443
-		____try = ____try.finally( -- 443
-			____try, -- 443
-			function() -- 443
-				return __TS__AsyncAwaiter(function() -- 443
-					if not keepPackage then -- 443
-						discardDownload(candidatePath) -- 445
-					end -- 445
-				end) -- 445
-			end -- 445
-		) -- 445
+			local commit = gitHeadFromStatus(clone.status) -- 427
+			if not commit then -- 427
+				____hasReturned = true -- 428
+				____returnValue = packageFailure(options, "AtomGit", "revision") -- 428
+				return -- 428
+			end -- 428
+			local signature = __TS__Await(runGit( -- 429
+				candidatePath, -- 429
+				"verify-update " .. quoteGitArgument(commit), -- 429
+				{timeout = 60, isCanceled = options.isCanceled} -- 429
+			)) -- 429
+			if not signature.success then -- 429
+				____hasReturned = true -- 433
+				____returnValue = packageFailure(options, "AtomGit", "signature") -- 433
+				return -- 433
+			end -- 433
+			local item = resolvePackage(candidatePath, commit) -- 434
+			if not item then -- 434
+				____hasReturned = true -- 435
+				____returnValue = packageFailure(options, "AtomGit", "revision") -- 435
+				return -- 435
+			end -- 435
+			if githubVersion then -- 435
+				____hasReturned = true -- 437
+				____returnValue = prepareFromGitHub( -- 437
+					__TS__ObjectAssign({}, item, {github = (("https://github.com/IppClub/Dora-SSR/releases/download/" .. githubVersion) .. "/") .. item.file}), -- 437
+					options -- 440
+				) -- 440
+				return -- 437
+			end -- 437
+			emit(options, 0.9, "Verifying update package", "AtomGit") -- 442
+			local verified = __TS__Await(verifyPackage(candidatePath, item, options)) -- 443
+			if not verified.success then -- 443
+				____hasReturned = true -- 444
+				____returnValue = packageFailure(options, "AtomGit", "integrity") -- 444
+				return -- 444
+			end -- 444
+			keepPackage = true -- 445
+			____hasReturned = true -- 446
+			____returnValue = { -- 446
+				source = "AtomGit", -- 446
+				file = Path(candidatePath, item.file), -- 446
+				cleanupPath = candidatePath -- 446
+			} -- 446
+			return -- 446
+		end) -- 446
+		____try = ____try.finally( -- 446
+			____try, -- 446
+			function() -- 446
+				return __TS__AsyncAwaiter(function() -- 446
+					if not keepPackage then -- 446
+						discardDownload(candidatePath) -- 448
+					end -- 448
+				end) -- 448
+			end -- 448
+		) -- 448
 		__TS__Await(____try) -- 390
 		if ____hasReturned then -- 390
 			return ____awaiter_resolve(nil, ____returnValue) -- 390
 		end -- 390
 	end) -- 390
 end -- 380
-local function downloadReleaseFile(url, target, options) -- 451
-	local interrupted = false -- 452
-	local receivedAll = false -- 453
-	local bytes = 0 -- 454
-	local total = 0 -- 455
-	local lastByteAt = App.runningTime -- 456
-	local handle = HttpClient:download( -- 457
-		url, -- 457
-		target, -- 457
-		downloadRequestTimeout, -- 457
-		function(failed, current, expected) -- 457
-			if failed then -- 457
-				interrupted = true -- 458
-			end -- 458
-			if interrupted then -- 458
-				return true -- 459
-			end -- 459
-			if current > bytes then -- 459
-				bytes = current -- 461
-				lastByteAt = App.runningTime -- 462
+local function downloadReleaseFile(url, target, options) -- 454
+	local interrupted = false -- 455
+	local receivedAll = false -- 456
+	local bytes = 0 -- 457
+	local total = 0 -- 458
+	local lastByteAt = App.runningTime -- 459
+	local handle = HttpClient:download( -- 460
+		url, -- 460
+		target, -- 460
+		downloadRequestTimeout, -- 460
+		function(failed, current, expected) -- 460
+			if failed then -- 460
+				interrupted = true -- 461
+			end -- 461
+			if interrupted then -- 461
+				return true -- 462
 			end -- 462
-			total = expected -- 464
-			if current == expected and current > 0 then -- 464
-				receivedAll = true -- 465
+			if current > bytes then -- 462
+				bytes = current -- 464
+				lastByteAt = App.runningTime -- 465
 			end -- 465
-			return false -- 466
-		end -- 457
-	) -- 457
-	if handle == 0 then -- 457
-		return "transfer" -- 468
-	end -- 468
-	local inactive = false -- 469
-	local reportedBytes = 0 -- 470
-	local failure -- 471
-	wait(function() -- 472
-		if interrupted then -- 472
-			return true -- 473
-		end -- 473
-		local ____this_11 -- 473
-		____this_11 = options -- 474
-		local ____opt_10 = ____this_11.isCanceled -- 474
-		local canceled = ____opt_10 and ____opt_10(____this_11) -- 474
-		if canceled or App.runningTime - lastByteAt >= downloadIdleTimeout then -- 474
-			failure = canceled and "transfer" or "timeout" -- 476
-			interrupted = true -- 477
-			HttpClient:cancel(handle) -- 478
-			return true -- 479
-		end -- 479
-		if bytes > reportedBytes then -- 479
-			reportedBytes = bytes -- 482
-			emit( -- 483
-				options, -- 483
-				total > 0 and math.max( -- 483
-					0.03, -- 483
-					math.min(0.85, bytes / total * 0.85) -- 483
-				) or 0.03, -- 483
-				"Downloading update from GitHub Releases", -- 484
-				"GitHub" -- 484
-			) -- 484
-		end -- 484
-		if HttpClient:isRequestActive(handle) then -- 484
-			return false -- 486
-		end -- 486
-		if inactive then -- 486
-			return true -- 487
+			total = expected -- 467
+			if current == expected and current > 0 then -- 467
+				receivedAll = true -- 468
+			end -- 468
+			return false -- 469
+		end -- 460
+	) -- 460
+	if handle == 0 then -- 460
+		return "transfer" -- 471
+	end -- 471
+	local inactive = false -- 472
+	local reportedBytes = 0 -- 473
+	local failure -- 474
+	wait(function() -- 475
+		if interrupted then -- 475
+			return true -- 476
+		end -- 476
+		local ____this_11 -- 476
+		____this_11 = options -- 477
+		local ____opt_10 = ____this_11.isCanceled -- 477
+		local canceled = ____opt_10 and ____opt_10(____this_11) -- 477
+		if canceled or App.runningTime - lastByteAt >= downloadIdleTimeout then -- 477
+			failure = canceled and "transfer" or "timeout" -- 479
+			interrupted = true -- 480
+			HttpClient:cancel(handle) -- 481
+			return true -- 482
+		end -- 482
+		if bytes > reportedBytes then -- 482
+			reportedBytes = bytes -- 485
+			emit( -- 486
+				options, -- 486
+				total > 0 and math.max( -- 486
+					0.03, -- 486
+					math.min(0.85, bytes / total * 0.85) -- 486
+				) or 0.03, -- 486
+				"Downloading update from GitHub Releases", -- 487
+				"GitHub" -- 487
+			) -- 487
 		end -- 487
-		inactive = true -- 488
-		return false -- 489
-	end) -- 472
-	return (interrupted or not receivedAll) and (failure or "transfer") or nil -- 491
-end -- 451
-prepareFromGitHub = function(item, options) -- 494
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 494
-		local candidatePath = Path( -- 498
-			Content.writablePath, -- 498
-			".download", -- 498
-			((("dora-update-" .. tostring(os.time())) .. "-") .. tostring(App.rand)) .. "-github" -- 498
-		) -- 498
-		if not Content:mkdir(candidatePath) then -- 498
-			return ____awaiter_resolve( -- 498
-				nil, -- 498
-				packageFailure(options, "GitHub", "storage") -- 499
-			) -- 499
-		end -- 499
-		local keepPackage = false -- 500
-		local ____hasReturned, ____returnValue -- 500
-		local ____try = __TS__AsyncAwaiter(function() -- 500
-			local target = Path(candidatePath, item.file) -- 502
-			emit(options, 0.02, "Connecting to GitHub Releases", "GitHub") -- 503
-			local failure = __TS__Await(__TS__New( -- 504
-				__TS__Promise, -- 504
-				function(____, resolve, reject) return thread(function() -- 504
-					do -- 504
-						local function ____catch(err) -- 504
-							reject(nil, err) -- 508
-						end -- 508
-						local ____try, ____hasReturned = pcall(function() -- 508
-							resolve( -- 506
-								nil, -- 506
-								downloadReleaseFile(item.github, target, options) -- 506
-							) -- 506
-						end) -- 506
-						if not ____try then -- 506
-							____catch(____hasReturned) -- 506
-						end -- 506
-					end -- 506
-				end) end -- 504
-			)) -- 504
-			if failure then -- 504
-				____hasReturned = true -- 511
-				____returnValue = packageFailure(options, "GitHub", failure) -- 511
-				return -- 511
-			end -- 511
-			emit(options, 0.9, "Verifying update package", "GitHub") -- 512
-			local verified = __TS__Await(verifyPackage(candidatePath, item, options)) -- 513
-			if not verified.success then -- 513
+		if HttpClient:isRequestActive(handle) then -- 487
+			return false -- 489
+		end -- 489
+		if inactive then -- 489
+			return true -- 490
+		end -- 490
+		inactive = true -- 491
+		return false -- 492
+	end) -- 475
+	return (interrupted or not receivedAll) and (failure or "transfer") or nil -- 494
+end -- 454
+prepareFromGitHub = function(item, options) -- 497
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 497
+		local candidatePath = Path( -- 501
+			Content.writablePath, -- 501
+			".download", -- 501
+			((("dora-update-" .. tostring(os.time())) .. "-") .. tostring(App.rand)) .. "-github" -- 501
+		) -- 501
+		if not Content:mkdir(candidatePath) then -- 501
+			return ____awaiter_resolve( -- 501
+				nil, -- 501
+				packageFailure(options, "GitHub", "storage") -- 502
+			) -- 502
+		end -- 502
+		local keepPackage = false -- 503
+		local ____hasReturned, ____returnValue -- 503
+		local ____try = __TS__AsyncAwaiter(function() -- 503
+			local target = Path(candidatePath, item.file) -- 505
+			emit(options, 0.02, "Connecting to GitHub Releases", "GitHub") -- 506
+			local failure = __TS__Await(__TS__New( -- 507
+				__TS__Promise, -- 507
+				function(____, resolve, reject) return thread(function() -- 507
+					do -- 507
+						local function ____catch(err) -- 507
+							reject(nil, err) -- 511
+						end -- 511
+						local ____try, ____hasReturned = pcall(function() -- 511
+							resolve( -- 509
+								nil, -- 509
+								downloadReleaseFile(item.github, target, options) -- 509
+							) -- 509
+						end) -- 509
+						if not ____try then -- 509
+							____catch(____hasReturned) -- 509
+						end -- 509
+					end -- 509
+				end) end -- 507
+			)) -- 507
+			if failure then -- 507
 				____hasReturned = true -- 514
-				____returnValue = packageFailure(options, "GitHub", "integrity") -- 514
+				____returnValue = packageFailure(options, "GitHub", failure) -- 514
 				return -- 514
 			end -- 514
-			keepPackage = true -- 515
-			____hasReturned = true -- 516
-			____returnValue = {source = "GitHub", file = target, cleanupPath = candidatePath} -- 516
-			return -- 516
-		end) -- 516
-		____try = ____try.finally( -- 516
-			____try, -- 516
-			function() -- 516
-				return __TS__AsyncAwaiter(function() -- 516
-					if not keepPackage then -- 516
-						discardDownload(candidatePath) -- 518
-					end -- 518
-				end) -- 518
-			end -- 518
-		) -- 518
-		__TS__Await(____try) -- 501
-		if ____hasReturned then -- 501
-			return ____awaiter_resolve(nil, ____returnValue) -- 501
-		end -- 501
-	end) -- 501
-end -- 494
-____exports.prepareUpdatePackage = function(snapshot, platform, options) -- 522
-	if options == nil then -- 522
-		options = {} -- 525
-	end -- 525
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 525
-		Content:mkdir(Path(Content.writablePath, ".download")) -- 527
-		if options.isCanceled and options:isCanceled() then -- 527
-			return ____awaiter_resolve(nil, nil) -- 527
-		end -- 527
-		if snapshot.source == "AtomGit" then -- 527
-			local item = snapshot.manifest.packages[platform] -- 530
-			if not item then -- 530
-				return ____awaiter_resolve(nil, nil) -- 530
-			end -- 530
-			return ____awaiter_resolve( -- 530
-				nil, -- 530
-				prepareFromAtomGit( -- 532
-					item.ref, -- 532
-					function(_path, commit) return commit == item.commit and item or nil end, -- 532
-					options -- 532
-				) -- 532
-			) -- 532
-		end -- 532
-		local item = snapshot.packages[platform] -- 534
-		if not item then -- 534
-			return ____awaiter_resolve(nil, nil) -- 534
-		end -- 534
-		return ____awaiter_resolve( -- 534
-			nil, -- 534
-			prepareFromGitHub(item, options) -- 536
-		) -- 536
-	end) -- 536
-end -- 522
+			emit(options, 0.9, "Verifying update package", "GitHub") -- 515
+			local verified = __TS__Await(verifyPackage(candidatePath, item, options)) -- 516
+			if not verified.success then -- 516
+				____hasReturned = true -- 517
+				____returnValue = packageFailure(options, "GitHub", "integrity") -- 517
+				return -- 517
+			end -- 517
+			keepPackage = true -- 518
+			____hasReturned = true -- 519
+			____returnValue = {source = "GitHub", file = target, cleanupPath = candidatePath} -- 519
+			return -- 519
+		end) -- 519
+		____try = ____try.finally( -- 519
+			____try, -- 519
+			function() -- 519
+				return __TS__AsyncAwaiter(function() -- 519
+					if not keepPackage then -- 519
+						discardDownload(candidatePath) -- 521
+					end -- 521
+				end) -- 521
+			end -- 521
+		) -- 521
+		__TS__Await(____try) -- 504
+		if ____hasReturned then -- 504
+			return ____awaiter_resolve(nil, ____returnValue) -- 504
+		end -- 504
+	end) -- 504
+end -- 497
+____exports.prepareUpdatePackage = function(snapshot, platform, options) -- 525
+	if options == nil then -- 525
+		options = {} -- 528
+	end -- 528
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 528
+		Content:mkdir(Path(Content.writablePath, ".download")) -- 530
+		if options.isCanceled and options:isCanceled() then -- 530
+			return ____awaiter_resolve(nil, nil) -- 530
+		end -- 530
+		if snapshot.source == "AtomGit" then -- 530
+			local item = snapshot.manifest.packages[platform] -- 533
+			if not item then -- 533
+				return ____awaiter_resolve(nil, nil) -- 533
+			end -- 533
+			return ____awaiter_resolve( -- 533
+				nil, -- 533
+				prepareFromAtomGit( -- 535
+					item.ref, -- 535
+					function(_path, commit) return commit == item.commit and item or nil end, -- 535
+					options -- 535
+				) -- 535
+			) -- 535
+		end -- 535
+		local item = snapshot.packages[platform] -- 537
+		if not item then -- 537
+			return ____awaiter_resolve(nil, nil) -- 537
+		end -- 537
+		return ____awaiter_resolve( -- 537
+			nil, -- 537
+			prepareFromGitHub(item, options) -- 539
+		) -- 539
+	end) -- 539
+end -- 525
 --- Resolve an exact build even when the stable channel has already advanced.
-____exports.preparePinnedUpdatePackage = function(version, revision, platform, options, source) -- 540
-	if options == nil then -- 540
-		options = {} -- 544
-	end -- 544
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 544
-		local root = Path(Content.writablePath, ".download") -- 547
-		if not Content:mkdir(root) and not Content:isdir(root) then -- 547
-			return ____awaiter_resolve( -- 547
-				nil, -- 547
-				packageFailure(options, source or "AtomGit", "storage") -- 548
-			) -- 548
-		end -- 548
-		local file = updatePackageFilename(version, platform) -- 549
-		local cached = ____exports.loadCachedUpdateManifest().snapshot -- 550
-		local ____temp_14 -- 551
-		if (cached and cached.source) == "AtomGit" and cached.manifest.version == version and cached.manifest.revision == revision then -- 551
-			____temp_14 = cached.manifest.packages[platform] -- 552
-		else -- 552
-			____temp_14 = nil -- 552
-		end -- 552
-		local item = ____temp_14 -- 551
-		local preferGitHub = item ~= nil and (source == "GitHub" or source == nil and not localeIsChinese(App.locale)) -- 553
-		if item and preferGitHub then -- 553
-			local prepared = __TS__Await(prepareFromGitHub(item, options)) -- 555
-			if prepared or source == "GitHub" then -- 555
-				return ____awaiter_resolve(nil, prepared) -- 555
-			end -- 555
+____exports.preparePinnedUpdatePackage = function(version, revision, platform, options, source) -- 543
+	if options == nil then -- 543
+		options = {} -- 547
+	end -- 547
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 547
+		local root = Path(Content.writablePath, ".download") -- 550
+		if not Content:mkdir(root) and not Content:isdir(root) then -- 550
+			return ____awaiter_resolve( -- 550
+				nil, -- 550
+				packageFailure(options, source or "AtomGit", "storage") -- 551
+			) -- 551
+		end -- 551
+		local file = updatePackageFilename(version, platform) -- 552
+		local cached = ____exports.loadCachedUpdateManifest().snapshot -- 553
+		local ____temp_14 -- 554
+		if (cached and cached.source) == "AtomGit" and cached.manifest.version == version and cached.manifest.revision == revision then -- 554
+			____temp_14 = cached.manifest.packages[platform] -- 555
+		else -- 555
+			____temp_14 = nil -- 555
 		end -- 555
-		local ref = (((("refs/tags/" .. version) .. "-") .. tostring(revision)) .. "-") .. platform -- 558
-		local prepared = __TS__Await(prepareFromAtomGit( -- 559
-			ref, -- 559
-			function(path, commit) -- 559
-				if item and item.commit ~= commit then -- 559
-					return nil -- 560
-				end -- 560
-				local metadata = Path(path, "package.json") -- 561
-				local text = Content:exist(metadata) and Content:read(metadata, 0, 4097) or nil -- 562
-				if not text or #text > 4096 then -- 562
+		local item = ____temp_14 -- 554
+		local preferGitHub = item ~= nil and (source == "GitHub" or source == nil and not localeIsChinese(App.locale)) -- 556
+		if item and preferGitHub then -- 556
+			local prepared = __TS__Await(prepareFromGitHub(item, options)) -- 558
+			if prepared or source == "GitHub" then -- 558
+				return ____awaiter_resolve(nil, prepared) -- 558
+			end -- 558
+		end -- 558
+		local ref = (((("refs/tags/" .. version) .. "-") .. tostring(revision)) .. "-") .. platform -- 561
+		local prepared = __TS__Await(prepareFromAtomGit( -- 562
+			ref, -- 562
+			function(path, commit) -- 562
+				if item and item.commit ~= commit then -- 562
 					return nil -- 563
 				end -- 563
-				local data, ____error = json.decode(text) -- 564
-				if ____error ~= nil or type(data) ~= "table" or data == nil then -- 564
-					return nil -- 565
-				end -- 565
-				local pkg = data -- 566
-				if pkg.schemaVersion ~= 1 or pkg.platform ~= platform or pkg.version ~= version or pkg.revision ~= revision or pkg.file ~= file or type(pkg.size) ~= "number" or pkg.size < 1 or pkg.size > 2 * 1024 * 1024 * 1024 or math.floor(pkg.size) ~= pkg.size or type(pkg.sha256) ~= "string" or #pkg.sha256 ~= 64 or (string.match(pkg.sha256, "^[0-9a-f]+$")) == nil then -- 566
-					return nil -- 570
-				end -- 570
-				if item and (item.sha256 ~= pkg.sha256 or item.size ~= pkg.size) then -- 570
-					return nil -- 571
-				end -- 571
-				return {file = file, size = pkg.size, sha256 = pkg.sha256} -- 572
-			end, -- 559
-			options, -- 573
-			source == "GitHub" and version or nil -- 573
-		)) -- 573
-		local ____prepared_16 = prepared -- 574
-		if ____prepared_16 == nil then -- 574
-			local ____temp_15 -- 574
-			if source == nil and item and not preferGitHub then -- 574
-				____temp_15 = __TS__Await(prepareFromGitHub(item, options)) -- 574
-			else -- 574
-				____temp_15 = nil -- 574
-			end -- 574
-			____prepared_16 = ____temp_15 -- 574
-		end -- 574
-		return ____awaiter_resolve(nil, ____prepared_16) -- 574
-	end) -- 574
-end -- 540
-return ____exports -- 540
+				local metadata = Path(path, "package.json") -- 564
+				local text = Content:exist(metadata) and Content:read(metadata, 0, 4097) or nil -- 565
+				if not text or #text > 4096 then -- 565
+					return nil -- 566
+				end -- 566
+				local data, ____error = json.decode(text) -- 567
+				if ____error ~= nil or type(data) ~= "table" or data == nil then -- 567
+					return nil -- 568
+				end -- 568
+				local pkg = data -- 569
+				if pkg.schemaVersion ~= 1 or pkg.platform ~= platform or pkg.version ~= version or pkg.revision ~= revision or pkg.file ~= file or type(pkg.size) ~= "number" or pkg.size < 1 or pkg.size > 2 * 1024 * 1024 * 1024 or math.floor(pkg.size) ~= pkg.size or type(pkg.sha256) ~= "string" or #pkg.sha256 ~= 64 or (string.match(pkg.sha256, "^[0-9a-f]+$")) == nil then -- 569
+					return nil -- 573
+				end -- 573
+				if item and (item.sha256 ~= pkg.sha256 or item.size ~= pkg.size) then -- 573
+					return nil -- 574
+				end -- 574
+				return {file = file, size = pkg.size, sha256 = pkg.sha256} -- 575
+			end, -- 562
+			options, -- 576
+			source == "GitHub" and version or nil -- 576
+		)) -- 576
+		local ____prepared_16 = prepared -- 577
+		if ____prepared_16 == nil then -- 577
+			local ____temp_15 -- 577
+			if source == nil and item and not preferGitHub then -- 577
+				____temp_15 = __TS__Await(prepareFromGitHub(item, options)) -- 577
+			else -- 577
+				____temp_15 = nil -- 577
+			end -- 577
+			____prepared_16 = ____temp_15 -- 577
+		end -- 577
+		return ____awaiter_resolve(nil, ____prepared_16) -- 577
+	end) -- 577
+end -- 543
+return ____exports -- 543
