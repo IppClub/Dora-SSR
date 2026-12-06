@@ -92,10 +92,18 @@ export function start(repository?: string) {
 			text(zh ? "支持 GitHub、AtomGit、Gitee 和 GitCode 的公开 HTTPS 仓库。" : "Public HTTPS repositories on GitHub, AtomGit, Gitee and GitCode.", 12);
 		} else text(url, 12);
 		if (phase === "busy") {
-			text(zh ? "下载 → 校验 → 导入" : "Clone → Verify → Import", 13);
-			if (operation?.phase === "clone") {
-				if (shownGitMessage) text(shownGitMessage, 13);
-				if (shownBytes) text(shownBytes, 13);
+			if (operation?.phase === "verify") {
+				text(zh ? "✓ 下载完成" : "✓ Download complete", 14, 0x9cddb6);
+				text(zh ? "正在校验项目" : "Verifying project", 27, 0x9cdaff);
+				text(zh ? "正在检查仓库内容，通过后将导入工作区。" : "Checking repository contents before adding the project to the workspace.");
+			} else {
+				if (shownBytes) {
+					text(zh ? "已传输" : "Transferred", 14);
+					text(shownBytes, 32, 0xffdf6b);
+				} else {
+					text(zh ? "等待 Git 传输数据" : "Waiting for Git data", 23, 0xffdf6b);
+				}
+				if (shownGitMessage) text(shownGitMessage, 14);
 			}
 		}
 		if (phase === "ready") {
