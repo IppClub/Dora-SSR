@@ -6173,6 +6173,7 @@ export const enum CacheResourceTypeSafeUnload {
 
 /**
  * 用于管理各种游戏资源缓存的单例实例。
+ * 启用 Model3D 支持的 Web Player 也提供此接口。
  */
 class Cache {
 	private constructor();

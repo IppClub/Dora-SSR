@@ -188,6 +188,9 @@ void Cache::loadAsync(String filename, const std::function<void(bool)>& callback
 				callback(false);
 				break;
 		}
+	} else {
+		Error("resource is not supported: \"{}\".", filename.toString());
+		callback(false);
 	}
 }
 

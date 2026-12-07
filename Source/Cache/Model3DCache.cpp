@@ -394,7 +394,12 @@ bool Model3DCache::updateUploads() {
 	}
 	using Clock = std::chrono::steady_clock;
 	constexpr auto TimeBudget = std::chrono::microseconds(2000);
+#if BX_PLATFORM_EMSCRIPTEN
+	// Allow larger texture regions per browser frame while retaining the time cap.
+	constexpr uint64_t ByteBudget = 4 * 1024 * 1024;
+#else
 	constexpr uint64_t ByteBudget = 512 * 1024;
+#endif
 	constexpr uint64_t MinimumChunkBudget = 256;
 	constexpr uint32_t MaximumSteps = 256;
 	const auto deadline = Clock::now() + TimeBudget;
