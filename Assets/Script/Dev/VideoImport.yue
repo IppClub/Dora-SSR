@@ -8,9 +8,12 @@ converting = {}
 convert = (path) ->
 	return success: false, code: "unsupported" unless App.platform in ["Windows", "macOS", "Linux"]
 	return success: false, code: "invalid" unless type(path) == "string" and Path\getExt(path)\lower! == "mp4"
-	path = Content\getFullPath path
-	return success: false, code: "invalid" unless Content\exist(path) and not Content\isdir(path)
+	workspace = Content.writablePath
+	path = Path(workspace, path) unless Content\isAbsolutePath path
+	path = Path\resolveWithin path, workspace
+	return success: false, code: "invalid" unless path ~= "" and Path\getExt(path) == "mp4" and Content\exist(path) and not Content\isdir(path)
 	target = Path\replaceExt path, "ogv"
+	return success: false, code: "storage" unless Path\resolveWithin(target, workspace) == target
 	return success: false, code: "exists" if Content\exist(target) or converting[target]
 	converting[target] = true
 	handle = nil
@@ -19,11 +22,11 @@ convert = (path) ->
 		if handle
 			Process\stop handle, "kill-tree"
 			Process\destroy handle
-		Content\remove temporary if temporary and Content\exist temporary
+		Content\remove temporary if temporary and Path\resolveWithin(temporary, workspace) == temporary and Content\exist temporary
 		converting[target] = nil
 	-- Keep partial output out of the resource tree until encoding succeeds.
 	staging = target .. ".importing"
-	return success: false, code: "storage" if Content\exist staging
+	return success: false, code: "storage" if Path\resolveWithin(staging, workspace) ~= staging or Content\exist staging
 	temporary = staging
 	handle = Process\spawn
 		program: "ffmpeg"
@@ -47,6 +50,7 @@ convert = (path) ->
 			return success: false, code: "storage" if errors\find message, 1, true
 		return success: false, code: "decode"
 	return success: false, code: "exists" if Content\exist target
+	return success: false, code: "storage" unless Path\resolveWithin(temporary, workspace) == temporary and Path\resolveWithin(target, workspace) == target
 	return success: false, code: "storage" unless Content\move temporary, target
 	success: true, path: target
 

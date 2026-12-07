@@ -7993,6 +7993,12 @@ interface Path {
 	 */
 	getRelative(path: string, base: string): string;
 
+	/**
+	 * Resolves an absolute path within an existing absolute root, following symbolic links.
+	 * Returns an empty string when the path is invalid or resolves outside the root.
+	 */
+	resolveWithin(path: string, root: string): string;
+
 	/** Input: /a/b/c.TXT, lua output: /a/b/c.lua
 	 * @param path The input file path.
 	 * @param newExt The new file extension to add to file path.
