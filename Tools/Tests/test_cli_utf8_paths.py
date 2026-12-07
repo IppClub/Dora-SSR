@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Compile the actual CLI filesystem functions with MSVC and test their Lua API.
+"""Compile the actual CLI filesystem functions and test their Lua API.
 
-Windows: py Tools/Tests/test_cli_utf8_paths.py
+MSVC:   py Tools/Tests/test_cli_utf8_paths.py
+MinGW:  py Tools/Tests/test_cli_utf8_paths.py --compiler mingw
 --module-output exports the same functions for smoke tests in an installed Dora.
 No engine service is needed for the regression suite.
 """
@@ -31,7 +32,7 @@ def lua_string(value):
     return "[[" + str(value).replace("\\", "/") + "]]"
 
 
-def compile_native(directory, application):
+def compile_native(directory, application, compiler="msvc"):
     native = "\n".join(production_function(application, signature) for signature in (
         "std::string cliGetString(", "std::string cliPathString(",
         "fs::path cliAbsolutePath(", "void cliPushFileError(",
@@ -63,6 +64,15 @@ int main(int argc, char** argv) {
                 'namespace fs = std::filesystem;\n#define s_cast static_cast\n')
     source = directory / "paths.cpp"
     source.write_text(preamble + native + driver, encoding="utf-8")
+    if compiler == "mingw":
+        cc, cxx = os.environ.get("CC", "gcc"), os.environ.get("CXX", "g++")
+        subprocess.run([cc, "-std=gnu11", "-O0", "-c", "-I", str(LUA),
+                        *map(str, LUA.glob("*.c"))], cwd=directory, check=True)
+        common = [cxx, "-std=c++20", "-O0", "-I", str(LUA), str(source),
+                  *map(str, directory.glob("*.o")), "-static-libgcc", "-static-libstdc++"]
+        subprocess.run([*common, "-o", "paths.exe"], cwd=directory, check=True)
+        subprocess.run([*common, "-shared", "-o", "paths.dll"], cwd=directory, check=True)
+        return directory / "paths.exe", directory / "paths.dll"
     vswhere = Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)")) / (
         "Microsoft Visual Studio/Installer/vswhere.exe")
     installation = subprocess.check_output([
@@ -127,15 +137,16 @@ print("PASS: cwd, absolute, stat, mkdir, binary I/O, listing, mtime, failure res
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compiler", choices=("msvc", "mingw"), default="msvc")
     parser.add_argument("--module-output", type=Path)
     args = parser.parse_args()
     if os.name != "nt":
-        print("SKIP: this regression targets Windows MSVC path conversion")
+        print("SKIP: this regression targets Windows path conversion")
         return
     application = (ROOT / "Source/Basic/Application.cpp").read_text(encoding="utf-8")
     with tempfile.TemporaryDirectory(prefix="dora-cli-paths-") as temporary:
         directory = Path(temporary)
-        executable, module = compile_native(directory, application)
+        executable, module = compile_native(directory, application, args.compiler)
         script = directory / "test.lua"
         for name in ("ascii", "with space", "中文", "中文父目录/ascii"):
             project = directory / name
@@ -149,7 +160,7 @@ def main():
             assert result.stdout.startswith(b"PASS:"), result.stdout
             # A self-consistent encoding bug must not write to a mojibake path.
             assert (project / "目录/子目录/文件.txt").read_bytes() == "内容\0end".encode("utf-8")
-            print("PASS:", name)
+            print(f"PASS [{args.compiler}]:", name)
         if args.module_output:
             import shutil
             args.module_output.parent.mkdir(parents=True, exist_ok=True)
