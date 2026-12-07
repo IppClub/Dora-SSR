@@ -327,7 +327,7 @@ void *open(const DoraGodotConfig *config) {
     print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d",uint64_t(runtime.instance->get_instance_id()),uint64_t(runtime.tree->get_instance_id())));
 #endif
     runtime.tree->set_pause(false);
-    runtime.root->set_transparent_background(true); runtime.root->set_disable_input(false);
+    runtime.root->set_disable_input(false);
     for (int i=0;i<3;++i) { runtime.instance->iteration(); if (!draw()) { runtime.error="Godot warmup draw failed"; return nullptr; } }
     RID texture=output.texture(runtime.root);
     runtime.source=(uint32_t)RenderingServer::get_singleton()->texture_get_native_handle(texture);

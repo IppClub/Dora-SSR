@@ -23,6 +23,12 @@ func material3d_set_emissive(slf: i64, val: i32)
 #wa:import dora material3d_get_emissive
 func material3d_get_emissive(slf: i64) => i32
 
+#wa:import dora material3d_set_emissive_intensity
+func material3d_set_emissive_intensity(slf: i64, val: f32)
+
+#wa:import dora material3d_get_emissive_intensity
+func material3d_get_emissive_intensity(slf: i64) => f32
+
 #wa:import dora material3d_set_metallic
 func material3d_set_metallic(slf: i64, val: f32)
 
@@ -118,6 +124,16 @@ func Material3D.SetEmissive(val: Color3) {
 /// Gets the emissive color factor.
 func Material3D.GetEmissive() => Color3 {
 	return NewColor3(material3d_get_emissive(*this.raw))
+}
+
+/// Sets the intensity multiplier for emissive color (defaults to 1).
+func Material3D.SetEmissiveIntensity(val: f32) {
+	material3d_set_emissive_intensity(*this.raw, val)
+}
+
+/// Gets the intensity multiplier for emissive color (defaults to 1).
+func Material3D.GetEmissiveIntensity() => f32 {
+	return material3d_get_emissive_intensity(*this.raw)
 }
 
 /// Sets the metallic factor.

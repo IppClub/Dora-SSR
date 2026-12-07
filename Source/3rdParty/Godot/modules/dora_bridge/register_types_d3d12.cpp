@@ -272,7 +272,7 @@ void *open(const DoraGodotConfig *config) {
         runtime.tree=Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());runtime.root=runtime.tree->get_root();
     }
     if(!runtime.device && !prepare_device(config->native_device)) return nullptr;
-    runtime.tree->set_pause(false);runtime.root->set_transparent_background(true);runtime.root->set_disable_input(false);
+    runtime.tree->set_pause(false);runtime.root->set_disable_input(false);
     // Do not submit a temporary Windows swap-chain/offscreen draw before the
     // host-owned textures are imported. In particular, ARM64 WARP can execute
     // that queued work asynchronously after open() returns. The scene still
