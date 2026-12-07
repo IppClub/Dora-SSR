@@ -2286,14 +2286,14 @@ HttpServer\post "/assets/files", (req): success: false ->
 			fullPath
 		return success: true, :files
 
-HttpServer\post "/assets", ->
+HttpServer\post "/assets", (req) ->
 	import "Script.Dev.Entry"
 	engineDev = Entry.getEngineDev!
 	workspace = if isIDEWebViewProfilePath Content.writablePath
 		{}
 	else
 		visitAssets Content.writablePath, true, nil, false
-	zh = App.locale\match("^zh")?
+	zh = (type(req.body) == "table" and type(req.body.language) == "string" and req.body.language or App.locale)\match("^zh")?
 	readme = visitAssets (Path Content.assetPath, "Doc", zh and "zh-Hans" or "en"), false, true
 	readme.title = zh and "说明文档" or "Readme"
 	apiDoc = visitAssets (Path Content.assetPath, "Script", "Lib", "Dora", zh and "zh-Hans" or "en"), false, true

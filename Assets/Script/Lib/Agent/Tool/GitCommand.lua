@@ -5,6 +5,7 @@ local __TS__StringTrim = ____lualib.__TS__StringTrim -- 1
 local __TS__StringSlice = ____lualib.__TS__StringSlice -- 1
 local __TS__StringEndsWith = ____lualib.__TS__StringEndsWith -- 1
 local __TS__StringStartsWith = ____lualib.__TS__StringStartsWith -- 1
+local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local __TS__Promise = ____lualib.__TS__Promise -- 1
 local __TS__New = ____lualib.__TS__New -- 1
 local __TS__ArrayFilter = ____lualib.__TS__ArrayFilter -- 1
@@ -16,6 +17,7 @@ local __TS__Await = ____lualib.__TS__Await -- 1
 local __TS__ArrayPush = ____lualib.__TS__ArrayPush -- 1
 local ____exports = {} -- 1
 local ____Dora = require("Dora") -- 2
+local App = ____Dora.App -- 2
 local Content = ____Dora.Content -- 2
 local DB = ____Dora.DB -- 2
 local Path = ____Dora.Path -- 2
@@ -215,460 +217,542 @@ local function getGitHeadCommit(repoPath) -- 153
 	end -- 164
 	return head ~= "" and head or nil -- 166
 end -- 153
-local function runGitAndWait(repoPath, command, onStatus, isCancelled, timeout) -- 169
-	if timeout == nil then -- 169
-		timeout = 600 -- 174
+local function gitTransferStage(status) -- 173
+	if status.state ~= "running" then -- 173
+		return nil -- 174
 	end -- 174
-	return __TS__New( -- 176
-		__TS__Promise, -- 176
-		function(____, resolve) -- 176
-			local status -- 177
-			local jobId = 0 -- 178
-			local settled = false -- 179
-			local canceled = false -- 180
-			local function finish(result) -- 181
-				if settled then -- 181
-					return -- 182
-				end -- 182
-				settled = true -- 183
-				resolve(nil, result) -- 184
-			end -- 181
-			local function finishFromStatus() -- 186
-				local state = toStr(status and status.state) -- 187
-				if state == "done" then -- 187
-					finish({success = true, status = status}) -- 189
-					return true -- 190
-				end -- 190
-				if state == "error" or state == "canceled" then -- 190
-					local errorMessage = toStr(status and status.error) -- 193
-					local statusMessage = toStr(status and status.message) -- 194
-					finish({success = false, message = errorMessage ~= "" and errorMessage or (statusMessage ~= "" and statusMessage or (state == "canceled" and "git command canceled" or "git command failed")), status = status, interrupted = state == "canceled"}) -- 195
-					return true -- 201
-				end -- 201
-				return false -- 203
-			end -- 186
-			jobId = Git:run( -- 205
-				repoPath, -- 205
-				command, -- 205
-				function(nextStatus) -- 205
-					status = nextStatus -- 206
-					if onStatus then -- 206
-						onStatus(status) -- 207
-					end -- 207
-					return finishFromStatus() -- 208
-				end, -- 205
-				"" -- 209
-			) -- 209
-			if jobId == nil or jobId <= 0 then -- 209
-				finish({success = false, message = "failed to start git command"}) -- 211
-				return -- 212
+	local message = string.lower(status.message or "") -- 175
+	if message == "running git clone" or message == "starting clone" then -- 175
+		return "connecting" -- 176
+	end -- 176
+	if message == "downloading lfs objects" then -- 176
+		return "lfs-batch" -- 177
+	end -- 177
+	if __TS__StringStartsWith(message, "downloading lfs objects ") then -- 177
+		return "lfs-download" -- 178
+	end -- 178
+	local sideband = string.gsub(message, "^remote:%s*", "") -- 179
+	local stage = string.match(sideband, "^(%a+) objects") -- 180
+	if stage == "enumerating" or stage == "counting" or stage == "compressing" or stage == "receiving" then -- 180
+		return stage -- 181
+	end -- 181
+	if __TS__StringStartsWith(sideband, "total ") then -- 181
+		return "pack" -- 182
+	end -- 182
+	return nil -- 183
+end -- 173
+local function createGitDownloadWatchdog() -- 186
+	local stage -- 187
+	local lastActivity = App.runningTime -- 188
+	local lastProgress = 0 -- 189
+	local lastBytes = 0 -- 190
+	return { -- 191
+		observe = function(self, status) -- 192
+			local nextStage = gitTransferStage(status) -- 193
+			local bytes = status.transferredBytes or 0 -- 194
+			local message = status.message or "" -- 196
+			local percent = string.match(message, "(%d+)%%") -- 197
+			local lfsCount = string.match(message, "^downloading LFS objects (%d+)/") -- 198
+			local progress = tonumber(percent or lfsCount) or 0 -- 199
+			if nextStage ~= stage then -- 199
+				stage = nextStage -- 201
+				lastActivity = App.runningTime -- 202
+				lastBytes = bytes -- 203
+				lastProgress = progress -- 204
+			elseif bytes > lastBytes or progress > lastProgress then -- 204
+				lastActivity = App.runningTime -- 206
+				lastBytes = math.max(bytes, lastBytes) -- 207
+				lastProgress = math.max(progress, lastProgress) -- 208
+			end -- 208
+		end, -- 192
+		hasTimedOut = function(self) -- 211
+			if stage == nil then -- 211
+				return false -- 212
 			end -- 212
-			if not status then -- 212
-				local kind = string.match(command, "^(%S+)") -- 215
-				status = { -- 216
-					id = jobId, -- 217
-					state = "queued", -- 218
-					kind = toStr(kind), -- 219
-					repoPath = repoPath, -- 220
-					progress = 0, -- 221
-					message = "queued" -- 222
-				} -- 222
-			end -- 222
-			if onStatus then -- 222
-				onStatus(status) -- 225
-			end -- 225
-			local startedAt = os.time() -- 226
-			local lastEmitAt = startedAt -- 227
-			Director.systemScheduler:schedule(function() -- 228
-				if settled then -- 228
-					return true -- 229
+			local idleLimit = stage == "connecting" and 90 or 120 -- 213
+			return App.runningTime - lastActivity >= idleLimit -- 214
+		end -- 211
+	} -- 211
+end -- 186
+local function runGitAndWait(repoPath, command, onStatus, isCancelled, timeout, watchDownload) -- 219
+	if watchDownload == nil then -- 219
+		watchDownload = false -- 225
+	end -- 225
+	return __TS__New( -- 227
+		__TS__Promise, -- 227
+		function(____, resolve) -- 227
+			local download = watchDownload and createGitDownloadWatchdog() or nil -- 228
+			local ____timeout_1 = timeout -- 229
+			if ____timeout_1 == nil then -- 229
+				local ____watchDownload_0 -- 229
+				if watchDownload then -- 229
+					____watchDownload_0 = nil -- 229
+				else -- 229
+					____watchDownload_0 = 600 -- 229
 				end -- 229
-				if not canceled and isCancelled and isCancelled() then -- 229
-					canceled = true -- 231
-					Git:cancel(jobId) -- 232
-					finish({success = false, message = "git command canceled", status = status, interrupted = true}) -- 233
-					return true -- 234
-				end -- 234
-				if finishFromStatus() then -- 234
-					return true -- 236
+				____timeout_1 = ____watchDownload_0 -- 229
+			end -- 229
+			local totalTimeout = ____timeout_1 -- 229
+			local startedAt = App.runningTime -- 230
+			local status -- 231
+			local jobId = 0 -- 232
+			local settled = false -- 233
+			local stopRequest -- 234
+			local function finish(result) -- 235
+				if settled then -- 235
+					return -- 236
 				end -- 236
-				local nowTime = os.time() -- 237
-				if nowTime - startedAt >= timeout then -- 237
-					Git:cancel(jobId) -- 239
-					finish({success = false, message = "git command timed out", status = status}) -- 240
-					return true -- 241
-				end -- 241
-				if onStatus and status and nowTime > lastEmitAt then -- 241
-					lastEmitAt = nowTime -- 244
-					onStatus(status) -- 245
-				end -- 245
-				return false -- 247
-			end) -- 228
-		end -- 176
-	) -- 176
-end -- 169
-local function encodeJSON(obj) -- 252
-	local text = safeJsonEncode(obj) -- 253
-	return text -- 254
-end -- 252
-local function formatGitStatusOutput(status) -- 257
-	if not status then -- 257
-		return "" -- 258
-	end -- 258
-	local lines = {} -- 259
-	local state = toStr(status.state) -- 260
-	local kind = toStr(status.kind) -- 261
-	local message = toStr(status.message) -- 262
-	local errorMessage = toStr(status.error) -- 263
-	if kind ~= "" or state ~= "" then -- 263
-		lines[#lines + 1] = table.concat( -- 265
-			__TS__ArrayFilter( -- 265
-				{kind, state}, -- 265
-				function(____, item) return item ~= "" end -- 265
-			), -- 265
-			": " -- 265
-		) -- 265
-	end -- 265
-	if message ~= "" then -- 265
-		lines[#lines + 1] = message -- 267
-	end -- 267
-	if errorMessage ~= "" then -- 267
-		lines[#lines + 1] = errorMessage -- 268
-	end -- 268
-	local data = status.data -- 269
-	if data ~= nil then -- 269
-		local dataText = encodeJSON(data) -- 271
-		lines[#lines + 1] = dataText ~= nil and dataText or tostring(data) -- 272
-	end -- 272
-	return truncateCommandOutput(table.concat(lines, "\n")) -- 274
-end -- 257
-local function emitGitProgress(mode, operationId, onProgress, status) -- 277
-	if not onProgress then -- 277
-		return -- 283
-	end -- 283
-	local progress = type(status.progress) == "number" and status.progress or nil -- 284
-	local kind = toStr(status.kind) -- 285
-	local message = toStr(status.message) -- 286
-	local state = toStr(status.state) -- 287
-	local jobId = type(status.id) == "number" and status.id or nil -- 288
-	onProgress({ -- 289
-		state = "running", -- 290
-		mode = mode, -- 291
-		operationId = operationId, -- 292
-		stage = kind ~= "" and kind or "git", -- 293
-		message = message ~= "" and message or (state ~= "" and state or "running"), -- 294
-		progress = progress, -- 295
-		jobId = jobId, -- 296
-		gitState = state ~= "" and state or nil, -- 297
-		gitKind = kind ~= "" and kind or nil -- 298
-	}) -- 298
-end -- 277
-local function cloneGitToTarget(req) -- 302
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 302
-		local parsed = parseGitCloneCommand(req.command) -- 310
-		if parsed == nil then -- 310
-			return ____awaiter_resolve(nil, nil) -- 310
-		end -- 310
-		if not parsed.success then -- 310
-			return ____awaiter_resolve(nil, { -- 310
-				success = false, -- 313
-				mode = "git", -- 313
-				output = "", -- 313
-				message = parsed.message, -- 313
-				phase = "validate" -- 313
-			}) -- 313
-		end -- 313
-		local target = resolveWorkspaceFilePath(req.workDir, parsed.target) -- 315
-		if not target then -- 315
-			return ____awaiter_resolve(nil, { -- 315
-				success = false, -- 317
-				mode = "git", -- 317
-				output = "", -- 317
-				message = "invalid clone target path", -- 317
-				phase = "validate" -- 317
-			}) -- 317
-		end -- 317
-		if Content:exist(target) then -- 317
-			return ____awaiter_resolve(nil, { -- 317
-				success = false, -- 320
-				mode = "git", -- 320
-				output = "", -- 320
-				message = "target already exists", -- 320
-				phase = "validate" -- 320
-			}) -- 320
-		end -- 320
-		local targetParent = Path:getPath(target) -- 322
-		if not ensureDirPath(targetParent) then -- 322
-			return ____awaiter_resolve(nil, {success = false, mode = "git", output = "", message = "failed to create target parent directory"}) -- 322
-		end -- 322
-		local tempRoot = getAgentDownloadTempRoot() -- 326
-		if not ensureDirPath(tempRoot) then -- 326
-			return ____awaiter_resolve(nil, {success = false, mode = "git", output = "", message = "failed to create agent download temp directory"}) -- 326
-		end -- 326
-		local tempPath = Path(tempRoot, req.operationId .. ".repo") -- 330
-		Content:remove(tempPath) -- 331
-		local depth = parsed.depth or "1" -- 332
-		local ____array_6 = __TS__SparseArrayNew( -- 332
-			"clone", -- 334
-			quoteGitArg(parsed.url), -- 335
-			quoteGitArg(Path:getFilename(tempPath)), -- 336
-			table.unpack(parsed.ref ~= nil and parsed.ref ~= "" and ({ -- 337
-				"-b", -- 337
-				quoteGitArg(parsed.ref) -- 337
-			}) or ({})) -- 337
-		) -- 337
-		__TS__SparseArrayPush( -- 337
-			____array_6, -- 337
-			table.unpack(depth ~= "" and ({ -- 338
+				settled = true -- 237
+				resolve(nil, result) -- 238
+			end -- 235
+			local function requestStop(message, interrupted) -- 240
+				stopRequest = {message = message, interrupted = interrupted} -- 241
+				Git:cancel(jobId) -- 242
+				if not watchDownload then -- 242
+					finish({success = false, message = message, status = status, interrupted = interrupted}) -- 244
+				end -- 244
+			end -- 240
+			local function finishFromStatus() -- 246
+				local state = toStr(status and status.state) -- 247
+				if state ~= "done" and state ~= "error" and state ~= "canceled" then -- 247
+					return false -- 248
+				end -- 248
+				if stopRequest then -- 248
+					finish(__TS__ObjectAssign({success = false}, stopRequest, {status = status})) -- 250
+					return true -- 251
+				end -- 251
+				if state == "done" then -- 251
+					finish({success = true, status = status}) -- 254
+					return true -- 255
+				end -- 255
+				local errorMessage = toStr(status and status.error) -- 257
+				local statusMessage = toStr(status and status.message) -- 258
+				finish({success = false, message = errorMessage ~= "" and errorMessage or (statusMessage ~= "" and statusMessage or (state == "canceled" and "git command canceled" or "git command failed")), status = status, interrupted = state == "canceled"}) -- 259
+				return true -- 265
+			end -- 246
+			jobId = Git:run( -- 267
+				repoPath, -- 267
+				command, -- 267
+				function(nextStatus) -- 267
+					if download ~= nil then -- 267
+						download:observe(nextStatus) -- 268
+					end -- 268
+					status = nextStatus -- 269
+					if onStatus then -- 269
+						onStatus(status) -- 270
+					end -- 270
+					return finishFromStatus() -- 271
+				end, -- 267
+				"" -- 272
+			) -- 272
+			if jobId == nil or jobId <= 0 then -- 272
+				finish({success = false, message = "failed to start git command"}) -- 274
+				return -- 275
+			end -- 275
+			if not status then -- 275
+				local kind = string.match(command, "^(%S+)") -- 278
+				status = { -- 279
+					id = jobId, -- 280
+					state = "queued", -- 281
+					kind = toStr(kind), -- 282
+					repoPath = repoPath, -- 283
+					progress = 0, -- 284
+					message = "queued" -- 285
+				} -- 285
+			end -- 285
+			if onStatus then -- 285
+				onStatus(status) -- 288
+			end -- 288
+			local lastEmitAt = App.runningTime -- 289
+			Director.systemScheduler:schedule(function() -- 290
+				if settled or finishFromStatus() then -- 290
+					return true -- 291
+				end -- 291
+				if stopRequest then -- 291
+					return false -- 292
+				end -- 292
+				if isCancelled and isCancelled() then -- 292
+					requestStop("git command canceled", true) -- 294
+					return settled -- 295
+				end -- 295
+				local nowTime = App.runningTime -- 297
+				local idle = download and download:hasTimedOut() -- 298
+				if idle or totalTimeout ~= nil and nowTime - startedAt >= totalTimeout then -- 298
+					requestStop(idle and "git download stalled" or "git command timed out") -- 300
+					return settled -- 301
+				end -- 301
+				if onStatus and status and nowTime - lastEmitAt >= 1 then -- 301
+					lastEmitAt = nowTime -- 304
+					onStatus(status) -- 305
+				end -- 305
+				return false -- 307
+			end) -- 290
+		end -- 227
+	) -- 227
+end -- 219
+local function encodeJSON(obj) -- 312
+	local text = safeJsonEncode(obj) -- 313
+	return text -- 314
+end -- 312
+local function formatGitStatusOutput(status) -- 317
+	if not status then -- 317
+		return "" -- 318
+	end -- 318
+	local lines = {} -- 319
+	local state = toStr(status.state) -- 320
+	local kind = toStr(status.kind) -- 321
+	local message = toStr(status.message) -- 322
+	local errorMessage = toStr(status.error) -- 323
+	if kind ~= "" or state ~= "" then -- 323
+		lines[#lines + 1] = table.concat( -- 325
+			__TS__ArrayFilter( -- 325
+				{kind, state}, -- 325
+				function(____, item) return item ~= "" end -- 325
+			), -- 325
+			": " -- 325
+		) -- 325
+	end -- 325
+	if message ~= "" then -- 325
+		lines[#lines + 1] = message -- 327
+	end -- 327
+	if errorMessage ~= "" then -- 327
+		lines[#lines + 1] = errorMessage -- 328
+	end -- 328
+	local data = status.data -- 329
+	if data ~= nil then -- 329
+		local dataText = encodeJSON(data) -- 331
+		lines[#lines + 1] = dataText ~= nil and dataText or tostring(data) -- 332
+	end -- 332
+	return truncateCommandOutput(table.concat(lines, "\n")) -- 334
+end -- 317
+local function emitGitProgress(mode, operationId, onProgress, status) -- 337
+	if not onProgress then -- 337
+		return -- 343
+	end -- 343
+	local progress = type(status.progress) == "number" and status.progress or nil -- 344
+	local kind = toStr(status.kind) -- 345
+	local message = toStr(status.message) -- 346
+	local state = toStr(status.state) -- 347
+	local jobId = type(status.id) == "number" and status.id or nil -- 348
+	onProgress({ -- 349
+		state = "running", -- 350
+		mode = mode, -- 351
+		operationId = operationId, -- 352
+		stage = kind ~= "" and kind or "git", -- 353
+		message = message ~= "" and message or (state ~= "" and state or "running"), -- 354
+		progress = progress, -- 355
+		jobId = jobId, -- 356
+		gitState = state ~= "" and state or nil, -- 357
+		gitKind = kind ~= "" and kind or nil -- 358
+	}) -- 358
+end -- 337
+local function cloneGitToTarget(req) -- 362
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 362
+		local parsed = parseGitCloneCommand(req.command) -- 370
+		if parsed == nil then -- 370
+			return ____awaiter_resolve(nil, nil) -- 370
+		end -- 370
+		if not parsed.success then -- 370
+			return ____awaiter_resolve(nil, { -- 370
+				success = false, -- 373
+				mode = "git", -- 373
+				output = "", -- 373
+				message = parsed.message, -- 373
+				phase = "validate" -- 373
+			}) -- 373
+		end -- 373
+		local target = resolveWorkspaceFilePath(req.workDir, parsed.target) -- 375
+		if not target then -- 375
+			return ____awaiter_resolve(nil, { -- 375
+				success = false, -- 377
+				mode = "git", -- 377
+				output = "", -- 377
+				message = "invalid clone target path", -- 377
+				phase = "validate" -- 377
+			}) -- 377
+		end -- 377
+		if Content:exist(target) then -- 377
+			return ____awaiter_resolve(nil, { -- 377
+				success = false, -- 380
+				mode = "git", -- 380
+				output = "", -- 380
+				message = "target already exists", -- 380
+				phase = "validate" -- 380
+			}) -- 380
+		end -- 380
+		local targetParent = Path:getPath(target) -- 382
+		if not ensureDirPath(targetParent) then -- 382
+			return ____awaiter_resolve(nil, {success = false, mode = "git", output = "", message = "failed to create target parent directory"}) -- 382
+		end -- 382
+		local tempRoot = getAgentDownloadTempRoot() -- 386
+		if not ensureDirPath(tempRoot) then -- 386
+			return ____awaiter_resolve(nil, {success = false, mode = "git", output = "", message = "failed to create agent download temp directory"}) -- 386
+		end -- 386
+		local tempPath = Path(tempRoot, req.operationId .. ".repo") -- 390
+		Content:remove(tempPath) -- 391
+		local depth = parsed.depth or "1" -- 392
+		local ____array_14 = __TS__SparseArrayNew( -- 392
+			"clone", -- 394
+			quoteGitArg(parsed.url), -- 395
+			quoteGitArg(Path:getFilename(tempPath)), -- 396
+			table.unpack(parsed.ref ~= nil and parsed.ref ~= "" and ({ -- 397
+				"-b", -- 397
+				quoteGitArg(parsed.ref) -- 397
+			}) or ({})) -- 397
+		) -- 397
+		__TS__SparseArrayPush( -- 397
+			____array_14, -- 397
+			table.unpack(depth ~= "" and ({ -- 398
 				"--depth",
-				quoteGitArg(depth) -- 338
-			}) or ({})) -- 338
-		) -- 338
-		local command = table.concat( -- 333
-			{__TS__SparseArraySpread(____array_6)}, -- 333
-			" " -- 339
-		) -- 339
-		local ____this_8 -- 339
-		____this_8 = req -- 340
-		local ____opt_7 = ____this_8.onProgress -- 340
-		if ____opt_7 ~= nil then -- 340
-			____opt_7(____this_8, { -- 340
-				state = "pending", -- 341
-				mode = "git", -- 342
-				operationId = req.operationId, -- 343
-				stage = "clone", -- 344
-				message = "clone pending", -- 345
-				progress = 0 -- 346
-			}) -- 346
-		end -- 346
-		local gitRes = __TS__Await(runGitAndWait( -- 348
-			tempRoot, -- 349
-			command, -- 350
-			function(status) return emitGitProgress("git", req.operationId, req.onProgress, status) end, -- 351
-			req.isCancelled, -- 352
-			req.timeoutSeconds -- 353
-		)) -- 353
-		if not gitRes.success then -- 353
-			local cleanupError = cleanupPath(tempPath) -- 356
-			local ____formatGitStatusOutput_result_12 = formatGitStatusOutput(gitRes.status) -- 360
-			local ____temp_13 = gitRes.message or "git clone failed" -- 361
-			local ____gitRes_interrupted_11 = gitRes.interrupted -- 362
-			if not ____gitRes_interrupted_11 then -- 362
-				local ____this_10 -- 362
-				____this_10 = req -- 362
-				local ____opt_9 = ____this_10.isCancelled -- 362
-				____gitRes_interrupted_11 = (____opt_9 and ____opt_9(____this_10)) == true -- 362
-			end -- 362
-			return ____awaiter_resolve(nil, { -- 362
-				success = false, -- 358
-				mode = "git", -- 359
-				output = ____formatGitStatusOutput_result_12, -- 360
-				message = ____temp_13, -- 361
-				interrupted = ____gitRes_interrupted_11, -- 362
-				cleanupError = cleanupError -- 363
-			}) -- 363
-		end -- 363
-		if not Content:move(tempPath, target) then -- 363
-			local cleanupError = cleanupPath(tempPath) -- 367
-			return ____awaiter_resolve( -- 367
-				nil, -- 367
-				{ -- 368
-					success = false, -- 368
-					mode = "git", -- 368
-					output = formatGitStatusOutput(gitRes.status), -- 368
-					message = "failed to move cloned repository into target path", -- 368
-					cleanupError = cleanupError -- 368
-				} -- 368
-			) -- 368
-		end -- 368
-		if not refreshWorkspaceTree(req.workDir) then -- 368
-			Log("Warn", "[execute_command] failed to refresh Web IDE tree after clone target=" .. target) -- 371
-		end -- 371
-		local commit = getGitHeadCommit(target) -- 373
-		local output = table.concat( -- 374
-			__TS__ArrayFilter( -- 374
-				{ -- 374
-					formatGitStatusOutput(gitRes.status), -- 375
-					(("cloned " .. parsed.url) .. " to ") .. parsed.target, -- 375
-					commit ~= nil and "commit " .. commit or "" -- 377
-				}, -- 377
-				function(____, item) return item ~= "" end -- 378
-			), -- 378
-			"\n" -- 378
-		) -- 378
-		return ____awaiter_resolve( -- 378
-			nil, -- 378
-			{ -- 379
-				success = true, -- 379
-				mode = "git", -- 379
-				output = truncateCommandOutput(output) -- 379
-			} -- 379
-		) -- 379
-	end) -- 379
-end -- 302
-local function loadGitProfile() -- 382
-	local rows -- 383
-	do -- 383
-		local function ____catch() -- 383
-			return true, nil -- 387
-		end -- 387
-		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 387
-			rows = DB:query("select name, email from GitProfile where id = 1 limit 1") -- 385
-		end) -- 385
-		if not ____try then -- 385
-			____hasReturned, ____returnValue = ____catch() -- 385
-		end -- 385
-		if ____hasReturned then -- 385
-			return ____returnValue -- 384
-		end -- 384
-	end -- 384
-	if rows == nil or rows[1] == nil then -- 384
-		return nil -- 389
-	end -- 389
-	local name = toStr(rows[1][1]) -- 390
-	local email = toStr(rows[1][2]) -- 391
-	if name == "" and email == "" then -- 391
-		return nil -- 392
-	end -- 392
-	return {name = name, email = email} -- 393
-end -- 382
-local function applyGitProfileToCommit(command) -- 396
-	local args = shellSplit(command) -- 397
-	if args[1] ~= "commit" then -- 397
-		return command -- 398
-	end -- 398
-	local hasName = false -- 399
-	local hasEmail = false -- 400
-	for ____, arg in ipairs(args) do -- 401
-		if arg == "--author-name" then
-			hasName = true -- 402
-		end -- 402
-		if arg == "--author-email" then
-			hasEmail = true -- 403
-		end -- 403
-	end -- 403
-	if hasName and hasEmail then -- 403
-		return command -- 405
-	end -- 405
-	local profile = loadGitProfile() -- 406
-	if not profile then -- 406
-		return command -- 407
-	end -- 407
-	local additions = {} -- 408
-	if not hasName and profile.name ~= "" then -- 408
-		__TS__ArrayPush( -- 410
-			additions, -- 410
-			"--author-name",
-			quoteGitArg(profile.name) -- 410
-		) -- 410
-	end -- 410
-	if not hasEmail and profile.email ~= "" then -- 410
-		__TS__ArrayPush( -- 413
-			additions, -- 413
-			"--author-email",
-			quoteGitArg(profile.email) -- 413
-		) -- 413
-	end -- 413
-	if #additions == 0 then -- 413
-		return command -- 415
-	end -- 415
-	return (command .. " ") .. table.concat(additions, " ") -- 416
-end -- 396
-function ____exports.executeGitCommand(req) -- 419
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 419
-		local command = normalizeGitCommand(req.command or "") -- 428
-		if command == "" then -- 428
-			return ____awaiter_resolve(nil, { -- 428
-				success = false, -- 430
-				mode = "git", -- 430
-				output = "", -- 430
-				message = "missing command", -- 430
-				phase = "validate" -- 430
-			}) -- 430
-		end -- 430
-		local commandArgs = shellSplit(command) -- 432
-		if #commandArgs == 0 or __TS__StringStartsWith(commandArgs[1], "-") then -- 432
-			return ____awaiter_resolve(nil, { -- 432
-				success = false, -- 435
-				mode = "git", -- 436
-				output = "", -- 437
-				message = "top-level Git options such as -C, --git-dir, and --work-tree are not supported; use the project-relative cwd parameter",
-				phase = "validate" -- 439
-			}) -- 439
-		end -- 439
-		local cloneResult = __TS__Await(cloneGitToTarget({ -- 442
-			workDir = req.workDir, -- 443
-			command = command, -- 444
-			operationId = req.operationId, -- 445
-			timeoutSeconds = req.timeoutSeconds, -- 446
-			onProgress = req.onProgress, -- 447
-			isCancelled = req.isCancelled -- 448
-		})) -- 448
-		if cloneResult ~= nil then -- 448
-			return ____awaiter_resolve(nil, cloneResult) -- 448
+				quoteGitArg(depth) -- 398
+			}) or ({})) -- 398
+		) -- 398
+		local command = table.concat( -- 393
+			{__TS__SparseArraySpread(____array_14)}, -- 393
+			" " -- 399
+		) -- 399
+		local ____this_16 -- 399
+		____this_16 = req -- 400
+		local ____opt_15 = ____this_16.onProgress -- 400
+		if ____opt_15 ~= nil then -- 400
+			____opt_15(____this_16, { -- 400
+				state = "pending", -- 401
+				mode = "git", -- 402
+				operationId = req.operationId, -- 403
+				stage = "clone", -- 404
+				message = "clone pending", -- 405
+				progress = 0 -- 406
+			}) -- 406
+		end -- 406
+		local gitRes = __TS__Await(runGitAndWait( -- 408
+			tempRoot, -- 409
+			command, -- 410
+			function(status) return emitGitProgress("git", req.operationId, req.onProgress, status) end, -- 411
+			req.isCancelled, -- 412
+			req.timeoutSeconds, -- 413
+			true -- 414
+		)) -- 414
+		if not gitRes.success then -- 414
+			local cleanupError = cleanupPath(tempPath) -- 417
+			local ____formatGitStatusOutput_result_20 = formatGitStatusOutput(gitRes.status) -- 421
+			local ____temp_21 = gitRes.message or "git clone failed" -- 422
+			local ____gitRes_interrupted_19 = gitRes.interrupted -- 423
+			if not ____gitRes_interrupted_19 then -- 423
+				local ____this_18 -- 423
+				____this_18 = req -- 423
+				local ____opt_17 = ____this_18.isCancelled -- 423
+				____gitRes_interrupted_19 = (____opt_17 and ____opt_17(____this_18)) == true -- 423
+			end -- 423
+			return ____awaiter_resolve(nil, { -- 423
+				success = false, -- 419
+				mode = "git", -- 420
+				output = ____formatGitStatusOutput_result_20, -- 421
+				message = ____temp_21, -- 422
+				interrupted = ____gitRes_interrupted_19, -- 423
+				cleanupError = cleanupError -- 424
+			}) -- 424
+		end -- 424
+		if not Content:move(tempPath, target) then -- 424
+			local cleanupError = cleanupPath(tempPath) -- 428
+			return ____awaiter_resolve( -- 428
+				nil, -- 428
+				{ -- 429
+					success = false, -- 429
+					mode = "git", -- 429
+					output = formatGitStatusOutput(gitRes.status), -- 429
+					message = "failed to move cloned repository into target path", -- 429
+					cleanupError = cleanupError -- 429
+				} -- 429
+			) -- 429
+		end -- 429
+		if not refreshWorkspaceTree(req.workDir) then -- 429
+			Log("Warn", "[execute_command] failed to refresh Web IDE tree after clone target=" .. target) -- 432
+		end -- 432
+		local commit = getGitHeadCommit(target) -- 434
+		local output = table.concat( -- 435
+			__TS__ArrayFilter( -- 435
+				{ -- 435
+					formatGitStatusOutput(gitRes.status), -- 436
+					(("cloned " .. parsed.url) .. " to ") .. parsed.target, -- 436
+					commit ~= nil and "commit " .. commit or "" -- 438
+				}, -- 438
+				function(____, item) return item ~= "" end -- 439
+			), -- 439
+			"\n" -- 439
+		) -- 439
+		return ____awaiter_resolve( -- 439
+			nil, -- 439
+			{ -- 440
+				success = true, -- 440
+				mode = "git", -- 440
+				output = truncateCommandOutput(output) -- 440
+			} -- 440
+		) -- 440
+	end) -- 440
+end -- 362
+local function loadGitProfile() -- 443
+	local rows -- 444
+	do -- 444
+		local function ____catch() -- 444
+			return true, nil -- 448
 		end -- 448
-		local cwd = resolveWorkspaceDirectoryPath(req.workDir, req.cwd) -- 451
-		if not cwd.success then -- 451
-			return ____awaiter_resolve(nil, { -- 451
-				success = false, -- 453
-				mode = "git", -- 453
-				output = "", -- 453
-				cwd = req.cwd, -- 453
-				message = cwd.message, -- 453
-				phase = "validate" -- 453
-			}) -- 453
-		end -- 453
-		command = applyGitProfileToCommit(command) -- 455
-		local ____this_15 -- 455
-		____this_15 = req -- 456
-		local ____opt_14 = ____this_15.onProgress -- 456
-		if ____opt_14 ~= nil then -- 456
-			____opt_14(____this_15, { -- 456
-				state = "pending", -- 457
-				mode = "git", -- 458
-				operationId = req.operationId, -- 459
-				stage = "git", -- 460
-				message = "git command pending", -- 461
-				progress = 0 -- 462
-			}) -- 462
-		end -- 462
-		local gitRes = __TS__Await(runGitAndWait( -- 464
-			cwd.path, -- 465
-			command, -- 466
-			function(status) return emitGitProgress("git", req.operationId, req.onProgress, status) end, -- 467
-			function() -- 468
-				local ____this_17 -- 468
-				____this_17 = req -- 468
-				local ____opt_16 = ____this_17.isCancelled -- 468
-				return (____opt_16 and ____opt_16(____this_17)) == true -- 468
-			end, -- 468
-			req.timeoutSeconds -- 469
-		)) -- 469
-		local output = formatGitStatusOutput(gitRes.status) -- 471
-		if not gitRes.success then -- 471
-			local ____output_21 = output -- 476
-			local ____cwd_relative_22 = cwd.relative -- 477
-			local ____temp_23 = gitRes.message or "git command failed" -- 478
-			local ____gitRes_interrupted_20 = gitRes.interrupted -- 479
-			if not ____gitRes_interrupted_20 then -- 479
-				local ____this_19 -- 479
-				____this_19 = req -- 479
-				local ____opt_18 = ____this_19.isCancelled -- 479
-				____gitRes_interrupted_20 = (____opt_18 and ____opt_18(____this_19)) == true -- 479
-			end -- 479
-			return ____awaiter_resolve(nil, { -- 479
-				success = false, -- 474
-				mode = "git", -- 475
-				output = ____output_21, -- 476
-				cwd = ____cwd_relative_22, -- 477
-				message = ____temp_23, -- 478
-				interrupted = ____gitRes_interrupted_20 -- 479
-			}) -- 479
-		end -- 479
-		if not refreshWorkspaceTree(req.workDir) then -- 479
-			Log("Warn", (("[execute_command] failed to refresh Web IDE tree after Git command workDir=" .. req.workDir) .. " cwd=") .. cwd.relative) -- 483
-		end -- 483
-		return ____awaiter_resolve(nil, {success = true, mode = "git", cwd = cwd.relative, output = output}) -- 483
-	end) -- 483
-end -- 419
-return ____exports -- 419
+		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 448
+			rows = DB:query("select name, email from GitProfile where id = 1 limit 1") -- 446
+		end) -- 446
+		if not ____try then -- 446
+			____hasReturned, ____returnValue = ____catch() -- 446
+		end -- 446
+		if ____hasReturned then -- 446
+			return ____returnValue -- 445
+		end -- 445
+	end -- 445
+	if rows == nil or rows[1] == nil then -- 445
+		return nil -- 450
+	end -- 450
+	local name = toStr(rows[1][1]) -- 451
+	local email = toStr(rows[1][2]) -- 452
+	if name == "" and email == "" then -- 452
+		return nil -- 453
+	end -- 453
+	return {name = name, email = email} -- 454
+end -- 443
+local function applyGitProfileToCommit(command) -- 457
+	local args = shellSplit(command) -- 458
+	if args[1] ~= "commit" then -- 458
+		return command -- 459
+	end -- 459
+	local hasName = false -- 460
+	local hasEmail = false -- 461
+	for ____, arg in ipairs(args) do -- 462
+		if arg == "--author-name" then
+			hasName = true -- 463
+		end -- 463
+		if arg == "--author-email" then
+			hasEmail = true -- 464
+		end -- 464
+	end -- 464
+	if hasName and hasEmail then -- 464
+		return command -- 466
+	end -- 466
+	local profile = loadGitProfile() -- 467
+	if not profile then -- 467
+		return command -- 468
+	end -- 468
+	local additions = {} -- 469
+	if not hasName and profile.name ~= "" then -- 469
+		__TS__ArrayPush( -- 471
+			additions, -- 471
+			"--author-name",
+			quoteGitArg(profile.name) -- 471
+		) -- 471
+	end -- 471
+	if not hasEmail and profile.email ~= "" then -- 471
+		__TS__ArrayPush( -- 474
+			additions, -- 474
+			"--author-email",
+			quoteGitArg(profile.email) -- 474
+		) -- 474
+	end -- 474
+	if #additions == 0 then -- 474
+		return command -- 476
+	end -- 476
+	return (command .. " ") .. table.concat(additions, " ") -- 477
+end -- 457
+function ____exports.executeGitCommand(req) -- 480
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 480
+		local command = normalizeGitCommand(req.command or "") -- 489
+		if command == "" then -- 489
+			return ____awaiter_resolve(nil, { -- 489
+				success = false, -- 491
+				mode = "git", -- 491
+				output = "", -- 491
+				message = "missing command", -- 491
+				phase = "validate" -- 491
+			}) -- 491
+		end -- 491
+		local commandArgs = shellSplit(command) -- 493
+		if #commandArgs == 0 or __TS__StringStartsWith(commandArgs[1], "-") then -- 493
+			return ____awaiter_resolve(nil, { -- 493
+				success = false, -- 496
+				mode = "git", -- 497
+				output = "", -- 498
+				message = "top-level Git options such as -C, --git-dir, and --work-tree are not supported; use the project-relative cwd parameter",
+				phase = "validate" -- 500
+			}) -- 500
+		end -- 500
+		local cloneResult = __TS__Await(cloneGitToTarget({ -- 503
+			workDir = req.workDir, -- 504
+			command = command, -- 505
+			operationId = req.operationId, -- 506
+			timeoutSeconds = req.timeoutSeconds, -- 507
+			onProgress = req.onProgress, -- 508
+			isCancelled = req.isCancelled -- 509
+		})) -- 509
+		if cloneResult ~= nil then -- 509
+			return ____awaiter_resolve(nil, cloneResult) -- 509
+		end -- 509
+		local cwd = resolveWorkspaceDirectoryPath(req.workDir, req.cwd) -- 512
+		if not cwd.success then -- 512
+			return ____awaiter_resolve(nil, { -- 512
+				success = false, -- 514
+				mode = "git", -- 514
+				output = "", -- 514
+				cwd = req.cwd, -- 514
+				message = cwd.message, -- 514
+				phase = "validate" -- 514
+			}) -- 514
+		end -- 514
+		command = applyGitProfileToCommit(command) -- 516
+		local ____this_23 -- 516
+		____this_23 = req -- 517
+		local ____opt_22 = ____this_23.onProgress -- 517
+		if ____opt_22 ~= nil then -- 517
+			____opt_22(____this_23, { -- 517
+				state = "pending", -- 518
+				mode = "git", -- 519
+				operationId = req.operationId, -- 520
+				stage = "git", -- 521
+				message = "git command pending", -- 522
+				progress = 0 -- 523
+			}) -- 523
+		end -- 523
+		local gitRes = __TS__Await(runGitAndWait( -- 525
+			cwd.path, -- 526
+			command, -- 527
+			function(status) return emitGitProgress("git", req.operationId, req.onProgress, status) end, -- 528
+			function() -- 529
+				local ____this_25 -- 529
+				____this_25 = req -- 529
+				local ____opt_24 = ____this_25.isCancelled -- 529
+				return (____opt_24 and ____opt_24(____this_25)) == true -- 529
+			end, -- 529
+			req.timeoutSeconds -- 530
+		)) -- 530
+		local output = formatGitStatusOutput(gitRes.status) -- 532
+		if not gitRes.success then -- 532
+			local ____output_29 = output -- 537
+			local ____cwd_relative_30 = cwd.relative -- 538
+			local ____temp_31 = gitRes.message or "git command failed" -- 539
+			local ____gitRes_interrupted_28 = gitRes.interrupted -- 540
+			if not ____gitRes_interrupted_28 then -- 540
+				local ____this_27 -- 540
+				____this_27 = req -- 540
+				local ____opt_26 = ____this_27.isCancelled -- 540
+				____gitRes_interrupted_28 = (____opt_26 and ____opt_26(____this_27)) == true -- 540
+			end -- 540
+			return ____awaiter_resolve(nil, { -- 540
+				success = false, -- 535
+				mode = "git", -- 536
+				output = ____output_29, -- 537
+				cwd = ____cwd_relative_30, -- 538
+				message = ____temp_31, -- 539
+				interrupted = ____gitRes_interrupted_28 -- 540
+			}) -- 540
+		end -- 540
+		if not refreshWorkspaceTree(req.workDir) then -- 540
+			Log("Warn", (("[execute_command] failed to refresh Web IDE tree after Git command workDir=" .. req.workDir) .. " cwd=") .. cwd.relative) -- 544
+		end -- 544
+		return ____awaiter_resolve(nil, {success = true, mode = "git", cwd = cwd.relative, output = output}) -- 544
+	end) -- 544
+end -- 480
+return ____exports -- 480
