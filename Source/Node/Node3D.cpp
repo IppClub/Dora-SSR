@@ -336,6 +336,7 @@ void Node3D::addChild(Node3D* child, int order, String tag) {
 #ifndef DORA_NO_RUST
 	dora_3d_node_add_child(_handle, child->_handle, order, child->_tag.c_str());
 #endif // DORA_NO_RUST
+	child->setInSceneTree(_inSceneTree);
 	markReorder();
 }
 
@@ -360,6 +361,7 @@ void Node3D::removeChild(Node3D* child, bool cleanup) {
 		dora_3d_node_remove_child(_handle, removed->_handle);
 #endif // DORA_NO_RUST
 		removed->_parent = nullptr;
+		removed->setInSceneTree(false);
 		_children.erase(it);
 		if (cleanup) {
 			removed->cleanup();
@@ -375,6 +377,7 @@ void Node3D::removeAllChildren(bool cleanup) {
 		dora_3d_node_remove_child(_handle, child->_handle);
 #endif // DORA_NO_RUST
 		child->_parent = nullptr;
+		child->setInSceneTree(false);
 		if (cleanup) {
 			child->cleanup();
 		}
@@ -449,6 +452,25 @@ ScheduledItem* Node3D::getScheduledItem() {
 	return _scheduledItem.get();
 }
 
+void Node3D::scheduleUpdate() {
+	if (_updateScheduled) return;
+	_updateScheduled = true;
+	if (_inSceneTree) _scheduler->schedule(getScheduledItem());
+}
+
+void Node3D::setInSceneTree(bool inSceneTree) {
+	if (_inSceneTree == inSceneTree) return;
+	_inSceneTree = inSceneTree;
+	if (_updateScheduled) {
+		if (inSceneTree) {
+			_scheduler->schedule(getScheduledItem());
+		} else if (_scheduledItem && _scheduledItem->iter) {
+			_scheduler->unschedule(_scheduledItem.get());
+		}
+	}
+	for (const auto& child : _children) child->setInSceneTree(inSceneTree);
+}
+
 void Node3D::cleanup() {
 	Ref<Node3D> self(this);
 	setAsManaged();
@@ -458,6 +480,7 @@ void Node3D::cleanup() {
 	if (_scheduledItem && _scheduledItem->iter) {
 		_scheduler->unschedule(_scheduledItem.get());
 	}
+	setInSceneTree(false);
 	removeAllChildren(true);
 #ifndef DORA_NO_RUST
 	if (_handle != 0) {
@@ -470,6 +493,7 @@ void Node3D::cleanup() {
 
 Node3D::~Node3D() {
 	setAsManaged();
+	removeAllChildren(false);
 	if (_scheduledItem && _scheduledItem->iter) {
 		_scheduler->unschedule(_scheduledItem.get());
 	}
