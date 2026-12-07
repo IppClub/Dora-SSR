@@ -2270,8 +2270,7 @@ HttpServer\post "/assets", (req) ->
 		{}
 	else
 		visitAssets Content.writablePath, true, nil, false
-	language = (req.body and req.body.language) or App.locale
-	zh = language\match("^zh")?
+	zh = (type(req.body) == "table" and type(req.body.language) == "string" and req.body.language or App.locale)\match("^zh")?
 	readme = visitAssets (Path Content.assetPath, "Doc", zh and "zh-Hans" or "en"), false, true
 	readme.title = zh and "说明文档" or "Readme"
 	apiDoc = visitAssets (Path Content.assetPath, "Script", "Lib", "Dora", zh and "zh-Hans" or "en"), false, true
