@@ -58806,7 +58806,6 @@ static void __xhttpClientOnClose(ptr pOwner, xnetstream* pStream, xnet_result iR
 	pConn->bOpen = false;
 	if ( pConn->bIdle ) { __xhttpPoolRemove(pConn); }
 	pConn->bIdle = false;
-	pConn->pStream = NULL;
 	pConn->pTx = NULL;
 	if ( pTx ) {
 		if ( __xhttpAtomicLoad(&pTx->iComplete) == 0 &&
