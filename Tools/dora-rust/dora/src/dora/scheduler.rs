@@ -29,12 +29,14 @@ impl Scheduler {
 		})
 	}
 	/// Sets the time scale factor for the scheduler.
-	/// This factor is applied to deltaTime that the scheduled functions will receive.
+	/// This factor is applied to the delta time used by actions and fixed updates.
+	/// Handlers registered with `schedule` still receive the unscaled frame delta time.
 	pub fn set_time_scale(&mut self, val: f32) {
 		unsafe { scheduler_set_time_scale(self.raw(), val) };
 	}
 	/// Gets the time scale factor for the scheduler.
-	/// This factor is applied to deltaTime that the scheduled functions will receive.
+	/// This factor is applied to the delta time used by actions and fixed updates.
+	/// Handlers registered with `schedule` still receive the unscaled frame delta time.
 	pub fn get_time_scale(&self) -> f32 {
 		return unsafe { scheduler_get_time_scale(self.raw()) };
 	}

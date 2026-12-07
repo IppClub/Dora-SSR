@@ -752,7 +752,8 @@ singleton class Content
 object class Scheduler
 {
 	/// the time scale factor for the scheduler.
-	/// This factor is applied to deltaTime that the scheduled functions will receive.
+	/// This factor is applied to the delta time used by actions and fixed updates.
+	/// Handlers registered with `schedule` still receive the unscaled frame delta time.
 	common float timeScale;
 	/// the target frame rate (in frames per second) for a fixed update mode.
 	/// The fixed update will ensure a constant frame rate, and the operation handled in a fixed update can use a constant delta time value.
