@@ -22,6 +22,7 @@ local BGFX_DIR = os.scriptdir()
 local BIMG_DIR = path.join(BGFX_DIR, "../bimg")
 local BX_DIR = path.join(BGFX_DIR, "../bx")
 local MINIZ_DIR = path.join(BGFX_DIR, "../Zip")
+local WEBP_DIR = path.join(BGFX_DIR, "../Godot/thirdparty/libwebp")
 
 -- 通用配置
 add_rules("mode.debug", "mode.release")
@@ -662,6 +663,10 @@ target("bimg_decode")
     add_includedirs(path.join(BIMG_DIR, "include"), {public = true})
     add_includedirs(path.join(BIMG_DIR, "3rdparty"))
     add_includedirs(MINIZ_DIR)
+    add_includedirs(WEBP_DIR, path.join(WEBP_DIR, "src"))
+    add_files(path.join(WEBP_DIR, "src/dec/*.c"))
+    add_files(path.join(WEBP_DIR, "src/dsp/*.c|cost*.c|enc*.c|lossless_enc*.c|ssim*.c"))
+    add_files(path.join(WEBP_DIR, "src/utils/*.c|bit_writer_utils.c|huffman_encode_utils.c|quant_levels_utils.c"))
     
     add_files(table.unpack(resolve_sources(BIMG_DIR, bimg_decode_src)))
     

@@ -686,7 +686,7 @@ class Sprite extends Node {
 
 	/**
 	 * The string containing format for loading a texture file.
-	 * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+	 * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
 	 */
 	file?: string;
 

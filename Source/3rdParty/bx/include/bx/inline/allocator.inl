@@ -51,6 +51,10 @@ namespace bx
 		const size_t align = max(_align, sizeof(uint32_t) );
 		const size_t total = _size + align;
 		uint8_t* ptr = (uint8_t*)alloc(_allocator, total, 0, _location);
+		if (NULL == ptr)
+		{
+			return NULL;
+		}
 		uint8_t* aligned = (uint8_t*)alignPtr(ptr, sizeof(uint32_t), align);
 		uint32_t* header = (uint32_t*)aligned - 1;
 		*header = uint32_t(aligned - ptr);

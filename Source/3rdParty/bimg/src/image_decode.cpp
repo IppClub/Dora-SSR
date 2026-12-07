@@ -4,6 +4,7 @@
  */
 
 #include "bimg_p.h"
+#include <webp/decode.h>
 
 BX_PRAGMA_DIAGNOSTIC_IGNORED_CLANG_GCC("-Wunused-function")
 
@@ -887,6 +888,40 @@ namespace bimg
 #endif // BIMG_DECODE_HEIF
 	}
 
+	static ImageContainer* imageParseWebP(bx::AllocatorI* _allocator, const void* _data, uint32_t _size)
+	{
+		const uint8_t* data = static_cast<const uint8_t*>(_data);
+		WebPBitstreamFeatures features;
+		if (VP8_STATUS_OK != WebPGetFeatures(data, _size, &features)
+		||  features.has_animation
+		||  features.width <= 0 || features.width > UINT16_MAX
+		||  features.height <= 0 || features.height > UINT16_MAX)
+		{
+			return NULL;
+		}
+
+		const uint64_t stride = uint64_t(features.width) * 4;
+		const uint64_t size = stride * uint64_t(features.height);
+		if (stride > INT32_MAX || size > UINT32_MAX - bx::alignUp(sizeof(ImageContainer), 16) - 16)
+		{
+			return NULL;
+		}
+
+		ImageContainer* image = imageAlloc(_allocator, TextureFormat::RGBA8,
+			uint16_t(features.width), uint16_t(features.height), 1, 1, false, false);
+		if (NULL == image)
+		{
+			return NULL;
+		}
+		if (NULL == WebPDecodeRGBAInto(data, _size, static_cast<uint8_t*>(image->m_data), image->m_size, int(stride)))
+		{
+			imageFree(image);
+			return NULL;
+		}
+		image->m_hasAlpha = 0 != features.has_alpha;
+		return image;
+	}
+
 	ImageContainer* imageParse(bx::AllocatorI* _allocator, const void* _data, uint32_t _size, TextureFormat::Enum _dstFormat, bx::Error* _err)
 	{
 		BX_ERROR_SCOPE(_err);
@@ -900,6 +935,7 @@ namespace bimg
 		input = NULL == input ? imageParseJpeg    (_allocator, _data, _size, _err) : input;
 		input = NULL == input ? imageParseStbImage(_allocator, _data, _size, _err) : input;
 		input = NULL == input ? imageParseLibHeif (_allocator, _data, _size, _err) : input;
+		input = NULL == input ? imageParseWebP    (_allocator, _data, _size) : input;
 
 		if (NULL == input)
 		{
