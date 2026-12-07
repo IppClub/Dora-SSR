@@ -7987,6 +7987,12 @@ interface Path {
 	 */
 	getRelative(path: string, base: string): string;
 
+	/**
+	 * 解析现有绝对根目录内的绝对路径，并解析符号链接。
+	 * 路径无效或解析到根目录之外时返回空字符串。
+	 */
+	resolveWithin(path: string, root: string): string;
+
 	/** 输入: /a/b/c.TXT, lua 输出: /a/b/c.lua
 	 * @param path 输入的文件路径。
 	 * @param newExt 要添加到文件路径的新文件扩展名。

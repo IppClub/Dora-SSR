@@ -37,6 +37,10 @@ local record Path
 	-- @return (string) 相对文件路径。
 	getRelative: function(self: Path, path: string, base: string): string
 
+	-- 解析现有绝对根目录内的绝对路径，并解析符号链接。
+	-- 路径无效或解析到根目录之外时返回空字符串。
+	resolveWithin: function(self: Path, path: string, root: string): string
+
 	-- 输入: /a/b/c.TXT, lua 输出: /a/b/c.lua
 	-- @param path (string) 要处理的文件路径。
 	-- @param newExt (string) 要替换的新文件扩展名。

@@ -163,6 +163,14 @@ getRelative: function(self: Path, path: string, base: string): string
 | --- | --- |
 | string | 相对文件路径。 |
 
+## resolveWithin
+
+解析现有绝对根目录内的绝对路径，并解析符号链接。目标文件可以尚未创建。路径无效或解析到根目录之外时返回空字符串。
+
+```tl
+resolveWithin: function(self: Path, path: string, root: string): string
+```
+
 ## replaceExt
 
 **类型：** 函数。

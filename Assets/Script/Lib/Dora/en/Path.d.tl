@@ -37,6 +37,10 @@ local record Path
 	-- @return (string) The relative from input file to target file.
 	getRelative: function(self: Path, path: string, base: string): string
 
+	-- Resolves an absolute path within an existing absolute root, following symbolic links.
+	-- Returns an empty string when the path is invalid or resolves outside the root.
+	resolveWithin: function(self: Path, path: string, root: string): string
+
 	-- Input: /a/b/c.TXT, lua output: /a/b/c.lua
 	-- @param path (string) The input file path.
 	-- @param newExt (string) The new file extention to add to file path.

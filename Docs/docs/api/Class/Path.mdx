@@ -163,6 +163,14 @@ getRelative: function(self: Path, path: string, base: string): string
 | --- | --- |
 | string | The relative from input file to target file. |
 
+## resolveWithin
+
+Resolves an absolute path under an existing absolute root, following symbolic links. The final file may be absent. Invalid paths and paths that resolve outside the root return an empty string.
+
+```tl
+resolveWithin: function(self: Path, path: string, root: string): string
+```
+
 ## replaceExt
 
 **Type:** Function.
