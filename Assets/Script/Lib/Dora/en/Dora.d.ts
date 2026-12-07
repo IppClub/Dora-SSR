@@ -6179,6 +6179,7 @@ export const enum CacheResourceTypeSafeUnload {
 
 /**
  * A singleton cache instance for various game resources.
+ * Available in Web Player builds with Model3D support.
  */
 class Cache {
 	private constructor();

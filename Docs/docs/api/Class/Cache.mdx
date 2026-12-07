@@ -4,6 +4,8 @@
 
 &emsp;&emsp;A singleton cache instance for various game resources.
 
+&emsp;&emsp;Available in the Web Player when built with Model3D support.
+
 ## Cache.ResourceType
 
 **Type:** Enumeration.
@@ -85,6 +87,8 @@ load: function(self: Cache, filename: string): boolean
 **Description:**
 
 &emsp;&emsp;Loads a file into the cache asynchronously.
+
+&emsp;&emsp;On Web, a list is loaded one file at a time so the player can draw between imports. Individual decoding steps can still occupy the browser thread in a single-threaded build.
 
 **Signature:**
 ```tl

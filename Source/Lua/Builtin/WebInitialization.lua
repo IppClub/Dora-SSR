@@ -200,6 +200,29 @@ Dora.sleep = function(duration)
 	end
 end
 
+if Dora.Cache then
+	local Cache = Dora.Cache
+	local Cache_loadAsync = Cache.loadAsync
+	Cache.loadAsync = function(self, target, handler)
+		local _, mainThread = coroutine.running()
+		assert(not mainThread, "Cache.loadAsync should be run in a thread")
+		local files = type(target) == "table" and target or {target}
+		local result = true
+		for i = 1, #files do
+			local done = false
+			Cache_loadAsync(self, files[i], function(success)
+				result = result and success
+				done = true
+			end)
+			-- The single-threaded Player needs a chance to draw between imports,
+			-- including cache hits whose callbacks complete synchronously.
+			wait(function() return done end)
+			if handler then handler(i / #files) end
+		end
+		return result
+	end
+end
+
 Dora.Node.once = function(self, work)
 	self:schedule(once(work))
 end
