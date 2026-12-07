@@ -88,6 +88,10 @@ public:
 
 protected:
 	bool isTargetActive() const;
+	void clearTouches();
+	Ref<Touch> filterTap(const SDL_Event& event, int64_t id);
+	bool finishTap(const SDL_Event& event, int64_t id);
+	bool moveTap(const SDL_Event& event, Touch* touch);
 	Touch* alloc(int64_t fingerId);
 	Touch* get(int64_t fingerId);
 	void collect(int64_t fingerId);
