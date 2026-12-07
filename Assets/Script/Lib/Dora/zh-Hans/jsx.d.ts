@@ -685,7 +685,7 @@ class Sprite extends Node {
 
 	/**
 	 * 包含加载纹理文件格式的字符串。
-	 * 可以是 "Image/file.png" 或者 "Image/items.clip|itemA"。支持的图片文件格式有：jpg、png、dds、pvr、ktx。
+	 * 可以是 "Image/file.png" 或者 "Image/items.clip|itemA"。支持的图片文件格式有：jpg、png、webp（静态）、dds、pvr、ktx。
 	 */
 	file?: string;
 
@@ -1427,7 +1427,7 @@ class MoveZ extends ActionOptions {
 class Frame extends ActionOptions {
 	/** 动画的持续时间（以秒为单位）。 */
 	time: number;
-	/** 包含加载纹理文件格式的字符串，可以是 "Image/file.png" 和 "Image/items.clip|itemA"，支持的图片文件格式有：jpg、png、dds、pvr、ktx。 */
+	/** 包含加载纹理文件格式的字符串，可以是 "Image/file.png" 和 "Image/items.clip|itemA"，支持的图片文件格式有：jpg、png、webp（静态）、dds、pvr、ktx。 */
 	file: string;
 	/** 每个动画帧的持续帧数。每个动画帧的持续帧数应该与图片序列中的帧数相匹配。 */
 	frames?: number[];
