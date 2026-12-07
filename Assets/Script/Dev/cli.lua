@@ -994,7 +994,8 @@ local function startNativeEngine()
 	local assets = assetRoot()
 	local command
 	if package.config:sub(1, 1) == "\\" then
-		command = ("start \"\" %s --asset %s"):format(shellQuote(executable), shellQuote(assets))
+		command = ("%s --asset %s"):format(shellQuote(executable), shellQuote(assets))
+		return CLI.spawn(command, dirname(executable))
 	elseif appBundlePath(executable) then
 		command = ("open -n %s --args --asset %s"):format(shellQuote(appBundlePath(executable)), shellQuote(assets))
 	else
@@ -1433,7 +1434,7 @@ end
 local function installTsProject(options)
 	local project = ensureProject(options)
 	print("Installing Dora SSR TypeScript support in " .. project .. "...")
-	local assets = postJson(options, "/assets", {})
+	local assets = postJson(options, "/assets", {language = options.language})
 	if type(assets.children) ~= "table" or type(assets.children[1]) ~= "table" or type(assets.children[1].key) ~= "string" then
 		fail("Unexpected /assets response: missing builtin asset tree.")
 	end

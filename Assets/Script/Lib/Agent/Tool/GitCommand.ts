@@ -1,5 +1,5 @@
 // @preview-file off clear
-import { Content, DB, Path, Director, Git } from 'Dora';
+import { App, Content, DB, Path, Director, Git } from 'Dora';
 import { Log, safeJsonEncode } from 'Agent/Utils';
 import type { ExecuteCommandMode, ExecuteCommandProgress, ExecuteCommandResult } from 'Agent/Tool/CommandTypes';
 import { toCommandString as toStr, truncateCommandOutput } from 'Agent/Tool/CommandShared';
@@ -166,43 +166,106 @@ function getGitHeadCommit(repoPath: string): string | undefined {
 	return head !== "" ? head : undefined;
 }
 
+type GitDownloadStatus = { state: string; message?: string; transferredBytes?: number };
+
+// Only these clone stages wait for the network. Queueing, local LFS hydration
+// and the separate signature and checksum jobs have no byte-idle deadline.
+function gitTransferStage(status: GitDownloadStatus): string | undefined {
+	if (status.state !== "running") return undefined;
+	const message = (status.message ?? "").toLowerCase();
+	if (message === "running git clone" || message === "starting clone") return "connecting";
+	if (message === "downloading lfs objects") return "lfs-batch";
+	if (message.startsWith("downloading lfs objects ")) return "lfs-download";
+	const [sideband] = string.gsub(message, "^remote:%s*", "");
+	const [stage] = string.match(sideband, "^(%a+) objects");
+	if (stage === "enumerating" || stage === "counting" || stage === "compressing" || stage === "receiving") return stage;
+	if (sideband.startsWith("total ")) return "pack";
+	return undefined;
+}
+
+function createGitDownloadWatchdog() {
+	let stage: string | undefined;
+	let lastActivity = App.runningTime;
+	let lastProgress = 0;
+	let lastBytes = 0;
+	return {
+		observe(status: GitDownloadStatus) {
+			const nextStage = gitTransferStage(status);
+			const bytes = status.transferredBytes ?? 0;
+			// The aggregate progress can advance on repeated sideband messages.
+			const message = status.message ?? "";
+			const [percent] = string.match(message, "(%d+)%%");
+			const [lfsCount] = string.match(message, "^downloading LFS objects (%d+)/");
+			const progress = tonumber(percent ?? lfsCount) ?? 0;
+			if (nextStage !== stage) {
+				stage = nextStage;
+				lastActivity = App.runningTime;
+				lastBytes = bytes;
+				lastProgress = progress;
+			} else if (bytes > lastBytes || progress > lastProgress) {
+				lastActivity = App.runningTime;
+				lastBytes = math.max(bytes, lastBytes);
+				lastProgress = math.max(progress, lastProgress);
+			}
+		},
+		hasTimedOut() {
+			if (stage === undefined) return false;
+			const idleLimit = stage === "connecting" ? 90 : 120;
+			return App.runningTime - lastActivity >= idleLimit;
+		},
+	};
+}
+
 function runGitAndWait(
 	repoPath: string,
 	command: string,
 	onStatus?: (status: Record<string, unknown>) => void,
 	isCancelled?: () => boolean,
-	timeout = 600,
+	timeout?: number,
+	watchDownload = false,
 ): Promise<{ success: boolean; message?: string; status?: Record<string, unknown>; interrupted?: boolean }> {
 	return new Promise(resolve => {
+		const download = watchDownload ? createGitDownloadWatchdog() : undefined;
+		const totalTimeout = timeout ?? (watchDownload ? undefined : 600);
+		const startedAt = App.runningTime;
 		let status: Record<string, unknown> | undefined;
 		let jobId = 0;
 		let settled = false;
-		let canceled = false;
+		let stopRequest: { message: string; interrupted?: boolean } | undefined;
 		const finish = (result: { success: boolean; message?: string; status?: Record<string, unknown>; interrupted?: boolean }) => {
 			if (settled) return;
 			settled = true;
 			resolve(result);
 		};
+		const requestStop = (message: string, interrupted?: boolean) => {
+			stopRequest = { message, interrupted };
+			Git.cancel(jobId);
+			// The clone owns its temporary directory until the worker stops.
+			if (!watchDownload) finish({ success: false, message, status, interrupted });
+		};
 		const finishFromStatus = () => {
 			const state = toStr(status?.state);
+			if (state !== "done" && state !== "error" && state !== "canceled") return false;
+			if (stopRequest) {
+				finish({ success: false, ...stopRequest, status });
+				return true;
+			}
 			if (state === "done") {
 				finish({ success: true, status });
 				return true;
 			}
-			if (state === "error" || state === "canceled") {
-				const errorMessage = toStr(status?.error);
-				const statusMessage = toStr(status?.message);
-				finish({
-					success: false,
-					message: errorMessage !== "" ? errorMessage : (statusMessage !== "" ? statusMessage : (state === "canceled" ? "git command canceled" : "git command failed")),
-					status,
-					interrupted: state === "canceled",
-				});
-				return true;
-			}
-			return false;
+			const errorMessage = toStr(status?.error);
+			const statusMessage = toStr(status?.message);
+			finish({
+				success: false,
+				message: errorMessage !== "" ? errorMessage : (statusMessage !== "" ? statusMessage : (state === "canceled" ? "git command canceled" : "git command failed")),
+				status,
+				interrupted: state === "canceled",
+			});
+			return true;
 		};
 		jobId = Git.run(repoPath, command, (nextStatus) => {
+			download?.observe(nextStatus as unknown as GitDownloadStatus);
 			status = nextStatus as unknown as Record<string, unknown>;
 			if (onStatus) onStatus(status);
 			return finishFromStatus();
@@ -223,24 +286,21 @@ function runGitAndWait(
 			};
 		}
 		if (onStatus) onStatus(status);
-		const startedAt = os.time();
-		let lastEmitAt = startedAt;
+		let lastEmitAt = App.runningTime;
 		Director.systemScheduler.schedule(() => {
-			if (settled) return true;
-			if (!canceled && isCancelled && isCancelled()) {
-				canceled = true;
-				Git.cancel(jobId);
-				finish({ success: false, message: "git command canceled", status, interrupted: true });
-				return true;
+			if (settled || finishFromStatus()) return true;
+			if (stopRequest) return false;
+			if (isCancelled?.()) {
+				requestStop("git command canceled", true);
+				return settled;
 			}
-			if (finishFromStatus()) return true;
-			const nowTime = os.time();
-			if (nowTime - startedAt >= timeout) {
-				Git.cancel(jobId);
-				finish({ success: false, message: "git command timed out", status });
-				return true;
+			const nowTime = App.runningTime;
+			const idle = download?.hasTimedOut();
+			if (idle || (totalTimeout !== undefined && nowTime - startedAt >= totalTimeout)) {
+				requestStop(idle ? "git download stalled" : "git command timed out");
+				return settled;
 			}
-			if (onStatus && status && nowTime > lastEmitAt) {
+			if (onStatus && status && nowTime - lastEmitAt >= 1) {
 				lastEmitAt = nowTime;
 				onStatus(status);
 			}
@@ -303,7 +363,7 @@ async function cloneGitToTarget(req: {
 	workDir: string;
 	command: string;
 	operationId: string;
-	timeoutSeconds: number;
+	timeoutSeconds?: number;
 	onProgress?: (progress: ExecuteCommandProgress) => void;
 	isCancelled?: () => boolean;
 }): Promise<ExecuteCommandResult | undefined> {
@@ -351,6 +411,7 @@ async function cloneGitToTarget(req: {
 		status => emitGitProgress("git", req.operationId, req.onProgress, status),
 		req.isCancelled,
 		req.timeoutSeconds,
+		true,
 	);
 	if (!gitRes.success) {
 		const cleanupError = cleanupPath(tempPath);
@@ -420,7 +481,7 @@ export async function executeGitCommand(req: {
 	workDir: string;
 	command: string;
 	cwd?: string;
-	timeoutSeconds: number;
+	timeoutSeconds?: number;
 	operationId: string;
 	onProgress?: (progress: ExecuteCommandProgress) => void;
 	isCancelled?: () => boolean;

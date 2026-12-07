@@ -3,7 +3,6 @@ import { React, toNode } from "DoraX";
 import { App, Color3, Director, Label, Node, Path, Size, TextAlign, Vec2, emit } from "Dora";
 import { MobileButton, MobilePanelSurface } from "Tools/RepositoryImporter/Controls";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
-import { RoundedSurface } from "Tools/RepositoryImporter/Controls";
 import { createTextInput } from "Dev/Mobile/TextInput";
 import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { getTargets, openProject, IDETarget } from "Dev/ImportIDE";
@@ -17,7 +16,14 @@ export function start(repository?: string) {
 	let message = "", project: ImportedProject | undefined;
 	let operation: ImportOperation | undefined;
 	let disposed = false, details = false, targetKey = "";
-	let progressBucket = -1;
+	let shownBytes: string | undefined;
+	const getCloneBytes = () => {
+		const bytes = operation?.status?.transferredBytes;
+		return operation?.phase === "clone" && bytes && bytes > 0
+			? `${string.format("%.1f", bytes / 1048576)} MiB`
+			: undefined;
+	};
+	let shownGitMessage: string | undefined;
 	let lastRefresh = 0, shownPhase = "";
 	type Scroll = ReturnType<typeof ScrollArea> & {offset: Vec2.Type};
 	let scroll: Scroll | undefined;
@@ -68,7 +74,8 @@ export function start(repository?: string) {
 		const buttonWidth = (width - 60) / 2, contentWidth = width - 66;
 		const hasFooterPrimary = phase === "input" || phase === "error" || (phase === "ready" && targets.length === 0);
 		const name = url !== "" ? Path.getFilename(url) : (zh ? "公开开源仓库" : "Public repository");
-		const p = math.max(0, math.min(1, operation?.status?.progress ?? 0)); progressBucket = math.floor(p * 100);
+		shownBytes = getCloneBytes();
+		shownGitMessage = operation?.status?.message;
 		const items: {node: Node.Type; top: number; label: boolean}[] = [];
 		let top = 0;
 		const add = (node: Node.Type | undefined, height: number) => {if (node) {items.push({node, top, label: false}); top += height + 12;}};
@@ -85,12 +92,19 @@ export function start(repository?: string) {
 			text(zh ? "支持 GitHub、AtomGit、Gitee 和 GitCode 的公开 HTTPS 仓库。" : "Public HTTPS repositories on GitHub, AtomGit, Gitee and GitCode.", 12);
 		} else text(url, 12);
 		if (phase === "busy") {
-			text(zh ? "下载 → 校验 → 导入" : "Clone → Verify → Import", 13);
-			add(toNode(<node width={contentWidth} height={10} anchorX={0} anchorY={0}>
-				<RoundedSurface width={contentWidth} height={10} radius={5} topColor={0xff151618} bottomColor={0xff151618} />
-				{p > 0 ? <RoundedSurface width={math.max(10, contentWidth * p)} height={10} radius={5} topColor={0xffffdf6b} bottomColor={0xffffbd2e} /> : undefined}
-			</node>), 10);
-			text(`${math.floor(p * 100)}%${operation?.status?.transferredBytes ? `  ${string.format("%.1f", operation.status.transferredBytes / 1048576)} MiB` : ""}`, 13);
+			if (operation?.phase === "verify") {
+				text(zh ? "✓ 下载完成" : "✓ Download complete", 14, 0x9cddb6);
+				text(zh ? "正在校验项目" : "Verifying project", 27, 0x9cdaff);
+				text(zh ? "正在检查仓库内容，通过后将导入工作区。" : "Checking repository contents before adding the project to the workspace.");
+			} else {
+				if (shownBytes) {
+					text(zh ? "已传输" : "Transferred", 14);
+					text(shownBytes, 32, 0xffdf6b);
+				} else {
+					text(zh ? "等待 Git 传输数据" : "Waiting for Git data", 23, 0xffdf6b);
+				}
+				if (shownGitMessage) text(shownGitMessage, 14);
+			}
 		}
 		if (phase === "ready") {
 			text(zh ? "源码已就绪，选择下一步。" : "Source is ready. Choose what to do next.", 13);
@@ -128,7 +142,7 @@ export function start(repository?: string) {
 	host.schedule(() => {
 		if (App.runningTime - lastRefresh < 0.15) return false;
 		lastRefresh = App.runningTime;
-		if ((phase === "busy" && (shownPhase !== operation?.phase || progressBucket !== math.floor((operation?.status?.progress ?? 0) * 100))) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
+		if ((phase === "busy" && (shownPhase !== operation?.phase || shownBytes !== getCloneBytes() || shownGitMessage !== operation?.status?.message)) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
 		return false;
 	});
 	attachGamepad(host, {initialTag: "import-primary", onBack: finish, onScroll: amount => {if (scroll) scroll.offset = Vec2(0, math.max(0, math.min(scroll.view.height - scroll.height, scroll.offset.y + amount)));}});

@@ -15,6 +15,16 @@ i18n
 		resources: {
 			en: {
 				translation: {
+					settings: {
+						title: "Settings",
+						workspace: "Workspace",
+						setFolder: "Set Folder",
+						useDefault: "Use Default",
+						invalidWorkspace: "Built-in assets path should not be under the workspace path",
+						changeFailed: "Could not change the workspace.",
+						webIDEConnected: "Close external Web IDE connections before changing the workspace.",
+						nativeIDEOnly: "The workspace can only be changed in the built-in IDE.",
+					},
 					webPackage: {
 						package: "Package",
 						noProject: "Could not locate the project root for the current file.",
@@ -1395,6 +1405,16 @@ i18n
 			},
 			zh: {
 				translation: {
+					settings: {
+						title: "设置",
+						workspace: "工作目录",
+						setFolder: "改变目录",
+						useDefault: "使用默认",
+						invalidWorkspace: "工作目录不能包含引擎内置资源目录",
+						changeFailed: "无法改变工作目录。",
+						webIDEConnected: "请先关闭外部 Web IDE，再切换工作目录。",
+						nativeIDEOnly: "仅可在内置 IDE 中修改工作目录。",
+					},
 					webPackage: {
 						package: "打包",
 						noProject: "无法定位当前文件所在的工程根目录",
