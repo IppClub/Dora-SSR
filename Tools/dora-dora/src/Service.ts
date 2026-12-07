@@ -519,14 +519,6 @@ export function addr(url: string) {
 	return url;
 };
 
-export interface VideoConvertResult {
-	success: boolean;
-	path?: string;
-	code?: 'unsupported' | 'invalid' | 'exists' | 'storage' | 'ffmpegMissing' | 'decode';
-}
-
-export const convertVideo = (path: string) => post<VideoConvertResult>('/video/convert', { path });
-
 async function post<T>(url: string, data: any = {}, signal?: AbortSignal) {
 	const response = await fetch(addr(url), {
 		method: 'POST',
