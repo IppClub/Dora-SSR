@@ -269,7 +269,26 @@ static int dora_trace_back(lua_State* L) {
 	lua_pushvalue(L, -2);
 	const int formatted = lua_pcall(L, 1, 1, 0);
 	const char* text = formatted == LUA_OK ? lua_tostring(L, -1) : nullptr;
-	luaL_traceback(L, L, text ? text : "Lua error (message formatting failed)", 1);
+	if (!text) {
+		lua_pushliteral(L, "Lua error (message formatting failed)");
+		text = lua_tostring(L, -1);
+	}
+	// Use the runtime's source-mapped traceback while the failing frames remain
+	// available. Protect lookups and formatting, retaining the native fallback.
+	lua_pushcfunction(L, [](lua_State* state) -> int {
+		lua_getglobal(state, "debug");
+		lua_getfield(state, -1, "traceback");
+		lua_pushvalue(state, 1);
+		lua_pushinteger(state, 2);
+		lua_call(state, 2, 1);
+		return 1;
+	});
+	lua_pushvalue(L, -2);
+	const int traced = lua_pcall(L, 1, 1, 0);
+	if (traced != LUA_OK || lua_type(L, -1) != LUA_TSTRING) {
+		lua_pop(L, 1);
+		luaL_traceback(L, L, text, 1);
+	}
 	auto message = tolua_toslice(L, -1, nullptr).toString();
 #if BX_PLATFORM_EMSCRIPTEN
 	// Startup can fail before another logic frame drains the native log queue.
