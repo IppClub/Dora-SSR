@@ -27,6 +27,8 @@ int32_t dora_3d_model_instance_material_get_base_color(uint64_t instance, uint32
 int32_t dora_3d_model_instance_material_set_base_color(uint64_t instance, uint32_t index, float r, float g, float b, float a);
 int32_t dora_3d_model_instance_material_get_emissive(uint64_t instance, uint32_t index, float* output);
 int32_t dora_3d_model_instance_material_set_emissive(uint64_t instance, uint32_t index, float r, float g, float b);
+float dora_3d_model_instance_material_get_emissive_intensity(uint64_t instance, uint32_t index);
+int32_t dora_3d_model_instance_material_set_emissive_intensity(uint64_t instance, uint32_t index, float intensity);
 int32_t dora_3d_model_instance_material_get_pbr(uint64_t instance, uint32_t index, float* metallic, float* roughness);
 int32_t dora_3d_model_instance_material_set_pbr(uint64_t instance, uint32_t index, float metallic, float roughness);
 int32_t dora_3d_model_instance_material_get_alpha(uint64_t instance, uint32_t index, float* alphaCutoff);
@@ -94,6 +96,23 @@ Color3 Material3D::getEmissive() const noexcept {
 	}
 	return Color3(value);
 #endif // DORA_NO_RUST
+}
+
+void Material3D::setEmissiveIntensity(float intensity) {
+#ifndef DORA_NO_RUST
+	if (_model && _model->_instance != 0) {
+		dora_3d_model_instance_material_set_emissive_intensity(_model->_instance, _index, intensity);
+	}
+#endif
+}
+
+float Material3D::getEmissiveIntensity() const noexcept {
+#ifndef DORA_NO_RUST
+	if (_model && _model->_instance != 0) {
+		return dora_3d_model_instance_material_get_emissive_intensity(_model->_instance, _index);
+	}
+#endif
+	return 1.0f;
 }
 
 void Material3D::setMetallic(float metallic) {

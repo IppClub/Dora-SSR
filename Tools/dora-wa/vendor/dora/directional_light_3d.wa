@@ -47,6 +47,12 @@ func directionallight3d_set_shadow_softness(slf: i64, val: f32)
 #wa:import dora directionallight3d_get_shadow_softness
 func directionallight3d_get_shadow_softness(slf: i64) => f32
 
+#wa:import dora directionallight3d_set_shadow_distance
+func directionallight3d_set_shadow_distance(slf: i64, val: f32)
+
+#wa:import dora directionallight3d_get_shadow_distance
+func directionallight3d_get_shadow_distance(slf: i64) => f32
+
 #wa:import dora directionallight3d_new
 func directionallight3d_new() => i64
 
@@ -131,6 +137,16 @@ func DirectionalLight3D.SetShadowSoftness(val: f32) {
 /// Gets the shadow filter radius in shadow-map texels.
 func DirectionalLight3D.GetShadowSoftness() => f32 {
 	return directionallight3d_get_shadow_softness(*this.raw)
+}
+
+/// Sets the shadow distance in world units. Distances above 30 enable two cascades.
+func DirectionalLight3D.SetShadowDistance(val: f32) {
+	directionallight3d_set_shadow_distance(*this.raw, val)
+}
+
+/// Gets the shadow distance in world units. Distances above 30 enable two cascades.
+func DirectionalLight3D.GetShadowDistance() => f32 {
+	return directionallight3d_get_shadow_distance(*this.raw)
 }
 
 /// Creates a directional light.

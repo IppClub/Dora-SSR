@@ -71,6 +71,8 @@ protected:
 	virtual ~Node3D();
 	void sortAllChildren();
 	ScheduledItem* getScheduledItem();
+	// Keep calling update while attached to a View3D scene tree.
+	void scheduleUpdate();
 
 protected:
 	int _order;
@@ -87,6 +89,12 @@ protected:
 	mutable Quat _rotation;
 	mutable Vec3 _angles;
 	mutable Matrix _worldMatrix;
+
+private:
+	friend class View3D;
+	void setInSceneTree(bool inSceneTree);
+	bool _inSceneTree = false;
+	bool _updateScheduled = false;
 	DORA_TYPE_OVERRIDE(Node3D);
 };
 
