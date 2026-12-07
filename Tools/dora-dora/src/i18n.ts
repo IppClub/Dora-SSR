@@ -23,6 +23,7 @@ i18n
 						invalidWorkspace: "Built-in assets path should not be under the workspace path",
 						changeFailed: "Could not change the workspace.",
 						webIDEConnected: "Close external Web IDE connections before changing the workspace.",
+						nativeIDEOnly: "The workspace can only be changed in the built-in IDE.",
 					},
 					webPackage: {
 						package: "Package",
@@ -1399,6 +1400,7 @@ i18n
 						invalidWorkspace: "工作目录不能包含引擎内置资源目录",
 						changeFailed: "无法改变工作目录。",
 						webIDEConnected: "请先关闭外部 Web IDE，再切换工作目录。",
+						nativeIDEOnly: "仅可在内置 IDE 中修改工作目录。",
 					},
 					webPackage: {
 						package: "打包",

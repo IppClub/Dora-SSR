@@ -7,6 +7,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 import React, { ChangeEvent, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isNativeIDE } from './NativeIDERun';
 import Box from '@mui/material/Box';
 import Toolbar from '@mui/material/Toolbar';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -5951,12 +5952,13 @@ export default function PersistentDrawerLeft() {
 								<Typography variant="body2" sx={{ color: Color.TextSecondary, overflowWrap: 'anywhere', userSelect: 'text' }}>
 									{treeData.at(0)?.key ?? ""}
 								</Typography>
+								{!isNativeIDE() ? <Typography variant="body2" sx={{ color: Color.TextSecondary }}>{t("settings.nativeIDEOnly")}</Typography> : null}
 								{["Windows", "macOS", "Linux"].includes(Info.platform) ? (
 									<Stack direction="row" spacing={1}>
-										<Button size="small" variant="outlined" disabled={workspaceChanging} onClick={() => void changeWorkspace("choose")}>
+										<Button size="small" variant="outlined" disabled={workspaceChanging || !isNativeIDE()} onClick={() => void changeWorkspace("choose")}>
 											{t("settings.setFolder")}
 										</Button>
-										<Button size="small" variant="outlined" disabled={workspaceChanging} onClick={() => void changeWorkspace("default")}>
+										<Button size="small" variant="outlined" disabled={workspaceChanging || !isNativeIDE()} onClick={() => void changeWorkspace("default")}>
 											{t("settings.useDefault")}
 										</Button>
 									</Stack>
