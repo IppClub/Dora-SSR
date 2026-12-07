@@ -1518,7 +1518,7 @@ HttpServer\post "/info", (req) ->
 		webIDETourCompleted: webIDETourCompleted == true
 
 HttpServer\post "/workspace", (req): invalidArguments ->
-	return success: false, code: "UNSUPPORTED_PLATFORM" unless App.platform in ["Windows", "macOS", "Linux"]
+	return success: false, code: "UNSUPPORTED_PLATFORM" unless App.platform == "Windows" or App.platform == "macOS" or App.platform == "Linux"
 	import "Script.Dev.Entry"
 	switch req when {body: {:action, :requestId}}
 		return invalidArguments unless action in ["choose", "default"] and type(requestId) == "string"

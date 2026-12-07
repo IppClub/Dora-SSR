@@ -3944,12 +3944,8 @@ HttpServer:post("/info", function(req) -- 1503
 		webIDETourCompleted = webIDETourCompleted == true -- 1518
 	} -- 1511
 end) -- 1503
-local _anon_func_6 = function() -- 1521
-	local _val_0 = App.platform -- 1521
-	return "Windows" == _val_0 or "macOS" == _val_0 or "Linux" == _val_0 -- 1521
-end -- 1521
 HttpServer:post("/workspace", function(req) -- 1520
-	if not (_anon_func_6()) then -- 1521
+	if not (App.platform == "Windows" or App.platform == "macOS" or App.platform == "Linux") then -- 1521
 		return { -- 1521
 			success = false, -- 1521
 			code = "UNSUPPORTED_PLATFORM" -- 1521
@@ -5699,7 +5695,7 @@ HttpServer:post("/assets/files", function(req) -- 2266
 		success = false -- 2266
 	} -- 2266
 end) -- 2266
-local _anon_func_7 = function(builtinChildren, workspace, zh) -- 2331
+local _anon_func_6 = function(builtinChildren, workspace, zh) -- 2331
 	local _tab_0 = { -- 2331
 		{ -- 2332
 			key = Path(Content.assetPath), -- 2332
@@ -5800,7 +5796,7 @@ HttpServer:post("/assets", function() -- 2289
 		dir = true, -- 2327
 		root = true, -- 2328
 		title = "Assets", -- 2329
-		children = _anon_func_7(builtinChildren, workspace, zh) -- 2330
+		children = _anon_func_6(builtinChildren, workspace, zh) -- 2330
 	} -- 2325
 end) -- 2289
 HttpServer:post("/entry/list", function(req) -- 2342
@@ -5915,7 +5911,7 @@ HttpServer:postSchedule("/run", function(req) -- 2352
 		success = false -- 2352
 	} -- 2352
 end) -- 2352
-local _anon_func_8 = function(result) -- 2443
+local _anon_func_7 = function(result) -- 2443
 	if result.success then -- 2443
 		return nil -- 2443
 	else -- 2443
@@ -6014,7 +6010,7 @@ HttpServer:postSchedule("/agent/preview", function(req) -- 2403
 				}) -- 2440
 				return { -- 2442
 					success = result.success, -- 2442
-					code = _anon_func_8(result), -- 2443
+					code = _anon_func_7(result), -- 2443
 					message = result.message, -- 2444
 					requestId = requestId, -- 2445
 					queueWaitSeconds = queueWaitSeconds, -- 2446
@@ -6830,7 +6826,7 @@ local compilerDefaultLib -- 2749
 compilerDefaultLib = function() -- 2749
 	return Path(compilerDeclarationRoot(), "Dora.d.ts") -- 2749
 end -- 2749
-local _anon_func_9 = function(file) -- 2777
+local _anon_func_8 = function(file) -- 2777
 	local _val_0 = Path:getExt(file) -- 2777
 	return "ts" == _val_0 or "tsx" == _val_0 -- 2777
 end -- 2777
@@ -6887,7 +6883,7 @@ collectTSVirtualFiles = function(sourceRoot) -- 2751
 			local subFile = _list_0[_index_0] -- 2774
 			local file = Path(sourceRoot, subFile) -- 2775
 			local moduleName = nil -- 2776
-			if builtinPrefix and _anon_func_9(file) and Path:getExt(Path:getName(file)) ~= "d" then -- 2777
+			if builtinPrefix and _anon_func_8(file) and Path:getExt(Path:getName(file)) ~= "d" then -- 2777
 				local relative = relativeToRoot(file, builtinScriptRoot) -- 2778
 				if relative then -- 2778
 					moduleName = (builtinPrefix .. Path:replaceExt(relative, "")):gsub("\\", "/") -- 2779
@@ -6967,7 +6963,7 @@ projectCompilerScriptRoot = function(sourceRoot) -- 2809
 	end -- 2810
 	return GetProjectScriptRoot(sourceRoot) -- 2811
 end -- 2809
-local _anon_func_10 = function(file) -- 2815
+local _anon_func_9 = function(file) -- 2815
 	local _val_0 = Path:getExt(file) -- 2815
 	return "ts" == _val_0 or "tsx" == _val_0 -- 2815
 end -- 2815
@@ -6985,7 +6981,7 @@ HttpServer:postSchedule("/ts/snapshot", function(req) -- 2813
 				end -- 2814
 			end -- 2814
 			if file ~= nil then -- 2814
-				if not (type(file) == "string" and Content:isAbsolutePath(file) and _anon_func_10(file)) then -- 2815
+				if not (type(file) == "string" and Content:isAbsolutePath(file) and _anon_func_9(file)) then -- 2815
 					return invalidArguments -- 2815
 				end -- 2815
 				file = Path(Path:getPath(file), Path:getFilename(file)) -- 2816
@@ -7050,12 +7046,12 @@ probeWebIDECompiler = function(isCancelled) -- 2832
 end -- 2832
 local compilerConnectionListener = Node() -- 2855
 compilerConnectionListener:addTo(Director.systemUI) -- 2857
-local _anon_func_11 = function(event) -- 2859
+local _anon_func_10 = function(event) -- 2859
 	local _val_0 = event.type -- 2859
 	return "Open" == _val_0 or "Close" == _val_0 -- 2859
 end -- 2859
 compilerConnectionListener:gslot("AppWS", function(event) -- 2858
-	if _anon_func_11(event) then -- 2859
+	if _anon_func_10(event) then -- 2859
 		webIDEConnectionGeneration = webIDEConnectionGeneration + 1 -- 2860
 		webIDECompilerReady = false -- 2861
 		if HttpServer.wsConnectionCount > 0 then -- 2862
@@ -7065,7 +7061,7 @@ compilerConnectionListener:gslot("AppWS", function(event) -- 2858
 		end -- 2862
 	end -- 2859
 end) -- 2858
-local _anon_func_12 = function(res) -- 2888
+local _anon_func_11 = function(res) -- 2888
 	if res.success then -- 2888
 		return "tool" -- 2888
 	else -- 2888
@@ -7121,7 +7117,7 @@ do -- 2865
 								success = false, -- 2888
 								file = file, -- 2888
 								message = res.message or "Compiler returned no Lua output", -- 2888
-								failureKind = _anon_func_12(res) -- 2888
+								failureKind = _anon_func_11(res) -- 2888
 							} -- 2888
 						end -- 2881
 						done = true -- 2889
@@ -7469,7 +7465,7 @@ buildTypeScriptFiles = function(files, sourceRoot, isCancelled, onResult) -- 303
 	end -- 3047
 	return messages -- 3052
 end -- 3033
-local _anon_func_13 = function(message, title) -- 3061
+local _anon_func_12 = function(message, title) -- 3061
 	if message then -- 3061
 		return "Failed to build " .. tostring(title) .. "\n" .. tostring(message) -- 3061
 	else -- 3061
@@ -7484,7 +7480,7 @@ logTypeScriptBuildResult = function(result) -- 3054
 		return Log("Info", "Built " .. tostring(title)) -- 3058
 	else -- 3060
 		local message = result.message -- 3060
-		return Log("Error", _anon_func_13(message, title)) -- 3061
+		return Log("Error", _anon_func_12(message, title)) -- 3061
 	end -- 3057
 end -- 3054
 local buildTypeScriptBatchWithLog -- 3063
@@ -7495,22 +7491,22 @@ buildTypeScriptBatchWithLog = function(files, sourceRoot) -- 3063
 	Log("Info", "Building TypeScript (" .. tostring(#files) .. " files)") -- 3065
 	return buildTypeScriptFiles(files, sourceRoot, nil, logTypeScriptBuildResult) -- 3066
 end -- 3063
-local _anon_func_14 = function(getProjectDirFromFile, isDir, path) -- 3080
+local _anon_func_13 = function(getProjectDirFromFile, isDir, path) -- 3080
 	if isDir then -- 3080
 		return path -- 3080
 	else -- 3080
 		return getProjectDirFromFile(path) or Path:getPath(path) -- 3080
 	end -- 3080
 end -- 3080
-local _anon_func_15 = function(path) -- 3083
+local _anon_func_14 = function(path) -- 3083
 	local _val_0 = Path:getExt(path) -- 3083
 	return "ts" == _val_0 or "tsx" == _val_0 -- 3083
 end -- 3083
-local _anon_func_16 = function(file) -- 3088
+local _anon_func_15 = function(file) -- 3088
 	local _val_0 = Path:getExt(file) -- 3088
 	return "ts" == _val_0 or "tsx" == _val_0 -- 3088
 end -- 3088
-local _anon_func_17 = function(file) -- 3094
+local _anon_func_16 = function(file) -- 3094
 	local _val_0 = Path:getExt(file) -- 3094
 	return "ts" == _val_0 or "tsx" == _val_0 -- 3094
 end -- 3094
@@ -7550,10 +7546,10 @@ HttpServer:postSchedule("/ts/build", function(req) -- 3068
 					} -- 3078
 				end -- 3077
 				local isDir = Content:isdir(path) -- 3079
-				sourceRoot = sourceRoot or _anon_func_14(getProjectDirFromFile, isDir, path) -- 3080
+				sourceRoot = sourceRoot or _anon_func_13(getProjectDirFromFile, isDir, path) -- 3080
 				local messages = { } -- 3081
 				if not isDir then -- 3082
-					if not (_anon_func_15(path)) then -- 3083
+					if not (_anon_func_14(path)) then -- 3083
 						return { -- 3083
 							success = false, -- 3083
 							message = "expecting a TypeScript file" -- 3083
@@ -7573,7 +7569,7 @@ HttpServer:postSchedule("/ts/build", function(req) -- 3068
 						end -- 3086
 						for _index_0 = 1, #selected do -- 3087
 							local file = selected[_index_0] -- 3087
-							if not (type(file) == "string" and Content:isAbsolutePath(file) and relativeToRoot(file, path) and _anon_func_16(file)) then -- 3088
+							if not (type(file) == "string" and Content:isAbsolutePath(file) and relativeToRoot(file, path) and _anon_func_15(file)) then -- 3088
 								return { -- 3089
 									success = false, -- 3089
 									message = "TypeScript target must be inside the build directory" -- 3089
@@ -7595,7 +7591,7 @@ HttpServer:postSchedule("/ts/build", function(req) -- 3068
 								local _list_1 = unit.files -- 3094
 								for _index_1 = 1, #_list_1 do -- 3094
 									local file = _list_1[_index_1] -- 3094
-									if _anon_func_17(file) then -- 3094
+									if _anon_func_16(file) then -- 3094
 										_accum_0[_len_0] = file -- 3094
 										_len_0 = _len_0 + 1 -- 3094
 									end -- 3094
@@ -7679,12 +7675,12 @@ nativeIDEListener:addTo(Director.systemUI) -- 3117
 nativeIDEListener:gslot("AppIDEState", function(state, message) -- 3118
 	nativeIDEState, nativeIDEMessage = state, message -- 3119
 end) -- 3118
-local _anon_func_18 = function() -- 3122
+local _anon_func_17 = function() -- 3122
 	local _val_0 = App.platform -- 3122
 	return "Android" == _val_0 or "macOS" == _val_0 or "Windows" == _val_0 -- 3122
 end -- 3122
 HttpServer:post("/ide", function(req) -- 3121
-	if not (_anon_func_18()) then -- 3122
+	if not (_anon_func_17()) then -- 3122
 		return { -- 3122
 			success = false, -- 3122
 			message = "Native IDE is unavailable" -- 3122
@@ -7723,7 +7719,7 @@ HttpServer:post("/ide", function(req) -- 3121
 		message = "invalid IDE action" -- 3121
 	} -- 3121
 end) -- 3121
-local _anon_func_19 = function() -- 3143
+local _anon_func_18 = function() -- 3143
 	local _val_0 = App.platform -- 3143
 	return "Android" == _val_0 or "macOS" == _val_0 or "Windows" == _val_0 -- 3143
 end -- 3143
@@ -7742,7 +7738,7 @@ getServerStatus = function() -- 3129
 		wsConnectionCount = wsConnectionCount, -- 3140
 		webIDEConnected = wsConnectionCount > 0, -- 3141
 		nativeIDE = { -- 3143
-			supported = _anon_func_19(), -- 3143
+			supported = _anon_func_18(), -- 3143
 			enabled = App.webIDEEnabled, -- 3144
 			state = nativeIDEState, -- 3145
 			message = nativeIDEMessage -- 3146
@@ -8223,7 +8219,7 @@ nativeExportInfo = function(projectRoot) -- 3365
 end -- 3365
 local nativeExporting = false -- 3374
 local exportTemplateJobs = { } -- 3375
-local _anon_func_20 = function(format, formats) -- 3382
+local _anon_func_19 = function(format, formats) -- 3382
 	for _index_0 = 1, #formats do -- 3382
 		if formats[_index_0] == format then -- 3382
 			return true -- 3382
@@ -8231,11 +8227,11 @@ local _anon_func_20 = function(format, formats) -- 3382
 	end -- 3382
 	return false -- 3382
 end -- 3382
-local _anon_func_21 = function() -- 3384
+local _anon_func_20 = function() -- 3384
 	local _val_0 = App.platform -- 3384
 	return "macOS" == _val_0 or "Windows" == _val_0 or "Linux" == _val_0 or "iOS" == _val_0 -- 3384
 end -- 3384
-local _anon_func_22 = function(file) -- 3394
+local _anon_func_21 = function(file) -- 3394
 	local _val_0 = Path:getExt(file) -- 3394
 	return "lua" == _val_0 or "yue" == _val_0 or "tl" == _val_0 or "xml" == _val_0 or "wasm" == _val_0 -- 3394
 end -- 3394
@@ -8268,11 +8264,11 @@ exportGame = function(req, signing, job) -- 3377
 				local formats = nativeExportFormats(path, req.localAccess == true and req.body.mode == "cli") -- 3380
 				local web -- 3381
 				web = ("html" == format or "http" == format) -- 3381
-				if not (formats and (web or (#formats > 0 and _anon_func_20(format, formats))) and isProjectRootDir(path)) then -- 3382
+				if not (formats and (web or (#formats > 0 and _anon_func_19(format, formats))) and isProjectRootDir(path)) then -- 3382
 					return invalidArguments -- 3382
 				end -- 3382
 				if signing then -- 3383
-					if not (format == "android" and _anon_func_21()) then -- 3384
+					if not (format == "android" and _anon_func_20()) then -- 3384
 						return invalidArguments -- 3384
 					end -- 3384
 					local android = req.body.android -- 3385
@@ -8296,7 +8292,7 @@ exportGame = function(req, signing, job) -- 3377
 				local _list_0 = Content:getFiles(path) -- 3393
 				for _index_0 = 1, #_list_0 do -- 3393
 					local file = _list_0[_index_0] -- 3393
-					if Path:getName(file):lower() == "init" and _anon_func_22(file) then -- 3394
+					if Path:getName(file):lower() == "init" and _anon_func_21(file) then -- 3394
 						entry = Path(path, Path:replaceExt(file, "")) -- 3395
 						break -- 3396
 					end -- 3394
