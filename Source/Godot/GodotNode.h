@@ -66,6 +66,8 @@ protected:
     GodotNode(String projectPath, String sceneFile, int width, int height, int buffers = 3);
 private:
     void setupInput();
+    void sendPointerButton(double x, double y, int button, bool pressed, bool doubleClick);
+    void sendWheel(double x, double y, const SDL_Event& event);
     void setMouseCaptured(bool captured);
     bool _inputFocused=true;
     uint32_t _capturedButtons=0;
@@ -76,6 +78,7 @@ private:
     std::shared_ptr<GodotSession> _session;
     std::shared_ptr<GodotUnloadState> _unload=std::make_shared<GodotUnloadState>();
     friend class GodotSession;
+    friend class GodotNodeTouchHandler;
     DORA_TYPE_OVERRIDE(GodotNode);
 };
 
