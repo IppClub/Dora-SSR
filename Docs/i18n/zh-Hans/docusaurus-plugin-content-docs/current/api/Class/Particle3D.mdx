@@ -1,0 +1,35 @@
+# Particle3D
+
+将全部存活粒子合入一次绘制的 3D 发射器。Orb 始终面向相机，Streak 沿速度方向拉伸，Ring 的平面垂直于速度方向。静止时 Ring 使用发射器的局部 −Z 轴。
+
+继承自 [Node3D](/docs/api/Class/Node3D)。使用 `Particle3D(maxParticles?)` 创建，默认容量为 256，范围为 1–16,384。
+
+每个节点最多提交一次绘制，与 3D 模型共享深度测试，但不写入深度。启用 View3D 的 HDR 输出时，自发光保留线性 HDR 亮度。
+
+通过 `Particle3D.Orb`、`Particle3D.Streak`、`Particle3D.Ring` 设置形状。普通 Alpha 混合不会对粒子做逐粒子深度排序。
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `emitting` | `true` | 是否连续发射，不影响手动发射。 |
+| `rate` | `60.0` | 每秒发射的粒子数。 |
+| `lifetime` | `0.6` | 新粒子的基础寿命（秒）。 |
+| `lifetimeVariance` | `0.15` | 寿命的最大双向随机偏差。 |
+| `startSize` | `0.25` | 新生粒子的宽度或直径。 |
+| `endSize` | `0.02` | 粒子消逝时的宽度或直径。 |
+| `streakLength` | `1.2` | 沿速度方向拉伸的基础长度倍率。 |
+| `shape` | `Orb` | 形状，可选 Orb、Streak 或 Ring。 |
+| `startColor` | `Color(0xffffffff)` | 初始 sRGB 颜色与不透明度。 |
+| `endColor` | `Color(0x00ffffff)` | 末端 sRGB 颜色与不透明度。 |
+| `emissiveIntensity` | `2.0` | 线性辐射亮度倍率。 |
+| `additive` | `true` | 使用加法混合而非 Alpha 混合。 |
+| `worldSpace` | `true` | 使用世界空间，粒子不会随发射器移动。切换时会清空已有粒子。 |
+| `gravity` | `Vec3(0, 0, 0)` | 模拟空间中的加速度。 |
+| `velocity` | `Vec3(0, 0, 0)` | 发射器局部坐标中的初速度。 |
+| `velocityVariance` | `Vec3(1, 1, 1)` | 发射器局部坐标各轴上的最大随机速度偏差。 |
+| `spawnBox` | `Vec3(0, 0, 0)` | 发射器局部坐标生成盒的完整尺寸。 |
+
+## 方法
+
+- `emit(count: number)` — 在发射器位置发射一批粒子。超出剩余池容量的粒子不会生成。
+- `emitAt(worldPos: Vec3, count: number)` — 以指定世界坐标为中心发射一批粒子，不受模拟空间设置影响。
+- `clear()` — 移除所有存活粒子并清除连续发射的计数余量。

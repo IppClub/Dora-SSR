@@ -1,6 +1,7 @@
 -- Package one x64 backend from a single verified staging directory.
 local C = import("Tools.Godot.common", {rootdir = path.absolute(path.join(os.scriptdir(), "../.."))})
 local UPGRADE = "6C06B597-3476-5181-AFBD-270E98D79035"
+local SCRIPT_EXTENSIONS = { [".lua"] = true, [".ts"] = true, [".tsx"] = true, [".yue"] = true, [".tl"] = true }
 local function uuid(name)
     import("core.base.bytes")
     local namespace = ("6ba7b8119dad11d180b400c04fd430c8"):gsub("%x%x", function (pair) return string.char(tonumber(pair, 16)) end)
@@ -62,7 +63,11 @@ function package_windows(stage, output, backend, format, version, mode)
     if format ~= "zip" then
         local work = path.join(output, "installer"); os.mkdir(work)
         local marker = path.join(work, "DoraInstallation.json"); C.save(marker, {schema = 1, format = "msi", upgradeCode = UPGRADE})
-        local identity = {}; for _, file in ipairs(files) do identity[#identity + 1] = C.relative(file, stage) .. ":" .. C.digest(file) end
+        -- An installer-only change also needs a distinct ProductCode to trigger an upgrade.
+        local identity = {"replace-bundled-scripts-v1"}
+        for _, file in ipairs(files) do
+            identity[#identity + 1] = C.relative(file, stage) .. ":" .. C.digest(file)
+        end
         identity = C.data_digest(table.concat(identity, "\n"))
         local wix = element(nil, "Wix", {xmlns = "http://wixtoolset.org/schemas/v4/wxs", ["xmlns:ui"] = "http://wixtoolset.org/schemas/v4/wxs/ui"})
         local product = element(wix, "Package", {Name = "Dora SSR", Manufacturer = "IppClub", Version = version, Language = "1033", Scope = "perUser", UpgradeCode = UPGRADE,
@@ -91,7 +96,13 @@ function package_windows(stage, output, backend, format, version, mode)
         for _, file in ipairs(table.join(files, {marker})) do
             local relative = file == marker and "DoraInstallation.json" or C.relative(file, stage)
             local parent = relative:match("^(.*)/") or ""
-            element(component(directory(parent), relative), "File", {Id = ident("F", relative), Source = file, Name = path.filename(file)})
+            local fileComponent = component(directory(parent), relative)
+            local name = path.filename(file)
+            element(fileComponent, "File", {Id = ident("F", relative), Source = file, Name = name})
+            -- Replace shipped script files as a set even if Windows Installer sees local edits.
+            if relative:startswith("Script/") and SCRIPT_EXTENSIONS[path.extension(name)] then
+                element(fileComponent, "RemoveFile", {Id = ident("S", relative), Name = name, On = "install"})
+            end
         end
         local protocol = component(install, "protocol:dora-ssr")
         local protocol_key = "Software\\Classes\\dora-ssr"

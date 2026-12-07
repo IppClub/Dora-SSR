@@ -3360,6 +3360,16 @@ GLuint TextureStorage::render_target_get_color(RID p_render_target) const {
 	}
 }
 
+GLuint TextureStorage::render_target_get_color_attachment(RID p_render_target) const {
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	const RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL_V(rt, 0);
+	return get_render_target_color_attachment(rt, render_target_get_color(p_render_target));
+#else
+	return render_target_get_color(p_render_target);
+#endif
+}
+
 GLuint TextureStorage::render_target_get_depth(RID p_render_target) const {
 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
 	ERR_FAIL_NULL_V(rt, 0);

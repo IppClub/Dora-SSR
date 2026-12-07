@@ -15,7 +15,6 @@ local ____DoraX = require("DoraX") -- 3
 local toNode = ____DoraX.toNode -- 3
 local ____Visual = require("Dev.Mobile.Visual") -- 4
 local createGoIcon = ____Visual.createGoIcon -- 4
-local RoundedStencil = ____Visual.RoundedStencil -- 4
 local SceneSurface = ____Visual.SceneSurface -- 4
 local ____Dora = require("Dora") -- 5
 local App = ____Dora.App -- 5
@@ -24,6 +23,7 @@ local Color3 = ____Dora.Color3 -- 5
 local DrawNode = ____Dora.DrawNode -- 5
 local Label = ____Dora.Label -- 5
 local Node = ____Dora.Node -- 5
+local Rect = ____Dora.Rect -- 5
 local Size = ____Dora.Size -- 5
 local Sprite = ____Dora.Sprite -- 5
 local Vec2 = ____Dora.Vec2 -- 5
@@ -318,273 +318,260 @@ local function makeCard(item, width, scale, zh) -- 185
 			y = card.height - 26, -- 254
 			width = 26, -- 255
 			height = 26, -- 256
-			radius = 9, -- 257
-			fillColor = 2298478591, -- 258
-			borderWidth = goTheme.borderWidth, -- 259
-			borderColor = 4294967295 -- 260
-		})) -- 260
-		if avatarBg then -- 260
-			card:addChild(avatarBg) -- 263
-		end -- 263
-		local avatarClip = toNode({ -- 264
-			type = "clip-node", -- 265
-			children = {}, -- 266
-			props = { -- 267
-				x = 2, -- 268
-				y = card.height - 24, -- 269
-				width = 22, -- 270
-				height = 22, -- 271
-				anchorX = 0, -- 272
-				anchorY = 0, -- 273
-				stencil = RoundedStencil({width = 22, height = 22, radius = 7}) -- 274
-			} -- 274
-		}) -- 274
-		if avatarClip then -- 274
-			card:addChild(avatarClip) -- 277
-		end -- 277
-		local avatar = Sprite("Image/GoUI/mascot.png") -- 278
-		if avatar and avatarClip then -- 278
-			local scale = 22 / math.max(avatar.width, avatar.height) -- 280
-			avatar.scaleX = scale -- 281
-			avatar.scaleY = scale -- 282
-			avatar.position = Vec2(11, 11) -- 283
-			avatarClip:addChild(avatar) -- 284
-		end -- 284
-	end -- 284
-	for ____, row in ipairs(labels) do -- 287
-		row.label.y = card.height - row.top -- 288
-		card:addChild(row.label) -- 289
-	end -- 289
-	return card -- 291
+			radius = 6, -- 257
+			fillColor = goTheme.panelRaised -- 258
+		})) -- 258
+		if avatarBg then -- 258
+			card:addChild(avatarBg) -- 261
+		end -- 261
+		local avatar = Sprite("Image/Mobile/dora-remix-states.png") -- 262
+		if avatar then -- 262
+			local portrait = Rect(18.2, 28, 237.6, 148) -- 265
+			local scale = 24 / portrait.width -- 266
+			avatar.textureRect = portrait -- 267
+			avatar.width = portrait.width -- 268
+			avatar.height = portrait.height -- 269
+			avatar.filter = "Point" -- 270
+			avatar.scaleX = scale -- 271
+			avatar.scaleY = scale -- 272
+			avatar.position = Vec2(13, card.height - 13) -- 273
+			card:addChild(avatar) -- 274
+		end -- 274
+	end -- 274
+	for ____, row in ipairs(labels) do -- 277
+		row.label.y = card.height - row.top -- 278
+		card:addChild(row.label) -- 279
+	end -- 279
+	return card -- 281
 end -- 185
-function ____exports.createRemixTranscript() -- 294
-	local node = Node() -- 295
-	node.tag = "remix-transcript" -- 296
-	node.anchor = Vec2.zero -- 297
-	local scroll = ScrollArea({ -- 298
-		width = 1, -- 298
-		height = 1, -- 298
-		paddingX = 0, -- 298
-		paddingY = 40, -- 298
-		scrollBar = false -- 298
-	}) -- 298
-	scroll.tag = "remix-scroll" -- 299
-	scroll:addTo(node) -- 300
-	local latest = createGoIcon("down", 18, goTheme.buttonText) -- 301
-	local latestButton = Node() -- 302
-	latestButton.tag = "remix-latest" -- 303
-	latestButton.size = Size(44, 44) -- 304
-	latestButton.anchor = Vec2(0.5, 0.5) -- 305
-	latestButton.touchEnabled = true -- 306
-	latestButton.swallowTouches = true -- 307
-	latestButton.order = 3 -- 308
-	latestButton:addTo(node) -- 309
-	local hintBackground = DrawNode() -- 310
-	hintBackground.order = 1 -- 311
-	hintBackground:addTo(latestButton) -- 312
-	latest.order = 2 -- 313
-	latest:addTo(latestButton) -- 314
-	latest.position = Vec2(22, 22) -- 315
-	pressFeedback(latestButton) -- 316
-	local width = 1 -- 317
-	local height = 1 -- 318
-	local scale = 1 -- 319
-	local zh = true -- 320
-	local total = 0 -- 321
-	local following = true -- 322
-	local touching = false -- 323
-	local layingOut = false -- 324
-	local lastTouchMotion = 0 -- 325
-	local rows = {} -- 326
-	local function maxOffset() -- 327
-		return math.max(0, total - height) -- 327
-	end -- 327
-	hintBackground:drawDot( -- 328
-		Vec2(22, 22), -- 328
-		17, -- 328
-		Color(goTheme.border) -- 328
-	) -- 328
-	hintBackground:drawDot( -- 329
-		Vec2(22, 22), -- 329
-		16, -- 329
-		Color(goTheme.panel) -- 329
-	) -- 329
-	local hintVisible -- 330
-	local function updateHint() -- 331
-		local visible = maxOffset() > 24 and not following -- 332
-		if hintVisible == visible then -- 332
-			return -- 333
-		end -- 333
-		hintVisible = visible -- 334
-		latestButton.visible = visible -- 335
-	end -- 331
-	scroll:slot( -- 337
-		"ScrollTouchBegan", -- 337
-		function() -- 337
-			touching = true -- 338
-			lastTouchMotion = App.runningTime -- 339
-		end -- 337
-	) -- 337
-	scroll:onTapMoved(function() -- 341
-		lastTouchMotion = App.runningTime -- 342
-	end) -- 341
-	scroll:slot( -- 344
-		"ScrollTouchEnded", -- 344
-		function() -- 344
-			touching = false -- 345
-			following = maxOffset() - scroll.offset.y <= 24 -- 346
-			updateHint() -- 347
-		end -- 344
-	) -- 344
-	scroll:slot( -- 349
-		"Scrolled", -- 349
-		function() -- 349
-			if layingOut then -- 349
-				return -- 350
-			end -- 350
-			following = maxOffset() - scroll.offset.y <= 24 -- 351
-			updateHint() -- 353
-		end -- 349
-	) -- 349
-	latestButton:onTapped(function() -- 355
-		scroll:unschedule() -- 356
-		touching = false -- 357
-		following = true -- 358
-		scroll.offset = Vec2( -- 359
-			0, -- 359
-			maxOffset() -- 359
-		) -- 359
-		updateHint() -- 360
-	end) -- 355
-	return { -- 362
-		node = node, -- 363
-		isInteracting = function(self) -- 364
-			if touching and App.runningTime - lastTouchMotion > 0.3 then -- 364
-				touching = false -- 366
-			end -- 366
-			return touching -- 367
-		end, -- 364
-		scrollBy = function(self, amount) -- 369
-			scroll:unschedule() -- 370
-			following = false -- 371
-			scroll.offset = Vec2( -- 372
-				0, -- 372
-				math.max( -- 372
-					0, -- 372
-					math.min( -- 372
-						maxOffset(), -- 372
-						scroll.offset.y + amount -- 372
-					) -- 372
-				) -- 372
-			) -- 372
-			scroll.view:moveAndCullItems(Vec2.zero) -- 373
-			following = maxOffset() - scroll.offset.y <= 24 -- 374
-			updateHint() -- 376
-		end, -- 369
-		update = function(self, detail, w, h, fontScale, chinese, actions) -- 378
-			if actions == nil then -- 378
-				actions = {} -- 384
-			end -- 384
-			local anchor = __TS__ArrayFind( -- 386
-				rows, -- 386
-				function(____, row) return row.node.y > 0 and row.node.y - row.node.height < height end -- 386
-			) -- 386
-			local anchorY = anchor and anchor.node.y -- 387
-			local oldOffset = scroll.offset.y -- 388
-			local layoutChanged = width ~= w or height ~= h or scale ~= fontScale or zh ~= chinese -- 389
-			width = w -- 390
-			height = h -- 391
-			scale = fontScale -- 392
-			zh = chinese -- 393
-			node.size = Size(width, height) -- 394
-			scroll.position = Vec2(width / 2, height / 2) -- 395
-			latestButton.position = Vec2(width / 2, 17) -- 396
-			local previous = rows -- 397
-			local previousById = {} -- 398
-			local nextById = {} -- 399
-			for ____, row in ipairs(previous) do -- 400
-				previousById[row.id] = row -- 400
-			end -- 400
-			local changed = layoutChanged -- 401
-			rows = __TS__ArrayMap( -- 402
-				itemsFor(detail, zh, actions), -- 402
-				function(____, item) -- 402
-					local ____safeJsonEncode_36 = safeJsonEncode -- 404
-					local ____item_id_31 = item.id -- 405
-					local ____item_title_32 = item.title -- 406
-					local ____item_text_33 = item.text -- 407
-					local ____item_user_34 = item.user -- 408
-					local ____item_activity_35 = item.activity -- 409
-					local ____opt_29 = item.actions -- 409
-					local signature = (____safeJsonEncode_36({ -- 403
-						id = ____item_id_31, -- 405
-						title = ____item_title_32, -- 406
-						text = ____item_text_33, -- 407
-						user = ____item_user_34, -- 408
-						activity = ____item_activity_35, -- 409
-						actions = ____opt_29 and __TS__ArrayMap( -- 410
-							item.actions, -- 410
-							function(____, action) return {action.id, action.text, action.primary == true} end -- 410
-						) -- 410
-					})) or "" -- 410
-					local existing = previousById[item.id] -- 412
-					if not layoutChanged and (existing and existing.signature) == signature then -- 412
-						nextById[item.id] = existing.node -- 414
-						return existing -- 415
-					end -- 415
-					changed = true -- 417
-					local card = makeCard(item, width, scale, zh) -- 418
-					scroll.view:addChild(card) -- 419
-					nextById[item.id] = card -- 420
-					return {id = item.id, signature = signature, node = card} -- 421
-				end -- 402
-			) -- 402
-			for ____, row in ipairs(previous) do -- 423
-				if nextById[row.id] ~= row.node then -- 423
-					row.node:removeFromParent(true) -- 425
-					changed = true -- 426
-				end -- 426
+function ____exports.createRemixTranscript() -- 284
+	local node = Node() -- 285
+	node.tag = "remix-transcript" -- 286
+	node.anchor = Vec2.zero -- 287
+	local scroll = ScrollArea({ -- 288
+		width = 1, -- 288
+		height = 1, -- 288
+		paddingX = 0, -- 288
+		paddingY = 40, -- 288
+		scrollBar = false -- 288
+	}) -- 288
+	scroll.tag = "remix-scroll" -- 289
+	scroll:addTo(node) -- 290
+	local latest = createGoIcon("down", 18, goTheme.buttonText) -- 291
+	local latestButton = Node() -- 292
+	latestButton.tag = "remix-latest" -- 293
+	latestButton.size = Size(44, 44) -- 294
+	latestButton.anchor = Vec2(0.5, 0.5) -- 295
+	latestButton.touchEnabled = true -- 296
+	latestButton.swallowTouches = true -- 297
+	latestButton.order = 3 -- 298
+	latestButton:addTo(node) -- 299
+	local hintBackground = DrawNode() -- 300
+	hintBackground.order = 1 -- 301
+	hintBackground:addTo(latestButton) -- 302
+	latest.order = 2 -- 303
+	latest:addTo(latestButton) -- 304
+	latest.position = Vec2(22, 22) -- 305
+	pressFeedback(latestButton) -- 306
+	local width = 1 -- 307
+	local height = 1 -- 308
+	local scale = 1 -- 309
+	local zh = true -- 310
+	local total = 0 -- 311
+	local following = true -- 312
+	local touching = false -- 313
+	local layingOut = false -- 314
+	local lastTouchMotion = 0 -- 315
+	local rows = {} -- 316
+	local function maxOffset() -- 317
+		return math.max(0, total - height) -- 317
+	end -- 317
+	hintBackground:drawDot( -- 318
+		Vec2(22, 22), -- 318
+		17, -- 318
+		Color(goTheme.border) -- 318
+	) -- 318
+	hintBackground:drawDot( -- 319
+		Vec2(22, 22), -- 319
+		16, -- 319
+		Color(goTheme.panel) -- 319
+	) -- 319
+	local hintVisible -- 320
+	local function updateHint() -- 321
+		local visible = maxOffset() > 24 and not following -- 322
+		if hintVisible == visible then -- 322
+			return -- 323
+		end -- 323
+		hintVisible = visible -- 324
+		latestButton.visible = visible -- 325
+	end -- 321
+	scroll:slot( -- 327
+		"ScrollTouchBegan", -- 327
+		function() -- 327
+			touching = true -- 328
+			lastTouchMotion = App.runningTime -- 329
+		end -- 327
+	) -- 327
+	scroll:onTapMoved(function() -- 331
+		lastTouchMotion = App.runningTime -- 332
+	end) -- 331
+	scroll:slot( -- 334
+		"ScrollTouchEnded", -- 334
+		function() -- 334
+			touching = false -- 335
+			following = maxOffset() - scroll.offset.y <= 24 -- 336
+			updateHint() -- 337
+		end -- 334
+	) -- 334
+	scroll:slot( -- 339
+		"Scrolled", -- 339
+		function() -- 339
+			if layingOut then -- 339
+				return -- 340
+			end -- 340
+			following = maxOffset() - scroll.offset.y <= 24 -- 341
+			updateHint() -- 343
+		end -- 339
+	) -- 339
+	latestButton:onTapped(function() -- 345
+		scroll:unschedule() -- 346
+		touching = false -- 347
+		following = true -- 348
+		scroll.offset = Vec2( -- 349
+			0, -- 349
+			maxOffset() -- 349
+		) -- 349
+		updateHint() -- 350
+	end) -- 345
+	return { -- 352
+		node = node, -- 353
+		isInteracting = function(self) -- 354
+			if touching and App.runningTime - lastTouchMotion > 0.3 then -- 354
+				touching = false -- 356
+			end -- 356
+			return touching -- 357
+		end, -- 354
+		scrollBy = function(self, amount) -- 359
+			scroll:unschedule() -- 360
+			following = false -- 361
+			scroll.offset = Vec2( -- 362
+				0, -- 362
+				math.max( -- 362
+					0, -- 362
+					math.min( -- 362
+						maxOffset(), -- 362
+						scroll.offset.y + amount -- 362
+					) -- 362
+				) -- 362
+			) -- 362
+			scroll.view:moveAndCullItems(Vec2.zero) -- 363
+			following = maxOffset() - scroll.offset.y <= 24 -- 364
+			updateHint() -- 366
+		end, -- 359
+		update = function(self, detail, w, h, fontScale, chinese, actions) -- 368
+			if actions == nil then -- 368
+				actions = {} -- 374
+			end -- 374
+			local anchor = __TS__ArrayFind( -- 376
+				rows, -- 376
+				function(____, row) return row.node.y > 0 and row.node.y - row.node.height < height end -- 376
+			) -- 376
+			local anchorY = anchor and anchor.node.y -- 377
+			local oldOffset = scroll.offset.y -- 378
+			local layoutChanged = width ~= w or height ~= h or scale ~= fontScale or zh ~= chinese -- 379
+			width = w -- 380
+			height = h -- 381
+			scale = fontScale -- 382
+			zh = chinese -- 383
+			node.size = Size(width, height) -- 384
+			scroll.position = Vec2(width / 2, height / 2) -- 385
+			latestButton.position = Vec2(width / 2, 17) -- 386
+			local previous = rows -- 387
+			local previousById = {} -- 388
+			local nextById = {} -- 389
+			for ____, row in ipairs(previous) do -- 390
+				previousById[row.id] = row -- 390
+			end -- 390
+			local changed = layoutChanged -- 391
+			rows = __TS__ArrayMap( -- 392
+				itemsFor(detail, zh, actions), -- 392
+				function(____, item) -- 392
+					local ____safeJsonEncode_36 = safeJsonEncode -- 394
+					local ____item_id_31 = item.id -- 395
+					local ____item_title_32 = item.title -- 396
+					local ____item_text_33 = item.text -- 397
+					local ____item_user_34 = item.user -- 398
+					local ____item_activity_35 = item.activity -- 399
+					local ____opt_29 = item.actions -- 399
+					local signature = (____safeJsonEncode_36({ -- 393
+						id = ____item_id_31, -- 395
+						title = ____item_title_32, -- 396
+						text = ____item_text_33, -- 397
+						user = ____item_user_34, -- 398
+						activity = ____item_activity_35, -- 399
+						actions = ____opt_29 and __TS__ArrayMap( -- 400
+							item.actions, -- 400
+							function(____, action) return {action.id, action.text, action.primary == true} end -- 400
+						) -- 400
+					})) or "" -- 400
+					local existing = previousById[item.id] -- 402
+					if not layoutChanged and (existing and existing.signature) == signature then -- 402
+						nextById[item.id] = existing.node -- 404
+						return existing -- 405
+					end -- 405
+					changed = true -- 407
+					local card = makeCard(item, width, scale, zh) -- 408
+					scroll.view:addChild(card) -- 409
+					nextById[item.id] = card -- 410
+					return {id = item.id, signature = signature, node = card} -- 411
+				end -- 392
+			) -- 392
+			for ____, row in ipairs(previous) do -- 413
+				if nextById[row.id] ~= row.node then -- 413
+					row.node:removeFromParent(true) -- 415
+					changed = true -- 416
+				end -- 416
+			end -- 416
+			if not changed then -- 416
+				return -- 418
+			end -- 418
+			layingOut = true -- 419
+			scroll.offset = Vec2.zero -- 420
+			total = 0 -- 421
+			for ____, row in ipairs(rows) do -- 422
+				row.node.position = Vec2(0, height - total) -- 423
+				total = total + (row.node.height + 22) -- 424
+			end -- 424
+			if #rows > 0 then -- 424
+				total = total - 22 -- 426
 			end -- 426
-			if not changed then -- 426
-				return -- 428
-			end -- 428
-			layingOut = true -- 429
-			scroll.offset = Vec2.zero -- 430
-			total = 0 -- 431
-			for ____, row in ipairs(rows) do -- 432
-				row.node.position = Vec2(0, height - total) -- 433
-				total = total + (row.node.height + 22) -- 434
-			end -- 434
-			if #rows > 0 then -- 434
-				total = total - 22 -- 436
-			end -- 436
-			scroll:resetSize(width, height, width, total) -- 437
-			local pinned = following and not touching -- 438
-			local ____anchor_39 -- 439
-			if anchor then -- 439
-				____anchor_39 = __TS__ArrayFind( -- 439
-					rows, -- 439
-					function(____, row) return row.id == anchor.id end -- 439
-				) -- 439
-			else -- 439
-				____anchor_39 = nil -- 439
-			end -- 439
-			local replacement = ____anchor_39 -- 439
-			local offset = pinned and maxOffset() or (replacement and anchorY ~= nil and anchorY - replacement.node.y or oldOffset) -- 440
-			scroll.offset = Vec2( -- 441
-				0, -- 441
-				math.max( -- 441
-					0, -- 441
-					math.min( -- 441
-						maxOffset(), -- 441
-						offset -- 441
-					) -- 441
-				) -- 441
-			) -- 441
-			scroll.view:moveAndCullItems(Vec2.zero) -- 442
-			layingOut = false -- 443
-			updateHint() -- 445
-		end -- 378
-	} -- 378
-end -- 294
-return ____exports -- 294
+			scroll:resetSize(width, height, width, total) -- 427
+			local pinned = following and not touching -- 428
+			local ____anchor_39 -- 429
+			if anchor then -- 429
+				____anchor_39 = __TS__ArrayFind( -- 429
+					rows, -- 429
+					function(____, row) return row.id == anchor.id end -- 429
+				) -- 429
+			else -- 429
+				____anchor_39 = nil -- 429
+			end -- 429
+			local replacement = ____anchor_39 -- 429
+			local offset = pinned and maxOffset() or (replacement and anchorY ~= nil and anchorY - replacement.node.y or oldOffset) -- 430
+			scroll.offset = Vec2( -- 431
+				0, -- 431
+				math.max( -- 431
+					0, -- 431
+					math.min( -- 431
+						maxOffset(), -- 431
+						offset -- 431
+					) -- 431
+				) -- 431
+			) -- 431
+			scroll.view:moveAndCullItems(Vec2.zero) -- 432
+			layingOut = false -- 433
+			updateHint() -- 435
+		end -- 368
+	} -- 368
+end -- 284
+return ____exports -- 284

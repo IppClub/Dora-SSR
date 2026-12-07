@@ -13,7 +13,27 @@ local targets = {
 	["mobile-feed-scene-toggle"] = true, ["mobile-feed-empty-index"] = true,
 	["mobile-empty-new"] = true, ["mobile-empty-import"] = true, ["mobile-feed-download-cancel"] = true,
 	["mobile-agent-config"] = true, ["mobile-feed-index-menu"] = true, ["mobile-feed-import"] = true,
-	["mobile-engine-update"] = true, ["mobile-ui-mode-switch"] = true,
+	["mobile-engine-update"] = true, ["mobile-ui-mode-switch"] = true, ["mobile-web-ide"] = true,
+	["mobile-web-ide-close"] = true, ["mobile-web-ide-copy"] = true,
+	["mobile-web-ide-open"] = true, ["mobile-web-ide-approve"] = true,
+	["mobile-package-new"] = true, ["mobile-package-pick"] = true, ["mobile-package-close"] = true,
+	["mobile-package-import"] = true, ["mobile-package-import-play"] = true,
+	["mobile-package-share"] = true, ["mobile-package-save"] = true,
+	["mobile-package-windows"] = true, ["mobile-package-apk"] = true,
+	["mobile-package-html"] = true, ["mobile-package-http"] = true,
+	["mobile-template-AtomGit"] = true, ["mobile-template-GitHub"] = true,
+	["engine-update-close"] = true, ["engine-update-primary"] = true, ["engine-update-secondary"] = true,
+	["engine-update-source-atomgit"] = true, ["engine-update-source-github"] = true,
+	["engine-update-notes"] = true, ["engine-update-details"] = true, ["engine-update-ignore"] = true,
+	["engine-update-d3d12"] = true, ["engine-update-opengl"] = true, ["engine-update-repair"] = true,
+	["mobile-llm-provider"] = true, ["mobile-llm-provider-prev"] = true, ["mobile-llm-provider-next"] = true,
+	["mobile-llm-key"] = true, ["mobile-llm-paste"] = true, ["mobile-llm-cancel"] = true, ["mobile-llm-save"] = true,
+	["mobile-llm-detail-key-input"] = true, ["mobile-llm-detail-key-paste"] = true,
+	["mobile-llm-detail-key-cancel"] = true, ["mobile-llm-detail-key-save"] = true,
+	["mobile-llm-detail-delete-cancel"] = true, ["mobile-llm-detail-delete-confirm"] = true,
+	["mobile-llm-detail-key-edit"] = true, ["mobile-llm-detail-delete"] = true,
+	["mobile-llm-detail-back"] = true, ["mobile-llm-detail-select"] = true,
+	["mobile-llm-add"] = true, ["mobile-llm-manager-close"] = true,
 	["mobile-project-index-back"] = true,
 	["mobile-project-create-input"] = true, ["mobile-project-create-cancel"] = true,
 	["mobile-project-create-submit"] = true,
@@ -77,13 +97,15 @@ local function collect(host)
 		if node.touchEnabled and node.width > 0 and node.height > 0 and
 			(targets[tag] or tag:match("^import%-") or tag == "repository-input" or tag:match("^mobile%-project%-index%-entry%-%d+$") or
 			tag:match("^remix%-question%-.+%-option%-") or tag:match("^remix%-tool%-") or
-			tag:match("^workspace%-file%-") or tag:match("^workspace%-setting%-%d+$") or
-			(tag:match("^mobile%-llm%-") and not tag:match("backdrop$"))) then
+			tag:match("^workspace%-file%-") or tag:match("^workspace%-change%-file%-") or tag:match("^workspace%-setting%-%d+$") or
+			tag:match("^mobile%-llm%-config%-%d+%.?%d*$") or tag:match("^mobile%-llm%-detail%-%d+%.?%d*$")) then
 			local center = node:convertToWorldSpace(Vec2(node.width / 2, node.height / 2))
-			-- Do not focus transcript actions outside their scrolling viewport.
+			-- Skip controls clipped by the scrolling viewport.
 			local parent, inside = node.parent, true
 			while parent and parent ~= host do
-				if parent.tag == "remix-transcript" or parent.tag == "workspace-scroll" or parent.tag == "remix-question-scroll" then
+				if parent.tag == "remix-transcript" or parent.tag == "workspace-scroll"
+					or parent.tag == "remix-question-scroll" or parent.tag == "engine-update-scroll"
+					or parent.tag == "mobile-llm-config-scroll" then
 					local viewport = parent.tag == "remix-transcript" and parent or parent.area
 					local p = viewport:convertToNodeSpace(center)
 					inside = p.y >= 0 and p.y <= viewport.height
@@ -182,6 +204,15 @@ function exports.attachGamepad(host, options)
 		end
 		if best then selectedTag = selectionKey(best) end
 	end
+	local function cycle(delta)
+		local current, items = selection()
+		for index, item in ipairs(items) do
+			if item == current then
+				selectedTag = selectionKey(items[(index - 1 + delta) % #items + 1])
+				return
+			end
+		end
+	end
 	local function dispatch(button)
 		if not ownsInput() then return end
 		if options.isEnabled and not options.isEnabled() then return end
@@ -199,7 +230,9 @@ function exports.attachGamepad(host, options)
 				elseif target.tag == "mobile-llm-key" or target.tag:match("input$") then target:emit("GamepadActivate")
 				else target:emit("Tapped") end
 			end
-		elseif button:match("^dp") then move(button) end
+		elseif button:match("^dp") then move(button)
+		elseif button == "leftshoulder" then cycle(-1)
+		elseif button == "rightshoulder" then cycle(1) end
 		draw()
 	end
 	control:onButtonDown(function(id, button)
@@ -238,7 +271,9 @@ function exports.attachGamepad(host, options)
 			repeatTime = repeatTime - dt
 			if repeatTime <= 0 then repeatTime = 0.13; dispatch(held) end
 		end
-		if scrollY ~= 0 and options.onScroll then options.onScroll(scrollY * dt * 480) end
+		if scrollY ~= 0 and options.onScroll and (not options.isEnabled or options.isEnabled()) then
+			options.onScroll(scrollY * dt * 480)
+		end
 		draw()
 		return false
 	end)

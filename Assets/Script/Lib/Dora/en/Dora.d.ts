@@ -1866,7 +1866,8 @@ class Scheduler extends Object {
 
 	/**
 	 * The time scale factor for the scheduler.
-	 * This factor is applied to deltaTime that the scheduled functions will receive.
+	 * This factor is applied to the delta time used by actions and fixed updates.
+	 * Handlers registered with `schedule` still receive the unscaled frame delta time.
 	 */
 	timeScale: number;
 
@@ -3846,6 +3847,97 @@ interface Node3DClass {
 const node3DClass: Node3DClass;
 export {node3DClass as Node3D};
 
+/** A camera-facing ribbon that records the node’s world position. Add it to a View3D scene or parent it to a moving Node3D. Older points stay in world space as the emitter moves. */
+class Trail3D extends Node3D {
+	private constructor();
+	/** Ribbon width at birth. */
+	width: number;
+	/** Ribbon width at expiry. */
+	endWidth: number;
+	/** Point lifetime in seconds. */
+	lifetime: number;
+	/** Distance between committed samples. The live head still follows the emitter. */
+	minDistance: number;
+	/** Initial sRGB tint and opacity. */
+	color: Color;
+	/** Final sRGB tint and opacity. */
+	endColor: Color;
+	/** Linear radiance multiplier. */
+	emissiveIntensity: number;
+	/** Whether to sample the node automatically. */
+	emitting: boolean;
+	/** Use additive instead of alpha blending. */
+	additive: boolean;
+	/** Adds a point at a world-space position, even when automatic emission is off. */
+	addPoint(worldPos: Vec3): void;
+	/** Removes all recorded points. */
+	clear(): void;
+}
+
+export {Trail3D as Trail3DType};
+export namespace Trail3D { export type Type = Trail3D; }
+interface Trail3DClass {
+	(this: void, maxPoints?: number): Trail3D;
+}
+const trail3DClass: Trail3DClass;
+export {trail3DClass as Trail3D};
+
+/** A 3D emitter that batches its active particles in one draw. Orb faces the camera, Streak stretches along velocity, and Ring lies perpendicular to velocity. At rest, Ring uses the emitter’s local −Z axis. */
+class Particle3D extends Node3D {
+	private constructor();
+	/** Enable continuous emission. Manual bursts work regardless. */
+	emitting: boolean;
+	/** Particles emitted per second. */
+	rate: number;
+	/** Base lifetime in seconds for new particles. */
+	lifetime: number;
+	/** Maximum random lifetime offset in either direction. */
+	lifetimeVariance: number;
+	/** Particle width or diameter at birth. */
+	startSize: number;
+	/** Particle width or diameter at expiry. */
+	endSize: number;
+	/** Base length multiplier for velocity-aligned streaks. */
+	streakLength: number;
+	/** One of Orb, Streak, or Ring. */
+	shape: 0 | 1 | 2;
+	/** Initial sRGB tint and opacity. */
+	startColor: Color;
+	/** Final sRGB tint and opacity. */
+	endColor: Color;
+	/** Linear radiance multiplier. */
+	emissiveIntensity: number;
+	/** Use additive instead of alpha blending. */
+	additive: boolean;
+	/** Keep particles in world space rather than carrying them with the emitter. Changing this clears the pool. */
+	worldSpace: boolean;
+	/** Acceleration in simulation space. */
+	gravity: Vec3;
+	/** Initial velocity in emitter-local coordinates. */
+	velocity: Vec3;
+	/** Maximum random velocity offset per emitter-local axis. */
+	velocityVariance: Vec3;
+	/** Full dimensions of the emitter-local spawn box. */
+	spawnBox: Vec3;
+	/** Spawns a burst at the emitter. Requests beyond remaining pool capacity are dropped. */
+	emit(count: number): void;
+	/** Spawns a burst at the given world position, regardless of simulation space. */
+	emitAt(worldPos: Vec3, count: number): void;
+	/** Removes all active particles and resets the fractional emission budget. */
+	clear(): void;
+}
+
+export {Particle3D as Particle3DType};
+export namespace Particle3D { export type Type = Particle3D; }
+interface Particle3DClass {
+	(this: void, maxParticles?: number): Particle3D;
+	readonly Orb: 0;
+	readonly Streak: 1;
+	readonly Ring: 2;
+}
+const particle3DClass: Particle3DClass;
+export {particle3DClass as Particle3D};
+
 /** Billboard modes used by Surface3D. */
 export const enum Billboard {
 	None = "None",
@@ -3887,6 +3979,8 @@ class View3D extends Node {
 
 	/** The shadow map side length. The value is normalized to 256, 512, 1024, 2048, or 4096. */
 	shadowMapSize: number;
+	/** Output linear HDR color without tone mapping or sRGB conversion. Defaults to false. */
+	hdrOutput: boolean;
 
 	/** Adds a 3D child node to the scene root. */
 	addChild(child: Node3D): void;
@@ -3906,6 +4000,10 @@ class View3D extends Node {
 
 	/** Sets diffuse, specular, and exposure intensity for environment lighting. */
 	setEnvironmentIntensity(diffuse: number, specular: number, exposure?: number): void;
+	/** Sets distance and optional height fog for lit 3D materials. */
+	setFog(color: Color3, density: number, start?: number, heightFalloff?: number, heightBase?: number, sunColor?: Color3, sunScattering?: number, maxOpacity?: number): void;
+	/** Disables atmospheric fog. */
+	clearFog(): void;
 }
 
 export {View3D as View3DType};
@@ -4132,6 +4230,8 @@ class Material3D extends Object {
 	private constructor();
 	baseColor: Color;
 	emissive: Color3;
+	/** Multiplier for the emissive color. Defaults to 1. */
+	emissiveIntensity: number;
 	metallic: number;
 	roughness: number;
 	alphaMode: MaterialAlphaMode3D;
@@ -4264,6 +4364,8 @@ class DirectionalLight3D extends Node3D {
 
 	/** Shadow filter radius measured in shadow-map texels. Zero disables filtering. */
 	shadowSoftness: number;
+	/** Shadow range in world units. Values above 30 enable two cascades. */
+	shadowDistance: number;
 }
 
 export {DirectionalLight3D as DirectionalLight3DType};
@@ -4305,6 +4407,28 @@ interface PointLight3DClass {
 
 const pointLight3DClass: PointLight3DClass;
 export {pointLight3DClass as PointLight3D};
+
+/** A spotlight whose beam points along the node's local -Z axis. */
+class SpotLight3D extends Node3D {
+	private constructor();
+	/** Light color in sRGB space. */
+	color: Color3;
+	/** Light intensity. */
+	intensity: number;
+	/** Maximum range in world units. */
+	range: number;
+	/** Inner cone half-angle in degrees. */
+	innerAngle: number;
+	/** Outer cone half-angle in degrees. */
+	outerAngle: number;
+}
+
+interface SpotLight3DClass {
+	(this: void): SpotLight3D;
+}
+
+const spotLight3DClass: SpotLight3DClass;
+export {spotLight3DClass as SpotLight3D};
 
 /**
  * A buffer of string for the use of ImGui widget.
@@ -7941,6 +8065,8 @@ class RenderTarget {
 	 * The texture generated by the rendering target.
 	 */
 	readonly texture: Texture2D;
+	/** The depth attachment. It is sampleable when readable depth is requested and supported. */
+	readonly depthTexture: Texture2D;
 
 	/**
 	 * The camera used for rendering the scene.
@@ -7988,6 +8114,8 @@ interface RenderTargetClass {
 	 * @returns The created render target.
 	 */
 	(this: void, width: number, height: number): RenderTarget;
+	/** Requests RGBA8, RGBA16F, or RG11B10F color and optionally sampleable depth. */
+	(this: void, width: number, height: number, format: string, readableDepth?: boolean): RenderTarget;
 }
 
 const renderTargetClass: RenderTargetClass;

@@ -2,11 +2,13 @@ import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { build } from "Agent/Tool/Build";
 import { GoIcon } from "Dev/Mobile/Visual";
 import { pressFeedback } from "Dev/Mobile/Motion";
-import { React, toNode } from "DoraX";
+import { React, reference, toNode } from "DoraX";
 import {
 	App,
+	Color,
 	Color3,
 	Content,
+	DrawNode,
 	HttpServer,
 	Director,
 	Ease,
@@ -15,6 +17,7 @@ import {
 	Node,
 	Path,
 	PlatformType,
+	Rect,
 	TextAlign,
 	Vec2,
 	sleep,
@@ -31,6 +34,7 @@ import { SceneSurface } from "Dev/Mobile/Visual";
 import { createTextInput } from "Dev/Mobile/TextInput";
 import { saveProjectDisplayName } from "Dev/Mobile/ProjectPresentation";
 import { goTheme } from "Dev/Mobile/Theme";
+import { buildWorkspaceDiff, type DiffHunk } from "Dev/Mobile/WorkspaceDiff";
 
 export interface WorkspaceState {
 	drafts: Record<string, string>;
@@ -96,6 +100,8 @@ export function startWorkspacePanel(options: {
 		conflict = false;
 	let scrollContent: ((this: void, amount: number) => void) | undefined;
 	let reviewedChanges: ReviewedTaskChanges | undefined;
+	let expandedChanges: Record<string, boolean> = {};
+	let expandedTaskId = 0;
 	const busy = () => saving || options.isBusy() || HttpServer.wsConnectionCount > 0;
 	const { drafts, bases } = options.state;
 	const makeEditor = () => createTextInput({
@@ -456,84 +462,173 @@ export function startWorkspacePanel(options: {
 				),
 			);
 		} else {
-			const scroll = ScrollArea({ width: w - 40, height: h - 145, paddingY: 0, scrollBar: false }) as ReturnType<typeof ScrollArea> & { offset: Vec2.Type };
+			const scroll = ScrollArea({ width: w - 40, height: h - 145, paddingX: 0, scrollBar: false }) as ReturnType<typeof ScrollArea> & { offset: Vec2.Type; resetSize(w: number, h: number, vw: number, vh: number): void };
 			scroll.tag = "workspace-scroll";
 			scroll.position = Vec2(w / 2, 70 + (h - 145) / 2);
 			sheet.addChild(scroll);
-			let y = h - 145;
-			const text = (value: string, color = goTheme.buttonText) => {
+			const viewWidth = w - 40;
+			const viewHeight = h - 145;
+			let y = viewHeight;
+			let maxOffset = 0;
+			scrollContent = amount => {
+				scroll.offset = Vec2(0, math.max(0, math.min(maxOffset, scroll.offset.y + amount)));
+				scroll.view.moveAndCullItems(Vec2.zero);
+			};
+			const resizeList = () => {
+				maxOffset = math.max(0, -y);
+				scroll.resetSize(viewWidth, viewHeight, viewWidth, viewHeight + maxOffset);
+			};
+			const text = (value: string, color = goTheme.buttonText, inset = 0) => {
 				const label = Label(goTheme.font, 13, true);
 				if (!label) return;
 				label.anchor = Vec2(0, 1);
-				label.position = Vec2(0, y);
-				label.textWidth = w - 48;
+				label.position = Vec2(inset, y);
+				label.textWidth = viewWidth - inset - 8;
 				label.alignment = TextAlign.Left;
 				label.color3 = Color3(color);
 				label.text = value;
 				scroll.view.addChild(label);
 				y -= label.height + 14;
 			};
+			const renderDiff = (file: string, hunks: DiffHunk[] | undefined) => {
+				if (!hunks || hunks.length === 0) {
+					text(hunks ? (zh ? "没有文本行变更" : "No changed text lines")
+						: (zh ? "请在 Web IDE 查看此文件的完整差异" : "View this file's full diff in Web IDE"), goTheme.muted, 26);
+					return;
+				}
+				const block = Node();
+				block.tag = `workspace-change-diff-${file}`;
+				block.anchor = Vec2.zero;
+				const contentNode = Node();
+				block.addChild(contentNode);
+				const background = DrawNode();
+				background.order = -1;
+				contentNode.addChild(background);
+				const width = viewWidth - 30;
+				let height = 0;
+				const row = (value: string, tag: string, foreground: number, fill: number) => {
+					const label = Label(goTheme.monoFont, 12, true);
+					if (!label) return;
+					label.tag = tag;
+					label.anchor = Vec2(0, 1);
+					label.position = Vec2(7, -height - 3);
+					label.textWidth = width - 14;
+					label.alignment = TextAlign.Left;
+					label.color3 = Color3(foreground);
+					label.text = value;
+					const rowHeight = math.max(20, label.height + 6);
+					background.drawRect(Rect(0, -height - rowHeight, width, rowHeight), Color(fill));
+					contentNode.addChild(label);
+					height += rowHeight;
+				};
+				let remaining = 200;
+				for (const hunk of hunks) {
+					row(`@@ -${hunk.oldStart},${hunk.oldCount} +${hunk.newStart},${hunk.newCount} @@`,
+						"workspace-diff-hunk", goTheme.muted, goTheme.panelRaised);
+					for (const line of hunk.lines) {
+						if (remaining === 0) break;
+						remaining--;
+						let content = string.gsub(line.text, "\r?\n$", "")[0];
+						const end = utf8.offset(content, 241);
+						if (end !== undefined && end <= content.length) content = string.sub(content, 1, end - 1) + "…";
+						else if (line.kind !== "context" && string.sub(line.text, -1) !== "\n") {
+							content += zh ? "  [末尾无换行]" : "  [no final newline]";
+						}
+						if (line.kind === "add") row("+ " + content, "workspace-diff-add", 0xffa7d49b, 0xff243527);
+						else if (line.kind === "delete") row("− " + content, "workspace-diff-delete", 0xfff4a29b, 0xff402826);
+						else row("  " + content, "workspace-diff-context", goTheme.buttonText, goTheme.panel);
+					}
+					if (remaining === 0) break;
+				}
+				block.width = width;
+				block.height = height;
+				block.position = Vec2(26, y - height);
+				contentNode.y = height;
+				scroll.view.addChild(block);
+				y -= height + 8;
+				if (remaining === 0 && hunks.reduce((count, hunk) => count + hunk.lines.length, 0) > 200) {
+					text(zh ? "其余差异可在 Web IDE 查看" : "View the rest of the diff in Web IDE", goTheme.muted, 26);
+				}
+			};
+			const fileRow = (file: string, tag: string, onTapped: (this: void) => void, expanded?: boolean) => {
+				const label = reference<Label.Type>();
+				const chevron = reference<Node.Type>();
+				const textX = expanded === undefined ? 4 : 26;
+				const row = toNode(
+					<node tag={tag} onMount={pressFeedback} width={viewWidth} anchorX={0} anchorY={0}
+						touchEnabled={true} swallowTouches={true} onTapped={onTapped}>
+						<label ref={label} x={textX} anchorX={0} fontName={goTheme.font} fontSize={12}
+							text={file} textWidth={viewWidth - textX - 11} alignment={TextAlign.Left} color3={goTheme.buttonText} />
+						{expanded === undefined ? undefined : <node ref={chevron} x={12} angle={expanded ? 0 : 90}>
+							<GoIcon name="dropdown" x={-6} y={-6} size={12} color={expanded ? goTheme.brand : goTheme.muted} />
+						</node>}
+					</node>,
+				);
+				const rowHeight = math.max(40, (label.current?.height ?? 0) + 12);
+				if (row) {
+					row.height = rowHeight;
+					row.y = y - rowHeight;
+					if (label.current) label.current.y = rowHeight / 2;
+					if (chevron.current) chevron.current.y = rowHeight / 2;
+					scroll.view.addChild(row);
+				}
+				y -= rowHeight + 4;
+			};
 			if (panel === "files") {
 				const list = files();
 				if (list.length === 0) text(zh ? "还没有项目文件" : "No project files yet");
-				list.forEach((file) => {
-					const node = toNode(
-						<node
-							onMount={pressFeedback}
-							tag={`workspace-file-${file}`}
-							x={0}
-							y={y - 40}
-							width={w - 40}
-							height={40}
-							anchorX={0}
-							anchorY={0}
-							touchEnabled={true}
-							swallowTouches={true}
-							onTapped={() => {
-								const resolved = resolveWorkspaceFilePath(workspace, file);
-								if (!resolved) return;
-								const content = Content.load(resolved);
-								if (content === undefined) {
-									notice = zh ? "无法读取文件" : "Cannot read file";
-									render();
-									return;
-								}
-								if (content.length > 128000) {
-									notice = zh ? "文件过大，请在 Web IDE 打开" : "Open large files in Web IDE";
-									render();
-									return;
-								}
-								path = file;
-								if (drafts[file] === undefined) bases[file] = content;
-								draft = drafts[file] ?? content;
-								switchTo("code");
-							}}
-						>
-							<label
-								x={4}
-								y={20}
-								anchorX={0}
-								fontName={goTheme.font}
-								fontSize={12}
-								text={file}
-								textWidth={w - 55}
-								alignment={TextAlign.Left}
-								color3={goTheme.buttonText}
-							/>
-						</node>,
-					);
-					if (node) scroll.view.addChild(node);
-					y -= 44;
-				});
+				list.forEach(file => fileRow(file, `workspace-file-${file}`, () => {
+					const resolved = resolveWorkspaceFilePath(workspace, file);
+					if (!resolved) return;
+					const content = Content.load(resolved);
+					if (content === undefined) {
+						notice = zh ? "无法读取文件" : "Cannot read file";
+						render();
+						return;
+					}
+					if (content.length > 128000) {
+						notice = zh ? "文件过大，请在 Web IDE 打开" : "Open large files in Web IDE";
+						render();
+						return;
+					}
+					path = file;
+					if (drafts[file] === undefined) bases[file] = content;
+					draft = drafts[file] ?? content;
+					switchTo("code");
+				}));
 			} else if (panel === "changes") {
 				const id = taskId();
+				if (expandedTaskId !== id) {
+					expandedTaskId = id;
+					expandedChanges = {};
+				}
 				const review = id > 0 ? reviewAppliedTaskChanges(id) : undefined;
 				if (review && review.files.length > 0) {
-					review.files.forEach((f) => {
-						text(f.path, goTheme.text);
-						text("− " + f.beforeContent.slice(0, 2000), goTheme.danger);
-						text("+ " + f.afterContent.slice(0, 2000), goTheme.info);
-					});
+					const diffs: Record<string, DiffHunk[] | false> = {};
+					const renderRows = () => {
+						for (const file of review.files) {
+							const expanded = expandedChanges[file.path] === true;
+							fileRow(file.path, `workspace-change-file-${file.path}`, () => {
+								expandedChanges[file.path] = !expanded;
+								const offset = scroll.offset.y;
+								scroll.unschedule();
+								scroll.offset = Vec2.zero;
+								scroll.view.removeAllChildren();
+								y = viewHeight;
+								renderRows();
+								resizeList();
+								scrollContent?.(offset);
+							}, expanded);
+							if (expanded) {
+								if (diffs[file.path] === undefined) {
+									diffs[file.path] = buildWorkspaceDiff(file.beforeContent, file.afterContent) ?? false;
+								}
+								const diff = diffs[file.path];
+								renderDiff(file.path, diff || undefined);
+							}
+						}
+					};
+					renderRows();
 					add(
 						toNode(
 							<MobileButton
@@ -558,17 +653,7 @@ export function startWorkspacePanel(options: {
 				else if (lines.length === 0) text(zh ? "暂无日志" : "No logs yet");
 				else for (const line of lines) text(line);
 			}
-			const maxOffset = math.max(0, -y);
-			scrollContent = amount => {
-				scroll.offset = Vec2(0, math.max(0, math.min(maxOffset, scroll.offset.y + amount)));
-				scroll.view.moveAndCullItems(Vec2.zero);
-			};
-			(scroll as typeof scroll & { resetSize(this: typeof scroll, w: number, h: number, vw: number, vh: number): void }).resetSize(
-				w - 40,
-				h - 145,
-				w - 40,
-				math.max(h - 145, h - 145 - y),
-			);
+			resizeList();
 			if (panel === "logs") scrollContent(maxOffset);
 		}
 		if (conflict && panel === "code")

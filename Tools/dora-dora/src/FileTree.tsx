@@ -237,6 +237,137 @@ export default memo(function FileTree(props: FileTreeProps) {
 	}, [treeData]);
 	const scrollContainerRef = useRef<HTMLElement>(null);
 	const treeRef = useRef<React.ComponentRef<typeof Tree>>(null);
+	const selectionPropsRef = useRef({ checkedKeys, onCheck: props.onCheck });
+	selectionPropsRef.current = { checkedKeys, onCheck: props.onCheck };
+	useEffect(() => {
+		const container = scrollContainerRef.current;
+		if (!container || !multiSelectMode || batchTargetMode !== null) return;
+		const nodes: TreeDataType[] = [];
+		const collect = (items: TreeDataType[]) => {
+			for (const item of items) {
+				nodes.push(item);
+				if (item.children) collect(item.children);
+			}
+		};
+		collect(visibleTreeData);
+		const indices = new Map(nodes.map((node, index) => [node.key, index]));
+		let gesture: {
+			pointerId: number; x: number; y: number; startX: number; startY: number;
+			lastIndex: number; checked: Set<string>; checking: boolean; active: boolean;
+		} | null = null;
+		let frame = 0;
+		let suppressClick = false;
+		const rowIndex = (target: EventTarget | null) => {
+			if (!(target instanceof Element)) return undefined;
+			const row = target.closest(".ant-tree-treenode");
+			const key = row?.querySelector<HTMLElement>("[data-selection-key]")?.dataset.selectionKey;
+			return key === undefined ? undefined : indices.get(key);
+		};
+		const paint = (index: number) => {
+			if (!gesture) return;
+			let changed = false;
+			for (let i = Math.min(gesture.lastIndex, index); i <= Math.max(gesture.lastIndex, index); i++) {
+				const node = nodes[i];
+				if (node.root || node.builtin || node.disabled || node.disableCheckbox || node.checkable === false) continue;
+				if (gesture.checked.has(node.key) === gesture.checking) continue;
+				if (gesture.checking) gesture.checked.add(node.key);
+				else gesture.checked.delete(node.key);
+				changed = true;
+			}
+			gesture.lastIndex = index;
+			if (changed) selectionPropsRef.current.onCheck([...gesture.checked]);
+		};
+		const tick = () => {
+			if (!gesture?.active) return;
+			const holder = container.querySelector<HTMLElement>(".ant-tree-list-holder");
+			if (holder) {
+				const bounds = holder.getBoundingClientRect();
+				// Only scroll while the pointer remains near this list horizontally.
+				if (gesture.x >= bounds.left && gesture.x <= bounds.right) {
+					const edge = Math.min(32, bounds.height / 3);
+					const delta = gesture.y < bounds.top + edge
+						? -Math.min(12, (bounds.top + edge - gesture.y) / 2)
+						: gesture.y > bounds.bottom - edge
+							? Math.min(12, (gesture.y - bounds.bottom + edge) / 2) : 0;
+					holder.scrollTop += delta;
+					const y = Math.max(bounds.top + 1, Math.min(bounds.bottom - 1, gesture.y));
+					for (const row of holder.querySelectorAll<HTMLElement>(".ant-tree-treenode")) {
+						const rect = row.getBoundingClientRect();
+						if (y >= rect.top && y < rect.bottom) {
+							const index = rowIndex(row);
+							if (index !== undefined) paint(index);
+							break;
+						}
+					}
+				}
+			}
+			frame = window.requestAnimationFrame(tick);
+		};
+		const finish = () => {
+			if (gesture?.active) suppressClick = true;
+			gesture = null;
+			window.cancelAnimationFrame(frame);
+			container.classList.remove("dora-resource-tree-selecting");
+		};
+		const down = (event: PointerEvent) => {
+			if (event.pointerType !== "mouse" || event.button !== 0) return;
+			finish();
+			suppressClick = false;
+			if (!(event.target instanceof Element)
+				|| event.target.closest(".ant-tree-switcher, .ant-tree-indent")) return;
+			const index = rowIndex(event.target);
+			if (index === undefined) return;
+			const node = nodes[index];
+			if (node.root || node.builtin || node.disabled || node.disableCheckbox || node.checkable === false) return;
+			const checked = new Set(selectionPropsRef.current.checkedKeys);
+			gesture = {
+				pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+				startX: event.clientX, startY: event.clientY, lastIndex: index,
+				checked, checking: !checked.has(node.key), active: false,
+			};
+		};
+		const move = (event: PointerEvent) => {
+			if (!gesture || event.pointerId !== gesture.pointerId) return;
+			if ((event.buttons & 1) === 0) { finish(); return; }
+			gesture.x = event.clientX;
+			gesture.y = event.clientY;
+			if (!gesture.active) {
+				if (Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 4) return;
+				gesture.active = true;
+				container.classList.add("dora-resource-tree-selecting");
+				window.getSelection()?.removeAllRanges();
+				paint(gesture.lastIndex);
+				frame = window.requestAnimationFrame(tick);
+			}
+			event.preventDefault();
+			const index = container.contains(event.target as Node) ? rowIndex(event.target) : undefined;
+			if (index !== undefined) paint(index);
+		};
+		const up = (event: PointerEvent) => {
+			if (event.pointerId === gesture?.pointerId) finish();
+		};
+		const click = (event: MouseEvent) => {
+			if (!suppressClick || event.detail === 0) return;
+			suppressClick = false;
+			event.preventDefault();
+			event.stopPropagation();
+		};
+		container.addEventListener("pointerdown", down);
+		container.addEventListener("click", click, true);
+		window.addEventListener("pointermove", move, { passive: false });
+		window.addEventListener("pointerup", up);
+		window.addEventListener("pointercancel", up);
+		window.addEventListener("blur", finish);
+		return () => {
+			finish();
+			container.removeEventListener("pointerdown", down);
+			container.removeEventListener("click", click, true);
+			window.removeEventListener("pointermove", move);
+			window.removeEventListener("pointerup", up);
+			window.removeEventListener("pointercancel", up);
+			window.removeEventListener("blur", finish);
+		};
+	}, [multiSelectMode, batchTargetMode, visibleTreeData]);
 	const [viewport, setViewport] = useState({ height: 1, width: 0, font: "14px sans-serif" });
 	const treeViewportHeight = Math.max(1, viewport.height - 20); // Tree padding: 10px on each side.
 	const treeViewportWidth = Math.max(0, viewport.width - 20);
@@ -388,6 +519,13 @@ export default memo(function FileTree(props: FileTreeProps) {
 	};
 
 	const gateTreeDragStart = (event: React.DragEvent<HTMLDivElement>) => {
+		// File icons are images and can start a native drag even when Tree's
+		// node dragging is disabled. Keep mouse gestures in selection mode.
+		if (multiSelectMode) {
+			event.preventDefault();
+			event.stopPropagation();
+			return;
+		}
 		if (lastInputWasTouchRef.current && !touchDragAllowedRef.current) {
 			touchDragBlockedRef.current = true;
 			event.preventDefault();
@@ -728,6 +866,10 @@ export default memo(function FileTree(props: FileTreeProps) {
 				}
 			</StyledMenu>
 				<GlobalStyles styles={{
+					".dora-resource-tree-selecting, .dora-resource-tree-selecting *": {
+						userSelect: "none",
+						cursor: "default",
+					},
 					// The virtual list otherwise shrinks to its content and places
 					// the horizontal scrollbar directly below the last visible row.
 					".dora-resource-tree .ant-tree-list-holder": {
@@ -837,6 +979,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 					titleRender={(node) => (
 						<span
 							className="dora-resource-tree-title"
+							data-selection-key={node.key}
 							data-first-project-workspace-root={node.root && !node.builtin ? "true" : undefined}
 							onPointerDown={(event) => startTouchLongPress(event, node)}
 							onPointerUp={cancelTouchLongPress}

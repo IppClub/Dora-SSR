@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+union SDL_Event;
+
 NS_DORA_BEGIN
 struct GodotUnloadState {
     std::atomic<bool> notified{false};
@@ -45,6 +47,7 @@ public:
     void sendPointerMove(double x, double y);
     void sendKey(String name, bool pressed);
     void sendText(String text);
+    static bool dispatchCapturedPointer(const SDL_Event &event);
     static void shutdownRuntime(); // Application render thread, after bgfx drain.
     // Once a session is accepted, process exit must drain the runtime even if
     // its node has already been removed. Thread-safe; does not load the library.
@@ -63,6 +66,10 @@ protected:
     GodotNode(String projectPath, String sceneFile, int width, int height, int buffers = 3);
 private:
     void setupInput();
+    void setMouseCaptured(bool captured);
+    bool _inputFocused=true;
+    uint32_t _capturedButtons=0;
+
     std::string _project, _scene, _lastError;
     int _pixelWidth, _pixelHeight, _buffers;
     bool _running = false, _paused = false;
@@ -86,6 +93,7 @@ public:
     virtual bool resize(int,int) { return false; }
     virtual void input(DoraGodotInput event, std::string text = {}) = 0;
     // Called when another Dora node takes the singleton text-input service.
+    void refreshWindowInput();
     void imeDetached() noexcept { _imeAttached=false; }
 protected:
     void completeClose(bool success, std::string error={});
@@ -109,12 +117,13 @@ protected:
         if (!state.revision || state.revision==_imeRevision) return false;
         _imeRevision=state.revision;return true;
     }
-    void applyIME(const DoraGodotIMEState &state);
-    void releaseIME();
+    void applyWindowInput(const DoraGodotWindowInputState &state);
+    void releaseWindowInput();
 private:
     WRef<GodotNode> _node;
     std::shared_ptr<GodotUnloadState> _unload;
     uint64_t _imeRevision=0;
-    bool _imeAttached=false;
+    DoraGodotWindowInputState _windowInput{};
+    bool _imeAttached=false, _inputReleased=false;
 };
 NS_DORA_END

@@ -15,6 +15,12 @@
 #	endif // BX_PLATFORM_WINRT
 #endif // !BX_PLATFORM_WINDOWS
 
+#if BX_PLATFORM_WINDOWS
+#   define D3D12_STARTUP_LOG(...) logD3D12Startup(__VA_ARGS__)
+#else
+#   define D3D12_STARTUP_LOG(...) BX_NOOP()
+#endif
+
 #if BGFX_CONFIG_DEBUG_ANNOTATION && (BX_PLATFORM_WINDOWS || BX_PLATFORM_WINRT)
 PFN_PIX_GET_THREAD_INFO      bgfx_PIXGetThreadInfo;
 PFN_PIX_EVENTS_REPLACE_BLOCK bgfx_PIXEventsReplaceBlock;
@@ -707,14 +713,13 @@ namespace bgfx { namespace d3d12
 					Default,
 					LoadedKernel32,
 					LoadedD3D12,
-					LoadedDXGI,
 					CreatedDXGIFactory,
 					CreatedCommandQueue,
 				};
 			};
 
 			ErrorState::Enum errorState = ErrorState::Default;
-//			LUID luid;
+			m_device = NULL;
 
 #if BGFX_CONFIG_DEBUG_ANNOTATION && (BX_PLATFORM_WINDOWS || BX_PLATFORM_WINRT)
 			m_winPixEvent = bx::dlopen("WinPixEventRuntime.dll");
@@ -751,6 +756,7 @@ namespace bgfx { namespace d3d12
 			m_kernel32Dll = bx::dlopen("kernel32.dll");
 			if (NULL == m_kernel32Dll)
 			{
+				D3D12_STARTUP_LOG(true, "LoadLibrary(kernel32.dll) failed (Win32 error %lu)", GetLastError());
 				BX_TRACE("Init error: Failed to load kernel32.dll.");
 				goto error;
 			}
@@ -758,6 +764,7 @@ namespace bgfx { namespace d3d12
 			CreateEventExA = (PFN_CREATE_EVENT_EX_A)bx::dlsym(m_kernel32Dll, "CreateEventExA");
 			if (NULL == CreateEventExA)
 			{
+				D3D12_STARTUP_LOG(true, "CreateEventExA entry point is missing from kernel32.dll");
 				BX_TRACE("Init error: Function CreateEventExA not found.");
 				goto error;
 			}
@@ -780,6 +787,7 @@ namespace bgfx { namespace d3d12
 
 				if (NULL == m_d3d12Dll)
 				{
+					D3D12_STARTUP_LOG(true, "LoadLibrary(%s) failed (Win32 error %lu)", d3d12DllName, GetLastError());
 					BX_TRACE("Init error: Failed to load %s.", d3d12DllName);
 					goto error;
 				}
@@ -803,18 +811,23 @@ namespace bgfx { namespace d3d12
 			||  NULL == D3D12GetDebugInterface
 			||  NULL == D3D12SerializeRootSignature)
 			{
+				D3D12_STARTUP_LOG(true, "d3d12.dll is missing required entry points:%s%s%s",
+					NULL == D3D12CreateDevice ? " D3D12CreateDevice" : "",
+					NULL == D3D12GetDebugInterface ? " D3D12GetDebugInterface" : "",
+					NULL == D3D12SerializeRootSignature ? " D3D12SerializeRootSignature" : "");
 				BX_TRACE("Init error: Function not found.");
 				goto error;
 			}
 #endif // USE_D3D12_DYNAMIC_LIB
 
 #if !BX_PLATFORM_LINUX
-			if (!m_dxgi.init(g_caps) )
+			if (!m_dxgi.init(g_caps, true) )
 			{
+				m_dxgi.shutdown();
 				goto error;
 			}
 
-			errorState = ErrorState::LoadedDXGI;
+			errorState = ErrorState::CreatedDXGIFactory;
 #endif // !BX_PLATFORM_LINUX
 
 			HRESULT hr;
@@ -882,25 +895,40 @@ namespace bgfx { namespace d3d12
 					D3D_FEATURE_LEVEL_11_0,
 				};
 
-				hr = E_FAIL;
-				for (uint32_t ii = 0; ii < BX_COUNTOF(featureLevel) && FAILED(hr); ++ii)
+#if BX_PLATFORM_WINDOWS
+				uint32_t nextAdapter = 0;
+				const bool warp = BGFX_PCI_ID_SOFTWARE_RASTERIZER == _init.vendorId;
+				const bool highPerformance = BGFX_PCI_ID_NONE == _init.vendorId && 0 == _init.deviceId
+					&& m_dxgi.selectHighPerformanceAdapter(g_caps, nextAdapter);
+				const char* selection = highPerformance ? "high-performance" : warp ? "WARP" : "DXGI default or explicit";
+				do
 				{
-					hr = D3D12CreateDevice(
+					m_dxgi.logSelectedAdapter(selection);
+#endif
+					hr = E_FAIL;
+					for (uint32_t ii = 0; ii < BX_COUNTOF(featureLevel) && FAILED(hr); ++ii)
+					{
+						hr = D3D12CreateDevice(
 #if BX_PLATFORM_LINUX
-							NULL
+								NULL
 #else
-							m_dxgi.m_adapter
+								m_dxgi.m_adapter
 #endif // BX_PLATFORM_LINUX
-							, featureLevel[ii]
-							, IID_ID3D12Device
-							, (void**)&m_device
+								, featureLevel[ii]
+								, IID_ID3D12Device
+								, (void**)&m_device
+								);
+						BX_WARN(FAILED(hr), "Direct3D12 device feature level %d.%d."
+							, (featureLevel[ii] >> 12) & 0xf
+							, (featureLevel[ii] >>  8) & 0xf
 							);
-					BX_WARN(FAILED(hr), "Direct3D12 device feature level %d.%d."
-						, (featureLevel[ii] >> 12) & 0xf
-						, (featureLevel[ii] >>  8) & 0xf
-						);
-					m_featureLevel = featureLevel[ii];
-				}
+						m_featureLevel = featureLevel[ii];
+					}
+#if BX_PLATFORM_WINDOWS
+					if (FAILED(hr))
+						logD3D12Startup(true, "D3D12CreateDevice failed for the adapter above (HRESULT 0x%08x)", uint32_t(hr));
+				} while (FAILED(hr) && highPerformance && m_dxgi.selectHighPerformanceAdapter(g_caps, nextAdapter));
+#endif
 #else
 				// Reference(s):
 				//  - https://github.com/Microsoft/Xbox-ATG-Samples/blob/1271bfd61b4883c775f395b6f13aeabea70290ca/XDKSamples/Graphics/AdvancedESRAM12/DeviceResources.cpp#L64
@@ -1150,7 +1178,10 @@ namespace bgfx { namespace d3d12
 
 			initHeapProperties(m_device);
 
-			m_cmd.init(m_device);
+			if (!m_cmd.init(m_device) )
+			{
+				goto error;
+			}
 			m_device->SetPrivateDataInterface(IID_ID3D12CommandQueue, m_cmd.m_commandQueue);
 			errorState = ErrorState::CreatedCommandQueue;
 
@@ -1198,6 +1229,7 @@ namespace bgfx { namespace d3d12
 
 					if (FAILED(hr) )
 					{
+						D3D12_STARTUP_LOG(true, "CreateSwapChain failed (HRESULT 0x%08x)", uint32_t(hr));
 						BX_TRACE("Init error: Unable to create Direct3D12 swap chain.");
 						goto error;
 					}
@@ -1598,6 +1630,8 @@ namespace bgfx { namespace d3d12
 			}
 
 			g_internalData.context = m_device;
+			D3D12_STARTUP_LOG(false, "Initialized at feature level %d.%d",
+				(m_featureLevel >> 12) & 0xf, (m_featureLevel >> 8) & 0xf);
 			return true;
 
 		error:
@@ -1616,7 +1650,6 @@ namespace bgfx { namespace d3d12
 				[[fallthrough]];
 
 #if USE_D3D12_DYNAMIC_LIB
-			case ErrorState::LoadedDXGI:
 			case ErrorState::LoadedD3D12:
 				bx::dlclose(m_d3d12Dll);
 				[[fallthrough]];
@@ -3996,43 +4029,60 @@ namespace bgfx { namespace d3d12
 		return gpuHandle;
 	}
 
-	void CommandQueueD3D12::init(ID3D12Device* _device)
+	bool CommandQueueD3D12::init(ID3D12Device* _device)
 	{
+		m_commandQueue = NULL;
+		m_fence = NULL;
+		bx::memSet(m_commandList, 0, sizeof(m_commandList) );
+
 		D3D12_COMMAND_QUEUE_DESC queueDesc;
 		queueDesc.Type     = D3D12_COMMAND_LIST_TYPE_DIRECT;
 		queueDesc.Priority = 0;
 		queueDesc.Flags    = D3D12_COMMAND_QUEUE_FLAG_NONE;
 		queueDesc.NodeMask = 1;
-		DX_CHECK(_device->CreateCommandQueue(&queueDesc
-			, IID_ID3D12CommandQueue
-			, (void**)&m_commandQueue
-			) );
+		const char* operation = "CreateCommandQueue";
+		HRESULT hr = _device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_commandQueue) );
+
+		if (SUCCEEDED(hr) )
+		{
+			operation = "CreateFence";
+			hr = _device->CreateFence(0, D3D12_FENCE_FLAG_NONE, IID_PPV_ARGS(&m_fence) );
+		}
+
+		for (uint32_t ii = 0; ii < BX_COUNTOF(m_commandList) && SUCCEEDED(hr); ++ii)
+		{
+			CommandList& entry = m_commandList[ii];
+			operation = "CreateCommandAllocator";
+			hr = _device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT, IID_PPV_ARGS(&entry.m_commandAllocator) );
+			if (SUCCEEDED(hr) )
+			{
+				operation = "CreateCommandList";
+				hr = _device->CreateCommandList(0, D3D12_COMMAND_LIST_TYPE_DIRECT, entry.m_commandAllocator,
+					NULL, IID_PPV_ARGS(&entry.m_commandList) );
+			}
+			if (SUCCEEDED(hr) )
+			{
+				operation = "Close command list";
+				hr = entry.m_commandList->Close();
+			}
+		}
+
+		if (FAILED(hr) )
+		{
+			D3D12_STARTUP_LOG(true, "%s failed (HRESULT 0x%08x)", operation, uint32_t(hr));
+			for (CommandList& entry : m_commandList)
+			{
+				DX_RELEASE(entry.m_commandList, 0);
+				DX_RELEASE(entry.m_commandAllocator, 0);
+			}
+			DX_RELEASE(m_fence, 0);
+			DX_RELEASE(m_commandQueue, 0);
+			return false;
+		}
 
 		m_completedFence = 0;
-		m_currentFence   = 0;
-		DX_CHECK(_device->CreateFence(0
-			, D3D12_FENCE_FLAG_NONE
-			, IID_ID3D12Fence
-			, (void**)&m_fence
-			) );
-
-		for (uint32_t ii = 0; ii < BX_COUNTOF(m_commandList); ++ii)
-		{
-			DX_CHECK(_device->CreateCommandAllocator(D3D12_COMMAND_LIST_TYPE_DIRECT
-				, IID_ID3D12CommandAllocator
-				, (void**)&m_commandList[ii].m_commandAllocator
-				) );
-
-			DX_CHECK(_device->CreateCommandList(0
-				, D3D12_COMMAND_LIST_TYPE_DIRECT
-				, m_commandList[ii].m_commandAllocator
-				, NULL
-				, IID_ID3D12GraphicsCommandList
-				, (void**)&m_commandList[ii].m_commandList
-				) );
-
-			DX_CHECK(m_commandList[ii].m_commandList->Close() );
-		}
+		m_currentFence = 0;
+		return true;
 	}
 
 	void CommandQueueD3D12::shutdown()

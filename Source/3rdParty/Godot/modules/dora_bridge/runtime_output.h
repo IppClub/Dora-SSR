@@ -11,6 +11,7 @@ class DoraGodotOutput {
     bool resolving=false,active=false;
 public:
     void prepare(Window *root) {
+        root->update_dora_background();
         auto *rs=RenderingServer::get_singleton();
         rs->sync();
         const RID source=root->get_viewport_rid();

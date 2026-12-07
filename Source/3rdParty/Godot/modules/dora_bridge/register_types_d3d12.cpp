@@ -272,7 +272,7 @@ void *open(const DoraGodotConfig *config) {
         runtime.tree=Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());runtime.root=runtime.tree->get_root();
     }
     if(!runtime.device && !prepare_device(config->native_device)) return nullptr;
-    runtime.tree->set_pause(false);runtime.root->set_transparent_background(true);runtime.root->set_disable_input(false);
+    runtime.tree->set_pause(false);runtime.root->set_disable_input(false);
     // Do not submit a temporary Windows swap-chain/offscreen draw before the
     // host-owned textures are imported. In particular, ARM64 WARP can execute
     // that queued work asynchronously after open() returns. The scene still
@@ -356,7 +356,14 @@ void shutdown() {
 }
 }
 
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+int godot_get_apk_crypto_api(uint32_t requested, DoraGodotAPI* api);
+#endif
+
 extern "C" DORA_GODOT_EXPORT int dora_godot_get_api(uint32_t requested,DoraGodotAPI *api) {
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+    if (requested != DORA_GODOT_ABI_VERSION) return godot_get_apk_crypto_api(requested, api);
+#endif
     if (requested!=DORA_GODOT_ABI_VERSION || !api || api->size<sizeof(*api)) return 0;
     *api={sizeof(*api),DORA_GODOT_ABI_VERSION,version,open,last_error,get_slot,advance,input,set_paused,restart_scene,close,shutdown};return 1;
 }

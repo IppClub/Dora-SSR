@@ -1,0 +1,15 @@
+# SpotLight3D
+
+A spotlight points along the node’s local `-Z` axis and follows its rotation. Each draw uses up to two spotlights that affect the object. Spotlights do not cast shadows.
+
+Inherits from [Node3D](/docs/api/Class/Node3D).
+
+Create a light with `SpotLight3D()`.
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `color` | `Color3` | Light color in sRGB. |
+| `intensity` | `number` | Light intensity. |
+| `range` | `number` | Maximum range in world units. |
+| `innerAngle` | `number` | Inner cone half-angle in degrees. Defaults to 20. |
+| `outerAngle` | `number` | Outer cone half-angle in degrees. Defaults to 35. |

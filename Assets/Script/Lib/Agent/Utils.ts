@@ -2,7 +2,7 @@
 import { json, HttpClient, DB, emit, Log as DoraLog, Director, once, App } from 'Dora';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { upgradeLLMConfig } from 'Agent/Config/LLMConfigMigration';
-import type { BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
+import { getProviderRequestHeaders, isOpenCodeGoEndpoint, type BuiltinVisionProvider } from 'Agent/Config/ProviderProfiles';
 import { resolveLLMRequestOptions } from 'Agent/Config/RequestOptions';
 export { applyCustomLLMOptions } from 'Agent/Config/RequestOptions';
 
@@ -911,15 +911,20 @@ export function fitMessagesToContext(messages: Message[], options: Record<string
 
 const postLLM = (
 	messages: Message[],
-	url: string,
-	apiKey: string,
-	model: string,
+	config: LLMConfig,
 	options: Record<string, unknown>,
 	stream: boolean,
 	receiver?: (this: void, data: string) => boolean,
-	stopToken?: StopToken,
-	studioGateway?: boolean
+	stopToken?: StopToken
 ) => {
+	const {url, apiKey, model, studioGateway} = config;
+	if (!studioGateway && isOpenCodeGoEndpoint(url) && config.requestSessionId === undefined) {
+		// Standalone requests lack a saved session. Reuse a random ID for this runtime config.
+		const id = DB.query("SELECT lower(hex(randomblob(16)))")?.[0]?.[0];
+		if (typeof id !== "string") return Promise.reject(new Error("Could not allocate an OpenCode Go conversation ID"));
+		config.requestSessionId = id;
+	}
+	const requestSessionId = config.requestSessionId;
 	const requestTimeout = stream ? LLM_STREAM_TIMEOUT : LLM_TIMEOUT;
 	const data: Record<string, unknown> = {
 		model,
@@ -965,6 +970,7 @@ const postLLM = (
 					"Content-Type: application/json",
 					receiver ? "Accept: text/event-stream" : "Accept: application/json",
 					...(studioRequestId ? [`X-Studio-Model-Request-Id: ${studioRequestId}`] : []),
+					...(!studioGateway && requestSessionId !== undefined ? getProviderRequestHeaders(url, requestSessionId) : []),
 				];
 				requestId = receiver
 					? HttpClient.post(url, headers, jsonStr, requestTimeout, (data) => {
@@ -1295,6 +1301,8 @@ export type LLMConfig = {
 	maxTokens: number;
 	reasoningEffort?: string;
 	customOptions?: Record<string, unknown>;
+	/** Runtime conversation identity; not persisted in the model configuration. */
+	requestSessionId?: string;
 	studioGateway?: boolean;
 	studioVision?: {
 		provider: BuiltinVisionProvider;
@@ -1484,7 +1492,6 @@ export const callLLMStream = (
 	if (!config) {
 		return { success: false, message: "no active LLM config" };
 	}
-	const { url, model, apiKey } = config;
 	const requestOptions = resolveLLMRequestOptions(options, config, "direct");
 	const fitted = fitMessagesToContext(messages, requestOptions, config);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
@@ -1509,7 +1516,7 @@ export const callLLMStream = (
 	}, () => streamStopToken.stopped);
 	(async () => {
 		try {
-			const result = await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
+			const result = await postLLM(fitted.messages, config, requestOptions, true, (data) => {
 				if (stopLLM) {
 					if (onCancel) {
 						onCancel("LLM Stopped");
@@ -1519,7 +1526,7 @@ export const callLLMStream = (
 				}
 				parser.append(data);
 				return false;
-			}, streamStopToken, config.studioGateway);
+			}, streamStopToken);
 			await parser.finish();
 			if (onDone) {
 				onDone(result);
@@ -1675,7 +1682,7 @@ export async function callLLMStreamAggregated(
 	if (!resolvedConfig) {
 		return { success: false, message: "no active LLM config" };
 	}
-	const { url, model, apiKey } = resolvedConfig;
+	const { url, model } = resolvedConfig;
 	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
 	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
@@ -1771,7 +1778,7 @@ export async function callLLMStreamAggregated(
 			},
 		}, () => stopToken?.stopped === true);
 		try {
-			await postLLM(fitted.messages, url, apiKey, model, requestOptions, true, (data) => {
+			await postLLM(fitted.messages, resolvedConfig, requestOptions, true, (data) => {
 				if (stopToken?.stopped) return true;
 				httpChunkCount++;
 				rawStreamBytes += data.length;
@@ -1780,7 +1787,7 @@ export async function callLLMStreamAggregated(
 				}
 				parser.append(data);
 				return false;
-			}, stopToken, resolvedConfig.studioGateway);
+			}, stopToken);
 			await parser.finish();
 		} catch (e) {
 			parser.cancel();
@@ -1876,7 +1883,7 @@ export async function callLLM(
 	if (!resolvedConfig) {
 		return { success: false, message: "no active LLM config" };
 	}
-	const { url, model, apiKey } = resolvedConfig;
+	const { url, model } = resolvedConfig;
 	const requestOptions = optionState === "resolved" ? options : resolveLLMRequestOptions(options, resolvedConfig, "direct");
 	const fitted = fitMessagesToContext(messages, requestOptions, resolvedConfig);
 	if (fitted.fittedTokens > fitted.budgetTokens) {
@@ -1889,7 +1896,7 @@ export async function callLLM(
 		return { success: false, message: reason };
 	}
 	try {
-		const raw = sanitizeUTF8(await postLLM(fitted.messages, url, apiKey, model, requestOptions, false, undefined, stopToken, resolvedConfig.studioGateway));
+		const raw = sanitizeUTF8(await postLLM(fitted.messages, resolvedConfig, requestOptions, false, undefined, stopToken));
 		const normalizedRaw = normalizeLLMJSONResponse(raw);
 		Log("Info", `[Agent.Utils] callLLMOnce raw response length=${raw.length}${normalizedRaw.length !== raw.length ? ` normalized=${normalizedRaw.length}` : ""}`);
 		const [response, err] = safeJsonDecode(normalizedRaw);

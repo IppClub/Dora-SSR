@@ -2109,7 +2109,15 @@ SceneTree::SceneTree() {
 	root->set_msaa_3d(Viewport::MSAA(msaa_mode_3d));
 
 	const bool transparent_background = GLOBAL_DEF("rendering/viewport/transparent_background", false);
-	root->set_transparent_background(transparent_background);
+	if (DisplayServer::get_singleton()->get_name().begins_with("dora-")) {
+		if (transparent_background || bool(GLOBAL_GET("display/window/size/transparent"))) {
+			root->set_transparent_background(true);
+		} else {
+			root->set_dora_background_auto();
+		}
+	} else {
+		root->set_transparent_background(transparent_background);
+	}
 
 	// Enable HDR if requested.
 	const bool hdr_requested = GLOBAL_GET("display/window/hdr/request_hdr_output");
