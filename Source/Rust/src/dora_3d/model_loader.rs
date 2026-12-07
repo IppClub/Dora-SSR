@@ -457,6 +457,11 @@ fn image_to_rgba8(image: &ImageData) -> Option<(u16, u16, Vec<u8>)> {
 }
 
 fn sampler_flags(texture_ref: &gltf::Texture<'_>) -> u64 {
+	use crate::bgfx_rs::bgfx_sys::{
+		BGFX_SAMPLER_MAG_ANISOTROPIC, BGFX_SAMPLER_MAG_POINT, BGFX_SAMPLER_MIN_ANISOTROPIC,
+		BGFX_SAMPLER_MIN_POINT, BGFX_SAMPLER_MIP_POINT,
+	};
+
 	let sampler = texture_ref.sampler();
 	let mut flags =
 		bgfx_wrap_flags(sampler.wrap_s(), true) | bgfx_wrap_flags(sampler.wrap_t(), false);
@@ -466,32 +471,38 @@ fn sampler_flags(texture_ref: &gltf::Texture<'_>) -> u64 {
 			| Some(gltf::texture::MinFilter::NearestMipmapNearest)
 			| Some(gltf::texture::MinFilter::NearestMipmapLinear)
 	) {
-		flags |= crate::bgfx_rs::bgfx_sys::BGFX_SAMPLER_MIN_POINT as u64;
+		flags |= BGFX_SAMPLER_MIN_POINT as u64;
 	}
 	if matches!(
 		sampler.mag_filter(),
 		Some(gltf::texture::MagFilter::Nearest)
 	) {
-		flags |= crate::bgfx_rs::bgfx_sys::BGFX_SAMPLER_MAG_POINT as u64;
+		flags |= BGFX_SAMPLER_MAG_POINT as u64;
 	}
 	if matches!(
 		sampler.min_filter(),
 		Some(gltf::texture::MinFilter::LinearMipmapNearest)
 			| Some(gltf::texture::MinFilter::NearestMipmapNearest)
 	) {
-		flags |= crate::bgfx_rs::bgfx_sys::BGFX_SAMPLER_MIP_POINT as u64;
+		flags |= BGFX_SAMPLER_MIP_POINT as u64;
+	}
+	let point_filters = (BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT | BGFX_SAMPLER_MIP_POINT) as u64;
+	if sampler_uses_mips(texture_ref) && (flags & point_filters) == 0 {
+		flags |= (BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC) as u64;
 	}
 	flags
 }
 
 fn sampler_uses_mips(texture_ref: &gltf::Texture<'_>) -> bool {
-	matches!(
-		texture_ref.sampler().min_filter(),
-		Some(gltf::texture::MinFilter::NearestMipmapNearest)
-			| Some(gltf::texture::MinFilter::LinearMipmapNearest)
-			| Some(gltf::texture::MinFilter::NearestMipmapLinear)
-			| Some(gltf::texture::MinFilter::LinearMipmapLinear)
-	)
+	texture_ref.sampler().min_filter() != Some(gltf::texture::MinFilter::Nearest)
+}
+
+fn merge_packed_sampler_flags(first: u64, second: u64) -> u64 {
+	use crate::bgfx_rs::bgfx_sys::{BGFX_SAMPLER_MAG_ANISOTROPIC, BGFX_SAMPLER_MIN_ANISOTROPIC};
+
+	// Packed textures have no mip chain. Keep point filters without combining
+	// them with anisotropy, which is a mutually exclusive bgfx filter mode.
+	(first | second) & !u64::from(BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC)
 }
 
 fn prepare_textures(document: &Document, images: &[ImageData]) -> Vec<PreparedTexture> {
@@ -971,7 +982,7 @@ fn prepare_packed_textures(
 		if let (Some((thickness_image, thickness_flags)), Some((sheen_image, sheen_flags))) =
 			(thickness_source, sheen_source)
 		{
-			let sampler_flags = thickness_flags | sheen_flags;
+			let sampler_flags = merge_packed_sampler_flags(thickness_flags, sheen_flags);
 			let key = TextureCacheKey::ThicknessSheen {
 				thickness_image,
 				sheen_roughness_image: sheen_image,
@@ -1009,11 +1020,13 @@ fn prepare_packed_textures(
 			let metallic_roughness_image = metallic_roughness
 				.as_ref()
 				.map(|info| info.texture().source().index());
-			let sampler_flags = metallic_roughness
-				.as_ref()
-				.map(|info| sampler_flags(&info.texture()))
-				.unwrap_or(0)
-				| sampler_flags(&anisotropy_texture);
+			let sampler_flags = merge_packed_sampler_flags(
+				metallic_roughness
+					.as_ref()
+					.map(|info| sampler_flags(&info.texture()))
+					.unwrap_or(0),
+				sampler_flags(&anisotropy_texture),
+			);
 			let key = TextureCacheKey::MetallicRoughnessAnisotropy {
 				metallic_roughness_image,
 				anisotropy_image,
@@ -1066,8 +1079,9 @@ fn create_material(
 	let emissive_strength = source_material.emissive_strength().unwrap_or(1.0);
 	let _ = material::set_emissive_factor(
 		material_handle,
-		Vec3::from_array(source_material.emissive_factor()) * emissive_strength,
+		Vec3::from_array(source_material.emissive_factor()),
 	);
+	let _ = material::set_emissive_intensity(material_handle, emissive_strength);
 	let _ = material::set_pbr(
 		material_handle,
 		pbr.metallic_factor(),
@@ -1245,7 +1259,7 @@ fn create_material(
 	if let (Some((thickness_image, thickness_flags)), Some((sheen_image, sheen_flags))) =
 		(thickness_pack_source, sheen_roughness_pack_source)
 	{
-		let flags = thickness_flags | sheen_flags;
+		let flags = merge_packed_sampler_flags(thickness_flags, sheen_flags);
 		let key = TextureCacheKey::ThicknessSheen {
 			thickness_image,
 			sheen_roughness_image: sheen_image,
@@ -1358,11 +1372,13 @@ fn create_material(
 			let metallic_roughness_image = metallic_roughness_info
 				.as_ref()
 				.map(|info| info.texture().source().index());
-			let flags = metallic_roughness_info
-				.as_ref()
-				.map(|info| sampler_flags(&info.texture()))
-				.unwrap_or(0)
-				| sampler_flags(&anisotropy_texture);
+			let flags = merge_packed_sampler_flags(
+				metallic_roughness_info
+					.as_ref()
+					.map(|info| sampler_flags(&info.texture()))
+					.unwrap_or(0),
+				sampler_flags(&anisotropy_texture),
+			);
 			if let Some(info) = metallic_roughness_info.as_ref() {
 				apply_texture_info_transform(
 					material_handle,
@@ -3890,6 +3906,21 @@ pub fn set_material_emissive_instance(handle: Dora3DHandle, index: usize, color:
 		.unwrap_or(false)
 }
 
+pub fn material_emissive_intensity_instance(handle: Dora3DHandle, index: usize) -> Option<f32> {
+	let material = material_handle_instance(handle, index, false)?;
+	material::with_material(material, |material| material.emissive_intensity)
+}
+
+pub fn set_material_emissive_intensity_instance(
+	handle: Dora3DHandle,
+	index: usize,
+	intensity: f32,
+) -> bool {
+	material_handle_instance(handle, index, true)
+		.map(|material| material::set_emissive_intensity(material, intensity))
+		.unwrap_or(false)
+}
+
 pub fn material_pbr_instance(handle: Dora3DHandle, index: usize) -> Option<(f32, f32)> {
 	let material = material_handle_instance(handle, index, false)?;
 	material::with_material(material, |material| (material.metallic, material.roughness))
@@ -4238,6 +4269,82 @@ mod tests {
 			pack_metallic_roughness_anisotropy_texture(&images, Some(0), 1).unwrap();
 		assert_eq!(pixels[0], 128);
 		assert_eq!(&pixels[1..], &[53, 79, 113]);
+	}
+
+	#[test]
+	fn prepares_gltf_mips_and_preserves_point_filtering() {
+		use crate::bgfx_rs::bgfx_sys::{
+			BGFX_SAMPLER_MAG_ANISOTROPIC, BGFX_SAMPLER_MAG_POINT, BGFX_SAMPLER_MIN_ANISOTROPIC,
+			BGFX_SAMPLER_MIN_POINT, BGFX_SAMPLER_MIP_POINT,
+		};
+
+		let anisotropic = BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC;
+		let cases = [
+			(None, true, anisotropic),
+			(Some(serde_json::json!({})), true, anisotropic),
+			(Some(serde_json::json!({"minFilter": 9729})), true, anisotropic),
+			(Some(serde_json::json!({"minFilter": 9987})), true, anisotropic),
+			(
+				Some(serde_json::json!({"minFilter": 9728})),
+				false,
+				BGFX_SAMPLER_MIN_POINT,
+			),
+			(
+				Some(serde_json::json!({"minFilter": 9984})),
+				true,
+				BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MIP_POINT,
+			),
+			(
+				Some(serde_json::json!({"minFilter": 9985})),
+				true,
+				BGFX_SAMPLER_MIP_POINT,
+			),
+			(
+				Some(serde_json::json!({"minFilter": 9986})),
+				true,
+				BGFX_SAMPLER_MIN_POINT,
+			),
+			(
+				Some(serde_json::json!({"minFilter": 9729, "magFilter": 9728})),
+				true,
+				BGFX_SAMPLER_MAG_POINT,
+			),
+		];
+		let images = [ImageData {
+			pixels: vec![255; 16],
+			format: ImageFormat::R8G8B8A8,
+			width: 2,
+			height: 2,
+		}];
+		for (sampler, has_mips, flags) in cases {
+			let mut json = serde_json::json!({
+				"asset": {"version": "2.0"},
+				"images": [{"uri": "texture.png"}],
+				"textures": [{"source": 0}],
+			});
+			if let Some(sampler) = sampler {
+				json["samplers"] = serde_json::json!([sampler]);
+				json["textures"][0]["sampler"] = serde_json::json!(0);
+			}
+			let gltf = gltf::Gltf::from_slice(json.to_string().as_bytes()).unwrap();
+			let prepared = prepare_textures(&gltf.document, &images);
+			assert_eq!(prepared.len(), 1, "{json}");
+			assert_eq!(prepared[0].has_mips, has_mips, "{json}");
+			assert_eq!(prepared[0].sampler_flags, u64::from(flags), "{json}");
+			assert_eq!(prepared[0].pixels.len(), if has_mips { 20 } else { 16 }, "{json}");
+		}
+	}
+
+	#[test]
+	fn packed_sampler_flags_keep_point_filtering_without_anisotropy() {
+		use crate::bgfx_rs::bgfx_sys::{
+			BGFX_SAMPLER_MAG_ANISOTROPIC, BGFX_SAMPLER_MAG_POINT, BGFX_SAMPLER_MIN_ANISOTROPIC,
+			BGFX_SAMPLER_MIN_POINT, BGFX_SAMPLER_U_CLAMP,
+		};
+		let anisotropic = u64::from(BGFX_SAMPLER_MIN_ANISOTROPIC | BGFX_SAMPLER_MAG_ANISOTROPIC);
+		let point = u64::from(BGFX_SAMPLER_MIN_POINT | BGFX_SAMPLER_MAG_POINT);
+		let wrap = u64::from(BGFX_SAMPLER_U_CLAMP);
+		assert_eq!(merge_packed_sampler_flags(anisotropic | wrap, point), point | wrap);
 	}
 
 	#[test]

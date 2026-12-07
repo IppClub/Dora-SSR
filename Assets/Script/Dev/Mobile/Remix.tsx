@@ -8,7 +8,7 @@ import { pressFeedback } from "Dev/Mobile/Motion";
 import { GoIcon } from "Dev/Mobile/Visual";
 import { React, reference, toNode } from "DoraX";
 import { attachGamepad } from "Dev/Mobile/Gamepad";
-import { App, Content, DB, Director, Ease, HttpServer, Label, Move, Node, sleep, TextAlign, thread, Vec2 } from "Dora";
+import { App, Color, Content, DB, Director, DrawNode, Ease, HttpServer, Label, Move, Node, sleep, TextAlign, thread, Vec2 } from "Dora";
 import * as AgentSession from "Agent/Session";
 import { getActiveLLMConfig, getLLMConfig, getLLMConfigSummaries, safeJsonEncode } from "Agent/Utils";
 import type { LLMConfig, LLMConfigSummary } from "Agent/Utils";
@@ -29,6 +29,7 @@ import { createRemixVoice, remixVoiceKey } from "Dev/Mobile/RemixVoice";
 import { startMobileLLMManager, isMobileLLMOpen } from "Dev/Mobile/LLMSetup";
 import { startPackagePanel } from "Dev/Mobile/PackagePanel";
 import { RoundedStencil, SceneSurface as RoundedSurface, VerticalGradient } from "Dev/Mobile/Visual";
+import { surfaceColor } from "Dev/Mobile/Surface";
 import { MobileChoiceButton as ChoiceButton } from "Dev/Mobile/Controls";
 
 interface RemixEntry {
@@ -87,8 +88,9 @@ const fontName = goTheme.font;
 const composerGap = 12;
 const composerTop = 126;
 const transcriptBottom = composerTop + composerGap;
+const thinkingPreviewLength = 56;
 
-const ellipsizeSingleLine = (text: string, width: number, fontSize: number) => {
+const ellipsizeSingleLine = (text: string, width: number, fontSize: number, keepTail = false, maxLength?: number) => {
 	if (text === "") return "";
 	const measure = Label(fontName, fontSize, true);
 	if (!measure) return text;
@@ -98,20 +100,37 @@ const ellipsizeSingleLine = (text: string, width: number, fontSize: number) => {
 		measure.text = value;
 		return measure.width <= width;
 	};
-	if (fits(text)) {
+	const length = inputLength(text);
+	const limit = math.min(length, maxLength ?? length);
+	if (length <= limit && fits(text)) {
 		measure.cleanup();
 		return text;
 	}
+	const truncated = (count: number) => keepTail
+		? `…${inputSlice(text, length - count, length)}`
+		: `${inputSlice(text, 0, count)}…`;
 	let low = 0,
-		high = inputLength(text);
+		high = limit;
 	while (low < high) {
 		const middle = math.floor((low + high + 1) / 2);
-		if (fits(`${inputSlice(text, 0, middle)}…`)) low = middle;
+		if (fits(truncated(middle))) low = middle;
 		else high = middle - 1;
 	}
-	const result = `${inputSlice(text, 0, low)}…`;
+	const result = truncated(low);
 	measure.cleanup();
 	return result;
+};
+
+const paintThinkingFade = (draw: DrawNode.Type, width: number, background: number) => {
+	draw.clear();
+	// Match the header behind the text; alpha fades into the transparent center.
+	const transparent = Color(background % 0x1000000);
+	const opaque = Color(background);
+	const edge = math.min(18, width / 4);
+	draw.drawVertices([[Vec2(0, 1), opaque], [Vec2(edge, 1), transparent],
+		[Vec2(edge, 19), transparent], [Vec2(0, 19), opaque]]);
+	draw.drawVertices([[Vec2(width - edge, 1), transparent], [Vec2(width, 1), opaque],
+		[Vec2(width, 19), opaque], [Vec2(width - edge, 19), transparent]]);
 };
 
 const measureWrappedTextHeight = (text: string, width: number, fontSize: number) => {
@@ -294,6 +313,7 @@ export function startMobileRemix(options: RemixOptions) {
 	const transcript = createRemixTranscript();
 	let displayRevision = "";
 	let shellRevision = "";
+	let updateHeaderStatus: ((this: void) => void) | undefined;
 	let inputLayout = "";
 
 	let compactHeaderStatusActive = false;
@@ -323,7 +343,6 @@ export function startMobileRemix(options: RemixOptions) {
 					detail.session.currentTaskFinalizing ?? false,
 					stopRequested,
 					hasTranscriptContent(),
-					resolveRemixThinkingStatus(detail.steps, detail.session.currentTaskId) ?? "",
 				])[0] ?? "")
 			: detail.message;
 	const updateTranscript = () => {
@@ -795,6 +814,39 @@ export function startMobileRemix(options: RemixOptions) {
 
 		const headerBackX = left + 12;
 		const headerTitleWidth = math.max(40, safe.width - 184);
+		const headerStatus = reference<Label.Type>();
+		const thinkingText = reference<Label.Type>();
+		const thinkingFade = reference<DrawNode.Type>();
+		const defaultStatus = questionnaire
+			? (zh ? "等待你的回答" : "Waiting for your answer")
+			: stopping
+				? (zh ? "Dora 正在创作…" : "Dora is working…")
+				: pendingProject
+					? (zh ? "新项目" : "New project")
+					: (zh ? "已保存到本地" : "Saved locally");
+		let displayedThinking: string | undefined;
+		updateHeaderStatus = () => {
+			const label = headerStatus.current;
+			const line = thinkingText.current;
+			const fade = thinkingFade.current;
+			if (!label || !line || !fade) return;
+			const preview = detail.success && detail.session.currentTaskStatus === "RUNNING" && !detail.pendingQuestionnaire
+				? resolveRemixThinkingStatus(detail.steps, detail.session.currentTaskId, true)
+				: undefined;
+			if (preview === displayedThinking) return;
+			displayedThinking = preview;
+			label.text = preview === undefined ? defaultStatus : (zh ? "正在思考" : "Thinking");
+			const lineX = label.width + 8;
+			line.visible = preview !== undefined && headerTitleWidth - lineX > 12;
+			fade.visible = line.visible;
+			if (preview !== undefined && line.visible) {
+				line.x = lineX;
+				line.text = ellipsizeSingleLine(preview, headerTitleWidth - lineX, 10, true, thinkingPreviewLength);
+				fade.x = lineX;
+				paintThinkingFade(fade, math.min(line.width, headerTitleWidth - lineX),
+					surfaceColor(goTheme.background, goTheme.backgroundTop, (headerY + 10) / height));
+			}
+		};
 		const titleMeasure = Label(goTheme.headingFont, 15, true)!;
 		titleMeasure.text = ellipsizeSingleLine(options.entry.title, headerTitleWidth, 15);
 		const headerEditX = left + 52 + math.min(headerTitleWidth, titleMeasure.width) + 2;
@@ -951,31 +1003,19 @@ export function startMobileRemix(options: RemixOptions) {
 							/>
 							<label
 								tag="remix-status-text"
+								ref={headerStatus}
 								x={0}
 								y={10}
 								anchorX={0}
 								fontName={fontName}
 								fontSize={10}
-								text={
-									questionnaire
-										? zh
-											? "等待你的回答"
-											: "Waiting for your answer"
-										: stopping
-											? zh
-												? "Dora 正在创作…"
-												: "Dora is working…"
-											: zh
-												? pendingProject
-													? "新项目"
-													: "已保存到本地"
-												: pendingProject
-													? "New project"
-													: "Saved locally"
-								}
+								text={defaultStatus}
 								color3={goTheme.muted}
 								alignment={TextAlign.Left}
 							/>
+							<label ref={thinkingText} tag="remix-thinking-preview" y={10} anchorX={0} visible={false}
+								fontName={fontName} fontSize={10} color3={goTheme.muted} />
+							<draw-node ref={thinkingFade} tag="remix-thinking-fade" order={1} visible={false} />
 						</clip-node>
 					) : undefined}
 					{!editingTitle ? (
@@ -1426,6 +1466,7 @@ export function startMobileRemix(options: RemixOptions) {
 		);
 		if (scene) {
 			host.addChild(scene);
+			updateHeaderStatus();
 			if (keptInput) {
 				keptInput.position = Vec2(left + 28, bottom + layoutComposerBottom);
 				keptInput.width = inputWidth;
@@ -1507,7 +1548,10 @@ export function startMobileRemix(options: RemixOptions) {
 		}
 		const next = remixDisplayRevision(detail);
 		if (shellRevision !== getShellRevision() || compactHeaderStatusActive !== useCompactHeaderStatus(getLayoutArea())) render();
-		else if (displayRevision !== next) updateTranscript();
+		else {
+			updateHeaderStatus?.();
+			if (displayRevision !== next) updateTranscript();
+		}
 		return false;
 	});
 	host.onAppChange((setting) => {

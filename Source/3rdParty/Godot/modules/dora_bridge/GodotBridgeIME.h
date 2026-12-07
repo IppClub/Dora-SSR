@@ -12,6 +12,11 @@ typedef struct DoraGodotIMEState {
     int32_t x,y;
     uint64_t revision;
 } DoraGodotIMEState;
+// Optional tail returned by get_state when ime.size advertises enough space.
+typedef struct DoraGodotWindowInputState {
+    DoraGodotIMEState ime;
+    uint32_t mouse_captured;
+} DoraGodotWindowInputState;
 typedef struct DoraGodotIMEAPI {
     uint32_t size,abi_version;
     int (*get_state)(void *runtime,DoraGodotIMEState *state);

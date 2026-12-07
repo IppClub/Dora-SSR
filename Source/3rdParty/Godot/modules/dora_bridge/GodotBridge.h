@@ -40,7 +40,9 @@ typedef enum DoraGodotInputKind {
     // controller id, text carries the SDL standard button/axis name, and x is
     // the normalized axis value for DORA_GODOT_CONTROLLER_AXIS.
     DORA_GODOT_CONTROLLER_BUTTON = 6,
-    DORA_GODOT_CONTROLLER_AXIS = 7
+    DORA_GODOT_CONTROLLER_AXIS = 7,
+    // x and y are native host mouse deltas, positive right/down.
+    DORA_GODOT_POINTER_RELATIVE = 8
 } DoraGodotInputKind;
 
 typedef struct DoraGodotConfig {

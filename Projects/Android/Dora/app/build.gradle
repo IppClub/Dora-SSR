@@ -72,8 +72,9 @@ def prepareGodotNotices = godotEnabled ? tasks.register('prepareGodotNotices') {
 def waArtifact = rootProject.file('app/build/xmake-aar/wa.aar')
 // Gradle workers do not limit Ninja's per-ABI compile concurrency.
 def nativeJobs = project.findProperty('dora.android.jobs')?.toString()
+if (nativeJobs == null) nativeJobs = System.getenv('DORA_ANDROID_JOBS')
 if (nativeJobs != null && !(nativeJobs ==~ /([1-9]|[12][0-9]|3[0-2])/)) {
-    throw new GradleException('dora.android.jobs must be an integer from 1 to 32')
+    throw new GradleException('dora.android.jobs or DORA_ANDROID_JOBS must be an integer from 1 to 32')
 }
 
 

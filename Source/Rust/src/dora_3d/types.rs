@@ -48,7 +48,8 @@ impl Frustum {
 			if plane.normal.z >= 0.0 {
 				p.z = aabb.max.z;
 			}
-			if plane.normal.dot(p) + plane.distance < 0.0 {
+			// Keep bounds just beyond a plane to tolerate grazing camera motion.
+			if plane.normal.dot(p) + plane.distance < -0.05 {
 				return false;
 			}
 		}
@@ -220,6 +221,20 @@ mod tests {
 			max: Vec3::new(101.0, 0.5, 0.5),
 		};
 		assert!(!frustum.intersects_aabb(&outside));
+	}
+
+	#[test]
+	fn frustum_keeps_aabb_within_culling_margin() {
+		let frustum = Frustum::from_view_projection(&Mat4::IDENTITY);
+		let bounds = Aabb {
+			min: Vec3::new(1.04, -0.5, -0.5),
+			max: Vec3::new(1.5, 0.5, 0.5),
+		};
+		assert!(frustum.intersects_aabb(&bounds));
+		assert!(!frustum.intersects_aabb(&Aabb {
+			min: Vec3::new(1.06, -0.5, -0.5),
+			..bounds
+		}));
 	}
 
 	#[test]

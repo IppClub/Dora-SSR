@@ -15,6 +15,8 @@ import type { AgentRole, AgentToolName, AgentWorkMode } from 'Agent/Tool/Registr
 import * as AgentSkills from 'Agent/Runtime/Skills';
 import * as AgentConfig from 'Agent/Config/Defaults';
 import { buildRawLLMOptions } from 'Agent/Config/RequestOptions';
+import { isOpenCodeGoEndpoint } from 'Agent/Config/ProviderProfiles';
+import { getOrCreateSessionRequestId } from 'Agent/Storage/Database';
 import * as AgentRuntimePolicy from 'Agent/Runtime/Policy';
 import { executeRegisteredAgentTool } from 'Agent/Tool/Executor';
 import type { AgentToolControl, AgentToolExecutionContext, AgentToolWorkflowState, AgentToolExecutionMetadata } from 'Agent/Tool/Types';
@@ -2660,6 +2662,12 @@ async function runCodingAgentAsync(options: CodingAgentRunOptions): Promise<Codi
 		return { success: false, message: llmConfigRes.message };
 	}
 	const llmConfig = {...llmConfigRes.config};
+	if (!llmConfig.studioGateway && isOpenCodeGoEndpoint(llmConfig.url) && options.sessionId !== undefined) {
+		llmConfig.requestSessionId = getOrCreateSessionRequestId(options.sessionId);
+		if (llmConfig.requestSessionId === undefined) {
+			return { success: false, message: "Could not persist the OpenCode Go conversation ID" };
+		}
+	}
 	const disabledAgentTools = (options.disabledAgentTools ?? []).slice();
 	const visionEnabled = disabledAgentTools.indexOf("analyze_image") < 0;
 	const visionBinding = visionEnabled ? resolveTaskVisionBinding(llmConfig, AgentUtils.getSavedLLMConfigs) : undefined;

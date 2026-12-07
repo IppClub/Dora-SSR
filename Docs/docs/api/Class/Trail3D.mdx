@@ -1,0 +1,24 @@
+# Trail3D
+
+A camera-facing ribbon that records the node’s world position. Add it to a View3D scene or parent it to a moving Node3D. Older points stay in world space as the emitter moves.
+
+Inherits from [Node3D](/docs/api/Class/Node3D). Create it with `Trail3D(maxPoints?)`. Capacity defaults to 64 and is clamped to 2–32,768.
+
+Each node submits at most one draw, depth-tested against 3D models without writing depth. Emissive radiance stays linear when View3D uses HDR output.
+
+| Property | Default | Description |
+| --- | --- | --- |
+| `width` | `0.35` | Ribbon width at birth. |
+| `endWidth` | `0.02` | Ribbon width at expiry. |
+| `lifetime` | `0.45` | Point lifetime in seconds. |
+| `minDistance` | `0.15` | Distance between committed samples. The live head still follows the emitter. |
+| `color` | `Color(0xffffffff)` | Initial sRGB tint and opacity. |
+| `endColor` | `Color(0x00ffffff)` | Final sRGB tint and opacity. |
+| `emissiveIntensity` | `2.5` | Linear radiance multiplier. |
+| `emitting` | `true` | Whether to sample the node automatically. |
+| `additive` | `true` | Use additive instead of alpha blending. |
+
+## Methods
+
+- `addPoint(worldPos: Vec3)` — Adds a point at a world-space position, even when automatic emission is off.
+- `clear()` — Removes all recorded points.

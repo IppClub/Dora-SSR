@@ -76,7 +76,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID
 
 #define DORA_VERSION "1.10.2"_slice
-#define DORA_REVISION "16"_slice
+#define DORA_REVISION "22"_slice
 
 namespace {
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
@@ -911,7 +911,26 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
         init.vendorId=BGFX_PCI_ID_SOFTWARE_RASTERIZER;
 #endif
 	bx::memCopy(&init.platformData, &data, sizeof(bgfx::PlatformData));
+#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    bgfx::setD3D12StartupLogCallback([](bool error, const char* message) {
+        const auto line = fmt::format("[D3D12] {}", message);
+        if (error) {
+            LogError(line);
+        } else {
+            LogInfo(line);
+        }
+    });
+#endif
 	_initialized = bgfx::init(init);
+#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    bgfx::setD3D12StartupLogCallback(nullptr);
+    if (_initialized && bgfx::getRendererType() != bgfx::RendererType::Direct3D12) {
+        LogError(fmt::format("[D3D12] Initialization failed. Dora is using {}.",
+            bgfx::getRendererName(bgfx::getRendererType())));
+    } else if (!_initialized) {
+        LogError("[D3D12] Dora could not initialize a renderer.");
+    }
+#endif
 #if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && !defined(DORA_AS_LIB)
     if (!_initialized) {
         // This path cannot rely on ImGui or SelfUpdater: no renderer exists.
@@ -1321,6 +1340,10 @@ int Application::run(MainFunc mainFunc) {
 		Error("SDL failed to create window! {}", SDL_GetError());
 		return 1;
 	}
+
+	// SDL starts text input during video initialization. Focused input controls
+	// enable it through their existing IME handlers.
+	SDL_StopTextInput();
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	int displayIndex = SDL_GetWindowDisplayIndex(_sdlWindow);

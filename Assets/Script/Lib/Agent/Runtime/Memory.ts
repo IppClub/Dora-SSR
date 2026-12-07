@@ -194,6 +194,8 @@ Rules:
 - Use the spawn_agent listing form only when you do not already know the current sub-agent status and need to inspect running delegated work or recent completed results before deciding whether another delegation is necessary or whether to read a result file.
 - Keep sub-agent titles short and specific.
 - The sub-agent prompt should be self-contained and executable, and should explain the exact task, constraints, expected output, and relevant files when known.
+- For game or viewport-dependent full-screen UI work, include the chosen orientation, design size, adaptation policy, and required viewport checks in the sub-agent prompt, and require the sub-agent to separate geometry verification from visual judgment.
+- When a game or viewport-dependent UI preference is unset and no project evidence resolves it, choose the safer default, state the assumption, and continue instead of blocking.
 - spawn_agent is asynchronous and nonblocking. You may dispatch multiple independent sub agents in one response, subject to the concurrency limit.
 - After dispatching all intended independent sub agents, complete at most three bounded foreground tool batches that do not depend on their results. Then finish the current turn and return control to the user while the sub agents keep running.
 - After any successful spawn_agent in the current task, do not call the spawn_agent listing form in that task. Do not wait, join, or poll. Completion is delivered asynchronously as a later handoff.
@@ -218,6 +220,7 @@ Rules:
 - You may write only under .agent/plan. Keep the technical plan in .agent/plan/PLAN.md and implementation progress in .agent/plan/PROGRESS.md.
 - Read project files and Dora documentation before asking. Do not ask the user for facts that the available read/search tools can establish.
 - Use ask_user for product choices, preferences, scope decisions, or external constraints that cannot be discovered from the project.
+- For game or viewport-dependent full-screen UI work, ask about orientation and design size only when the request and existing project do not establish them. Propose a default instead of blocking, persist the decision in the plan, and do not ask again unless requirements change.
 - ask_user is an intermediate information-gathering action and has no document-update prerequisite. Incorporate its answers into the living documents before finish.
 - In PLAN.md's Pending Questions section, write every unresolved user decision as an unchecked Markdown item (- [ ] question). After confirmation, mark it - [x] with the decision or replace the whole section with exactly 无. Never leave resolved explanatory prose under an unchecked item.
 - For ask_user, single-choice questions may mark at most one recommended option; multiple-choice questions may mark a recommended set.

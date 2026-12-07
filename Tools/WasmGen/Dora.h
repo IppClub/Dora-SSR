@@ -1111,6 +1111,80 @@ object class Surface3D : public INode3D
 	static Surface3D* create(Node* content, Size size, Size pixelSize);
 };
 
+/// A camera-facing ribbon sampled in world space.
+object class Trail3D : public INode3D
+{
+	/// Ribbon width at birth.
+	common float width;
+	/// Ribbon width at expiry.
+	common float endWidth;
+	/// Point lifetime in seconds.
+	common float lifetime;
+	/// Distance between committed samples. The live head still follows the emitter.
+	common float minDistance;
+	/// Initial sRGB tint and opacity.
+	common Color color;
+	/// Final sRGB tint and opacity.
+	common Color endColor;
+	/// Linear radiance multiplier.
+	common float emissiveIntensity;
+	/// Whether to sample the node automatically.
+	boolean bool emitting;
+	/// Use additive instead of alpha blending.
+	boolean bool additive;
+	void clear();
+	void addPoint(Vec3 worldPos);
+	/// Creates an emitter with fixed capacity. The native default is 64.
+	static Trail3D* create(uint32_t maxPoints);
+};
+
+/// A batched 3D emitter with orb, streak and ring shapes.
+object class Particle3D : public INode3D
+{
+	static readonly uint8_t Orb;
+	static readonly uint8_t Streak;
+	static readonly uint8_t Ring;
+	/// Enable continuous emission. Manual bursts work regardless.
+	boolean bool emitting;
+	/// Particles emitted per second.
+	common float rate;
+	/// Base lifetime in seconds for new particles.
+	common float lifetime;
+	/// Maximum random lifetime offset in either direction.
+	common float lifetimeVariance;
+	/// Particle width or diameter at birth.
+	common float startSize;
+	/// Particle width or diameter at expiry.
+	common float endSize;
+	/// Base length multiplier for velocity-aligned streaks.
+	common float streakLength;
+	/// One of Orb, Streak, or Ring.
+	common uint8_t shape;
+	/// Initial sRGB tint and opacity.
+	common Color startColor;
+	/// Final sRGB tint and opacity.
+	common Color endColor;
+	/// Linear radiance multiplier.
+	common float emissiveIntensity;
+	/// Use additive instead of alpha blending.
+	boolean bool additive;
+	/// Keep particles in world space rather than carrying them with the emitter. Changing this clears the pool.
+	boolean bool worldSpace;
+	/// Acceleration in simulation space.
+	common Vec3 gravity;
+	/// Initial velocity in emitter-local coordinates.
+	common Vec3 velocity;
+	/// Maximum random velocity offset per emitter-local axis.
+	common Vec3 velocityVariance;
+	/// Full dimensions of the emitter-local spawn box.
+	common Vec3 spawnBox;
+	void clear();
+	void emit(uint32_t count);
+	void emitAt(Vec3 worldPos, uint32_t count);
+	/// Creates an emitter with fixed capacity. The native default is 256.
+	static Particle3D* create(uint32_t maxParticles);
+};
+
 /// A per-instance material slot owned by a Model3D instance.
 object class Material3D
 {
@@ -1118,6 +1192,8 @@ object class Material3D
 	common Color baseColor;
 	/// the emissive color factor.
 	common Color3 emissive;
+	/// the intensity multiplier for emissive color (defaults to 1).
+	common float emissiveIntensity;
 	/// the metallic factor.
 	common float metallic;
 	/// the roughness factor.
@@ -1208,6 +1284,8 @@ object class DirectionalLight3D : public INode3D
 	common float shadowNormalBias;
 	/// the shadow filter radius in shadow-map texels.
 	common float shadowSoftness;
+	/// the shadow distance in world units. Distances above 30 enable two cascades.
+	common float shadowDistance;
 	/// Creates a directional light.
 	static DirectionalLight3D* create();
 };
@@ -1225,6 +1303,23 @@ object class PointLight3D : public INode3D
 	static PointLight3D* create();
 };
 
+/// A spotlight whose beam follows local negative Z.
+object class SpotLight3D : public INode3D
+{
+	/// the light color in sRGB space.
+	common Color3 color;
+	/// the light intensity.
+	common float intensity;
+	/// the maximum effective range in world units.
+	common float range;
+	/// the inner cone half-angle in degrees.
+	common float innerAngle;
+	/// the outer cone half-angle in degrees.
+	common float outerAngle;
+	/// Creates a spotlight.
+	static SpotLight3D* create();
+};
+
 /// A 2D scene node that owns a 3D scene tree.
 interface object class View3D : public INode
 {
@@ -1236,6 +1331,8 @@ interface object class View3D : public INode
 	boolean bool showAABB;
 	/// the directional shadow-map resolution for this view.
 	common uint16_t shadowMapSize;
+	/// whether to write linear HDR color instead of tone-mapped sRGB.
+	boolean bool hdrOutput;
 	/// Adds a 3D child node to the scene root.
 	void addChild @ add_child_3d(Node3D* child);
 	/// Gets the world-space origin of the screen ray for a SharedView logical coordinate.
@@ -1248,6 +1345,10 @@ interface object class View3D : public INode
 	bool setEnvironmentMap(string path);
 	/// Sets the environment lighting intensity used by this 3D view.
 	void setEnvironmentIntensity(float diffuse, float specular, float exposure);
+	/// Sets atmospheric fog on lit materials.
+	void setFog(Color3 color, float density, float start, float heightFalloff, float heightBase, Color3 sunColor, float sunScattering, float maxOpacity);
+	/// Disables atmospheric fog.
+	void clearFog();
 	/// Creates a new 3D view node.
 	static View3D* create();
 };
@@ -2384,6 +2485,8 @@ object class RenderTarget
 	optional common Camera* camera;
 	/// the texture generated by the rendering target.
 	readonly common Texture2D* texture;
+	/// the depth attachment. Sampling requires a supported readable depth format.
+	optional readonly common Texture2D* depthTexture;
 	/// Renders a node to the target without replacing its previous contents.
 	///
 	/// # Arguments
@@ -2415,6 +2518,8 @@ object class RenderTarget
 	/// * `handler` - The function to call when the save operation is complete. The function will be passed a boolean value indicating whether the save operation was successful.
 	void saveAsync(string filename, function<void(bool success)> handler);
 	static RenderTarget* create(uint16_t width, uint16_t height);
+	/// Creates a target with a requested color format and optionally sampleable depth.
+	static optional RenderTarget* create @ with_format(uint16_t width, uint16_t height, string format, bool readableDepth);
 };
 
 /// A Node that can clip its children based on the alpha values of its stencil.
