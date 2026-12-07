@@ -34,7 +34,7 @@ jobs:
       matrix:
         device: [simulator, device]
         mode: [debug, release]
-    runs-on: macos-15
+    runs-on: macos-26
     if: "!contains(github.event.head_commit.message, '[skip CI]') && !contains(github.event.head_commit.message, '[skip iOS]')"
     steps:
       - uses: actions/checkout@v4
