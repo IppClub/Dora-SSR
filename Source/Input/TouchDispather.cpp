@@ -162,6 +162,11 @@ bool NodeTouchHandler::isTargetActive() const {
 		&& _target->_flags.isOff(Node::Cleanup);
 }
 
+void NodeTouchHandler::clearTouches() {
+	_touchMap.clear();
+	_availableTouchIds = {};
+}
+
 Touch* NodeTouchHandler::alloc(SDL_FingerID fingerId) {
 	auto it = _touchMap.find(fingerId);
 	if (it != _touchMap.end()) {
@@ -313,10 +318,17 @@ bool NodeTouchHandler::down(const SDL_Event& event) {
 		default:
 			return false;
 	}
+	const auto touch = filterTap(event, id);
+	if (isTargetActive() && touch->isEnabled()) {
+		_target->emit("TapBegan"_slice, touch.get());
+	}
+	return touch->isEnabled();
+}
+
+Ref<Touch> NodeTouchHandler::filterTap(const SDL_Event& event, int64_t id) {
 	Vec2 viewPos = getViewPos(event);
 	Vec2 pos = getPos({viewPos.x, viewPos.y, 0.0f});
-	Touch* touch = alloc(id);
-	Ref<Touch> touchGuard(touch);
+	Ref<Touch> touch(alloc(id));
 	if (event.type == SDL_MOUSEBUTTONDOWN) {
 		touch->_fromMouse = true;
 		touch->_clickCount = event.button.clicks;
@@ -335,15 +347,11 @@ bool NodeTouchHandler::down(const SDL_Event& event) {
 		touch->_viewPreLocation = touch->_viewLocation = viewPos;
 		touch->_worldPreLocation = touch->_worldLocation = _target->convertToWorldSpace(pos);
 		touch->_flags.setOn(Touch::Selected);
-		_target->emit("TapFilter"_slice, touch);
-		if (isTargetActive() && touch->isEnabled()) {
-			_target->emit("TapBegan"_slice, touch);
-		}
-		return touch->isEnabled();
+		_target->emit("TapFilter"_slice, touch.get());
 	} else {
 		touch->setEnabled(false);
-		return false;
 	}
+	return touch;
 }
 
 bool NodeTouchHandler::up(const SDL_Event& event) {
@@ -363,6 +371,10 @@ bool NodeTouchHandler::up(const SDL_Event& event) {
 		default:
 			return false;
 	}
+	return finishTap(event, id);
+}
+
+bool NodeTouchHandler::finishTap(const SDL_Event& event, int64_t id) {
 	Touch* touch = get(id);
 	Ref<Touch> touchGuard(touch);
 	if (touch) {
@@ -406,6 +418,10 @@ bool NodeTouchHandler::move(const SDL_Event& event) {
 		default:
 			return false;
 	}
+	return moveTap(event, touch);
+}
+
+bool NodeTouchHandler::moveTap(const SDL_Event& event, Touch* touch) {
 	if (touch && touch->isEnabled()) {
 		Ref<Touch> touchGuard(touch);
 		Vec2 viewPos = getViewPos(event);

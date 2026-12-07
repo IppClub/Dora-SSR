@@ -45,6 +45,13 @@ typedef enum DoraGodotInputKind {
     DORA_GODOT_POINTER_RELATIVE = 8
 } DoraGodotInputKind;
 
+// Only DORA_GODOT_POINTER_BUTTON uses flags in the pressed field.
+// Older bridges still treat a double-click as an ordinary press.
+typedef enum DoraGodotPointerState {
+    DORA_GODOT_POINTER_PRESSED = 1,
+    DORA_GODOT_POINTER_DOUBLE_CLICK = 2
+} DoraGodotPointerState;
+
 typedef struct DoraGodotConfig {
     uint32_t size, backend, width, height, buffer_count;
     const char *project_path;

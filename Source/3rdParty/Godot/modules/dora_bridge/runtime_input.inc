@@ -64,16 +64,23 @@ int input(void *handle, const DoraGodotInput *event) {
             Ref<InputEventMouseButton> mouse; mouse.instantiate();
             mouse->set_shift_pressed(event->shift); mouse->set_ctrl_pressed(event->ctrl); mouse->set_alt_pressed(event->alt); mouse->set_meta_pressed(event->meta);
             auto mask=Input::get_singleton()->get_mouse_button_mask();
-            if (event->pressed) mask.set_flag(MouseButtonMask(1u << (event->button-1)));
-            else mask.clear_flag(MouseButtonMask(1u << (event->button-1)));
+            const bool pressed = (event->pressed & DORA_GODOT_POINTER_PRESSED) != 0;
+            if (pressed)
+                mask.set_flag(MouseButtonMask(1u << (event->button - 1)));
+            else
+                mask.clear_flag(MouseButtonMask(1u << (event->button - 1)));
             mouse->set_button_mask(mask);
-            mouse->set_button_index(MouseButton(event->button)); mouse->set_pressed(event->pressed);
+            mouse->set_button_index(MouseButton(event->button));
+            mouse->set_pressed(pressed);
+            mouse->set_double_click(pressed && (event->pressed & DORA_GODOT_POINTER_DOUBLE_CLICK));
             mouse->set_position(Vector2(event->x,event->y)); mouse->set_global_position(mouse->get_position()); native = mouse;
         } break;
         case DORA_GODOT_POINTER_MOVE: {
             Ref<InputEventMouseMotion> mouse; mouse.instantiate(); mouse->set_position(Vector2(event->x,event->y)); mouse->set_global_position(mouse->get_position());
             mouse->set_shift_pressed(event->shift); mouse->set_ctrl_pressed(event->ctrl); mouse->set_alt_pressed(event->alt); mouse->set_meta_pressed(event->meta);
-            mouse->set_relative(mouse->get_position()-Input::get_singleton()->get_mouse_position());
+            const Vector2 delta = mouse->get_position() - Input::get_singleton()->get_mouse_position();
+            mouse->set_relative(delta);
+            mouse->set_relative_screen_position(delta);
             mouse->set_button_mask(Input::get_singleton()->get_mouse_button_mask()); native = mouse;
         } break;
         case DORA_GODOT_POINTER_RELATIVE: {

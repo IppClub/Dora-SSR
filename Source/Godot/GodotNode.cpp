@@ -41,6 +41,9 @@ std::atomic<bool> runtimeShutdownRequired{false};
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
 bool godotOwnsSDLRelativeMode=false; // SDL thread.
+#if BX_PLATFORM_WINDOWS
+bool godotOwnsSDLWarpHint = false; // SDL thread.
+#endif
 #endif
 bool validateGodotProject(std::string &project, int width, int height, int buffers) {
     if (width < 1 || height < 1 || width > 8192 || height > 8192 || buffers < 2 || buffers > DORA_GODOT_MAX_BUFFERS) {
@@ -247,7 +250,6 @@ void GodotNode::unloadAsync(const std::function<void(bool,std::string)> &callbac
     if (callback) _unload->callbacks.push_back(callback);
     removeFromParent(); // cleanup closes the retained session asynchronously
 }
-void GodotNode::pause() { _paused = true; if (_session) { _session->refreshWindowInput(); _session->pause(true); } }
 void GodotNode::resume() { _paused = false; if (_session) { _session->refreshWindowInput(); _session->pause(false); } }
 bool GodotNode::restart(String scene) {
     if (!_session || !_session->restart(scene.toString())) return false;
@@ -265,9 +267,18 @@ static void godotInputModifiers(DoraGodotInput &event) {
     event.meta=SharedKeyboard.isKeyPressed("LGui"_slice) || SharedKeyboard.isKeyPressed("RGui"_slice);
 }
 void GodotNode::sendPointer(double x, double y, int button, bool pressed) {
+    sendPointerButton(x, y, button, pressed, false);
+}
+void GodotNode::sendPointerButton(double x, double y, int button, bool pressed, bool doubleClick) {
     if (!_session || button < 1 || button > 9) return;
     DoraGodotInput event{}; event.size = sizeof(event); event.kind = DORA_GODOT_POINTER_BUTTON;
-    godotInputModifiers(event); event.x=x; event.y=y; event.button=button; event.pressed=pressed; _session->input(event);
+    godotInputModifiers(event);
+    event.x = x;
+    event.y = y;
+    event.button = button;
+    event.pressed = pressed ? DORA_GODOT_POINTER_PRESSED : 0;
+    if (pressed && doubleClick) event.pressed |= DORA_GODOT_POINTER_DOUBLE_CLICK;
+    _session->input(event);
 }
 void GodotNode::sendPointerMove(double x, double y) {
     if (!_session) return;
@@ -283,34 +294,232 @@ void GodotNode::sendText(String text) {
     if (!_session) return;
     DoraGodotInput event{}; event.size=sizeof(event); event.kind=DORA_GODOT_TEXT; _session->input(event, text.toString());
 }
-static int godotMouseButton(Touch *touch) {
-    if (!touch->isFromMouse()) return 1;
-    switch (touch->getMouseButton()) {
-        case 1: return 1;
-        case 2: return 2;
-        case 3: return 3;
-        case 4: return 8;
-        case 5: return 9;
+static int godotMouseButton(uint8_t button) {
+    switch (button) {
+        case SDL_BUTTON_LEFT: return 1;
+        case SDL_BUTTON_RIGHT: return 2;
+        case SDL_BUTTON_MIDDLE: return 3;
+        case SDL_BUTTON_X1: return 8;
+        case SDL_BUTTON_X2: return 9;
         default: return 0;
     }
 }
+
+void GodotNode::sendWheel(double x, double y, const SDL_Event& event) {
+    const bool flipped = event.wheel.direction == SDL_MOUSEWHEEL_FLIPPED;
+    const auto scroll = [&](int steps, int positive, int negative) {
+        const int button = ((steps > 0) != flipped) ? positive : negative;
+        for (int64_t i = 0; i < std::abs(int64_t(steps)); ++i) {
+            sendPointer(x, y, button, true);
+            sendPointer(x, y, button, false);
+        }
+    };
+    scroll(event.wheel.y, 4, 5);
+    scroll(event.wheel.x, 7, 6);
+}
+
+// Keep Dora's public Tap signals, but let Godot receive physical button edges.
+// A Tap ends when a drag leaves the node and begins again when it re-enters.
+class GodotNodeTouchHandler : public NodeTouchHandler {
+public:
+    explicit GodotNodeTouchHandler(GodotNode* target)
+        : NodeTouchHandler(target)
+        , _node(target) { }
+
+    void reset() {
+        _buttons = 0;
+        _finger.reset();
+        clearTouches();
+    }
+
+    void release() {
+        for (int button = 1; button <= 9; ++button) {
+            if (_buttons & (1u << (button - 1))) _node->sendPointer(_position.x, _position.y, button, false);
+        }
+        reset();
+    }
+
+    bool handle(const SDL_Event& event) override {
+        Ref<GodotNode> target(_node.get());
+        if (!isTargetActive()) return false;
+        switch (event.type) {
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP:
+                if (event.button.which == SDL_TOUCH_MOUSEID) return false;
+                return handleTap(event, mouseTouchId(event.button.button));
+            case SDL_FINGERDOWN:
+            case SDL_FINGERUP:
+                if (event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+                return handleTap(event, event.tfinger.fingerId);
+            case SDL_MOUSEMOTION: {
+                if (event.motion.which == SDL_TOUCH_MOUSEID) return false;
+                const bool dragging = forwardInput(event);
+                mouseMove(event);
+                bool moved = false;
+                for (uint8_t button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2 && isTargetActive(); ++button) {
+                    moved |= moveTap(event, get(mouseTouchId(button)));
+                }
+                return (dragging || moved) && isSwallowTouches();
+            }
+            case SDL_FINGERMOTION: {
+                if (event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+                const bool dragging = forwardInput(event);
+                const bool moved = isTargetActive() && moveTap(event, get(event.tfinger.fingerId));
+                return (moved || dragging) && isSwallowTouches();
+            }
+            case SDL_MOUSEWHEEL: {
+                const bool scrolled = forwardInput(event);
+                return (wheel(event) || scrolled) && isSwallowMouseWheel();
+            }
+            default:
+                return NodeTouchHandler::handle(event);
+        }
+    }
+
+private:
+    static int64_t mouseTouchId(uint8_t button) {
+        return INT64_MAX - button;
+    }
+
+    bool forwardInput(const SDL_Event& event) {
+        return _node->_inputFocused && !_node->_paused && forward(event);
+    }
+
+    bool handleTap(const SDL_Event& event, int64_t id) {
+        if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_FINGERDOWN) {
+            const auto touch = filterTap(event, id);
+            if (isTargetActive() && touch->isEnabled()) {
+                forwardInput(event);
+                if (isTargetActive()) _node->emit("TapBegan"_slice, touch.get());
+            }
+            return touch->isEnabled() && isSwallowTouches();
+        }
+        const bool released = forwardInput(event);
+        const bool ended = isTargetActive() && finishTap(event, id);
+        return (ended || released) && isSwallowTouches();
+    }
+
+    Vec2 position(const SDL_Event& event) {
+        const Vec2 p = getPos(event);
+        return {p.x, _node->_pixelHeight - p.y};
+    }
+
+    bool contains(const Vec2& p) const {
+        return Rect(Vec2::zero, _node->getSize()).containsPoint(p);
+    }
+
+    bool forward(const SDL_Event& event) {
+        switch (event.type) {
+            case SDL_MOUSEBUTTONDOWN:
+            case SDL_MOUSEBUTTONUP: {
+                const int button = godotMouseButton(event.button.button);
+                if (!button || (button == 1 && _finger)) return false;
+                const uint32_t bit = 1u << (button - 1);
+                const bool pressed = event.type == SDL_MOUSEBUTTONDOWN;
+                const Vec2 p = position(event);
+                if (pressed == ((_buttons & bit) != 0)) return false;
+                if (pressed)
+                    _buttons |= bit;
+                else
+                    _buttons &= ~bit;
+                _position = p;
+                _node->sendPointerButton(p.x, p.y, button, pressed, event.button.clicks == 2);
+                return true;
+            }
+            case SDL_MOUSEMOTION:
+                if (_finger) return false;
+                _position = position(event);
+                _node->sendPointerMove(_position.x, _position.y);
+                return _buttons != 0;
+            case SDL_MOUSEWHEEL: {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+                if (capturedMouseNode == _node.get()) {
+                    _node->sendWheel(_node->_pixelWidth * 0.5, _node->_pixelHeight * 0.5, event);
+                    // Leave the wheel's routing and swallowing to NodeTouchHandler.
+                    return false;
+                }
+#endif
+                SDL_Event pointer{};
+                pointer.type = SDL_MOUSEMOTION;
+                pointer.motion.x = event.wheel.mouseX;
+                pointer.motion.y = event.wheel.mouseY;
+                const Vec2 p = position(pointer);
+                if (!contains(p)) return false;
+                _node->sendWheel(p.x, p.y, event);
+                return true;
+            }
+            case SDL_FINGERDOWN:
+            case SDL_FINGERMOTION:
+            case SDL_FINGERUP: {
+                const auto finger = std::pair{event.tfinger.touchId, event.tfinger.fingerId};
+                const Vec2 p = position(event);
+                if (event.type == SDL_FINGERDOWN) {
+                    if (_finger || (_buttons & 1u)) return false;
+                    _finger = finger;
+                    _buttons |= 1u;
+                    _node->sendPointer(p.x, p.y, 1, true);
+                } else {
+                    if (_finger != finger) return false;
+                    if (event.type == SDL_FINGERUP) {
+                        _finger.reset();
+                        _buttons &= ~1u;
+                        _node->sendPointer(p.x, p.y, 1, false);
+                    } else {
+                        _node->sendPointerMove(p.x, p.y);
+                    }
+                }
+                _position = p;
+                return true;
+            }
+            default: return false;
+        }
+    }
+
+    WRef<GodotNode> _node;
+    uint32_t _buttons = 0;
+    Vec2 _position = Vec2::zero;
+    std::optional<std::pair<SDL_TouchID, SDL_FingerID>> _finger;
+};
+
+void GodotNode::pause() {
+    _paused = true;
+    if (_session) {
+        static_cast<GodotNodeTouchHandler*>(_touchHandler.get())->release();
+        _session->refreshWindowInput();
+        _session->pause(true);
+    }
+}
+
 void GodotNode::setupInput() {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     _inputFocused=SDL_GetKeyboardFocus()!=nullptr;
 #endif
+    auto pointer = std::make_shared<GodotNodeTouchHandler>(this);
+    pointer->setSwallowTouches(isSwallowTouches());
+    pointer->setSwallowMouseWheel(isSwallowMouseWheel());
+    _touchHandler = pointer;
     auto focused=std::make_shared<bool>(_inputFocused);
     auto modifiers=std::make_shared<unsigned>(0);
-    gslot("AppEvent"_slice, [this,focused,modifiers](Event *event) {
-        std::string name; if (!event->get(name)) return;
+    gslot("AppEvent"_slice, [this, focused, modifiers, pointer](Event* event) {
+        std::string name;
+        if (!event->get(name)) return;
         const bool lost=name=="WindowFocusLost" || name=="WindowHidden" || name=="WillEnterBackground";
         const bool gained=name=="WindowFocusGained" || name=="DidEnterForeground";
         if ((!lost && !gained) || *focused==gained) return;
         *focused=gained;
         _inputFocused=gained;
-        if (lost) *modifiers=0;
+        if (lost) {
+            *modifiers = 0;
+            // The focus event releases held inputs in Godot, including captured buttons.
+            pointer->reset();
+            _capturedButtons = 0;
+        }
         if (_session) {
-            DoraGodotInput input{}; input.size=sizeof(input); input.kind=DORA_GODOT_FOCUS;
-            input.pressed=gained; _session->input(input);
+            DoraGodotInput input{};
+            input.size = sizeof(input);
+            input.kind = DORA_GODOT_FOCUS;
+            input.pressed = gained;
+            _session->input(input);
             _session->refreshWindowInput();
         }
     });
@@ -319,19 +528,6 @@ void GodotNode::setupInput() {
     setKeyboardEnabled(true);
     setTouchEnabled(true);
     setControllerEnabled(true);
-    slot("TapBegan"_slice, [this](Event *event) {
-        Touch *touch = nullptr;
-        if (event->get(touch) && touch) {
-            const auto location = touch->getLocation();
-            sendPointer(location.x, _pixelHeight-location.y, godotMouseButton(touch), true);
-        }
-    });
-    slot("TapEnded"_slice, [this](Event *event) {
-        Touch *touch = nullptr;
-        if (event->get(touch) && touch) { const auto p=touch->getLocation(); sendPointer(p.x,_pixelHeight-p.y,godotMouseButton(touch),false); }
-    });
-    auto move = [this](Event *event) { Touch *touch=nullptr; if (event->get(touch) && touch) { const auto p=touch->getLocation(); sendPointerMove(p.x,_pixelHeight-p.y); } };
-    slot("TapMoved"_slice, move); slot("MouseMove"_slice, move);
     auto keyInput=[this,focused,modifiers](Event *event, bool pressed) {
         Slice key; if (!*focused || !event->get(key)) return;
         DoraGodotInput state{}; godotInputModifiers(state);
@@ -367,7 +563,9 @@ void GodotNode::setMouseCaptured(bool captured) {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     if ((capturedMouseNode==this)==captured) return;
     capturedMouseNode=captured ? this : nullptr;
-    if (!captured) {
+    if (captured) {
+        static_cast<GodotNodeTouchHandler*>(_touchHandler.get())->release();
+    } else {
         for (int button=1; button<=9; ++button) {
             if (_capturedButtons & (1u<<(button-1))) sendPointer(_pixelWidth*0.5,_pixelHeight*0.5,button,false);
         }
@@ -375,12 +573,32 @@ void GodotNode::setMouseCaptured(bool captured) {
     }
     SharedApplication.invokeInRender([captured] {
         if (captured && !SDL_GetRelativeMouseMode()) {
-            if (SDL_SetRelativeMouseMode(SDL_TRUE)==0) godotOwnsSDLRelativeMode=true;
-            else LogError(fmt::format("GodotNode could not capture the mouse: {}",SDL_GetError()));
+#if BX_PLATFORM_WINDOWS
+            // Some Windows mice miss button edges on SDL's raw input path.
+            // Warp mode uses ordinary Win32 button messages. Honor explicit hints.
+            if (!SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP)) {
+                godotOwnsSDLWarpHint = SDL_SetHintWithPriority(
+                    SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1", SDL_HINT_DEFAULT);
+            }
+#endif
+            if (SDL_SetRelativeMouseMode(SDL_TRUE) == 0) {
+                godotOwnsSDLRelativeMode = true;
+                return;
+            }
+            LogError(fmt::format("GodotNode could not capture the mouse: {}", SDL_GetError()));
         } else if (!captured && godotOwnsSDLRelativeMode) {
             SDL_SetRelativeMouseMode(SDL_FALSE);
             godotOwnsSDLRelativeMode=false;
+        } else {
+            return;
         }
+#if BX_PLATFORM_WINDOWS
+        if (godotOwnsSDLWarpHint) {
+            const char* hint = SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
+            if (hint && std::string_view(hint) == "1") SDL_ResetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
+            godotOwnsSDLWarpHint = false;
+        }
+#endif
     });
 #endif
 }
@@ -402,21 +620,15 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
     }
     if (event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) {
         if (event.button.which==SDL_TOUCH_MOUSEID) return true;
-        // SDL numbers the middle button before the right button. Godot does the reverse.
-        int godotButton;
-        switch (event.button.button) {
-            case SDL_BUTTON_LEFT: godotButton=1; break;
-            case SDL_BUTTON_RIGHT: godotButton=2; break;
-            case SDL_BUTTON_MIDDLE: godotButton=3; break;
-            case SDL_BUTTON_X1: godotButton=8; break;
-            case SDL_BUTTON_X2: godotButton=9; break;
-            default: return true;
-        }
+        const int godotButton = godotMouseButton(event.button.button);
+        if (!godotButton) return true;
         const bool pressed=event.type==SDL_MOUSEBUTTONDOWN;
         const uint32_t bit=1u<<(godotButton-1);
+        if (pressed == ((target->_capturedButtons & bit) != 0)) return true;
         if (pressed) target->_capturedButtons|=bit;
         else target->_capturedButtons&=~bit;
-        target->sendPointer(target->_pixelWidth*0.5,target->_pixelHeight*0.5,godotButton,pressed);
+        target->sendPointerButton(target->_pixelWidth * 0.5, target->_pixelHeight * 0.5,
+            godotButton, pressed, event.button.clicks == 2);
         return true;
     }
 #endif
