@@ -18,7 +18,11 @@ ____exports.runGit = function(repoPath, command, options) -- 35
 	return __TS__New( -- 40
 		__TS__Promise, -- 40
 		function(____, resolve) -- 40
-			local timeout = options.timeout or 1200 -- 41
+			local ____options_timeout_0 = options.timeout -- 41
+			if ____options_timeout_0 == nil then -- 41
+				____options_timeout_0 = 1200 -- 41
+			end -- 41
+			local timeout = ____options_timeout_0 -- 41
 			local currentStatus -- 42
 			local settled = false -- 43
 			local cancelRequested = false -- 44
@@ -76,7 +80,7 @@ ____exports.runGit = function(repoPath, command, options) -- 35
 				if consumeTerminalStatus() then -- 87
 					return true -- 89
 				end -- 89
-				if not cancelRequested and os.time() - startedAt >= timeout then -- 89
+				if not cancelRequested and timeout ~= false and os.time() - startedAt >= timeout then -- 89
 					cancelRequested = true -- 91
 					timedOut = true -- 92
 					Git:cancel(jobId) -- 93
@@ -87,8 +91,8 @@ ____exports.runGit = function(repoPath, command, options) -- 35
 	) -- 40
 end -- 35
 ____exports.gitHeadFromStatus = function(status) -- 100
-	local ____opt_2 = status and status.data -- 100
-	local value = ____opt_2 and ____opt_2.head -- 101
+	local ____opt_3 = status and status.data -- 100
+	local value = ____opt_3 and ____opt_3.head -- 101
 	return type(value) == "string" and value or nil -- 102
 end -- 100
 return ____exports -- 100

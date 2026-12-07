@@ -21,7 +21,7 @@ export interface GitOperationResult {
 }
 
 export interface GitOperationOptions {
-	timeout?: number;
+	timeout?: number | false;
 	onStatus?: (status: GitOperationStatus) => void;
 	isCanceled?: () => boolean;
 }
@@ -87,7 +87,7 @@ export const runGit = (
 				Git.cancel(jobId);
 			}
 			if (consumeTerminalStatus()) return true;
-			if (!cancelRequested && os.time() - startedAt >= timeout) {
+			if (!cancelRequested && timeout !== false && os.time() - startedAt >= timeout) {
 				cancelRequested = true;
 				timedOut = true;
 				Git.cancel(jobId);
