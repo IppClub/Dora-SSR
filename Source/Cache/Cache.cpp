@@ -64,6 +64,7 @@ bool Cache::load(String filename) {
 				return SharedParticleCache.load(filename) != nullptr;
 			case "jpg"_hash:
 			case "png"_hash:
+			case "webp"_hash:
 			case "dds"_hash:
 			case "pvr"_hash:
 			case "ktx"_hash:
@@ -151,6 +152,7 @@ void Cache::loadAsync(String filename, const std::function<void(bool)>& callback
 				break;
 			case "jpg"_hash:
 			case "png"_hash:
+			case "webp"_hash:
 			case "dds"_hash:
 			case "pvr"_hash:
 			case "ktx"_hash:
@@ -285,6 +287,7 @@ bool Cache::unload(String name) {
 				return SharedParticleCache.unload(name);
 			case "jpg"_hash:
 			case "png"_hash:
+			case "webp"_hash:
 			case "dds"_hash:
 			case "pvr"_hash:
 			case "ktx"_hash:

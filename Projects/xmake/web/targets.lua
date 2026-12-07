@@ -162,6 +162,10 @@ target("dora-web-link-deps")
             "Source/3rdParty/theora/include", "Source/3rdParty/theora/Source", "Source/3rdParty/Zip"}) do t:add("includedirs", path.join(c.root, dir)) end
         files(t, c, m.link)
         files(t, c, {"Source/3rdParty/bx/src/*.cpp", "Source/3rdParty/bimg/src/*.cpp", "Source/3rdParty/bimg/3rdparty/astc-encoder/source/*.cpp"})
+        local webp = "Source/3rdParty/Godot/thirdparty/libwebp"
+        t:add("includedirs", path.join(c.root, webp), path.join(c.root, webp, "src"))
+        files(t, c, {webp .. "/src/dec/*.c", webp .. "/src/dsp/*.c|cost*.c|enc*.c|lossless_enc*.c|ssim*.c",
+            webp .. "/src/utils/*.c|bit_writer_utils.c|huffman_encode_utils.c|quant_levels_utils.c"})
         files(t, c, {"Source/3rdParty/bgfx/3rdparty/fcpp/*.c|usecpp.c"}, {defines = {"UNIX"}})
         files(t, c, {"Source/3rdParty/bgfx/3rdparty/glsl-optimizer/src/**.cpp|node/**|glsl/main.cpp", "Source/3rdParty/bgfx/3rdparty/glsl-optimizer/src/**.c|node/**"})
     end)
