@@ -8,7 +8,8 @@ local record Scheduler
 	embed Object
 
 	-- 调度器的时间缩放系数。
-	-- 会同步改变被调度的函数接收到的`deltaTime`时间参数值。
+	-- 该系数会作用于动作（Action）和固定更新所使用的`deltaTime`。
+	-- 通过`schedule`注册的普通调度函数仍会接收到未缩放的帧间隔时间。
 	timeScale: number
 
 	-- 固定更新模式下的目标帧速率（以每秒帧数为单位）。

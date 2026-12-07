@@ -1861,7 +1861,8 @@ class Scheduler extends Object {
 
 	/**
 	 * 调度器的时间缩放因子。
-	 * 此因子应用于调度函数将接收的deltaTime。
+	 * 该系数会作用于动作（Action）和固定更新所使用的deltaTime。
+	 * 通过schedule注册的普通调度函数仍会接收到未缩放的帧间隔时间。
 	 */
 	timeScale: number;
 
