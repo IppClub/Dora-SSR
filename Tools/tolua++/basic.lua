@@ -75,6 +75,7 @@ _compile_guards = {
 	Light3D = "DORA_WEB_NO_MODEL_3D",
 	DirectionalLight3D = "DORA_WEB_NO_MODEL_3D",
 	PointLight3D = "DORA_WEB_NO_MODEL_3D",
+	SpotLight3D = "DORA_WEB_NO_MODEL_3D",
 	Camera3D = "DORA_WEB_NO_MODEL_3D",
 	Material3D = "DORA_WEB_NO_MODEL_3D",
 	Trail3D = "DORA_WEB_NO_MODEL_3D",
