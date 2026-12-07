@@ -3487,4 +3487,4 @@ HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, tr
 
 HttpServer\postSchedule "/video/convert", (req) ->
 	import "Script.Dev.VideoImport" as VideoImport
-	VideoImport.convert req.body and req.body.path
+	VideoImport.convert type(req.body) == "table" and req.body.path or nil
