@@ -1517,6 +1517,29 @@ HttpServer\post "/info", (req) ->
 		:drawerWidth
 		webIDETourCompleted: webIDETourCompleted == true
 
+HttpServer\post "/workspace", (req): invalidArguments ->
+	return success: false, code: "UNSUPPORTED_PLATFORM" unless App.platform == "Windows" or App.platform == "macOS" or App.platform == "Linux"
+	import "Script.Dev.Entry"
+	switch req when {body: {:action, :requestId}}
+		return invalidArguments unless action in ["choose", "default"] and type(requestId) == "string"
+		-- Only the embedded IDE's own connection may remain during a switch.
+		allowedConnections = req.body.embedded == true and 1 or 0
+		-- Acknowledge before native operations and report their result over WS.
+		thread ->
+			sleep!
+			finish = (result) ->
+				result.name = "WorkspaceResult"
+				result.requestId = requestId
+				emit "AppWS", "Send", json.encode result
+			if action == "choose"
+				Entry.chooseWorkspace finish, allowedConnections
+			elseif HttpServer.wsConnectionCount > allowedConnections
+				finish success: false, code: "WEB_IDE_CONNECTED"
+			else
+				Entry.setWorkspace Content.appPath
+				finish success: true
+		return success: true
+
 ensureLLMConfigTable = ->
 	columns = DB\query "PRAGMA table_info(LLMConfig)"
 	if columns and #columns > 0

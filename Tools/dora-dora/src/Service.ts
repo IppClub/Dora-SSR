@@ -36,6 +36,7 @@ export interface ImportIDEOpenMessage {target: string; requestId: string; root: 
 
 type ServiceEvents = {
 	ImportIDEOpen: [ImportIDEOpenMessage];
+	WorkspaceResult: [WorkspaceResponse & { requestId: string }];
 	[WsEvent.Log]: [string];
 	[WsEvent.Profiler]: [ProfilerInfo];
 	[WsEvent.UpdateFile]: [string, boolean, string];
@@ -767,6 +768,35 @@ export type TypeScriptSnapshot = {
 
 export const tsSnapshot = (file: string) =>
 	post<({ success: true } & TypeScriptSnapshot) | { success: false; message?: string }>("/ts/snapshot", { file });
+
+// Workspace
+
+export interface WorkspaceResponse {
+	success: boolean;
+	cancelled?: boolean;
+	code?: string;
+};
+export const workspace = async (action: "choose" | "default"): Promise<WorkspaceResponse> => {
+	const embedded = isNativeIDE();
+	// The authentication WebSocket wrapper does not expose static constants.
+	if (webSocket?.readyState !== 1) return { success: false };
+	const requestId = `${importIDEClientId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+	let resolveResult!: (result: WorkspaceResponse) => void;
+	const result = new Promise<WorkspaceResponse>(resolve => { resolveResult = resolve; });
+	const onResult = (value: WorkspaceResponse & { requestId: string }) => {
+		if (value.requestId === requestId) resolveResult(value);
+	};
+	const onClose = () => resolveResult({ success: false });
+	eventEmitter.on("WorkspaceResult", onResult);
+	eventEmitter.on(WsCloseEvent, onClose);
+	try {
+		const accepted = await post<WorkspaceResponse>("/workspace", { action, requestId, embedded });
+		return accepted.success ? await result : accepted;
+	} finally {
+		eventEmitter.off("WorkspaceResult", onResult);
+		eventEmitter.off(WsCloseEvent, onClose);
+	}
+};
 
 // LLM Config
 
