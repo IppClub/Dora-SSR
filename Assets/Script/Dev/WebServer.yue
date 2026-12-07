@@ -110,6 +110,15 @@ relativeToRoot = (file, root) ->
 	return "" if relative == "."
 	relative
 
+isIDEWebViewProfilePath = (path, includeParent = false) ->
+	return false unless App.platform == "Windows" and type(path) == "string" and path ~= ""
+	profile = Path Content.appPath, ".ide-webview2"
+	path = Content\getFullPath path unless Content\isAbsolutePath path
+	normalizedPath = Path(path, "")\lower!
+	normalizedProfile = profile\lower!
+	return true if relativeToRoot(normalizedPath, normalizedProfile) ~= nil
+	includeParent and relativeToRoot(normalizedProfile, normalizedPath) ~= nil and Content\isdir profile
+
 getProjectSourceRoot = (projectRoot) ->
 	return nil unless projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 	projectRoot
@@ -1819,6 +1828,7 @@ moveAsset = (old, new) ->
 
 HttpServer\post "/delete", (req): success: false ->
 	switch req when {body: {:path}}
+		return success: false, message: "Cannot delete the IDE WebView2 data directory" if isIDEWebViewProfilePath path, true
 		return success: true if deleteAsset path
 
 HttpServer\post "/rename", (req): success: false ->
@@ -1852,6 +1862,9 @@ HttpServer\postSchedule "/assets/batch", (req): success: false, message: "invali
 		return success: false, message: "invalid operation" unless operation in ["delete", "copy", "move"]
 		sources = normalizeAssetPaths sources
 		return success: false, message: "invalid sources" unless sources and #sources > 0
+		if operation == "delete"
+			for source in *sources
+				return success: false, message: "Cannot delete the IDE WebView2 data directory" if isIDEWebViewProfilePath source, true
 		target = req.body.target
 		destinations = {}
 		if operation ~= "delete"
@@ -2153,13 +2166,14 @@ visitAssets = (path, workspace, builtin, recursive = true) ->
 	children = nil
 	dirs = Content\getDirs path
 	for dir in *dirs
+		dirPath = Path path, dir
 		if workspace
 			if dir in [".upload", ".download", ".www", ".build", ".git", ".cache", ".godot", ".native-export", "node_modules"]
 				continue
+			continue if isIDEWebViewProfilePath dirPath
 		elseif dir == ".git" or dir == ".godot"
 			continue
 		children = [] unless children
-		dirPath = Path path, dir
 		if recursive
 			children[] = visitAssets dirPath, workspace, builtin
 		else
@@ -2222,6 +2236,7 @@ HttpServer\post "/assets/children", (req): success: false ->
 	switch req when {body: {:path}}
 		workspace, builtin = relativeToRoot(path, Content.writablePath) ~= nil, relativeToRoot(path, Content.assetPath) ~= nil
 		return success: false unless (workspace or builtin) and Content\exist(path) and Content\isdir(path)
+		return success: false if workspace and isIDEWebViewProfilePath path
 		node = visitAssets path, workspace, builtin, false
 		return success: true, children: node.children or {}
 
@@ -2231,6 +2246,7 @@ HttpServer\post "/assets/files", (req): success: false ->
 		builtin = relativeToRoot(path, Content.assetPath) ~= nil
 		return success: false unless workspace or builtin
 		return success: false unless Content\exist(path) and Content\isdir(path)
+		return success: false if workspace and isIDEWebViewProfilePath path
 		globs = {"**", "!**/.DS_Store", "!**/.godot/**"}
 		if workspace
 			globs = {
@@ -2241,13 +2257,19 @@ HttpServer\post "/assets/files", (req): success: false ->
 				"!**/.godot/**"
 				"!**/node_modules/**"
 			}
-		files = [Path(path, file) for file in *Content\glob(path, globs, extentionLevels)]
+		files = for file in *Content\glob(path, globs, extentionLevels)
+			fullPath = Path path, file
+			continue if workspace and isIDEWebViewProfilePath fullPath
+			fullPath
 		return success: true, :files
 
 HttpServer\post "/assets", ->
 	import "Script.Dev.Entry"
 	engineDev = Entry.getEngineDev!
-	workspace = visitAssets Content.writablePath, true, nil, false
+	workspace = if isIDEWebViewProfilePath Content.writablePath
+		{}
+	else
+		visitAssets Content.writablePath, true, nil, false
 	zh = App.locale\match("^zh")?
 	readme = visitAssets (Path Content.assetPath, "Doc", zh and "zh-Hans" or "en"), false, true
 	readme.title = zh and "说明文档" or "Readme"
@@ -2305,15 +2327,21 @@ HttpServer\post "/run/status", ->
 	Entry.getCurrentEntryStatus!
 
 HttpServer\postSchedule "/run", (req): success: false ->
-	switch req when {body: {:file, :asProj}}
+	switch req when {body: {:file}}
+		return success: false unless type(file) == "string" and file ~= ""
 		if not Content\isAbsolutePath file
 			devFile = Path Content.writablePath, file
 			file = devFile if Content\exist devFile
+		:asProj = req.body
+		isDir = Content\exist(file) and Content\isdir(file)
+		return success: false if isDir and asProj == false
 		import "Script.Dev.Entry"
 		local workDir
-		if asProj
+		if asProj or (isDir and asProj == nil)
 			projectRoot = req.body.projectRoot
-			workDir = if projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
+			workDir = if isDir
+				file
+			elseif projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 				projectRoot
 			else
 				getProjectDirFromFile file
@@ -3297,13 +3325,18 @@ Director.systemScheduler\schedule once ->
 		status.url = nil
 		print "8866 Port not available!"
 
-nativeExportFormats = (root) ->
-	relative = relativeToRoot root, Content.writablePath
-	return nil unless relative and relative ~= ""
-	-- Reject paths that bypass the workspace via a hidden folder or traversal.
-	for part in relative\gmatch "[^/\\]+"
-		return nil if part\sub(1, 1) == "."
+nativeExportFormats = (root, cli) ->
 	return nil if App.platform == "Web"
+	root = Path root, ""
+	relative = relativeToRoot root, Content.writablePath
+	if relative == ""
+		return nil
+	if relative
+		-- Reject paths that bypass the workspace via a hidden folder or traversal.
+		for part in relative\gmatch "[^/\\]+"
+			return nil if part\sub(1, 1) == "."
+	elseif not cli
+		return nil
 	{"windows", "android"}
 
 nativeExportInfo = (projectRoot) ->
@@ -3321,7 +3354,7 @@ exportTemplateJobs = {}
 exportGame = (req, signing, job) ->
 	switch req when {body: {:path, :format}}
 		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
-		formats = nativeExportFormats path
+		formats = nativeExportFormats path, req.localAccess == true and req.body.mode == "cli"
 		web = format in {"html", "http"}
 		return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
 		if signing

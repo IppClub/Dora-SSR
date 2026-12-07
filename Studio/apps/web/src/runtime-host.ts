@@ -6,6 +6,9 @@ interface Options {
   engineBuild: string;
   onEvent: (event: RuntimeEvent) => void;
   timeoutMs?: number;
+  /** Supply public engine assets to an opaque website Player. Its project and
+   * runtime commands still travel over the private, run-scoped bridge. */
+  loadStaticEngine?: (signal:AbortSignal)=>Promise<{script:string;wasm:Blob;data:Blob}>;
   /** Only for local integration tests, never the production isolation boundary. */
   allowSameOriginDevelopment?: boolean;
 }
@@ -35,8 +38,11 @@ export class RuntimeHost {
   start(input: BuildArtifact): RuntimeRun {
     if (!isBuildArtifact(input)) throw new Error('无效的编译产物');
     const url = new URL(this.options.runtimeURL, window.location.href);
+    const loadStaticEngine = this.options.loadStaticEngine;
+    const invalidOrigin = loadStaticEngine ? url.origin !== window.location.origin :
+      url.origin === window.location.origin && !this.options.allowSameOriginDevelopment;
     if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-        (url.origin === window.location.origin && !this.options.allowSameOriginDevelopment)) {
+        invalidOrigin) {
       throw new Error('运行页必须使用独立来源');
     }
     // A Player rebuild must create a new navigation identity. Browsers may
@@ -64,8 +70,9 @@ export class RuntimeHost {
     const frame = document.createElement('iframe');
     frame.title = 'Dora 游戏试玩';
     frame.className = 'runtime-frame';
-    frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-pointer-lock');
-    frame.setAttribute('allow', 'autoplay; fullscreen; cross-origin-isolated');
+    frame.setAttribute('sandbox', loadStaticEngine ? 'allow-scripts' : 'allow-scripts allow-same-origin allow-pointer-lock');
+    frame.setAttribute('allow', loadStaticEngine ? 'autoplay' : 'autoplay; fullscreen; cross-origin-isolated');
+    const engineLoad = loadStaticEngine ? new AbortController() : undefined;
     frame.referrerPolicy = 'no-referrer';
     const channel = new MessageChannel();
     let connected = false, finished = false;
@@ -79,6 +86,7 @@ export class RuntimeHost {
     this.cleanup = () => {
       if (finished) return;
       finished = true;
+      engineLoad?.abort();
       for (const [captureId,finish] of captures) finish({...identity,type:'captureFailed',captureId,message:'运行已停止'});
       for(const [commandId,finish] of commandReads)finish({...identity,type:'agentCommandResult',commandId,
         resultJSON:JSON.stringify({success:false,output:'',message:'Agent Lua Player stopped',phase:'execute'}),files:[],deletedPaths:[]});
@@ -121,6 +129,7 @@ export class RuntimeHost {
         return;
       }
       this.options.onEvent(data);
+      if (loadStaticEngine && data.type === 'state' && data.state === 'stopped') this.stop();
     };
     channel.port1.onmessageerror = () => {
       if (!current()) return;
@@ -132,8 +141,21 @@ export class RuntimeHost {
     frame.onload = () => {
       if (!current() || connected || !frame.contentWindow) return;
       connected = true;
-      frame.contentWindow.postMessage({ type: 'dora-runtime-connect', nonce }, url.origin, [channel.port2]);
+      // The static page has an opaque origin. Only this newly created frame
+      // receives the port. The page checks its parent's origin and run nonce.
+      frame.contentWindow.postMessage({ type: 'dora-runtime-connect', nonce }, loadStaticEngine ? '*' : url.origin, [channel.port2]);
       channel.port1.postMessage(command);
+      if (loadStaticEngine && engineLoad) {
+        void loadStaticEngine(engineLoad.signal).then(resources => {
+          if (current()) frame.contentWindow?.postMessage({type:'dora-static-engine', nonce, resources}, '*');
+        }).catch(error => {
+          if (!current()) return;
+          const message = error instanceof Error ? error.message : String(error);
+          fail(message);
+          this.stop();
+          this.options.onEvent({...identity, type:'error', code:'runtimeFailure', message});
+        });
+      }
     };
     frame.src = url.href;
     this.container.append(frame);

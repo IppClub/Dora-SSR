@@ -1513,6 +1513,28 @@ void TextureStorage::texture_3d_placeholder_initialize(RID p_texture) {
 	texture_3d_initialize(p_texture, Image::FORMAT_RGBA8, 4, 4, 4, false, texture_3d_placeholder);
 }
 
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+static GLuint get_render_target_color_attachment(const RenderTarget *p_render_target, GLuint p_fallback) {
+	if (!p_render_target || !p_render_target->fbo) {
+		return p_fallback;
+	}
+
+	// Dora can replace the render target's color attachment with a shared
+	// texture while retaining the original texture for restoration.
+	GLint previous_read = 0;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, p_render_target->fbo);
+	GLint kind = 0;
+	GLint name = 0;
+	glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &kind);
+	if (kind == GL_TEXTURE) {
+		glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+	}
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous_read));
+	return name ? GLuint(name) : p_fallback;
+}
+#endif
+
 Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 	Texture *texture = texture_owner.get_or_null(p_texture);
 	ERR_FAIL_NULL_V(texture, Ref<Image>());
@@ -1525,21 +1547,8 @@ Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 
 	GLuint readback_texture = texture->tex_id;
 #ifdef MODULE_DORA_BRIDGE_ENABLED
-	// Dora can replace the render target's color attachment with a shared
-	// texture while retaining the original texture for restoration.
-	if (texture->is_render_target && texture->render_target && texture->render_target->fbo) {
-		GLint previous_read = 0;
-		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read);
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, texture->render_target->fbo);
-		GLint kind = 0, name = 0;
-		glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &kind);
-		if (kind == GL_TEXTURE) {
-			glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
-			if (name) {
-				readback_texture = GLuint(name);
-			}
-		}
-		glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous_read));
+	if (texture->is_render_target) {
+		readback_texture = get_render_target_color_attachment(texture->render_target, readback_texture);
 	}
 #endif
 	Ref<Image> image;
@@ -3351,6 +3360,16 @@ GLuint TextureStorage::render_target_get_color(RID p_render_target) const {
 	}
 }
 
+GLuint TextureStorage::render_target_get_color_attachment(RID p_render_target) const {
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	const RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL_V(rt, 0);
+	return get_render_target_color_attachment(rt, render_target_get_color(p_render_target));
+#else
+	return render_target_get_color(p_render_target);
+#endif
+}
+
 GLuint TextureStorage::render_target_get_depth(RID p_render_target) const {
 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
 	ERR_FAIL_NULL_V(rt, 0);
@@ -3697,7 +3716,11 @@ void TextureStorage::render_target_copy_to_back_buffer(RID p_render_target, cons
 	// Single texture copy for backbuffer.
 	glBindFramebuffer(GL_FRAMEBUFFER, rt->backbuffer_fbo);
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, rt->color);
+	GLuint source_color = rt->color;
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	source_color = get_render_target_color_attachment(rt, source_color);
+#endif
+	glBindTexture(GL_TEXTURE_2D, source_color);
 	Rect2 normalized_region = region;
 	normalized_region.position = normalized_region.position / Size2(rt->size);
 	normalized_region.size = normalized_region.size / Size2(rt->size);

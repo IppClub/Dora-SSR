@@ -2796,7 +2796,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		scene_state.enable_gl_depth_draw(false);
 
 		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(rt->view_count > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, rt->color);
+		glBindTexture(rt->view_count > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D, texture_storage->render_target_get_color_attachment(rb->render_target));
 
 		if (apply_canvas_bg_exposure) {
 			copy_effects->copy_with_exposure(tonemap_ubo.exposure, render_data.luminance_multiplier);

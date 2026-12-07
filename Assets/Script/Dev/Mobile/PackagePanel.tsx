@@ -1,3 +1,5 @@
+import { MobileButton as PackageButton, MobilePanelSurface } from "Dev/Mobile/Controls";
+import { goTheme } from "Dev/Mobile/Theme";
 import { React, reference, toNode } from "DoraX";
 import { App, Content, Director, HttpServer, Label, Node, Path, PlatformType, TextAlign, thread, wait } from "Dora";
 import { attachGamepad } from "Dev/Mobile/Gamepad";
@@ -6,7 +8,13 @@ import type { FeedEntry } from "Dev/Mobile/FeedModel";
 import { updateSourcesForLocale, type UpdateSource } from "Script/Tools/SelfUpdater/UpdateSync";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 
-import { NativeButton as PackageButton, NativeDownloadProgress, NativePanelSurface } from "Dev/Mobile/NativeControls";
+function DownloadProgress(props: { x: number; y: number; width: number; progress: number }) {
+	const filled = props.width * math.max(0, math.min(1, props.progress));
+	return <draw-node x={props.x} y={props.y}>
+		<rect-shape centerX={props.width / 2} width={props.width} height={6} fillColor={goTheme.border} />
+		{filled > 0 ? <rect-shape centerX={filled / 2} width={filled} height={6} fillColor={goTheme.brand} /> : undefined}
+	</draw-node>;
+}
 
 export function startPackagePanel(options: {
 	mode: "add" | "share" | "receive";
@@ -171,7 +179,7 @@ export function startPackagePanel(options: {
 			: (zh ? "请选择模板下载源。" : "Choose a download source.")) : message;
 		const textHeight = (text: string, fontSize: number, textWidth = width - 40) => {
 			if (text === "") return 0;
-			const label = Label("sarasa-mono-sc-regular", fontSize)!;
+			const label = Label(fontSize === 22 ? goTheme.headingFont : goTheme.font, fontSize, true)!;
 			label.textWidth = textWidth;
 			label.text = text;
 			const height = math.max(fontSize, math.ceil(label.height));
@@ -201,14 +209,14 @@ export function startPackagePanel(options: {
 		const height = math.min(safe.height - 16, contentBottom + 20 + footerTop);
 		const statusRoom = math.max(1, height - messageTop - footerTop - 20);
 		const actionWidth = (width - 52) / 2;
-		const statusLabel = (x: number, y: number, textWidth: number) => <label tag="mobile-package-status" x={x} y={y} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={14} text={status} color3={failed || templateError ? 0xff6b6b : 0xa8afbd} textWidth={textWidth} alignment={TextAlign.Left} />;
+		const statusLabel = (x: number, y: number, textWidth: number) => <label tag="mobile-package-status" x={x} y={y} anchorX={0} anchorY={1} fontName={goTheme.font} fontSize={14} text={status} color3={(failed || templateError ? goTheme.danger : goTheme.muted) % 0x1000000} textWidth={textWidth} alignment={TextAlign.Left} />;
 		const node = toNode(<node x={-App.visualSize.width / 2} y={-App.visualSize.height / 2} anchorX={0} anchorY={0} width={App.visualSize.width} height={App.visualSize.height} touchEnabled={true} swallowTouches={true}>
-			<draw-node><rect-shape centerX={App.visualSize.width / 2} centerY={App.visualSize.height / 2} width={App.visualSize.width} height={App.visualSize.height} fillColor={0xaa000000} /></draw-node>
+			<draw-node><rect-shape centerX={App.visualSize.width / 2} centerY={App.visualSize.height / 2} width={App.visualSize.width} height={App.visualSize.height} fillColor={0x50000000} /></draw-node>
 			<node tag="mobile-package-sheet" x={safe.left + (safe.width - width) / 2} y={safe.bottom + (template ? (safe.height - height) / 2 : 8)} width={width} height={height} anchorX={0} anchorY={0}>
-				<NativePanelSurface width={width} height={height} />
-				<label x={20} y={height - titleTop} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={22} text={title} textWidth={width - 40} alignment={TextAlign.Left} />
-				{detail === "" ? undefined : <label tag="mobile-package-detail" ref={detailRef} x={20} y={height - detailTop} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={14} text={detail} color3={0xa8afbd} textWidth={width - 40} alignment={TextAlign.Left} />}
-				{templateError && statusHeight > statusRoom ? <custom-node x={width / 2} y={height - messageTop - statusRoom / 2} onCreate={() => {
+				<MobilePanelSurface width={width} height={height} />
+				<label x={20} y={height - titleTop} anchorX={0} anchorY={1} fontName={goTheme.headingFont} fontSize={22} color3={goTheme.text % 0x1000000} text={title} textWidth={width - 40} alignment={TextAlign.Left} />
+				{detail === "" ? undefined : <label tag="mobile-package-detail" ref={detailRef} x={20} y={height - detailTop} anchorX={0} anchorY={1} fontName={goTheme.font} fontSize={14} text={detail} color3={goTheme.muted % 0x1000000} textWidth={width - 40} alignment={TextAlign.Left} />}
+				{statusHeight > statusRoom ? <custom-node x={width / 2} y={height - messageTop - statusRoom / 2} onCreate={() => {
 					const viewportWidth = width - 40;
 					const textWidth = viewportWidth - 16;
 					const area = ScrollArea({width: viewportWidth, height: statusRoom, viewWidth: viewportWidth, viewHeight: textHeight(status, 14, textWidth), paddingX: 0, paddingY: 0});
@@ -218,7 +226,7 @@ export function startPackagePanel(options: {
 				{template ? <node>
 					{choosingSource() ? updateSourcesForLocale(App.locale).map((source, index) => <PackageButton tag={`mobile-template-${source}`} x={20 + index * (actionWidth + 12)} y={actionY} width={actionWidth} height={buttonHeight} text={source === "AtomGit" ? "AtomGit (Git LFS)" : "GitHub (HTTP)"} fontSize={13} primary={index === 0} onTapped={() => {
 						if (active && host.visible && choosingSource() && template) { template.source = source; template.errorMessage = undefined; render(); }
-					}} />) : <NativeDownloadProgress x={20} y={height - contentBottom} width={width - 40} progress={template.progress / 100} />}
+					}} />) : <DownloadProgress x={20} y={height - contentBottom} width={width - 40} progress={template.progress / 100} />}
 				</node> : !busy && preview ? <node>
 					<PackageButton tag="mobile-package-import-play" x={20} y={actionY} width={actionWidth} height={buttonHeight} text={zh ? "导入并试玩" : "Import & play"} fontSize={15} primary={true} onTapped={() => install(true)} />
 					<PackageButton tag="mobile-package-import" x={32 + actionWidth} y={actionY} width={actionWidth} height={buttonHeight} text={zh ? "仅导入" : "Import"} fontSize={15} onTapped={() => install(false)} />

@@ -12,7 +12,8 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 
 - [Android apksig](https://android.googlesource.com/platform/tools/apksig): [Apache License 2.0](https://android.googlesource.com/platform/tools/apksig/+/refs/heads/main/LICENSE)
 - [Bouncy Castle Java](https://www.bouncycastle.org/java.html): [Bouncy Castle License](https://www.bouncycastle.org/licence.html)
-- [OpenSSL](https://github.com/openssl/openssl): [Apache License 2.0](https://github.com/openssl/openssl/blob/openssl-3.5.7/LICENSE.txt)
+- [Mbed TLS](https://github.com/Mbed-TLS/mbedtls): [Apache License 2.0](Source/3rdParty/Godot/thirdparty/mbedtls/LICENSE)
+- [p12-keystore](https://github.com/ancwrd1/p12-keystore): Apache License 2.0
 - [bgfx](https://github.com/bkaradzic/bgfx): [BSD-2 License](Source/3rdParty/bgfx/LICENSE)
 - [blip-buf](http://www.slack.net/~ant/): [LGPL License](Source/3rdParty/tic80/vendor/blip-buf/license.txt)
 - [colib](https://github.com/colinsusie/colib): [MIT License](Source/3rdParty/colib/LICENSE)
@@ -30,6 +31,7 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 - [LOVE](https://github.com/love2d/love): [zlib and bundled third-party licenses](Source/3rdParty/Love/license.txt)
 - [Box2D 2.3.2, LOVE-modified](https://github.com/love2d/love/tree/11.5/src/libraries/Box2D): [zlib License](Source/3rdParty/Love/src/libraries/Box2D/Common/b2Settings.h)
 - [Lua](https://github.com/lua/lua): [MIT License](Source/3rdParty/Lua/LICENSE)
+- [Lucide and Feather icons](https://lucide.dev/): [ISC and MIT licenses](Assets/Image/GoUI/Lucide-LICENSE.txt)
 - [LuaSocket](https://github.com/lunarmodules/luasocket): [MIT License](Source/3rdParty/LuaSocket/LICENSE)
 - ml ([MachineLearning-DecisionTree](https://github.com/PiggyGaGa/MachineLearning-DecisionTree)): [BSD-2 License](Source/3rdParty/ml/LICENSE)
 - [nanovg](https://github.com/memononen/nanovg): [zlib License](Source/3rdParty/nanovg/LICENSE.txt)
@@ -51,6 +53,7 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 - [zlib](https://www.zlib.net): [zlib License](Source/3rdParty/Zip/zlib/LICENSE)
 - [concurrentqueue](https://github.com/cameron314/concurrentqueue): [BSD-2 License](Source/3rdParty/Other/LICENSE-concurrentqueue)
 - [utf8](http://bjoern.hoehrmann.de/utf-8/decoder/dfa): [MIT License](http://bjoern.hoehrmann.de/utf-8/decoder/dfa)
+- [Unicode Unihan data](https://www.unicode.org/reports/tr38/): [Unicode License v3](Assets/Script/Dev/Mobile/ProjectPinyin-LICENSE.txt)
 - [septbr/xlsxtext](https://github.com/septbr/xlsxtext): [MIT License](Source/3rdParty/Other/LICENSE-xlsxtext)
 - [timniederhausen/rapidxml](https://github.com/timniederhausen/rapidxml): [MIT License](Source/3rdParty/Other/LICENSE-rapidxml)
 - ZipUtils([Cocos2d-x](https://github.com/cocos2d/cocos2d-x/tree/v2/cocos2dx/support/zip_support)): [MIT License](Source/3rdParty/Zip/LICENSE-ZipUtils)

@@ -26,6 +26,9 @@ DORA_EXPORT int64_t rendertarget_get_camera(int64_t self) {
 DORA_EXPORT int64_t rendertarget_get_texture(int64_t self) {
 	return Object_From(r_cast<RenderTarget*>(self)->getTexture());
 }
+DORA_EXPORT int64_t rendertarget_get_depth_texture(int64_t self) {
+	return Object_From(r_cast<RenderTarget*>(self)->getDepthTexture());
+}
 DORA_EXPORT void rendertarget_render(int64_t self, int64_t target) {
 	r_cast<RenderTarget*>(self)->render(r_cast<Node*>(target));
 }
@@ -49,6 +52,9 @@ DORA_EXPORT void rendertarget_save_async(int64_t self, int64_t filename, int32_t
 DORA_EXPORT int64_t rendertarget_new(int32_t width, int32_t height) {
 	return Object_From(RenderTarget::create(s_cast<uint16_t>(width), s_cast<uint16_t>(height)));
 }
+DORA_EXPORT int64_t rendertarget_with_format(int32_t width, int32_t height, int64_t format, int32_t readable_depth) {
+	return Object_From(RenderTarget::create(s_cast<uint16_t>(width), s_cast<uint16_t>(height), *Str_From(format), readable_depth != 0));
+}
 } // extern "C"
 
 static void linkRenderTarget(wasm3::module3& mod) {
@@ -58,9 +64,11 @@ static void linkRenderTarget(wasm3::module3& mod) {
 	mod.link_optional("*", "rendertarget_set_camera", rendertarget_set_camera);
 	mod.link_optional("*", "rendertarget_get_camera", rendertarget_get_camera);
 	mod.link_optional("*", "rendertarget_get_texture", rendertarget_get_texture);
+	mod.link_optional("*", "rendertarget_get_depth_texture", rendertarget_get_depth_texture);
 	mod.link_optional("*", "rendertarget_render", rendertarget_render);
 	mod.link_optional("*", "rendertarget_render_clear", rendertarget_render_clear);
 	mod.link_optional("*", "rendertarget_render_clear_with_target", rendertarget_render_clear_with_target);
 	mod.link_optional("*", "rendertarget_save_async", rendertarget_save_async);
 	mod.link_optional("*", "rendertarget_new", rendertarget_new);
+	mod.link_optional("*", "rendertarget_with_format", rendertarget_with_format);
 }

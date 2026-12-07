@@ -14,6 +14,9 @@ import * as AgentToolRegistry from 'Agent/Tool/Registry';
 import type { AgentRole, AgentToolName, AgentWorkMode } from 'Agent/Tool/Registry';
 import * as AgentSkills from 'Agent/Runtime/Skills';
 import * as AgentConfig from 'Agent/Config/Defaults';
+import { buildRawLLMOptions } from 'Agent/Config/RequestOptions';
+import { isOpenCodeGoEndpoint } from 'Agent/Config/ProviderProfiles';
+import { getOrCreateSessionRequestId } from 'Agent/Storage/Database';
 import * as AgentRuntimePolicy from 'Agent/Runtime/Policy';
 import { executeRegisteredAgentTool } from 'Agent/Tool/Executor';
 import type { AgentToolControl, AgentToolExecutionContext, AgentToolWorkflowState, AgentToolExecutionMetadata } from 'Agent/Tool/Types';
@@ -359,30 +362,6 @@ export type CodingAgentEvent =
 		completion?: AgentCompletionReport;
 		budgetExhausted?: boolean;
 	};
-
-function buildLLMOptions(llmConfig: LLMConfig, overrides?: Record<string, unknown>): Record<string, unknown> {
-	const options: Record<string, unknown> = {
-		temperature: llmConfig.temperature ?? AgentConfig.AGENT_DEFAULTS.llmTemperature,
-		max_tokens: llmConfig.maxTokens ?? AgentConfig.AGENT_DEFAULTS.llmMaxTokens,
-	};
-	if (llmConfig.reasoningEffort) {
-		options.reasoning_effort = llmConfig.reasoningEffort;
-	}
-	const merged = {
-		...options,
-		...(overrides ?? {}),
-	};
-	if (typeof merged.reasoning_effort !== "string" || merged.reasoning_effort.trim() === "") {
-		delete merged.reasoning_effort;
-	} else {
-		merged.reasoning_effort = merged.reasoning_effort.trim();
-	}
-	// Some OpenAI-compatible providers support tools but reject an explicit
-	// tool_choice. Agent decisions already validate tool calls and can repair or
-	// fall back to XML, so never inherit a provider-specific forced choice here.
-	delete merged.tool_choice;
-	return merged;
-}
 
 export interface AgentActionRecord {
 	prefixRecoveryChain?: string;
@@ -1096,13 +1075,16 @@ async function compactActiveHistory(shared: AgentShared, repeatedOutput = false)
 				repeatedOutput,
 			},
 		});
+		const decisionMessages = canUsePrefixHandoff(shared)
+			? buildDecisionMessages(shared, undefined, 1, undefined, false)
+			: undefined;
 		const result = await memory.compressor.compress(
 			activeMessages,
 			shared.llmOptions,
 			shared.llmMaxTry,
 			"tool_calling",
 			{
-				sharedPrefix: canUsePrefixHandoff(shared) ? { messages: buildDecisionMessages(shared, undefined, 1, undefined, false), options: AgentUtils.applyCustomLLMOptions({ ...shared.llmOptions, tools: decisionTools(shared) }, shared.llmConfig.customOptions) } : undefined,
+				sharedPrefix: decisionMessages ? { messages: decisionMessages, options: planDecisionRequest(shared, decisionMessages).options } : undefined,
 				onDevelopmentCalls: message => runPrefixDevelopmentCalls(shared, message, recoveryChain),
 				stopToken: shared.stopToken,
 				onInput: (phase, messages, options) => {
@@ -1178,9 +1160,6 @@ async function compactActiveHistory(shared: AgentShared, repeatedOutput = false)
 function planDecisionRequest(shared: AgentShared, messages: Message[]) {
 	const options = {
 		...shared.llmOptions,
-		...(AgentUtils.useFastGlmToolDecision(shared.llmConfig.model, shared.llmOptions)
-			? { reasoning_effort: "minimal" }
-			: {}),
 		tools: decisionTools(shared),
 	};
 	return AgentUtils.planAgentDecisionRequest(messages, options, shared.llmConfig);
@@ -1802,15 +1781,12 @@ class MainDecisionAgent extends Node<AgentShared> {
 		let lastStreamContent = "";
 		let lastStreamReasoning = "";
 		const remainingWorkSteps = getRemainingAgentWorkSteps(shared.agentStepCount, shared.maxSteps);
-		// The request planner already applied custom options before capping output.
-		const requestConfig = { ...shared.llmConfig };
-		delete requestConfig.customOptions;
 		// Complete-output repetition must be checked before any tool is allowed to run.
 		const res = await AgentUtils.callLLMStreamAggregated(
 			messages,
 			llmOptions,
 			shared.stopToken,
-			requestConfig,
+			shared.llmConfig,
 			(response) => {
 				const streamMessage = response.choices?.[0]?.message;
 				const nextContent = typeof streamMessage?.content === "string"
@@ -1826,6 +1802,8 @@ class MainDecisionAgent extends Node<AgentShared> {
 				lastStreamReasoning = nextReasoning;
 				emitAssistantMessageUpdated(shared, nextContent, nextReasoning !== "" ? nextReasoning : undefined);
 			},
+			undefined,
+			"resolved",
 		);
 		if (shared.stopToken.stopped) {
 			return { success: false, message: getCancelledReason(shared) };
@@ -2684,6 +2662,12 @@ async function runCodingAgentAsync(options: CodingAgentRunOptions): Promise<Codi
 		return { success: false, message: llmConfigRes.message };
 	}
 	const llmConfig = {...llmConfigRes.config};
+	if (!llmConfig.studioGateway && isOpenCodeGoEndpoint(llmConfig.url) && options.sessionId !== undefined) {
+		llmConfig.requestSessionId = getOrCreateSessionRequestId(options.sessionId);
+		if (llmConfig.requestSessionId === undefined) {
+			return { success: false, message: "Could not persist the OpenCode Go conversation ID" };
+		}
+	}
 	const disabledAgentTools = (options.disabledAgentTools ?? []).slice();
 	const visionEnabled = disabledAgentTools.indexOf("analyze_image") < 0;
 	const visionBinding = visionEnabled ? resolveTaskVisionBinding(llmConfig, AgentUtils.getSavedLLMConfigs) : undefined;
@@ -2739,7 +2723,7 @@ async function runCodingAgentAsync(options: CodingAgentRunOptions): Promise<Codi
 		workingDir: options.workDir,
 		useChineseResponse: options.useChineseResponse === true,
 		workMode: options.workMode ?? "code",
-		llmOptions: buildLLMOptions(llmConfig, options.llmOptions),
+		llmOptions: buildRawLLMOptions(llmConfig, options.llmOptions),
 		visionBinding,
 		visionUnavailable,
 		llmConfig,

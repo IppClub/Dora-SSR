@@ -147,3 +147,27 @@ setEnvironmentIntensity: function(
 | diffuse | number | 漫反射光照强度。 |
 | specular | number | 镜面反射光照强度。 |
 | exposure | number | [可选] 曝光值。默认为 1.0。 |
+
+## hdrOutput
+
+默认关闭。启用后，3D 材质输出未经色调映射和 sRGB 编码的线性颜色。若需保留超过 1 的亮度，请渲染到浮点渲染目标。
+
+```tl
+hdrOutput: boolean
+```
+
+## setFog
+
+为受光材质设置大气雾，不影响天空等无光照材质。颜色按 sRGB 输入，距离和基准高度使用世界单位。可选参数依次默认为 0、0、0、白色、0、0.96。高度衰减为 0 时使用均匀的距离雾。散射方向由主方向光决定。
+
+```tl
+setFog: function(self: View3D, color: Color3, density: number, start?: number, heightFalloff?: number, heightBase?: number, sunColor?: Color3, sunScattering?: number, maxOpacity?: number)
+```
+
+## clearFog
+
+关闭此视图的大气雾。
+
+```tl
+clearFog: function(self: View3D)
+```

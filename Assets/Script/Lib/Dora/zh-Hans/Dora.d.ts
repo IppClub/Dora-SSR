@@ -1662,6 +1662,8 @@ class Audio {
 		request: string,
 		progress: (this: void, value: number) => void
 	): string;
+	/** 使用原生引擎将 16 位 PCM WAV 编码为 Ogg Vorbis。两个路径均须为绝对路径。编码质量为 0 到 1，默认为 0.5。失败时返回错误消息。 */
+	encodeOgg(inputPath: string, outputPath: string, quality?: number): LuaMultiReturn<[boolean, string?]>;
 }
 
 const audio: Audio;
@@ -1859,7 +1861,8 @@ class Scheduler extends Object {
 
 	/**
 	 * 调度器的时间缩放因子。
-	 * 此因子应用于调度函数将接收的deltaTime。
+	 * 该系数会作用于动作（Action）和固定更新所使用的deltaTime。
+	 * 通过schedule注册的普通调度函数仍会接收到未缩放的帧间隔时间。
 	 */
 	timeScale: number;
 
@@ -3839,6 +3842,97 @@ interface Node3DClass {
 const node3DClass: Node3DClass;
 export {node3DClass as Node3D};
 
+/** 面向相机的 3D 拖尾，记录节点在世界空间中的位置。可加入 View3D 场景，或挂在移动的 Node3D 下。发射器移动时，历史采样点留在世界空间。 */
+class Trail3D extends Node3D {
+	private constructor();
+	/** 新生段的宽度。 */
+	width: number;
+	/** 末端宽度。 */
+	endWidth: number;
+	/** 采样点的寿命（秒）。 */
+	lifetime: number;
+	/** 固定采样点之间的最小距离，活动头部仍跟随发射器。 */
+	minDistance: number;
+	/** 初始 sRGB 颜色与不透明度。 */
+	color: Color;
+	/** 末端 sRGB 颜色与不透明度。 */
+	endColor: Color;
+	/** 线性辐射亮度倍率。 */
+	emissiveIntensity: number;
+	/** 是否自动采样节点位置。 */
+	emitting: boolean;
+	/** 使用加法混合而非 Alpha 混合。 */
+	additive: boolean;
+	/** 在指定世界坐标追加采样点，不受自动发射开关影响。 */
+	addPoint(worldPos: Vec3): void;
+	/** 清除全部采样点。 */
+	clear(): void;
+}
+
+export {Trail3D as Trail3DType};
+export namespace Trail3D { export type Type = Trail3D; }
+interface Trail3DClass {
+	(this: void, maxPoints?: number): Trail3D;
+}
+const trail3DClass: Trail3DClass;
+export {trail3DClass as Trail3D};
+
+/** 将全部存活粒子合入一次绘制的 3D 发射器。Orb 始终面向相机，Streak 沿速度方向拉伸，Ring 的平面垂直于速度方向。静止时 Ring 使用发射器的局部 −Z 轴。 */
+class Particle3D extends Node3D {
+	private constructor();
+	/** 是否连续发射，不影响手动发射。 */
+	emitting: boolean;
+	/** 每秒发射的粒子数。 */
+	rate: number;
+	/** 新粒子的基础寿命（秒）。 */
+	lifetime: number;
+	/** 寿命的最大双向随机偏差。 */
+	lifetimeVariance: number;
+	/** 新生粒子的宽度或直径。 */
+	startSize: number;
+	/** 粒子消逝时的宽度或直径。 */
+	endSize: number;
+	/** 沿速度方向拉伸的基础长度倍率。 */
+	streakLength: number;
+	/** 形状，可选 Orb、Streak 或 Ring。 */
+	shape: 0 | 1 | 2;
+	/** 初始 sRGB 颜色与不透明度。 */
+	startColor: Color;
+	/** 末端 sRGB 颜色与不透明度。 */
+	endColor: Color;
+	/** 线性辐射亮度倍率。 */
+	emissiveIntensity: number;
+	/** 使用加法混合而非 Alpha 混合。 */
+	additive: boolean;
+	/** 使用世界空间，粒子不会随发射器移动。切换时会清空已有粒子。 */
+	worldSpace: boolean;
+	/** 模拟空间中的加速度。 */
+	gravity: Vec3;
+	/** 发射器局部坐标中的初速度。 */
+	velocity: Vec3;
+	/** 发射器局部坐标各轴上的最大随机速度偏差。 */
+	velocityVariance: Vec3;
+	/** 发射器局部坐标生成盒的完整尺寸。 */
+	spawnBox: Vec3;
+	/** 在发射器位置发射一批粒子。超出剩余池容量的粒子不会生成。 */
+	emit(count: number): void;
+	/** 以指定世界坐标为中心发射一批粒子，不受模拟空间设置影响。 */
+	emitAt(worldPos: Vec3, count: number): void;
+	/** 移除所有存活粒子并清除连续发射的计数余量。 */
+	clear(): void;
+}
+
+export {Particle3D as Particle3DType};
+export namespace Particle3D { export type Type = Particle3D; }
+interface Particle3DClass {
+	(this: void, maxParticles?: number): Particle3D;
+	readonly Orb: 0;
+	readonly Streak: 1;
+	readonly Ring: 2;
+}
+const particle3DClass: Particle3DClass;
+export {particle3DClass as Particle3D};
+
 /** Surface3D 使用的 Billboard 模式。 */
 export const enum Billboard {
 	None = "None",
@@ -3880,6 +3974,8 @@ class View3D extends Node {
 
 	/** 阴影贴图边长。该值会归一化为 256、512、1024、2048 或 4096。 */
 	shadowMapSize: number;
+	/** 输出线性 HDR 颜色，跳过色调映射和 sRGB 转换。默认为 false。 */
+	hdrOutput: boolean;
 
 	/** 添加3D子节点到场景根节点。 */
 	addChild(child: Node3D): void;
@@ -3899,6 +3995,10 @@ class View3D extends Node {
 
 	/** 设置环境光漫反射、镜面反射和曝光强度。 */
 	setEnvironmentIntensity(diffuse: number, specular: number, exposure?: number): void;
+	/** 为受光的 3D 材质设置距离雾和可选的高度雾。 */
+	setFog(color: Color3, density: number, start?: number, heightFalloff?: number, heightBase?: number, sunColor?: Color3, sunScattering?: number, maxOpacity?: number): void;
+	/** 关闭大气雾。 */
+	clearFog(): void;
 }
 
 export {View3D as View3DType};
@@ -4123,6 +4223,8 @@ class Material3D extends Object {
 	private constructor();
 	baseColor: Color;
 	emissive: Color3;
+	/** 自发光颜色的强度倍率，默认为 1。 */
+	emissiveIntensity: number;
 	metallic: number;
 	roughness: number;
 	alphaMode: MaterialAlphaMode3D;
@@ -4255,6 +4357,8 @@ class DirectionalLight3D extends Node3D {
 
 	/** 以阴影贴图 texel 为单位的阴影过滤半径。设为零会关闭过滤。 */
 	shadowSoftness: number;
+	/** 阴影范围（世界单位），大于 30 时启用两级级联阴影。 */
+	shadowDistance: number;
 }
 
 export {DirectionalLight3D as DirectionalLight3DType};
@@ -4296,6 +4400,28 @@ interface PointLight3DClass {
 
 const pointLight3DClass: PointLight3DClass;
 export {pointLight3DClass as PointLight3D};
+
+/** 沿节点局部 -Z 轴照射的聚光灯。 */
+class SpotLight3D extends Node3D {
+	private constructor();
+	/** sRGB 光源颜色。 */
+	color: Color3;
+	/** 光照强度。 */
+	intensity: number;
+	/** 最大光照范围（世界单位）。 */
+	range: number;
+	/** 内锥半角（度）。 */
+	innerAngle: number;
+	/** 外锥半角（度）。 */
+	outerAngle: number;
+}
+
+interface SpotLight3DClass {
+	(this: void): SpotLight3D;
+}
+
+const spotLight3DClass: SpotLight3DClass;
+export {spotLight3DClass as SpotLight3D};
 
 /**
  * ImGui控件使用的字符串缓冲区类。
@@ -7932,6 +8058,8 @@ class RenderTarget {
 	 * 渲染目标生成的纹理。
 	 */
 	readonly texture: Texture2D;
+	/** 深度附件。请求可读深度且后端支持时可采样。 */
+	readonly depthTexture: Texture2D;
 
 	/**
 	 * 用于渲染场景的相机。
@@ -7979,6 +8107,8 @@ interface RenderTargetClass {
 	 * @returns 创建的渲染目标。
 	 */
 	(this: void, width: number, height: number): RenderTarget;
+	/** 请求 RGBA8、RGBA16F 或 RG11B10F 颜色格式，并可选择启用可采样深度。 */
+	(this: void, width: number, height: number, format: string, readableDepth?: boolean): RenderTarget;
 }
 
 const renderTargetClass: RenderTargetClass;
@@ -8826,6 +8956,8 @@ export const tolua: tolua;
  * 代表一个HTTP请求对象。
  */
 interface Request {
+	/** 服务端是否将此请求判定为本机请求。 */
+	readonly localAccess: boolean;
 	/** 包含请求头信息的表。 */
 	headers: {string: string}
 	/** 包含请求参数的表（例如 URL 查询参数）。 */

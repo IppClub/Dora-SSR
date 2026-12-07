@@ -288,6 +288,27 @@ int Process_destroy(lua_State* L) {
 #endif
 }
 
+#if !defined(DORA_WEB_MINIMAL)
+int dora_audio_encode_ogg(lua_State* L) {
+	const char* input = luaL_checkstring(L, 2);
+	const char* output = luaL_checkstring(L, 3);
+	const auto quality = luaL_optnumber(L, 4, 0.5);
+	luaL_argcheck(L, quality >= 0.0 && quality <= 1.0, 4, "expected a quality from 0 to 1");
+	luaL_argcheck(L, SharedContent.isAbsolutePath(input) && Path::getExt(input) == "wav", 2, "expected an absolute WAV path");
+	luaL_argcheck(L, SharedContent.isAbsolutePath(output) && Path::getExt(output) == "ogg", 3,
+		"expected an absolute .ogg output path");
+	uint64_t bytesWritten = 0;
+	char error[256] = {};
+	const bool ok = dora_audio_encode_wav_to_ogg(
+		input, output, static_cast<float>(quality), nullptr, nullptr, 0.0f, 1.0f,
+		&bytesWritten, error, sizeof(error)) != 0;
+	lua_pushboolean(L, ok);
+	if (ok) return 1;
+	lua_pushstring(L, error);
+	return 2;
+}
+#endif
+
 #if !defined(DORA_WEB_MINIMAL) || defined(DORA_WEB_MUSIC)
 int dora_audio_render_music_async(lua_State* L) {
 #ifndef TOLUA_RELEASE
@@ -3362,6 +3383,12 @@ tolua_lerror:
 #endif
 }
 
+static void pushHttpRequestTable(lua_State* L, const HttpServer::Request& request) {
+	lua_newtable(L);
+	lua_pushboolean(L, request.localAccess);
+	lua_setfield(L, -2, "localAccess");
+}
+
 int HttpServer_get(lua_State* L) {
 	/* 1 self, 2 pattern, 3 handler */
 #ifndef TOLUA_RELEASE
@@ -3384,7 +3411,7 @@ int HttpServer_get(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3469,7 +3496,7 @@ int HttpServer_post(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3566,7 +3593,7 @@ int HttpServer_postSchedule(lua_State* L) {
 			auto L = SharedLuaEngine.getState();
 			int top = lua_gettop(L);
 			DEFER(lua_settop(L, top));
-			lua_createtable(L, 0, 0);
+			pushHttpRequestTable(L, req);
 			lua_pushliteral(L, "headers");
 			lua_createtable(L, 0, 0);
 			std::string key;
@@ -3683,7 +3710,7 @@ int HttpServer_upload(lua_State* L) {
 				auto L = SharedLuaEngine.getState();
 				int top = lua_gettop(L);
 				DEFER(lua_settop(L, top));
-				lua_createtable(L, 0, 0);
+				pushHttpRequestTable(L, req);
 				lua_pushliteral(L, "params");
 				lua_createtable(L, 0, 0);
 				std::string key;
@@ -3711,7 +3738,7 @@ int HttpServer_upload(lua_State* L) {
 				auto L = SharedLuaEngine.getState();
 				int top = lua_gettop(L);
 				DEFER(lua_settop(L, top));
-				lua_createtable(L, 0, 0);
+				pushHttpRequestTable(L, req);
 				lua_pushliteral(L, "params");
 				lua_createtable(L, 0, 0);
 				std::string key;

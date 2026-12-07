@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react';
 import {App} from './App';
+import {staticStudio} from './static-mode';
 import {loadSession} from './session-client';
 import {AdminAccountsEntry} from './AdminAccounts';
 import {LoginDialog} from './LoginDialog';
@@ -8,6 +9,10 @@ import {useStudioI18n} from './i18n';
 
 /** Session refresh never remounts the local workspace or discards its draft. */
 export function StudioApp(){
+  return staticStudio ? <App/> : <ConnectedStudio/>;
+}
+
+function ConnectedStudio(){
   const {locale, setLocale, t} = useStudioI18n();
   const agentHostOrigin=import.meta.env.VITE_STUDIO_AGENT_HOST_ORIGIN as string|undefined;
   const [accountId,setAccountId]=useState<string>(),[status,setStatus]=useState<'checkingAccount'|'accountConnected'|'accountDisconnected'|'accountUnavailable'|'signingOut'|'signedOut'|'signOutUnconfirmed'>('checkingAccount'),[refresh,setRefresh]=useState(0);

@@ -1,27 +1,36 @@
+import {isDefaultVisionModel} from '../../../../Assets/Script/Lib/Agent/Config/ProviderProfiles';
+import {staticAgentModelURL} from './static-agent-model-transport';
 import {installAgentFrameHost} from './agent-frame-host';
+import {serveAgentSessionPort,type AgentHostLifecycle} from './agent-session-port-host';
 import {createAgentWasmSource, type AgentHostModule} from './agent-wasm-source';
 import {persistStoppedAgent} from './agent-persist-stopped';
 import {installAgentProjectSnapshot,matchesInstalledAgentProject,readInstalledAgentFiles} from './agent-project-install';
 import type {ProjectSnapshot} from '@dora-studio/contracts';
 import {readAgentProjectBaseline,writeAgentProjectBaseline} from './agent-project-baseline';
 import type {AgentProjectCapture} from './agent-project-capture';
-import {transpileAgentTsTool} from './agent-tool-build';
+import {transpileAgentTsTool,type AgentTypeScriptCompiler} from './agent-tool-build';
 import {previewAgentGameTool} from './agent-tool-preview-host';
 import {executeAgentLuaTool} from './agent-tool-lua-host';
-import {buildAgentScriptTool} from './agent-tool-script-build';
+import {buildAgentScriptTool,type AgentScriptCompiler} from './agent-tool-script-build';
 import type {AgentPromptOptions} from './agent-prompt-options';
 import {persistSessionBoundariesBeforePublish,type DurableAgentSessionSource} from './agent-session-durability';
 import {createAgentModelQueueStore,idleAgentModelQueue} from './agent-model-queue';
 
-const agentRoot='/user/studio-project';
+type StaticHost = {
+  sessionPort:MessagePort;
+  model:string;
+  vision:boolean;
+  transpile:AgentTypeScriptCompiler;
+  compileScript:AgentScriptCompiler;
+};
 
 /** Owns transport and explicit stop/persist operations. close() does not imply
  * persistence; the runtime owner must await persist() before normal destruction.
  * Never install in a game Player.
  */
 export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window, parentOrigin:string,
-  binding:{projectId:string;generation:string;sessionId:number;projectRoot?:string}) {
-  let host:ReturnType<typeof installAgentFrameHost>|undefined;
+  binding:{projectId:string;generation:string;sessionId:number;projectRoot?:string}, local?:StaticHost) {
+  let host:Pick<ReturnType<typeof installAgentFrameHost>,'close'|'requestLua'|'requestPreview'>|undefined;
   let unsubscribe:(()=>void)|undefined;
   let closed = false;
   let persisting = false;
@@ -29,9 +38,9 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
   let baselineLoaded=false,baselineRevision:number|undefined;
   const source = createAgentWasmSource(module,binding.sessionId,module.FS&&binding.projectRoot==='/user/studio-project'
     ?(request,signal)=>request.operation==='transpile-ts'
-      ?transpileAgentTsTool(module.FS!,binding.projectId,request,signal)
+      ?transpileAgentTsTool(module.FS!,binding.projectId,request,signal,local?.transpile)
       :request.operation==='build-script'
-      ?buildAgentScriptTool(module.FS!,binding.projectId,request,signal)
+      ?buildAgentScriptTool(module.FS!,binding.projectId,request,signal,local?.compileScript)
       :request.operation==='preview-game'
       ?previewAgentGameTool(module.FS!,binding.projectId,baselineRevision??0,request,
         (artifact,times,operation)=>{
@@ -61,8 +70,10 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
     ?persistSessionBoundariesBeforePublish(source,()=>module.doraSyncUserStorage!({afterCurrent:true}),lifetime.signal)
     :Object.assign(source,{waitForDurability:()=>Promise.resolve()});
   try {
-    host = installAgentFrameHost(parentWindow,parentOrigin,binding,publishedSource,{persist:signal=>persist(signal),modelQueue,
-      ...(binding.projectRoot==='/user/studio-project' && module.FS && module.doraSyncUserStorage ? {syncProject:(snapshot:ProjectSnapshot,signal:AbortSignal)=>syncProject(snapshot,signal),captureProject:(signal:AbortSignal)=>captureProject(signal),captureLiveProject:(signal:AbortSignal)=>captureLiveProject(signal),sendPrompt:(prompt:string,grantId:string,requestId:string,options:AgentPromptOptions,signal:AbortSignal)=>sendPrompt(prompt,grantId,requestId,options,signal),handleQuestionnaire:(action:'respond'|'cancel',questionnaireId:number,answers:unknown[],grantId:string,requestId:string,signal:AbortSignal)=>handleQuestionnaire(action,questionnaireId,answers,grantId,requestId,signal),stopTask:(requestId:string,signal:AbortSignal)=>source.requestStop(requestId,signal)} : {})});
+    const lifecycle:AgentHostLifecycle={persist:signal=>persist(signal),modelQueue,
+      ...(binding.projectRoot==='/user/studio-project' && module.FS && module.doraSyncUserStorage ? {syncProject:(snapshot:ProjectSnapshot,signal:AbortSignal)=>syncProject(snapshot,signal),captureProject:(signal:AbortSignal)=>captureProject(signal),captureLiveProject:(signal:AbortSignal)=>captureLiveProject(signal),sendPrompt:(prompt:string,grantId:string,requestId:string,options:AgentPromptOptions,signal:AbortSignal)=>sendPrompt(prompt,grantId,requestId,options,signal),handleQuestionnaire:(action:'respond'|'cancel',questionnaireId:number,answers:unknown[],grantId:string,requestId:string,signal:AbortSignal)=>handleQuestionnaire(action,questionnaireId,answers,grantId,requestId,signal),stopTask:(requestId:string,signal:AbortSignal)=>source.requestStop(requestId,signal)} : {})};
+    host=local ? serveAgentSessionPort(local.sessionPort,binding,publishedSource,lifecycle)
+      : installAgentFrameHost(parentWindow,parentOrigin,binding,publishedSource,lifecycle);
     unsubscribe = source.subscribe(()=>{},close);
     window.addEventListener('pagehide',close,{once:true});
     // Launch assets are deliberately short-lived. Keep only this authenticated,
@@ -89,7 +100,7 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
       finally{queuePolling=false;}
     };
     // Non-browser Agent lifecycle unit fixtures have no page URL or timer.
-    if(typeof location!=='undefined'&&typeof location.href==='string'){
+    if(!local && typeof location!=='undefined'&&typeof location.href==='string'){
       void renewLease();
       leaseTimer=setInterval(()=>void renewLease(),60_000);
       void pollModelQueue();
@@ -156,6 +167,13 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
     }
   };
   const loadModelConfig=async(grantId:string,operation:AbortSignal)=>{
+      if(local){
+        operation.throwIfAborted();
+        if(grantId!=='byok')throw new Error('Unknown local Agent model');
+        return {url:staticAgentModelURL,apiKey:'studio-agent',model:local.model,
+          studioGateway:true,contextWindow:64000,temperature:0.1,maxTokens:4096,
+          customOptions:{auxiliaryOptions:{},...(local.vision?{visionModel:local.model}:{})}};
+      }
       if(!/^[A-Za-z0-9_-]{1,128}$/.test(grantId))throw new Error('Invalid Agent model grant');
       const url=new URL(`./model-config/${grantId}`,location.href);
       const expectedURL=new URL(`./model/${grantId}`,location.href).href;
@@ -169,7 +187,7 @@ export function installAgentWasmHost(module:AgentHostModule, parentWindow:Window
       if(page?.version!==1||page.grantId!==grantId||!config||typeof config!=='object'||Array.isArray(config)||config.url!==expectedURL||config.apiKey!=='studio-agent'||config.studioGateway!==true||typeof config.model!=='string'||!config.model||!Number.isSafeInteger(config.maxTokens)||config.maxTokens<1||config.maxTokens>65536||!config.customOptions?.auxiliaryOptions)throw new Error('Invalid Agent model binding');
       const vision=config.studioVision;
       if(vision!==undefined&&(!vision||typeof vision!=='object'||Array.isArray(vision)||vision.url!==expectedVisionURL||
-        !((vision.provider==='deepseek'&&vision.model==='deepseek-flash')||(vision.provider==='glm-coding-cn'&&vision.model==='glm-5.3-flash'))))throw new Error('Invalid Agent vision binding');
+        !isDefaultVisionModel(vision.provider,vision.model)))throw new Error('Invalid Agent vision binding');
       operation.throwIfAborted();return config as Record<string,unknown>;
   };
   const sendPrompt=async(prompt:string,grantId:string,requestId:string,options:AgentPromptOptions,signal:AbortSignal):Promise<number>=>{

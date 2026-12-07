@@ -229,6 +229,21 @@ target("godot-runtime")
     end)
 target_end()
 
+if is_plat("macosx", "linux", "mingw") and has_config("dora_godot_runtime") then
+    target("godot-dora-bridge")
+        add_defines("DORA_GODOT_DESKTOP_APK_CRYPTO")
+        add_files(path.join(os.projectdir(), "Source/Godot/GodotApkCryptoBridge.cpp"), {
+            includedirs = {path.join(os.projectdir(), "Source"), godot_root,
+                generated_root, path.join(generated_root, "platform"),
+                path.join(godot_root, "thirdparty/mbedtls/include"),
+                path.join(godot_root, "platform", is_plat("macosx") and "macos" or is_plat("linux") and "linuxbsd" or "windows")},
+            defines = {is_plat("macosx") and "MACOS_ENABLED" or is_plat("linux") and "LINUXBSD_ENABLED" or "WINDOWS_ENABLED",
+                "THREADS_ENABLED", "DORA_GODOT_BUILD_LIBRARY",
+                'MBEDTLS_CONFIG_FILE="thirdparty/mbedtls/include/godot_module_mbedtls_config.h"'}
+        })
+    target_end()
+end
+
 if is_plat("macosx") and is_arch("arm64") and has_config("dora_godot_runtime") then
     includes(path.join(os.projectdir(), "Projects/xmake/godot/macos_arm64_sources.lua"))
     target("godot-runtime")

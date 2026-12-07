@@ -319,6 +319,8 @@ SHA-256 为 `c13761f608e82fcf08fc3c94bda4cac9b67fa074916dff20eb3c450ce5ce08f7`�
 
 Godot 输出采用预乘透明度。默认节点着色器和混合模式同时处理该编码及 Dora 节点透明度；替换 `effect` 或 `blendFunc` 时需要保留此语义。导入纹理、半透明像素、节点透明度和加法光效已使用实际截图校验。
 
+嵌入视口默认保留透明背景。当前 3D 相机使用天空作为背景时，Dora 自动允许 Godot 绘制天空，切换到没有天空背景的场景后恢复透明。项目可启用 `rendering/viewport/transparent_background` 或透明窗口来保持透明，也可在运行时设置根视口的 `transparent_bg` 来接管背景模式。
+
 ## 同步协议
 
 每个槽位独立持有 RGBA8 Metal 纹理和两条递增的 SharedEvent 时间线。生产者在 Godot 队列上等待该槽位最后一次消费完成，再 blit Viewport 并发布 ready。每个实际 bgfx 帧保守地等待所有已发布槽位的 ready，在全部绘制结束后为所有槽位发布 consumed，覆盖其他 Sprite/effect 保留的纹理引用。逻辑线程只发布已预留的槽位，防止异步回调错配。
@@ -494,6 +496,10 @@ Godot 对象泄漏警告。Linux EGL 与 Windows WGL 的音频 ABI 2 实际运�
 ## 当前边界
 
 1.0 候选的范围与交付缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。运行库为标准原生 Godot 构建，未启用 Godot Mono/C# 项目运行时；GodotNode 不提供 C# 宿主绑定；Dora 原有 C# 功能保留。macOS Metal 有原生运行证据，Linux、Windows、Android 的现有运行证据限虚拟机/模拟器；Web 已通过 Chrome、Firefox、Playwright WebKit，macOS原生Safari26.6.2的2/3/4矩阵也已通过；移动浏览器、完整DOM/IME和真实后台策略仍需单独验收。iOS 保持 Dora Apple2 / Godot Apple4，模拟器仅验证普通 Dora 与 Godot 安全拒绝边界。各平台最新范围与报告统一见 [TRACKING.md](TRACKING.md)。
+
+Windows、macOS 和 Linux 上，活动的 `GodotNode` 响应项目的 `Input.MOUSE_MODE_CAPTURED`，
+以原生鼠标增量生成 `InputEventMouseMotion`。切换回 `MOUSE_MODE_VISIBLE`、窗口失焦或卸载
+节点会退出这次捕获。Dora 默认关闭文本输入，文本控件取得焦点时仍可通过原有 IME 桥接启用。
 
 当前支持单运行时、单个活动 GodotNode。匹配的 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2 运行库默认支持卸载工程后切换不同源码目录/PCK，同时保留 LibGodot；尺寸和2/3/4缓冲环可随工程重建。通过 `unloadAsync` 完成通知或 `GodotPlayer` 串行切换，限制见 [PROJECT_SWITCH.md](PROJECT_SWITCH.md)。其他后端仍保留既有项目边界；节点移除不卸载运行库，最终 shutdown 后不承诺再次初始化。设备丢失恢复、多项目并行、完整 IME、物理控制器热插拔/震动及最终分发仍待完成。
 
@@ -680,10 +686,10 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 
 ### Windows D3D12 单后端与物理机交接包
 
-Windows宿主按构建环境只编入一种Godot桥接。默认是WGL；设置
-`DORA_GODOT_WINDOWS_D3D12=1`时只编入`GodotRuntimeD3D12.cpp`，节点创建、能力检查
-和关闭均固定为D3D12。bgfx仍可保留Dora自身的常规多渲染器代码，这不表示同一进程
-同时运行两套Godot图形后端。
+Windows 宿主按 xmake 的 `dora_godot_windows_backend` 选项编入对应的 Godot 桥接。
+默认的 `d3d12` 同时启用 bgfx 的 D3D12 渲染器，`wgl` 用于 OpenGL 兼容包。
+D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
+初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。
 
 Godot D3D12运行库需要Godot NIR依赖；先按上游脚本安装，再显式给出目录：
 

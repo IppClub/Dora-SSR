@@ -1,3 +1,5 @@
+import { projectPinyin } from "Dev/Mobile/ProjectPinyin";
+
 export type FeedTab = "discover" | "local";
 export type FeedAction = "none" | "previous" | "next" | "remix" | "play";
 
@@ -9,6 +11,7 @@ export interface FeedEntry {
 	fileName?: string;
 	workDir?: string;
 	bannerFile?: string;
+	author?: string;
 	installed?: boolean;
 	webPlayUrl?: string;
 	sourceUrl?: string;
@@ -19,42 +22,90 @@ export interface FeedProjectGroup {
 	entries: FeedEntry[];
 }
 
-/** ASCII project names use A-Z; Chinese and every other leading character use #. */
-export const getFeedProjectGroup = (title: string) => {
-	const initial = string.match(title, "^%s*([A-Za-z])")[0];
+interface FeedProjectOrder {
+	key: string;
+	indices: number[];
+}
+
+export interface FeedProjectSortCache {
+	titles?: string[];
+	order?: FeedProjectOrder[];
+}
+
+const getProjectGroup = (sortTitle: string) => {
+	const [initial] = string.match(sortTitle, "^%s*([A-Za-z])");
 	return initial === undefined ? "#" : string.upper(initial);
 };
 
-export const groupFeedProjects = (entries: FeedEntry[]): FeedProjectGroup[] => {
-	const sorted = [...entries];
-	sorted.sort((a, b) => {
-		const aGroup = getFeedProjectGroup(a.title);
-		const bGroup = getFeedProjectGroup(b.title);
-		if (aGroup !== bGroup) {
-			if (aGroup === "#") return 1;
-			if (bGroup === "#") return -1;
-			return aGroup < bGroup ? -1 : 1;
-		}
-		const aTitle = string.lower(a.title);
-		const bTitle = string.lower(b.title);
-		return aTitle === bTitle ? 0 : aTitle < bTitle ? -1 : 1;
+export const getFeedProjectGroup = (title: string) => getProjectGroup(projectPinyin(title));
+
+function sortFeedProjectTitles(titles: string[]): FeedProjectOrder[] {
+	const sorted = titles.map((name, index) => {
+		const title = string.lower(name);
+		const pinyin = projectPinyin(title);
+		const key = getProjectGroup(pinyin);
+		return { index, key, title, sortTitle: key === "#" ? title : pinyin };
 	});
-	const groups: FeedProjectGroup[] = [];
-	for (const entry of sorted) {
-		const key = getFeedProjectGroup(entry.title);
+	sorted.sort((a, b) => {
+		if (a.key !== b.key) {
+			if (a.key === "#") return 1;
+			if (b.key === "#") return -1;
+			return a.key < b.key ? -1 : 1;
+		}
+		if (a.sortTitle !== b.sortTitle) {
+			return a.sortTitle < b.sortTitle ? -1 : 1;
+		}
+		return a.title === b.title ? a.index - b.index : a.title < b.title ? -1 : 1;
+	});
+	const groups: FeedProjectOrder[] = [];
+	for (const { index, key } of sorted) {
 		let group = groups[groups.length - 1];
 		if (group?.key !== key) {
-			group = { key, entries: [] };
+			group = { key, indices: [] };
 			groups.push(group);
 		}
-		group.entries.push(entry);
+		group.indices.push(index);
 	}
 	return groups;
+}
+
+export const groupFeedProjects = (entries: FeedEntry[], cache?: FeedProjectSortCache): FeedProjectGroup[] => {
+	const titles = entries.map(entry => entry.title);
+	const previous = cache?.titles;
+	let order = cache?.order;
+	// Cache positions only. A fresh scan can supply new entry objects and metadata.
+	if (order === undefined || previous === undefined || previous.length !== titles.length
+		|| titles.some((title, index) => title !== previous[index])) {
+		order = sortFeedProjectTitles(titles);
+		if (cache !== undefined) {
+			cache.titles = titles;
+			cache.order = order;
+		}
+	}
+	return order.map(group => ({ key: group.key, entries: group.indices.map(index => entries[index]) }));
 };
 
 export const normalizeFeedIndex = (index: number, count: number) => {
 	if (count <= 0) return 0;
 	return math.max(0, math.min(math.floor(index), count - 1));
+};
+
+/** Discovery is a circular feed; the local library retains bounded navigation. */
+export const nextFeedIndex = (index: number, count: number, tab: FeedTab) => {
+	if (count <= 0) return 0;
+	return tab === "discover" ? ((math.floor(index) % count) + count) % count : normalizeFeedIndex(index, count);
+};
+
+export const visibleFeedPages = (index: number, count: number, tab: FeedTab) => {
+	const pages: { index: number; offset: number }[] = [];
+	if (count <= 0) return pages;
+	for (const offset of [-1, 0, 1]) {
+		const target = index + offset;
+		if (tab === "discover" || (target >= 0 && target < count)) {
+			pages.push({ index: nextFeedIndex(target, count, tab), offset });
+		}
+	}
+	return pages;
 };
 
 export function resolveFeedLocation(local: FeedEntry[], discover: FeedEntry[], target?: FeedEntry): { tab: FeedTab; index: number } {
@@ -92,13 +143,16 @@ export const resolveFeedGesture = (
 	width: number,
 	height: number,
 	controlCaptured = false,
+	velocityX = 0,
 ): FeedAction => {
 	if (controlCaptured) return "none";
 	const absX = math.abs(dx);
 	const absY = math.abs(dy);
 	if (absX < 18 && absY < 18) return "none";
 	if (absX > absY * 1.2) {
-		if (absX < math.max(64, width * 0.18)) return "none";
+		if (dx > 40 && velocityX > 0.55) return "remix";
+		if (dx < -40 && velocityX < -0.55) return "play";
+		if (absX < math.min(96, math.max(64, width * 0.24))) return "none";
 		return dx > 0 ? "remix" : "play";
 	}
 	if (absY < math.max(72, height * 0.14)) return "none";

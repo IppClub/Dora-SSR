@@ -8,6 +8,7 @@ import EditIcon from '@mui/icons-material/Edit';
 import HelpOutlineIcon from '@mui/icons-material/HelpOutline';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
+import { LLM_PROVIDER_PRESETS } from '../../../Assets/Script/Lib/Agent/Config/ProviderPresets';
 import * as Service from './Service';
 import { Color } from './Theme';
 import { Table, ConfigProvider, theme } from 'antd';
@@ -41,15 +42,6 @@ type LLMConfigFormState = Omit<Service.LLMConfigItem, "contextWindow" | "tempera
 const DEFAULT_CONTEXT_WINDOW = 128000;
 const DEFAULT_TEMPERATURE = 0.1;
 const DEFAULT_MAX_TOKENS = 64000;
-const DEEPSEEK_CONTEXT_WINDOW = 1_000_000;
-
-const customOptionsWithAuxiliary = (
-	auxiliaryOptions: Record<string, unknown>,
-	customOptions: Record<string, unknown> = {},
-) => JSON.stringify({
-	...customOptions,
-	auxiliaryOptions,
-}, null, 2);
 
 const emptyForm: LLMConfigFormState = {
 	id: 0,
@@ -134,204 +126,11 @@ const validateAuxiliaryOptions = (value: string) => {
 		&& !Array.isArray(auxiliaryOptions);
 };
 
-// Keep mobileLLMPresets in sync; audit and provider references: Docs/design/llm-provider-templates.md.
-const BUILTIN_TEMPLATES: LLMTemplate[] = [
-	{
-		id: 'deepseek',
-		label: 'DeepSeek',
-		url: 'https://api.deepseek.com/v1/chat/completions',
-		model: 'deepseek-flash',
-		contextWindow: DEEPSEEK_CONTEXT_WINDOW,
-		maxTokens: DEFAULT_MAX_TOKENS,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'moonshot',
-		label: 'Moonshot',
-		url: 'https://api.moonshot.cn/v1/chat/completions',
-		model: 'kimi-k3.1-pro',
-		contextWindow: 1_000_000,
-		// Kimi K3.1 Pro cannot disable thinking; low is its smallest supported effort.
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-		}),
-	},
-	{
-		id: 'qwen',
-		label: 'Qwen',
-		url: 'https://dashscope.aliyuncs.com/compatible-mode/v1/chat/completions',
-		model: 'qwen3.8-max',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			enable_thinking: false,
-		}),
-	},
-	{
-		id: 'openrouter',
-		label: 'OpenRouter',
-		url: 'https://openrouter.ai/api/v1/chat/completions',
-		model: '~anthropic/claude-sonnet-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			reasoning: { effort: 'none' },
-		}),
-	},
-	{
-		id: 'openai',
-		label: 'OpenAI',
-		url: 'https://api.openai.com/v1/chat/completions',
-		model: 'gpt-5.6',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'aihubmix',
-		label: 'AiHubMix',
-		url: 'https://aihubmix.com/v1/chat/completions',
-		model: 'gpt-5.6-luna',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'siliconflow',
-		label: 'SiliconFlow',
-		url: 'https://api.siliconflow.cn/v1/chat/completions',
-		model: 'deepseek-ai/DeepSeek-V4.1-Flash',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			enable_thinking: false,
-		}),
-	},
-	{
-		id: 'volcengine',
-		label: 'VolcEngine',
-		url: 'https://ark.cn-beijing.volces.com/api/v3/chat/completions',
-		model: 'doubao-seed-2-0-pro-260215',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'volcengine-coding-plan',
-		label: 'VolcEngine Coding Plan',
-		url: 'https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions',
-		model: 'ark-code-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'byteplus',
-		label: 'BytePlus',
-		url: 'https://ark.ap-southeast.bytepluses.com/api/v3/chat/completions',
-		model: 'dola-seed-2-1-turbo-260628',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'byteplus-coding-plan',
-		label: 'BytePlus Coding Plan',
-		url: 'https://ark.ap-southeast.bytepluses.com/api/coding/v3/chat/completions',
-		model: 'ark-code-latest',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}),
-	},
-	{
-		id: 'minimax',
-		label: 'MiniMax',
-		url: 'https://api.minimax.io/v1/chat/completions',
-		model: 'MiniMax-M3.1-Flash',
-		contextWindow: 1_000_000,
-		// MiniMax M3.1 Flash always thinks; use low effort for auxiliary requests.
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'adaptive' },
-		}),
-	},
-	{
-		id: 'minimax-cn',
-		label: 'MiniMax (CN)',
-		url: 'https://api.minimaxi.com/v1/chat/completions',
-		model: 'MiniMax-M3.1-Flash',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'adaptive' },
-		}),
-	},
-	{
-		id: 'mimo',
-		label: 'Xiaomi MiMo',
-		url: 'https://api.xiaomimimo.com/v1/chat/completions',
-		model: 'mimo-v2.6-pro',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: null,
-			thinking: { type: 'disabled' },
-		}, {
-			max_tokens: null,
-			max_completion_tokens: DEFAULT_MAX_TOKENS,
-			top_p: 0.95,
-		})
-	},
-	{
-		id: 'zai',
-		label: 'ZAI',
-		url: 'https://open.bigmodel.cn/api/paas/v4/chat/completions',
-		model: 'glm-5.3',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'enabled' },
-		}, {
-			thinking: { type: 'enabled' },
-		})
-	},
-	{
-		id: 'zai-coding-plan',
-		label: 'ZAI Coding Plan',
-		url: 'https://open.bigmodel.cn/api/coding/paas/v4/chat/completions',
-		model: 'glm-5.3',
-		contextWindow: 1_000_000,
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'low',
-			thinking: { type: 'enabled' },
-		}, {
-			thinking: { type: 'enabled' },
-		})
-	},
-	{
-		id: 'ollama',
-		label: 'Ollama',
-		url: 'http://localhost:11434/v1/chat/completions',
-		model: 'llama3.2',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-		}),
-	},
-	{
-		id: 'vllm',
-		label: 'vLLM',
-		url: 'http://localhost:8000/v1/chat/completions',
-		model: 'meta-llama/Llama-3.1-8B-Instruct',
-		customOptions: customOptionsWithAuxiliary({
-			reasoning_effort: 'none',
-			chat_template_kwargs: { enable_thinking: false },
-		}),
-	},
-];
+const BUILTIN_TEMPLATES: LLMTemplate[] = LLM_PROVIDER_PRESETS.map(({name, customOptions, ...preset}) => ({
+	...preset,
+	label: name,
+	customOptions: JSON.stringify(JSON.parse(customOptions), null, 2),
+}));
 
 type LocalAgentFormState = {
 	id: number;

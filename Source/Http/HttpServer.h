@@ -41,6 +41,7 @@ public:
 		std::vector<Slice> params;
 		Slice contentType;
 		Slice body;
+		bool localAccess = false;
 	};
 	struct Response {
 		Response(int status = -1)

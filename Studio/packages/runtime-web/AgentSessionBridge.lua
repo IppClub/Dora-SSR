@@ -6,6 +6,20 @@ local Utils = require("Agent.Utils")
 local FileCommits = require("Agent.Runtime.FileCommitEvents")
 
 local STUDIO_AGENT_MAX_STEPS = 999
+-- Static BYOK keeps keys in the editor and uses one private model port for
+-- text and vision. Only that reserved address can opt into the original
+-- custom vision route. Hosted grants retain their server-authorized bindings.
+local function readModelBinding(config)
+	assert(type(config) == "table" and config.studioGateway == true and config.apiKey == "studio-agent"
+		and type(config.model) == "string" and #config.model > 0 and type(config.url) == "string"
+		and config.url:match("^https://") and config.url:find("/agent-host/", 1, true)
+		and config.url:find("/model/", 1, true), "Invalid Studio Agent model binding")
+	if config.url == "https://dora.invalid/agent-host/local/model/byok"
+		and type(config.customOptions) == "table" and config.customOptions.visionModel == config.model then
+		config.studioGateway = false
+	end
+	return config
+end
 local exports = {}
 function exports.open(sessionId)
 	assert(type(_studio_agent_emit) == "function", "Studio Agent host callback is unavailable")
@@ -139,11 +153,7 @@ function exports.open(sessionId)
 		if request.operation == "questionnaire-respond" or request.operation == "questionnaire-cancel" then
 			assert(type(request.questionnaireId) == "number" and request.questionnaireId > 0 and request.questionnaireId % 1 == 0, "Invalid Studio Agent questionnaire")
 			if request.operation == "questionnaire-respond" then assert(type(request.answers) == "table", "Invalid Studio Agent questionnaire answers") end
-			local config = request.llmConfig
-			assert(type(config) == "table" and config.studioGateway == true and config.apiKey == "studio-agent"
-				and type(config.model) == "string" and #config.model > 0 and type(config.url) == "string"
-				and config.url:match("^https://") and config.url:find("/agent-host/", 1, true)
-				and config.url:find("/model/", 1, true), "Invalid Studio Agent model binding")
+			local config = readModelBinding(request.llmConfig)
 			local answerKey = request.operation == "questionnaire-respond" and Utils.safeJsonEncode(request.answers) or "dismissed"
 			assert(type(answerKey) == "string" and #answerKey <= 65536, "Invalid Studio Agent questionnaire payload")
 			local previous = promptReceipts[request.requestId]
@@ -163,11 +173,7 @@ function exports.open(sessionId)
 		if request.operation == "prompt" then
 			assert(type(request.prompt) == "string" and (#request.prompt > 0 or type(request.submission) == "table") and #request.prompt <= 5000, "Invalid Studio Agent prompt")
 			assert(request.workMode == "code" or request.workMode == "plan", "Invalid Studio Agent work mode")
-			local config = request.llmConfig
-			assert(type(config) == "table" and config.studioGateway == true and config.apiKey == "studio-agent"
-				and type(config.model) == "string" and #config.model > 0 and type(config.url) == "string"
-				and config.url:match("^https://") and config.url:find("/agent-host/", 1, true)
-				and config.url:find("/model/", 1, true), "Invalid Studio Agent model binding")
+			local config = readModelBinding(request.llmConfig)
 			local previous = promptReceipts[request.requestId]
 			if previous then
 				assert(previous.kind == "prompt" and previous.prompt == request.prompt and previous.url == config.url

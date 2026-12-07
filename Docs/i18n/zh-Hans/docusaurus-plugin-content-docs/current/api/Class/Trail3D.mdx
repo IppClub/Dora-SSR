@@ -1,0 +1,24 @@
+# Trail3D
+
+面向相机的 3D 拖尾，记录节点在世界空间中的位置。可加入 View3D 场景，或挂在移动的 Node3D 下。发射器移动时，历史采样点留在世界空间。
+
+继承自 [Node3D](/docs/api/Class/Node3D)。使用 `Trail3D(maxPoints?)` 创建，默认容量为 64，范围为 2–32,768。
+
+每个节点最多提交一次绘制，与 3D 模型共享深度测试，但不写入深度。启用 View3D 的 HDR 输出时，自发光保留线性 HDR 亮度。
+
+| 属性 | 默认值 | 说明 |
+| --- | --- | --- |
+| `width` | `0.35` | 新生段的宽度。 |
+| `endWidth` | `0.02` | 末端宽度。 |
+| `lifetime` | `0.45` | 采样点的寿命（秒）。 |
+| `minDistance` | `0.15` | 固定采样点之间的最小距离，活动头部仍跟随发射器。 |
+| `color` | `Color(0xffffffff)` | 初始 sRGB 颜色与不透明度。 |
+| `endColor` | `Color(0x00ffffff)` | 末端 sRGB 颜色与不透明度。 |
+| `emissiveIntensity` | `2.5` | 线性辐射亮度倍率。 |
+| `emitting` | `true` | 是否自动采样节点位置。 |
+| `additive` | `true` | 使用加法混合而非 Alpha 混合。 |
+
+## 方法
+
+- `addPoint(worldPos: Vec3)` — 在指定世界坐标追加采样点，不受自动发射开关影响。
+- `clear()` — 清除全部采样点。

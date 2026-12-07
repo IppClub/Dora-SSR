@@ -29,3 +29,7 @@ metamethod __call: function(self: RenderTargetClass, width: integer, height: int
 | 返回类型 | 描述 |
 | --- | --- |
 | RenderTarget | 创建的渲染目标。 |
+
+## `RenderTarget(width, height, format, readableDepth)`
+
+格式名称不区分大小写，支持 `RGBA8`、`RGBA16F` 和 `RG11B10F`（也可写作 `R11G11B10F`）。不支持请求的颜色格式时回退到 `RGBA8`。可选的 `readableDepth` 默认关闭，启用后优先使用可采样的 `D24S8`，其次为 `D32F`，均不支持时回退到仅写入的 `D24S8`。

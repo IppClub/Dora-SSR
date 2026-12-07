@@ -1,6 +1,8 @@
 import {type StudioMessage, useStudioI18n} from './i18n';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState, type ReactNode } from 'react';
-import type { BuildArtifact } from '@dora-studio/contracts';
+import type { BuildArtifact, RuntimeEvent } from '@dora-studio/contracts';
+import { staticStudio } from './static-mode';
+import { StaticPlayer } from './static-player';
 import { RuntimeHost } from './runtime-host';
 import { runtimeSupportProblem } from './runtime-support';
 import type {AgentPreviewCapture} from './agent-tool-preview-host';
@@ -20,20 +22,22 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
   const [logs, setLogs] = useState<{ level: string; message: string }[]>([]);
   const runtimeURL = import.meta.env.VITE_DORA_RUNTIME_URL;
   const engineBuild = import.meta.env.VITE_DORA_ENGINE_BUILD;
-  const configurationProblem=!runtimeURL?'projects.runtimeNoUrl':!engineBuild?'projects.runtimeNoVersion':undefined;
-  const toolbarStatus=typeof status==='string'?status:status[0]==='projects.runtimeWaiting'||status[0]==='projects.runtimeStopped'?'':t(...status);
+  const configurationProblem=staticStudio?undefined:!runtimeURL?'projects.runtimeNoUrl':!engineBuild?'projects.runtimeNoVersion':undefined;
+  const statusText=typeof status==='string'?status:status[0]==='projects.runtimeWaiting'||status[0]==='projects.runtimeStopped'?'':t(...status);
+  const failed=Array.isArray(status)&&status[0]==='projects.playtestFailed';
   useEffect(() => {
     if (!container.current) return;
     if(configurationProblem){setStatus([configurationProblem]);return;}
-    const instance = new RuntimeHost(container.current, { runtimeURL, engineBuild,
-      onEvent(event) {
+    const onEvent = (event: RuntimeEvent) => {
         if (event.type === 'log') { setLogs(previous => [...previous.slice(-199), { level: event.level, message: event.message.slice(0, 8192) }]); return; }
-        if (event.type === 'error') { setStatus(event.message); setActive(false); }
+        if (event.type === 'error') { setStatus(['projects.playtestFailed', {reason: event.message}]); setActive(false); }
         else if (event.type === 'state') {
           setStatus([({loading:'projects.runtimeLoading', ready:'projects.runtimeStarting', running:'projects.runtimeRunning', suspended:'projects.runtimePaused', stopped:'projects.runtimeStopped'} as const)[event.state]]);
           if (event.state === 'stopped') setActive(false);
         }
-      } });
+    };
+    const instance = staticStudio ? new StaticPlayer(container.current,onEvent)
+      : new RuntimeHost(container.current,{runtimeURL,engineBuild,onEvent});
     host.current = instance;
     return () => { instance.stop(); host.current = undefined; };
   }, [runtimeURL, engineBuild,configurationProblem]);
@@ -48,16 +52,21 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
     onAutoRunConsumed?.();
     start();
   }, [artifact,autoRunBuildId]);
+  function supportProblem() {
+    if (staticStudio) return window.isSecureContext ? null : 'projects.runtimeSecureRequired';
+    return runtimeSupportProblem({secure:window.isSecureContext,isolated:window.crossOriginIsolated,
+      sharedMemory:typeof SharedArrayBuffer!=='undefined',offscreen:typeof OffscreenCanvas!=='undefined',
+      transferCanvas:typeof HTMLCanvasElement.prototype.transferControlToOffscreen==='function'});
+  }
   useImperativeHandle(ref,()=>({
     ready:()=>!!host.current,
     previewAgent:async(agentArtifact,times,signal)=>{
       const instance=host.current;
       if(!instance)throw new Error(t('projects.runtimeNotReady'));
-      const problem=runtimeSupportProblem({secure:window.isSecureContext,isolated:window.crossOriginIsolated,
-        sharedMemory:typeof SharedArrayBuffer!=='undefined',offscreen:typeof OffscreenCanvas!=='undefined',
-        transferCanvas:typeof HTMLCanvasElement.prototype.transferControlToOffscreen==='function'});
+      const problem=supportProblem();
       if(problem)throw new Error(t(problem));
-      signal.throwIfAborted();setLogs([]);setStatus(['projects.agentPlaytestStarting']);setActive(true);
+      signal.throwIfAborted();const generation=++startGeneration.current;
+      setLogs([]);setStatus(['projects.agentPlaytestStarting']);setActive(true);
       const run=instance.start(agentArtifact);
       const abort=()=>run.stop();signal.addEventListener('abort',abort,{once:true});
       try{
@@ -76,25 +85,25 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
           if(capture.type!=='gameCaptured')throw new Error(capture.message);
           frames.push({png:new Uint8Array(capture.png),width:capture.width,height:capture.height,elapsedSeconds:(performance.now()-started)/1000});
         }
-        setStatus(['projects.agentPlaytestFinished', {count: frames.length}]);
+        if(generation===startGeneration.current)setStatus(['projects.agentPlaytestFinished', {count: frames.length}]);
         return frames;
-      }catch(error){setStatus(error instanceof Error?error.message:['projects.agentPlaytestFailed']);throw error;}
-      finally{signal.removeEventListener('abort',abort);run.stop();setActive(false);}
+      }catch(error){if(generation===startGeneration.current)setStatus(error instanceof Error?error.message:['projects.agentPlaytestFailed']);throw error;}
+      finally{signal.removeEventListener('abort',abort);run.stop();if(generation===startGeneration.current)setActive(false);}
     },
     executeAgentLua:async(agentArtifact,commandId,signal)=>{
       const instance=host.current;
       if(!instance)throw new Error(t('projects.runtimeNotReady'));
-      const problem=runtimeSupportProblem({secure:window.isSecureContext,isolated:window.crossOriginIsolated,
-        sharedMemory:typeof SharedArrayBuffer!=='undefined',offscreen:typeof OffscreenCanvas!=='undefined',
-        transferCanvas:typeof HTMLCanvasElement.prototype.transferControlToOffscreen==='function'});
+      const problem=supportProblem();
       if(problem)throw new Error(t(problem));
-      signal.throwIfAborted();setLogs([]);setStatus(['projects.agentLuaStarting']);setActive(true);
+      signal.throwIfAborted();const generation=++startGeneration.current;
+      setLogs([]);setStatus(['projects.agentLuaStarting']);setActive(true);
       const run=instance.start(agentArtifact);
       const abort=()=>run.stop();signal.addEventListener('abort',abort,{once:true});
       try{
         const startup=await run.ready;
         if(startup.state!=='running')throw new Error(startup.message);
         const commandResult=await run.readAgentCommand(commandId,signal);
+        signal.throwIfAborted();
         const result:unknown=JSON.parse(commandResult.resultJSON);
         if(!result||typeof result!=='object'||Array.isArray(result))throw new Error(t('projects.agentLuaInvalid'));
         const value=result as Record<string,unknown>;
@@ -104,37 +113,41 @@ export const RuntimePreview=forwardRef<RuntimePreviewHandle,{ artifact: BuildArt
         const decoded:AgentLuaCommandResult={success:value.success,output:value.output,
           ...(typeof value.message==='string'?{message:value.message}:{}),...(typeof value.phase==='string'?{phase:value.phase}:{}),
           files:commandResult.files,deletedPaths:commandResult.deletedPaths};
-        setStatus(decoded.success?['projects.agentLuaFinished']:decoded.message??['projects.agentLuaFailed']);
+        if(generation===startGeneration.current)setStatus(decoded.success?['projects.agentLuaFinished']:decoded.message??['projects.agentLuaFailed']);
         return decoded;
-      }catch(error){setStatus(error instanceof Error?error.message:['projects.agentLuaPlayerFailed']);throw error;}
-      finally{signal.removeEventListener('abort',abort);run.stop();setActive(false);}
+      }catch(error){if(generation===startGeneration.current)setStatus(error instanceof Error?error.message:['projects.agentLuaPlayerFailed']);throw error;}
+      finally{signal.removeEventListener('abort',abort);run.stop();if(generation===startGeneration.current)setActive(false);}
     },
-  }),[]);
+  }),[t]);
   async function start() {
     if (active) return;
     const generation=++startGeneration.current;
     try {
-      if(!host.current)throw new Error(t('projects.runtimeNotReady'));
-      const problem = runtimeSupportProblem({ secure: window.isSecureContext, isolated: window.crossOriginIsolated,
-        sharedMemory: typeof SharedArrayBuffer !== 'undefined', offscreen: typeof OffscreenCanvas !== 'undefined',
-        transferCanvas: typeof HTMLCanvasElement.prototype.transferControlToOffscreen === 'function' });
-      if (problem) { setStatus([problem]); return; }
+      const player=host.current;
+      if(!player)throw new Error(t(configurationProblem ?? 'projects.runtimeNotReady'));
+      const problem = supportProblem();
+      if (problem) { setStatus(['projects.playtestFailed', {reason: t(problem)}]); return; }
       setLogs([]);setStatus(['projects.runtimePreparing']);setActive(true);
       const selected=resolveArtifact?await resolveArtifact():artifact;
       if(generation!==startGeneration.current)return;
       if(!selected)throw new Error(t('projects.runtimeDraftFailed'));
-      host.current.start(selected);setStatus(['projects.runtimeLoading']);
-    } catch (error) { setStatus(error instanceof Error ? error.message : String(error)); setActive(false); }
+      player.start(selected);setStatus(['projects.runtimeLoading']);
+    } catch (error) {
+      if (generation === startGeneration.current) {
+        setStatus(['projects.playtestFailed', {reason: error instanceof Error ? error.message : String(error)}]);
+        setActive(false);
+      }
+    }
   }
   function stop(){startGeneration.current++;host.current?.stop();setActive(false);setStatus(['projects.runtimeStopped']);}
   return <div className="runtime-preview">
-    <div className="runtime-toolbar"><div className="runtime-toolbar-state"><strong>{t('projects.playtest')}</strong>{toolbarStatus&&<span role="status">{toolbarStatus}</span>}</div><div className="runtime-toolbar-actions">
+    <div className="runtime-toolbar"><div className="runtime-toolbar-state"><strong>{t('projects.playtest')}</strong>{active&&statusText&&<span role="status">{statusText}</span>}</div><div className="runtime-toolbar-actions">
       {controls}
-      {active?<button onClick={stop}>{t('projects.stopPlaytest')}</button>:<button onClick={()=>void start()}>{t('projects.runGame')}</button>}
+      {active?<button onClick={stop}>{t('projects.stopPlaytest')}</button>:<button onClick={()=>void start()}>{t(failed?'projects.retryPlaytest':'projects.runGame')}</button>}
     </div></div>
     <div className="runtime-surface">
       <div className="runtime-host-surface" ref={container}/>
-      {!active&&<div className="runtime-empty-state">{t('projects.waitingForRun')}</div>}
+      {!active&&<div className="runtime-empty-state" role="status">{statusText || t('projects.waitingForRun')}</div>}
     </div>
     <details className="runtime-logs"><summary>{t('projects.logsTitle', {count: logs.length})}</summary><pre aria-label={t('projects.runtimeLogs')}>{logs.map((log, index) => <div key={index} className={log.level === 'error' ? 'error-text' : ''}>{log.message}</div>)}</pre></details>
   </div>;

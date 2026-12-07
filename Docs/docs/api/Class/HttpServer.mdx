@@ -4,6 +4,8 @@
 
 &emsp;&emsp;Represents an HTTP server that can handle requests and serve files.
 
+Every HTTP handler receives a `Request` whose boolean `localAccess` field indicates whether the server classified the request as local.
+
 ## localIP
 
 **Type:** Readonly Field.

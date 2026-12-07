@@ -25,6 +25,19 @@ SOFTWARE. */
 	const canvas = module.canvas || global.document?.getElementById("canvas");
 	const listeners = [];
 	const pressedKeys = new Map();
+	const legacyKeyCodes = {
+		8: "Backspace", 9: "Tab", 13: "Enter", 19: "Pause", 20: "CapsLock",
+		27: "Escape", 32: "Space", 33: "PageUp", 34: "PageDown", 35: "End",
+		36: "Home", 37: "ArrowLeft", 38: "ArrowUp", 39: "ArrowRight", 40: "ArrowDown",
+		45: "Insert", 46: "Delete", 93: "ContextMenu", 106: "NumpadMultiply",
+		107: "NumpadAdd", 109: "NumpadSubtract", 110: "NumpadDecimal", 111: "NumpadDivide",
+		144: "NumLock", 145: "ScrollLock",
+	};
+	const numpadKeyCodes = {
+		13: "NumpadEnter", 33: "Numpad9", 34: "Numpad3", 35: "Numpad1",
+		36: "Numpad7", 37: "Numpad4", 38: "Numpad8", 39: "Numpad6", 40: "Numpad2",
+		45: "Numpad0", 46: "NumpadDecimal",
+	};
 	const activePointers = new Map();
 	const pendingInputs = new Set();
 	let active = true;
@@ -32,6 +45,7 @@ SOFTWARE. */
 	let suspended = false;
 	let audioUnlocked = false;
 	let imeInput = null;
+	let imeWantsFocus = false;
 	let imeComposing = false;
 	let imeSkipCommit = "";
 	const warnedFeatures = new Set();
@@ -66,20 +80,24 @@ SOFTWARE. */
 		if (imeInput || !global.document?.body) return imeInput;
 		imeInput = global.document.createElement("textarea");
 		imeInput.id = "dora-ime-input";
+		imeInput.disabled = true;
 		imeInput.setAttribute("aria-label", "Game text input");
 		imeInput.autocapitalize = "off"; imeInput.autocomplete = "off"; imeInput.spellcheck = false;
 		Object.assign(imeInput.style, {position: "fixed", left: "0px", top: "0px", width: "1px", height: "1px", opacity: "0.01", padding: "0", border: "0", zIndex: "-1"});
 		listen(imeInput, "compositionstart", () => { imeComposing = true; imeSkipCommit = ""; });
 		listen(imeInput, "compositionupdate", event => {
+			if (imeInput.disabled) return;
 			const text = event.data || "";
 			if (new TextEncoder().encode(text).length < 32)
 				callEngine("dora_web_text_editing", "number", ["string", "number", "number"], [text, 0, Array.from(text).length]);
 		});
 		listen(imeInput, "compositionend", event => {
-			imeComposing = false; imeSkipCommit = event.data || ""; sendIMEText(imeSkipCommit); imeInput.value = "";
+			imeComposing = false;
+			if (imeInput.disabled) return;
+			imeSkipCommit = event.data || ""; sendIMEText(imeSkipCommit); imeInput.value = "";
 		});
 		listen(imeInput, "input", event => {
-			if (imeComposing) return;
+			if (imeInput.disabled || imeComposing) return;
 			const text = event.data || imeInput.value;
 			if (imeSkipCommit && text === imeSkipCommit) imeSkipCommit = "";
 			else sendIMEText(text);
@@ -95,9 +113,16 @@ SOFTWARE. */
 	function setIMEActive(value, focus = true) {
 		const input = ensureIMEInput();
 		if (!input) return false;
+		imeWantsFocus = value && focus;
+		const hadFocus = global.document.activeElement === input;
 		input.disabled = !value;
-		if (value && focus) input.focus({preventScroll: true});
-		else if (!value && global.document.activeElement === input) canvas?.focus?.({preventScroll: true});
+		if (!value) {
+			imeComposing = false;
+			imeSkipCommit = "";
+			input.value = "";
+		}
+		if (imeWantsFocus) input.focus({preventScroll: true});
+		else if (hadFocus) canvas?.focus?.({preventScroll: true});
 		return true;
 	}
 
@@ -153,6 +178,24 @@ SOFTWARE. */
 			warnOptional("audio resume", error);
 			return {supported: true, state: context?.state || "unavailable", unlocked: false, error: String(error)};
 		}
+	}
+
+	function restoreMissingKeyCode(event) {
+		// The SDL Web backend requires a DOM code before it can send a key event.
+		// Keep the original event so SDL can still cancel its browser action.
+		if ((event.code && event.code !== "Unidentified") ||
+			event.isComposing || event.keyCode === 229 || event.key === "Process") return;
+		const keyCode = event.keyCode || event.which;
+		const numpad = event.location === 3;
+		let code = numpad ? numpadKeyCodes[keyCode] : undefined;
+		code ||= legacyKeyCodes[keyCode];
+		if (keyCode >= 65 && keyCode <= 90) code = "Key" + String.fromCharCode(keyCode);
+		if (keyCode >= 48 && keyCode <= 57) code = (numpad ? "Numpad" : "Digit") + (keyCode - 48);
+		if (keyCode >= 96 && keyCode <= 105) code = "Numpad" + (keyCode - 96);
+		if (keyCode >= 112 && keyCode <= 123) code = "F" + (keyCode - 111);
+		const modifier = {16: "Shift", 17: "Control", 18: "Alt", 91: "Meta", 92: "Meta"}[keyCode];
+		if (modifier) code = modifier + (event.location === 2 || keyCode === 92 ? "Right" : "Left");
+		if (code) Object.defineProperty(event, "code", {value: code, configurable: true});
 	}
 
 	function syntheticKeyUp(entry) {
@@ -305,6 +348,7 @@ SOFTWARE. */
 	}
 
 	listen(global, "keydown", (event) => {
+		restoreMissingKeyCode(event);
 		if (!event.doraSyntheticRelease) pressedKeys.set(event.code || event.key, {
 			key: event.key,
 			code: event.code,
@@ -314,7 +358,10 @@ SOFTWARE. */
 		});
 		void unlockAudio();
 	}, true);
-	listen(global, "keyup", (event) => pressedKeys.delete(event.code || event.key), true);
+	listen(global, "keyup", (event) => {
+		restoreMissingKeyCode(event);
+		pressedKeys.delete(event.code || event.key);
+	}, true);
 	listen(canvas, "pointerdown", (event) => {
 		activePointers.set(event.pointerId, {
 			pointerType: event.pointerType,
@@ -332,10 +379,12 @@ SOFTWARE. */
 	}, true);
 	listen(canvas, "pointerup", (event) => {
 		activePointers.delete(event.pointerId);
-		// A canvas click transfers DOM focus away from the hidden text control.
-		// Restore it while Godot still owns IME; a subsequent Godot focus change
-		// disables the control through setIMEActive(false).
-		if (imeInput && !imeInput.disabled) imeInput.focus({preventScroll: true});
+		if (imeWantsFocus) {
+			imeInput.focus({preventScroll: true});
+		} else if (event.pointerType === "touch") {
+			// SDL cancels the default touch action, including click-to-focus in an iframe.
+			canvas.focus({preventScroll: true});
+		}
 	}, true);
 	listen(canvas, "pointercancel", (event) => activePointers.delete(event.pointerId), true);
 	listen(global, "blur", () => releaseInput("blur"));

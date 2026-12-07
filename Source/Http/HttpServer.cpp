@@ -922,8 +922,9 @@ static bool route_matches(const std::string& pattern, const std::string& path) {
 	}
 }
 
-static HttpServer::Request make_request(const DoraXrtHttpServerRequest* nativeRequest) {
+static HttpServer::Request make_request(const DoraXrtHttpServerRequest* nativeRequest, HttpPolicy::Access access) {
 	HttpServer::Request request;
+	request.localAccess = access == HttpPolicy::Access::Local;
 	// A timeout may return while a handler is still executing. Every Slice must
 	// therefore own backing data through copies of Request, including query data.
 	auto params = parse_query_pairs(nativeRequest->target);
@@ -1214,7 +1215,7 @@ bool HttpServer::start(int port) {
 		if (!contentType || !starts_with_ignore_ascii_case(contentType, "multipart/form-data"sv)) return 400;
 		auto access = web_request_access(nativeRequest->headers, nativeRequest->headerCount, self->_httpPort, self->_httpPort, self->_webAllowedHosts, nativeRequest->loopbackPeer);
 		if (access == HttpPolicy::Access::Denied) return 403;
-		auto request = make_request(nativeRequest);
+		auto request = make_request(nativeRequest, access);
 		auto origin = find_header(request, "Origin"_slice);
 		auto fetchSite = find_header(request, "Sec-Fetch-Site"_slice);
 		if (HttpPolicy::needsAuthentication(access, false, origin.has_value(), fetchSite ? fetchSite->toString() : ""s, false)
@@ -1229,9 +1230,9 @@ bool HttpServer::start(int port) {
 			set_response(nativeResponse, 403, R"({"success":false,"message":"request host or origin is not allowed"})"s, "application/json"s);
 			return true;
 		}
-		auto request = make_request(nativeRequest);
+		auto request = make_request(nativeRequest, access);
 		auto path = request.path.toString();
-		if (path == "/native-game/sign" && access != HttpPolicy::Access::Local) {
+		if (path == "/native-game/sign" && !request.localAccess) {
 			set_response(nativeResponse, 403, R"({"success":false,"message":"APK signing requires a loopback connection to Dora"})"s, "application/json"s);
 			return true;
 		}

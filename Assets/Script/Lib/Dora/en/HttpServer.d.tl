@@ -1,6 +1,9 @@
 -- The HTTP request object.
 local record Request
 
+	-- Whether the server classified this request as local.
+	const localAccess: boolean
+
 	-- A table containing the request headers.
 	headers: {string: string}
 

@@ -327,7 +327,7 @@ void *open(const DoraGodotConfig *config) {
     print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d",uint64_t(runtime.instance->get_instance_id()),uint64_t(runtime.tree->get_instance_id())));
 #endif
     runtime.tree->set_pause(false);
-    runtime.root->set_transparent_background(true); runtime.root->set_disable_input(false);
+    runtime.root->set_disable_input(false);
     for (int i=0;i<3;++i) { runtime.instance->iteration(); if (!draw()) { runtime.error="Godot warmup draw failed"; return nullptr; } }
     RID texture=output.texture(runtime.root);
     runtime.source=(uint32_t)RenderingServer::get_singleton()->texture_get_native_handle(texture);
@@ -472,7 +472,14 @@ int can_advance(void *handle,uint32_t slot,uint64_t read) { return valid(handle)
 int consumer_begin(void *handle,uint32_t slot,uint64_t sequence) { return valid(handle) && dora_gl_consumer_begin(runtime.transport,slot,sequence); }
 int consumer_end(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && dora_gl_consumer_end(runtime.transport,slot,read); }
 }
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+int godot_get_apk_crypto_api(uint32_t requested, DoraGodotAPI* api);
+#endif
+
 extern "C" DORA_GODOT_EXPORT int dora_godot_get_api(uint32_t requested,DoraGodotAPI *api) {
+#ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
+    if (requested != DORA_GODOT_ABI_VERSION) return godot_get_apk_crypto_api(requested, api);
+#endif
     if (requested!=DORA_GODOT_ABI_VERSION || !api || api->size<sizeof(*api)) return 0;
     *api={sizeof(*api),DORA_GODOT_ABI_VERSION,version,open,last_error,get_slot,advance,input,set_paused,restart_scene,close,shutdown}; return 1;
 }

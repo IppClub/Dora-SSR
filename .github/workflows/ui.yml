@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/ui.yml'
       - 'Tools/dora-dora/**'
+      - 'Assets/Script/Lib/Agent/Config/ProviderPresets.ts'
       - 'Studio/package.json'
       - 'Studio/pnpm-lock.yaml'
       - 'Studio/pnpm-workspace.yaml'
@@ -24,6 +25,7 @@ on:
     paths:
       - '.github/workflows/ui.yml'
       - 'Tools/dora-dora/**'
+      - 'Assets/Script/Lib/Agent/Config/ProviderPresets.ts'
       - 'Studio/package.json'
       - 'Studio/pnpm-lock.yaml'
       - 'Studio/pnpm-workspace.yaml'

@@ -1,18 +1,20 @@
+import { goTheme } from "Dev/Mobile/Theme";
 import { React, reference, toNode } from "DoraX";
 import { App, DB, Director, HttpServer, Node, Vec2 } from "Dora";
 import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
-import { RoundedSurface } from "Dev/Mobile/Visual";
+import { GoIcon, SceneSurface as RoundedSurface } from "Dev/Mobile/Visual";
 
 interface PlayOverlayOptions {
 	onExit: (this: void) => void;
 	onRuntimeError?: (this: void, message: string) => void;
 }
 
-const fontName = "sarasa-mono-sc-regular";
+const fontName = goTheme.font;
 const expandedWidth = 108;
 const collapsedTouchWidth = 26;
-const handleWidth = 6;
+const handleWidth = 8;
+const handleIconSize = 10;
 const controlHeight = 44;
 const collapseDelay = 3;
 const dragThreshold = 5;
@@ -118,14 +120,17 @@ export function startMobilePlayOverlay(options: PlayOverlayOptions) {
 					else { expanded = true; gamepadExit = false; expandedTime = 0; render(); }
 				}}>
 				{expanded ? <node>
-					<RoundedSurface width={controlWidth} height={controlHeight} radius={12}
-						topColor={0xe8313336} bottomColor={0xe8141517}
-						borderWidth={1} borderColor={0x88ffffff} shadow={true} />
-					<label x={controlWidth / 2} y={gamepadExit ? 29 : controlHeight / 2} fontName={fontName}
-						fontSize={math.floor(14 * mobileFontScale)} text={zh ? "退出试玩" : "Exit"} color3={0xf4f1e8} />
-					{gamepadExit ? <label x={controlWidth / 2} y={11} fontName={fontName} fontSize={10} text="Back + Start" color3={0xffcc33} /> : undefined}
-				</node> : <RoundedSurface x={collapsedTouchWidth - handleWidth} y={5} width={handleWidth} height={controlHeight - 10}
-					radius={3} fillColor={0x99ffffff} />}
+					<RoundedSurface width={controlWidth} height={controlHeight} radius={goTheme.radius}
+						fillColor={goTheme.panelRaised} borderWidth={goTheme.borderWidth} borderColor={goTheme.buttonBorder} />
+					<GoIcon name="exit" x={9} y={gamepadExit ? 21 : 13} size={18} color={goTheme.brand} />
+					<label x={(controlWidth + 26) / 2} y={gamepadExit ? 29 : controlHeight / 2} fontName={fontName}
+						fontSize={math.floor(14 * mobileFontScale)} text={zh ? "退出试玩" : "Exit"} color3={goTheme.text} />
+					{gamepadExit ? <label x={controlWidth / 2} y={10} fontName={fontName} fontSize={10} text="Back + Start" color3={goTheme.muted} /> : undefined}
+				</node> : <node x={collapsedTouchWidth - handleWidth} y={6}>
+					<RoundedSurface width={handleWidth + 5} height={controlHeight - 12} radius={5}
+						fillColor={0xc0242424} borderWidth={goTheme.borderWidth} borderColor={goTheme.buttonBorder} />
+					<GoIcon name="back" x={(handleWidth - handleIconSize) / 2} y={11} size={handleIconSize} color={goTheme.brand} />
+				</node>}
 			</node>
 		</node>);
 		if (scene) host.addChild(scene);

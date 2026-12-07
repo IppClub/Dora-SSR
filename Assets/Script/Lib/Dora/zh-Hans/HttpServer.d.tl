@@ -1,6 +1,9 @@
 -- 代表一个HTTP请求对象。
 local record Request
 
+	-- 服务端是否将此请求判定为本机请求。
+	const localAccess: boolean
+
 	-- 包含请求头信息的表。
 	headers: {string: string}
 

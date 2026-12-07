@@ -25,6 +25,8 @@ void dora_3d_directional_light_set_shadow_normal_bias(uint64_t node, float bias)
 float dora_3d_directional_light_get_shadow_normal_bias(uint64_t node);
 void dora_3d_directional_light_set_shadow_softness(uint64_t node, float softness);
 float dora_3d_directional_light_get_shadow_softness(uint64_t node);
+void dora_3d_directional_light_set_shadow_distance(uint64_t node, float value);
+float dora_3d_directional_light_get_shadow_distance(uint64_t node);
 int32_t dora_3d_point_light_create(uint64_t node);
 void dora_3d_point_light_set_color(uint64_t node, float r, float g, float b);
 void dora_3d_point_light_get_color(uint64_t node, float* out);
@@ -32,6 +34,17 @@ void dora_3d_point_light_set_intensity(uint64_t node, float intensity);
 float dora_3d_point_light_get_intensity(uint64_t node);
 void dora_3d_point_light_set_range(uint64_t node, float range);
 float dora_3d_point_light_get_range(uint64_t node);
+int32_t dora_3d_spot_light_create(uint64_t node);
+void dora_3d_spot_light_set_color(uint64_t node, float r, float g, float b);
+void dora_3d_spot_light_get_color(uint64_t node, float* out);
+void dora_3d_spot_light_set_intensity(uint64_t node, float intensity);
+float dora_3d_spot_light_get_intensity(uint64_t node);
+void dora_3d_spot_light_set_range(uint64_t node, float range);
+float dora_3d_spot_light_get_range(uint64_t node);
+void dora_3d_spot_light_set_inner_angle(uint64_t node, float value);
+float dora_3d_spot_light_get_inner_angle(uint64_t node);
+void dora_3d_spot_light_set_outer_angle(uint64_t node, float value);
+float dora_3d_spot_light_get_outer_angle(uint64_t node);
 }
 #endif // DORA_NO_RUST
 
@@ -138,6 +151,20 @@ float DirectionalLight3D::getShadowSoftness() const noexcept {
 #endif
 }
 
+void DirectionalLight3D::setShadowDistance(float value) {
+#ifndef DORA_NO_RUST
+	dora_3d_directional_light_set_shadow_distance(getHandle(), value);
+#endif
+}
+
+float DirectionalLight3D::getShadowDistance() const noexcept {
+#ifndef DORA_NO_RUST
+	return dora_3d_directional_light_get_shadow_distance(getHandle());
+#else
+	return 0.0f;
+#endif
+}
+
 bool PointLight3D::init() {
 	if (!Node3D::init()) return false;
 #ifdef DORA_NO_RUST
@@ -192,6 +219,93 @@ void PointLight3D::setRange(float range) {
 float PointLight3D::getRange() const noexcept {
 #ifndef DORA_NO_RUST
 	return dora_3d_point_light_get_range(getHandle());
+#else
+	return 0.0f;
+#endif
+}
+
+bool SpotLight3D::init() {
+	if (!Node3D::init()) return false;
+#ifdef DORA_NO_RUST
+	setAsManaged();
+	return false;
+#else
+	if (dora_3d_spot_light_create(getHandle()) == 0) {
+		setAsManaged();
+		return false;
+	}
+	return true;
+#endif
+}
+
+void SpotLight3D::setColor(Color3 color) {
+#ifndef DORA_NO_RUST
+	auto value = color.toVec3();
+	dora_3d_spot_light_set_color(getHandle(), value.x, value.y, value.z);
+#endif
+}
+
+Color3 SpotLight3D::getColor() const noexcept {
+#ifndef DORA_NO_RUST
+	float value[3] = {};
+	dora_3d_spot_light_get_color(getHandle(), value);
+	return Color3{Vec3{value[0], value[1], value[2]}};
+#else
+	return Color3{};
+#endif
+}
+
+void SpotLight3D::setIntensity(float intensity) {
+#ifndef DORA_NO_RUST
+	dora_3d_spot_light_set_intensity(getHandle(), intensity);
+#endif
+}
+
+float SpotLight3D::getIntensity() const noexcept {
+#ifndef DORA_NO_RUST
+	return dora_3d_spot_light_get_intensity(getHandle());
+#else
+	return 0.0f;
+#endif
+}
+
+void SpotLight3D::setRange(float range) {
+#ifndef DORA_NO_RUST
+	dora_3d_spot_light_set_range(getHandle(), range);
+#endif
+}
+
+float SpotLight3D::getRange() const noexcept {
+#ifndef DORA_NO_RUST
+	return dora_3d_spot_light_get_range(getHandle());
+#else
+	return 0.0f;
+#endif
+}
+
+void SpotLight3D::setInnerAngle(float value) {
+#ifndef DORA_NO_RUST
+	dora_3d_spot_light_set_inner_angle(getHandle(), value);
+#endif
+}
+
+float SpotLight3D::getInnerAngle() const noexcept {
+#ifndef DORA_NO_RUST
+	return dora_3d_spot_light_get_inner_angle(getHandle());
+#else
+	return 0.0f;
+#endif
+}
+
+void SpotLight3D::setOuterAngle(float value) {
+#ifndef DORA_NO_RUST
+	dora_3d_spot_light_set_outer_angle(getHandle(), value);
+#endif
+}
+
+float SpotLight3D::getOuterAngle() const noexcept {
+#ifndef DORA_NO_RUST
+	return dora_3d_spot_light_get_outer_angle(getHandle());
 #else
 	return 0.0f;
 #endif

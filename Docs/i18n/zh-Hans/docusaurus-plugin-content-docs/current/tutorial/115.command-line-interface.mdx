@@ -50,7 +50,7 @@ Dora cli log
 Dora cli log -n 100
 ```
 
-`log` 默认输出最后 100 行日志。使用 `-n` 可以指定其它正整数行数。
+`log` 默认输出最后 20 行日志。使用 `-n` 可以指定其它正整数行数。
 
 ## 2. 命令速查
 
@@ -82,6 +82,7 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
+JSON output: --json on build, buildrun, run, stop, status, log, and export
 ```
 
 在分组命令后使用 `-h` 或 `--help` 可以查看详细说明：
@@ -95,9 +96,44 @@ Dora cli rust run --help
 
 `agent` 命令用于隔离的 Agent 引擎：`status` 查看状态，`reload` 重载，`preview` 运行项目并按指定时间截图，`command` 从 JSON 文件读取 Lua 或 Git 请求，`log` 查看服务日志。这组命令在标准输出返回 JSON；其中 Agent 运行时操作与普通 `run`、`stop` 控制的交互引擎相互独立。
 
+## JSON 输出与退出码 {#json-output}
+
+`build`、`buildrun`、`run`、`stop`、`status`、`log` 和 `export` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
+
+```sh
+Dora cli build -p ./MyGame --json
+Dora cli status --json
+Dora cli export windows -p ./MyGame --json
+```
+
+目录内没有需要编译的文件时，例如纯 Lua 项目，构建成功并返回 `skipped: true`。显式指定的文件不存在或类型不受支持时，构建仍然失败。
+
+```json
+{"success":true,"command":"build","result":{"attempted":0,"failed":0,"skipped":true}}
+```
+
+| 命令 | 结果 |
+| --- | --- |
+| `build` | 构建摘要，包含尝试和失败的目标数 `attempted` 和 `failed`。成功时包含 `skipped`，有诊断时包含 `diagnostics`。一次构建目标可以包含多个 TypeScript 文件。失败时可能返回部分摘要。 |
+| `buildrun` | `build` 包含构建摘要，`run` 包含启动结果。构建失败时跳过启动，并在有摘要时返回摘要。 |
+| `run` | `target` 为启动器报告的目标或 CLI 请求的目标。 |
+| `stop` | 没有项目在运行时也算成功，此时 `stopped: false`。 |
+| `status` | 服务详情，包括 `version`、`platform`、`writablePath` 和 `running`。服务无法连接时返回失败。 |
+| `log` | `log` 包含请求的日志尾部内容。 |
+| `export` | 返回 `format` 和绝对路径 `output`，生成 Android 签名密钥时还返回 `signingKeyPath`。 |
+
+程序可以根据错误码决定如何处理。编译器和运行时的诊断信息可能包含多行。
+
+| 错误码 | 含义 |
+| --- | --- |
+| `INVALID_ARGUMENT`、`INVALID_PROJECT`、`INVALID_TARGET` | 命令参数、项目路径或显式指定的构建目标无效。 |
+| `DORA_SERVICE_UNAVAILABLE`、`HTTP_ERROR`、`INVALID_RESPONSE` | 连接失败、HTTP 请求失败或服务响应格式异常。 |
+| `BUILD_FAILED`、`RUN_FAILED`、`STOP_FAILED`、`STATUS_FAILED`、`LOG_FAILED`、`EXPORT_FAILED` | 请求通过验证后，操作执行失败。 |
+| `CLI_ERROR` | CLI 发生意外错误。 |
+
 ## 导出游戏 {#export-a-game}
 
-先在同一台电脑正常启动 Dora。导出命令连接本机的回环 HTTP 服务，无需打开浏览器。在 Dora 工作区中选择项目文件夹，并先编译需要构建的源码。Web 导出要求项目根目录有 `init.lua`，例如编译 `init.ts` 等受支持的脚本入口后即可生成。模板和分发要求见[项目打包指南](./130.game-app-pack.mdx)。
+先在同一台电脑正常启动 Dora。导出命令连接本机的回环 HTTP 服务，无需打开浏览器。导出前先编译需要构建的源码；项目可以位于 Dora 工作区之外。Web 导出要求项目根目录有 `init.lua`，例如编译 `init.ts` 等受支持的脚本入口后即可生成。模板和分发要求见[项目打包指南](./130.game-app-pack.mdx)。
 
 ```sh
 Dora cli export --help

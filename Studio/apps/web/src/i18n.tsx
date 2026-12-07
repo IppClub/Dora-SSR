@@ -1,3 +1,4 @@
+import {readStaticStudioLink, staticStudio} from './static-mode';
 import type {AgentComposerLabels, SharedAgentQuestionnaireLabels} from '@dora-studio/agent-ui';
 import {createInstance} from 'i18next';
 import {I18nextProvider, useTranslation} from 'react-i18next';
@@ -9,8 +10,17 @@ const preference = 'dora-studio-interface-language';
 
 function initialLocale(): StudioLocale {
   try {
+    const requested = staticStudio ? readStaticStudioLink(new URL(location.href)).lang : null;
+    if (requested === 'zh' || requested === 'en') return requested;
     const stored = localStorage.getItem(preference);
     if (stored === 'en' || stored === 'zh') return stored;
+    if (staticStudio) {
+      if (document.referrer) {
+        const from = new URL(document.referrer);
+        if (from.origin === location.origin) return from.pathname.split('/').includes('zh-Hans') ? 'zh' : 'en';
+      }
+      return navigator.language.startsWith('zh') ? 'zh' : 'en';
+    }
   } catch { /* Keep Studio usable with browser storage disabled. */ }
   return 'zh';
 }
