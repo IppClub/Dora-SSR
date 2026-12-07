@@ -257,6 +257,7 @@ struct Path
 	static string getName(String path);
 	static string getFilename(String path);
 	static string getRelative(String path, String target);
+	static string resolveWithin(String path, String root);
 	static string replaceExt(String path, String newExt);
 	static string replaceFilename(String path, String newFile);
 };

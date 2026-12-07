@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Common/Utils.h"
+#include "Common/PathPolicy.h"
 
 #include "Basic/Application.h"
 #include "Basic/Director.h"
@@ -127,6 +128,10 @@ std::string Path::getFilename(String path) {
 
 std::string Path::getRelative(String path, String target) {
 	return fs::path(path.toString()).lexically_relative(target.toString()).string();
+}
+
+std::string Path::resolveWithin(String path, String root) {
+	return PathPolicy::resolveWithin(path.toString(), root.toString());
 }
 
 std::string Path::replaceExt(String path, String newExt) {
