@@ -1433,7 +1433,7 @@ end
 local function installTsProject(options)
 	local project = ensureProject(options)
 	print("Installing Dora SSR TypeScript support in " .. project .. "...")
-	local assets = postJson(options, "/assets", {})
+	local assets = postJson(options, "/assets", {language = options.language})
 	if type(assets.children) ~= "table" or type(assets.children[1]) ~= "table" or type(assets.children[1].key) ~= "string" then
 		fail("Unexpected /assets response: missing builtin asset tree.")
 	end
