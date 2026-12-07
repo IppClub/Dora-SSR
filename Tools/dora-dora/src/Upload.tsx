@@ -150,12 +150,28 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 		try { checkUploadSize(file); return true; }
 		catch (error) { reportUploadError(error, file.name); return false; }
 	};
+	const convertUploadedVideo = useCallback(async (path: string, name: string, converting: () => void) => {
+		if (!/\.mp4$/i.test(name)) return true;
+		converting();
+		try {
+			const result = await Service.convertVideo(Info.path.join(path, name));
+			if (result.success && result.path) {
+				prop.onUploaded(path, name.replace(/\.mp4$/i, '.ogv'), false);
+				notification.success({ title: t('upload.videoReady'), description: t('upload.videoUse', { path: result.path }), duration: 0 });
+				return true;
+			}
+			notification.error({ title: t('upload.videoNotReady'), description: t(`upload.videoErrors.${result.code ?? 'connection'}`), duration: 0 });
+		} catch {
+			notification.error({ title: t('upload.videoNotReady'), description: t('upload.videoErrors.connection'), duration: 0 });
+		}
+		return false;
+	}, [prop, notification, t]);
 
 	const folderQueueRef = useRef<FolderUploadQueue<FolderUploadJob> | null>(null);
-	const folderCallbacksRef = useRef({ onUploaded: prop.onUploaded, reportError: reportUploadError });
+	const folderCallbacksRef = useRef({ onUploaded: prop.onUploaded, reportError: reportUploadError, convertUploadedVideo });
 	useEffect(() => {
-		folderCallbacksRef.current = { onUploaded: prop.onUploaded, reportError: reportUploadError };
-	}, [prop.onUploaded, reportUploadError]);
+		folderCallbacksRef.current = { onUploaded: prop.onUploaded, reportError: reportUploadError, convertUploadedVideo };
+	}, [prop.onUploaded, reportUploadError, convertUploadedVideo]);
 
 	useEffect(() => {
 		const finish = (job: FolderUploadJob, status: 'done' | 'error') => {
@@ -184,8 +200,13 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 					}
 				});
 				if (signal.aborted) return;
-				finish(job, 'done');
 				folderCallbacksRef.current.onUploaded(job.path, job.name, false);
+				const converted = await folderCallbacksRef.current.convertUploadedVideo(job.path, job.name, () => {
+					const entry = draggerFilesRef.current.get(job.uid);
+					if (entry) draggerFilesRef.current.set(job.uid, { ...entry, phase: 'converting' });
+					draggerDirtyRef.current = true;
+				});
+				finish(job, converted ? 'done' : 'error');
 			},
 			error(job, error) {
 				finish(job, 'error');
@@ -211,7 +232,7 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 	};
 	const [fileList, setFileList] = useState<UploadFile[]>([]);
 	const [uploading, setUploading] = useState(false);
-	const [uploadProgress, setUploadProgress] = useState({ percent: 0, phase: 'hashing' as UploadPhase });
+	const [uploadProgress, setUploadProgress] = useState({ percent: 0, phase: 'hashing' as UploadPhase | 'converting' });
 
 	// 文本创建文件相关状态
 	const [textContent, setTextContent] = useState('');
@@ -252,6 +273,7 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 				await uploadFile(uploadPath, file, undefined, (percent, phase) => setUploadProgress({ percent, phase }));
 				prop.onUploaded(prop.path, file.name, false);
 				setFileList(prev => prev.filter(item => item.uid !== file.uid));
+				await convertUploadedVideo(prop.path, file.name, () => setUploadProgress({ percent: 0, phase: 'converting' }));
 			}
 			message.success(t('upload.success'));
 		} catch (error) {
@@ -365,12 +387,12 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 									<Upload {...uprops}>
 										<Button type="primary" icon={<UploadOutlined />}>{t("upload.selectFile")}</Button>
 									</Upload>
-									{fileList.length > 0 ? (
+									{fileList.length > 0 || uploading ? (
 										<Button
 											onClick={handleUpload}
 											loading={uploading}
 										>
-											{uploading ? `${t(`upload.${uploadProgress.phase}`)} ${uploadProgress.percent.toFixed(0)}%` : `${t('upload.startUpload')} (${fileList.length})`}
+											{uploading ? (uploadProgress.phase === 'converting' ? t('upload.converting') : `${t(`upload.${uploadProgress.phase}`)} ${uploadProgress.percent.toFixed(0)}%`) : `${t('upload.startUpload')} (${fileList.length})`}
 										</Button>
 									) : null}
 								</Space>

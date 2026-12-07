@@ -8463,4 +8463,8 @@ end) -- 3485
 HttpServer:postSchedule("/native-game/sign", function(req) -- 3486
 	return handleNativeExport(req, true) -- 3486
 end) -- 3486
+HttpServer:postSchedule("/video/convert", function(req) -- 3488
+	local VideoImport = require("Script.Dev.VideoImport") -- 3489
+	return VideoImport.convert(req.body and req.body.path) -- 3490
+end) -- 3488
 return _module_0 -- 1

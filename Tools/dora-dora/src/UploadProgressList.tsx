@@ -12,7 +12,7 @@ export interface UploadProgressFile {
 	name: string;
 	status: 'uploading' | 'done' | 'error';
 	percent: number;
-	phase?: UploadPhase;
+	phase?: UploadPhase | 'converting';
 }
 
 const ROW_HEIGHT = 64;
@@ -35,9 +35,9 @@ const UploadProgressRow = memo(({ file, index, total }: { file: UploadProgressFi
 				flex: 1, minWidth: 0, overflow: 'hidden', whiteSpace: 'nowrap',
 				textOverflow: 'ellipsis', color: Color.TextPrimary, fontSize: 13,
 			}}>{file.name}{uploading && file.phase ? ` · ${t(`upload.${file.phase}`)}` : ''}</span>
-			{uploading && <span style={{ color: Color.TextSecondary, fontSize: 12 }}>{Math.round(file.percent)}%</span>}
+			{uploading && file.phase !== 'converting' && <span style={{ color: Color.TextSecondary, fontSize: 12 }}>{Math.round(file.percent)}%</span>}
 		</div>
-		{uploading && <Progress percent={Math.round(file.percent)} status={file.phase ? 'active' : 'normal'}
+		{uploading && file.phase !== 'converting' && <Progress percent={Math.round(file.percent)} status={file.phase ? 'active' : 'normal'}
 			strokeColor={Color.Primary} showInfo={false} size="small" />}
 	</div>;
 });
