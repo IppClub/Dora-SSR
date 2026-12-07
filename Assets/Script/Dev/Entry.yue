@@ -829,9 +829,11 @@ export setWorkspace = (path) ->
 		sleep!
 		reloadDevEntry!
 
-export chooseWorkspace = (callback) ->
+export chooseWorkspace = (callback, allowedConnections = nil) ->
 	App\openFileDialog true, (path) ->
 		return callback success: false, cancelled: true if path == ""
+		if allowedConnections and HttpServer.wsConnectionCount > allowedConnections
+			return callback success: false, code: "WEB_IDE_CONNECTED"
 		relPath = Path\getRelative Content.assetPath, path
 		if "" == relPath or ".." == relPath\sub 1, 2
 			setWorkspace path

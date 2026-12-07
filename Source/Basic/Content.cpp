@@ -96,7 +96,8 @@ static bool isBinaryData(const uint8_t* data, size_t size) {
 }
 
 static void trimTrailingSlashes(std::string& str) {
-	while (!str.empty() && (str.back() == '\\' || str.back() == '/')) {
+	const auto rootLength = fs::path(str).root_path().string().size();
+	while (str.size() > rootLength && (str.back() == '\\' || str.back() == '/')) {
 		str.pop_back();
 	}
 }
@@ -319,7 +320,7 @@ std::list<std::string> Content::getAllFiles(String path) {
 	if (Content::isFileExist(fullPath)) {
 		fs::path parentPath = fullPath;
 		std::error_code err;
-		for (const auto& item : fs::recursive_directory_iterator(parentPath, err)) {
+		for (const auto& item : fs::recursive_directory_iterator(parentPath, fs::directory_options::skip_permission_denied, err)) {
 			bool isDir = item.is_directory(err);
 			if (err) {
 				Warn("failed to get entry of \"{}\" due to \"{}\".", item.path().string(), err.message());

@@ -777,7 +777,7 @@ export interface WorkspaceResponse {
 	code?: string;
 };
 export const workspace = async (action: "choose" | "default"): Promise<WorkspaceResponse> => {
-	if (action === "default") return post<WorkspaceResponse>("/workspace", { action });
+	const embedded = isNativeIDE();
 	// The authentication WebSocket wrapper does not expose static constants.
 	if (webSocket?.readyState !== 1) return { success: false };
 	const requestId = `${importIDEClientId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -790,7 +790,7 @@ export const workspace = async (action: "choose" | "default"): Promise<Workspace
 	eventEmitter.on("WorkspaceResult", onResult);
 	eventEmitter.on(WsCloseEvent, onClose);
 	try {
-		const accepted = await post<WorkspaceResponse>("/workspace", { action, requestId });
+		const accepted = await post<WorkspaceResponse>("/workspace", { action, requestId, embedded });
 		return accepted.success ? await result : accepted;
 	} finally {
 		eventEmitter.off("WorkspaceResult", onResult);

@@ -798,6 +798,7 @@ export default function PersistentDrawerLeft() {
 	const [openFilter, setOpenFilter] = useState(false);
 	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools" | "settings">("explorer");
 	const [workspaceChanging, setWorkspaceChanging] = useState(false);
+	const workspaceRefreshPending = useRef(false);
 	const [filterOptionCount, setFilterOptionCount] = useState(0);
 	const [filterOptionsLoading, setFilterOptionsLoading] = useState(false);
 	const filterOptionsRequestRef = useRef<{
@@ -1292,6 +1293,13 @@ export default function PersistentDrawerLeft() {
 		Service.addWSOpenListener(() => {
 			addAlert(t("log.open"), "success");
 			setWebSocketState("connected");
+			if (workspaceRefreshPending.current) {
+				workspaceRefreshPending.current = false;
+				void loadAssets([]).then(root => {
+					if (root) setExpandedKeys([root.key]);
+				});
+				void loadEntries(true);
+			}
 		});
 		Service.addWSCloseListener(() => {
 			addAlert(t("log.close"), "error");
@@ -1402,8 +1410,10 @@ export default function PersistentDrawerLeft() {
 		setWorkspaceChanging(true);
 		try {
 			const result = await Service.workspace(action);
+			if (result.success) workspaceRefreshPending.current = true;
 			if (!result.success && !result.cancelled) {
-				addAlert(t(result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed"), "error");
+				addAlert(t(result.code === "WEB_IDE_CONNECTED" ? "settings.webIDEConnected"
+					: result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed"), "error");
 			}
 		} catch {
 			addAlert(t("settings.changeFailed"), "error");

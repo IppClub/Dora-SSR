@@ -3968,32 +3968,44 @@ HttpServer:post("/workspace", function(req) -- 1520
 					action = _obj_0.action -- 1523
 				end -- 1523
 			end -- 1523
-			if action ~= nil then -- 1523
-				if "choose" == action then -- 1525
-					local requestId = req.body.requestId -- 1526
-					if not (type(requestId) == "string") then -- 1527
-						return invalidArguments -- 1527
-					end -- 1527
-					thread(function() -- 1530
-						sleep() -- 1531
-						return Entry.chooseWorkspace(function(result) -- 1532
-							result.name = "WorkspaceResult" -- 1533
-							result.requestId = requestId -- 1534
-							return emit("AppWS", "Send", json.encode(result)) -- 1535
-						end) -- 1532
-					end) -- 1530
-					return { -- 1536
-						success = true -- 1536
-					} -- 1536
-				elseif "default" == action then -- 1537
-					thread(function() -- 1538
-						sleep() -- 1539
-						return Entry.setWorkspace(Content.appPath) -- 1540
-					end) -- 1538
-					return { -- 1541
-						success = true -- 1541
-					} -- 1541
+			local requestId -- 1523
+			do -- 1523
+				local _obj_0 = req.body -- 1523
+				local _type_1 = type(_obj_0) -- 1523
+				if "table" == _type_1 or "userdata" == _type_1 then -- 1523
+					requestId = _obj_0.requestId -- 1523
+				end -- 1523
+			end -- 1523
+			if action ~= nil and requestId ~= nil then -- 1523
+				if not (("choose" == action or "default" == action) and type(requestId) == "string") then -- 1524
+					return invalidArguments -- 1524
 				end -- 1524
+				local allowedConnections = req.body.embedded == true and 1 or 0 -- 1526
+				thread(function() -- 1528
+					sleep() -- 1529
+					local finish -- 1530
+					finish = function(result) -- 1530
+						result.name = "WorkspaceResult" -- 1531
+						result.requestId = requestId -- 1532
+						return emit("AppWS", "Send", json.encode(result)) -- 1533
+					end -- 1530
+					if action == "choose" then -- 1534
+						return Entry.chooseWorkspace(finish, allowedConnections) -- 1535
+					elseif HttpServer.wsConnectionCount > allowedConnections then -- 1536
+						return finish({ -- 1537
+							success = false, -- 1537
+							code = "WEB_IDE_CONNECTED" -- 1537
+						}) -- 1537
+					else -- 1539
+						Entry.setWorkspace(Content.appPath) -- 1539
+						return finish({ -- 1540
+							success = true -- 1540
+						}) -- 1540
+					end -- 1534
+				end) -- 1528
+				return { -- 1541
+					success = true -- 1541
+				} -- 1541
 			end -- 1523
 		end -- 1523
 	end -- 1523
