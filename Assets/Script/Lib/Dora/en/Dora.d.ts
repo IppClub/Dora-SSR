@@ -1386,7 +1386,7 @@ export function Sequence(this: void, ...actions: ActionDef[]): ActionDef;
 /**
  * Create a frame animation with frames count for each frame. Can only be performed on a Sprite node.
  * @param clipStr The string containing format for loading a texture file.
- * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+ * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
  * @param duration The total duration of the animation.
  * @param frames [optional] The number of frames for each frame. The number of frames should match the number of frames in the clip.
  * @returns Returns a new action definition.
@@ -7484,7 +7484,7 @@ interface SpriteClass {
 	/**
 	 * A method for creating Sprite object.
 	 * @param clipStr The string containing format for loading a texture file.
-	 * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+	 * Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
 	 * @returns A new instance of the Sprite class.
 	 */
 	(this: void, clipStr: string): Sprite | undefined;

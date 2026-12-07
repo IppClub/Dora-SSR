@@ -1605,7 +1605,7 @@ value class ActionDef {
 	///
 	/// # Arguments
 	///
-	/// * `clipStr` - The name of the image clip, which is a sprite sheet. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+	/// * `clipStr` - The name of the image clip, which is a sprite sheet. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
 	/// * `duration` - The duration of the action.
 	///
 	/// # Returns
@@ -1616,7 +1616,7 @@ value class ActionDef {
 	///
 	/// # Arguments
 	///
-	/// * `clipStr` - The name of the image clip, which is a sprite sheet. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+	/// * `clipStr` - The name of the image clip, which is a sprite sheet. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
 	/// * `duration` - The duration of the action.
 	/// * `frames` - The number of frames for each frame.
 	///
@@ -2240,7 +2240,7 @@ interface object class Sprite : public INode
 	///
 	/// # Arguments
 	///
-	/// * `clip_str` - The string containing format for loading a texture file. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, dds, pvr, ktx.
+	/// * `clip_str` - The string containing format for loading a texture file. Can be "Image/file.png" and "Image/items.clip|itemA". Supports image file format: jpg, png, webp (static), dds, pvr, ktx.
 	///
 	/// # Returns
 	///
