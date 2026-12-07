@@ -367,77 +367,79 @@ function ____exports.validateAgentToolInput(tool, input) -- 91
 				value.cwd = __TS__StringTrim(value.cwd) -- 256
 			end -- 256
 		end -- 256
-		value.timeoutSeconds = clampInteger(value.timeoutSeconds, mode == "lua" and 30 or 600, 1, mode == "lua" and 600 or 1800) -- 258
-		return {success = true, value = value} -- 259
-	end -- 259
-	if tool == "spawn_agent" then -- 259
-		local prompt = type(value.prompt) == "string" and __TS__StringTrim(value.prompt) or "" -- 262
-		if prompt ~= "" then -- 262
-			if value.status ~= nil or value.limit ~= nil or value.offset ~= nil or value.query ~= nil then -- 262
-				return {success = false, message = "spawn_agent spawn form cannot combine the list filters (status/limit/offset/query)"} -- 266
-			end -- 266
-			local title = type(value.title) == "string" and __TS__StringTrim(value.title) or "" -- 268
-			if title == "" then -- 268
-				return {success = false, message = "spawn_agent spawn form requires title"} -- 269
-			end -- 269
-			value.prompt = prompt -- 270
-			value.title = title -- 271
-			if type(value.expectedOutput) == "string" then -- 271
-				value.expectedOutput = __TS__StringTrim(value.expectedOutput) -- 272
-			end -- 272
-			if __TS__ArrayIsArray(value.filesHint) then -- 272
-				value.filesHint = __TS__ArrayMap( -- 274
-					__TS__ArrayFilter( -- 274
-						value.filesHint, -- 274
-						function(____, item) return type(item) == "string" end -- 274
-					), -- 274
-					function(____, item) return AgentUtils.sanitizeUTF8(item) end -- 274
-				) -- 274
+		if mode == "lua" or value.timeoutSeconds ~= nil then -- 256
+			value.timeoutSeconds = clampInteger(value.timeoutSeconds, mode == "lua" and 30 or 600, 1, mode == "lua" and 600 or 1800) -- 259
+		end -- 259
+		return {success = true, value = value} -- 261
+	end -- 261
+	if tool == "spawn_agent" then -- 261
+		local prompt = type(value.prompt) == "string" and __TS__StringTrim(value.prompt) or "" -- 264
+		if prompt ~= "" then -- 264
+			if value.status ~= nil or value.limit ~= nil or value.offset ~= nil or value.query ~= nil then -- 264
+				return {success = false, message = "spawn_agent spawn form cannot combine the list filters (status/limit/offset/query)"} -- 268
+			end -- 268
+			local title = type(value.title) == "string" and __TS__StringTrim(value.title) or "" -- 270
+			if title == "" then -- 270
+				return {success = false, message = "spawn_agent spawn form requires title"} -- 271
+			end -- 271
+			value.prompt = prompt -- 272
+			value.title = title -- 273
+			if type(value.expectedOutput) == "string" then -- 273
+				value.expectedOutput = __TS__StringTrim(value.expectedOutput) -- 274
 			end -- 274
-			local agentType = type(value.agentType) == "string" and __TS__StringTrim(value.agentType) or "" -- 276
-			if agentType ~= "" then -- 276
-				if __TS__ArrayIndexOf({ -- 276
-					"audio", -- 278
-					"visual", -- 278
-					"level", -- 278
-					"test", -- 278
-					"general" -- 278
-				}, agentType) < 0 then -- 278
-					return {success = false, message = "spawn_agent agentType must be one of audio/visual/level/test/general"} -- 279
-				end -- 279
-				value.agentType = agentType -- 281
-			else -- 281
-				value.agentType = nil -- 283
-			end -- 283
-		else -- 283
-			if value.title ~= nil or value.expectedOutput ~= nil or value.filesHint ~= nil or value.agentType ~= nil then -- 283
-				return {success = false, message = "spawn_agent list form cannot carry spawn fields (title/expectedOutput/filesHint/agentType)"} -- 288
-			end -- 288
-			value.prompt = nil -- 290
-			value.title = nil -- 291
-			if type(value.status) == "string" and __TS__StringTrim(value.status) ~= "" then -- 291
-				value.status = __TS__StringTrim(value.status) -- 292
-			end -- 292
-			value.limit = clampInteger(value.limit, 5, 1) -- 293
-			value.offset = clampInteger(value.offset, 0, 0) -- 294
-			if type(value.query) == "string" then -- 294
-				value.query = __TS__StringTrim(value.query) -- 295
-			end -- 295
-		end -- 295
-		return {success = true, value = value} -- 297
-	end -- 297
-	return {success = true, value = value} -- 299
+			if __TS__ArrayIsArray(value.filesHint) then -- 274
+				value.filesHint = __TS__ArrayMap( -- 276
+					__TS__ArrayFilter( -- 276
+						value.filesHint, -- 276
+						function(____, item) return type(item) == "string" end -- 276
+					), -- 276
+					function(____, item) return AgentUtils.sanitizeUTF8(item) end -- 276
+				) -- 276
+			end -- 276
+			local agentType = type(value.agentType) == "string" and __TS__StringTrim(value.agentType) or "" -- 278
+			if agentType ~= "" then -- 278
+				if __TS__ArrayIndexOf({ -- 278
+					"audio", -- 280
+					"visual", -- 280
+					"level", -- 280
+					"test", -- 280
+					"general" -- 280
+				}, agentType) < 0 then -- 280
+					return {success = false, message = "spawn_agent agentType must be one of audio/visual/level/test/general"} -- 281
+				end -- 281
+				value.agentType = agentType -- 283
+			else -- 283
+				value.agentType = nil -- 285
+			end -- 285
+		else -- 285
+			if value.title ~= nil or value.expectedOutput ~= nil or value.filesHint ~= nil or value.agentType ~= nil then -- 285
+				return {success = false, message = "spawn_agent list form cannot carry spawn fields (title/expectedOutput/filesHint/agentType)"} -- 290
+			end -- 290
+			value.prompt = nil -- 292
+			value.title = nil -- 293
+			if type(value.status) == "string" and __TS__StringTrim(value.status) ~= "" then -- 293
+				value.status = __TS__StringTrim(value.status) -- 294
+			end -- 294
+			value.limit = clampInteger(value.limit, 5, 1) -- 295
+			value.offset = clampInteger(value.offset, 0, 0) -- 296
+			if type(value.query) == "string" then -- 296
+				value.query = __TS__StringTrim(value.query) -- 297
+			end -- 297
+		end -- 297
+		return {success = true, value = value} -- 299
+	end -- 299
+	return {success = true, value = value} -- 301
 end -- 91
-____exports.AGENT_TOOL_VALIDATORS = { -- 302
-	analyze_image = function(value) return ____exports.validateAgentToolInput("analyze_image", value) end, -- 303
-	read_file = function(value) return ____exports.validateAgentToolInput("read_file", value) end, -- 304
-	edit_file = function(value) return ____exports.validateAgentToolInput("edit_file", value) end, -- 305
-	write_file = function(value) return ____exports.validateAgentToolInput("write_file", value) end, -- 306
-	grep_files = function(value) return ____exports.validateAgentToolInput("grep_files", value) end, -- 307
-	search_dora_doc = function(value) return ____exports.validateAgentToolInput("search_dora_doc", value) end, -- 308
-	build = function(value) return ____exports.validateAgentToolInput("build", value) end, -- 309
-	execute_command = function(value) return ____exports.validateAgentToolInput("execute_command", value) end, -- 310
-	spawn_agent = function(value) return ____exports.validateAgentToolInput("spawn_agent", value) end, -- 311
-	ask_user = function(value) return ____exports.validateAgentToolInput("ask_user", value) end -- 312
-} -- 312
-return ____exports -- 312
+____exports.AGENT_TOOL_VALIDATORS = { -- 304
+	analyze_image = function(value) return ____exports.validateAgentToolInput("analyze_image", value) end, -- 305
+	read_file = function(value) return ____exports.validateAgentToolInput("read_file", value) end, -- 306
+	edit_file = function(value) return ____exports.validateAgentToolInput("edit_file", value) end, -- 307
+	write_file = function(value) return ____exports.validateAgentToolInput("write_file", value) end, -- 308
+	grep_files = function(value) return ____exports.validateAgentToolInput("grep_files", value) end, -- 309
+	search_dora_doc = function(value) return ____exports.validateAgentToolInput("search_dora_doc", value) end, -- 310
+	build = function(value) return ____exports.validateAgentToolInput("build", value) end, -- 311
+	execute_command = function(value) return ____exports.validateAgentToolInput("execute_command", value) end, -- 312
+	spawn_agent = function(value) return ____exports.validateAgentToolInput("spawn_agent", value) end, -- 313
+	ask_user = function(value) return ____exports.validateAgentToolInput("ask_user", value) end -- 314
+} -- 314
+return ____exports -- 314

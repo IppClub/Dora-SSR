@@ -692,7 +692,7 @@ export async function executeCommand(req: {
 		workDir: req.workDir,
 		command: req.command ?? "",
 		cwd: req.cwd,
-		timeoutSeconds: math.max(1, math.floor(Number(req.timeoutSeconds ?? 600))),
+		timeoutSeconds: req.timeoutSeconds === undefined ? undefined : math.max(1, math.floor(Number(req.timeoutSeconds))),
 		operationId,
 		onProgress: req.onProgress,
 		isCancelled: req.isCancelled,
