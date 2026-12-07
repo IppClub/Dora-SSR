@@ -410,9 +410,13 @@ const prepareFromAtomGit = async (
 				onStatus: (status: GitOperationStatus) => {
 					const nextStage = gitTransferStage(status);
 					const bytes = status.transferredBytes ?? 0;
-					if (nextStage !== stage || bytes > lastBytes || status.progress > lastProgress) lastActivity = App.runningTime;
+					const message = status.message ?? "";
+					const [percent] = string.match(message, "(%d+)%%");
+					const [lfsCount] = string.match(message, "^downloading LFS objects (%d+)/");
+					const progress = tonumber(percent ?? lfsCount) ?? 0;
+					if (nextStage !== stage || bytes > lastBytes || progress > lastProgress) lastActivity = App.runningTime;
 					lastBytes = nextStage === stage ? math.max(bytes, lastBytes) : bytes;
-					lastProgress = nextStage === stage ? math.max(status.progress, lastProgress) : status.progress;
+					lastProgress = nextStage === stage ? math.max(progress, lastProgress) : progress;
 					stage = nextStage;
 					if (!githubVersion) emit(options, math.max(0.03, math.min(0.85, status.progress * 0.85)),
 						status.message ?? "Downloading update from AtomGit LFS", "AtomGit");

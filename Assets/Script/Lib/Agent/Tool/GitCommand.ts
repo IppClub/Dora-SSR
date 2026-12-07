@@ -166,7 +166,7 @@ function getGitHeadCommit(repoPath: string): string | undefined {
 	return head !== "" ? head : undefined;
 }
 
-type GitDownloadStatus = { state: string; message?: string; transferredBytes?: number; progress?: number };
+type GitDownloadStatus = { state: string; message?: string; transferredBytes?: number };
 
 // Only these clone stages wait for the network. Queueing, local LFS hydration
 // and the separate signature and checksum jobs have no byte-idle deadline.
@@ -192,7 +192,11 @@ function createGitDownloadWatchdog() {
 		observe(status: GitDownloadStatus) {
 			const nextStage = gitTransferStage(status);
 			const bytes = status.transferredBytes ?? 0;
-			const progress = status.progress ?? 0;
+			// The aggregate progress can advance on repeated sideband messages.
+			const message = status.message ?? "";
+			const [percent] = string.match(message, "(%d+)%%");
+			const [lfsCount] = string.match(message, "^downloading LFS objects (%d+)/");
+			const progress = tonumber(percent ?? lfsCount) ?? 0;
 			if (nextStage !== stage) {
 				stage = nextStage;
 				lastActivity = App.runningTime;
@@ -227,30 +231,38 @@ function runGitAndWait(
 		let status: Record<string, unknown> | undefined;
 		let jobId = 0;
 		let settled = false;
-		let canceled = false;
+		let stopRequest: { message: string; interrupted?: boolean } | undefined;
 		const finish = (result: { success: boolean; message?: string; status?: Record<string, unknown>; interrupted?: boolean }) => {
 			if (settled) return;
 			settled = true;
 			resolve(result);
 		};
+		const requestStop = (message: string, interrupted?: boolean) => {
+			stopRequest = { message, interrupted };
+			Git.cancel(jobId);
+			// The clone owns its temporary directory until the worker stops.
+			if (!watchDownload) finish({ success: false, message, status, interrupted });
+		};
 		const finishFromStatus = () => {
 			const state = toStr(status?.state);
+			if (state !== "done" && state !== "error" && state !== "canceled") return false;
+			if (stopRequest) {
+				finish({ success: false, ...stopRequest, status });
+				return true;
+			}
 			if (state === "done") {
 				finish({ success: true, status });
 				return true;
 			}
-			if (state === "error" || state === "canceled") {
-				const errorMessage = toStr(status?.error);
-				const statusMessage = toStr(status?.message);
-				finish({
-					success: false,
-					message: errorMessage !== "" ? errorMessage : (statusMessage !== "" ? statusMessage : (state === "canceled" ? "git command canceled" : "git command failed")),
-					status,
-					interrupted: state === "canceled",
-				});
-				return true;
-			}
-			return false;
+			const errorMessage = toStr(status?.error);
+			const statusMessage = toStr(status?.message);
+			finish({
+				success: false,
+				message: errorMessage !== "" ? errorMessage : (statusMessage !== "" ? statusMessage : (state === "canceled" ? "git command canceled" : "git command failed")),
+				status,
+				interrupted: state === "canceled",
+			});
+			return true;
 		};
 		jobId = Git.run(repoPath, command, (nextStatus) => {
 			download?.observe(nextStatus as unknown as GitDownloadStatus);
@@ -276,20 +288,17 @@ function runGitAndWait(
 		if (onStatus) onStatus(status);
 		let lastEmitAt = App.runningTime;
 		Director.systemScheduler.schedule(() => {
-			if (settled) return true;
-			if (!canceled && isCancelled && isCancelled()) {
-				canceled = true;
-				Git.cancel(jobId);
-				finish({ success: false, message: "git command canceled", status, interrupted: true });
-				return true;
+			if (settled || finishFromStatus()) return true;
+			if (stopRequest) return false;
+			if (isCancelled?.()) {
+				requestStop("git command canceled", true);
+				return settled;
 			}
-			if (finishFromStatus()) return true;
 			const nowTime = App.runningTime;
 			const idle = download?.hasTimedOut();
 			if (idle || (totalTimeout !== undefined && nowTime - startedAt >= totalTimeout)) {
-				finish({ success: false, message: idle ? "git download stalled" : "git command timed out", status });
-				Git.cancel(jobId);
-				return true;
+				requestStop(idle ? "git download stalled" : "git command timed out");
+				return settled;
 			}
 			if (onStatus && status && nowTime - lastEmitAt >= 1) {
 				lastEmitAt = nowTime;
