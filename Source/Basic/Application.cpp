@@ -434,6 +434,11 @@ std::string cliGetString(lua_State* L, int index) {
 	return {str, len};
 }
 
+std::string cliPathString(const fs::path& path) {
+	auto value = path.u8string();
+	return {reinterpret_cast<const char*>(value.data()), value.size()};
+}
+
 fs::path cliAbsolutePath(const fs::path& path, const fs::path& base = fs::current_path()) {
 	return fs::absolute(path.is_relative() ? base / path : path).lexically_normal();
 }
@@ -500,7 +505,7 @@ void cliPushFileError(lua_State* L, const std::string& message) {
 }
 
 int cliLuaCwd(lua_State* L) {
-	auto path = fs::current_path().string();
+	auto path = cliPathString(fs::current_path());
 	lua_pushlstring(L, path.c_str(), path.size());
 	return 1;
 }
@@ -518,34 +523,34 @@ int cliLuaEnv(lua_State* L) {
 }
 
 int cliLuaAbsolute(lua_State* L) {
-	auto path = fs::path(cliGetString(L, 1));
-	auto base = lua_gettop(L) >= 2 && !lua_isnil(L, 2) ? fs::path(cliGetString(L, 2)) : fs::current_path();
-	auto result = cliAbsolutePath(path, base).string();
+	auto path = fs::u8path(cliGetString(L, 1));
+	auto base = lua_gettop(L) >= 2 && !lua_isnil(L, 2) ? fs::u8path(cliGetString(L, 2)) : fs::current_path();
+	auto result = cliPathString(cliAbsolutePath(path, base));
 	lua_pushlstring(L, result.c_str(), result.size());
 	return 1;
 }
 
 int cliLuaExists(lua_State* L) {
 	std::error_code err;
-	lua_pushboolean(L, fs::exists(cliGetString(L, 1), err));
+	lua_pushboolean(L, fs::exists(fs::u8path(cliGetString(L, 1)), err));
 	return 1;
 }
 
 int cliLuaIsDir(lua_State* L) {
 	std::error_code err;
-	lua_pushboolean(L, fs::is_directory(cliGetString(L, 1), err));
+	lua_pushboolean(L, fs::is_directory(fs::u8path(cliGetString(L, 1)), err));
 	return 1;
 }
 
 int cliLuaIsFile(lua_State* L) {
 	std::error_code err;
-	lua_pushboolean(L, fs::is_regular_file(cliGetString(L, 1), err));
+	lua_pushboolean(L, fs::is_regular_file(fs::u8path(cliGetString(L, 1)), err));
 	return 1;
 }
 
 int cliLuaMkdirs(lua_State* L) {
 	std::error_code err;
-	fs::create_directories(cliGetString(L, 1), err);
+	fs::create_directories(fs::u8path(cliGetString(L, 1)), err);
 	lua_pushboolean(L, !err);
 	if (err) lua_pushstring(L, err.message().c_str());
 	return err ? 2 : 1;
@@ -553,7 +558,7 @@ int cliLuaMkdirs(lua_State* L) {
 
 int cliLuaReadFile(lua_State* L) {
 	auto path = cliGetString(L, 1);
-	std::ifstream in(path, std::ios::binary);
+	std::ifstream in(fs::u8path(path), std::ios::binary);
 	if (!in) {
 		cliPushFileError(L, "failed to read file: " + path);
 		return 2;
@@ -564,7 +569,7 @@ int cliLuaReadFile(lua_State* L) {
 }
 
 int cliLuaWriteFile(lua_State* L) {
-	auto path = fs::path(cliGetString(L, 1));
+	auto path = fs::u8path(cliGetString(L, 1));
 	size_t len = 0;
 	auto data = luaL_checklstring(L, 2, &len);
 	if (auto parent = path.parent_path(); !parent.empty()) {
@@ -579,7 +584,7 @@ int cliLuaWriteFile(lua_State* L) {
 	std::ofstream out(path, std::ios::binary);
 	if (!out) {
 		lua_pushboolean(L, false);
-		lua_pushstring(L, ("failed to write file: " + path.string()).c_str());
+		lua_pushstring(L, ("failed to write file: " + cliPathString(path)).c_str());
 		return 2;
 	}
 	out.write(data, s_cast<std::streamsize>(len));
@@ -588,7 +593,7 @@ int cliLuaWriteFile(lua_State* L) {
 }
 
 int cliLuaListDir(lua_State* L) {
-	auto path = cliGetString(L, 1);
+	auto path = fs::u8path(cliGetString(L, 1));
 	std::error_code err;
 	if (!fs::is_directory(path, err)) {
 		lua_newtable(L);
@@ -602,8 +607,8 @@ int cliLuaListDir(lua_State* L) {
 		auto status = entry.symlink_status(statusErr);
 		if (statusErr) continue;
 		lua_newtable(L);
-		auto name = entry.path().filename().string();
-		auto fullPath = entry.path().string();
+		auto name = cliPathString(entry.path().filename());
+		auto fullPath = cliPathString(entry.path());
 		lua_pushlstring(L, name.c_str(), name.size());
 		lua_setfield(L, -2, "name");
 		lua_pushlstring(L, fullPath.c_str(), fullPath.size());
@@ -621,7 +626,7 @@ int cliLuaListDir(lua_State* L) {
 
 int cliLuaMTime(lua_State* L) {
 	std::error_code err;
-	auto time = fs::last_write_time(cliGetString(L, 1), err);
+	auto time = fs::last_write_time(fs::u8path(cliGetString(L, 1)), err);
 	lua_pushnumber(L, err ? 0.0 : s_cast<lua_Number>(time.time_since_epoch().count()));
 	return 1;
 }
