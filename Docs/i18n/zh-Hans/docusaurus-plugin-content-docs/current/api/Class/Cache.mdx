@@ -4,6 +4,8 @@
 
 &emsp;&emsp;用于管理各种游戏资源缓存的单例类。
 
+&emsp;&emsp;启用 Model3D 支持的 Web Player 也提供此接口。
+
 ## Cache.ResourceType
 
 **类型：** 枚举。
@@ -85,6 +87,8 @@ load: function(self: Cache, filename: string): boolean
 **描述：**
 
 &emsp;&emsp;使用异步方式将资源文件加载到缓存中。
+
+&emsp;&emsp;Web 版逐个加载列表中的文件，让播放器能在两次导入之间绘制画面。单线程构建中的单次解码仍可能占用浏览器主线程。
 
 **签名：**
 ```tl
