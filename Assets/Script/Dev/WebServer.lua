@@ -5651,7 +5651,7 @@ local _anon_func_6 = function(builtinChildren, workspace, zh) -- 2308
 	end -- 2315
 	return _tab_0 -- 2308
 end -- 2308
-HttpServer:post("/assets", function() -- 2266
+HttpServer:post("/assets", function(req) -- 2266
 	local Entry = require("Script.Dev.Entry") -- 2267
 	local engineDev = Entry.getEngineDev() -- 2268
 	local workspace -- 2269
@@ -5660,7 +5660,7 @@ HttpServer:post("/assets", function() -- 2266
 	else -- 2272
 		workspace = visitAssets(Content.writablePath, true, nil, false) -- 2272
 	end -- 2269
-	local zh = (App.locale:match("^zh") ~= nil) -- 2273
+	local zh = ((type(req.body) == "table" and type(req.body.language) == "string" and req.body.language or App.locale):match("^zh") ~= nil) -- 2273
 	local readme = visitAssets((Path(Content.assetPath, "Doc", zh and "zh-Hans" or "en")), false, true) -- 2274
 	readme.title = zh and "说明文档" or "Readme" -- 2275
 	local apiDoc = visitAssets((Path(Content.assetPath, "Script", "Lib", "Dora", zh and "zh-Hans" or "en")), false, true) -- 2276
