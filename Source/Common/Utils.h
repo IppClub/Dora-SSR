@@ -445,6 +445,7 @@ public:
 	static std::string getName(String path);
 	static std::string getFilename(String path);
 	static std::string getRelative(String path, String target);
+	static std::string resolveWithin(String path, String root);
 	static std::string replaceExt(String path, String newExt);
 	static std::string replaceFilename(String path, String newFile);
 };

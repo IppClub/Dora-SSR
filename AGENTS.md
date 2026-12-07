@@ -28,6 +28,7 @@ If CLI output is empty or a JSON parse error: check the engine service first (`D
 
 ## Rules
 
+- Built-in engine and IDE features must run with the shipped Dora package and platform APIs. Do not depend on executables users must install separately.
 - Validate the smallest scope you touched; avoid repo-wide TS or cross-platform builds unless the change requires them.
 - Public API changes sync declarations (`Assets/Script/Lib/Dora/{en,zh-Hans}`) and docs (`Docs` + `Docs/i18n/zh-Hans`).
 - Don't downgrade TSX tests to Lua; restore the service instead.
