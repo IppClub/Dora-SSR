@@ -285,7 +285,7 @@ local record Git
 	-- action 专用认证请求头优先。
 	-- @param repoPath (string) 仓库路径。clone 时该路径是父目录。
 	-- @param command (string) Git 命令字符串。
-	-- @param callback (function) 接收已解码 Status 表的回调函数。
+	-- @param callback (function) 接收已解码 Status 表的回调函数。克隆传输出错且可以重试时，状态可能包含 data.retryable = true。
 	-- @param optionsJSON (string) 可选的 JSON 配置。
 	-- @return (number) 用于取消任务的 Git 命令句柄。
 	run: function(self: Git, repoPath: string, command: string, callback: function(status: Status), optionsJSON?: string): number

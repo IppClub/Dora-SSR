@@ -70,7 +70,7 @@ run: function(self: Git, repoPath: string, command: string, callback: function(s
 | --- | --- | --- |
 | repoPath | string | The repository path. For clone, this is the parent directory. |
 | command | string | The Git command string. |
-| callback | function | Receives a decoded Status table. |
+| callback | function | Receives a decoded Status table. A retryable clone transfer error can report `data.retryable = true`. |
 | optionsJSON | string | Optional JSON options. |
 
 **Returns:**

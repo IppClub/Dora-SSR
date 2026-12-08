@@ -474,6 +474,9 @@ func (j *job) setError(err error) {
 	j.endedAt = time.Now()
 	j.err = err.Error()
 	j.message = "failed"
+	if errors.Is(err, http.ErrReadTimeout) || errors.Is(err, http.ErrReadInterrupted) {
+		j.data = map[string]any{"retryable": true}
+	}
 }
 
 func (j *job) setResult(data map[string]any) {

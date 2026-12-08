@@ -289,7 +289,7 @@ local record Git
 	-- take precedence.
 	-- @param repoPath (string) The repository path. For clone, this is the parent directory.
 	-- @param command (string) The Git command string.
-	-- @param callback (function) Receives a decoded Status table.
+	-- @param callback (function) Receives a decoded Status table. A retryable clone transfer error can report data.retryable = true.
 	-- @param optionsJSON (string) Optional JSON options.
 	-- @return (number) The Git command handle for canceling the task.
 	run: function(self: Git, repoPath: string, command: string, callback: function(status: Status), optionsJSON?: string): number

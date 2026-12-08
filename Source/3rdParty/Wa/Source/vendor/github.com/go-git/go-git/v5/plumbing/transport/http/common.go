@@ -54,7 +54,7 @@ func advertisedReferences(ctx context.Context, s *session, serviceName string) (
 
 	s.ApplyAuthToRequest(req)
 	applyHeadersToRequest(req, nil, s.endpoint.Host, serviceName)
-	res, err := s.client.Do(req.WithContext(ctx))
+	res, err := doRequest(s.client, req.WithContext(ctx))
 	if err != nil {
 		return nil, err
 	}

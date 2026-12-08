@@ -23,7 +23,10 @@ including repeated clicks. It does not stop the long-lived Agent service: Agent
 work has the same lifetime and execution rules as with other project switches.
 
 Git clones into a unique hidden workspace directory, without fetching repository
-LFS endpoints, then verifies resources and locates the shallowest Dora init entry.
+tags or LFS objects, then verifies resources and locates the shallowest Dora init
+entry. An HTTP response or read can wait up to five minutes for data. Local
+pack indexing and checkout do not use that deadline. The importer restarts the
+shallow clone once after a retryable network failure, using an empty directory.
 Only a verified checkout is moved into its final workspace directory. Unload marks
 the operation canceled; its async continuation waits for Git's terminal status
 before removing the temporary directory. Completed imports have a marker inside

@@ -9483,7 +9483,7 @@ interface GitStatusBase {
 
 interface GitQueuedStatus extends GitStatusBase { state: "queued"; data?: undefined; }
 interface GitRunningStatus extends GitStatusBase { state: "running"; data?: undefined; }
-interface GitErrorStatus extends GitStatusBase { state: "error"; data?: undefined; }
+interface GitErrorStatus extends GitStatusBase { state: "error"; data?: { retryable: true } | null; }
 interface GitCanceledStatus extends GitStatusBase { state: "canceled"; data?: undefined; }
 
 interface GitDoneStatusBase extends GitStatusBase {

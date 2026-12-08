@@ -61,6 +61,8 @@ type gitCommand struct {
 	action       string
 	depth        int
 	skipLFS      bool
+	noTags       bool
+	readTimeout  time.Duration
 	limit        int
 	force        bool
 	all          bool
@@ -255,6 +257,18 @@ func parseClone(_ string, args []string) (gitCommand, error) {
 		switch arg {
 		case "--no-lfs":
 			cmd.skipLFS = true
+		case "--no-tags":
+			cmd.noTags = true
+		case "--read-timeout":
+			i++
+			if i >= len(args) {
+				return cmd, errors.New("clone read timeout is required")
+			}
+			timeout, err := time.ParseDuration(args[i])
+			if err != nil || timeout <= 0 {
+				return cmd, errors.New("clone read timeout must be a positive duration")
+			}
+			cmd.readTimeout = timeout
 		case "--branch", "-b":
 			i++
 			if i >= len(args) {
@@ -889,8 +903,26 @@ func execClone(ctx context.Context, j *job, cmd gitCommand) (map[string]any, err
 		opts.ReferenceName = plumbingBranch(cmd.branch)
 		opts.SingleBranch = true
 	}
-	repo, err := git.PlainCloneContext(ctx, targetPath, false, opts)
+	if cmd.noTags {
+		// go-git otherwise fetches all tags, even for a shallow clone.
+		opts.Tags = git.NoTags
+	}
+	cloneContext := ctx
+	if cmd.readTimeout > 0 {
+		var cancel context.CancelFunc
+		cloneContext, cancel = http.WithReadTimeout(ctx, cmd.readTimeout)
+		defer cancel()
+	}
+	repo, err := git.PlainCloneContext(cloneContext, targetPath, false, opts)
 	if err != nil {
+		if cause := context.Cause(cloneContext); cause != nil {
+			return nil, cause
+		}
+		// A stream can also end early with a clean HTTP EOF when its size
+		// is unknown. go-git's pack reader detects the truncated pack.
+		if cmd.readTimeout > 0 && errors.Is(err, io.ErrUnexpectedEOF) {
+			return nil, fmt.Errorf("%w: %w", http.ErrReadInterrupted, err)
+		}
 		return nil, err
 	}
 	head, _ := repo.Head()

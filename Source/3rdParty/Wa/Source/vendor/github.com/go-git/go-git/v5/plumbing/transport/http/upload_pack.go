@@ -61,6 +61,7 @@ func (s *upSession) UploadPack(
 
 	r, err := ioutil.NonEmptyReader(res.Body)
 	if err != nil {
+		_ = res.Body.Close()
 		if err == ioutil.ErrEmptyReader || err == io.ErrUnexpectedEOF {
 			return nil, transport.ErrEmptyUploadPackRequest
 		}
@@ -69,7 +70,11 @@ func (s *upSession) UploadPack(
 	}
 
 	rc := ioutil.NewReadCloser(r, res.Body)
-	return common.DecodeUploadPackResponse(rc, req)
+	response, err := common.DecodeUploadPackResponse(rc, req)
+	if err != nil {
+		_ = rc.Close()
+	}
+	return response, err
 }
 
 // Close does nothing.
@@ -94,7 +99,7 @@ func (s *upSession) doRequest(
 	applyHeadersToRequest(req, content, s.endpoint.Host, transport.UploadPackServiceName)
 	s.ApplyAuthToRequest(req)
 
-	res, err := s.client.Do(req.WithContext(ctx))
+	res, err := doRequest(s.client, req.WithContext(ctx))
 	if err != nil {
 		return nil, plumbing.NewUnexpectedError(err)
 	}
