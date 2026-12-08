@@ -1,6 +1,7 @@
 // @preview-file off
 import { React, toNode } from "DoraX";
-import { App, Color3, Director, Label, Node, Path, Size, TextAlign, Vec2, emit } from "Dora";
+import { App, Color3, Content, Director, HttpServer, Label, Node, Path, Size, TextAlign, Vec2, emit } from "Dora";
+import { build } from "Agent/Tool/Build";
 import { MobileButton, MobilePanelSurface } from "Tools/RepositoryImporter/Controls";
 import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 import { createTextInput } from "Dev/Mobile/TextInput";
@@ -8,12 +9,18 @@ import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { getTargets, openProject, IDETarget } from "Dev/ImportIDE";
 import { importRepository, ImportOperation, ImportedProject, normalizeRepository } from "Tools/RepositoryImporter/Import";
 
+function canBuildTypeScript() {
+	return App.platform === "Windows" || App.platform === "macOS" || App.platform === "Android" || HttpServer.wsConnectionCount > 0;
+}
+
 export function start(repository?: string) {
 	const host = Node(); host.tag = "repository-importer"; host.renderGroup = false; host.order = 16000; host.renderOrder = 16000; host.addTo(Director.entry);
 	const zh = string.match(App.locale, "^zh")[0] !== undefined;
 	let url = repository ?? "";
-	let phase: "input" | "busy" | "ready" | "error" | "opening" = "input";
+	let phase: "input" | "busy" | "building" | "ready" | "error" | "opening" = "input";
 	let message = "", project: ImportedProject | undefined;
+	let buildError: string | undefined;
+	let buildDeferred = false, compiled = false;
 	let operation: ImportOperation | undefined;
 	let disposed = false, details = false, targetKey = "";
 	let shownBytes: string | undefined;
@@ -39,11 +46,47 @@ export function start(repository?: string) {
 		render();
 		importRepository(url, current).then(result => {
 			if (disposed || current.canceled) return;
-			project = result; phase = "ready"; emit("RepositoryImported", result.entry); render();
+			project = result;
+			const entryExt = Path.getExt(result.entry).toLowerCase();
+			if ((entryExt === "ts" || entryExt === "tsx") && !Content.exist(Path.replaceExt(result.entry, "lua"))) {
+				if (canBuildTypeScript()) return compileProject(result, current);
+				buildDeferred = true;
+			}
+			phase = "ready"; emit("RepositoryImported", result.entry); render();
 		}).catch(error => {
 			if (disposed || current.canceled) return;
 			phase = "error"; message = tostring(error); render();
 		});
+	};
+	const compileProject = async (imported: ImportedProject, current: ImportOperation) => {
+		phase = "building"; buildError = undefined; buildDeferred = false; details = false;
+		render();
+		try {
+			const result = await build({
+				workDir: Path.getPath(imported.entry),
+				path: ".",
+				singleProject: true,
+				isCancelled: () => current.canceled,
+			});
+			if (!result.success) {
+				const failed = result.messages?.find(item => !item.success);
+				buildError = result.message;
+				if (failed && !failed.success) {
+					const [diagnostic] = string.match(failed.message, "^Compiling error:[^\n]*\n(.+)");
+					buildError = `${failed.file}: ${diagnostic ?? failed.message}`;
+				}
+			} else if (!Content.exist(Path.replaceExt(imported.entry, "lua"))) {
+				buildError = zh ? "未生成入口文件。" : "The build did not produce the entry file.";
+			} else {
+				compiled = true;
+			}
+		} catch (error) {
+			buildError = tostring(error);
+		}
+		emit("RepositoryImported", imported.entry);
+		if (disposed || current.canceled) return;
+		phase = "ready";
+		render();
 	};
 	const open = (target: IDETarget) => {
 		if (!project || phase !== "ready") return;
@@ -70,6 +113,7 @@ export function start(repository?: string) {
 		targetKey = targets.map(target => target.id).join(","); shownPhase = operation?.phase ?? "";
 		const title = phase === "ready" ? (project?.existing ? (zh ? "项目已在本地" : "Already imported") : (zh ? "项目已导入" : "Project imported"))
 			: phase === "error" ? (zh ? "导入未完成" : "Import failed") : phase === "opening" ? (zh ? "正在打开项目…" : "Opening project…")
+			: phase === "building" ? (zh ? "正在编译项目…" : "Building project…")
 			: phase === "busy" ? (operation?.phase === "verify" ? (zh ? "正在校验项目…" : "Verifying project…") : (zh ? "正在下载项目…" : "Cloning project…")) : (zh ? "从仓库导入" : "Import repository");
 		const buttonWidth = (width - 60) / 2, contentWidth = width - 66;
 		const hasFooterPrimary = phase === "input" || phase === "error" || (phase === "ready" && targets.length === 0);
@@ -108,7 +152,16 @@ export function start(repository?: string) {
 			}
 		}
 		if (phase === "ready") {
-			text(zh ? "源码已就绪，选择下一步。" : "Source is ready. Choose what to do next.", 13);
+			if (compiled) text(zh ? "编译完成，可以开始测试。" : "Build complete. The project is ready to test.", 13);
+			else if (buildDeferred) text(zh ? "源码已导入。请连接 Web IDE 编译项目。" : "Source imported. Connect the Web IDE to build the project.", 13);
+			else if (buildError !== undefined) {
+				text(zh ? "源码已导入，编译失败。" : "Source imported. Build failed.", 13);
+				text(details ? buildError : buildError.substring(0, 130), 12, 0xff8585);
+				add(toNode(<MobileButton tag="import-build-details" x={0} y={0} width={contentWidth} height={32} fontSize={12} text={details ? (zh ? "收起详情" : "Hide details") : (zh ? "查看详情" : "Show details")} onTapped={() => {details = !details; render();}} />), 32);
+			} else text(zh ? "源码已就绪，选择下一步。" : "Source is ready. Choose what to do next.", 13);
+			if ((buildError !== undefined || buildDeferred) && canBuildTypeScript()) {
+				add(toNode(<MobileButton tag="import-build-retry" x={0} y={0} width={contentWidth} height={36} fontSize={13} text={buildDeferred ? (zh ? "编译项目" : "Build project") : (zh ? "重试编译" : "Retry build")} onTapped={() => {if (project && operation && phase === "ready") void compileProject(project, operation);}} />), 36);
+			}
 			if (targets.length > 1) text(zh ? "选择打开位置" : "Choose an IDE", 12);
 			for (let i = 0; i < targets.length; i++) {
 				const target = targets[i];
@@ -130,7 +183,7 @@ export function start(repository?: string) {
 				<MobilePanelSurface width={width} height={height} />
 				<label x={24} y={height - 24} anchorX={0} anchorY={1} fontName="sarasa-mono-sc-regular" fontSize={22} text={title} color3={0xf4f1e8} />
 				<custom-node x={width / 2} y={86 + viewHeight / 2} onCreate={() => scroll} />
-				<MobileButton tag="import-close" x={24} y={24} width={hasFooterPrimary ? buttonWidth : width - 48} text={phase === "busy" || phase === "opening" ? (zh ? "取消" : "Cancel") : (zh ? "完成" : "Done")} fontSize={14} onTapped={finish} />
+				<MobileButton tag="import-close" x={24} y={24} width={hasFooterPrimary ? buttonWidth : width - 48} text={phase === "busy" || phase === "building" || phase === "opening" ? (zh ? "取消" : "Cancel") : (zh ? "完成" : "Done")} fontSize={14} onTapped={finish} />
 				{phase === "input" || phase === "error" ? <MobileButton tag="import-primary" x={36 + buttonWidth} y={24} width={buttonWidth} primary={true} text={phase === "error" ? (zh ? "重试" : "Retry") : (zh ? "导入项目" : "Import")} fontSize={14} onTapped={begin} /> : undefined}
 				{phase === "ready" && targets.length === 0 ? <MobileButton tag="import-primary" x={36 + buttonWidth} y={24} width={buttonWidth} primary={true} text={zh ? "查看项目" : "View project"} fontSize={14} onTapped={() => {emit("RepositoryImportReveal", project!.entry);}} /> : undefined}
 			</node>
