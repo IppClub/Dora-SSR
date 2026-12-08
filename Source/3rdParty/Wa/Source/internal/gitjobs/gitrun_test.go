@@ -180,6 +180,54 @@ func TestCloneCanSkipLFS(t *testing.T) {
 	}
 }
 
+func TestCloneRevision(t *testing.T) {
+	remotePath, newest := createTestRepository(t, 2)
+	repo, err := git.PlainOpen(remotePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := repo.CommitObject(plumbing.NewHash(newest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct{ revision, content string }{
+		{head.ParentHashes[0].String(), "value 0\n"},
+		{newest, "value 1\n"},
+		{"feedfacefeedfacefeedfacefeedfacefeedface", ""},
+	} {
+		workspace := t.TempDir()
+		cmd, err := parseClone(workspace, []string{"--no-lfs", "--no-tags", "--depth", "1", "--revision", tc.revision, remotePath, "copy"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		j := &job{ctx: context.Background(), req: cloneRequest{cmd: commandRequest{repoPath: workspace}}}
+		_, err = execClone(j.ctx, j, cmd)
+		if tc.content == "" {
+			if err == nil {
+				t.Fatal("missing revision was imported")
+			}
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(workspace, "copy")
+		data, err := execVerifyResource(path, gitCommand{})
+		if err != nil || data["commit"] != tc.revision {
+			t.Fatalf("verified %v: %v", data, err)
+		}
+		got, err := os.ReadFile(filepath.Join(path, "tracked.txt"))
+		if err != nil || string(got) != tc.content {
+			t.Fatalf("checkout %q: %v", got, err)
+		}
+	}
+	for _, args := range [][]string{{"repo", "--revision"}, {"repo", "--revision", "abcdef0"}, {"repo", "--revision", newest, "--branch", "main"}} {
+		if _, err := parseClone("", args); err == nil {
+			t.Fatalf("accepted %v", args)
+		}
+	}
+}
+
 func TestShallowCloneCanSkipHistoricalTags(t *testing.T) {
 	remotePath, latest := createTestRepository(t, 2)
 	remote, err := git.PlainOpen(remotePath)
