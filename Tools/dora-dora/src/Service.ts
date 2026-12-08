@@ -695,11 +695,11 @@ export const buildTypeScript = (path: string, projectRoot?: string, files?: stri
 	}>('/ts/build', { path, projectRoot, files });
 };
 
-export const directoryBuildPlan = (path: string) => {
+export const directoryBuildPlan = (path: string, singleProject = false) => {
 	return post<{
 		success: boolean;
 		units?: { projectRoot?: string; godot?: string; files: string[] }[];
-	}>('/build/plan', { path, mode: 'editor' });
+	}>('/build/plan', { path, mode: 'editor', singleProject });
 };
 
 export type AssetBatchOperation = "delete" | "copy" | "move";
