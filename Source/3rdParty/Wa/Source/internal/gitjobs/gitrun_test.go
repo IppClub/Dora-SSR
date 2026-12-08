@@ -180,6 +180,61 @@ func TestCloneCanSkipLFS(t *testing.T) {
 	}
 }
 
+func TestShallowCloneCanSkipHistoricalTags(t *testing.T) {
+	remotePath, latest := createTestRepository(t, 2)
+	remote, err := git.PlainOpen(remotePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, err := remote.CommitObject(plumbing.NewHash(latest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	historical := head.ParentHashes[0]
+	tag, err := remote.CreateTag("old-release", historical, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	workspace := t.TempDir()
+	for _, test := range []struct {
+		target string
+		flags  string
+	}{
+		{target: "default"},
+		{target: "no-tags", flags: " --no-tags"},
+	} {
+		t.Run(test.target, func(t *testing.T) {
+			command := fmt.Sprintf("clone --depth 1 --no-lfs%s %q %s", test.flags, remotePath, test.target)
+			cmd, err := parseGitCommand(workspace, command)
+			if err != nil {
+				t.Fatal(err)
+			}
+			j := &job{ctx: context.Background(), req: cloneRequest{cmd: commandRequest{repoPath: workspace}}}
+			data, err := execClone(j.ctx, j, cmd)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if data["head"] != latest {
+				t.Fatalf("expected latest HEAD %s, got %v", latest, data["head"])
+			}
+			cloned, err := git.PlainOpen(filepath.Join(workspace, test.target))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, tagErr := cloned.Reference(tag.Name(), false)
+			_, commitErr := cloned.CommitObject(historical)
+			if test.flags == "" {
+				if tagErr != nil || commitErr != nil {
+					t.Fatalf("default clone lost historical tag or commit: %v, %v", tagErr, commitErr)
+				}
+			} else if !errors.Is(tagErr, plumbing.ErrReferenceNotFound) || !errors.Is(commitErr, plumbing.ErrObjectNotFound) {
+				t.Fatalf("expected historical tag and commit to be omitted: %v, %v", tagErr, commitErr)
+			}
+		})
+	}
+}
+
 func TestPullRepairsDetachedTagClone(t *testing.T) {
 	remotePath := t.TempDir()
 	remote, err := git.PlainInit(remotePath, false)

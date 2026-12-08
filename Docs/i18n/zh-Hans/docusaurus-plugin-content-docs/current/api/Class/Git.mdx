@@ -66,7 +66,7 @@ run: function(self: Git, repoPath: string, command: string, callback: function(s
 | --- | --- | --- |
 | repoPath | string | 仓库路径。clone 时该路径是父目录。 |
 | command | string | Git 命令字符串。 |
-| callback | function | 接收已解码 Status 表的回调函数。 |
+| callback | function | 接收已解码 Status 表的回调函数。克隆传输出错且可以重试时，状态可能包含 `data.retryable = true`。 |
 | optionsJSON | string | 可选的 JSON 配置。 |
 
 **返回值：**

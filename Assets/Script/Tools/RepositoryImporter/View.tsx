@@ -97,6 +97,7 @@ export function start(repository?: string) {
 				text(zh ? "正在校验项目" : "Verifying project", 27, 0x9cdaff);
 				text(zh ? "正在检查仓库内容，通过后将导入工作区。" : "Checking repository contents before adding the project to the workspace.");
 			} else {
+				if (operation?.retrying) text(zh ? "连接中断，正在重新下载…" : "Connection interrupted. Retrying download…", 14);
 				if (shownBytes) {
 					text(zh ? "已传输" : "Transferred", 14);
 					text(shownBytes, 32, 0xffdf6b);

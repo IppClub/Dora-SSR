@@ -106,16 +106,20 @@ func (w *PackWriter) Close() error {
 		return err
 	}
 
-	if err := w.waitBuildIndex(); err != nil {
-		return err
+	indexErr := w.waitBuildIndex()
+	readErr := w.fr.Close()
+	writeErr := w.fw.Close()
+	if indexErr != nil {
+		// A truncated pack can fail while indexing. Release both file
+		// handles before the caller removes the checkout and retries.
+		_ = w.clean()
+		return indexErr
 	}
-
-	if err := w.fr.Close(); err != nil {
-		return err
+	if readErr != nil {
+		return readErr
 	}
-
-	if err := w.fw.Close(); err != nil {
-		return err
+	if writeErr != nil {
+		return writeErr
 	}
 
 	if w.writer == nil || !w.writer.Finished() {

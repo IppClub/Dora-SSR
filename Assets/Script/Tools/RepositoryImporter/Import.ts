@@ -1,5 +1,5 @@
 // @preview-file off
-import { App, Content, Path } from "Dora";
+import { Content, Path } from "Dora";
 import { runGit, quoteGitArgument, GitOperationStatus } from "Tools/ResourceDownloader/Git";
 
 export function normalizeRepository(input: string): string | undefined {
@@ -34,19 +34,7 @@ export interface ImportOperation {
 	canceled: boolean;
 	phase: "clone" | "verify";
 	status?: GitOperationStatus;
-}
-
-function gitTransferStage(status: GitOperationStatus): string | undefined {
-	if (status.state !== "running") return undefined;
-	const message = (status.message ?? "").toLowerCase();
-	if (message === "running git clone" || message === "starting clone") return "connecting";
-	if (message === "downloading lfs objects") return "lfs-batch";
-	if (message.startsWith("downloading lfs objects ")) return "lfs-download";
-	const [sideband] = string.gsub(message, "^remote:%s*", "");
-	const [stage] = string.match(sideband, "^(%a+) objects");
-	if (stage === "enumerating" || stage === "counting" || stage === "compressing" || stage === "receiving") return stage;
-	if (sideband.startsWith("total ")) return "pack";
-	return undefined;
+	retrying?: boolean;
 }
 
 // The async continuation owns its temporary directory until Git acknowledges
@@ -72,36 +60,23 @@ export async function importRepository(url: string, operation: ImportOperation):
 	do { temporary = Path(Content.writablePath, `.import-${os.time()}-${math.random(1, 2147483647)}`); } while (Content.exist(temporary));
 	try {
 		operation.phase = "clone";
-		let stage: string | undefined;
-		let lastActivity = App.runningTime;
-		let lastBytes = 0;
-		let lastProgress = 0;
-		let stalled = false;
-		const clone = await runGit(Content.writablePath, `clone --depth 1 --no-lfs ${quoteGitArgument(repository)} ${quoteGitArgument(Path.getFilename(temporary))}`, {
+		const command = `clone --depth 1 --no-tags --no-lfs --read-timeout 5m ${quoteGitArgument(repository)} ${quoteGitArgument(Path.getFilename(temporary))}`;
+		const options = {
 			timeout: false,
-			isCanceled: () => {
-				if (operation.canceled) return true;
-				if (stage === undefined) return false;
-				const idleLimit = stage === "connecting" ? 90 : 120;
-				stalled = App.runningTime - lastActivity >= idleLimit;
-				return stalled;
-			},
-			onStatus: status => {
-				operation.status = status;
-				const nextStage = gitTransferStage(status);
-				const bytes = status.transferredBytes ?? 0;
-				// The backend's aggregate progress advances per message. Only a
-				// counter reported by Git itself is evidence of remote progress.
-				const [counter] = string.match(status.message ?? "", "(%d+)%%");
-				const progress = tonumber(counter) ?? 0;
-				if (nextStage !== stage || bytes > lastBytes || progress > lastProgress) lastActivity = App.runningTime;
-				lastBytes = nextStage === stage ? math.max(bytes, lastBytes) : bytes;
-				lastProgress = nextStage === stage ? math.max(progress, lastProgress) : progress;
-				stage = nextStage;
-			},
-		});
+			isCanceled: () => operation.canceled,
+			onStatus: (status: GitOperationStatus) => { operation.status = status; },
+		} as const;
+		let clone = await runGit(Content.writablePath, command, options);
 		if (operation.canceled) throw new Error("Canceled");
-		if (stalled) throw new Error("Git download stalled");
+		if (!clone.success && clone.status?.data?.retryable === true) {
+			// Smart HTTP renegotiates the pack. Retry only after the worker
+			// finishes and the partial checkout has been removed.
+			if (Content.exist(temporary) && !Content.remove(temporary)) throw new Error("Could not clear the interrupted download.");
+			operation.retrying = true;
+			operation.status = undefined;
+			clone = await runGit(Content.writablePath, command, options);
+		}
+		if (operation.canceled) throw new Error("Canceled");
 		if (!clone.success) throw new Error(clone.message ?? "Clone failed");
 		operation.phase = "verify";
 		operation.status = undefined;
