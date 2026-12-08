@@ -121,12 +121,6 @@ void prepare_output() {
     rs->viewport_set_update_mode(viewport,RSE::VIEWPORT_UPDATE_ALWAYS);
     output.prepare(runtime.root);
 }
-bool draw() {
-    auto *rs=RenderingServer::get_singleton();
-    prepare_output();
-    rs->draw(false,DoraGodotRenderTiming::consume());
-    Engine::get_singleton()->increment_frames_drawn();rs->sync();return true;
-}
 void detach_target() {
     if (runtime.direct_render_target.is_valid())
         RSG::texture_storage->render_target_set_override(runtime.direct_render_target,RID(),RID(),RID(),RID());
@@ -320,10 +314,15 @@ uint64_t advance(void *handle,uint32_t index,uint64_t) {
     if (!valid(handle) || !runtime.targets_bound || index>=runtime.buffers) return 0;
     if (!wait_host_queue()) return 0;
     auto &slot=runtime.slots[index];
-    if (!select_target(index)) return 0;
     output_pending=false;
     if (runtime.instance->iteration()) { runtime.error="Godot project requested quit";return 0; }
-    draw();
+    // The game can toggle HDR 2D during iteration, changing the output viewport.
+    prepare_output();
+    if (!select_target(index)) { runtime.error="Godot could not select the D3D12 output target";return 0; }
+    auto *rs=RenderingServer::get_singleton();
+    rs->draw(false,DoraGodotRenderTiming::consume());
+    Engine::get_singleton()->increment_frames_drawn();
+    rs->sync();
     // Host-owned resources use ALLOW_SIMULTANEOUS_ACCESS. Let Godot's render
     // list implicitly promote COMMON to RENDER_TARGET and decay it afterwards;
     // explicit cross-device barriers crash the ARM64 WARP worker.

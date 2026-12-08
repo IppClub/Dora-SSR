@@ -92,6 +92,7 @@ Config::Config() {
 
 	if (RasterizerUtilGLES3::is_gles_over_gl()) {
 		float_texture_supported = true;
+		half_float_color_buffer_supported = true;
 		float_texture_linear_supported = true;
 		etc2_supported = false;
 		s3tc_supported = true;
@@ -99,7 +100,15 @@ Config::Config() {
 		srgb_framebuffer_supported = true;
 		unorm16_texture_supported = true;
 	} else {
+#ifdef WEB_ENABLED
+		// A context shared with Dora must enable the extension before attaching RGBA16F.
+		const EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = emscripten_webgl_get_current_context();
+		float_texture_supported = emscripten_webgl_enable_extension(context, "EXT_color_buffer_float");
+		half_float_color_buffer_supported = float_texture_supported || emscripten_webgl_enable_extension(context, "EXT_color_buffer_half_float");
+#else
 		float_texture_supported = extensions.has("GL_EXT_color_buffer_float");
+		half_float_color_buffer_supported = float_texture_supported || extensions.has("GL_EXT_color_buffer_half_float");
+#endif
 		float_texture_linear_supported = extensions.has("GL_OES_texture_float_linear");
 		etc2_supported = true;
 #if defined(ANDROID_ENABLED) || defined(IOS_ENABLED)
