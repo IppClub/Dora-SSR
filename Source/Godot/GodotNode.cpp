@@ -12,6 +12,9 @@
 #include "Input/TouchDispather.h"
 #include "Input/Keyboard.h"
 #include <atomic>
+#include <filesystem>
+#include <unordered_map>
+#include "rapidjson/document.h"
 #include "Godot/GodotRuntimeServices.h"
 
 NS_DORA_BEGIN
@@ -38,6 +41,10 @@ std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std
 #endif
 namespace {
 std::atomic<bool> runtimeShutdownRequired{false};
+// Prepared paths belong to a Dora scene. A late import must not configure a
+// project after Stop or another entry has taken ownership of the scene.
+std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
+uint64_t preparedGodotGeneration = 0;
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
 bool godotOwnsSDLRelativeMode=false; // SDL thread.
@@ -110,6 +117,30 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 #endif
 }
 
+void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback) {
+#if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS || BX_PLATFORM_LINUX
+    callGodotService(GodotRuntimeServices::ImportProject, SharedContent.getFullPath(directory), "", "",
+        [generation = preparedGodotGeneration, callback](bool available, std::string reply) {
+            if (available && generation == preparedGodotGeneration) {
+                rapidjson::Document response;
+                response.Parse(reply.c_str());
+                if (response.IsObject() && response.HasMember("sourceProject") && response["sourceProject"].IsString() &&
+                    response.HasMember("project") && response["project"].IsString()) {
+                    preparedGodotProjects[std::filesystem::u8path(response["sourceProject"].GetString())] = response["project"].GetString();
+                }
+            }
+            callback(available, std::move(reply));
+        });
+#else
+    callback(false, "Embedded Godot project importing is available on desktop only");
+#endif
+}
+
+void GodotNode::clearPreparedProjects() {
+    ++preparedGodotGeneration;
+    preparedGodotProjects.clear();
+}
+
 void GodotNode::inspectRuntimeSceneAsync(String project,String options,const std::function<void(bool,std::string)> &callback) {
     callGodotService(GodotRuntimeServices::InspectRuntimeScene,project,"",options,callback);
 }
@@ -125,6 +156,13 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     // effects must not introduce a renderer singleton during failed creation.
     std::string project=projectPath.toString();
     if (!validateGodotProject(project,width,height,buffers)) return nullptr;
+    if (!preparedGodotProjects.empty()) {
+        std::error_code error;
+        const auto directory = std::filesystem::weakly_canonical(std::filesystem::u8path(project), error);
+        if (const auto prepared = preparedGodotProjects.find(directory); !error && prepared != preparedGodotProjects.end()) {
+            project = prepared->second;
+        }
+    }
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
     if (bgfx::getRendererType()!=bgfx::RendererType::Metal) {
         Error("GodotNode: Metal renderer required on Apple platforms"); return nullptr;

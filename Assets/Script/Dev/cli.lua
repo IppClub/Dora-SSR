@@ -828,7 +828,7 @@ local function runProject(options)
 		file = runFile:gsub("\\", "/"),
 		asProj = asProject,
 		projectRoot = projectRootFor(project, runFile, false):gsub("\\", "/"),
-	})
+	}, options.timeoutProvided and options.timeout or 120)
 	expectSuccess(doc, "Failed to run project at " .. project .. ".", "RUN_FAILED")
 	local target = doc.target or options.entry
 	printText(options, "Start running " .. tostring(target) .. "...")

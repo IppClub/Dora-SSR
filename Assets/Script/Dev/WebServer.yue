@@ -2360,22 +2360,25 @@ HttpServer\postSchedule "/run", (req): success: false ->
 		return success: false if isDir and asProj == false
 		import "Script.Dev.Entry"
 		local workDir
-		if asProj or (isDir and asProj == nil)
+		if asProj or (isDir and asProj == nil) or Path\getFilename(file) == "project.godot"
 			projectRoot = req.body.projectRoot
 			workDir = if isDir
 				file
+			elseif Path\getFilename(file) == "project.godot"
+				Path\getPath file
 			elseif projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 				projectRoot
 			else
 				getProjectDirFromFile file
 			if workDir
 				Entry.allClear!
-				target = Path workDir, "init"
+				target = if Path\getFilename(file) == "project.godot" then file else Path workDir, "init"
 				runId = Entry.getCurrentEntryStatus!.runId + 1
 				success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project"
 				if success and not err and req.body.waitForFrame == true
 					import "Script.Dev.RunTransition" as RunTransition
-					success, err = RunTransition.waitForFrameAsync Entry, runId, Content\exist Path(workDir, "project.godot")
+					import "Script.Dev.GodotProject" as GodotProject
+					success, err = RunTransition.waitForFrameAsync Entry, runId, GodotProject.find(workDir) ~= nil
 				target = target |> Path\getPath |> Path\getName
 				return :success, :target, :err
 		else

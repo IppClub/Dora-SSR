@@ -25,6 +25,7 @@ local record GodotNodeClass
     getUnsupportedReason: function(): string
     checkCodeAsync: function(self: GodotNodeClass, project: string, file: string, content: string, callback: function(available: boolean, result: string))
     importAssetAsync: function(self: GodotNodeClass, project: string, file: string, options: string, callback: function(available: boolean, result: string))
+    importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string))
     inspectRuntimeSceneAsync: function(self: GodotNodeClass, project: string, options: string, callback: function(available: boolean, result: string))
     inspectSceneAsync: function(self: GodotNodeClass, project: string, file: string, options: string, callback: function(available: boolean, result: string))
     type Type = GodotNode
