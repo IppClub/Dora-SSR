@@ -19,6 +19,16 @@ int main(int argc, char** argv) {
         assert(Dora::projectRepository("dora-ssr://open/?repo=https://github.com/IppClub/Dora-Example/") == expected);
         for (auto host : {"atomgit.com", "gitee.com", "gitcode.com"})
             assert(!Dora::projectRepository(std::string("dora-ssr://open?repo=https://") + host + "/owner/project").empty());
+        const std::string sha = "0123456789abcdef0123456789abcdef01234567";
+        const std::string pinned = expected + "/commit/" + sha;
+        const std::string open = "dora-ssr://open?repo=";
+        assert(Dora::projectRepository(open + expected + ".git&commit=0123456789ABCDEF0123456789ABCDEF01234567") == pinned);
+        assert(Dora::projectRepository(open + expected + "%2Fcommit%2F" + sha) == pinned);
+        assert(Dora::projectRepository(open + expected + "/-/commit/" + sha + "/") == pinned);
+        assert(Dora::projectRepository(open + expected + "/-/tree/" + sha) == pinned);
+        for (auto invalid : {expected + "&commit=", expected + "&commit=0123456", expected + "&commit=" + sha + "&commit=" + sha,
+             pinned + "&commit=" + sha, expected + "/commit/" + std::string(40, 'z')})
+            assert(Dora::projectRepository(open + invalid).empty());
         for (auto bad : {"", "dora-ssr://open?asset=1", "dora-ssr://open?repo=http://github.com/a/b",
              "dora-ssr://open?repo=https://github.com/a/b&run=1", "dora-ssr://open?repo=https://github.com/a/b%00",
              "dora-ssr://open?repo=https://github.com/a/%2e%2e", "dora-ssr://open?repo=https://github.com/a/b%252fother",
@@ -63,7 +73,7 @@ def main():
             assert owner.stdout.readline().strip() == "ready"
             link = "dora-ssr://open?repo=https%3A%2F%2Fgithub.com%2FIppClub%2FDora-Example"
             # Identical activations must both arrive: each triggers normal re-entry.
-            for value in [link, link, "x" * 2048]:
+            for value in [link, link, link + "&commit=" + "a" * 40, "x" * 2048]:
                 subprocess.run([str(executable), name, value], check=True, timeout=5)
                 owner.stdin.write("poll\n"); owner.stdin.flush()
                 assert owner.stdout.readline().strip() == value
