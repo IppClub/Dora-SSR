@@ -41,6 +41,7 @@ export function createDirectoryBuildPlanner(
 		enclosingProject?: string,
 		exclusions: string[] = [],
 		extensionLevels?: Record<string, number>,
+		singleProject = false,
 	): DirectoryBuildUnit[] {
 		// A directory resolved from "." can end in a separator, while its children's parent paths do not.
 		directory = Path.getPath(Path(directory, "_"));
@@ -91,6 +92,9 @@ export function createDirectoryBuildPlanner(
 			const dir = Path.getPath(file);
 			const name = Path.getFilename(file);
 			if (Path.getName(file).toLowerCase() !== "init" && name !== "wa.mod" && name !== "project.godot") continue;
+			// A launcher card selects its runtime root. Nested init modules must
+			// resolve imports against that root unless a project manifest exists.
+			if (singleProject && dir !== directory && name !== "wa.mod" && name !== "project.godot") continue;
 			let project = projects.get(dir);
 			if (!project) {
 				project = { projectRoot: dir, files: [] };
