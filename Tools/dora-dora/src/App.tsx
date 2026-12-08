@@ -3358,7 +3358,7 @@ export default function PersistentDrawerLeft() {
 		});
 	}, [addAlert, closeAudioPreviewPath, refreshTreeDirectory, t, switchTab, updateCachedFileSearch]);
 
-	const buildTreeData = useCallback(async (data: TreeDataType, quiet = false) => {
+	const buildTreeData = useCallback(async (data: TreeDataType, { quiet = false, singleProject = false } = {}) => {
 		const { key } = data;
 		if (checkFileReadonly(key, false)) return false;
 		let built = false;
@@ -3537,7 +3537,7 @@ export default function PersistentDrawerLeft() {
 			isSaving = true;
 			try {
 				if (!await checkGodot(key)) return false;
-				const plan = await Service.directoryBuildPlan(key);
+				const plan = await Service.directoryBuildPlan(key, singleProject);
 				if (!plan.success) succeeded = false;
 				for (const unit of Array.isArray(plan.units) ? plan.units : []) {
 					try {
@@ -3589,7 +3589,7 @@ export default function PersistentDrawerLeft() {
 		isBusy: () => isProjectBuilding || isSaving,
 		setBuilding: setIsProjectBuilding,
 		save: saveAllTabs,
-		build: target => buildTreeData(target, true),
+		build: target => buildTreeData(target, { quiet: true }),
 		checkAgent: getRunningAgentSessionForProject,
 		notify: addAlert,
 	});
@@ -3650,7 +3650,7 @@ export default function PersistentDrawerLeft() {
 				addAlert(t("alert.stopFailed"), "error");
 				return;
 			}
-			await buildTreeData(buildTarget);
+			await buildTreeData(buildTarget, { singleProject: true });
 		} finally {
 			setIsProjectBuilding(false);
 		}
