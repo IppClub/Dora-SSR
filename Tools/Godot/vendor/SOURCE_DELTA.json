@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "99956dd8139c7221543d65cbe752b9a85300a7e96e9eee4b08e18eb1d4192146",
+  "delta_patch_sha256": "4882c3fc24b22c1bdfadba5dd206c63950ab53e910b48263cd6d7daa63bcf44e",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -169,10 +169,24 @@
       "upstream_canonical_sha256": "2c77be0c85b7ab1a85ed8009c77cdb6216f1494d43083592213ad68f9e812977"
     },
     {
+      "path": "drivers/gles3/storage/config.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "7a42581c9506ac206f1a31627acc1b5d3001a0b4acefde77fe35eeee4c0865ab",
+      "upstream_canonical_sha256": "af7cb41da206a5ae0100979994f89328eac68f9343f546ae887be938f324b4bf"
+    },
+    {
+      "path": "drivers/gles3/storage/config.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "202324248c0a20b1291cccab4eda6266bde2e74acf81a7ddaca06c4bc4e186ed",
+      "upstream_canonical_sha256": "5095e746ca47b9a7ce477d46a962f6023e4424bb634f12a25ddbfe25090536d9"
+    },
+    {
       "path": "drivers/gles3/storage/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "38fbaa5d9f3cf122c380664fb9d5f43a4b51c9d680ec09f3c050ff8d19cd3f8d",
+      "canonical_sha256": "4c66888b33c72b9349ee5bea7fa49421e7adf31edf06be4b5a5d38bbb09741a6",
       "upstream_canonical_sha256": "061ffc38fe2a378b61661c90bce54ffe4c5a7724c4c95d3c9acc0b300a67e6ad"
     },
     {
@@ -445,14 +459,14 @@
       "path": "modules/dora_bridge/register_types_d3d12.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "b02d7859726c0f2c8c44b4be5fcc5dae9fc0d669435d93d10f0a1c7ef2eb7528",
+      "canonical_sha256": "640b89051be29c04913123cb2345f46150ca071bd955d2078a5d4ea1fcbf8ab9",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "76cf91476ab9fbad90d1e92c4a8eb4a46d715060959ac25bc6e24b60e5ddb51b",
+      "canonical_sha256": "4d0111a13cc0d9f5352704c3b466e6ec5af27592de552ce5ce6dd326ac6fc5f4",
       "upstream_canonical_sha256": null
     },
     {
@@ -522,7 +536,7 @@
       "path": "modules/dora_bridge/runtime_output.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "6608816dca208478d31ebd0e5e111441897fc632394192819b7c9722bec80561",
+      "canonical_sha256": "c058520ec4e24672e8198457a89b4f86ad1a53848ef42782d0a827df5df19613",
       "upstream_canonical_sha256": null
     },
     {

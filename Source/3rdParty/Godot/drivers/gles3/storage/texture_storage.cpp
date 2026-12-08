@@ -3256,13 +3256,17 @@ void TextureStorage::render_target_set_use_hdr(RID p_render_target, bool p_use_h
 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
 	ERR_FAIL_NULL(rt);
 	ERR_FAIL_COND(rt->direct_to_screen);
-	if (p_use_hdr_2d == rt->hdr) {
+	const bool use_hdr_2d = p_use_hdr_2d && Config::get_singleton()->half_float_color_buffer_supported;
+	if (p_use_hdr_2d && !use_hdr_2d) {
+		WARN_PRINT_ONCE("HDR 2D requires a renderable RGBA16F color buffer. Using SDR output.");
+	}
+	if (use_hdr_2d == rt->hdr) {
 		return;
 	}
 
 	if (rt->overridden.color.is_null()) {
 		_clear_render_target(rt);
-		rt->hdr = p_use_hdr_2d;
+		rt->hdr = use_hdr_2d;
 		_update_render_target_color(rt);
 	}
 }

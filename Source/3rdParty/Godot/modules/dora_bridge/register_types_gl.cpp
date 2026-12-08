@@ -75,7 +75,6 @@ struct Runtime {
     uint64_t sequence=0,direct_frames=0,blit_base=0,direct_base=0;
     uint64_t blit_gpu_time_base=0,blit_gpu_samples_base=0,blit_gpu_rejected_base=0;
     RID direct_render_target;
-    uint32_t direct_original_color=0;
     bool active=false,paused=false,terminated=false,external_targets=false,direct_targets=false;
     DoraGodotGLTargetPolicy::Decision target_policy{DoraGodotGLTargetPolicy::Mode::Blit,"unbound","not-bound"};
 } runtime;
@@ -144,9 +143,12 @@ bool attach_direct_color(RID target,uint32_t texture) {
     glBindFramebuffer(GL_FRAMEBUFFER,GLuint(previous)); return complete;
 }
 void detach_direct_target() {
-    if (runtime.direct_render_target.is_valid() && runtime.direct_original_color)
-        attach_direct_color(runtime.direct_render_target,runtime.direct_original_color);
-    runtime.direct_render_target=RID(); runtime.direct_original_color=0;
+    if (runtime.direct_render_target.is_valid()) {
+        // Godot can recreate the color attachment when HDR 2D changes.
+        auto *storage=GLES3::TextureStorage::get_singleton();
+        attach_direct_color(runtime.direct_render_target,storage->render_target_get_color(runtime.direct_render_target));
+    }
+    runtime.direct_render_target=RID();
 }
 void clear_direct_targets() {
     detach_direct_target(); runtime.direct_targets=false;
@@ -158,10 +160,9 @@ bool select_direct_target(uint32_t slot) {
     if (runtime.direct_render_target.is_valid() && runtime.direct_render_target!=target)
         detach_direct_target();
     auto *storage=GLES3::TextureStorage::get_singleton();
-    const uint32_t original=storage->render_target_get_color(target);
     const uint32_t shared=dora_gl_texture(runtime.transport,slot);
-    if (!original || !attach_direct_color(target,shared)) return false;
-    runtime.direct_render_target=target; runtime.direct_original_color=original; return true;
+    if (!storage->render_target_get_color(target) || !attach_direct_color(target,shared)) return false;
+    runtime.direct_render_target=target; return true;
 }
 bool draw(int direct_slot=-1) {
     auto *rs=RenderingServer::get_singleton(); RID viewport=runtime.root->get_viewport_rid();

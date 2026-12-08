@@ -1,5 +1,4 @@
-// Resolve the Window's native content stretch into a physical-size offscreen
-// output. SceneTree/Window/input semantics remain upstream Godot semantics.
+// Resolve native content stretch and HDR 2D into the host's RGBA8 output.
 #pragma once
 #include "scene/main/window.h"
 #include "servers/rendering/rendering_server.h"
@@ -16,11 +15,13 @@ public:
         rs->sync();
         const RID source=root->get_viewport_rid();
         const Size2i physical=root->get_size();
-        const Size2i raw=RSG::texture_storage->render_target_get_size(RSG::viewport->viewport_get_render_target(source));
+        const RID source_target=RSG::viewport->viewport_get_render_target(source);
+        const Size2i raw=RSG::texture_storage->render_target_get_size(source_target);
+        const bool hdr=RSG::texture_storage->render_target_is_using_hdr(source_target);
         // The texture already contains stretch/global canvas transforms. Only
         // the outer window transform (scaling/letterbox offset) remains.
         const Transform2D window=root->get_final_transform()*(root->get_stretch_transform()*root->get_global_canvas_transform()).affine_inverse();
-        resolving=raw!=physical || window!=Transform2D();
+        resolving=hdr || raw!=physical || window!=Transform2D();
         if (!resolving) {
             rs->viewport_set_parent_viewport(source,RID());
             if (active) { rs->viewport_set_active(viewport,false);active=false; }
@@ -29,7 +30,19 @@ public:
         if (viewport.is_null()) {
             viewport=rs->viewport_create();canvas=rs->canvas_create();item=rs->canvas_item_create();
             shader=rs->shader_create();material=rs->material_create();
-            rs->shader_set_code(shader,"shader_type canvas_item; render_mode unshaded, blend_premul_alpha;");
+            rs->shader_set_code(shader,R"(
+                shader_type canvas_item;
+                render_mode unshaded, blend_premul_alpha;
+                uniform bool encode_srgb;
+
+                void fragment() {
+                    if (encode_srgb) {
+                        vec3 linear = max(COLOR.rgb, vec3(0.0));
+                        COLOR.rgb = mix(1.055 * pow(linear, vec3(1.0 / 2.4)) - 0.055,
+                            12.92 * linear, lessThan(linear, vec3(0.0031308)));
+                    }
+                }
+            )");
             rs->material_set_shader(material,shader);rs->canvas_item_set_material(item,material);
             rs->canvas_item_set_parent(item,canvas);rs->viewport_attach_canvas(viewport,canvas);
             rs->viewport_set_disable_3d(viewport,true);
@@ -41,6 +54,9 @@ public:
         rs->viewport_set_size(viewport,physical.x,physical.y);
         if (!active) { rs->viewport_set_active(viewport,true);active=true; }
         rs->viewport_set_parent_viewport(source,viewport);
+        // RenderingDevice's screen blit encodes linear HDR as sRGB for SDR
+        // displays. Compatibility already renders in sRGB, even in RGBA16F.
+        rs->material_set_param(material,"encode_srgb",hdr && rs->get_rendering_device()!=nullptr);
         rs->canvas_item_clear(item);rs->canvas_item_set_transform(item,window);
         rs->canvas_item_add_texture_rect(item,Rect2(Point2(),raw),rs->viewport_get_texture(source));
     }
