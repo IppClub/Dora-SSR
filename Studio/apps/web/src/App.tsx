@@ -40,7 +40,7 @@ import type {AgentQuestionnaireAnswer} from '@dora-studio/agent-ui';
 import {defaultAgentPromptOptions,type AgentPromptOptions,type AgentWorkMode} from './agent-prompt-options';
 
 const assetURL = (path: string) => `${import.meta.env.BASE_URL}${path}`;
-type GalleryGame = {id: string; title: string; remix?: {editorFile: string; zhTitle: string}};
+type GalleryGame = {id: string; title: string; sourceArchive?: string; remix?: {editorFile: string; zhTitle: string}};
 const seed = '// Dora Studio · TypeScript\nimport { Vec2 } from "Dora";\n\nexport const start = Vec2(0, 0);\n';
 declare global {
   interface Window {
@@ -158,7 +158,8 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId:hostedGran
           if (!game?.remix) throw new ProjectMessageError('projects.galleryImportFailed');
           const {editorFile, zhTitle} = game.remix;
           const next = await store.openGallerySample(game.id, game.title, async () => {
-            const response = await fetch(new URL(`games/${encodeURIComponent(game.id)}/source.zip`, gallery), {...options, cache: 'no-cache'});
+            const archive = game.sourceArchive ?? `games/${encodeURIComponent(game.id)}/source.zip`;
+            const response = await fetch(new URL(archive, gallery), {...options, mode: 'same-origin', cache: 'no-cache'});
             if (!response.ok) throw new ProjectMessageError('projects.galleryImportFailed');
             const file = new File([await response.blob()], (locale === 'zh' ? zhTitle : game.title) + '.zip');
             const imported = await importDoraProject(file);

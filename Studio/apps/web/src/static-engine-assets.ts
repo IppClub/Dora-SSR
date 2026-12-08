@@ -11,7 +11,7 @@ export async function loadStudioEngineAssets(root:URL,signal:AbortSignal,support
       throw new Error('Invalid Agent asset manifest');
     }
     const bytes=Uint8Array.from(record.sha256.match(/../g),(hex:string)=>parseInt(hex,16));
-    const url=new URL(name,root);
+    const url=new URL(record.url??name,root);
     url.searchParams.set('v',record.sha256);
     const response=await fetch(url,{...options,integrity:'sha256-'+btoa(String.fromCharCode(...bytes))});
     if(!response.ok)throw new Error(name+' (HTTP '+response.status+')');

@@ -47,6 +47,7 @@ export default function Home() {
   const playLabel = translate({id: 'home.signalRun.play', message: 'Play Signal Run'});
   // The gallery files are shared by both language sites in production.
   const gallery = process.env.NODE_ENV === 'development' ? `${siteConfig.baseUrl}play/` : String(siteConfig.customFields?.galleryBaseUrl ?? '/play/');
+  const archiveSuffix = process.env.NODE_ENV === 'production' ? siteConfig.customFields?.archiveSuffix ?? '' : '';
   return <Layout title={siteConfig.title} description={translate({
     id: 'home.signalRun.description',
     message: 'Make games on phones, handhelds and computers with Dora SSR. Play Signal Run, a 56-second interactive flight, and remix its Lua source in Studio.',
@@ -70,7 +71,7 @@ export default function Home() {
           }}>{'In {file}, change the red palette color from {before} to {after}, then save and play to see the new livery in the harbor.'}</Translate></p>
           <div className={styles.actions}>
             <Link className={styles.primary} to={`/studio/?sample=${sampleId}`}><Translate id="home.remixAction">Remix in Dora Studio</Translate></Link>
-            <a className={styles.sourceLink} href={`${gallery}games/${sampleId}/source.zip`} download={`${sampleId}.zip`}><Translate id="home.downloadSource">Download source ZIP</Translate></a>
+            <a className={styles.sourceLink} href={`${gallery}games/${sampleId}/source.zip${archiveSuffix}`} download={`${sampleId}.zip`}><Translate id="home.downloadSource">Download source ZIP</Translate></a>
           </div>
           <Link className={styles.moreGames} to="/play/"><Translate id="home.moreGames">Explore more playable games</Translate></Link>
         </div>

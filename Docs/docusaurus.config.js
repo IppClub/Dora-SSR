@@ -2,6 +2,7 @@
 // Note: type annotations allow type checking and IDEs autocompletion
 
 import { themes } from 'prism-react-renderer';
+import giteePagesAssets, {giteeResourceSuffix} from './scripts/gitee-pages-assets';
 const { getVersionLabel } = require('./src/version');
 
 const github = process.env.GITEE === undefined;
@@ -189,7 +190,11 @@ const config = {
 		// Set the /<baseUrl>/ pathname under which your site is served
 		// For GitHub pages deployment, it is often '/<projectName>/'
 		baseUrl: baseUrl,
-	customFields: {galleryBaseUrl: `${baseUrl}play/`, studioBaseUrl: `${baseUrl}studio/`},
+	customFields: {
+		galleryBaseUrl: `${baseUrl}play/`,
+		studioBaseUrl: `${baseUrl}studio/`,
+		archiveSuffix: github ? '' : giteeResourceSuffix,
+	},
 
 	// GitHub pages deployment config.
 	// If you aren't using GitHub pages, you don't need these.
@@ -207,6 +212,7 @@ const config = {
 	},
 
 	plugins: [
+		...(github ? [] : [giteePagesAssets]),
 		function waTutorialSources() {
 			return {
 				name: 'wa-tutorial-sources',
