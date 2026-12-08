@@ -666,16 +666,46 @@ class Material3D : public Object
 	void clearOcclusionTexture();
 };
 
-class Model3D : public Node3D
+class Tween3D : public Object
 {
 	tolua_property__common float speed;
+	tolua_readonly tolua_property__bool bool running;
+	tolua_readonly tolua_property__bool bool paused;
+	Tween3D* delay(float seconds);
+	Tween3D* toPosition(Node3D* target, Vec3 endPos, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toAngles(Node3D* target, Vec3 endAngles, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toScale(Node3D* target, Vec3 endScale, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toCameraLookAt(Camera3D* camera, Vec3 endPos, Vec3 endTarget, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toBaseColor(Material3D* material, Color endColor, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toEmissive(Material3D* material, Color3 endColor, float endIntensity, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toMorphWeight(Model3D* model, String targetName, float endWeight, float duration, Ease::Enum easing = Ease::Linear);
+	Tween3D* toNumber(float start, float stop, float duration, tolua_function_void updater, Ease::Enum easing = Ease::Linear);
+	Tween3D* call(tolua_function_void callback);
+	Tween3D* parallel();
+	Tween3D* chain();
+	Tween3D* setLoops(int32_t count);
+	void pause();
+	void resume();
+	void kill();
+	void onFinished(tolua_function_void handler);
+	Tween3D* create();
+};
+
+class Model3D : public Node3D
+{
+	tolua_property__bool bool updateWhenVisible;
+	tolua_property__common float speed;
 	tolua_readonly tolua_property__common float duration;
-	tolua_readonly tolua_property__common float elapsed;
+	tolua_property__common float elapsed;
+	tolua_property__common float recovery;
+	tolua_readonly tolua_property__common string current;
+	tolua_readonly tolua_property__common string lastCompleted;
 	tolua_readonly tolua_property__bool bool playing;
 	tolua_readonly tolua_property__bool bool paused;
 	tolua_readonly tolua_property__common uint32_t animationCount;
 	tolua_readonly tolua_property__common uint32_t materialCount;
 	string getAnimationName(uint32_t index);
+	float getAnimationDuration(String name);
 	bool hasNode(String name);
 	bool attachToNode(String name, Node3D* child);
 	Vec3 getLocalBoundsMin();
@@ -683,10 +713,41 @@ class Model3D : public Node3D
 	Vec3 getWorldBoundsMin();
 	Vec3 getWorldBoundsMax();
 	Material3D* getMaterial(uint32_t index);
-	float play(String name = nullptr, bool loop = false);
-	void stop();
+	float play(String name = nullptr, bool loop = false, float blendTime = -1.0f);
+	void stop(bool resetPose = false);
 	void pause();
 	void resume();
+	bool addAnimationEvent(String clipName, float time, String eventName);
+	void clearAnimationEvents(String clipName);
+	void onAnimationEnd(tolua_function_void handler);
+	void onAnimationLoop(tolua_function_void handler);
+	void onAnimationEvent(tolua_function_void handler);
+	uint32_t loadAnimations(String path);
+	float playLayer(uint32_t layer, String name, bool loop = false, float blendTime = -1.0f);
+	void stopLayer(uint32_t layer, float blendTime = 0.0f);
+	void setLayerWeight(uint32_t layer, float weight);
+	void setLayerAdditive(uint32_t layer, bool additive);
+	bool setLayerMask(uint32_t layer, String boneName, bool includeChildren = true);
+	float playOneShot(String name, float weight = 1.0f, float fadeIn = 0.1f, float fadeOut = 0.15f, String maskBone = nullptr);
+	void stopOneShot(float fadeOut = 0.1f);
+	void clearBlendSpace1D();
+	bool addBlendSpace1DPoint(String clipName, float position);
+	void setBlendSpace1DPosition(float position);
+	Vec3 getBoneWorldPosition(String name);
+	Vec3 getBoneWorldAngles(String name);
+	float getMorphWeight(String name);
+	bool setMorphWeight(String name, float weight);
+	void clearMorphWeights();
+	bool setRootMotionBone(String boneName, bool lockXZ = true, bool lockY = false, bool lockRotation = true);
+	Vec3 getRootMotionDeltaPosition();
+	Vec3 getRootMotionDeltaAngles();
+	bool setLookAt(String boneName, Vec3 targetWorldPos, float weight = 1.0f, float maxAngleDeg = 80.0f, Vec3 forwardAxis = (Vec3{0.0f, 0.0f, 1.0f}));
+	void clearLookAt(String boneName = "");
+	bool setTwoBoneIK(String endBoneName, Vec3 targetWorldPos, Vec3 poleWorldPos, float weight = 1.0f);
+	void clearTwoBoneIK(String endBoneName = "");
+	bool addSpringBone(String boneName, float stiffness = 12.0f, float damping = 0.85f, Vec3 gravity = (Vec3{0.0f, -9.8f, 0.0f}), float radius = 0.05f);
+	bool addSpringCollider(String boneName, Vec3 offset, float radius);
+	void clearSpringBones();
 	static Model3D* create(String path);
 };
 

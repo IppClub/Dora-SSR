@@ -59,6 +59,10 @@ mod particle_3d;
 pub use particle_3d::Particle3D;
 mod model_3d;
 pub use model_3d::Model3D;
+mod tween_3d;
+pub use tween_3d::Tween3D;
+mod camera_3d;
+pub use camera_3d::Camera3D;
 mod material_3d;
 pub use material_3d::Material3D;
 mod directional_light_3d;
@@ -224,6 +228,8 @@ thread_local! {
             Trail3D::type_info(),
             Particle3D::type_info(),
             Model3D::type_info(),
+            Tween3D::type_info(),
+            Camera3D::type_info(),
             Material3D::type_info(),
             DirectionalLight3D::type_info(),
             PointLight3D::type_info(),

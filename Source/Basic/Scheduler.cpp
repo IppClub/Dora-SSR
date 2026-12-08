@@ -117,16 +117,16 @@ void Scheduler::schedule(const std::function<bool(double)>& handler) {
 void Scheduler::unschedule(ScheduledItem* item) {
 	if (item && item->iter) {
 		_updateList.erase(item->iter.value());
-		item->target->release();
 		item->iter = std::nullopt;
+		item->target->release();
 	}
 }
 
 void Scheduler::unscheduleFixed(FixedScheduledItem* item) {
 	if (item && item->iter) {
 		_fixedUpdateList.erase(item->iter.value());
-		item->target->release();
 		item->iter = std::nullopt;
+		item->target->release();
 	}
 }
 
@@ -231,9 +231,11 @@ bool Scheduler::update(double deltaTime) {
 
 void Scheduler::cleanup() {
 	for (auto item : _updateList) {
+		item->iter.reset();
 		item->target->release();
 	}
 	for (auto item : _fixedUpdateList) {
+		item->iter.reset();
 		item->target->release();
 	}
 	_updateList.clear();

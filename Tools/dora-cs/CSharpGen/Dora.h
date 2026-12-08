@@ -778,6 +778,21 @@ object class Camera
 	readonly common string name;
 };
 
+/// <summary>A perspective camera with an editable eye and look-at target.</summary>
+object class Camera3D : public Camera
+{
+	/// <summary>The camera eye position.</summary>
+	common Vec3 position;
+	/// <summary>The world-space look-at target.</summary>
+	common Vec3 target;
+	/// <summary>The camera up direction.</summary>
+	common Vec3 up;
+	/// <summary>Sets the eye, look-at target and up direction together.</summary>
+	void lookAt(Vec3 position, Vec3 target, Vec3 up);
+	/// <summary>Creates a 3D camera.</summary>
+	static Camera3D* create(string name);
+};
+
 /// <summary>
 /// A struct for 2D camera object in the game engine.
 /// </summary>
@@ -1226,72 +1241,169 @@ object class Material3D
 	void clearOcclusionTexture();
 };
 
+/// <summary>A composable sequence of scheduled 3D tweens and callbacks.</summary>
+object class Tween3D
+{
+	/// <summary>Playback speed, clamped to a nonnegative value.</summary>
+	common float speed;
+	/// <summary>Whether this tween is still scheduled.</summary>
+	readonly boolean bool running;
+	/// <summary>Whether this tween is paused.</summary>
+	readonly boolean bool paused;
+	/// <summary>Waits for the given time in seconds.</summary>
+	Tween3D* delay(float seconds);
+	/// <summary>Tweens a node's local position.</summary>
+	Tween3D* toPosition(Node3D* target, Vec3 endPos, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens local Euler angles in degrees along the shortest arc on each axis.</summary>
+	Tween3D* toAngles(Node3D* target, Vec3 endAngles, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens a node's local scale.</summary>
+	Tween3D* toScale(Node3D* target, Vec3 endScale, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens a camera's eye and look-at target, preserving its up vector.</summary>
+	Tween3D* toCameraLookAt(Camera3D* camera, Vec3 endPos, Vec3 endTarget, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens a material's RGBA base color.</summary>
+	Tween3D* toBaseColor(Material3D* material, Color endColor, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens a material's emissive color and intensity.</summary>
+	Tween3D* toEmissive(Material3D* material, Color3 endColor, float endIntensity, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Tweens the weight of a named morph target.</summary>
+	Tween3D* toMorphWeight(Model3D* model, string targetName, float endWeight, float duration, EaseType easing = EaseType.Linear);
+	/// <summary>Calls an updater with an eased value from start to stop.</summary>
+	Tween3D* toNumber(float start, float stop, float duration, function<void(float value)> updater, EaseType easing = EaseType.Linear);
+	/// <summary>Calls a function once when this step begins.</summary>
+	Tween3D* call(function<void()> callback);
+	/// <summary>Adds subsequent steps to the current group until chain is called.</summary>
+	Tween3D* parallel();
+	/// <summary>Starts a new group with the next step and restores sequential appending.</summary>
+	Tween3D* chain();
+	/// <summary>Sets extra repeats. Zero plays once and negative repeats forever.</summary>
+	Tween3D* setLoops(int32_t count);
+	/// <summary>Pauses this tween.</summary>
+	void pause();
+	/// <summary>Resumes this tween.</summary>
+	void resume();
+	/// <summary>Stops and releases this tween without firing finish handlers.</summary>
+	void kill();
+	/// <summary>Adds a handler to run after natural completion.</summary>
+	void onFinished(function<void()> handler);
+	/// <summary>Creates a tween scheduled on the Director's scheduler.</summary>
+	static Tween3D* create();
+};
+
 /// <summary>
 /// A 3D model node loaded from a glTF/GLB file.
 /// </summary>
 object class Model3D : public Node3D
 {
-	/// <summary>
-	/// The animation playback speed.
-	/// </summary>
+	/// <summary>Skips automatic pose and mesh updates when not visible, without stopping playback or events. Default false.</summary>
+	boolean bool updateWhenVisible;
+	/// <summary>Playback speed multiplier.</summary>
 	common float speed;
-	/// <summary>
-	/// The current animation duration.
-	/// </summary>
+	/// <summary>Duration of the current clip in seconds.</summary>
 	readonly common float duration;
-	/// <summary>
-	/// The elapsed playback time.
-	/// </summary>
-	readonly common float elapsed;
-	/// <summary>
-	/// Whether an animation is playing.
-	/// </summary>
+	/// <summary>Playback time in seconds. Assigning a value seeks to that time.</summary>
+	common float elapsed;
+	/// <summary>Default transition duration in seconds.</summary>
+	common float recovery;
+	/// <summary>Name of the current animation, or an empty string.</summary>
+	readonly common string current;
+	/// <summary>Name of the last animation to finish, or an empty string.</summary>
+	readonly common string lastCompleted;
+	/// <summary>Whether an animation is playing.</summary>
 	readonly boolean bool playing;
-	/// <summary>
-	/// Whether animation playback is paused.
-	/// </summary>
+	/// <summary>Whether animation playback is paused.</summary>
 	readonly boolean bool paused;
-	/// <summary>
-	/// The number of animation clips in this model.
-	/// </summary>
+	/// <summary>Number of animation clips.</summary>
 	readonly common uint32_t animationCount;
-	/// <summary>The number of material slots in this model instance.</summary>
+	/// <summary>Number of per-instance material slots.</summary>
 	readonly common uint32_t materialCount;
-	/// <summary>Gets an animation clip name by index.</summary>
+	/// <summary>Gets a clip name by zero-based index, or an empty string.</summary>
 	string getAnimationName(uint32_t index);
-	/// <summary>Checks whether an imported node with the given name exists.</summary>
+	/// <summary>Gets the named clip duration in seconds, or zero if missing.</summary>
+	float getAnimationDuration(string name);
+	/// <summary>Checks whether an imported glTF node exists.</summary>
 	bool hasNode(string name);
 	/// <summary>Attaches a user-owned Node3D below an imported node.</summary>
 	bool attachToNode(string name, Node3D* child);
-	/// <summary>Gets the current model-space bounds minimum.</summary>
+	/// <summary>Gets the minimum corner of the model-space bounds.</summary>
 	Vec3 getLocalBoundsMin();
-	/// <summary>Gets the current model-space bounds maximum.</summary>
+	/// <summary>Gets the maximum corner of the model-space bounds.</summary>
 	Vec3 getLocalBoundsMax();
-	/// <summary>Gets the current world-space bounds minimum.</summary>
+	/// <summary>Gets the minimum corner of the world-space bounds.</summary>
 	Vec3 getWorldBoundsMin();
-	/// <summary>Gets the current world-space bounds maximum.</summary>
+	/// <summary>Gets the maximum corner of the world-space bounds.</summary>
 	Vec3 getWorldBoundsMax();
-	/// <summary>Gets a per-instance material slot by zero-based index.</summary>
+	/// <summary>Gets a per-instance material by zero-based index.</summary>
 	optional Material3D* getMaterial(uint32_t index);
-	/// <summary>
-	/// Plays an animation by name.
-	/// </summary>
-	float play(string name = "", bool looped = false);
-	/// <summary>
-	/// Stops animation playback.
-	/// </summary>
-	void stop();
-	/// <summary>
-	/// Pauses animation playback.
-	/// </summary>
+	/// <summary>Plays a clip by name, or the default clip for an empty name. A negative blend time uses recovery. Returns the duration or zero on failure.</summary>
+	float play(string name = "", bool looped = false, float blendTime = -1.0f);
+	/// <summary>Stops playback. Pass true to restore the rest pose.</summary>
+	void stop(bool resetPose = false);
+	/// <summary>Pauses animation playback.</summary>
 	void pause();
-	/// <summary>
-	/// Resumes animation playback.
-	/// </summary>
+	/// <summary>Resumes animation playback.</summary>
 	void resume();
-	/// <summary>
-	/// Creates a model from a glTF/GLB file.
-	/// </summary>
+	/// <summary>Adds a named marker at a time in seconds within a clip.</summary>
+	bool addAnimationEvent(string clipName, float time, string eventName);
+	/// <summary>Clears all markers on the given clip.</summary>
+	void clearAnimationEvents(string clipName);
+	/// <summary>Sets the completion callback, which receives the clip name.</summary>
+	void onAnimationEnd(function<void(string clipName)> handler);
+	/// <summary>Sets the loop callback, which receives the clip name.</summary>
+	void onAnimationLoop(function<void(string clipName)> handler);
+	/// <summary>Sets the marker callback, which receives the clip name followed by the event name.</summary>
+	void onAnimationEvent(function<void(string clipName, string eventName)> handler);
+	/// <summary>Imports compatible clips from another glTF/GLB file and automatically retargets their rest poses.</summary>
+	uint32_t loadAnimations(string path);
+	/// <summary>Plays a clip on overlay layer 1–8 and returns its duration in seconds, or zero on failure.</summary>
+	float playLayer(uint32_t layer, string name, bool looped = false, float blendTime = -1.0f);
+	/// <summary>Stops an overlay layer, optionally fading out over the given time in seconds.</summary>
+	void stopLayer(uint32_t layer, float blendTime = 0.0f);
+	/// <summary>Sets the blend weight of an overlay layer.</summary>
+	void setLayerWeight(uint32_t layer, float weight);
+	/// <summary>Sets whether an overlay layer blends additively.</summary>
+	void setLayerAdditive(uint32_t layer, bool additive);
+	/// <summary>Restricts an overlay layer to a named bone and optionally its descendants. Pass an empty name to clear the mask.</summary>
+	bool setLayerMask(uint32_t layer, string boneName, bool includeChildren = true);
+	/// <summary>Plays a one-shot overlay, optionally limited to a bone and its descendants. Fade times are in seconds. Returns the duration, or zero on failure.</summary>
+	float playOneShot(string name, float weight = 1.0f, float fadeIn = 0.1f, float fadeOut = 0.15f, string maskBone = "");
+	/// <summary>Stops the one-shot overlay with a fade time in seconds.</summary>
+	void stopOneShot(float fadeOut = 0.1f);
+	/// <summary>Clears the base locomotion blend space.</summary>
+	void clearBlendSpace1D();
+	/// <summary>Adds a clip at a point in the base 1D blend space. Samples share a normalized phase.</summary>
+	bool addBlendSpace1DPoint(string clipName, float position);
+	/// <summary>Sets the sample position in the base 1D blend space.</summary>
+	void setBlendSpace1DPosition(float position);
+	/// <summary>Gets the bone position in world space, or zero if missing.</summary>
+	Vec3 getBoneWorldPosition(string name);
+	/// <summary>Gets the bone’s world XYZ Euler angles in degrees, or zero if missing.</summary>
+	Vec3 getBoneWorldAngles(string name);
+	/// <summary>Gets the weight of a named morph target, or zero if missing.</summary>
+	float getMorphWeight(string name);
+	/// <summary>Overrides a named morph target’s weight. Returns false if missing.</summary>
+	bool setMorphWeight(string name, float weight);
+	/// <summary>Clears all morph weight overrides.</summary>
+	void clearMorphWeights();
+	/// <summary>Extracts root motion from a bone. Locked channels are removed from its animated pose. Pass an empty name to disable extraction.</summary>
+	bool setRootMotionBone(string boneName, bool lockXZ = true, bool lockY = false, bool lockRotation = true);
+	/// <summary>Gets the last root motion translation delta in the configured bone’s parent space.</summary>
+	Vec3 getRootMotionDeltaPosition();
+	/// <summary>Gets the last root motion rotation delta as XYZ Euler angles in degrees in the configured bone’s parent space.</summary>
+	Vec3 getRootMotionDeltaAngles();
+	/// <summary>Aims a bone’s local forward axis at a world-space target, with a maximum turn in degrees.</summary>
+	bool setLookAt(string boneName, Vec3 targetWorldPos, float weight, float maxAngleDeg, Vec3 forwardAxis);
+	/// <summary>Clears the look-at modifier on one bone, or all look-at modifiers for an empty name.</summary>
+	void clearLookAt(string boneName = "");
+	/// <summary>Solves a two-bone chain toward a target with a pole position, both in world space.</summary>
+	bool setTwoBoneIK(string endBoneName, Vec3 targetWorldPos, Vec3 poleWorldPos, float weight = 1.0f);
+	/// <summary>Clears the IK modifier on one end bone, or all two-bone IK modifiers for an empty name.</summary>
+	void clearTwoBoneIK(string endBoneName = "");
+	/// <summary>Adds spring simulation to a bone. Gravity is in world space.</summary>
+	bool addSpringBone(string boneName, float stiffness, float damping, Vec3 gravity, float radius);
+	/// <summary>Adds a spherical spring collider attached to a bone with a local offset.</summary>
+	bool addSpringCollider(string boneName, Vec3 offset, float radius);
+	/// <summary>Clears all spring bones and spring colliders.</summary>
+	void clearSpringBones();
+	/// <summary>Creates a model from a glTF/GLB file.</summary>
 	static optional Model3D* create(string path);
 };
 

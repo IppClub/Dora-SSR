@@ -4247,73 +4247,174 @@ export namespace Material3D {
 }
 
 
-/**
- * 用于渲染glTF 3D模型的类。
- */
+/** glTF/GLB 模型节点，动画和材质按实例管理。 */
 class Model3D extends Node3D {
 	private constructor();
 
-	/** 当前动画的播放速度倍率。 */
+	/** 默认为 false。设为 true 后，模型不可见或在视锥外时会跳过自动姿势、修饰器和网格更新。动画计时、事件和根运动仍会继续。 */
+	updateWhenVisible: boolean;
+
+	/** 播放速度倍率。 */
 	speed: number;
 
-	/** 当前动画的时长，单位为秒。 */
+	/** 当前动画片段的时长（秒）。 */
 	readonly duration: number;
 
-	/** 当前动画已经播放的时间，单位为秒。 */
-	readonly elapsed: number;
+	/** 播放时间（秒）。赋值可跳转到指定时间。 */
+	elapsed: number;
 
-	/** 当前是否正在播放动画。 */
+	/** 默认过渡时长（秒）。 */
+	recovery: number;
+
+	/** 当前动画的名称，没有时为空字符串。 */
+	readonly current: string;
+
+	/** 最近一次播完的动画名称，没有时为空字符串。 */
+	readonly lastCompleted: string;
+
+	/** 是否正在播放动画。 */
 	readonly playing: boolean;
 
-	/** 当前动画是否暂停。 */
+	/** 动画播放是否已暂停。 */
 	readonly paused: boolean;
 
-	/** 此模型中的动画片段数量。 */
+	/** 动画片段数。 */
 	readonly animationCount: number;
 
-	/** 当前实例中的材质槽数量。 */
+	/** 当前实例的材质槽数量。 */
 	readonly materialCount: number;
 
-	/** 按从零开始的索引获取动画名称，越界时返回空字符串。 */
+	/** 按从 0 开始的索引获取动画片段名称，无效时返回空字符串。 */
 	getAnimationName(index: number): string;
 
-	/** 检查是否存在指定名称的导入 glTF 节点。 */
+	/** 获取指定动画片段的时长（秒），不存在时返回 0。 */
+	getAnimationDuration(name: string): number;
+
+	/** 检查导入的 glTF 节点是否存在。 */
 	hasNode(name: string): boolean;
 
-	/** 将用户持有的 Node3D 挂到指定导入节点下，不暴露内部节点包装对象。 */
+	/** 将用户创建的 Node3D 挂到导入节点下。 */
 	attachToNode(name: string, child: Node3D): boolean;
 
-	/** 获取当前模型空间包围盒的最小点。 */
+	/** 获取模型空间包围盒的最小坐标。 */
 	getLocalBoundsMin(): Vec3;
 
-	/** 获取当前模型空间包围盒的最大点。 */
+	/** 获取模型空间包围盒的最大坐标。 */
 	getLocalBoundsMax(): Vec3;
 
-	/** 获取当前世界空间包围盒的最小点。 */
+	/** 获取世界空间包围盒的最小坐标。 */
 	getWorldBoundsMin(): Vec3;
 
-	/** 获取当前世界空间包围盒的最大点。 */
+	/** 获取世界空间包围盒的最大坐标。 */
 	getWorldBoundsMax(): Vec3;
 
-	/** 按从零开始的索引获取逐实例材质槽。 */
+	/** 按从 0 开始的索引获取当前实例的材质。 */
 	getMaterial(index: number): Material3D | undefined;
 
-	/**
-	 * 按名称播放动画。
-	 * @param name 动画名称。省略时使用默认动画。
-	 * @param loop 动画是否循环播放。
-	 * @returns 动画时长，单位为秒。未找到时返回0。
-	 */
-	play(name?: string, loop?: boolean): number;
+	/** 播放指定片段，名称为空时播放默认片段。混合时间为负时使用 recovery。将 speed 设为负值即可倒放。返回片段时长（秒），失败时返回 0。 */
+	play(name?: string, loop?: boolean, blendTime?: number): number;
 
-	/** 停止当前动画。 */
-	stop(): void;
+	/** 停止播放。传入 true 可恢复静止姿势。 */
+	stop(resetPose?: boolean): void;
 
-	/** 暂停当前动画。 */
+	/** 暂停动画播放。 */
 	pause(): void;
 
-	/** 恢复暂停的动画。 */
+	/** 恢复动画播放。 */
 	resume(): void;
+
+	/** 在动画片段的指定时间（秒）添加命名标记。 */
+	addAnimationEvent(clipName: string, time: number, eventName: string): boolean;
+
+	/** 清除指定片段的所有标记。 */
+	clearAnimationEvents(clipName: string): void;
+
+	/** 设置结束回调，参数为片段名称。一次性叠加动画自然结束时也会触发。 */
+	onAnimationEnd(handler: (this: void, clipName: string) => void): void;
+
+	/** 设置循环回调，参数为片段名称。每次循环回绕时触发，倒放时也会触发。 */
+	onAnimationLoop(handler: (this: void, clipName: string) => void): void;
+
+	/** 设置标记事件回调，依次接收片段名称和事件名称。 */
+	onAnimationEvent(handler: (this: void, clipName: string, eventName: string) => void): void;
+
+	/** 导入兼容的动画片段并返回导入数量。自动将同名骨骼的动作适配到目标骨架的静止姿势、朝向及比例。静止姿势一致时，原始动画保持不变。 */
+	loadAnimations(path: string): number;
+
+	/** 在叠加层 1–8 上播放片段，返回时长（秒），失败时返回 0。 */
+	playLayer(layer: number, name: string, loop?: boolean, blendTime?: number): number;
+
+	/** 停止叠加层，可指定淡出时间（秒）。 */
+	stopLayer(layer: number, blendTime?: number): void;
+
+	/** 设置叠加层的混合权重。 */
+	setLayerWeight(layer: number, weight: number): void;
+
+	/** 设置叠加层是否采用加法混合。 */
+	setLayerAdditive(layer: number, additive: boolean): void;
+
+	/** 将叠加层限制到指定骨骼，可选包括其后代。传入空骨骼名称可清除遮罩。 */
+	setLayerMask(layer: number, boneName: string, includeChildren?: boolean): boolean;
+
+	/** 播放一次性叠加动画，可限制到指定骨骼及其后代。淡入淡出时间以秒为单位。返回时长，失败时返回 0。 */
+	playOneShot(name: string, weight?: number, fadeIn?: number, fadeOut?: number, maskBone?: string): number;
+
+	/** 停止一次性叠加动画，淡出时间以秒为单位。 */
+	stopOneShot(fadeOut?: number): void;
+
+	/** 清除基础移动层的一维混合空间。 */
+	clearBlendSpace1D(): void;
+
+	/** 在基础移动层的一维混合空间中添加一个动画采样点。所有片段共享同一个归一化相位。 */
+	addBlendSpace1DPoint(clipName: string, position: number): boolean;
+
+	/** 设置基础移动层一维混合空间的采样位置。 */
+	setBlendSpace1DPosition(position: number): void;
+
+	/** 获取骨骼在世界空间中的位置，骨骼不存在时返回零向量。 */
+	getBoneWorldPosition(name: string): Vec3;
+
+	/** 获取骨骼在世界空间中的 XYZ 欧拉角（度），骨骼不存在时返回零向量。 */
+	getBoneWorldAngles(name: string): Vec3;
+
+	/** 按名称获取形变目标的权重，未找到时返回 0。 */
+	getMorphWeight(name: string): number;
+
+	/** 按名称覆盖形变目标的权重。名称不存在或权重不是有限数值时返回 false。 */
+	setMorphWeight(name: string, weight: number): boolean;
+
+	/** 清除所有形态目标权重覆盖。 */
+	clearMorphWeights(): void;
+
+	/** 从指定骨骼提取根运动。锁定会从可见姿势中移除相应通道。传入空骨骼名称可关闭根运动提取。 */
+	setRootMotionBone(boneName: string, lockXZ?: boolean, lockY?: boolean, lockRotation?: boolean): boolean;
+
+	/** 获取最近一次根运动的位移增量，使用指定骨骼的父级空间。 */
+	getRootMotionDeltaPosition(): Vec3;
+
+	/** 获取最近一次根运动的旋转增量，以指定骨骼父级空间中的 XYZ 欧拉角（度）表示。 */
+	getRootMotionDeltaAngles(): Vec3;
+
+	/** 让骨骼的局部前向轴朝向世界空间目标，最大转角以度为单位。 */
+	setLookAt(boneName: string, targetWorldPos: Vec3, weight?: number, maxAngleDeg?: number, forwardAxis?: Vec3): boolean;
+
+	/** 清除指定骨骼的朝向修饰器。省略名称或传入空字符串可清除所有朝向修饰器。 */
+	clearLookAt(boneName?: string): void;
+
+	/** 根据世界空间中的目标位置和极点位置求解双骨骼 IK。 */
+	setTwoBoneIK(endBoneName: string, targetWorldPos: Vec3, poleWorldPos: Vec3, weight?: number): boolean;
+
+	/** 清除指定末端骨骼的 IK 修饰器。省略名称或传入空字符串可清除所有双骨 IK 修饰器。 */
+	clearTwoBoneIK(endBoneName?: string): void;
+
+	/** 为骨骼添加弹簧模拟，重力使用世界空间。 */
+	addSpringBone(boneName: string, stiffness?: number, damping?: number, gravity?: Vec3, radius?: number): boolean;
+
+	/** 添加附着在骨骼上的球形弹簧碰撞体，偏移量使用骨骼局部空间。 */
+	addSpringCollider(boneName: string, offset: Vec3, radius: number): boolean;
+
+	/** 清除所有弹簧骨骼和弹簧碰撞体。 */
+	clearSpringBones(): void;
 }
 
 export {Model3D as Model3DType};
@@ -4321,20 +4422,92 @@ export namespace Model3D {
 	export type Type = Model3D;
 }
 
-/**
- * 用于创建`Model3D`类的类对象。
- */
+/** 创建 Model3D 实例。 */
 interface Model3DClass {
-	/**
-	 * 创建`Model3D`类的新实例。
-	 * @param path 模型文件路径。
-	 * @returns `Model3D`类的新实例。
-	 */
+	/** 从 glTF/GLB 文件路径创建模型。 */
 	(this: void, path: string): Model3D;
 }
 
 const model3DClass: Model3DClass;
 export {model3DClass as Model3D};
+
+/** 由 Director 调度器自动运行的可组合 3D 补间。在第一帧运行前完成编排。每组在开始时读取属性起始值，目标对象仅以弱引用持有。 */
+class Tween3D extends Object {
+	private constructor();
+
+	/** 播放速度，默认为 1，最小为 0。 */
+	speed: number;
+
+	/** 补间是否仍在调度中，暂停时也为 true。 */
+	readonly running: boolean;
+
+	/** 补间是否已暂停。 */
+	readonly paused: boolean;
+
+	/** 等待指定秒数。 */
+	delay(seconds: number): Tween3D;
+
+	/** 补间局部位置。 */
+	toPosition(target: Node3D, endPos: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 对局部欧拉角（度）做补间，每个轴沿最短角度变化。 */
+	toAngles(target: Node3D, endAngles: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 补间局部缩放。 */
+	toScale(target: Node3D, endScale: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 补间相机位置和观察目标，并保留其向上方向。 */
+	toCameraLookAt(camera: Camera3D, endPos: Vec3, endTarget: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 补间 RGBA 基础颜色。 */
+	toBaseColor(material: Material3D, endColor: Color, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 补间自发光颜色和强度。 */
+	toEmissive(material: Material3D, endColor: Color3, endIntensity: number, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 按名称补间形变目标的权重。 */
+	toMorphWeight(model: Model3D, targetName: string, endWeight: number, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** 将从起点到终点的缓动数值传给更新回调。 */
+	toNumber(start: number, stop: number, duration: number, updater: (this: void, value: number) => void, easing?: EaseFunc): Tween3D;
+
+	/** 在此步骤开始时执行一次回调。 */
+	call(callback: (this: void) => void): Tween3D;
+
+	/** 将后续步骤加入当前并行组，直到调用 `chain()`。 */
+	parallel(): Tween3D;
+
+	/** 添加下一步时开启新组，并恢复顺序添加。 */
+	chain(): Tween3D;
+
+	/** 设置额外重复次数。0 表示只播放一次，负数表示无限重复。 */
+	setLoops(count: number): Tween3D;
+
+	/** 暂停播放。 */
+	pause(): void;
+
+	/** 恢复播放。 */
+	resume(): void;
+
+	/** 停止并释放此补间，不触发完成回调。 */
+	kill(): void;
+
+	/** 添加自然播放结束时触发的回调。 */
+	onFinished(handler: (this: void) => void): void;
+}
+
+export {Tween3D as Tween3DType};
+export namespace Tween3D {
+	export type Type = Tween3D;
+}
+
+interface Tween3DClass {
+	/** 创建一个自动调度的 Tween3D。 */
+	(this: void): Tween3D;
+}
+
+const tween3DClass: Tween3DClass;
+export {tween3DClass as Tween3D};
 
 /** 方向由世界旋转决定的方向光。 */
 class DirectionalLight3D extends Node3D {

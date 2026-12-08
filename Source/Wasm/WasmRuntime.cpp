@@ -1981,6 +1981,8 @@ DORA_EXPORT float math_tan(float v) { return std::tan(v); }
 #include "Dora/MLQLearnerWasm.hpp"
 #include "Dora/Material3DWasm.hpp"
 #include "Dora/Model3DWasm.hpp"
+#include "Dora/Tween3DWasm.hpp"
+#include "Dora/Camera3DWasm.hpp"
 #include "Dora/ModelWasm.hpp"
 #include "Dora/MotorJointWasm.hpp"
 #include "Dora/MouseWasm.hpp"
@@ -2070,6 +2072,8 @@ static void linkAutoModule(wasm3::module3& mod) {
 	linkParticle3D(mod);
 	linkMaterial3D(mod);
 	linkModel3D(mod);
+	linkTween3D(mod);
+	linkCamera3D(mod);
 	linkDirectionalLight3D(mod);
 	linkPointLight3D(mod);
 	linkSpotLight3D(mod);

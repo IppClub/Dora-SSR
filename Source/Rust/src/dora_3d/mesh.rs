@@ -38,6 +38,7 @@ pub struct MeshData {
 	pub index_count: u32,
 	pub resident_bytes: u64,
 	pub joint_bounds: Vec<JointBounds>,
+	joint_bounds_stale: bool,
 	pub sub_meshes: Vec<SubMesh>,
 	pub bounds: Aabb,
 	pub vertex_layout: bgfx_sys::bgfx_vertex_layout_t,
@@ -244,6 +245,7 @@ pub fn create(
 		index_count,
 		resident_bytes,
 		joint_bounds,
+		joint_bounds_stale: false,
 		sub_meshes: sub_meshes.unwrap_or_else(|| {
 			vec![SubMesh {
 				start_index: 0,
@@ -299,6 +301,7 @@ pub fn create_streaming(
 			resident_bytes: std::mem::size_of_val(vertices) as u64
 				+ std::mem::size_of_val(indices) as u64,
 			joint_bounds: build_joint_bounds(vertices),
+			joint_bounds_stale: false,
 			sub_meshes: sub_meshes.unwrap_or_else(|| {
 				vec![SubMesh {
 					start_index: 0,
@@ -370,6 +373,16 @@ pub fn create_dynamic(
 }
 
 pub fn update_dynamic_vertices(handle: Dora3DHandle, vertices: &[Vertex]) -> bool {
+	update_dynamic_vertices_with_bounds(handle, vertices, true)
+}
+
+/// Updates the vertex buffer and its local AABB. Deformation that leaves
+/// joint assignments unchanged can reuse the original list of active joints.
+pub fn update_dynamic_vertices_with_bounds(
+	handle: Dora3DHandle,
+	vertices: &[Vertex],
+	recompute_joint_bounds: bool,
+) -> bool {
 	let mut meshes = registry().lock().unwrap();
 	let Some(mesh) = meshes.get_mut(&handle) else {
 		return false;
@@ -388,7 +401,10 @@ pub fn update_dynamic_vertices(handle: Dora3DHandle, vertices: &[Vertex]) -> boo
 	};
 	unsafe { bgfx_sys::bgfx_update_dynamic_vertex_buffer(buffer, 0, memory) };
 	mesh.bounds = build_bounds(vertices);
-	mesh.joint_bounds = build_joint_bounds(vertices);
+	if recompute_joint_bounds {
+		mesh.joint_bounds = build_joint_bounds(vertices);
+	}
+	mesh.joint_bounds_stale = !recompute_joint_bounds;
 	true
 }
 
@@ -435,8 +451,30 @@ pub fn bounds(handle: Dora3DHandle) -> Option<Aabb> {
 
 pub fn skinned_bounds(handle: Dora3DHandle, joint_matrices: &[Mat4]) -> Option<Aabb> {
 	with_mesh(handle, |mesh| {
-		merge_skinned_bounds(mesh.bounds, &mesh.joint_bounds, joint_matrices)
+		if mesh.joint_bounds_stale {
+			morph_skinned_bounds(mesh.bounds, &mesh.joint_bounds, joint_matrices)
+		} else {
+			merge_skinned_bounds(mesh.bounds, &mesh.joint_bounds, joint_matrices)
+		}
 	})
+}
+
+fn morph_skinned_bounds(
+	base_bounds: Aabb,
+	joint_bounds: &[JointBounds],
+	joint_matrices: &[Mat4],
+) -> Aabb {
+	// Morphs can move vertices outside the original per-joint boxes. The live
+	// mesh box transformed by each referenced joint conservatively encloses LBS.
+	let mut bounds = base_bounds;
+	for joint in joint_bounds {
+		if let Some(matrix) = joint_matrices.get(joint.joint_index) {
+			let transformed = transform_aabb(matrix, &base_bounds);
+			bounds.include(transformed.min);
+			bounds.include(transformed.max);
+		}
+	}
+	bounds
 }
 
 fn merge_skinned_bounds(
@@ -512,6 +550,18 @@ pub fn clear_registry() {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn morph_skinned_bounds_cover_displaced_vertices_without_rebuilding_joint_boxes() {
+		let original = Aabb { min: Vec3::ZERO, max: Vec3::ONE };
+		let morphed = Aabb { min: Vec3::ZERO, max: Vec3::new(3.0, 1.0, 1.0) };
+		let joint_bounds = [JointBounds { joint_index: 1, bounds: original }];
+		let matrices = [Mat4::IDENTITY, Mat4::from_translation(Vec3::X * 5.0)];
+		let bounds = morph_skinned_bounds(morphed, &joint_bounds, &matrices);
+		assert_eq!(bounds.min, Vec3::ZERO);
+		assert_eq!(bounds.max, Vec3::new(8.0, 1.0, 1.0));
+		assert_eq!(joint_bounds[0].bounds.max, Vec3::ONE);
+	}
 
 	#[test]
 	fn skinned_bounds_follow_joint_motion() {

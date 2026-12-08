@@ -1,3 +1,4 @@
+use super::skinning::{normalize_rotation, NodePose, TransformUpdate};
 use super::types::{euler_deg_from_quaternion, quaternion_from_euler_deg, Mat4, Quaternion, Vec3};
 use super::{next_handle, Dora3DHandle, INVALID_HANDLE};
 use std::collections::HashMap;
@@ -117,8 +118,8 @@ fn destroy_internal(nodes: &mut HashMap<Dora3DHandle, Node3DData>, handle: Dora3
 	for child in children {
 		if let Some(child_node) = nodes.get_mut(&child) {
 			child_node.parent = None;
-			child_node.world_dirty = true;
 		}
+		mark_subtree_world_dirty(nodes, child);
 	}
 }
 
@@ -298,6 +299,73 @@ pub fn remove_child(parent: Dora3DHandle, child: Dora3DHandle) -> bool {
 	true
 }
 
+pub fn local_pose(handle: Dora3DHandle) -> Option<NodePose> {
+	let nodes = registry().lock().unwrap();
+	nodes.get(&handle).map(|node| NodePose {
+		position: node.position,
+		rotation: node.rotation,
+		scale: node.scale,
+	})
+}
+
+pub fn local_poses(handles: impl IntoIterator<Item = Dora3DHandle>) -> Vec<Option<NodePose>> {
+	let nodes = registry().lock().unwrap();
+	handles
+		.into_iter()
+		.map(|handle| {
+			nodes.get(&handle).map(|node| NodePose {
+				position: node.position,
+				rotation: node.rotation,
+				scale: node.scale,
+			})
+		})
+		.collect()
+}
+
+pub fn apply_transforms_batch(updates: &[TransformUpdate]) {
+	let mut nodes = registry().lock().unwrap();
+	let mut pending = Vec::new();
+	for &(handle, position, rotation, scale) in updates {
+		let Some(node) = nodes.get_mut(&handle) else {
+			continue;
+		};
+		let mut changed = false;
+		if let Some(position) = position.filter(|&position| node.position != position) {
+			node.position = position;
+			changed = true;
+		}
+		if let Some(rotation) = rotation.filter(|&rotation| node.rotation != rotation) {
+			let rotation = normalize_rotation(rotation);
+			if node.rotation != rotation {
+				node.rotation = rotation;
+				node.euler_deg = euler_deg_from_quaternion(rotation);
+				changed = true;
+			}
+		}
+		if let Some(scale) = scale.filter(|&scale| node.scale != scale) {
+			node.scale = scale;
+			changed = true;
+		}
+		if !changed {
+			continue;
+		}
+		node.local_dirty = true;
+		if !node.world_dirty {
+			node.world_dirty = true;
+			pending.extend(node.children.iter().copied());
+		}
+	}
+	// A dirty node already has dirty descendants. Each clean descendant is visited once.
+	while let Some(handle) = pending.pop() {
+		if let Some(node) = nodes.get_mut(&handle) {
+			if !node.world_dirty {
+				node.world_dirty = true;
+				pending.extend(node.children.iter().copied());
+			}
+		}
+	}
+}
+
 pub fn set_position(handle: Dora3DHandle, position: Vec3) -> bool {
 	let mut nodes = registry().lock().unwrap();
 	let Some(node) = nodes.get_mut(&handle) else {
@@ -341,11 +409,7 @@ pub fn set_rotation(handle: Dora3DHandle, rotation: Quaternion) -> bool {
 	let Some(node) = nodes.get_mut(&handle) else {
 		return false;
 	};
-	let rotation = if rotation.is_finite() && rotation.length_squared() > f32::EPSILON {
-		rotation.normalize()
-	} else {
-		Quaternion::IDENTITY
-	};
+	let rotation = normalize_rotation(rotation);
 	node.rotation = rotation;
 	node.euler_deg = euler_deg_from_quaternion(rotation);
 	node.local_dirty = true;
@@ -405,6 +469,20 @@ pub fn set_visible(handle: Dora3DHandle, visible: bool) -> bool {
 	};
 	node.visible = visible;
 	true
+}
+
+pub fn is_visible_in_tree(mut handle: Dora3DHandle) -> bool {
+	let nodes = registry().lock().unwrap();
+	while let Some(node) = nodes.get(&handle) {
+		if !node.visible {
+			return false;
+		}
+		match node.parent {
+			Some(parent) => handle = parent,
+			None => return true,
+		}
+	}
+	false
 }
 
 pub fn is_visible(handle: Dora3DHandle) -> bool {
@@ -540,6 +618,58 @@ pub fn clear_registry() {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn batch_updates_local_trs_and_invalidates_only_affected_world_subtrees() {
+		let root = create();
+		let child = create();
+		let leaf = create();
+		let untouched = create();
+		assert!(add_child(root, child, 0, None));
+		assert!(add_child(child, leaf, 0, None));
+		assert!(add_child(root, untouched, 0, None));
+		for handle in [root, child, leaf, untouched] {
+			assert_eq!(world_matrix(handle), Some(Mat4::IDENTITY));
+		}
+		let rotation = Quaternion::from_rotation_z(0.5);
+		apply_transforms_batch(&[
+			(leaf, Some(Vec3::X), None, None),
+			(
+				child,
+				Some(Vec3::Y),
+				Some(rotation * 2.0),
+				Some(Vec3::splat(2.0)),
+			),
+			(0, Some(Vec3::ONE), None, None),
+		]);
+		{
+			let nodes = registry().lock().unwrap();
+			assert!(nodes[&child].local_dirty && nodes[&child].world_dirty);
+			assert!(nodes[&leaf].local_dirty && nodes[&leaf].world_dirty);
+			assert!(!nodes[&root].world_dirty && !nodes[&untouched].world_dirty);
+		}
+		let expected = Vec3::Y + rotation * (Vec3::X * 2.0);
+		assert!(world_matrix(leaf)
+			.unwrap()
+			.transform_point3(Vec3::ZERO)
+			.abs_diff_eq(expected, 1.0e-6));
+		assert!(get_rotation(child).unwrap().abs_diff_eq(rotation, 1.0e-6));
+		assert!(get_euler_deg(child)
+			.unwrap()
+			.abs_diff_eq(euler_deg_from_quaternion(rotation), 1.0e-6));
+		apply_transforms_batch(&[
+			(root, Some(Vec3::Z), None, None),
+			(child, None, None, Some(Vec3::ONE)),
+		]);
+		assert!(world_matrix(leaf)
+			.unwrap()
+			.transform_point3(Vec3::ZERO)
+			.abs_diff_eq(Vec3::Z + Vec3::Y + rotation * Vec3::X, 1.0e-6));
+		assert_eq!(get_position(child), Some(Vec3::Y));
+		for handle in [leaf, child, untouched, root] {
+			assert!(destroy(handle));
+		}
+	}
 
 	#[test]
 	fn traverse_skips_invisible_subtrees() {

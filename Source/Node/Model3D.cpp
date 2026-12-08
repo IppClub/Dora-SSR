@@ -15,6 +15,35 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #ifndef DORA_NO_RUST
 extern "C" {
+void dora_3d_model_set_update_when_visible(uint64_t instance, bool whenVisible);
+bool dora_3d_model_get_update_when_visible(uint64_t instance);
+float dora_3d_model_play_layer(uint64_t instance, uint32_t layer, const char* name, int32_t loop, float blendTime);
+void dora_3d_model_stop_layer(uint64_t instance, uint32_t layer, float blendTime);
+void dora_3d_model_set_layer_weight(uint64_t instance, uint32_t layer, float weight);
+void dora_3d_model_set_layer_additive(uint64_t instance, uint32_t layer, int32_t additive);
+int32_t dora_3d_model_set_layer_mask(uint64_t instance, uint32_t layer, const char* boneName, int32_t includeChildren);
+float dora_3d_model_play_one_shot(uint64_t instance, const char* name, float weight, float fadeIn, float fadeOut, const char* maskBone);
+void dora_3d_model_stop_one_shot(uint64_t instance, float fadeOut);
+void dora_3d_model_clear_blend_space_1d(uint64_t instance);
+int32_t dora_3d_model_add_blend_space_1d_point(uint64_t instance, const char* clipName, float position);
+void dora_3d_model_set_blend_space_1d_position(uint64_t instance, float position);
+void dora_3d_model_get_bone_world_position(uint64_t instance, const char* name, float* output);
+void dora_3d_model_get_bone_world_angles(uint64_t instance, const char* name, float* output);
+float dora_3d_model_get_morph_weight(uint64_t instance, const char* name);
+int32_t dora_3d_model_set_morph_weight(uint64_t instance, const char* name, float weight);
+void dora_3d_model_clear_morph_weights(uint64_t instance);
+int32_t dora_3d_model_set_root_motion_bone(uint64_t instance, const char* boneName, int32_t lockXZ, int32_t lockY, int32_t lockRotation);
+void dora_3d_model_get_root_motion_delta_position(uint64_t instance, float* output);
+void dora_3d_model_get_root_motion_delta_angles(uint64_t instance, float* output);
+int32_t dora_3d_model_set_look_at(uint64_t instance, const char* boneName, float targetWorldPosX, float targetWorldPosY, float targetWorldPosZ, float weight, float maxAngleDeg, float forwardAxisX, float forwardAxisY, float forwardAxisZ);
+void dora_3d_model_clear_look_at(uint64_t instance, const char* boneName);
+int32_t dora_3d_model_set_two_bone_ik(uint64_t instance, const char* endBoneName, float targetWorldPosX, float targetWorldPosY, float targetWorldPosZ, float poleWorldPosX, float poleWorldPosY, float poleWorldPosZ, float weight);
+void dora_3d_model_clear_two_bone_ik(uint64_t instance, const char* endBoneName);
+int32_t dora_3d_model_add_spring_bone(uint64_t instance, const char* boneName, float stiffness, float damping, float gravityX, float gravityY, float gravityZ, float radius);
+int32_t dora_3d_model_add_spring_collider(uint64_t instance, const char* boneName, float offsetX, float offsetY, float offsetZ, float radius);
+void dora_3d_model_clear_spring_bones(uint64_t instance);
+uint32_t dora_3d_model_instance_load_animations(uint64_t instance, uint64_t source);
+int32_t dora_3d_model_needs_update(uint64_t instance);
 uint64_t dora_3d_model_instantiate(uint64_t model, uint64_t node);
 void dora_3d_model_instance_destroy(uint64_t instance);
 uint32_t dora_3d_model_instance_animation_count(uint64_t instance);
@@ -34,8 +63,19 @@ int32_t dora_3d_model_instance_material_set_pbr(uint64_t instance, uint32_t inde
 int32_t dora_3d_model_instance_material_get_alpha(uint64_t instance, uint32_t index, float* alphaCutoff);
 int32_t dora_3d_model_instance_material_set_alpha(uint64_t instance, uint32_t index, uint8_t alphaMode, float alphaCutoff);
 int32_t dora_3d_model_instance_material_set_texture(uint64_t instance, uint32_t index, uint8_t slot, uint16_t bgfxTexture);
-float dora_3d_model_play(uint64_t instance, const char* name, int32_t looping);
-void dora_3d_model_stop(uint64_t instance);
+float dora_3d_model_play(uint64_t instance, const char* name, int32_t loop, float blendTime);
+void dora_3d_model_stop(uint64_t instance, int32_t resetPose);
+int32_t dora_3d_model_is_playing(uint64_t instance);
+void dora_3d_model_set_elapsed(uint64_t instance, float time);
+float dora_3d_model_get_recovery(uint64_t instance);
+void dora_3d_model_set_recovery(uint64_t instance, float seconds);
+uint32_t dora_3d_model_get_clip_name(uint64_t instance, int32_t lastCompleted, char* output, uint32_t capacity);
+float dora_3d_model_get_animation_duration(uint64_t instance, const char* name);
+int32_t dora_3d_model_queue(uint64_t instance, const char* name, int32_t looping, float blendTime);
+int32_t dora_3d_model_add_animation_event(uint64_t instance, const char* clip, float time, const char* event);
+void dora_3d_model_clear_animation_events(uint64_t instance, const char* clip);
+void dora_3d_model_drain_events(uint64_t instance, void* context,
+	void (*sink)(void*, uint8_t, const char*, size_t, const char*, size_t));
 void dora_3d_model_pause(uint64_t instance);
 void dora_3d_model_resume(uint64_t instance);
 int32_t dora_3d_model_is_paused(uint64_t instance);
@@ -304,6 +344,7 @@ Model3D::Model3D(String path)
 
 Model3D::~Model3D() {
 	stop();
+	removeAllChildren(false);
 	destroyInstance();
 }
 
@@ -417,10 +458,16 @@ bool Model3D::attachToNode(String name, NotNull<Node3D, 2> child) {
 #ifdef DORA_NO_RUST
 	return false;
 #else
-	if (_instance == 0) return false;
+	if (_instance == 0 || child.get() == this || child->getHandle() == 0) return false;
+	for (auto ancestor = getParent(); ancestor; ancestor = ancestor->getParent()) {
+		if (ancestor == child.get()) return false;
+	}
 	auto value = name.toString();
-	return dora_3d_model_instance_attach_to_node(
-		_instance, value.c_str(), child->getHandle()) != 0;
+	// Rust validates the bone and reparents atomically. Leave the old C++
+	// parent alone if attachment fails, and preserve the new Rust parent on success.
+	if (dora_3d_model_instance_attach_to_node(_instance, value.c_str(), child->getHandle()) == 0) return false;
+	adoptAttachedChild(child.get());
+	return true;
 #endif // DORA_NO_RUST
 }
 
@@ -458,6 +505,20 @@ Vec3 Model3D::getWorldBoundsMax() const {
 	return getBounds(true, min, max) ? max : Vec3{};
 }
 
+bool Model3D::isUpdateWhenVisible() const noexcept {
+#ifndef DORA_NO_RUST
+	return _instance != 0 && dora_3d_model_get_update_when_visible(_instance);
+#else
+	return false;
+#endif // DORA_NO_RUST
+}
+
+void Model3D::setUpdateWhenVisible(bool value) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_update_when_visible(_instance, value);
+#endif // DORA_NO_RUST
+}
+
 void Model3D::setSpeed(float speed) {
 #ifndef DORA_NO_RUST
 	if (_instance != 0) {
@@ -490,27 +551,112 @@ float Model3D::getElapsed() const noexcept {
 #endif // DORA_NO_RUST
 }
 
-float Model3D::play(String name, bool loop) {
+void Model3D::setElapsed(float time) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_elapsed(_instance, time);
+#endif // DORA_NO_RUST
+}
+
+float Model3D::getRecovery() const noexcept {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_get_recovery(_instance);
+#endif // DORA_NO_RUST
+	return 0.0f;
+}
+
+void Model3D::setRecovery(float seconds) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_recovery(_instance, seconds);
+#endif // DORA_NO_RUST
+}
+
+std::string Model3D::getClipName(bool lastCompleted) const {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) {
+		auto size = dora_3d_model_get_clip_name(_instance, lastCompleted, nullptr, 0);
+		if (size != 0) {
+			std::string name(size + 1, '\0');
+			dora_3d_model_get_clip_name(_instance, lastCompleted, name.data(), size + 1);
+			name.resize(size);
+			return name;
+		}
+	}
+#endif // DORA_NO_RUST
+	return {};
+}
+
+std::string Model3D::getCurrent() const {
+	return getClipName(false);
+}
+
+std::string Model3D::getLastCompleted() const {
+	return getClipName(true);
+}
+
+float Model3D::getAnimationDuration(String name) const {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_get_animation_duration(_instance, name.toString().c_str());
+#endif // DORA_NO_RUST
+	return 0.0f;
+}
+
+bool Model3D::addAnimationEvent(String clipName, float time, String eventName) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) {
+		return dora_3d_model_add_animation_event(_instance, clipName.toString().c_str(), time, eventName.toString().c_str()) != 0;
+	}
+#endif // DORA_NO_RUST
+	return false;
+}
+
+void Model3D::clearAnimationEvents(String clipName) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_clear_animation_events(_instance, clipName.toString().c_str());
+#endif // DORA_NO_RUST
+}
+
+void Model3D::onAnimationEnd(const std::function<void(String)>& handler) {
+	_animationEnd = handler;
+}
+
+void Model3D::onAnimationLoop(const std::function<void(String)>& handler) {
+	_animationLoop = handler;
+}
+
+void Model3D::onAnimationEvent(const std::function<void(String, String)>& handler) {
+	_animationEvent = handler;
+}
+
+float Model3D::play(String name, bool loop, float blendTime) {
 #ifdef DORA_NO_RUST
 	return 0.0f;
 #else
 	if (_instance == 0) return 0.0f;
-	float duration = dora_3d_model_play(_instance, name.toString().c_str(), loop ? 1 : 0);
+	float duration = dora_3d_model_play(_instance, name.toString().c_str(), loop, blendTime);
 	if (duration < 0.0f) return 0.0f;
-	auto scheduledItem = getScheduledItem();
-	if (!scheduledItem->iter) {
-		getScheduler()->schedule(scheduledItem);
-	}
-	_playing = true;
-	_paused = false;
+	scheduleAnimationUpdate();
 	return duration;
 #endif // DORA_NO_RUST
 }
 
-void Model3D::stop() {
+void Model3D::scheduleAnimationUpdate() {
+#ifndef DORA_NO_RUST
+	if (_instance == 0) return;
+	_playing = dora_3d_model_is_playing(_instance) != 0;
+	_paused = dora_3d_model_is_paused(_instance) != 0;
+	auto item = getScheduledItem();
+	if (!item->iter) getScheduler()->schedule(item);
+#endif // DORA_NO_RUST
+}
+
+void Model3D::stop(bool resetPose) {
 #ifndef DORA_NO_RUST
 	if (_instance != 0) {
-		dora_3d_model_stop(_instance);
+		dora_3d_model_stop(_instance, resetPose);
+		if (dora_3d_model_needs_update(_instance) != 0) {
+			scheduleAnimationUpdate();
+			return;
+		}
 	}
 #endif // DORA_NO_RUST
 	if (_scheduledItem && _scheduledItem->iter) {
@@ -518,6 +664,230 @@ void Model3D::stop() {
 	}
 	_playing = false;
 	_paused = false;
+}
+
+uint32_t Model3D::loadAnimations(String path) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) {
+		auto def = SharedModel3DCache.load(path);
+		if (def) {
+			const auto count = dora_3d_model_instance_load_animations(_instance, def->getHandle());
+			if (count != 0 && std::none_of(_animationDefs.begin(), _animationDefs.end(),
+				[&](const auto& retained) { return retained.get() == def; })) {
+				_animationDefs.emplace_back(def);
+			}
+			return count;
+		}
+	}
+#endif // DORA_NO_RUST
+	return 0;
+}
+
+float Model3D::playLayer(uint32_t layer, String name, bool loop, float blendTime) {
+#ifndef DORA_NO_RUST
+	if (_instance == 0) return 0.0f;
+	const auto result = dora_3d_model_play_layer(_instance, layer, name.toString().c_str(), loop, blendTime);
+	if (result >= 0.0f) scheduleAnimationUpdate();
+	return std::max(result, 0.0f);
+#else
+	return 0.0f;
+#endif // DORA_NO_RUST
+}
+
+void Model3D::stopLayer(uint32_t layer, float blendTime) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_stop_layer(_instance, layer, blendTime);
+#endif // DORA_NO_RUST
+}
+
+void Model3D::setLayerWeight(uint32_t layer, float weight) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_layer_weight(_instance, layer, weight);
+#endif // DORA_NO_RUST
+}
+
+void Model3D::setLayerAdditive(uint32_t layer, bool additive) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_layer_additive(_instance, layer, additive);
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::setLayerMask(uint32_t layer, String boneName, bool includeChildren) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_set_layer_mask(_instance, layer, boneName.toString().c_str(), includeChildren) != 0;
+#endif // DORA_NO_RUST
+	return false;
+}
+
+float Model3D::playOneShot(String name, float weight, float fadeIn, float fadeOut, String maskBone) {
+#ifndef DORA_NO_RUST
+	if (_instance == 0) return 0.0f;
+	const auto result = dora_3d_model_play_one_shot(_instance, name.toString().c_str(), weight, fadeIn, fadeOut, maskBone.toString().c_str());
+	if (result >= 0.0f) scheduleAnimationUpdate();
+	return std::max(result, 0.0f);
+#else
+	return 0.0f;
+#endif // DORA_NO_RUST
+}
+
+void Model3D::stopOneShot(float fadeOut) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_stop_one_shot(_instance, fadeOut);
+#endif // DORA_NO_RUST
+}
+
+void Model3D::clearBlendSpace1D() {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) {
+		dora_3d_model_clear_blend_space_1d(_instance);
+		_playing = dora_3d_model_is_playing(_instance) != 0;
+		_paused = dora_3d_model_is_paused(_instance) != 0;
+	}
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::addBlendSpace1DPoint(String clipName, float position) {
+#ifndef DORA_NO_RUST
+	if (_instance == 0) return false;
+	const auto result = dora_3d_model_add_blend_space_1d_point(_instance, clipName.toString().c_str(), position);
+	if (result != 0) scheduleAnimationUpdate();
+	return result != 0;
+#else
+	return false;
+#endif // DORA_NO_RUST
+}
+
+void Model3D::setBlendSpace1DPosition(float position) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_set_blend_space_1d_position(_instance, position);
+#endif // DORA_NO_RUST
+}
+
+Vec3 Model3D::getBoneWorldPosition(String name) const {
+#ifndef DORA_NO_RUST
+	float data[3] = {};
+	if (_instance != 0) dora_3d_model_get_bone_world_position(_instance, name.toString().c_str(), data);
+	return {data[0], data[1], data[2]};
+#else
+	return {};
+#endif // DORA_NO_RUST
+}
+
+Vec3 Model3D::getBoneWorldAngles(String name) const {
+#ifndef DORA_NO_RUST
+	float data[3] = {};
+	if (_instance != 0) dora_3d_model_get_bone_world_angles(_instance, name.toString().c_str(), data);
+	return {data[0], data[1], data[2]};
+#else
+	return {};
+#endif // DORA_NO_RUST
+}
+
+float Model3D::getMorphWeight(String name) const {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_get_morph_weight(_instance, name.toString().c_str());
+#endif // DORA_NO_RUST
+	return 0.0f;
+}
+
+bool Model3D::setMorphWeight(String name, float weight) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_set_morph_weight(_instance, name.toString().c_str(), weight) != 0;
+#endif // DORA_NO_RUST
+	return false;
+}
+
+void Model3D::clearMorphWeights() {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_clear_morph_weights(_instance);
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::setRootMotionBone(String boneName, bool lockXZ, bool lockY, bool lockRotation) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_set_root_motion_bone(_instance, boneName.toString().c_str(), lockXZ, lockY, lockRotation) != 0;
+#endif // DORA_NO_RUST
+	return false;
+}
+
+Vec3 Model3D::getRootMotionDeltaPosition() const {
+#ifndef DORA_NO_RUST
+	float data[3] = {};
+	if (_instance != 0) dora_3d_model_get_root_motion_delta_position(_instance, data);
+	return {data[0], data[1], data[2]};
+#else
+	return {};
+#endif // DORA_NO_RUST
+}
+
+Vec3 Model3D::getRootMotionDeltaAngles() const {
+#ifndef DORA_NO_RUST
+	float data[3] = {};
+	if (_instance != 0) dora_3d_model_get_root_motion_delta_angles(_instance, data);
+	return {data[0], data[1], data[2]};
+#else
+	return {};
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::setLookAt(String boneName, const Vec3& targetWorldPos, float weight, float maxAngleDeg, const Vec3& forwardAxis) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0 && dora_3d_model_set_look_at(_instance, boneName.toString().c_str(),
+		targetWorldPos.x, targetWorldPos.y, targetWorldPos.z, weight, maxAngleDeg,
+		forwardAxis.x, forwardAxis.y, forwardAxis.z) != 0) {
+		scheduleAnimationUpdate();
+		return true;
+	}
+#endif // DORA_NO_RUST
+	return false;
+}
+
+void Model3D::clearLookAt(String boneName) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_clear_look_at(_instance, boneName.toString().c_str());
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::setTwoBoneIK(String endBoneName, const Vec3& targetWorldPos, const Vec3& poleWorldPos, float weight) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0 && dora_3d_model_set_two_bone_ik(_instance, endBoneName.toString().c_str(),
+		targetWorldPos.x, targetWorldPos.y, targetWorldPos.z,
+		poleWorldPos.x, poleWorldPos.y, poleWorldPos.z, weight) != 0) {
+		scheduleAnimationUpdate();
+		return true;
+	}
+#endif // DORA_NO_RUST
+	return false;
+}
+
+void Model3D::clearTwoBoneIK(String endBoneName) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_clear_two_bone_ik(_instance, endBoneName.toString().c_str());
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::addSpringBone(String boneName, float stiffness, float damping, const Vec3& gravity, float radius) {
+#ifndef DORA_NO_RUST
+	if (_instance == 0) return false;
+	const auto result = dora_3d_model_add_spring_bone(_instance, boneName.toString().c_str(), stiffness, damping, gravity.x, gravity.y, gravity.z, radius);
+	if (result != 0) scheduleAnimationUpdate();
+	return result != 0;
+#else
+	return false;
+#endif // DORA_NO_RUST
+}
+
+bool Model3D::addSpringCollider(String boneName, const Vec3& offset, float radius) {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) return dora_3d_model_add_spring_collider(_instance, boneName.toString().c_str(), offset.x, offset.y, offset.z, radius) != 0;
+#endif // DORA_NO_RUST
+	return false;
+}
+
+void Model3D::clearSpringBones() {
+#ifndef DORA_NO_RUST
+	if (_instance != 0) dora_3d_model_clear_spring_bones(_instance);
+#endif // DORA_NO_RUST
 }
 
 void Model3D::pause() {
@@ -539,8 +909,14 @@ void Model3D::resume() {
 }
 
 void Model3D::cleanup() {
+	Ref<Model3D> self(this);
+	_animationEnd = nullptr;
+	_animationLoop = nullptr;
+	_animationEvent = nullptr;
 	stop();
+	removeAllChildren(true);
 	destroyInstance();
+	_animationDefs.clear();
 	_modelDef = nullptr;
 	Node3D::cleanup();
 }
@@ -548,16 +924,41 @@ void Model3D::cleanup() {
 bool Model3D::update(double deltaTime) {
 #ifndef DORA_NO_RUST
 	if (_instance != 0) {
-		if (dora_3d_model_update(_instance, s_cast<float>(deltaTime)) == 0) {
-			_playing = false;
-			_paused = false;
+		Ref<Model3D> self(this);
+		const auto instance = _instance;
+		const bool needsUpdate = dora_3d_model_update(instance, s_cast<float>(deltaTime)) != 0;
+		_playing = dora_3d_model_is_playing(instance) != 0;
+		_paused = dora_3d_model_is_paused(instance) != 0;
+		struct Event {
+			uint8_t kind;
+			std::string clip;
+			std::string marker;
+		};
+		std::vector<Event> events;
+		dora_3d_model_drain_events(instance, &events,
+			[](void* context, uint8_t kind, const char* clip, size_t clipSize, const char* marker, size_t markerSize) {
+				s_cast<std::vector<Event>*>(context)->push_back(
+					{kind, std::string(clip, clipSize), std::string(marker, markerSize)});
+			});
+		// Invoke user code only after Rust drains the batch and releases its locks.
+		for (const auto& event : events) {
+			if (_instance != instance) break;
+			switch (event.kind) {
+				case 0:
+					if (auto handler = _animationEnd) handler(event.clip);
+					break;
+				case 1:
+					if (auto handler = _animationLoop) handler(event.clip);
+					break;
+				case 2:
+					if (auto handler = _animationEvent) handler(event.clip, event.marker);
+					break;
+			}
 		}
+		return _instance == 0 || (!needsUpdate && dora_3d_model_needs_update(instance) == 0);
 	}
 #endif // DORA_NO_RUST
-	if (!_playing) {
-		return true;
-	}
-	return false;
+	return true;
 }
 
 NS_DORA_END

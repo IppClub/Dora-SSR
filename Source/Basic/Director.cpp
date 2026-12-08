@@ -52,6 +52,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #if !defined(DORA_NO_RUST) && (!defined(DORA_WEB_MINIMAL) || defined(DORA_WEB_MODEL_3D))
 extern "C" int32_t dora_rust_init();
+extern "C" void dora_3d_begin_visibility_frame();
 #endif
 
 NS_DORA_BEGIN
@@ -394,6 +395,9 @@ void Director::handleUnmanagedNodes() {
 
 void Director::doLogic() {
 	if (_stoped) return;
+#if !defined(DORA_NO_RUST) && (!defined(DORA_WEB_MINIMAL) || defined(DORA_WEB_MODEL_3D))
+	dora_3d_begin_visibility_frame();
+#endif
 
 	double deltaTime = SharedApplication.getDeltaTime();
 

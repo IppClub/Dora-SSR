@@ -1868,13 +1868,17 @@ func #{waNewName}.GetRaw() => i64 {
 									''
 								"#{docText}\t#{pub}fn #{rustFuncName}(#{argRtInDefs})#{rtOut and ' -> ' .. rtOut or ''} {\n#{argRtPrepare}\t\tunsafe { #{prefix}#{rtCastFrom and rtCastFrom(item, isOptional) or item}; }\n\t}"
 						waType = getWaType dataType, waName
+						-- A fluent tween result must be addressable for the next Wa method call.
+						waTweenChain = clsNewName == "Tween3D" and waName == "Tween3D" and not isStatic
 						waReturnType = if waType
-							isOptional and " => *#{waType.returnType}" or do
+							(isOptional or waTweenChain) and " => *#{waType.returnType}" or do
 								waType.returnType == "" and "" or " => #{waType.returnType}"
 						else ""
 						waReturn = (item) ->
 							if waReturnType == ""
 								return item
+							if waTweenChain
+								return "return Tween3DFrom(#{item})"
 							if isOptional
 								"ptr_ := #{item}
 	if ptr_ == 0 {

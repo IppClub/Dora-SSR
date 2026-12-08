@@ -124,7 +124,7 @@ target("dora-web-engine")
                 if not c.features[feature] then for _, dir in ipairs(dirs) do reject = reject or s:find(dir, 1, true) end end
             end
             if not c.features.model_3d then
-                reject = reject or s:match("/Physics/Jolt[^/]+%.cpp$") or s:match("/Cache/Model3DCache%.cpp$") or s:match("/Render/Camera3D%.cpp$")
+                reject = reject or s:match("/Physics/Jolt[^/]+%.cpp$") or s:match("/Cache/Model3DCache%.cpp$") or s:match("/Render/Camera3D%.cpp$") or s:match("/Animation/Tween3D%.cpp$")
                 for _, name in ipairs({"Node3D", "Surface3D", "Vfx3D", "Light3D", "Model3D", "Visual3D", "View3D"}) do reject = reject or s:match("/Node/" .. name .. "%.cpp$") end
                 if not c.features.physics_2d then reject = reject or s:find("/Physics/", 1, true) end
             end

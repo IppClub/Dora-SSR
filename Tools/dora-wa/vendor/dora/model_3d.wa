@@ -11,6 +11,12 @@ import "runtime"
 #wa:import dora model3d_type
 func model3d_type() => i32
 
+#wa:import dora model3d_set_update_when_visible
+func model3d_set_update_when_visible(slf: i64, val: i32)
+
+#wa:import dora model3d_is_update_when_visible
+func model3d_is_update_when_visible(slf: i64) => i32
+
 #wa:import dora model3d_set_speed
 func model3d_set_speed(slf: i64, val: f32)
 
@@ -20,8 +26,23 @@ func model3d_get_speed(slf: i64) => f32
 #wa:import dora model3d_get_duration
 func model3d_get_duration(slf: i64) => f32
 
+#wa:import dora model3d_set_elapsed
+func model3d_set_elapsed(slf: i64, val: f32)
+
 #wa:import dora model3d_get_elapsed
 func model3d_get_elapsed(slf: i64) => f32
+
+#wa:import dora model3d_set_recovery
+func model3d_set_recovery(slf: i64, val: f32)
+
+#wa:import dora model3d_get_recovery
+func model3d_get_recovery(slf: i64) => f32
+
+#wa:import dora model3d_get_current
+func model3d_get_current(slf: i64) => i64
+
+#wa:import dora model3d_get_last_completed
+func model3d_get_last_completed(slf: i64) => i64
 
 #wa:import dora model3d_is_playing
 func model3d_is_playing(slf: i64) => i32
@@ -37,6 +58,9 @@ func model3d_get_material_count(slf: i64) => i32
 
 #wa:import dora model3d_get_animation_name
 func model3d_get_animation_name(slf: i64, index: i32) => i64
+
+#wa:import dora model3d_get_animation_duration
+func model3d_get_animation_duration(slf: i64, name: i64) => f32
 
 #wa:import dora model3d_has_node
 func model3d_has_node(slf: i64, name: i64) => i32
@@ -60,16 +84,109 @@ func model3d_get_world_bounds_max(slf: i64) => i64
 func model3d_get_material(slf: i64, index: i32) => i64
 
 #wa:import dora model3d_play
-func model3d_play(slf: i64, name: i64, looped: i32) => f32
+func model3d_play(slf: i64, name: i64, looped: i32, blend_time: f32) => f32
 
 #wa:import dora model3d_stop
-func model3d_stop(slf: i64)
+func model3d_stop(slf: i64, reset_pose: i32)
 
 #wa:import dora model3d_pause
 func model3d_pause(slf: i64)
 
 #wa:import dora model3d_resume
 func model3d_resume(slf: i64)
+
+#wa:import dora model3d_add_animation_event
+func model3d_add_animation_event(slf: i64, clip_name: i64, time: f32, event_name: i64) => i32
+
+#wa:import dora model3d_clear_animation_events
+func model3d_clear_animation_events(slf: i64, clip_name: i64)
+
+#wa:import dora model3d_on_animation_end
+func model3d_on_animation_end(slf: i64, func0: i32, stack0: i64)
+
+#wa:import dora model3d_on_animation_loop
+func model3d_on_animation_loop(slf: i64, func0: i32, stack0: i64)
+
+#wa:import dora model3d_on_animation_event
+func model3d_on_animation_event(slf: i64, func0: i32, stack0: i64)
+
+#wa:import dora model3d_load_animations
+func model3d_load_animations(slf: i64, path: i64) => i32
+
+#wa:import dora model3d_play_layer
+func model3d_play_layer(slf: i64, layer: i32, name: i64, looped: i32, blend_time: f32) => f32
+
+#wa:import dora model3d_stop_layer
+func model3d_stop_layer(slf: i64, layer: i32, blend_time: f32)
+
+#wa:import dora model3d_set_layer_weight
+func model3d_set_layer_weight(slf: i64, layer: i32, weight: f32)
+
+#wa:import dora model3d_set_layer_additive
+func model3d_set_layer_additive(slf: i64, layer: i32, additive: i32)
+
+#wa:import dora model3d_set_layer_mask
+func model3d_set_layer_mask(slf: i64, layer: i32, bone_name: i64, include_children: i32) => i32
+
+#wa:import dora model3d_play_one_shot
+func model3d_play_one_shot(slf: i64, name: i64, weight: f32, fade_in: f32, fade_out: f32, mask_bone: i64) => f32
+
+#wa:import dora model3d_stop_one_shot
+func model3d_stop_one_shot(slf: i64, fade_out: f32)
+
+#wa:import dora model3d_clear_blend_space1_d
+func model3d_clear_blend_space1_d(slf: i64)
+
+#wa:import dora model3d_add_blend_space1_d_point
+func model3d_add_blend_space1_d_point(slf: i64, clip_name: i64, position: f32) => i32
+
+#wa:import dora model3d_set_blend_space1_d_position
+func model3d_set_blend_space1_d_position(slf: i64, position: f32)
+
+#wa:import dora model3d_get_bone_world_position
+func model3d_get_bone_world_position(slf: i64, name: i64) => i64
+
+#wa:import dora model3d_get_bone_world_angles
+func model3d_get_bone_world_angles(slf: i64, name: i64) => i64
+
+#wa:import dora model3d_get_morph_weight
+func model3d_get_morph_weight(slf: i64, name: i64) => f32
+
+#wa:import dora model3d_set_morph_weight
+func model3d_set_morph_weight(slf: i64, name: i64, weight: f32) => i32
+
+#wa:import dora model3d_clear_morph_weights
+func model3d_clear_morph_weights(slf: i64)
+
+#wa:import dora model3d_set_root_motion_bone
+func model3d_set_root_motion_bone(slf: i64, bone_name: i64, lock_x_z: i32, lock_y: i32, lock_rotation: i32) => i32
+
+#wa:import dora model3d_get_root_motion_delta_position
+func model3d_get_root_motion_delta_position(slf: i64) => i64
+
+#wa:import dora model3d_get_root_motion_delta_angles
+func model3d_get_root_motion_delta_angles(slf: i64) => i64
+
+#wa:import dora model3d_set_look_at
+func model3d_set_look_at(slf: i64, bone_name: i64, target_world_pos: i64, weight: f32, max_angle_deg: f32, forward_axis: i64) => i32
+
+#wa:import dora model3d_clear_look_at
+func model3d_clear_look_at(slf: i64, bone_name: i64)
+
+#wa:import dora model3d_set_two_bone_i_k
+func model3d_set_two_bone_i_k(slf: i64, end_bone_name: i64, target_world_pos: i64, pole_world_pos: i64, weight: f32) => i32
+
+#wa:import dora model3d_clear_two_bone_i_k
+func model3d_clear_two_bone_i_k(slf: i64, end_bone_name: i64)
+
+#wa:import dora model3d_add_spring_bone
+func model3d_add_spring_bone(slf: i64, bone_name: i64, stiffness: f32, damping: f32, gravity: i64, radius: f32) => i32
+
+#wa:import dora model3d_add_spring_collider
+func model3d_add_spring_collider(slf: i64, bone_name: i64, offset: i64, radius: f32) => i32
+
+#wa:import dora model3d_clear_spring_bones
+func model3d_clear_spring_bones(slf: i64)
 
 #wa:import dora model3d_new
 func model3d_new(path: i64) => i64
@@ -97,82 +214,122 @@ func ObjectAsModel3D(object: Object) => *Model3D {
 	return nil
 }
 
-/// Sets the animation playback speed.
+/// Sets Skips automatic pose and mesh updates when not visible, without stopping playback or events. Default false.
+func Model3D.SetUpdateWhenVisible(val: bool) {
+	model3d_set_update_when_visible(*this.raw, ToDoraBool(val))
+}
+
+/// Gets Skips automatic pose and mesh updates when not visible, without stopping playback or events. Default false.
+func Model3D.IsUpdateWhenVisible() => bool {
+	return model3d_is_update_when_visible(*this.raw) != 0
+}
+
+/// Sets Playback speed multiplier.
 func Model3D.SetSpeed(val: f32) {
 	model3d_set_speed(*this.raw, val)
 }
 
-/// Gets the animation playback speed.
+/// Gets Playback speed multiplier.
 func Model3D.GetSpeed() => f32 {
 	return model3d_get_speed(*this.raw)
 }
 
-/// Gets the current animation duration.
+/// Gets Duration of the current clip in seconds.
 func Model3D.GetDuration() => f32 {
 	return model3d_get_duration(*this.raw)
 }
 
-/// Gets the elapsed playback time.
+/// Sets Playback time in seconds. Assigning a value seeks to that time.
+func Model3D.SetElapsed(val: f32) {
+	model3d_set_elapsed(*this.raw, val)
+}
+
+/// Gets Playback time in seconds. Assigning a value seeks to that time.
 func Model3D.GetElapsed() => f32 {
 	return model3d_get_elapsed(*this.raw)
 }
 
-/// Gets whether an animation is playing.
+/// Sets Default transition duration in seconds.
+func Model3D.SetRecovery(val: f32) {
+	model3d_set_recovery(*this.raw, val)
+}
+
+/// Gets Default transition duration in seconds.
+func Model3D.GetRecovery() => f32 {
+	return model3d_get_recovery(*this.raw)
+}
+
+/// Gets Name of the current animation, or an empty string.
+func Model3D.GetCurrent() => string {
+	return FromDoraString(model3d_get_current(*this.raw))
+}
+
+/// Gets Name of the last animation to finish, or an empty string.
+func Model3D.GetLastCompleted() => string {
+	return FromDoraString(model3d_get_last_completed(*this.raw))
+}
+
+/// Gets Whether an animation is playing.
 func Model3D.IsPlaying() => bool {
 	return model3d_is_playing(*this.raw) != 0
 }
 
-/// Gets whether animation playback is paused.
+/// Gets Whether animation playback is paused.
 func Model3D.IsPaused() => bool {
 	return model3d_is_paused(*this.raw) != 0
 }
 
-/// Gets the number of animation clips in this model.
+/// Gets Number of animation clips.
 func Model3D.GetAnimationCount() => i32 {
 	return model3d_get_animation_count(*this.raw)
 }
 
-/// Gets the number of material slots in this model instance.
+/// Gets Number of per-instance material slots.
 func Model3D.GetMaterialCount() => i32 {
 	return model3d_get_material_count(*this.raw)
 }
 
-/// Gets an animation clip name by index.
+/// Gets a clip name by zero-based index, or an empty string.
 func Model3D.GetAnimationName(index: i32) => string {
 	return FromDoraString(model3d_get_animation_name(*this.raw, index))
 }
 
-/// Checks whether an imported node with the given name exists.
+/// Gets the named clip duration in seconds, or zero if missing.
+func Model3D.GetAnimationDuration(name: string) => f32 {
+	return model3d_get_animation_duration(*this.raw, ToDoraString(name))
+}
+
+/// Checks whether an imported glTF node exists.
 func Model3D.HasNode(name: string) => bool {
 	return model3d_has_node(*this.raw, ToDoraString(name)) != 0
 }
 
-/// Attaches a user-owned Node3D below an imported node without exposing the internal node wrapper.
+/// Attaches a user-owned Node3D below an imported node.
 func Model3D.AttachToNode(name: string, child: Node3D) => bool {
 	return model3d_attach_to_node(*this.raw, ToDoraString(name), child.GetRaw()) != 0
 }
 
-/// Gets the current model-space bounds minimum.
+/// Gets the minimum corner of the model-space bounds.
 func Model3D.GetLocalBoundsMin() => Vec3 {
 	return *Vec3From(model3d_get_local_bounds_min(*this.raw))
 }
 
-/// Gets the current model-space bounds maximum.
+/// Gets the maximum corner of the model-space bounds.
 func Model3D.GetLocalBoundsMax() => Vec3 {
 	return *Vec3From(model3d_get_local_bounds_max(*this.raw))
 }
 
-/// Gets the current world-space bounds minimum.
+/// Gets the minimum corner of the world-space bounds.
 func Model3D.GetWorldBoundsMin() => Vec3 {
 	return *Vec3From(model3d_get_world_bounds_min(*this.raw))
 }
 
-/// Gets the current world-space bounds maximum.
+/// Gets the maximum corner of the world-space bounds.
 func Model3D.GetWorldBoundsMax() => Vec3 {
 	return *Vec3From(model3d_get_world_bounds_max(*this.raw))
 }
 
-/// Gets a per-instance material slot by zero-based index.
+/// Gets a per-instance material by zero-based index.
 func Model3D.GetMaterial(index: i32) => *Material3D {
 	ptr_ := model3d_get_material(*this.raw, index)
 	if ptr_ == 0 {
@@ -182,14 +339,14 @@ func Model3D.GetMaterial(index: i32) => *Material3D {
 	return &obj_
 }
 
-/// Plays an animation by name.
-func Model3D.Play(name: string, looped: bool) => f32 {
-	return model3d_play(*this.raw, ToDoraString(name), ToDoraBool(looped))
+/// Plays a clip by name, or the default clip for an empty name. A negative blend time uses recovery. Returns the duration or zero on failure.
+func Model3D.Play(name: string, looped: bool, blend_time: f32) => f32 {
+	return model3d_play(*this.raw, ToDoraString(name), ToDoraBool(looped), blend_time)
 }
 
-/// Stops animation playback.
-func Model3D.Stop() {
-	model3d_stop(*this.raw)
+/// Stops playback. Pass true to restore the rest pose.
+func Model3D.Stop(reset_pose: bool) {
+	model3d_stop(*this.raw, ToDoraBool(reset_pose))
 }
 
 /// Pauses animation playback.
@@ -200,6 +357,177 @@ func Model3D.Pause() {
 /// Resumes animation playback.
 func Model3D.Resume() {
 	model3d_resume(*this.raw)
+}
+
+/// Adds a named marker at a time in seconds within a clip.
+func Model3D.AddAnimationEvent(clip_name: string, time: f32, event_name: string) => bool {
+	return model3d_add_animation_event(*this.raw, ToDoraString(clip_name), time, ToDoraString(event_name)) != 0
+}
+
+/// Clears all markers on the given clip.
+func Model3D.ClearAnimationEvents(clip_name: string) {
+	model3d_clear_animation_events(*this.raw, ToDoraString(clip_name))
+}
+
+/// Sets the completion callback, which receives the clip name.
+func Model3D.OnAnimationEnd(handler: func(clip_name: string)) {
+	stack0 := NewCallStack()
+	func_id0 := PushFunction(func() {
+		clipName, _ := stack0.PopStr()
+		handler(clipName)
+	})
+	model3d_on_animation_end(*this.raw, func_id0, *stack0.raw)
+}
+
+/// Sets the loop callback, which receives the clip name.
+func Model3D.OnAnimationLoop(handler: func(clip_name: string)) {
+	stack0 := NewCallStack()
+	func_id0 := PushFunction(func() {
+		clipName, _ := stack0.PopStr()
+		handler(clipName)
+	})
+	model3d_on_animation_loop(*this.raw, func_id0, *stack0.raw)
+}
+
+/// Sets the marker callback, which receives the clip name followed by the event name.
+func Model3D.OnAnimationEvent(handler: func(clip_name: string, event_name: string)) {
+	stack0 := NewCallStack()
+	func_id0 := PushFunction(func() {
+		clipName, _ := stack0.PopStr()
+		eventName, _ := stack0.PopStr()
+		handler(clipName, eventName)
+	})
+	model3d_on_animation_event(*this.raw, func_id0, *stack0.raw)
+}
+
+/// Imports compatible clips from another glTF/GLB file and automatically retargets their rest poses.
+func Model3D.LoadAnimations(path: string) => i32 {
+	return model3d_load_animations(*this.raw, ToDoraString(path))
+}
+
+/// Plays a clip on overlay layer 1–8 and returns its duration in seconds, or zero on failure.
+func Model3D.PlayLayer(layer: i32, name: string, looped: bool, blend_time: f32) => f32 {
+	return model3d_play_layer(*this.raw, layer, ToDoraString(name), ToDoraBool(looped), blend_time)
+}
+
+/// Stops an overlay layer, optionally fading out over the given time in seconds.
+func Model3D.StopLayer(layer: i32, blend_time: f32) {
+	model3d_stop_layer(*this.raw, layer, blend_time)
+}
+
+/// Sets the blend weight of an overlay layer.
+func Model3D.SetLayerWeight(layer: i32, weight: f32) {
+	model3d_set_layer_weight(*this.raw, layer, weight)
+}
+
+/// Sets whether an overlay layer blends additively.
+func Model3D.SetLayerAdditive(layer: i32, additive: bool) {
+	model3d_set_layer_additive(*this.raw, layer, ToDoraBool(additive))
+}
+
+/// Restricts an overlay layer to a named bone and optionally its descendants. Pass an empty name to clear the mask.
+func Model3D.SetLayerMask(layer: i32, bone_name: string, include_children: bool) => bool {
+	return model3d_set_layer_mask(*this.raw, layer, ToDoraString(bone_name), ToDoraBool(include_children)) != 0
+}
+
+/// Plays a one-shot overlay, optionally limited to a bone and its descendants. Fade times are in seconds. Returns the duration, or zero on failure.
+func Model3D.PlayOneShot(name: string, weight: f32, fade_in: f32, fade_out: f32, mask_bone: string) => f32 {
+	return model3d_play_one_shot(*this.raw, ToDoraString(name), weight, fade_in, fade_out, ToDoraString(mask_bone))
+}
+
+/// Stops the one-shot overlay with a fade time in seconds.
+func Model3D.StopOneShot(fade_out: f32) {
+	model3d_stop_one_shot(*this.raw, fade_out)
+}
+
+/// Clears the base locomotion blend space.
+func Model3D.ClearBlendSpace1D() {
+	model3d_clear_blend_space1_d(*this.raw)
+}
+
+/// Adds a clip at a point in the base 1D blend space. Samples share a normalized phase.
+func Model3D.AddBlendSpace1DPoint(clip_name: string, position: f32) => bool {
+	return model3d_add_blend_space1_d_point(*this.raw, ToDoraString(clip_name), position) != 0
+}
+
+/// Sets the sample position in the base 1D blend space.
+func Model3D.SetBlendSpace1DPosition(position: f32) {
+	model3d_set_blend_space1_d_position(*this.raw, position)
+}
+
+/// Gets the bone position in world space, or zero if missing.
+func Model3D.GetBoneWorldPosition(name: string) => Vec3 {
+	return *Vec3From(model3d_get_bone_world_position(*this.raw, ToDoraString(name)))
+}
+
+/// Gets the bone’s world XYZ Euler angles in degrees, or zero if missing.
+func Model3D.GetBoneWorldAngles(name: string) => Vec3 {
+	return *Vec3From(model3d_get_bone_world_angles(*this.raw, ToDoraString(name)))
+}
+
+/// Gets the weight of a named morph target, or zero if missing.
+func Model3D.GetMorphWeight(name: string) => f32 {
+	return model3d_get_morph_weight(*this.raw, ToDoraString(name))
+}
+
+/// Overrides a named morph target’s weight. Returns false if missing.
+func Model3D.SetMorphWeight(name: string, weight: f32) => bool {
+	return model3d_set_morph_weight(*this.raw, ToDoraString(name), weight) != 0
+}
+
+/// Clears all morph weight overrides.
+func Model3D.ClearMorphWeights() {
+	model3d_clear_morph_weights(*this.raw)
+}
+
+/// Extracts root motion from a bone. Locked channels are removed from its animated pose. Pass an empty name to disable extraction.
+func Model3D.SetRootMotionBone(bone_name: string, lock_x_z: bool, lock_y: bool, lock_rotation: bool) => bool {
+	return model3d_set_root_motion_bone(*this.raw, ToDoraString(bone_name), ToDoraBool(lock_x_z), ToDoraBool(lock_y), ToDoraBool(lock_rotation)) != 0
+}
+
+/// Gets the last root motion translation delta in the configured bone’s parent space.
+func Model3D.GetRootMotionDeltaPosition() => Vec3 {
+	return *Vec3From(model3d_get_root_motion_delta_position(*this.raw))
+}
+
+/// Gets the last root motion rotation delta as XYZ Euler angles in degrees in the configured bone’s parent space.
+func Model3D.GetRootMotionDeltaAngles() => Vec3 {
+	return *Vec3From(model3d_get_root_motion_delta_angles(*this.raw))
+}
+
+/// Aims a bone’s local forward axis at a world-space target, with a maximum turn in degrees.
+func Model3D.SetLookAt(bone_name: string, target_world_pos: Vec3, weight: f32, max_angle_deg: f32, forward_axis: Vec3) => bool {
+	return model3d_set_look_at(*this.raw, ToDoraString(bone_name), target_world_pos.GetRaw(), weight, max_angle_deg, forward_axis.GetRaw()) != 0
+}
+
+/// Clears the look-at modifier on one bone, or all look-at modifiers for an empty name.
+func Model3D.ClearLookAt(bone_name: string) {
+	model3d_clear_look_at(*this.raw, ToDoraString(bone_name))
+}
+
+/// Solves a two-bone chain toward a target with a pole position, both in world space.
+func Model3D.SetTwoBoneIK(end_bone_name: string, target_world_pos: Vec3, pole_world_pos: Vec3, weight: f32) => bool {
+	return model3d_set_two_bone_i_k(*this.raw, ToDoraString(end_bone_name), target_world_pos.GetRaw(), pole_world_pos.GetRaw(), weight) != 0
+}
+
+/// Clears the IK modifier on one end bone, or all two-bone IK modifiers for an empty name.
+func Model3D.ClearTwoBoneIK(end_bone_name: string) {
+	model3d_clear_two_bone_i_k(*this.raw, ToDoraString(end_bone_name))
+}
+
+/// Adds spring simulation to a bone. Gravity is in world space.
+func Model3D.AddSpringBone(bone_name: string, stiffness: f32, damping: f32, gravity: Vec3, radius: f32) => bool {
+	return model3d_add_spring_bone(*this.raw, ToDoraString(bone_name), stiffness, damping, gravity.GetRaw(), radius) != 0
+}
+
+/// Adds a spherical spring collider attached to a bone with a local offset.
+func Model3D.AddSpringCollider(bone_name: string, offset: Vec3, radius: f32) => bool {
+	return model3d_add_spring_collider(*this.raw, ToDoraString(bone_name), offset.GetRaw(), radius) != 0
+}
+
+/// Clears all spring bones and spring colliders.
+func Model3D.ClearSpringBones() {
+	model3d_clear_spring_bones(*this.raw)
 }
 
 /// Creates a model from a glTF/GLB file.

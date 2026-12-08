@@ -19,6 +19,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Node/Surface3D.h"
 #include "Node/Vfx3D.h"
 #include "Render/Camera.h"
+#include "Render/RenderTarget.h"
 #include "Render/View.h"
 
 #ifndef DORA_NO_RUST
@@ -290,11 +291,12 @@ void View3D::clearFog() {
 
 void View3D::render3D(bgfx::ViewId viewId) {
 	if (!_scene || !_scene->hasChildren()) return;
+	auto target = RenderTarget::getCurrent();
 	// View3D may allocate a view after Director bound the ordinary Main/UI
 	// passes. Include this color pass in game captures while leaving shadow and
 	// nested offscreen render targets independent.
 	SharedDirector.bindGameCaptureView(viewId);
-	Camera* camera = SharedDirector.getCurrentCamera();
+	Camera* camera = target && target->getCamera() ? target->getCamera() : SharedDirector.getCurrentCamera();
 	const Matrix& directorViewProj = SharedDirector.getViewProjection();
 	const Vec3& eye = camera->getPosition();
 #ifndef DORA_NO_RUST
@@ -360,7 +362,8 @@ void View3D::render3D(bgfx::ViewId viewId) {
 	if (!surfaces.empty()) {
 		for (auto surface : surfaces) surface->prepare(*camera);
 		SharedView.pushBack("Surface3D"_slice, [&]() {
-			SharedDirector.bindGameCaptureView(SharedView.getId());
+			if (target) target->bind(SharedView.getId());
+			else SharedDirector.bindGameCaptureView(SharedView.getId());
 			for (auto surface : surfaces) surface->renderPrepared();
 		});
 	}
@@ -375,13 +378,19 @@ void View3D::render() {
 		_lastViewId = std::numeric_limits<uint16_t>::max();
 		return;
 	}
-	if (this == SharedDirector.getEntry() && !has2DChildren) {
+	auto target = RenderTarget::getCurrent();
+	if (!has2DChildren && (target || this == SharedDirector.getEntry())) {
 		render3D(SharedView.getId());
 		return;
 	}
 	SharedView.pushBack("View3D"_slice, [&]() {
 		bgfx::ViewId viewId = SharedView.getId();
-		bgfx::setViewClear(viewId, BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL, 0x00000000, 1.0f, 0);
+		if (target) {
+			// Keep the target's earlier color and depth/stencil clear intact.
+			target->bind(viewId);
+		} else {
+			bgfx::setViewClear(viewId, BGFX_CLEAR_DEPTH | BGFX_CLEAR_STENCIL, 0x00000000, 1.0f, 0);
+		}
 		render3D(viewId);
 	});
 }

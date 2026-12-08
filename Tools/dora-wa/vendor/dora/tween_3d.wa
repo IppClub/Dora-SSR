@@ -1,0 +1,226 @@
+/* Copyright (c) 2016-2026 Li Jin <dragon-fly@qq.com>
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
+
+import "runtime"
+
+#wa:import dora tween3d_type
+func tween3d_type() => i32
+
+#wa:import dora tween3d_set_speed
+func tween3d_set_speed(slf: i64, val: f32)
+
+#wa:import dora tween3d_get_speed
+func tween3d_get_speed(slf: i64) => f32
+
+#wa:import dora tween3d_is_running
+func tween3d_is_running(slf: i64) => i32
+
+#wa:import dora tween3d_is_paused
+func tween3d_is_paused(slf: i64) => i32
+
+#wa:import dora tween3d_delay
+func tween3d_delay(slf: i64, seconds: f32) => i64
+
+#wa:import dora tween3d_to_position
+func tween3d_to_position(slf: i64, target: i64, end_pos: i64, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_angles
+func tween3d_to_angles(slf: i64, target: i64, end_angles: i64, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_scale
+func tween3d_to_scale(slf: i64, target: i64, end_scale: i64, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_camera_look_at
+func tween3d_to_camera_look_at(slf: i64, camera: i64, end_pos: i64, end_target: i64, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_base_color
+func tween3d_to_base_color(slf: i64, material: i64, end_color: i32, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_emissive
+func tween3d_to_emissive(slf: i64, material: i64, end_color: i32, end_intensity: f32, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_morph_weight
+func tween3d_to_morph_weight(slf: i64, model: i64, target_name: i64, end_weight: f32, duration: f32, easing: i32) => i64
+
+#wa:import dora tween3d_to_number
+func tween3d_to_number(slf: i64, start: f32, stop: f32, duration: f32, func0: i32, stack0: i64, easing: i32) => i64
+
+#wa:import dora tween3d_call
+func tween3d_call(slf: i64, func0: i32) => i64
+
+#wa:import dora tween3d_parallel
+func tween3d_parallel(slf: i64) => i64
+
+#wa:import dora tween3d_chain
+func tween3d_chain(slf: i64) => i64
+
+#wa:import dora tween3d_set_loops
+func tween3d_set_loops(slf: i64, count: i32) => i64
+
+#wa:import dora tween3d_pause
+func tween3d_pause(slf: i64)
+
+#wa:import dora tween3d_resume
+func tween3d_resume(slf: i64)
+
+#wa:import dora tween3d_kill
+func tween3d_kill(slf: i64)
+
+#wa:import dora tween3d_on_finished
+func tween3d_on_finished(slf: i64, func0: i32)
+
+#wa:import dora tween3d_new
+func tween3d_new() => i64
+
+type Tween3D :struct{ Object }
+
+func Tween3DFrom(raw: i64) => *Tween3D {
+	if raw == 0 {
+		return nil
+	}
+	object := Tween3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	result := &object
+	return result
+}
+func Tween3D.GetTypeId() => i32 {
+	return tween3d_type()
+}
+func ObjectAsTween3D(object: Object) => *Tween3D {
+	if object.GetTypeId() == tween3d_type() {
+		ObjectRetain(object.GetRaw())
+		return Tween3DFrom(object.GetRaw())
+	}
+	return nil
+}
+
+/// Sets Playback speed, clamped to a nonnegative value.
+func Tween3D.SetSpeed(val: f32) {
+	tween3d_set_speed(*this.raw, val)
+}
+
+/// Gets Playback speed, clamped to a nonnegative value.
+func Tween3D.GetSpeed() => f32 {
+	return tween3d_get_speed(*this.raw)
+}
+
+/// Gets Whether this tween is still scheduled.
+func Tween3D.IsRunning() => bool {
+	return tween3d_is_running(*this.raw) != 0
+}
+
+/// Gets Whether this tween is paused.
+func Tween3D.IsPaused() => bool {
+	return tween3d_is_paused(*this.raw) != 0
+}
+
+/// Waits for the given time in seconds.
+func Tween3D.Delay(seconds: f32) => *Tween3D {
+	return Tween3DFrom(tween3d_delay(*this.raw, seconds))
+}
+
+/// Tweens a node's local position.
+func Tween3D.ToPosition(target: Node3D, end_pos: Vec3, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_position(*this.raw, target.GetRaw(), end_pos.GetRaw(), duration, easing.ToValue()))
+}
+
+/// Tweens local Euler angles in degrees along the shortest arc on each axis.
+func Tween3D.ToAngles(target: Node3D, end_angles: Vec3, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_angles(*this.raw, target.GetRaw(), end_angles.GetRaw(), duration, easing.ToValue()))
+}
+
+/// Tweens a node's local scale.
+func Tween3D.ToScale(target: Node3D, end_scale: Vec3, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_scale(*this.raw, target.GetRaw(), end_scale.GetRaw(), duration, easing.ToValue()))
+}
+
+/// Tweens a camera's eye and look-at target, preserving its up vector.
+func Tween3D.ToCameraLookAt(camera: Camera3D, end_pos: Vec3, end_target: Vec3, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_camera_look_at(*this.raw, camera.GetRaw(), end_pos.GetRaw(), end_target.GetRaw(), duration, easing.ToValue()))
+}
+
+/// Tweens a material's RGBA base color.
+func Tween3D.ToBaseColor(material: Material3D, end_color: Color, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_base_color(*this.raw, material.GetRaw(), end_color.ToARGB(), duration, easing.ToValue()))
+}
+
+/// Tweens a material's emissive color and intensity.
+func Tween3D.ToEmissive(material: Material3D, end_color: Color3, end_intensity: f32, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_emissive(*this.raw, material.GetRaw(), end_color.ToRGB(), end_intensity, duration, easing.ToValue()))
+}
+
+/// Tweens the weight of a named morph target.
+func Tween3D.ToMorphWeight(model: Model3D, target_name: string, end_weight: f32, duration: f32, easing: EaseType) => *Tween3D {
+	return Tween3DFrom(tween3d_to_morph_weight(*this.raw, model.GetRaw(), ToDoraString(target_name), end_weight, duration, easing.ToValue()))
+}
+
+/// Calls an updater with an eased value from start to stop.
+func Tween3D.ToNumber(start: f32, stop: f32, duration: f32, updater: func(value: f32), easing: EaseType) => *Tween3D {
+	stack0 := NewCallStack()
+	func_id0 := PushFunction(func() {
+		value, _ := stack0.PopF32()
+		updater(value)
+	})
+	return Tween3DFrom(tween3d_to_number(*this.raw, start, stop, duration, func_id0, *stack0.raw, easing.ToValue()))
+}
+
+/// Calls a function once when this step begins.
+func Tween3D.Call(callback: func()) => *Tween3D {
+	func_id0 := PushFunction(func() {
+		callback()
+	})
+	return Tween3DFrom(tween3d_call(*this.raw, func_id0))
+}
+
+/// Adds subsequent steps to the current group until chain is called.
+func Tween3D.Parallel() => *Tween3D {
+	return Tween3DFrom(tween3d_parallel(*this.raw))
+}
+
+/// Starts a new group with the next step and restores sequential appending.
+func Tween3D.Chain() => *Tween3D {
+	return Tween3DFrom(tween3d_chain(*this.raw))
+}
+
+/// Sets extra repeats. Zero plays once and negative repeats forever.
+func Tween3D.SetLoops(count: i32) => *Tween3D {
+	return Tween3DFrom(tween3d_set_loops(*this.raw, count))
+}
+
+/// Pauses this tween.
+func Tween3D.Pause() {
+	tween3d_pause(*this.raw)
+}
+
+/// Resumes this tween.
+func Tween3D.Resume() {
+	tween3d_resume(*this.raw)
+}
+
+/// Stops and releases this tween without firing finish handlers.
+func Tween3D.Kill() {
+	tween3d_kill(*this.raw)
+}
+
+/// Adds a handler to run after natural completion.
+func Tween3D.OnFinished(handler: func()) {
+	func_id0 := PushFunction(func() {
+		handler()
+	})
+	tween3d_on_finished(*this.raw, func_id0)
+}
+
+/// Creates a tween scheduled on the Director's scheduler.
+func NewTween3D() => Tween3D {
+	raw := tween3d_new()
+	object := Tween3D{}
+	object.raw = &raw
+	runtime.SetFinalizer(object.raw, ObjectFinalizer)
+	return object
+}

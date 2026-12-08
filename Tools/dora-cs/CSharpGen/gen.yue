@@ -1073,7 +1073,7 @@ Indent = R("az", "AZ", "__") * AlphaNum^0
 
 Name = C R("az", "AZ", "__") * (AlphaNum + ":")^0
 
-DefValue = C (AlphaNum + '"' + '.')^1 * ("(" * (-P")")^0 * ")")^-1
+DefValue = C P"-"^-1 * (AlphaNum + '"' + '.')^1 * ("(" * (-P")")^0 * ")")^-1
 
 ClassName = C (Indent * White * P"::" * White)^0 * Indent
 

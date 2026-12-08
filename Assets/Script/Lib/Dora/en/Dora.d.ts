@@ -4254,73 +4254,174 @@ export namespace Material3D {
 }
 
 
-/**
- * Class used for rendering a glTF 3D model.
- */
+/** A glTF/GLB model node with per-instance animation and materials. */
 class Model3D extends Node3D {
 	private constructor();
 
-	/** The playback speed multiplier of the current animation. */
+	/** Defaults to false. When true, automatic pose, modifier and mesh updates are skipped while invisible or outside the view frustum. Timelines, events and root motion keep advancing. */
+	updateWhenVisible: boolean;
+
+	/** Playback speed multiplier. */
 	speed: number;
 
-	/** The duration of the current animation in seconds. */
+	/** Duration of the current clip in seconds. */
 	readonly duration: number;
 
-	/** The elapsed playback time of the current animation in seconds. */
-	readonly elapsed: number;
+	/** Playback time in seconds. Assigning a value seeks to that time. */
+	elapsed: number;
 
-	/** Whether an animation is currently playing. */
+	/** Default transition duration in seconds. */
+	recovery: number;
+
+	/** Name of the current animation, or an empty string. */
+	readonly current: string;
+
+	/** Name of the last animation to finish, or an empty string. */
+	readonly lastCompleted: string;
+
+	/** Whether an animation is playing. */
 	readonly playing: boolean;
 
-	/** Whether the current animation is paused. */
+	/** Whether animation playback is paused. */
 	readonly paused: boolean;
 
-	/** The number of animation clips in this model. */
+	/** Number of animation clips. */
 	readonly animationCount: number;
 
-	/** The number of per-instance material slots. */
+	/** Number of per-instance material slots. */
 	readonly materialCount: number;
 
-	/** Gets an animation clip name by zero-based index, or an empty string when out of range. */
+	/** Gets a clip name by zero-based index, or an empty string. */
 	getAnimationName(index: number): string;
 
-	/** Checks whether an imported glTF node with the given name exists. */
+	/** Gets the named clip duration in seconds, or zero if missing. */
+	getAnimationDuration(name: string): number;
+
+	/** Checks whether an imported glTF node exists. */
 	hasNode(name: string): boolean;
 
-	/** Attaches a user-owned Node3D below an imported node without exposing an internal node wrapper. */
+	/** Attaches a user-owned Node3D below an imported node. */
 	attachToNode(name: string, child: Node3D): boolean;
 
-	/** Gets the minimum corner of the current model-space bounds. */
+	/** Gets the minimum corner of the model-space bounds. */
 	getLocalBoundsMin(): Vec3;
 
-	/** Gets the maximum corner of the current model-space bounds. */
+	/** Gets the maximum corner of the model-space bounds. */
 	getLocalBoundsMax(): Vec3;
 
-	/** Gets the minimum corner of the current world-space bounds. */
+	/** Gets the minimum corner of the world-space bounds. */
 	getWorldBoundsMin(): Vec3;
 
-	/** Gets the maximum corner of the current world-space bounds. */
+	/** Gets the maximum corner of the world-space bounds. */
 	getWorldBoundsMax(): Vec3;
 
-	/** Gets a per-instance material slot by zero-based index. */
+	/** Gets a per-instance material by zero-based index. */
 	getMaterial(index: number): Material3D | undefined;
 
-	/**
-	 * Plays an animation by name.
-	 * @param name The animation name. Uses the default animation when omitted.
-	 * @param loop Whether the animation should loop.
-	 * @returns The animation duration in seconds, or 0 when not found.
-	 */
-	play(name?: string, loop?: boolean): number;
+	/** Plays a named clip, or the default clip when the name is empty. A negative blend time uses recovery. Set speed to a negative value for reverse playback. Returns the duration in seconds, or zero on failure. */
+	play(name?: string, loop?: boolean, blendTime?: number): number;
 
-	/** Stops the current animation. */
-	stop(): void;
+	/** Stops playback. Pass true to restore the rest pose. */
+	stop(resetPose?: boolean): void;
 
-	/** Pauses the current animation. */
+	/** Pauses animation playback. */
 	pause(): void;
 
-	/** Resumes the paused animation. */
+	/** Resumes animation playback. */
 	resume(): void;
+
+	/** Adds a named marker at a time in seconds within a clip. */
+	addAnimationEvent(clipName: string, time: number, eventName: string): boolean;
+
+	/** Clears all markers on the given clip. */
+	clearAnimationEvents(clipName: string): void;
+
+	/** Sets the completion callback, which receives the clip name. This includes naturally completed one-shots. */
+	onAnimationEnd(handler: (this: void, clipName: string) => void): void;
+
+	/** Sets the loop callback, which receives the clip name. It fires on each wrap, including in reverse playback. */
+	onAnimationLoop(handler: (this: void, clipName: string) => void): void;
+
+	/** Sets the marker callback, which receives the clip name followed by the event name. */
+	onAnimationEvent(handler: (this: void, clipName: string, eventName: string) => void): void;
+
+	/** Imports compatible clips and returns the number loaded. Named joints are automatically retargeted to the target rest pose, facing and scale. Matching rest poses preserve the original animation exactly. */
+	loadAnimations(path: string): number;
+
+	/** Plays a clip on overlay layer 1–8 and returns its duration in seconds, or zero on failure. */
+	playLayer(layer: number, name: string, loop?: boolean, blendTime?: number): number;
+
+	/** Stops an overlay layer, optionally fading out over the given time in seconds. */
+	stopLayer(layer: number, blendTime?: number): void;
+
+	/** Sets the blend weight of an overlay layer. */
+	setLayerWeight(layer: number, weight: number): void;
+
+	/** Sets whether an overlay layer blends additively. */
+	setLayerAdditive(layer: number, additive: boolean): void;
+
+	/** Restricts an overlay layer to a named bone and optionally its descendants. Pass an empty bone name to clear the mask. */
+	setLayerMask(layer: number, boneName: string, includeChildren?: boolean): boolean;
+
+	/** Plays a one-shot overlay, optionally limited to a bone and its descendants. Fade times are in seconds. Returns the duration, or zero on failure. */
+	playOneShot(name: string, weight?: number, fadeIn?: number, fadeOut?: number, maskBone?: string): number;
+
+	/** Stops the one-shot overlay with a fade time in seconds. */
+	stopOneShot(fadeOut?: number): void;
+
+	/** Clears the base locomotion blend space. */
+	clearBlendSpace1D(): void;
+
+	/** Adds a clip at a point in the base locomotion blend space. Clips share a normalized phase. */
+	addBlendSpace1DPoint(clipName: string, position: number): boolean;
+
+	/** Sets the sample position in the base 1D locomotion blend space. */
+	setBlendSpace1DPosition(position: number): void;
+
+	/** Gets the bone position in world space, or zero if missing. */
+	getBoneWorldPosition(name: string): Vec3;
+
+	/** Gets the bone’s world XYZ Euler angles in degrees, or zero if missing. */
+	getBoneWorldAngles(name: string): Vec3;
+
+	/** Gets the weight of a named morph target, or zero if it is missing. */
+	getMorphWeight(name: string): number;
+
+	/** Overrides the weight of a named morph target. Returns false if the name is unknown or the weight is not finite. */
+	setMorphWeight(name: string, weight: number): boolean;
+
+	/** Clears all morph weight overrides. */
+	clearMorphWeights(): void;
+
+	/** Extracts motion from the named bone. Locks remove the corresponding channels from its visual pose. Pass an empty bone name to disable extraction. */
+	setRootMotionBone(boneName: string, lockXZ?: boolean, lockY?: boolean, lockRotation?: boolean): boolean;
+
+	/** Gets the last root motion translation delta in the configured bone’s parent space. */
+	getRootMotionDeltaPosition(): Vec3;
+
+	/** Gets the last root motion rotation delta as XYZ Euler angles in degrees in the configured bone’s parent space. */
+	getRootMotionDeltaAngles(): Vec3;
+
+	/** Aims a bone’s local forward axis at a world-space target, with a maximum turn in degrees. */
+	setLookAt(boneName: string, targetWorldPos: Vec3, weight?: number, maxAngleDeg?: number, forwardAxis?: Vec3): boolean;
+
+	/** Clears the modifier for the named bone. Omit the name or pass an empty string to clear all look-at modifiers. */
+	clearLookAt(boneName?: string): void;
+
+	/** Solves a two-bone chain toward a target with a pole position, both in world space. */
+	setTwoBoneIK(endBoneName: string, targetWorldPos: Vec3, poleWorldPos: Vec3, weight?: number): boolean;
+
+	/** Clears the modifier for the named end bone. Omit the name or pass an empty string to clear all two-bone IK modifiers. */
+	clearTwoBoneIK(endBoneName?: string): void;
+
+	/** Adds spring simulation to a bone. Gravity is in world space. */
+	addSpringBone(boneName: string, stiffness?: number, damping?: number, gravity?: Vec3, radius?: number): boolean;
+
+	/** Adds a spherical spring collider attached to a bone with a local offset. */
+	addSpringCollider(boneName: string, offset: Vec3, radius: number): boolean;
+
+	/** Clears all spring bones and spring colliders. */
+	clearSpringBones(): void;
 }
 
 export {Model3D as Model3DType};
@@ -4328,20 +4429,92 @@ export namespace Model3D {
 	export type Type = Model3D;
 }
 
-/**
- * A class object for the `Model3D` class.
- */
+/** Creates Model3D instances. */
 interface Model3DClass {
-	/**
-	 * Creates a new instance of the `Model3D` class.
-	 * @param path The model file path.
-	 * @returns A new instance of the `Model3D` class.
-	 */
+	/** Creates a model from a glTF/GLB file path. */
 	(this: void, path: string): Model3D;
 }
 
 const model3DClass: Model3DClass;
 export {model3DClass as Model3D};
+
+/** A composable 3D tween scheduled automatically on the Director scheduler. Build the sequence before its first tick. Each group captures property start values when it begins. Targets are weakly held. */
+class Tween3D extends Object {
+	private constructor();
+
+	/** Playback speed. Defaults to 1 and clamps to a nonnegative value. */
+	speed: number;
+
+	/** Whether the tween is still scheduled, including when paused. */
+	readonly running: boolean;
+
+	/** Whether this tween is paused. */
+	readonly paused: boolean;
+
+	/** Waits for the given number of seconds. */
+	delay(seconds: number): Tween3D;
+
+	/** Tweens the local position. */
+	toPosition(target: Node3D, endPos: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens local Euler angles in degrees along the shortest arc per axis. */
+	toAngles(target: Node3D, endAngles: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens local scale. */
+	toScale(target: Node3D, endScale: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens the camera eye and target while preserving its up direction. */
+	toCameraLookAt(camera: Camera3D, endPos: Vec3, endTarget: Vec3, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens the RGBA base color. */
+	toBaseColor(material: Material3D, endColor: Color, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens emissive color and intensity. */
+	toEmissive(material: Material3D, endColor: Color3, endIntensity: number, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Tweens the weight of a named morph target. */
+	toMorphWeight(model: Model3D, targetName: string, endWeight: number, duration: number, easing?: EaseFunc): Tween3D;
+
+	/** Calls an updater with eased values from start to stop. */
+	toNumber(start: number, stop: number, duration: number, updater: (this: void, value: number) => void, easing?: EaseFunc): Tween3D;
+
+	/** Runs the callback once when the step begins. */
+	call(callback: (this: void) => void): Tween3D;
+
+	/** Appends subsequent steps to the current group until `chain()` is called. */
+	parallel(): Tween3D;
+
+	/** Starts a new group on the next append and restores sequential appending. */
+	chain(): Tween3D;
+
+	/** Sets the number of extra repeats. Zero plays once. Negative values repeat indefinitely. */
+	setLoops(count: number): Tween3D;
+
+	/** Pauses playback. */
+	pause(): void;
+
+	/** Resumes playback. */
+	resume(): void;
+
+	/** Stops and releases this tween without firing finish handlers. */
+	kill(): void;
+
+	/** Adds a handler for natural completion. */
+	onFinished(handler: (this: void) => void): void;
+}
+
+export {Tween3D as Tween3DType};
+export namespace Tween3D {
+	export type Type = Tween3D;
+}
+
+interface Tween3DClass {
+	/** Creates a scheduled Tween3D. */
+	(this: void): Tween3D;
+}
+
+const tween3DClass: Tween3DClass;
+export {tween3DClass as Tween3D};
 
 /** A directional light whose direction follows its world rotation. */
 class DirectionalLight3D extends Node3D {
