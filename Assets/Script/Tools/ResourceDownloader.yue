@@ -1,0 +1,3 @@
+return (source) ->
+	import "Tools.ResourceDownloader.View"
+	View.start source
