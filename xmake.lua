@@ -1,5 +1,5 @@
 set_project("Dora-SSR")
-set_version("1.10.2")
+set_version("1.10.3")
 set_xmakever("3.0.0")
 
 set_allowedmodes("debug", "release")
