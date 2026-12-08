@@ -38,6 +38,7 @@ function main(target, sync)
             os.mkdir(output)
             envs.GOOS = "js"; envs.GOARCH = "wasm"; envs.CGO_ENABLED = "0"; envs.GOFLAGS = "-mod=mod"
             envs.GOCACHE = os.getenv("DORA_WA_GOCACHE") or path.join(root, "build/wa-go-cache")
+            import("prepare_module_build", {rootdir = os.scriptdir()})(stage, go.program, envs)
             os.execv(go.program, {"build", "-buildvcs=false", "-trimpath", "-ldflags=-s -w", "-o", path.join(output, "dora-wa.wasm"), "./web"}, {curdir = stage, envs = envs})
             local goroot = os.iorunv(go.program, {"env", "GOROOT"}, {envs = envs}):trim()
             local runtime = path.join(goroot, "lib/wasm/wasm_exec.js")
