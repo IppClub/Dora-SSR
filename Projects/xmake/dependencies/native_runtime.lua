@@ -123,11 +123,13 @@ if is_plat("android") then
             local wa_dir = path.join(DORA_ROOT, "Source/3rdParty/Wa/Source")
             local output = path.join(DORA_ROOT, "build/runtime/android/wa.aar")
             local gomobile_version = "v0.0.0-20250606033058-a2a15c67f36f"
+            local module_build_dir = path.join(DORA_ROOT, "Projects/xmake/tools/wa")
             local inputs = {
                 path.join(wa_dir, "go.mod"),
                 path.join(wa_dir, "go.sum"),
                 path.join(wa_dir, "vendor/modules.txt"),
-                path.join(wa_dir, "wa.gomobile")
+                path.join(wa_dir, "wa.gomobile"),
+                path.join(module_build_dir, "prepare_module_build.lua")
             }
             table.join2(inputs, os.files(path.join(wa_dir, "**.go")))
 
@@ -177,6 +179,7 @@ if is_plat("android") then
                 os.rm(path.join(source_dir, "main.go"))
                 local generated = path.join(source_dir, "wa.aar")
                 envs.GOFLAGS = "-mod=mod"
+                import("prepare_module_build", {rootdir = module_build_dir})(source_dir, "go", envs)
                 os.vrunv(gomobile, {
                     "bind", "-androidapi", "21", "-target=android", "-o", generated, "."
                 }, {envs = envs, curdir = source_dir})
