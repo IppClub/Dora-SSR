@@ -1621,6 +1621,12 @@ entryWindow = do
 						enterDemoEntry
 							entryName: "ResourceDownloader"
 							fileName: Path Content.assetPath, "Script", "Tools", "ResourceDownloader"
+					if ImGui.Selectable zh and "原子派…" or "AtomPie…"
+						allClear!
+						enterDemoEntry
+							entryName: "ResourceDownloader"
+							fileName: Path Content.assetPath, "Script", "Tools", "ResourceDownloader"
+							argument: "atompie"
 			Separator!
 
 		allEntries.anyEntryMatched = false

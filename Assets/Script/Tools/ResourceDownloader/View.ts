@@ -1,5 +1,5 @@
 // @preview-file on clear
-import { App, Buffer, Cache, Color, Content, Director, Node, Path, Texture2D, thread, Vec2 } from "Dora";
+import { App, Buffer, Cache, Color, Content, Director, HttpClient, Node, Path, Texture2D, thread, Vec2 } from "Dora";
 import { ChildFlag, SetCond, TabBarFlag, WindowFlag } from "ImGui";
 import * as ImGui from "ImGui";
 import {
@@ -22,6 +22,10 @@ import {
 	isResourceInstalled,
 	type ResourceInstallProgress,
 } from "Script/Tools/ResourceDownloader/GitInstaller";
+import {
+	atomPieAssetUrl, atomPieSections, downloadAtomPieBanner, fetchAtomPieActivities, fetchAtomPiePage,
+	type AtomPieActivity, type AtomPieAsset, type AtomPiePage,
+} from "Script/Tools/ResourceDownloader/AtomPie";
 
 const windowsNoScrollFlags = [
 	WindowFlag.NoMove,
@@ -78,6 +82,16 @@ const truncateText = (text: string, byteLimit: number) => {
 const displayText = (text: string, byteLimit: number) => truncateText(text, byteLimit).text;
 
 class ResourceDownloader {
+	private readonly atomPie: boolean;
+	private atomPieSection = "game";
+	private activities: AtomPieActivity[] = [];
+	private atomPiePage: AtomPiePage = { items: [], page: 0, pageCount: 1, total: 0 };
+	private listRequest = 0;
+	private activitiesRequest = 0;
+	private queryGeneration = 0;
+	private activityGeneration = 0;
+	private searchAt?: number;
+	private failedPreviews = new Set<string>();
 	private readonly node: Node.Type;
 	private readonly filterBuffer = Buffer(80);
 	private resources: ResourceInfo[] = [];
@@ -107,7 +121,8 @@ class ResourceDownloader {
 	private pendingPreviews = new Set<string>();
 	private previewOrder: string[] = [];
 
-	constructor() {
+	constructor(atomPie: boolean) {
+		this.atomPie = atomPie;
 		this.node = Node();
 		this.node.schedule(() => {
 			this.update();
@@ -115,9 +130,15 @@ class ResourceDownloader {
 		});
 		this.node.onCleanup(() => {
 			this.cancelOperations = true;
+			if (this.listRequest !== 0) HttpClient.cancel(this.listRequest);
+			if (this.activitiesRequest !== 0) HttpClient.cancel(this.activitiesRequest);
 			this.previewTextures.clear();
 			this.pendingPreviews.clear();
 		});
+		if (atomPie) {
+			this.refreshCatalog(false);
+			return;
+		}
 		const cached = loadCachedCatalog();
 		if (cached.success && cached.snapshot) this.applySnapshot(cached.snapshot);
 		this.refreshCatalog(false);
@@ -131,6 +152,11 @@ class ResourceDownloader {
 	}
 
 	private refreshCatalog(force: boolean) {
+		if (this.atomPie) {
+			this.refreshActivities();
+			this.refreshAtomPie();
+			return;
+		}
 		if (this.isCatalogLoading) return;
 		this.isCatalogLoading = true;
 		this.catalogError = "";
@@ -154,6 +180,59 @@ class ResourceDownloader {
 		})();
 	}
 
+	private refreshActivities() {
+		const generation = ++this.activityGeneration;
+		if (this.activitiesRequest !== 0) HttpClient.cancel(this.activitiesRequest);
+		this.catalogWarning = "";
+		this.activitiesRequest = fetchAtomPieActivities((activities, error) => {
+			if (this.cancelOperations || generation !== this.activityGeneration) return;
+			this.activitiesRequest = 0;
+			if (!activities) {
+				this.catalogWarning = zh ? "活动列表加载失败，请刷新重试。" : error ?? "Could not load activities. Please refresh.";
+				return;
+			}
+			const selected = this.categoryIndex > 1 ? this.activities[this.categoryIndex - 2]?.slug : undefined;
+			this.activities = activities;
+			this.categoryIndex = 1;
+			for (let index = 0; index < activities.length; index++) {
+				if (activities[index].slug === selected) this.categoryIndex = index + 2;
+			}
+			if (selected && this.categoryIndex === 1) this.changeAtomPieFilter();
+		});
+	}
+
+	private refreshAtomPie() {
+		const generation = ++this.queryGeneration;
+		if (this.listRequest !== 0) HttpClient.cancel(this.listRequest);
+		this.searchAt = undefined;
+		this.isCatalogLoading = true;
+		this.catalogError = "";
+		this.atomPiePage = { items: [], page: this.page, pageCount: 1, total: 0 };
+		const activity = this.categoryIndex > 1 ? this.activities[this.categoryIndex - 2]?.slug : undefined;
+		this.listRequest = fetchAtomPiePage(this.atomPieSection, activity, this.filterText, this.page, (page, error) => {
+			if (this.cancelOperations || generation !== this.queryGeneration) return;
+			this.listRequest = 0;
+			this.isCatalogLoading = false;
+			if (!page) {
+				this.catalogError = zh ? "原子派资源加载失败，请刷新重试。" : error ?? "Could not load AtomPie resources. Please refresh.";
+				return;
+			}
+			if (page.page >= page.pageCount) {
+				this.page = page.pageCount - 1;
+				this.refreshAtomPie();
+				return;
+			}
+			this.atomPiePage = page;
+			this.page = page.page;
+			this.resetListScroll = true;
+		});
+	}
+
+	private changeAtomPieFilter() {
+		this.page = 0;
+		this.refreshAtomPie();
+	}
+
 	private showMessage(title: string, message: string) {
 		this.popupTitle = title;
 		this.popupMessage = message;
@@ -172,7 +251,7 @@ class ResourceDownloader {
 		}
 	}
 
-	private loadPreview(resource: ResourceInfo) {
+	private loadPreview(resource: { bannerPath?: string }, asset?: AtomPieAsset) {
 		const file = resource.bannerPath ?? defaultBanner();
 		const existing = this.previewTextures.get(file);
 		if (existing) {
@@ -180,15 +259,28 @@ class ResourceDownloader {
 			return existing;
 		}
 		if (this.pendingPreviews.has(file)) return undefined;
-		if (!Content.exist(file)) return undefined;
+		if (this.failedPreviews.has(file)) return undefined;
+		if (!Content.exist(file) && !asset) return undefined;
 		this.pendingPreviews.add(file);
 		thread(() => {
+			if (this.cancelOperations) return;
+			if (asset?.bannerUrl && !downloadAtomPieBanner(asset, () => this.cancelOperations)) {
+				this.pendingPreviews.delete(file);
+				this.failedPreviews.add(file);
+				return;
+			}
+			if (this.cancelOperations) return;
 			Cache.loadAsync(file);
 			this.pendingPreviews.delete(file);
 			if (this.cancelOperations) return;
 			const texture = Texture2D(file);
-			if (!texture) return;
+			if (!texture) {
+				if (asset?.bannerPath && Content.exist(file)) Content.remove(file);
+				this.failedPreviews.add(file);
+				return;
+			}
 			if (texture.width > 4096 || texture.height > 4096) {
+				this.failedPreviews.add(file);
 				Cache.unload(file);
 				return;
 			}
@@ -253,6 +345,12 @@ class ResourceDownloader {
 	}
 
 	private drawStatusLine() {
+		if (this.atomPie) {
+			ImGui.TextDisabled(this.isCatalogLoading
+				? (zh ? "正在获取原子派资源…" : "Fetching AtomPie resources…")
+				: "atompie.osgame.org");
+			return;
+		}
 		if (this.catalogStatus) {
 			ImGui.TextDisabled(this.catalogStatus.message);
 			ImGui.SameLine();
@@ -280,20 +378,20 @@ class ResourceDownloader {
 		);
 	}
 
-	private drawHeader(width: number, page: ResourcePage) {
+	private drawHeader(width: number, page: ResourcePage | AtomPiePage) {
 		this.headerHeight = this.catalogError !== "" || this.catalogWarning !== "" ? 148 : 118;
 		ImGui.SetNextWindowPos(Vec2.zero, SetCond.Always, Vec2.zero);
 		ImGui.SetNextWindowSize(Vec2(width, this.headerHeight), SetCond.Always);
 		ImGui.PushStyleVar(ImGui.StyleVarVec.WindowPadding, Vec2(16, 8), () => {
 			ImGui.Begin("Dora Resource Catalog Header", windowsNoScrollFlags, () => {
-				ImGui.TextColored(themeColor, zh ? "Dora SSR 社区资源" : "Dora SSR Community");
+				ImGui.TextColored(themeColor, this.atomPie ? (zh ? "原子派" : "AtomPie") : (zh ? "Dora SSR 社区资源" : "Dora SSR Community"));
 				ImGui.SameLine();
 				ImGui.TextDisabled("(?)");
 				if (ImGui.IsItemHovered()) {
 					ImGui.BeginTooltip(() => {
 						ImGui.PushTextWrapPos(420, () => {
 							ImGui.TextWrapped(
-								zh
+								this.atomPie ? (zh ? "浏览原子派资源，前往原子派查看详情或打开作者提供的源码链接。" : "Browse AtomPie resources and open their pages or source links.") : zh
 									? "项目通过 Git 安装到 Download；安装后可通过 Git 继续更新和维护。"
 									: "Projects are installed with Git. After installation, your Git workflow owns updates and local changes.",
 							);
@@ -309,6 +407,7 @@ class ResourceDownloader {
 				if (this.isCatalogLoading) {
 					ImGui.BeginDisabled(() => ImGui.Button(zh ? "同步中" : "Syncing", Vec2(refreshWidth, 0)));
 				} else if (ImGui.Button(zh ? "刷新目录" : "Refresh", Vec2(refreshWidth, 0))) {
+					this.failedPreviews.clear();
 					this.refreshCatalog(true);
 				}
 
@@ -319,6 +418,17 @@ class ResourceDownloader {
 				}
 
 				ImGui.BeginTabBar("resource-sections", tabBarFlags, () => {
+					if (this.atomPie) {
+						for (const section of atomPieSections) {
+							ImGui.BeginTabItem(zh ? section.zh : section.en, () => {
+								if (this.atomPieSection !== section.type) {
+									this.atomPieSection = section.type;
+									this.changeAtomPieFilter();
+								}
+							});
+						}
+						return;
+					}
 					ImGui.BeginTabItem(zh ? "作品" : "Projects", () => {
 						if (this.section !== "featured") {
 							this.section = "featured";
@@ -341,11 +451,14 @@ class ResourceDownloader {
 
 				ImGui.SameLine();
 				ImGui.SetNextItemWidth(zh ? 150 : 165);
-				const categoryNames = [zh ? "全部分类" : "All categories", ...this.categories];
+				const categoryNames = this.atomPie
+					? [zh ? "全部活动" : "All activities", ...this.activities.map(activity => activity.name)]
+					: [zh ? "全部分类" : "All categories", ...this.categories];
 				const [categoryChanged, categoryIndex] = ImGui.Combo("##resource-category", this.categoryIndex, categoryNames);
 				if (categoryChanged) {
 					this.categoryIndex = categoryIndex;
 					this.page = 0;
+					if (this.atomPie) this.refreshAtomPie();
 				}
 				ImGui.SameLine();
 				ImGui.TextDisabled(zh ? "搜索" : "Search");
@@ -354,9 +467,16 @@ class ResourceDownloader {
 				if (ImGui.InputText("##resource-search", this.filterBuffer, [ImGui.InputTextFlag.AutoSelectAll])) {
 					this.filterText = this.filterBuffer.text;
 					this.page = 0;
+					if (this.atomPie) {
+						this.queryGeneration++;
+						if (this.listRequest !== 0) HttpClient.cancel(this.listRequest);
+						this.searchAt = App.runningTime + 0.3;
+						this.isCatalogLoading = true;
+						this.atomPiePage = { items: [], page: 0, pageCount: 1, total: 0 };
+					}
 				}
 
-				if (this.resources.length > 0) {
+				if (this.atomPie ? !this.isCatalogLoading && this.catalogError === "" : this.resources.length > 0) {
 					ImGui.TextDisabled(
 						zh
 							? `共 ${page.total} 项 · 第 ${page.page + 1}/${page.pageCount} 页`
@@ -366,19 +486,21 @@ class ResourceDownloader {
 					if (page.page > 0 && ImGui.SmallButton(zh ? "上一页" : "Previous")) {
 						this.page--;
 						this.resetListScroll = true;
+						if (this.atomPie) this.refreshAtomPie();
 					}
 					if (page.page > 0) ImGui.SameLine();
 					if (page.page + 1 < page.pageCount && ImGui.SmallButton(zh ? "下一页" : "Next")) {
 						this.page++;
 						this.resetListScroll = true;
+						if (this.atomPie) this.refreshAtomPie();
 					}
 				}
 			});
 		});
 	}
 
-	private drawPreview(resource: ResourceInfo, itemWidth: number, previewHeight: number) {
-		const texture = this.loadPreview(resource);
+	private drawPreview(resource: { bannerPath?: string }, itemWidth: number, previewHeight: number, asset?: AtomPieAsset) {
+		const texture = this.loadPreview(resource, asset);
 		const availableWidth = itemWidth - 20;
 		if (!texture) {
 			ImGui.Dummy(Vec2(availableWidth, previewHeight));
@@ -393,6 +515,30 @@ class ResourceDownloader {
 		}
 		ImGui.Image(resource.bannerPath ?? defaultBanner(), Vec2(imageWidth, imageHeight));
 		if (imageHeight < previewHeight) ImGui.Dummy(Vec2(0, previewHeight - imageHeight));
+	}
+
+	private drawAtomPieCard(asset: AtomPieAsset, itemWidth: number) {
+		const description = truncateText(inlineText(asset.description), 160);
+		const descriptionLines = (itemWidth >= 500 ? 2 : itemWidth >= 340 ? 3 : 4) + (zh ? 0 : 1);
+		const descriptionHeight = ImGui.GetTextLineHeightWithSpacing() * descriptionLines;
+		const previewHeight = math.max(150, math.min(240, (itemWidth - 20) * 0.45));
+		ImGui.BeginChild(`atompie-${asset.id}`, Vec2(itemWidth, 164 + previewHeight + descriptionHeight), [ChildFlag.NavFlattened], () => {
+			ImGui.TextColored(themeColor, displayText(asset.title, 46));
+			if (ImGui.IsItemHovered()) ImGui.BeginTooltip(() => ImGui.TextWrapped(asset.title));
+			this.drawPreview(asset, itemWidth, previewHeight, asset);
+			ImGui.BeginChild(`atompie-description-${asset.id}`, Vec2(-1, descriptionHeight), [],
+				[WindowFlag.NoScrollbar, WindowFlag.NoScrollWithMouse], () => ImGui.TextWrapped(description.text));
+			if (asset.author !== "") ImGui.TextDisabled(displayText(asset.author, 80));
+			if (asset.version !== "") ImGui.TextDisabled(displayText(`${zh ? "版本" : "Version"} ${asset.version}`, 80));
+			if (asset.activity !== "") ImGui.TextDisabled(displayText(asset.activity, 80));
+			if (ImGui.Button(`${zh ? "打开原子派" : "Open AtomPie"}##atompie-open-${asset.id}`)) {
+				App.openURL(atomPieAssetUrl(asset.id));
+			}
+			if (asset.repositoryUrl) {
+				ImGui.SameLine();
+				if (ImGui.Button(`${zh ? "查看源码" : "View source"}##atompie-source-${asset.id}`)) App.openURL(asset.repositoryUrl);
+			}
+		});
 	}
 
 	private drawResourceCard(resource: ResourceInfo, itemWidth: number) {
@@ -603,6 +749,7 @@ class ResourceDownloader {
 	}
 
 	private update() {
+		if (this.searchAt !== undefined && App.runningTime >= this.searchAt) this.refreshAtomPie();
 		const { width, height } = App.visualSize;
 		const maxColumns = math.max(math.floor(width / 360), 1);
 		const category = this.categoryIndex > 1 ? this.categories[this.categoryIndex - 2] : undefined;
@@ -612,7 +759,7 @@ class ResourceDownloader {
 			query: this.filterText,
 		});
 		const pageSize = 12;
-		const page = paginateResources(filtered, this.page, pageSize);
+		const page = this.atomPie ? this.atomPiePage : paginateResources(filtered, this.page, pageSize);
 		this.page = page.page;
 		this.drawHeader(width, page);
 
@@ -624,7 +771,22 @@ class ResourceDownloader {
 					this.resetListScroll = false;
 					ImGui.SetScrollY(0);
 				}
-				if (this.resources.length === 0) {
+				if (this.atomPie) {
+					if (this.atomPiePage.items.length === 0) {
+						ImGui.Dummy(Vec2(0, 30));
+						ImGui.TextWrapped(this.catalogError !== "" ? this.catalogError : this.isCatalogLoading
+							? (zh ? "正在获取原子派资源…" : "Fetching AtomPie resources…")
+							: (zh ? "暂无资源" : "No resources found"));
+					} else {
+						ImGui.Columns(maxColumns, false);
+						for (const asset of this.atomPiePage.items) {
+							this.drawAtomPieCard(asset, ImGui.GetContentRegionAvail().x);
+							ImGui.NextColumn();
+						}
+						ImGui.Columns(1, false);
+						ImGui.Dummy(Vec2(0, 60));
+					}
+				} else if (this.resources.length === 0) {
 					ImGui.Dummy(Vec2(0, 30));
 					ImGui.TextWrapped(
 						this.catalogError !== ""
@@ -633,7 +795,7 @@ class ResourceDownloader {
 					);
 				} else {
 					ImGui.Columns(maxColumns, false);
-					for (const resource of page.items) {
+					for (const resource of (page as ResourcePage).items) {
 						this.drawResourceCard(resource, ImGui.GetContentRegionAvail().x);
 						ImGui.NextColumn();
 					}
@@ -649,4 +811,4 @@ class ResourceDownloader {
 	}
 }
 
-new ResourceDownloader();
+export const start = (source?: string) => new ResourceDownloader(source === "atompie");
