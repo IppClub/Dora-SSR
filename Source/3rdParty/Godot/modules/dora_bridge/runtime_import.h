@@ -42,7 +42,7 @@ inline bool inside(const std::filesystem::path &root, const std::filesystem::pat
 	}
 	return f != file.end();
 }
-inline const char *convert(const char *project, const char *file, const char *options) {
+inline const char *convert(const char *project, const char *file, const char *options, bool persist_uid = true) {
 	const String source = String::utf8(file ? file : "");
 	std::error_code error;
 	const auto root = std::filesystem::canonical(std::filesystem::u8path(project), error);
@@ -88,7 +88,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 	}
 	const String ext = source.get_extension().to_lower();
 	const bool image = ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "svg" || ext == "bmp" || ext == "tga";
-	const bool font = ext == "ttf" || ext == "otf" || ext == "woff" || ext == "woff2";
+	const bool font = ext == "ttf" || ext == "otf" || ext == "woff" || ext == "woff2" || ext == "fnt";
 	Ref<ResourceImporter> importer;
 	if (ext == "mp3") {
 		importer = dora_godot_mp3_importer();
@@ -159,7 +159,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 			} else {
 				ResourceUID::get_singleton()->add_id(cached_uid, local);
 			}
-			if (ResourceUID::get_singleton()->save_to_cache() != OK) {
+			if (persist_uid && ResourceUID::get_singleton()->save_to_cache() != OK) {
 				return reply(source, "failed", "Cannot persist imported resource UID cache");
 			}
 			return reply(source, "skipped", "Imported asset is up to date", output, settings);
@@ -230,7 +230,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 		} else if (font) {
 			Ref<FontFile> value;
 			value.instantiate();
-			imported = value->load_dynamic_font(local);
+			imported = ext == "fnt" ? value->load_bitmap_font(local) : value->load_dynamic_font(local);
 			resource = value;
 			type = "FontFile";
 		} else {
@@ -267,7 +267,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 	// Standard importer identities let the official editor reimport originals
 	// into its own cache. The Dora marker tracks ownership, never editor options.
 	metadata.set_value("remap", "importer", importer.is_valid() ? importer->get_importer_name() : image ? String("texture")
-					: font																				? String("font_data_dynamic")
+					: font																				? String(ext == "fnt" ? "font_data_bmfont" : "font_data_dynamic")
 					: model																				? String("scene")
 																										: String("wav"));
 	metadata.set_value("remap", "type", type);
@@ -301,17 +301,23 @@ inline const char *convert(const char *project, const char *file, const char *op
 	} else {
 		ResourceUID::get_singleton()->add_id(uid, local);
 	}
-	if (ResourceUID::get_singleton()->save_to_cache() != OK) {
+	if (persist_uid && ResourceUID::get_singleton()->save_to_cache() != OK) {
 		return reply(source, "failed", "Cannot persist imported resource UID cache");
 	}
 	return reply(source, "imported", "Imported with bundled Godot runtime", output, settings);
 }
 template <class Runtime, class Boot>
+inline const char *import_project(Runtime &runtime, const DoraGodotConfig *config, Boot boot);
+
+template <class Runtime, class Boot>
 inline const char *import_asset(Runtime &runtime, const DoraGodotConfig *config, const char *file, const char *options, Boot boot) {
     DoraGodotDiagnostics::ScopedMetadataQuery diagnostics;
 #if defined(MACOS_ENABLED) || defined(WINDOWS_ENABLED) || defined(LINUXBSD_ENABLED)
-	if (!config || config->size < sizeof(*config) || !config->project_path || !file) {
+	if (!config || config->size < sizeof(*config) || !config->project_path) {
 		return reply("", "failed", "Invalid import request");
+	}
+	if (!file) {
+		return import_project(runtime, config, boot);
 	}
 	if (runtime.active) {
 		return reply(String::utf8(file), "failed", "Stop the running Godot project before importing assets");
@@ -334,3 +340,5 @@ inline const char *import_asset(Runtime &runtime, const DoraGodotConfig *config,
 #endif
 }
 } //namespace DoraGodotAssetImport
+
+#include "runtime_project_import.h"

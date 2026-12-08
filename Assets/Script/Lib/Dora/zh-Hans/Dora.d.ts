@@ -8928,6 +8928,7 @@ interface GodotNodeClass {
     checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
     importAssetAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    importProjectAsync(directory: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Read an active matching project without script getters/calls. options/result are bounded JSON; no game is started or restarted. */
     inspectRuntimeSceneAsync(project: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Read saved .tscn metadata through the bundled runtime without loading resources or executing scripts. options/result are JSON. */

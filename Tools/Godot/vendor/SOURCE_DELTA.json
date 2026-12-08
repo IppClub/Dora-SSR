@@ -5,7 +5,7 @@
   "attributes_baseline_commit": "199c2c69c0e707808ad189200922bf71d04057b8",
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
   "upstream_files": 13989,
-  "registered_current_files": 14046,
+  "registered_current_files": 14047,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "4882c3fc24b22c1bdfadba5dd206c63950ab53e910b48263cd6d7daa63bcf44e",
+  "delta_patch_sha256": "a53ee601d15d4e6de2d53da2d63cdf049d642ac0e795f651345d163194df6b70",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -291,7 +291,7 @@
       "path": "modules/dora_bridge/GodotBridgeImport.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "36896f72f17f25c16049908158bc1142536e9772ff4e9a4d126258dbd0576476",
+      "canonical_sha256": "f47035610d2757cbf314b16e198a2b1cb4bad8082950e7350c37275c220e1c42",
       "upstream_canonical_sha256": null
     },
     {
@@ -508,7 +508,7 @@
       "path": "modules/dora_bridge/runtime_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "b260c57b6a6a8a301ea89c42520149208820fe713fc0f78d1446e8e82438cbbc",
+      "canonical_sha256": "8b6fb34f706be4f56ad2a676f325ac68af9b05ae710175770923fe896f264124",
       "upstream_canonical_sha256": null
     },
     {
@@ -547,6 +547,13 @@
       "upstream_canonical_sha256": null
     },
     {
+      "path": "modules/dora_bridge/runtime_project_import.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "dcb99938af39a3fed006558a448f2bb50b36dbfdc4f33474fcd7faaf13341748",
+      "upstream_canonical_sha256": null
+    },
+    {
       "path": "modules/dora_bridge/runtime_scene.h",
       "status": "added",
       "mode": "100644",
@@ -557,7 +564,7 @@
       "path": "modules/dora_bridge/runtime_service_api.inc",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "b68b2e543334274d111990d6befe455b58a70ab00917508c1da861cc0e787cca",
+      "canonical_sha256": "1b6df0b93237461da98a396111210b7d8924396b29571b40ee78f003e2065cba",
       "upstream_canonical_sha256": null
     },
     {

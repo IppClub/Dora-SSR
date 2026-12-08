@@ -56,6 +56,18 @@ importAssetAsync: function(self: GodotNodeClass, project: string, file: string, 
 
 逻辑线程回调的 `available` 含义同 `checkCodeAsync`。JSON 响应包含 `success`、`status`（`imported`／`skipped`／`failed`）、`path`、`output` 和 `message`。产物写入 `.godot/imported`，并生成素材旁的 `.import` 映射及 UID 缓存，不修改原素材。源文件与产物校验和用于识别失效或损坏的缓存；模型始终重新导入以包含外部 buffer／纹理。不启动外部 Godot 可执行程序、场景、Autoload 或用户脚本。Agent 应使用 `execute_command` 的 Lua 注入函数 `importGodotAssets({project=".", paths={"art/player.png"}})` 解析工作区路径并取得批量结果。
 
+## importProjectAsync
+
+```tl
+importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string))
+```
+
+在桌面版 Dora 中准备 Godot 源工程。可以传入包含 `project.godot` 的目录或仓库目录。扫描时忽略隐藏目录和 `node_modules`，优先选择距离传入目录最近的工程。最近一层存在多个工程时，结果会列出候选目录供选择。
+
+Dora 使用一次工程加载完成批量导入，将结果写入 `.godot/dora-project/` 并复用有效缓存。原工程的素材和 `.import` 文件由编辑器继续管理。运行中的 Godot 工程需要先停止。支持内置导入器的资源格式及导入选项，遇到暂不支持的格式时会返回文件名。
+
+回调使用与 `importAssetAsync` 相同的约定。成功时 JSON 包含 `success`、原始工程路径 `sourceProject`、可运行目录 `project`、本次导入数量 `imported` 和缓存状态 `cached`。可将返回的 `project` 传给 `GodotNode` 启动游戏。Dora 的项目运行入口也会自动执行准备流程。
+
 ## inspectSceneAsync
 
 ```tl

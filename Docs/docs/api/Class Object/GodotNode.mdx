@@ -56,6 +56,18 @@ Imports one asset directly through the bundled runtime on desktop macOS, Windows
 
 The logic-thread callback uses the same `available` convention as `checkCodeAsync`. The JSON result contains `success`, `status` (`imported`, `skipped` or `failed`), `path`, `output` and `message`. Generated resources go into `.godot/imported` with adjacent `.import` mappings and a UID cache. Source and output checksums detect stale/corrupt caches; models always reimport external buffers/textures. Source assets are unchanged. No external Godot executable, scene, Autoload or user script runs. Agent callers should use the `execute_command` Lua injection `importGodotAssets({project=".", paths={"art/player.png"}})` for workspace path resolution and batch results.
 
+## importProjectAsync
+
+```tl
+importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string))
+```
+
+Prepares a Godot source project on desktop Dora. Pass a directory containing `project.godot` or a repository directory. Discovery skips hidden directories and `node_modules` and selects the nearest Godot project. If several projects are equally close, the error lists their directories.
+
+Dora imports the project's assets with one project load, writes the result under `.godot/dora-project/`, and reuses a valid cache. The original assets and editor-managed `.import` files stay in the source project. Stop any running Godot project before importing. The bundled importers cover their supported formats and settings, and errors identify unsupported files.
+
+The callback follows the `importAssetAsync` convention. On success, the JSON contains `success`, the original directory `sourceProject`, the runnable directory `project`, the number of files imported `imported` and the cache flag `cached`. Pass `project` to `GodotNode` to start the game. Dora's project run entry point also prepares source projects automatically.
+
 ## inspectSceneAsync
 
 ```tl

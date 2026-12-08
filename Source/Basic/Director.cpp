@@ -753,6 +753,7 @@ void Director::popViewProjection() {
 }
 
 void Director::cleanup() {
+	GodotNode::clearPreparedProjects();
 	if (!_unmanagedNodes.empty()) {
 		for (Node* node : _unmanagedNodes) {
 			bool belongsToSystemUI = false;

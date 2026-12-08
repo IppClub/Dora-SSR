@@ -1431,7 +1431,10 @@ bool HttpServer::start(int port) {
 					return true;
 				});
 			});
-			auto response = pending->wait(self->_stopping, self->_generation, requestGeneration);
+			// Godot project preparation uses the renderer's owner thread and can
+			// hold the frame boundary while a cold asset cache is generated.
+			const auto timeout = path == "/run" ? 120.0 : LogicDispatchTimeoutSeconds;
+			auto response = pending->wait(self->_stopping, self->_generation, requestGeneration, timeout);
 			if (!response) {
 				if (pending->timedOut()) set_logic_busy(nativeResponse); else set_service_unavailable(nativeResponse);
 			} else respond(std::move(*response));
