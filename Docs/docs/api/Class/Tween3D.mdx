@@ -1,0 +1,269 @@
+# Tween3D
+
+**Description:**
+
+&emsp;&emsp;A composable 3D tween scheduled automatically on the Director scheduler. Build the sequence before its first tick. Each group captures property start values when it begins. Targets are weakly held.
+
+**Class Object:** [Tween3D Class](/docs/api/Class%20Object/Tween3D).
+
+**Inherits from:** [Object](/docs/api/Class/Object).
+
+## speed
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Playback speed. Defaults to 1 and clamps to a nonnegative value.
+
+**Signature:**
+```tl
+speed: number
+```
+
+## running
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Whether the tween is still scheduled, including when paused.
+
+**Signature:**
+```tl
+const running: boolean
+```
+
+## paused
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Whether this tween is paused.
+
+**Signature:**
+```tl
+const paused: boolean
+```
+
+## delay
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Waits for the given number of seconds.
+
+**Signature:**
+```tl
+delay: function(self: Tween3D, seconds: number): Tween3D
+```
+
+## toPosition
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens the local position.
+
+**Signature:**
+```tl
+toPosition: function(self: Tween3D, target: Node3D, endPos: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toAngles
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens local Euler angles in degrees along the shortest arc per axis.
+
+**Signature:**
+```tl
+toAngles: function(self: Tween3D, target: Node3D, endAngles: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toScale
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens local scale.
+
+**Signature:**
+```tl
+toScale: function(self: Tween3D, target: Node3D, endScale: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toCameraLookAt
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens the camera eye and target while preserving its up direction.
+
+**Signature:**
+```tl
+toCameraLookAt: function(self: Tween3D, camera: Camera3D, endPos: Vec3, endTarget: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toBaseColor
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens the RGBA base color.
+
+**Signature:**
+```tl
+toBaseColor: function(self: Tween3D, material: Material3D, endColor: Color, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toEmissive
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens emissive color and intensity.
+
+**Signature:**
+```tl
+toEmissive: function(self: Tween3D, material: Material3D, endColor: Color3, endIntensity: number, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toMorphWeight
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Tweens the weight of a named morph target.
+
+**Signature:**
+```tl
+toMorphWeight: function(self: Tween3D, model: Model3D, targetName: string, endWeight: number, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toNumber
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Calls an updater with eased values from start to stop.
+
+**Signature:**
+```tl
+toNumber: function(self: Tween3D, start: number, stop: number, duration: number, updater: function(value: number), easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## call
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Runs the callback once when the step begins.
+
+**Signature:**
+```tl
+call: function(self: Tween3D, callback: function()): Tween3D
+```
+
+## parallel
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Appends subsequent steps to the current group until `chain()` is called.
+
+**Signature:**
+```tl
+parallel: function(self: Tween3D): Tween3D
+```
+
+## chain
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Starts a new group on the next append and restores sequential appending.
+
+**Signature:**
+```tl
+chain: function(self: Tween3D): Tween3D
+```
+
+## setLoops
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the number of extra repeats. Zero plays once. Negative values repeat indefinitely.
+
+**Signature:**
+```tl
+setLoops: function(self: Tween3D, count: number): Tween3D
+```
+
+## pause
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Pauses playback.
+
+**Signature:**
+```tl
+pause: function(self: Tween3D)
+```
+
+## resume
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Resumes playback.
+
+**Signature:**
+```tl
+resume: function(self: Tween3D)
+```
+
+## kill
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Stops and releases this tween without firing finish handlers.
+
+**Signature:**
+```tl
+kill: function(self: Tween3D)
+```
+
+## onFinished
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Adds a handler for natural completion.
+
+**Signature:**
+```tl
+onFinished: function(self: Tween3D, handler: function())
+```

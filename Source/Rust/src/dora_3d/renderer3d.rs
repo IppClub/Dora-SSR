@@ -403,6 +403,54 @@ pub fn render_view(view_id: bgfx_sys::bgfx_view_id_t) -> bool {
 	)
 }
 
+#[derive(Default)]
+struct InstanceVisibility {
+	roots_by_visual: HashMap<Dora3DHandle, Dora3DHandle>,
+	current: HashSet<Dora3DHandle>,
+	previous: HashSet<Dora3DHandle>,
+}
+
+fn instance_visibility() -> &'static Mutex<InstanceVisibility> {
+	static VISIBILITY: OnceLock<Mutex<InstanceVisibility>> = OnceLock::new();
+	VISIBILITY.get_or_init(Default::default)
+}
+
+pub fn begin_visibility_frame() {
+	let mut state = instance_visibility().lock().unwrap();
+	let InstanceVisibility { current, previous, .. } = &mut *state;
+	std::mem::swap(current, previous);
+	current.clear();
+}
+
+pub fn track_instance_visibility(root: Dora3DHandle, visuals: &[Dora3DHandle], enabled: bool) {
+	let mut state = instance_visibility().lock().unwrap();
+	for &visual in visuals {
+		if enabled {
+			state.roots_by_visual.insert(visual, root);
+		} else {
+			state.roots_by_visual.remove(&visual);
+		}
+	}
+	if !enabled {
+		state.previous.remove(&root);
+		state.current.remove(&root);
+	}
+}
+
+pub fn observed_instance_visibility(root: Dora3DHandle) -> bool {
+	instance_visibility().lock().unwrap().previous.contains(&root)
+}
+
+#[cfg(test)]
+pub(super) fn test_record_instance_visibility(root: Dora3DHandle, visible: bool) {
+	let mut state = instance_visibility().lock().unwrap();
+	if visible {
+		state.previous.insert(root);
+	} else {
+		state.previous.remove(&root);
+	}
+}
+
 pub fn render_node(view_id: bgfx_sys::bgfx_view_id_t, root: Dora3DHandle) -> bool {
 	render_node_internal(view_id, None, None, root)
 }
@@ -466,7 +514,9 @@ fn render_node_internal(
 	workspace.skeleton_handles.dedup();
 	animation::skeletons_into(&workspace.skeleton_handles, &mut workspace.skeleton_data);
 	for skeleton in workspace.skeleton_data.values() {
-		workspace.nodes.extend(skeleton.joints.iter().copied());
+		workspace
+			.nodes
+			.extend(skeleton.joints.iter().take(shader::MAX_JOINTS).copied());
 	}
 	workspace.nodes.sort_unstable();
 	workspace.nodes.dedup();
@@ -486,6 +536,7 @@ fn render_node_internal(
 						skeleton,
 						world.inverse(),
 						&workspace.world_matrices,
+						shader::MAX_JOINTS,
 					)
 				});
 			if let Some(item) = prepare_visual_item(
@@ -512,10 +563,17 @@ fn render_node_internal(
 			&scene_lights,
 		)
 	});
+	let mut visibility = instance_visibility().lock().unwrap();
 	let render_items = scene_items
 		.into_iter()
 		.filter(|item| {
-			if should_render_bounds(&view_state, item.frustum_culling, &item.world_bounds) {
+			let visible = should_render_bounds(&view_state, item.frustum_culling, &item.world_bounds);
+			if visible {
+				if let Some(&root) = visibility.roots_by_visual.get(&item.visual) {
+					visibility.current.insert(root);
+				}
+			}
+			if visible {
 				stats.visible_visuals += 1;
 				true
 			} else {
@@ -524,6 +582,7 @@ fn render_node_internal(
 			}
 		})
 		.collect();
+	drop(visibility);
 	let collect_micros = collect_start.elapsed().as_micros() as u64;
 	let view_uniforms =
 		shader::prepare_view_uniforms(view_id, &view_state.view_proj, view_state.view_pos);
@@ -890,7 +949,7 @@ fn collect_visual_item_from_parts(
 	let mesh_world_inverse = world.inverse();
 	let joint_matrices = skeleton_handle.and_then(|skeleton_handle| {
 		animation::with_skeleton(skeleton_handle, |skeleton| {
-			skinning::compute_joint_matrices(skeleton, mesh_world_inverse)
+			skinning::compute_gpu_joint_matrices(skeleton, mesh_world_inverse)
 		})
 	});
 	collect_prepared_visual_item(

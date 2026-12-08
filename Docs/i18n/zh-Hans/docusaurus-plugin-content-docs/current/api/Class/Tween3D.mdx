@@ -1,0 +1,269 @@
+# Tween3D
+
+**描述：**
+
+&emsp;&emsp;由 Director 调度器自动运行的可组合 3D 补间。在第一帧运行前完成编排。每组在开始时读取属性起始值，目标对象仅以弱引用持有。
+
+**类对象：**[Tween3D Class](/docs/api/Class%20Object/Tween3D)。
+
+**继承自：**[Object](/docs/api/Class/Object)。
+
+## speed
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;播放速度，默认为 1，最小为 0。
+
+**签名：**
+```tl
+speed: number
+```
+
+## running
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;补间是否仍在调度中，暂停时也为 true。
+
+**签名：**
+```tl
+const running: boolean
+```
+
+## paused
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;补间是否已暂停。
+
+**签名：**
+```tl
+const paused: boolean
+```
+
+## delay
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;等待指定秒数。
+
+**签名：**
+```tl
+delay: function(self: Tween3D, seconds: number): Tween3D
+```
+
+## toPosition
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;补间局部位置。
+
+**签名：**
+```tl
+toPosition: function(self: Tween3D, target: Node3D, endPos: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toAngles
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;对局部欧拉角（度）做补间，每个轴沿最短角度变化。
+
+**签名：**
+```tl
+toAngles: function(self: Tween3D, target: Node3D, endAngles: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toScale
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;补间局部缩放。
+
+**签名：**
+```tl
+toScale: function(self: Tween3D, target: Node3D, endScale: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toCameraLookAt
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;补间相机位置和观察目标，并保留其向上方向。
+
+**签名：**
+```tl
+toCameraLookAt: function(self: Tween3D, camera: Camera3D, endPos: Vec3, endTarget: Vec3, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toBaseColor
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;补间 RGBA 基础颜色。
+
+**签名：**
+```tl
+toBaseColor: function(self: Tween3D, material: Material3D, endColor: Color, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toEmissive
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;补间自发光颜色和强度。
+
+**签名：**
+```tl
+toEmissive: function(self: Tween3D, material: Material3D, endColor: Color3, endIntensity: number, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toMorphWeight
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;按名称补间形变目标的权重。
+
+**签名：**
+```tl
+toMorphWeight: function(self: Tween3D, model: Model3D, targetName: string, endWeight: number, duration: number, easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## toNumber
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;将从起点到终点的缓动数值传给更新回调。
+
+**签名：**
+```tl
+toNumber: function(self: Tween3D, start: number, stop: number, duration: number, updater: function(value: number), easing?: Ease.EaseFunc --[[Ease.Linear]]): Tween3D
+```
+
+## call
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;在此步骤开始时执行一次回调。
+
+**签名：**
+```tl
+call: function(self: Tween3D, callback: function()): Tween3D
+```
+
+## parallel
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;将后续步骤加入当前并行组，直到调用 `chain()`。
+
+**签名：**
+```tl
+parallel: function(self: Tween3D): Tween3D
+```
+
+## chain
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;添加下一步时开启新组，并恢复顺序添加。
+
+**签名：**
+```tl
+chain: function(self: Tween3D): Tween3D
+```
+
+## setLoops
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置额外重复次数。0 表示只播放一次，负数表示无限重复。
+
+**签名：**
+```tl
+setLoops: function(self: Tween3D, count: number): Tween3D
+```
+
+## pause
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;暂停播放。
+
+**签名：**
+```tl
+pause: function(self: Tween3D)
+```
+
+## resume
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;恢复播放。
+
+**签名：**
+```tl
+resume: function(self: Tween3D)
+```
+
+## kill
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;停止并释放此补间，不触发完成回调。
+
+**签名：**
+```tl
+kill: function(self: Tween3D)
+```
+
+## onFinished
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;添加自然播放结束时触发的回调。
+
+**签名：**
+```tl
+onFinished: function(self: Tween3D, handler: function())
+```

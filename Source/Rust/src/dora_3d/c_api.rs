@@ -1,3 +1,6 @@
+#[path = "model_controls_ffi.rs"]
+pub(super) mod model_controls;
+
 use super::camera3d;
 use super::jolt;
 use super::light3d;
@@ -158,6 +161,11 @@ pub extern "C" fn dora_3d_queue_physics_debug_shape(
 		transform,
 		Vec4::new(red, green, blue, 1.0),
 	);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_begin_visibility_frame() {
+	renderer3d::begin_visibility_frame();
 }
 
 #[no_mangle]
@@ -1704,6 +1712,10 @@ pub extern "C" fn dora_3d_model_instance_animation_name(
 	let Some(name) = model_loader::animation_name_instance(instance, index as usize) else {
 		return 0;
 	};
+	write_model_name(&name, output, capacity)
+}
+
+fn write_model_name(name: &str, output: *mut c_char, capacity: u32) -> u32 {
 	let bytes = name.as_bytes();
 	if !output.is_null() && capacity > 0 {
 		let count = bytes.len().min(capacity.saturating_sub(1) as usize);
@@ -1936,13 +1948,106 @@ pub extern "C" fn dora_3d_model_play(
 	instance: Dora3DHandle,
 	name: *const c_char,
 	looping: i32,
+	blend_time: f32,
 ) -> f32 {
-	model_loader::play_instance(instance, opt_str(name), looping != 0).unwrap_or(-1.0)
+	model_loader::play_instance(instance, opt_str(name), looping != 0, blend_time).unwrap_or(-1.0)
 }
 
 #[no_mangle]
-pub extern "C" fn dora_3d_model_stop(instance: Dora3DHandle) {
-	let _ = model_loader::stop_instance(instance);
+pub extern "C" fn dora_3d_model_stop(instance: Dora3DHandle, reset_pose: i32) {
+	let _ = model_loader::stop_instance(instance, reset_pose != 0);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_is_playing(instance: Dora3DHandle) -> i32 {
+	model_loader::is_playing_instance(instance) as i32
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_set_elapsed(instance: Dora3DHandle, time: f32) {
+	model_loader::set_elapsed_instance(instance, time);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_get_recovery(instance: Dora3DHandle) -> f32 {
+	model_loader::recovery_instance(instance)
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_set_recovery(instance: Dora3DHandle, seconds: f32) {
+	model_loader::set_recovery_instance(instance, seconds);
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_get_clip_name(
+	instance: Dora3DHandle,
+	last_completed: i32,
+	output: *mut c_char,
+	capacity: u32,
+) -> u32 {
+	model_loader::playback_clip_instance(instance, last_completed != 0)
+		.map_or(0, |clip| write_model_name(&clip.name, output, capacity))
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_get_animation_duration(
+	instance: Dora3DHandle,
+	name: *const c_char,
+) -> f32 {
+	opt_str(name).map_or(0.0, |name| {
+		model_loader::get_animation_duration_instance(instance, name)
+	})
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_add_animation_event(
+	instance: Dora3DHandle,
+	clip: *const c_char,
+	time: f32,
+	event: *const c_char,
+) -> i32 {
+	let (Some(clip), Some(event)) = (opt_str(clip), opt_str(event)) else {
+		return 0;
+	};
+	model_loader::add_animation_event_instance(instance, clip, time, event) as i32
+}
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_clear_animation_events(
+	instance: Dora3DHandle,
+	clip: *const c_char,
+) {
+	if let Some(clip) = opt_str(clip) {
+		model_loader::clear_animation_events_instance(instance, clip);
+	}
+}
+
+type ModelEventSink = extern "C" fn(*mut c_void, u8, *const c_char, usize, *const c_char, usize);
+
+#[no_mangle]
+pub extern "C" fn dora_3d_model_drain_events(
+	instance: Dora3DHandle,
+	context: *mut c_void,
+	sink: Option<ModelEventSink>,
+) {
+	let events = model_loader::drain_events_instance(instance);
+	if let Some(sink) = sink {
+		for event in &events {
+			let (kind, clip, marker) = match event {
+				model_loader::PlaybackEvent::End(clip) => (0, clip, ""),
+				model_loader::PlaybackEvent::Loop(clip) => (1, clip, ""),
+				model_loader::PlaybackEvent::Marker(clip, name) => (2, clip, name.as_str()),
+			};
+			sink(
+				context,
+				kind,
+				clip.as_ptr().cast(),
+				clip.len(),
+				marker.as_ptr().cast(),
+				marker.len(),
+			);
+		}
+	}
 }
 
 #[no_mangle]

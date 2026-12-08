@@ -5,8 +5,11 @@ use super::animation::{
 use super::material::{self, AlphaMode, MaterialType};
 use super::mesh::{self, SubMesh, Vertex};
 use super::node3d;
+use super::playback::{Marker, Timeline};
+pub use super::playback::PlaybackEvent;
 use super::profile3d;
-use super::skinning;
+use super::shader::MAX_JOINTS;
+use super::skinning::{self, NodePose, SkinInfluences, TransformUpdate};
 use super::texture;
 use super::types::{transform_aabb, Aabb, Mat4, Quaternion, Vec3, Vec4};
 use super::visual3d;
@@ -16,7 +19,6 @@ use crate::{print_error, Content};
 use gltf::buffer::Data as BufferData;
 use gltf::buffer::Source as BufferSource;
 use gltf::image::{Data as ImageData, Format as ImageFormat, Source as ImageSource};
-use gltf::mesh::util::{ReadJoints, ReadWeights};
 use gltf::{
 	animation::util::ReadOutputs, animation::Interpolation as GltfInterpolation,
 	animation::Property as GltfProperty,
@@ -27,6 +29,16 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
+
+#[path = "model_instance_playback.rs"]
+mod instance_playback;
+pub use instance_playback::*;
+#[path = "model_instance_mixer.rs"]
+mod instance_mixer;
+#[path = "model_retarget.rs"]
+mod retarget;
+#[path = "model_instance_controls.rs"]
+pub(super) mod instance_controls;
 
 /// One immutable diagnostic emitted by a single import operation. Never global/last-error state.
 #[derive(Debug, Clone, serde::Serialize)]
@@ -127,7 +139,8 @@ pub struct LoadedModel {
 	pub animations: Vec<Dora3DHandle>,
 	pub visual_skins: HashMap<Dora3DHandle, usize>,
 	pub skin_skeletons: HashMap<usize, Dora3DHandle>,
-	pub morph_meshes: HashMap<Dora3DHandle, Arc<MorphMeshData>>,
+	visual_palettes: HashMap<Dora3DHandle, Vec<usize>>,
+	pub deform_meshes: HashMap<Dora3DHandle, Arc<DeformMeshData>>,
 }
 
 fn registry() -> &'static Mutex<HashMap<Dora3DHandle, LoadedModel>> {
@@ -204,35 +217,40 @@ struct PreparedMesh {
 	sub_meshes: Vec<SubMesh>,
 	morph_targets: Vec<MorphTargetData>,
 	default_weights: Vec<f32>,
+	cpu_influences: Vec<SkinInfluences>,
 }
 
 #[derive(Debug, Clone)]
 pub struct MorphTargetData {
+	name: String,
 	position_deltas: Vec<[f32; 3]>,
 	normal_deltas: Vec<[f32; 3]>,
 	tangent_deltas: Vec<[f32; 3]>,
 }
 
 #[derive(Debug, Clone)]
-pub struct MorphMeshData {
-	base_vertices: Arc<Vec<Vertex>>,
-	indices: Arc<Vec<u32>>,
-	sub_meshes: Arc<Vec<SubMesh>>,
-	targets: Arc<Vec<MorphTargetData>>,
+pub struct DeformMeshData {
+	base_vertices: Vec<Vertex>,
+	indices: Vec<u32>,
+	sub_meshes: Vec<SubMesh>,
+	targets: Vec<MorphTargetData>,
 	default_weights: Vec<f32>,
+	cpu_influences: Vec<SkinInfluences>,
 }
 
-impl MorphMeshData {
+impl DeformMeshData {
 	fn resident_bytes(&self) -> u64 {
 		std::mem::size_of_val(self.base_vertices.as_slice()) as u64
 			+ std::mem::size_of_val(self.indices.as_slice()) as u64
 			+ std::mem::size_of_val(self.sub_meshes.as_slice()) as u64
 			+ std::mem::size_of_val(self.default_weights.as_slice()) as u64
+			+ std::mem::size_of_val(self.cpu_influences.as_slice()) as u64
 			+ self
 				.targets
 				.iter()
 				.map(|target| {
-					(std::mem::size_of_val(target.position_deltas.as_slice())
+					(target.name.len()
+						+ std::mem::size_of_val(target.position_deltas.as_slice())
 						+ std::mem::size_of_val(target.normal_deltas.as_slice())
 						+ std::mem::size_of_val(target.tangent_deltas.as_slice())) as u64
 				})
@@ -277,7 +295,7 @@ struct MeshUploadState {
 	indices: Vec<u32>,
 	vertex_cursor: usize,
 	index_cursor: usize,
-	morph_data: Option<Arc<MorphMeshData>>,
+	deform_data: Option<Arc<DeformMeshData>>,
 }
 
 #[derive(Debug)]
@@ -285,6 +303,7 @@ struct PreparedPrimitive {
 	source_node_index: usize,
 	primitive_index: usize,
 	skin_index: Option<usize>,
+	joint_palette: Option<Vec<usize>>,
 	mesh: Option<PreparedMesh>,
 }
 
@@ -298,6 +317,7 @@ struct PreparedSkeleton {
 #[derive(Debug)]
 struct PreparedAnimationChannel {
 	target_source_index: usize,
+	target_node_name: String,
 	property: ChannelProperty,
 	interpolation: Interpolation,
 	keyframes: Vec<Keyframe>,
@@ -368,7 +388,7 @@ pub struct InstanceMaterialSlot {
 	pub visuals: Vec<Dora3DHandle>,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct ModelInstance {
 	pub handle: Dora3DHandle,
 	pub model: Dora3DHandle,
@@ -379,25 +399,55 @@ pub struct ModelInstance {
 	pub animations: Vec<Dora3DHandle>,
 	pub material_slots: Vec<InstanceMaterialSlot>,
 	pub node_map: HashMap<Dora3DHandle, Dora3DHandle>,
-	pub initial_node_transforms: Vec<(Dora3DHandle, Vec3, Quaternion, Vec3)>,
-	pub playing: bool,
-	pub paused: bool,
-	pub looping: bool,
-	pub elapsed: f32,
-	pub speed: f32,
-	pub current_clip: Option<Dora3DHandle>,
-	pub sample_buffer: Vec<(Dora3DHandle, Option<Vec3>, Option<Quaternion>, Option<Vec3>)>,
-	pub morph_sample_buffer: Vec<(Dora3DHandle, Vec<f32>)>,
+	initial_node_transforms: Vec<TransformUpdate>,
+	node_slots: HashMap<Dora3DHandle, usize>,
+	playing: bool,
+	paused: bool,
+	timeline: Timeline,
+	speed: f32,
+	current_clip: Option<Arc<AnimationClipData>>,
+	last_completed: Option<Arc<AnimationClipData>>,
+	recovery: f32,
+	cross_fade: Option<CrossFadeState>,
+	markers: HashMap<Dora3DHandle, Vec<Marker>>,
+	fired_events: Vec<PlaybackEvent>,
+	sample_buffer: Vec<TransformUpdate>,
+	node_slots_by_name: HashMap<String, usize>,
+	morphs_by_node_name: HashMap<String, Vec<usize>>,
+	mixer: instance_mixer::Mixer,
+	update_when_visible: bool,
+	pending_base_sample: bool,
+	pending_pose: bool,
 	pub owned_meshes: Vec<Dora3DHandle>,
-	morph_instances: Vec<MorphInstanceData>,
+	deform_instances: Vec<DeformInstanceData>,
 	morphs_by_node: HashMap<Dora3DHandle, Vec<usize>>,
 }
 
 #[derive(Debug, Clone)]
-struct MorphInstanceData {
+struct CrossFadeState {
+	poses: Vec<Option<NodePose>>,
+	weights: Vec<Vec<f32>>,
+	elapsed: f64,
+	duration: f64,
+}
+
+#[derive(Debug, Clone)]
+struct DeformInstanceData {
 	mesh: Dora3DHandle,
-	data: Arc<MorphMeshData>,
+	data: Arc<DeformMeshData>,
 	weights: Vec<f32>,
+	built_weights: Vec<f32>,
+	vertices: Vec<Vertex>,
+	cpu_skin: Option<CpuSkinInstance>,
+}
+
+#[derive(Debug, Clone)]
+struct CpuSkinInstance {
+	node: Dora3DHandle,
+	skeleton: Dora3DHandle,
+	joint_worlds: HashMap<Dora3DHandle, Mat4>,
+	last_matrices: Vec<Mat4>,
+	matrices: Vec<Mat4>,
 	vertices: Vec<Vertex>,
 }
 
@@ -1744,7 +1794,9 @@ fn prepare_primitive_mesh(
 	primitive: &gltf::Primitive<'_>,
 	buffers: &[BufferData],
 	default_weights: &[f32],
-) -> Option<PreparedMesh> {
+	target_names: &[String],
+	joint_count: usize,
+) -> Option<(PreparedMesh, Option<Vec<usize>>)> {
 	let reader = primitive.reader(|buffer| Some(&buffers[buffer.index()]));
 	let positions: Vec<[f32; 3]> = reader.read_positions()?.collect();
 	let uvs: Option<Vec<[f32; 2]>> = reader
@@ -1793,41 +1845,31 @@ fn prepare_primitive_mesh(
 			})
 			.collect()
 	});
-	let joints: Option<Vec<[f32; 4]>> = reader.read_joints(0).map(|joints| match joints {
-		ReadJoints::U8(values) => values
-			.map(|joint| joint.map(|index| index as f32))
-			.collect(),
-		ReadJoints::U16(values) => values
-			.map(|joint| joint.map(|index| index as f32))
-			.collect(),
-	});
-	let weights: Option<Vec<[f32; 4]>> = reader.read_weights(0).map(|weights| match weights {
-		ReadWeights::U8(values) => values
-			.map(|weight| {
-				[
-					weight[0] as f32 / 255.0,
-					weight[1] as f32 / 255.0,
-					weight[2] as f32 / 255.0,
-					weight[3] as f32 / 255.0,
-				]
-			})
-			.collect(),
-		ReadWeights::U16(values) => values
-			.map(|weight| {
-				[
-					weight[0] as f32 / 65535.0,
-					weight[1] as f32 / 65535.0,
-					weight[2] as f32 / 65535.0,
-					weight[3] as f32 / 65535.0,
-				]
-			})
-			.collect(),
-		ReadWeights::F32(values) => values.collect(),
-	});
+	let mut influences =
+		vec![SkinInfluences::default(); if joint_count == 0 { 0 } else { positions.len() }];
+	for set in 0..2 {
+		if let (Some(joints), Some(weights)) = (reader.read_joints(set), reader.read_weights(set)) {
+			for ((output, joints), weights) in influences
+				.iter_mut()
+				.zip(joints.into_u16())
+				.zip(weights.into_f32())
+			{
+				let offset = set as usize * 4;
+				output.joints[offset..offset + 4].copy_from_slice(&joints);
+				output.weights[offset..offset + 4].copy_from_slice(&weights);
+			}
+		}
+	}
 	let morph_targets: Vec<_> = reader
 		.read_morph_targets()
+		.enumerate()
 		.map(
-			|(morph_positions, morph_normals, morph_tangents)| MorphTargetData {
+			|(index, (morph_positions, morph_normals, morph_tangents))| MorphTargetData {
+				name: target_names
+					.get(index)
+					.filter(|name| !name.is_empty())
+					.cloned()
+					.unwrap_or_else(|| format!("morph_{index}")),
 				position_deltas: morph_positions
 					.map(Iterator::collect)
 					.unwrap_or_else(|| vec![[0.0; 3]; positions.len()]),
@@ -1847,7 +1889,7 @@ fn prepare_primitive_mesh(
 	}) {
 		return None;
 	}
-	let vertices = positions
+	let mut vertices: Vec<_> = positions
 		.iter()
 		.enumerate()
 		.map(|(index, position)| {
@@ -1877,16 +1919,8 @@ fn prepare_primitive_mesh(
 					.and_then(|values| values.get(index))
 					.copied()
 					.unwrap_or(0xffff_ffff),
-				joint_indices: joints
-					.as_ref()
-					.and_then(|values| values.get(index))
-					.copied()
-					.unwrap_or([0.0, 0.0, 0.0, 0.0]),
-				joint_weights: weights
-					.as_ref()
-					.and_then(|values| values.get(index))
-					.copied()
-					.unwrap_or([0.0, 0.0, 0.0, 0.0]),
+				joint_indices: [0.0; 4],
+				joint_weights: [0.0; 4],
 			}
 		})
 		.collect();
@@ -1895,15 +1929,72 @@ fn prepare_primitive_mesh(
 		index_count: indices.len() as u32,
 		material_slot: primitive.material().index().unwrap_or(0) as u32,
 	}];
-	Some(PreparedMesh {
-		vertices,
-		indices,
-		sub_meshes,
-		default_weights: (0..morph_targets.len())
-			.map(|index| default_weights.get(index).copied().unwrap_or(0.0))
-			.collect(),
-		morph_targets,
-	})
+	let (joint_palette, cpu_influences) = prepare_skinning(&mut vertices, influences, joint_count);
+	Some((
+		PreparedMesh {
+			vertices,
+			indices,
+			sub_meshes,
+			default_weights: (0..morph_targets.len())
+				.map(|index| default_weights.get(index).copied().unwrap_or(0.0))
+				.collect(),
+			morph_targets,
+			cpu_influences,
+		},
+		joint_palette,
+	))
+}
+
+fn prepare_skinning(
+	vertices: &mut [Vertex],
+	mut influences: Vec<SkinInfluences>,
+	joint_count: usize,
+) -> (Option<Vec<usize>>, Vec<SkinInfluences>) {
+	let mut referenced = vec![false; joint_count];
+	let mut requires_cpu = false;
+	for influence in &mut influences {
+		influence.normalize(joint_count);
+		let mut count = 0;
+		for (&joint, &weight) in influence.joints.iter().zip(&influence.weights) {
+			if weight > 0.0 {
+				referenced[joint as usize] = true;
+				count += 1;
+			}
+		}
+		requires_cpu |= count > 4;
+	}
+	let palette: Vec<_> = referenced
+		.iter()
+		.enumerate()
+		.filter_map(|(joint, &used)| used.then_some(joint))
+		.collect();
+	if requires_cpu || palette.len() > MAX_JOINTS {
+		// The GPU vertices intentionally have zero weights on the CPU path.
+		return (None, influences);
+	}
+	let remap = palette
+		.last()
+		.is_some_and(|&joint| joint >= MAX_JOINTS)
+		.then(|| {
+			let mut slots = vec![0; joint_count];
+			for (slot, &joint) in palette.iter().enumerate() {
+				slots[joint] = slot;
+			}
+			slots
+		});
+	for (vertex, influence) in vertices.iter_mut().zip(influences) {
+		let mut slot = 0;
+		for (joint, weight) in influence.joints.into_iter().zip(influence.weights) {
+			if weight > 0.0 {
+				let joint = joint as usize;
+				vertex.joint_indices[slot] =
+					remap.as_ref().map_or(joint, |slots| slots[joint]) as f32;
+				vertex.joint_weights[slot] = weight;
+				slot += 1;
+			}
+		}
+	}
+	(remap.map(|_| palette), Vec::new())
 }
 
 fn prepare_node(
@@ -1916,14 +2007,33 @@ fn prepare_node(
 	let (translation, rotation, scale) = node.transform().decomposed();
 	let source_index = node.index();
 	let skin_index = node.skin().map(|skin| skin.index());
+	let joint_count = node.skin().map_or(0, |skin| skin.joints().count());
 	if let Some(mesh_ref) = node.mesh() {
 		let default_weights = node.weights().or_else(|| mesh_ref.weights()).unwrap_or(&[]);
+		let extras = mesh_ref
+			.extras()
+			.as_ref()
+			.and_then(|raw| serde_json::from_str::<Value>(raw.get()).ok());
+		let target_names: Vec<_> = extras
+			.as_ref()
+			.and_then(|extra| extra.get("targetNames")?.as_array())
+			.into_iter()
+			.flatten()
+			.map(|name| name.as_str().unwrap_or_default().to_owned())
+			.collect();
 		for (primitive_index, primitive) in mesh_ref.primitives().enumerate() {
-			if let Some(mesh) = prepare_primitive_mesh(&primitive, buffers, default_weights) {
+			if let Some((mesh, joint_palette)) = prepare_primitive_mesh(
+				&primitive,
+				buffers,
+				default_weights,
+				&target_names,
+				joint_count,
+			) {
 				primitives.push(PreparedPrimitive {
 					source_node_index: source_index,
 					primitive_index,
 					skin_index,
+					joint_palette,
 					mesh: Some(mesh),
 				});
 			}
@@ -2185,6 +2295,7 @@ fn prepare_animation_clips(document: &Document, buffers: &[BufferData]) -> Vec<P
 			}
 			channels.push(PreparedAnimationChannel {
 				target_source_index,
+				target_node_name: target.node().name().unwrap_or_default().to_owned(),
 				property,
 				interpolation,
 				keyframes,
@@ -2721,12 +2832,9 @@ fn prepare_gltf_diagnosed(
 		}
 	}
 	let handle = prepare_gltf(path.clone(), document, buffers, images)?;
-	if prepared_registry()
-		.lock()
-		.unwrap()
-		.get(&handle)
-		.is_some_and(|model| model.primitives.is_empty())
-	{
+	let models = prepared_registry().lock().unwrap();
+	let model = models.get(&handle)?;
+	if model.primitives.is_empty() {
 		let mut d = import_diagnostic(
 			"NO_RENDERABLE_GEOMETRY",
 			"prepare",
@@ -2735,6 +2843,23 @@ fn prepare_gltf_diagnosed(
 		);
 		d.severity = "warning".into();
 		diagnostics.push(d);
+	}
+	for primitive in &model.primitives {
+		if primitive
+			.mesh
+			.as_ref()
+			.is_some_and(|mesh| !mesh.cpu_influences.is_empty())
+		{
+			let mut d = import_diagnostic(
+				"SKIN_CPU_FALLBACK",
+				"prepare",
+				&path,
+				format!("Node {} primitive {} exceeds the GPU joint palette or influence limit; using CPU skinning",
+					primitive.source_node_index, primitive.primitive_index),
+			);
+			d.severity = "warning".into();
+			diagnostics.push(d);
+		}
 	}
 	Some(handle)
 }
@@ -2974,7 +3099,8 @@ fn initialize_upload(job: &mut UploadJob) -> UploadStep {
 		animations: Vec::new(),
 		visual_skins: HashMap::new(),
 		skin_skeletons: HashMap::new(),
-		morph_meshes: HashMap::new(),
+		visual_palettes: HashMap::new(),
+		deform_meshes: HashMap::new(),
 	});
 	job.phase = UploadPhase::Nodes;
 	UploadStep::Pending
@@ -3024,16 +3150,19 @@ fn step_upload_mesh(job: &mut UploadJob, max_bytes: u64) -> (UploadStep, u64) {
 		let Some(prepared_mesh) = primitive.mesh.take() else {
 			return (UploadStep::Failed, 0);
 		};
-		let morph_data = (!prepared_mesh.morph_targets.is_empty()).then(|| {
-			Arc::new(MorphMeshData {
-				base_vertices: Arc::new(prepared_mesh.vertices.clone()),
-				indices: Arc::new(prepared_mesh.indices.clone()),
-				sub_meshes: Arc::new(prepared_mesh.sub_meshes.clone()),
-				targets: Arc::new(prepared_mesh.morph_targets),
+		let deform_data = (!prepared_mesh.morph_targets.is_empty()
+			|| !prepared_mesh.cpu_influences.is_empty())
+		.then(|| {
+			Arc::new(DeformMeshData {
+				base_vertices: prepared_mesh.vertices.clone(),
+				indices: prepared_mesh.indices.clone(),
+				sub_meshes: prepared_mesh.sub_meshes.clone(),
+				targets: prepared_mesh.morph_targets,
 				default_weights: prepared_mesh.default_weights,
+				cpu_influences: prepared_mesh.cpu_influences,
 			})
 		});
-		let vertices = if let Some(data) = &morph_data {
+		let vertices = if let Some(data) = &deform_data {
 			let mut vertices = Vec::with_capacity(data.base_vertices.len());
 			apply_morph_targets(
 				&data.base_vertices,
@@ -3058,8 +3187,8 @@ fn step_upload_mesh(job: &mut UploadJob, max_bytes: u64) -> (UploadStep, u64) {
 				return (UploadStep::Failed, 0);
 			};
 			loaded.meshes.push(handle);
-			if let Some(data) = morph_data {
-				loaded.morph_meshes.insert(handle, data);
+			if let Some(data) = deform_data {
+				loaded.deform_meshes.insert(handle, data);
 			}
 			job.pending_mesh = Some(handle);
 			job.phase = UploadPhase::Materials;
@@ -3078,7 +3207,7 @@ fn step_upload_mesh(job: &mut UploadJob, max_bytes: u64) -> (UploadStep, u64) {
 			indices: prepared_mesh.indices,
 			vertex_cursor: 0,
 			index_cursor: 0,
-			morph_data,
+			deform_data,
 		});
 		return (UploadStep::Pending, 0);
 	}
@@ -3127,8 +3256,8 @@ fn step_upload_mesh(job: &mut UploadJob, max_bytes: u64) -> (UploadStep, u64) {
 		return (UploadStep::Failed, 0);
 	};
 	loaded.meshes.push(state.handle);
-	if let Some(data) = state.morph_data {
-		loaded.morph_meshes.insert(state.handle, data);
+	if let Some(data) = state.deform_data {
+		loaded.deform_meshes.insert(state.handle, data);
 	}
 	job.pending_mesh = Some(state.handle);
 	job.phase = UploadPhase::Materials;
@@ -3198,6 +3327,9 @@ fn step_upload_visual(job: &mut UploadJob) -> UploadStep {
 	loaded.visuals.push(visual);
 	if let Some(skin_index) = primitive.skin_index {
 		loaded.visual_skins.insert(visual, skin_index);
+		if let Some(palette) = &primitive.joint_palette {
+			loaded.visual_palettes.insert(visual, palette.clone());
+		}
 	}
 	job.primitive_cursor += 1;
 	job.phase = UploadPhase::Meshes;
@@ -3215,12 +3347,13 @@ fn step_upload_skeleton(job: &mut UploadJob) -> UploadStep {
 	let joints: Vec<_> = skeleton
 		.joint_source_indices
 		.iter()
-		.filter_map(|joint| job.node_handles.get(joint).copied())
+		.map(|joint| job.node_handles.get(joint).copied().unwrap_or_default())
 		.collect();
 	if !joints.is_empty() {
 		let skeleton_handle = animation::create(AnimationData::Skeleton(SkeletonData {
 			handle: 0,
 			joints,
+			joint_palette: None,
 			inverse_bind_matrices: std::mem::take(&mut skeleton.inverse_bind_matrices),
 		}));
 		let Some(loaded) = job.loaded.as_mut() else {
@@ -3253,9 +3386,22 @@ fn step_upload_animation(job: &mut UploadJob) -> UploadStep {
 			let target_node = job
 				.node_handles
 				.get(&channel.target_source_index)
-				.copied()?;
+				.copied()
+				.unwrap_or_default();
+			// An animation-only glTF need not have a scene. Preserve its named
+			// channels so another model can bind them to its own hierarchy.
+			if target_node == 0 && channel.target_node_name.is_empty() {
+				return None;
+			}
 			Some(AnimationChannel {
 				target_node,
+				target_node_name: if channel.target_node_name.is_empty() {
+					node3d::get_tag(target_node)
+						.filter(|tag| !tag.is_empty())
+						.unwrap_or_else(|| format!("node_{}", channel.target_source_index))
+				} else {
+					channel.target_node_name
+				},
 				property: channel.property,
 				interpolation: channel.interpolation,
 				keyframes: channel.keyframes,
@@ -3280,13 +3426,36 @@ fn step_upload_animation(job: &mut UploadJob) -> UploadStep {
 }
 
 fn finalize_upload(job: &mut UploadJob) -> UploadStep {
-	let Some(loaded) = job.loaded.take() else {
+	let Some(mut loaded) = job.loaded.take() else {
 		return UploadStep::Failed;
 	};
+	let mut palettes = std::mem::take(&mut loaded.visual_palettes);
 	for (visual, skin_index) in &loaded.visual_skins {
-		if let Some(skeleton) = loaded.skin_skeletons.get(skin_index) {
-			register_visual_skeleton(*visual, *skeleton);
+		let Some(&skeleton) = loaded.skin_skeletons.get(skin_index) else {
+			continue;
+		};
+		let cpu_skinned = visual3d::with_visual(*visual, |visual| {
+			loaded
+				.deform_meshes
+				.get(&visual.mesh)
+				.is_some_and(|data| !data.cpu_influences.is_empty())
+		})
+		.unwrap_or(false);
+		if cpu_skinned {
+			continue;
 		}
+		let skeleton = if let Some(palette) = palettes.remove(visual) {
+			let compact = animation::with_skeleton(skeleton, |source| source.remap(&palette));
+			let Some(compact) = compact else {
+				continue;
+			};
+			let handle = animation::create(AnimationData::Skeleton(compact));
+			loaded.skeletons.push(handle);
+			handle
+		} else {
+			skeleton
+		};
+		register_visual_skeleton(*visual, skeleton);
 	}
 	let handle = loaded.handle;
 	registry().lock().unwrap().insert(handle, loaded);
@@ -3358,8 +3527,9 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 	}
 	let mut visuals = Vec::new();
 	let mut cloned_visual_sources = Vec::new();
+	let mut cpu_bindings = Vec::new();
 	let mut owned_meshes = Vec::new();
-	let mut morph_instances = Vec::new();
+	let mut deform_instances = Vec::new();
 	let mut morphs_by_node = HashMap::<Dora3DHandle, Vec<usize>>::new();
 	let mut material_slots: Vec<_> = model
 		.materials
@@ -3382,7 +3552,7 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 				(visual.node, visual.mesh, visual.material, visual.enabled)
 			}) {
 			if let Some(cloned_node) = node_map.get(&node).copied() {
-				let cloned_mesh = if let Some(data) = model.morph_meshes.get(&mesh).cloned() {
+				let cloned_mesh = if let Some(data) = model.deform_meshes.get(&mesh).cloned() {
 					let mut vertices = Vec::with_capacity(data.base_vertices.len());
 					apply_morph_targets(
 						&data.base_vertices,
@@ -3393,7 +3563,7 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 					let Some(dynamic_mesh) = mesh::create_dynamic(
 						&vertices,
 						&data.indices,
-						Some(data.sub_meshes.as_ref().clone()),
+						Some(data.sub_meshes.clone()),
 					) else {
 						for visual in visuals {
 							let _ = visual3d::destroy(visual);
@@ -3406,17 +3576,29 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 						}
 						return None;
 					};
-					let morph_index = morph_instances.len();
-					morph_instances.push(MorphInstanceData {
+					let morph_index = deform_instances.len();
+					if !data.cpu_influences.is_empty() {
+						let source = model
+							.visual_skins
+							.get(&visual_handle)
+							.and_then(|skin| model.skin_skeletons.get(skin))
+							.copied();
+						cpu_bindings.push((morph_index, cloned_node, source));
+					}
+					if !data.targets.is_empty() {
+						morphs_by_node
+							.entry(cloned_node)
+							.or_default()
+							.push(morph_index);
+					}
+					deform_instances.push(DeformInstanceData {
 						mesh: dynamic_mesh,
+						built_weights: data.default_weights.clone(),
+						cpu_skin: None,
 						weights: data.default_weights.clone(),
 						data,
 						vertices,
 					});
-					morphs_by_node
-						.entry(cloned_node)
-						.or_default()
-						.push(morph_index);
 					owned_meshes.push(dynamic_mesh);
 					dynamic_mesh
 				} else {
@@ -3435,18 +3617,18 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 	let mut skeletons = Vec::new();
 	let mut cloned_skeletons = HashMap::new();
 	for source_skeleton in model.skeletons {
-		let cloned = animation::with_skeleton(source_skeleton, Clone::clone).and_then(|source| {
-			let joints: Option<Vec<Dora3DHandle>> = source
+		let cloned = animation::with_skeleton(source_skeleton, Clone::clone).map(|source| {
+			let joints = source
 				.joints
 				.iter()
-				.map(|joint| node_map.get(joint).copied())
+				.map(|joint| node_map.get(joint).copied().unwrap_or_default())
 				.collect();
-			let joints = joints?;
-			Some(animation::create(AnimationData::Skeleton(SkeletonData {
+			animation::create(AnimationData::Skeleton(SkeletonData {
 				handle: 0,
 				joints,
-				inverse_bind_matrices: source.inverse_bind_matrices.clone(),
-			})))
+				joint_palette: source.joint_palette,
+				inverse_bind_matrices: source.inverse_bind_matrices,
+			}))
 		});
 		if let Some(cloned) = cloned {
 			cloned_skeletons.insert(source_skeleton, cloned);
@@ -3460,44 +3642,31 @@ pub fn instantiate(handle: Dora3DHandle, parent: Dora3DHandle) -> Option<Dora3DH
 			}
 		}
 	}
+	for (slot, node, skeleton) in cpu_bindings {
+		let skeleton = skeleton
+			.and_then(|source| cloned_skeletons.get(&source).copied())
+			.unwrap_or_default();
+		deform_instances[slot].cpu_skin = Some(CpuSkinInstance {
+			node,
+			skeleton,
+			joint_worlds: HashMap::new(),
+			last_matrices: Vec::new(),
+			matrices: Vec::new(),
+			vertices: Vec::new(),
+		});
+	}
 	let instance = next_handle();
-	let initial_node_transforms = nodes
-		.iter()
-		.filter_map(|node| {
-			Some((
-				*node,
-				node3d::get_position(*node)?,
-				node3d::get_rotation(*node)?,
-				node3d::get_scale(*node)?,
-			))
-		})
-		.collect();
-	instance_registry().lock().unwrap().insert(
-		instance,
-		ModelInstance {
-			handle: instance,
-			model: handle,
-			root,
-			nodes,
-			visuals,
-			skeletons,
-			animations: model.animations.clone(),
-			material_slots,
-			node_map,
-			initial_node_transforms,
-			playing: false,
-			paused: false,
-			looping: false,
-			elapsed: 0.0,
-			speed: 1.0,
-			current_clip: None,
-			sample_buffer: Vec::new(),
-			morph_sample_buffer: Vec::new(),
-			owned_meshes,
-			morph_instances,
-			morphs_by_node,
-		},
-	);
+	let mut state = ModelInstance::new(instance, handle, root, nodes, node_map);
+	state.visuals = visuals;
+	state.skeletons = skeletons;
+	state.animations = model.animations;
+	state.material_slots = material_slots;
+	state.owned_meshes = owned_meshes;
+	state.deform_instances = deform_instances;
+	state.morphs_by_node = morphs_by_node;
+	state.initialize_mixer();
+	state.refresh_dynamic_meshes();
+	instance_registry().lock().unwrap().insert(instance, state);
 	Some(instance)
 }
 
@@ -3505,6 +3674,7 @@ pub fn destroy_instance(handle: Dora3DHandle) -> bool {
 	let Some(instance) = instance_registry().lock().unwrap().remove(&handle) else {
 		return false;
 	};
+	super::renderer3d::track_instance_visibility(instance.root, &instance.visuals, false);
 	unregister_visual_skeletons(&instance.visuals);
 	for visual in instance.visuals {
 		let _ = visual3d::destroy(visual);
@@ -3524,207 +3694,6 @@ pub fn destroy_instance(handle: Dora3DHandle) -> bool {
 		let _ = node3d::destroy(node);
 	}
 	true
-}
-
-pub fn play_instance(handle: Dora3DHandle, name: Option<&str>, looping: bool) -> Option<f32> {
-	let (duration, initial_node_transforms) = {
-		let mut instances = instance_registry().lock().unwrap();
-		let instance = instances.get_mut(&handle)?;
-		let clip = instance.animations.iter().copied().find(|clip_handle| {
-			animation::with_clip(*clip_handle, |clip| {
-				name.map(|name| name.is_empty() || clip.name == name)
-					.unwrap_or(true)
-			})
-			.unwrap_or(false)
-		})?;
-		let duration = animation::with_clip(clip, |clip| clip.duration).unwrap_or(0.0);
-		instance.current_clip = Some(clip);
-		instance.elapsed = 0.0;
-		instance.looping = looping;
-		instance.playing = true;
-		instance.paused = false;
-		(duration, instance.initial_node_transforms.clone())
-	};
-	for (node, position, rotation, scale) in initial_node_transforms {
-		let _ = node3d::set_position(node, position);
-		let _ = node3d::set_rotation(node, rotation);
-		let _ = node3d::set_scale(node, scale);
-	}
-	Some(duration)
-}
-
-pub fn stop_instance(handle: Dora3DHandle) -> bool {
-	let mut instances = instance_registry().lock().unwrap();
-	let Some(instance) = instances.get_mut(&handle) else {
-		return false;
-	};
-	instance.playing = false;
-	instance.paused = false;
-	instance.current_clip = None;
-	instance.elapsed = 0.0;
-	true
-}
-
-pub fn pause_instance(handle: Dora3DHandle) -> bool {
-	let mut instances = instance_registry().lock().unwrap();
-	let Some(instance) = instances.get_mut(&handle) else {
-		return false;
-	};
-	if instance.playing {
-		instance.paused = true;
-	}
-	true
-}
-
-pub fn resume_instance(handle: Dora3DHandle) -> bool {
-	let mut instances = instance_registry().lock().unwrap();
-	let Some(instance) = instances.get_mut(&handle) else {
-		return false;
-	};
-	instance.paused = false;
-	true
-}
-
-pub fn is_paused_instance(handle: Dora3DHandle) -> bool {
-	let instances = instance_registry().lock().unwrap();
-	instances
-		.get(&handle)
-		.map(|instance| instance.paused)
-		.unwrap_or(false)
-}
-
-pub fn set_speed_instance(handle: Dora3DHandle, speed: f32) -> bool {
-	let mut instances = instance_registry().lock().unwrap();
-	let Some(instance) = instances.get_mut(&handle) else {
-		return false;
-	};
-	instance.speed = speed.max(0.0);
-	true
-}
-
-pub fn get_speed_instance(handle: Dora3DHandle) -> f32 {
-	let instances = instance_registry().lock().unwrap();
-	instances
-		.get(&handle)
-		.map(|instance| instance.speed)
-		.unwrap_or(1.0)
-}
-
-pub fn get_elapsed_instance(handle: Dora3DHandle) -> f32 {
-	let instances = instance_registry().lock().unwrap();
-	instances
-		.get(&handle)
-		.map(|instance| instance.elapsed)
-		.unwrap_or(0.0)
-}
-
-pub fn get_duration_instance(handle: Dora3DHandle) -> f32 {
-	let instances = instance_registry().lock().unwrap();
-	let Some(instance) = instances.get(&handle) else {
-		return 0.0;
-	};
-	let Some(clip_handle) = instance.current_clip else {
-		return 0.0;
-	};
-	animation::with_clip(clip_handle, |clip| clip.duration).unwrap_or(0.0)
-}
-
-pub fn update_instance(handle: Dora3DHandle, delta_time: f32) -> bool {
-	let (still_playing, sample_buffer, morph_sample_buffer) = {
-		let mut instances = instance_registry().lock().unwrap();
-		let Some(instance) = instances.get_mut(&handle) else {
-			return false;
-		};
-		if !instance.playing {
-			return false;
-		}
-		if instance.paused {
-			return true;
-		}
-		let Some(clip_handle) = instance.current_clip else {
-			instance.playing = false;
-			return false;
-		};
-		instance.elapsed += delta_time.max(0.0) * instance.speed;
-		let duration = animation::with_clip(clip_handle, |clip| clip.duration).unwrap_or(0.0);
-		let mut still_playing = true;
-		let sample_time = if instance.looping {
-			if duration > 0.0 {
-				instance.elapsed.rem_euclid(duration)
-			} else {
-				instance.elapsed
-			}
-		} else {
-			let clamped = if duration > 0.0 {
-				instance.elapsed.min(duration)
-			} else {
-				instance.elapsed
-			};
-			if duration > 0.0 && instance.elapsed >= duration {
-				instance.playing = false;
-				still_playing = false;
-			}
-			clamped
-		};
-		let mut sample_buffer = std::mem::take(&mut instance.sample_buffer);
-		let mut morph_sample_buffer = std::mem::take(&mut instance.morph_sample_buffer);
-		let sampled = animation::with_clip(clip_handle, |clip| {
-			skinning::evaluate_animation_into(
-				clip,
-				sample_time,
-				&instance.node_map,
-				&mut sample_buffer,
-			);
-			skinning::evaluate_morph_weights_into(
-				clip,
-				sample_time,
-				&instance.node_map,
-				&mut morph_sample_buffer,
-			);
-		})
-		.is_some();
-		if !sampled {
-			instance.sample_buffer = sample_buffer;
-			instance.morph_sample_buffer = morph_sample_buffer;
-			return still_playing;
-		}
-		(still_playing, sample_buffer, morph_sample_buffer)
-	};
-	for (node, position, rotation, scale) in &sample_buffer {
-		if let Some(position) = position {
-			let _ = node3d::set_position(*node, *position);
-		}
-		if let Some(rotation) = rotation {
-			let _ = node3d::set_rotation(*node, *rotation);
-		}
-		if let Some(scale) = scale {
-			let _ = node3d::set_scale(*node, *scale);
-		}
-	}
-	if let Some(instance) = instance_registry().lock().unwrap().get_mut(&handle) {
-		for (node, weights) in &morph_sample_buffer {
-			let Some(indices) = instance.morphs_by_node.get(node) else {
-				continue;
-			};
-			for index in indices {
-				let Some(morph) = instance.morph_instances.get_mut(*index) else {
-					continue;
-				};
-				morph.weights.clear();
-				morph.weights.extend_from_slice(weights);
-				apply_morph_targets(
-					&morph.data.base_vertices,
-					&morph.data.targets,
-					&morph.weights,
-					&mut morph.vertices,
-				);
-				let _ = mesh::update_dynamic_vertices(morph.mesh, &morph.vertices);
-			}
-		}
-		instance.sample_buffer = sample_buffer;
-		instance.morph_sample_buffer = morph_sample_buffer;
-	}
-	still_playing
 }
 
 pub fn with_model<R>(handle: Dora3DHandle, f: impl FnOnce(&LoadedModel) -> R) -> Option<R> {
@@ -3825,7 +3794,7 @@ fn visual_bounds(visual_handle: Dora3DHandle) -> Option<(Aabb, Mat4)> {
 	let local_bounds = skeleton_for_visual(visual_handle)
 		.and_then(|skeleton_handle| {
 			animation::with_skeleton(skeleton_handle, |skeleton| {
-				skinning::compute_joint_matrices(skeleton, world.inverse())
+				skinning::compute_gpu_joint_matrices(skeleton, world.inverse())
 			})
 		})
 		.and_then(|joints| mesh::skinned_bounds(mesh_handle, &joints))
@@ -4013,7 +3982,7 @@ pub fn total_resident_bytes() -> u64 {
 					.map(|handle| texture::resident_bytes(*handle))
 					.sum::<u64>()
 				+ model
-					.morph_meshes
+					.deform_meshes
 					.values()
 					.map(|data| data.resident_bytes())
 					.sum::<u64>()
@@ -4034,7 +4003,7 @@ pub fn resident_bytes(handle: Dora3DHandle) -> u64 {
 				.map(|handle| texture::resident_bytes(*handle))
 				.sum::<u64>()
 			+ model
-				.morph_meshes
+				.deform_meshes
 				.values()
 				.map(|data| data.resident_bytes())
 				.sum::<u64>()
@@ -4083,6 +4052,7 @@ mod tests {
 
 	fn morph_target(position: [f32; 3], normal: [f32; 3], tangent: [f32; 3]) -> MorphTargetData {
 		MorphTargetData {
+			name: String::new(),
 			position_deltas: vec![position],
 			normal_deltas: vec![normal],
 			tangent_deltas: vec![tangent],
@@ -4411,3 +4381,11 @@ mod tests {
 		assert_eq!(cubic[0].out_weights_tangent, Some(vec![3.0, 4.0]));
 	}
 }
+
+#[cfg(test)]
+#[path = "model_loader_animation_tests.rs"]
+mod animation_tests;
+
+#[cfg(test)]
+#[path = "model_mixer_tests.rs"]
+mod mixer_tests;

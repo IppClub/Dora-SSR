@@ -47,6 +47,7 @@ function main()
     "Source/Animation/ModelDef.cpp",
     "Source/Animation/Animation.cpp",
     "Source/Animation/Action.cpp",
+    "Source/Animation/Tween3D.cpp",
     "Source/Lua/LuaFromXml.cpp",
     "Source/Lua/LuaBinding.cpp",
     "Source/Lua/LuaManual.cpp",

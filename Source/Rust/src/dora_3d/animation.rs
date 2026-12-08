@@ -7,7 +7,23 @@ use std::sync::{Arc, Mutex, OnceLock};
 pub struct SkeletonData {
 	pub handle: Dora3DHandle,
 	pub joints: Vec<Dora3DHandle>,
+	/// Original skin slots, when a primitive uses a compact GPU palette.
+	pub joint_palette: Option<Vec<usize>>,
 	pub inverse_bind_matrices: Vec<Mat4>,
+}
+
+impl SkeletonData {
+	pub(super) fn remap(&self, palette: &[usize]) -> Self {
+		Self {
+			handle: 0,
+			joints: palette.iter().map(|&joint| self.joints[joint]).collect(),
+			inverse_bind_matrices: palette
+				.iter()
+				.map(|&joint| self.inverse_bind_matrices[joint])
+				.collect(),
+			joint_palette: Some(palette.to_vec()),
+		}
+	}
 }
 
 #[derive(Debug, Clone)]
@@ -21,6 +37,7 @@ pub struct AnimationClipData {
 #[derive(Debug, Clone)]
 pub struct AnimationChannel {
 	pub target_node: Dora3DHandle,
+	pub target_node_name: String,
 	pub property: ChannelProperty,
 	pub interpolation: Interpolation,
 	pub keyframes: Vec<Keyframe>,
@@ -121,6 +138,14 @@ pub fn skeletons_into(
 	}
 }
 
+pub fn clip(handle: Dora3DHandle) -> Option<Arc<AnimationClipData>> {
+	let animations = registry().lock().unwrap();
+	match animations.get(&handle) {
+		Some(StoredAnimationData::Clip(clip)) => Some(Arc::clone(clip)),
+		_ => None,
+	}
+}
+
 pub fn with_clip<R>(handle: Dora3DHandle, f: impl FnOnce(&AnimationClipData) -> R) -> Option<R> {
 	let animations = registry().lock().unwrap();
 	match animations.get(&handle) {
@@ -146,6 +171,7 @@ mod tests {
 		let handle = create(AnimationData::Skeleton(SkeletonData {
 			handle: 0,
 			joints: vec![11, 12],
+			joint_palette: None,
 			inverse_bind_matrices: vec![Mat4::IDENTITY, Mat4::IDENTITY],
 		}));
 		let first = skeletons(&[handle]).remove(&handle).unwrap();

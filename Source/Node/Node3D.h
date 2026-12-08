@@ -73,6 +73,8 @@ protected:
 	ScheduledItem* getScheduledItem();
 	// Keep calling update while attached to a View3D scene tree.
 	void scheduleUpdate();
+	// Mirror a successful reparenting of the underlying Rust node.
+	void adoptAttachedChild(Node3D* child);
 
 protected:
 	int _order;
@@ -92,6 +94,7 @@ protected:
 
 private:
 	friend class View3D;
+	void removeChildInternal(Node3D* child, bool cleanup, bool detachRust);
 	void setInSceneTree(bool inSceneTree);
 	bool _inSceneTree = false;
 	bool _updateScheduled = false;

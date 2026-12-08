@@ -17,7 +17,6 @@ extern "C" {
 uint64_t dora_3d_node_create();
 void dora_3d_node_destroy(uint64_t node);
 int32_t dora_3d_node_add_child(uint64_t parent, uint64_t child, int32_t order, const char* tag);
-int32_t dora_3d_node_remove_child(uint64_t parent, uint64_t child);
 int32_t dora_3d_node_remove_from_parent(uint64_t node);
 void dora_3d_node_set_position(uint64_t node, float x, float y, float z);
 void dora_3d_node_get_position(uint64_t node, float* out);
@@ -351,6 +350,23 @@ void Node3D::addChild(Node3D* child) {
 }
 
 void Node3D::removeChild(Node3D* child, bool cleanup) {
+	removeChildInternal(child, cleanup, true);
+}
+
+void Node3D::adoptAttachedChild(Node3D* child) {
+	if (child->_parent == this) return;
+	Ref<Node3D> retained(child);
+	if (auto previous = child->_parent) {
+		previous->removeChildInternal(child, false, false);
+	}
+	child->setAsManaged();
+	child->_parent = this;
+	_children.push_back(std::move(retained));
+	child->setInSceneTree(_inSceneTree);
+	markReorder();
+}
+
+void Node3D::removeChildInternal(Node3D* child, bool cleanup, bool detachRust) {
 	if (!child || child->_parent != this) return;
 	auto it = std::find_if(_children.begin(), _children.end(), [child](const Ref<Node3D>& item) {
 		return item.get() == child;
@@ -358,7 +374,7 @@ void Node3D::removeChild(Node3D* child, bool cleanup) {
 	if (it != _children.end()) {
 		Ref<Node3D> removed(*it);
 #ifndef DORA_NO_RUST
-		dora_3d_node_remove_child(_handle, removed->_handle);
+		if (detachRust) dora_3d_node_remove_from_parent(removed->_handle);
 #endif // DORA_NO_RUST
 		removed->_parent = nullptr;
 		removed->setInSceneTree(false);
@@ -374,7 +390,7 @@ void Node3D::removeAllChildren(bool cleanup) {
 	_children.clear();
 	for (auto& child : children) {
 #ifndef DORA_NO_RUST
-		dora_3d_node_remove_child(_handle, child->_handle);
+		dora_3d_node_remove_from_parent(child->_handle);
 #endif // DORA_NO_RUST
 		child->_parent = nullptr;
 		child->setInSceneTree(false);

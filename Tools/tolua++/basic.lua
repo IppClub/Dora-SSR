@@ -81,6 +81,7 @@ _compile_guards = {
 	Trail3D = "DORA_WEB_NO_MODEL_3D",
 	Particle3D = "DORA_WEB_NO_MODEL_3D",
 	Model3D = "DORA_WEB_NO_MODEL_3D",
+	Tween3D = "DORA_WEB_NO_MODEL_3D",
 	Visual3D = "DORA_WEB_NO_MODEL_3D",
 	View3D = "DORA_WEB_NO_MODEL_3D",
 	Body3D = "DORA_WEB_NO_MODEL_3D",

@@ -2,9 +2,25 @@
 
 **Description:**
 
-&emsp;&emsp;Class used for rendering a glTF 3D model.
+&emsp;&emsp;A glTF/GLB model node with per-instance animation and materials.
+
 
 **Inherits from:** [Node3D](/docs/api/Class/Node3D).
+
+Call `Model3D(path)` to load a glTF/GLB model. Returns `nil` if loading fails.
+
+## updateWhenVisible
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Defaults to false. When true, automatic pose, modifier and mesh updates are skipped while invisible or outside the view frustum. Timelines, events and root motion keep advancing.
+
+**Signature:**
+```tl
+updateWhenVisible: boolean
+```
 
 ## speed
 
@@ -12,7 +28,7 @@
 
 **Description:**
 
-&emsp;&emsp;The playback speed multiplier of the current animation.
+&emsp;&emsp;Playback speed multiplier.
 
 **Signature:**
 ```tl
@@ -25,7 +41,7 @@ speed: number
 
 **Description:**
 
-&emsp;&emsp;The duration of the current animation in seconds.
+&emsp;&emsp;Duration of the current clip in seconds.
 
 **Signature:**
 ```tl
@@ -34,15 +50,54 @@ const duration: number
 
 ## elapsed
 
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Playback time in seconds. Assigning a value seeks to that time.
+
+**Signature:**
+```tl
+elapsed: number
+```
+
+## recovery
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Default transition duration in seconds.
+
+**Signature:**
+```tl
+recovery: number
+```
+
+## current
+
 **Type:** Readonly Field.
 
 **Description:**
 
-&emsp;&emsp;The elapsed playback time of the current animation in seconds.
+&emsp;&emsp;Name of the current animation, or an empty string.
 
 **Signature:**
 ```tl
-const elapsed: number
+const current: string
+```
+
+## lastCompleted
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Name of the last animation to finish, or an empty string.
+
+**Signature:**
+```tl
+const lastCompleted: string
 ```
 
 ## playing
@@ -51,7 +106,7 @@ const elapsed: number
 
 **Description:**
 
-&emsp;&emsp;Whether an animation is currently playing.
+&emsp;&emsp;Whether an animation is playing.
 
 **Signature:**
 ```tl
@@ -64,7 +119,7 @@ const playing: boolean
 
 **Description:**
 
-&emsp;&emsp;Whether the current animation is paused.
+&emsp;&emsp;Whether animation playback is paused.
 
 **Signature:**
 ```tl
@@ -77,7 +132,7 @@ const paused: boolean
 
 **Description:**
 
-&emsp;&emsp;The number of animation clips in this model.
+&emsp;&emsp;Number of animation clips.
 
 **Signature:**
 ```tl
@@ -90,7 +145,7 @@ const animationCount: integer
 
 **Description:**
 
-&emsp;&emsp;The number of per-instance material slots.
+&emsp;&emsp;Number of per-instance material slots.
 
 **Signature:**
 ```tl
@@ -103,11 +158,24 @@ const materialCount: integer
 
 **Description:**
 
-&emsp;&emsp;Gets an animation clip name by zero-based index.
+&emsp;&emsp;Gets a clip name by zero-based index, or an empty string.
 
 **Signature:**
 ```tl
 getAnimationName: function(self: Model3D, index: integer): string
+```
+
+## getAnimationDuration
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the named clip duration in seconds, or zero if missing.
+
+**Signature:**
+```tl
+getAnimationDuration: function(self: Model3D, name: string): number
 ```
 
 ## hasNode
@@ -116,7 +184,7 @@ getAnimationName: function(self: Model3D, index: integer): string
 
 **Description:**
 
-&emsp;&emsp;Checks whether an imported glTF node with the given name exists.
+&emsp;&emsp;Checks whether an imported glTF node exists.
 
 **Signature:**
 ```tl
@@ -142,7 +210,7 @@ attachToNode: function(self: Model3D, name: string, child: Node3D): boolean
 
 **Description:**
 
-&emsp;&emsp;Gets the current model-space bounds minimum.
+&emsp;&emsp;Gets the minimum corner of the model-space bounds.
 
 **Signature:**
 ```tl
@@ -155,7 +223,7 @@ getLocalBoundsMin: function(self: Model3D): Vec3
 
 **Description:**
 
-&emsp;&emsp;Gets the current model-space bounds maximum.
+&emsp;&emsp;Gets the maximum corner of the model-space bounds.
 
 **Signature:**
 ```tl
@@ -168,7 +236,7 @@ getLocalBoundsMax: function(self: Model3D): Vec3
 
 **Description:**
 
-&emsp;&emsp;Gets the current world-space bounds minimum.
+&emsp;&emsp;Gets the minimum corner of the world-space bounds.
 
 **Signature:**
 ```tl
@@ -181,7 +249,7 @@ getWorldBoundsMin: function(self: Model3D): Vec3
 
 **Description:**
 
-&emsp;&emsp;Gets the current world-space bounds maximum.
+&emsp;&emsp;Gets the maximum corner of the world-space bounds.
 
 **Signature:**
 ```tl
@@ -194,7 +262,7 @@ getWorldBoundsMax: function(self: Model3D): Vec3
 
 **Description:**
 
-&emsp;&emsp;Gets a per-instance material slot by zero-based index.
+&emsp;&emsp;Gets a per-instance material by zero-based index.
 
 **Signature:**
 ```tl
@@ -207,25 +275,12 @@ getMaterial: function(self: Model3D, index: integer): Material3D | nil
 
 **Description:**
 
-&emsp;&emsp;Plays an animation by name.
+&emsp;&emsp;Plays a named clip, or the default clip when the name is empty. A negative blend time uses recovery. Set speed to a negative value for reverse playback. Returns the duration in seconds, or zero on failure.
 
 **Signature:**
 ```tl
-play: function(self: Model3D, name?: string, loop?: boolean --[[false]]): number
+play: function(self: Model3D, name?: string --[[""]], loop?: boolean --[[false]], blendTime?: number --[[-1.0]]): number
 ```
-
-**Parameters:**
-
-| Parameter | Type | Description |
-| --- | --- | --- |
-| name | string | [optional] The animation name. Uses the default animation when omitted. |
-| loop | boolean | [optional] Whether the animation should loop. Default is false. |
-
-**Returns:**
-
-| Return Type | Description |
-| --- | --- |
-| number | The animation duration in seconds, or 0 when not found. |
 
 ## stop
 
@@ -233,11 +288,11 @@ play: function(self: Model3D, name?: string, loop?: boolean --[[false]]): number
 
 **Description:**
 
-&emsp;&emsp;Stops the current animation.
+&emsp;&emsp;Stops playback. Pass true to restore the rest pose.
 
 **Signature:**
 ```tl
-stop: function(self: Model3D)
+stop: function(self: Model3D, resetPose?: boolean --[[false]])
 ```
 
 ## pause
@@ -246,7 +301,7 @@ stop: function(self: Model3D)
 
 **Description:**
 
-&emsp;&emsp;Pauses the current animation.
+&emsp;&emsp;Pauses animation playback.
 
 **Signature:**
 ```tl
@@ -259,9 +314,412 @@ pause: function(self: Model3D)
 
 **Description:**
 
-&emsp;&emsp;Resumes the paused animation.
+&emsp;&emsp;Resumes animation playback.
 
 **Signature:**
 ```tl
 resume: function(self: Model3D)
+```
+
+## addAnimationEvent
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Adds a named marker at a time in seconds within a clip.
+
+**Signature:**
+```tl
+addAnimationEvent: function(self: Model3D, clipName: string, time: number, eventName: string): boolean
+```
+
+## clearAnimationEvents
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears all markers on the given clip.
+
+**Signature:**
+```tl
+clearAnimationEvents: function(self: Model3D, clipName: string)
+```
+
+## onAnimationEnd
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the completion callback, which receives the clip name. This includes naturally completed one-shots.
+
+**Signature:**
+```tl
+onAnimationEnd: function(self: Model3D, handler: function(clipName: string))
+```
+
+## onAnimationLoop
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the loop callback, which receives the clip name. It fires on each wrap, including in reverse playback.
+
+**Signature:**
+```tl
+onAnimationLoop: function(self: Model3D, handler: function(clipName: string))
+```
+
+## onAnimationEvent
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the marker callback, which receives the clip name followed by the event name.
+
+**Signature:**
+```tl
+onAnimationEvent: function(self: Model3D, handler: function(clipName: string, eventName: string))
+```
+
+## loadAnimations
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Imports compatible clips and returns the number loaded. Named joints are automatically retargeted to the target rest pose, facing and scale. Matching rest poses preserve the original animation exactly.
+
+**Signature:**
+```tl
+loadAnimations: function(self: Model3D, path: string): integer
+```
+
+## playLayer
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Plays a clip on overlay layer 1–8 and returns its duration in seconds, or zero on failure.
+
+**Signature:**
+```tl
+playLayer: function(self: Model3D, layer: integer, name: string, loop?: boolean --[[false]], blendTime?: number --[[-1.0]]): number
+```
+
+## stopLayer
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Stops an overlay layer, optionally fading out over the given time in seconds.
+
+**Signature:**
+```tl
+stopLayer: function(self: Model3D, layer: integer, blendTime?: number --[[0.0]])
+```
+
+## setLayerWeight
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the blend weight of an overlay layer.
+
+**Signature:**
+```tl
+setLayerWeight: function(self: Model3D, layer: integer, weight: number)
+```
+
+## setLayerAdditive
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets whether an overlay layer blends additively.
+
+**Signature:**
+```tl
+setLayerAdditive: function(self: Model3D, layer: integer, additive: boolean)
+```
+
+## setLayerMask
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Restricts an overlay layer to a named bone and optionally its descendants. Pass an empty bone name to clear the mask.
+
+**Signature:**
+```tl
+setLayerMask: function(self: Model3D, layer: integer, boneName: string, includeChildren?: boolean --[[true]]): boolean
+```
+
+## playOneShot
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Plays a one-shot overlay, optionally limited to a bone and its descendants. Fade times are in seconds. Returns the duration, or zero on failure.
+
+**Signature:**
+```tl
+playOneShot: function(self: Model3D, name: string, weight?: number --[[1.0]], fadeIn?: number --[[0.1]], fadeOut?: number --[[0.15]], maskBone?: string --[[""]]): number
+```
+
+## stopOneShot
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Stops the one-shot overlay with a fade time in seconds.
+
+**Signature:**
+```tl
+stopOneShot: function(self: Model3D, fadeOut?: number --[[0.1]])
+```
+
+## clearBlendSpace1D
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears the base locomotion blend space.
+
+**Signature:**
+```tl
+clearBlendSpace1D: function(self: Model3D)
+```
+
+## addBlendSpace1DPoint
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Adds a clip at a point in the base locomotion blend space. Clips share a normalized phase.
+
+**Signature:**
+```tl
+addBlendSpace1DPoint: function(self: Model3D, clipName: string, position: number): boolean
+```
+
+## setBlendSpace1DPosition
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sets the sample position in the base 1D locomotion blend space.
+
+**Signature:**
+```tl
+setBlendSpace1DPosition: function(self: Model3D, position: number)
+```
+
+## getBoneWorldPosition
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the bone position in world space, or zero if missing.
+
+**Signature:**
+```tl
+getBoneWorldPosition: function(self: Model3D, name: string): Vec3
+```
+
+## getBoneWorldAngles
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the bone’s world XYZ Euler angles in degrees, or zero if missing.
+
+**Signature:**
+```tl
+getBoneWorldAngles: function(self: Model3D, name: string): Vec3
+```
+
+## getMorphWeight
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the weight of a named morph target, or zero if it is missing.
+
+**Signature:**
+```tl
+getMorphWeight: function(self: Model3D, name: string): number
+```
+
+## setMorphWeight
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Overrides the weight of a named morph target. Returns false if the name is unknown or the weight is not finite.
+
+**Signature:**
+```tl
+setMorphWeight: function(self: Model3D, name: string, weight: number): boolean
+```
+
+## clearMorphWeights
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears all morph weight overrides.
+
+**Signature:**
+```tl
+clearMorphWeights: function(self: Model3D)
+```
+
+## setRootMotionBone
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Extracts motion from the named bone. Locks remove the corresponding channels from its visual pose. Pass an empty bone name to disable extraction.
+
+**Signature:**
+```tl
+setRootMotionBone: function(self: Model3D, boneName: string, lockXZ?: boolean --[[true]], lockY?: boolean --[[false]], lockRotation?: boolean --[[true]]): boolean
+```
+
+## getRootMotionDeltaPosition
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the last root motion translation delta in the configured bone’s parent space.
+
+**Signature:**
+```tl
+getRootMotionDeltaPosition: function(self: Model3D): Vec3
+```
+
+## getRootMotionDeltaAngles
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Gets the last root motion rotation delta as XYZ Euler angles in degrees in the configured bone’s parent space.
+
+**Signature:**
+```tl
+getRootMotionDeltaAngles: function(self: Model3D): Vec3
+```
+
+## setLookAt
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Aims a bone’s local forward axis at a world-space target, with a maximum turn in degrees.
+
+**Signature:**
+```tl
+setLookAt: function(self: Model3D, boneName: string, targetWorldPos: Vec3, weight?: number --[[1.0]], maxAngleDeg?: number --[[80.0]], forwardAxis?: Vec3 --[[Vec3(0.0, 0.0, 1.0)]]): boolean
+```
+
+## clearLookAt
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears the modifier for the named bone. Omit the name or pass an empty string to clear all look-at modifiers.
+
+**Signature:**
+```tl
+clearLookAt: function(self: Model3D, boneName?: string --[[""]])
+```
+
+## setTwoBoneIK
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Solves a two-bone chain toward a target with a pole position, both in world space.
+
+**Signature:**
+```tl
+setTwoBoneIK: function(self: Model3D, endBoneName: string, targetWorldPos: Vec3, poleWorldPos: Vec3, weight?: number --[[1.0]]): boolean
+```
+
+## clearTwoBoneIK
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears the modifier for the named end bone. Omit the name or pass an empty string to clear all two-bone IK modifiers.
+
+**Signature:**
+```tl
+clearTwoBoneIK: function(self: Model3D, endBoneName?: string --[[""]])
+```
+
+## addSpringBone
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Adds spring simulation to a bone. Gravity is in world space.
+
+**Signature:**
+```tl
+addSpringBone: function(self: Model3D, boneName: string, stiffness?: number --[[12.0]], damping?: number --[[0.85]], gravity?: Vec3 --[[Vec3(0.0, -9.8, 0.0)]], radius?: number --[[0.05]]): boolean
+```
+
+## addSpringCollider
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Adds a spherical spring collider attached to a bone with a local offset.
+
+**Signature:**
+```tl
+addSpringCollider: function(self: Model3D, boneName: string, offset: Vec3, radius: number): boolean
+```
+
+## clearSpringBones
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Clears all spring bones and spring colliders.
+
+**Signature:**
+```tl
+clearSpringBones: function(self: Model3D)
 ```

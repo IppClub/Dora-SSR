@@ -976,6 +976,7 @@ const sidebars = {
 			items: [
 				'api/Class/Node3D',
 				'api/Class/Model3D',
+				'api/Class/Tween3D',
 				'api/Class/Camera3D',
 				'api/Class/PhysicsWorld3D',
 				'api/Class/Body3D',

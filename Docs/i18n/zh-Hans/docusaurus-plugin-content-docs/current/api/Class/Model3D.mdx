@@ -2,9 +2,25 @@
 
 **描述：**
 
-&emsp;&emsp;用于渲染 glTF 3D 模型的类。
+&emsp;&emsp;glTF/GLB 模型节点，动画和材质按实例管理。
+
 
 **继承自：**[Node3D](/docs/api/Class/Node3D)。
+
+使用 `Model3D(path)` 加载 glTF/GLB 模型。加载失败时返回 `nil`。
+
+## updateWhenVisible
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;默认为 false。设为 true 后，模型不可见或在视锥外时会跳过自动姿势、修饰器和网格更新。动画计时、事件和根运动仍会继续。
+
+**签名：**
+```tl
+updateWhenVisible: boolean
+```
 
 ## speed
 
@@ -12,7 +28,7 @@
 
 **描述：**
 
-&emsp;&emsp;当前动画的播放速度倍率。
+&emsp;&emsp;播放速度倍率。
 
 **签名：**
 ```tl
@@ -25,7 +41,7 @@ speed: number
 
 **描述：**
 
-&emsp;&emsp;当前动画的时长，单位为秒。
+&emsp;&emsp;当前动画片段的时长（秒）。
 
 **签名：**
 ```tl
@@ -34,15 +50,54 @@ const duration: number
 
 ## elapsed
 
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;播放时间（秒）。赋值可跳转到指定时间。
+
+**签名：**
+```tl
+elapsed: number
+```
+
+## recovery
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;默认过渡时长（秒）。
+
+**签名：**
+```tl
+recovery: number
+```
+
+## current
+
 **类型：** 只读成员变量。
 
 **描述：**
 
-&emsp;&emsp;当前动画已经播放的时间，单位为秒。
+&emsp;&emsp;当前动画的名称，没有时为空字符串。
 
 **签名：**
 ```tl
-const elapsed: number
+const current: string
+```
+
+## lastCompleted
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;最近一次播完的动画名称，没有时为空字符串。
+
+**签名：**
+```tl
+const lastCompleted: string
 ```
 
 ## playing
@@ -51,7 +106,7 @@ const elapsed: number
 
 **描述：**
 
-&emsp;&emsp;当前是否正在播放动画。
+&emsp;&emsp;是否正在播放动画。
 
 **签名：**
 ```tl
@@ -64,7 +119,7 @@ const playing: boolean
 
 **描述：**
 
-&emsp;&emsp;当前动画是否暂停。
+&emsp;&emsp;动画播放是否已暂停。
 
 **签名：**
 ```tl
@@ -77,7 +132,7 @@ const paused: boolean
 
 **描述：**
 
-&emsp;&emsp;此模型中的动画片段数量。
+&emsp;&emsp;动画片段数。
 
 **签名：**
 ```tl
@@ -90,7 +145,7 @@ const animationCount: integer
 
 **描述：**
 
-&emsp;&emsp;当前实例中的材质槽数量。
+&emsp;&emsp;当前实例的材质槽数量。
 
 **签名：**
 ```tl
@@ -103,11 +158,24 @@ const materialCount: integer
 
 **描述：**
 
-&emsp;&emsp;按从零开始的索引获取动画名称。
+&emsp;&emsp;按从 0 开始的索引获取动画片段名称，无效时返回空字符串。
 
 **签名：**
 ```tl
 getAnimationName: function(self: Model3D, index: integer): string
+```
+
+## getAnimationDuration
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;获取指定动画片段的时长（秒），不存在时返回 0。
+
+**签名：**
+```tl
+getAnimationDuration: function(self: Model3D, name: string): number
 ```
 
 ## hasNode
@@ -116,7 +184,7 @@ getAnimationName: function(self: Model3D, index: integer): string
 
 **描述：**
 
-&emsp;&emsp;检查是否存在指定名称的导入 glTF 节点。
+&emsp;&emsp;检查导入的 glTF 节点是否存在。
 
 **签名：**
 ```tl
@@ -129,7 +197,7 @@ hasNode: function(self: Model3D, name: string): boolean
 
 **描述：**
 
-&emsp;&emsp;将用户持有的 Node3D 挂到指定导入节点下。
+&emsp;&emsp;将用户创建的 Node3D 挂到导入节点下。
 
 **签名：**
 ```tl
@@ -142,7 +210,7 @@ attachToNode: function(self: Model3D, name: string, child: Node3D): boolean
 
 **描述：**
 
-&emsp;&emsp;获取当前模型空间包围盒的最小点。
+&emsp;&emsp;获取模型空间包围盒的最小坐标。
 
 **签名：**
 ```tl
@@ -155,7 +223,7 @@ getLocalBoundsMin: function(self: Model3D): Vec3
 
 **描述：**
 
-&emsp;&emsp;获取当前模型空间包围盒的最大点。
+&emsp;&emsp;获取模型空间包围盒的最大坐标。
 
 **签名：**
 ```tl
@@ -168,7 +236,7 @@ getLocalBoundsMax: function(self: Model3D): Vec3
 
 **描述：**
 
-&emsp;&emsp;获取当前世界空间包围盒的最小点。
+&emsp;&emsp;获取世界空间包围盒的最小坐标。
 
 **签名：**
 ```tl
@@ -181,7 +249,7 @@ getWorldBoundsMin: function(self: Model3D): Vec3
 
 **描述：**
 
-&emsp;&emsp;获取当前世界空间包围盒的最大点。
+&emsp;&emsp;获取世界空间包围盒的最大坐标。
 
 **签名：**
 ```tl
@@ -194,7 +262,7 @@ getWorldBoundsMax: function(self: Model3D): Vec3
 
 **描述：**
 
-&emsp;&emsp;按从零开始的索引获取逐实例材质槽。
+&emsp;&emsp;按从 0 开始的索引获取当前实例的材质。
 
 **签名：**
 ```tl
@@ -207,25 +275,12 @@ getMaterial: function(self: Model3D, index: integer): Material3D | nil
 
 **描述：**
 
-&emsp;&emsp;按名称播放动画。
+&emsp;&emsp;播放指定片段，名称为空时播放默认片段。混合时间为负时使用 recovery。将 speed 设为负值即可倒放。返回片段时长（秒），失败时返回 0。
 
 **签名：**
 ```tl
-play: function(self: Model3D, name?: string, loop?: boolean --[[false]]): number
+play: function(self: Model3D, name?: string --[[""]], loop?: boolean --[[false]], blendTime?: number --[[-1.0]]): number
 ```
-
-**参数：**
-
-| 参数名 | 类型 | 描述 |
-| --- | --- | --- |
-| name | string | [可选] 动画名称。省略时使用默认动画。 |
-| loop | boolean | [可选] 动画是否循环播放。默认为 false。 |
-
-**返回值：**
-
-| 返回类型 | 描述 |
-| --- | --- |
-| number | 动画时长，单位为秒。未找到时返回 0。 |
 
 ## stop
 
@@ -233,11 +288,11 @@ play: function(self: Model3D, name?: string, loop?: boolean --[[false]]): number
 
 **描述：**
 
-&emsp;&emsp;停止当前动画。
+&emsp;&emsp;停止播放。传入 true 可恢复静止姿势。
 
 **签名：**
 ```tl
-stop: function(self: Model3D)
+stop: function(self: Model3D, resetPose?: boolean --[[false]])
 ```
 
 ## pause
@@ -246,7 +301,7 @@ stop: function(self: Model3D)
 
 **描述：**
 
-&emsp;&emsp;暂停当前动画。
+&emsp;&emsp;暂停动画播放。
 
 **签名：**
 ```tl
@@ -259,9 +314,412 @@ pause: function(self: Model3D)
 
 **描述：**
 
-&emsp;&emsp;恢复暂停的动画。
+&emsp;&emsp;恢复动画播放。
 
 **签名：**
 ```tl
 resume: function(self: Model3D)
+```
+
+## addAnimationEvent
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;在动画片段的指定时间（秒）添加命名标记。
+
+**签名：**
+```tl
+addAnimationEvent: function(self: Model3D, clipName: string, time: number, eventName: string): boolean
+```
+
+## clearAnimationEvents
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除指定片段的所有标记。
+
+**签名：**
+```tl
+clearAnimationEvents: function(self: Model3D, clipName: string)
+```
+
+## onAnimationEnd
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置结束回调，参数为片段名称。一次性叠加动画自然结束时也会触发。
+
+**签名：**
+```tl
+onAnimationEnd: function(self: Model3D, handler: function(clipName: string))
+```
+
+## onAnimationLoop
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置循环回调，参数为片段名称。每次循环回绕时触发，倒放时也会触发。
+
+**签名：**
+```tl
+onAnimationLoop: function(self: Model3D, handler: function(clipName: string))
+```
+
+## onAnimationEvent
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置标记事件回调，依次接收片段名称和事件名称。
+
+**签名：**
+```tl
+onAnimationEvent: function(self: Model3D, handler: function(clipName: string, eventName: string))
+```
+
+## loadAnimations
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;导入兼容的动画片段并返回导入数量。自动将同名骨骼的动作适配到目标骨架的静止姿势、朝向及比例。静止姿势一致时，原始动画保持不变。
+
+**签名：**
+```tl
+loadAnimations: function(self: Model3D, path: string): integer
+```
+
+## playLayer
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;在叠加层 1–8 上播放片段，返回时长（秒），失败时返回 0。
+
+**签名：**
+```tl
+playLayer: function(self: Model3D, layer: integer, name: string, loop?: boolean --[[false]], blendTime?: number --[[-1.0]]): number
+```
+
+## stopLayer
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;停止叠加层，可指定淡出时间（秒）。
+
+**签名：**
+```tl
+stopLayer: function(self: Model3D, layer: integer, blendTime?: number --[[0.0]])
+```
+
+## setLayerWeight
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置叠加层的混合权重。
+
+**签名：**
+```tl
+setLayerWeight: function(self: Model3D, layer: integer, weight: number)
+```
+
+## setLayerAdditive
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置叠加层是否采用加法混合。
+
+**签名：**
+```tl
+setLayerAdditive: function(self: Model3D, layer: integer, additive: boolean)
+```
+
+## setLayerMask
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;将叠加层限制到指定骨骼，可选包括其后代。传入空骨骼名称可清除遮罩。
+
+**签名：**
+```tl
+setLayerMask: function(self: Model3D, layer: integer, boneName: string, includeChildren?: boolean --[[true]]): boolean
+```
+
+## playOneShot
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;播放一次性叠加动画，可限制到指定骨骼及其后代。淡入淡出时间以秒为单位。返回时长，失败时返回 0。
+
+**签名：**
+```tl
+playOneShot: function(self: Model3D, name: string, weight?: number --[[1.0]], fadeIn?: number --[[0.1]], fadeOut?: number --[[0.15]], maskBone?: string --[[""]]): number
+```
+
+## stopOneShot
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;停止一次性叠加动画，淡出时间以秒为单位。
+
+**签名：**
+```tl
+stopOneShot: function(self: Model3D, fadeOut?: number --[[0.1]])
+```
+
+## clearBlendSpace1D
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除基础移动层的一维混合空间。
+
+**签名：**
+```tl
+clearBlendSpace1D: function(self: Model3D)
+```
+
+## addBlendSpace1DPoint
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;在基础移动层的一维混合空间中添加一个动画采样点。所有片段共享同一个归一化相位。
+
+**签名：**
+```tl
+addBlendSpace1DPoint: function(self: Model3D, clipName: string, position: number): boolean
+```
+
+## setBlendSpace1DPosition
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;设置基础移动层一维混合空间的采样位置。
+
+**签名：**
+```tl
+setBlendSpace1DPosition: function(self: Model3D, position: number)
+```
+
+## getBoneWorldPosition
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;获取骨骼在世界空间中的位置，骨骼不存在时返回零向量。
+
+**签名：**
+```tl
+getBoneWorldPosition: function(self: Model3D, name: string): Vec3
+```
+
+## getBoneWorldAngles
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;获取骨骼在世界空间中的 XYZ 欧拉角（度），骨骼不存在时返回零向量。
+
+**签名：**
+```tl
+getBoneWorldAngles: function(self: Model3D, name: string): Vec3
+```
+
+## getMorphWeight
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;按名称获取形变目标的权重，未找到时返回 0。
+
+**签名：**
+```tl
+getMorphWeight: function(self: Model3D, name: string): number
+```
+
+## setMorphWeight
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;按名称覆盖形变目标的权重。名称不存在或权重不是有限数值时返回 false。
+
+**签名：**
+```tl
+setMorphWeight: function(self: Model3D, name: string, weight: number): boolean
+```
+
+## clearMorphWeights
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除所有形态目标权重覆盖。
+
+**签名：**
+```tl
+clearMorphWeights: function(self: Model3D)
+```
+
+## setRootMotionBone
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;从指定骨骼提取根运动。锁定会从可见姿势中移除相应通道。传入空骨骼名称可关闭根运动提取。
+
+**签名：**
+```tl
+setRootMotionBone: function(self: Model3D, boneName: string, lockXZ?: boolean --[[true]], lockY?: boolean --[[false]], lockRotation?: boolean --[[true]]): boolean
+```
+
+## getRootMotionDeltaPosition
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;获取最近一次根运动的位移增量，使用指定骨骼的父级空间。
+
+**签名：**
+```tl
+getRootMotionDeltaPosition: function(self: Model3D): Vec3
+```
+
+## getRootMotionDeltaAngles
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;获取最近一次根运动的旋转增量，以指定骨骼父级空间中的 XYZ 欧拉角（度）表示。
+
+**签名：**
+```tl
+getRootMotionDeltaAngles: function(self: Model3D): Vec3
+```
+
+## setLookAt
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;让骨骼的局部前向轴朝向世界空间目标，最大转角以度为单位。
+
+**签名：**
+```tl
+setLookAt: function(self: Model3D, boneName: string, targetWorldPos: Vec3, weight?: number --[[1.0]], maxAngleDeg?: number --[[80.0]], forwardAxis?: Vec3 --[[Vec3(0.0, 0.0, 1.0)]]): boolean
+```
+
+## clearLookAt
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除指定骨骼的朝向修饰器。省略名称或传入空字符串可清除所有朝向修饰器。
+
+**签名：**
+```tl
+clearLookAt: function(self: Model3D, boneName?: string --[[""]])
+```
+
+## setTwoBoneIK
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;根据世界空间中的目标位置和极点位置求解双骨骼 IK。
+
+**签名：**
+```tl
+setTwoBoneIK: function(self: Model3D, endBoneName: string, targetWorldPos: Vec3, poleWorldPos: Vec3, weight?: number --[[1.0]]): boolean
+```
+
+## clearTwoBoneIK
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除指定末端骨骼的 IK 修饰器。省略名称或传入空字符串可清除所有双骨 IK 修饰器。
+
+**签名：**
+```tl
+clearTwoBoneIK: function(self: Model3D, endBoneName?: string --[[""]])
+```
+
+## addSpringBone
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;为骨骼添加弹簧模拟，重力使用世界空间。
+
+**签名：**
+```tl
+addSpringBone: function(self: Model3D, boneName: string, stiffness?: number --[[12.0]], damping?: number --[[0.85]], gravity?: Vec3 --[[Vec3(0.0, -9.8, 0.0)]], radius?: number --[[0.05]]): boolean
+```
+
+## addSpringCollider
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;添加附着在骨骼上的球形弹簧碰撞体，偏移量使用骨骼局部空间。
+
+**签名：**
+```tl
+addSpringCollider: function(self: Model3D, boneName: string, offset: Vec3, radius: number): boolean
+```
+
+## clearSpringBones
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;清除所有弹簧骨骼和弹簧碰撞体。
+
+**签名：**
+```tl
+clearSpringBones: function(self: Model3D)
 ```

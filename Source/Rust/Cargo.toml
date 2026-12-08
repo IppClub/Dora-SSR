@@ -21,6 +21,7 @@ glam = "0.30"
 image = { version = "=0.25.9", default-features = false, features = ["hdr", "jpeg", "png"] }
 gltf = { version = "1.4", features = [
   "extensions",
+  "extras",
   "KHR_materials_emissive_strength",
   "KHR_materials_ior",
   "KHR_materials_specular",
