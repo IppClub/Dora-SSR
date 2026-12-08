@@ -369,7 +369,13 @@ function ____exports.build(req) -- 182
 				finalizeBuildResult(req.workDir, messages) -- 228
 			) -- 228
 		end -- 228
-		for ____, unit in ipairs(planDirectoryBuild(target, req.workDir)) do -- 230
+		for ____, unit in ipairs(planDirectoryBuild( -- 230
+			target, -- 230
+			req.workDir, -- 230
+			nil, -- 230
+			nil, -- 230
+			req.singleProject -- 230
+		)) do -- 230
 			do -- 230
 				if unit.godot and unit.godot ~= godotProject then -- 230
 					local result = __TS__Await(buildGodotProject(unit.godot, req.isCancelled)) -- 232
