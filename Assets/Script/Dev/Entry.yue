@@ -1523,34 +1523,6 @@ entryWindow = do
 		res
 
 	allEntries.thinSep = -> ImGui.PushStyleVar "SeparatorTextBorderSize", 1, -> ImGui.SeparatorText ""
-	buildingCards = {}
-	buildCardProject = (game) ->
-		:fileName = game
-		buildingCards[fileName] = true
-		game.buildError = nil
-		fail = (message) ->
-			buildingCards[fileName] = nil
-			game.buildError = tostring message
-		Director.systemScheduler\schedule once ->
-			sleep!
-			ok, err = pcall ->
-				:build = oldRequire "Agent.Tool.Build"
-				promise = build workDir: game.projectPath, path: ".", singleProject: true
-				onBuilt = (_, result) ->
-					unless result.success
-						for item in *(result.messages or {})
-							return fail "#{item.file}: #{item.message}" unless item.success
-						return fail result.message
-					unless Content\exist fileName .. ".lua"
-						return fail useChinese and "未生成入口文件。" or "The build did not produce the entry file."
-					buildingCards[fileName] = nil
-					for entry in *allEntries.projectEntries
-						if entry.needsBuild and not buildingCards[entry.fileName] and not entry.buildError and Content\exist(entry.fileName .. ".lua")
-							allEntries.dirty[entry.projectPath] = true
-							allEntries.hasDirty = true
-					allEntries.refreshDirtyProjects!
-				promise["then"] promise, onBuilt, (_, reason) -> fail reason
-			fail err unless ok
 
 	threadLoop ->
 		local Begin, Button, Columns = ImGui.Begin, ImGui.Button, ImGui.Columns
@@ -1723,12 +1695,7 @@ entryWindow = do
 								SameLine!
 								Image bannerFile, Vec2 texWidth, texHeight
 						if game.needsBuild
-							if buildingCards[fileName]
-								ImGui.BeginDisabled -> Button "#{zh and "编译中…" or "Building…"}###{fileName}", Vec2 -1, 40
-							elseif Button "#{zh and "编译项目" or "Build Project"}###{fileName}", Vec2 -1, 40
-								buildCardProject game
-							elseif game.buildError
-								TextWrapped game.buildError
+							ImGui.TextDisabled zh and "请先在 IDE 中编译项目" or "Build in the IDE first"
 						elseif Button "#{zh and "开始测试" or "Game Test"}###{fileName}", Vec2 -1, 40
 							enterDemoEntry game
 						if #tests == 0 and #examples == 0

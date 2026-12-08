@@ -30,16 +30,22 @@ shallow clone once after a retryable network failure, using an empty directory.
 Only a verified checkout is moved into its final workspace directory. Unload marks
 the operation canceled; its async continuation waits for Git's terminal status
 before removing the temporary directory. Completed imports have a marker inside
-`.git` and are reused without checkout, pull, reset, or modification of local files.
+`.git` and are reused without checkout, pull, or reset.
 
-The success screen does not run the imported code. It lists live IDE sessions,
+After import, a TS/TSX entry without a Lua output is built with its project
+directory as the root. This uses the embedded compiler on Windows, macOS and
+Android, or a connected Web IDE. If neither is available, the importer keeps the
+checkout and explains how to build it. Build errors are shown with a retry action
+in the importer.
+
+The success screen lists live IDE sessions,
 distinguishing embedded and browser IDEs and ordering them by recent activity.
 A targeted WebSocket message opens the workspace in only the chosen session; an
 acknowledgement is required before reporting success. An embedded IDE is revealed
 on success; an external IDE leaves a “switch to your browser” result in the tool.
 Without an IDE, View project returns to the engine launcher and reveals the entry.
 Done exits without changing the edited project and restores a previously visible
-embedded IDE. Source-only TS/TSX entries are listed but require an IDE build.
+embedded IDE.
 
 Shared `lualib_bundle` identity is kept across scene unloads because persistent
 services and temporary project modules exchange TSTL Promises.
