@@ -179,7 +179,7 @@ function finalizeBuildResult(workDir: string, messages: BuildMessage[]): BuildRe
 	};
 }
 
-export async function build(req: { workDir: string; path: string; isCancelled?: () => boolean }): Promise<BuildResult> {
+export async function build(req: { workDir: string; path: string; singleProject?: boolean; isCancelled?: () => boolean }): Promise<BuildResult> {
 	if (req.isCancelled?.() === true) {
 		return { success: false, failureKind: "tool", message: "Build canceled.", interrupted: true };
 	}
@@ -227,7 +227,7 @@ export async function build(req: { workDir: string; path: string; isCancelled?: 
 		Log("Info", `[build] file=${target} messages=${messages.length}`);
 		return finalizeBuildResult(req.workDir, messages);
 	}
-	for (const unit of planDirectoryBuild(target, req.workDir)) {
+	for (const unit of planDirectoryBuild(target, req.workDir, undefined, undefined, req.singleProject)) {
 		if (unit.godot && unit.godot !== godotProject) {
 			const result = await buildGodotProject(unit.godot, req.isCancelled);
 			messages.push(...(result.messages ?? [result]));

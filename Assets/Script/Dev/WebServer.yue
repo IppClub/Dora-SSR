@@ -2752,6 +2752,8 @@ collectTSVirtualFiles = (sourceRoot) ->
 	files = []
 	seen = {}
 	addFile = (file, moduleName = nil, virtualFile = nil) ->
+		-- The compiler gathers hundreds of files on the engine scheduler.
+		sleep! if App.elapsedTime >= 0.004
 		targetFile = virtualFile or file
 		if entry := seen[targetFile]
 			entry.moduleName = moduleName if moduleName and moduleName ~= ""
@@ -3200,7 +3202,7 @@ HttpServer\post "/build/plan", (req): invalidArguments ->
 		switch req.body.mode
 			when "editor"
 				return invalidArguments unless relativeToRoot(path, Content.writablePath) or relativeToRoot(path, Content.assetPath)
-				return success: true, units: BuildPlan.planDirectoryBuild path, project, nil, extentionLevels
+				return success: true, units: BuildPlan.planDirectoryBuild path, project, nil, extentionLevels, req.body.singleProject == true
 			when "cli"
 				return success: true, units: BuildPlan.planDirectoryBuild path, project, {"!**/API/**", "!**/build/**", "!**/dist/**", "!**/target/**", "!**/vendor/**"}
 		return success: true, units: BuildPlan.planDirectoryBuild path, project
