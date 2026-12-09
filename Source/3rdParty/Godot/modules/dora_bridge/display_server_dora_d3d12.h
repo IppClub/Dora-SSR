@@ -1,4 +1,5 @@
 #pragma once
+#include "core/input/input.h"
 #include "platform/windows/display_server_windows.h"
 #include "runtime_ime.h"
 
@@ -23,9 +24,15 @@ public:
         return DisplayServerEnums::INVALID_WINDOW_ID;
     }
     bool has_feature(DisplayServerEnums::Feature feature) const override {
-        if (feature == DisplayServerEnums::FEATURE_SUBWINDOWS) return false;
+        // Viewport mouse queries must use the position injected by Dora rather
+        // than transforming the system cursor through the hidden HWND.
+        if (feature == DisplayServerEnums::FEATURE_MOUSE || feature == DisplayServerEnums::FEATURE_MOUSE_WARP ||
+                feature == DisplayServerEnums::FEATURE_SUBWINDOWS) return false;
         return feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD || DisplayServerWindows::has_feature(feature);
     }
+    Point2i mouse_get_position() const override { return Input::get_singleton()->get_mouse_position(); }
+    BitField<MouseButtonMask> mouse_get_button_state() const override { return Input::get_singleton()->get_mouse_button_mask(); }
+    void warp_mouse(const Point2i &) override {}
 #if defined(WINDOWS_ENABLED) || defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED)
     void mouse_set_mode(DisplayServerEnums::MouseMode mode) override {
         DoraGodotIME::set_mouse_captured(mode==DisplayServerEnums::MOUSE_MODE_CAPTURED);
