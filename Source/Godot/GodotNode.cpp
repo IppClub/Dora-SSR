@@ -331,6 +331,15 @@ void GodotNode::cleanup() {
     _running = false;
     Sprite::cleanup();
 }
+bool GodotSession::shutdownIfRequested(const std::string& message) {
+	if (message != "Godot project requested quit") return false;
+	if (const auto* target = node(); target && target->_session.get() == this) {
+		close();
+		SharedApplication.shutdown();
+	}
+	return true;
+}
+
 void GodotSession::completeClose(bool success, std::string error) {
     auto state=_unload;
     if (state->notified.exchange(true)) return;

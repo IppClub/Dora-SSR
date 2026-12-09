@@ -321,7 +321,7 @@ function ____exports.startMobilePlayOverlay(options) -- 38
 		end -- 164
 	end) -- 162
 	host:onAppEvent(function(event) -- 166
-		if event == "BackButton" then -- 166
+		if event == "BackButton" or event == "Shutdown" then -- 166
 			exit() -- 166
 		end -- 166
 	end) -- 166

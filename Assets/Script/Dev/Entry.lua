@@ -3148,7 +3148,9 @@ startMobileUI = function() -- 1823
 				playHost:removeFromParent(true) -- 1898
 			end -- 1898
 			playHost = nil -- 1899
-			allClear() -- 1900
+			if not isInEntry then -- 1900
+				allClear() -- 1900
+			end -- 1900
 			isInEntry = true -- 1901
 			currentEntry = nil -- 1902
 			if originRemix and originRemix.parent and mobileMode then -- 1903
