@@ -301,8 +301,6 @@ getFileEntries = (path, recursive = true, excludeFiles = nil) ->
 	table.sort entries, (a, b) -> a.entryName < b.entryName
 	entries
 
-import "Script.Dev.GodotProject" as GodotProject
-
 local allEntries = {dirty: {}, hasDirty: false, runId: 0}
 
 allEntries.scanDir = (path, dir, noPreview = false) ->
@@ -373,10 +371,12 @@ allEntries.scanDir = (path, dir, noPreview = false) ->
 							if bannerTex := Texture2D bannerFile
 								entry.bannerTex = bannerTex
 				entries[] = entry
-		if isDesktop and #entries == 0 and GodotProject.find root
-			repo = if Content\exist Path(root, ".dora", "repo.json")
-				json.decode Content\load Path(root, ".dora", "repo.json")
-			entries[] = entryName: dir, fileName: Path(root, "project.godot"), projectPath: root, workDir: root, :repo
+		if isDesktop and #entries == 0
+			import "Script.Dev.GodotProject" as GodotProject
+			if GodotProject.find root
+				repo = if Content\exist Path(root, ".dora", "repo.json")
+					json.decode Content\load Path(root, ".dora", "repo.json")
+				entries[] = entryName: dir, fileName: Path(root, "project.godot"), projectPath: root, workDir: root, :repo
 	entries
 
 export getProjectEntries = (path, noPreview = false) ->
@@ -1011,6 +1011,7 @@ export enterEntryAsync = (entry) ->
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	superseded = false
 	success, failure = try
+		import "Script.Dev.GodotProject" as GodotProject
 		workDir ??= entry.projectPath or Path\getPath file
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
@@ -1030,7 +1031,7 @@ export enterEntryAsync = (entry) ->
 				project, reason = GodotProject.prepare workDir
 				superseded = launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 				unless superseded
-					assert project, reason
+					_G.assert project, reason
 					prepared = project unless hasInit
 		unless superseded
 			if prepared
