@@ -58,7 +58,8 @@ public:
 	// the Web IDE check response schema; false reports a host/capability error.
 	static void checkCodeAsync(String project, String file, String content, const std::function<void(bool, std::string)>& callback);
 	static void importAssetAsync(String project, String file, String options, const std::function<void(bool, std::string)>& callback);
-	static void importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback);
+	using ImportProgress = std::function<void(int, int)>;
+	static void importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress = {});
 	static void clearPreparedProjects();
 	static void inspectRuntimeSceneAsync(String project, String options, const std::function<void(bool, std::string)>& callback);
 	static void inspectSceneAsync(String project, String file, String options, const std::function<void(bool, std::string)>& callback);

@@ -316,7 +316,9 @@ crosshair cursor might have it in the middle.
 
 **Signature:**
 ```tl
-newCursor: function(image: ImageData | FileData | string, hot_x?: integer, hot_y?: integer): Cursor
+newCursor: function(image: ImageData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: FileData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: string, hot_x?: integer, hot_y?: integer): Cursor
 ```
 
 **Parameters:**

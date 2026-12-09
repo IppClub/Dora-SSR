@@ -13,6 +13,9 @@ local record Material3D
 	-- 自发光颜色系数。
 	emissive: Color3
 
+	-- 自发光颜色的强度倍率，默认为 1。
+	emissiveIntensity: number
+
 	-- 金属度系数。
 	metallic: number
 

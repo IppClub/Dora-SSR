@@ -537,78 +537,81 @@ local record CompressedImageSettings
 	dpiscale: number
 end
 
-local record Image
+local type ImageSettings = CompressedImageSettings
+
+-- Image 和 Canvas 共用的纹理操作。
+local record Texture
 
 	-- 销毁对象的 Lua 引用。如果该对象未被任何其他 LÖVE 对象或线程引用，则该对象将被完全删除。
 	-- 这个方法可以用来立即清理资源，而不需要等待Lua的垃圾收集器。
 	-- @return (boolean) 如果对象已通过此调用释放，则为 true；如果先前已释放过该对象，则为 false。
-	release: function(self: Image): boolean
+	release: function(self: Texture): boolean
 
 	-- 获取字符串形式的对象类型。
 	-- @return (string) 字符串类型。
-	type: function(self: Image): string
+	type: function(self: Texture): string
 
 	-- 检查对象是否属于某种类型。如果对象的层次结构中具有指定名称的类型，则此函数将返回 true。
 	-- @param type_name (string) 要检查的类型的名称。
 	-- @return (boolean) 如果对象属于指定类型，则为 true，否则为 false。
-	typeOf: function(self: Image, type_name: string): boolean
+	typeOf: function(self: Texture, type_name: string): boolean
 
 	-- 获取纹理的宽度。
 	-- @return (number) 纹理的宽度。
-	getWidth: function(self: Image): number
+	getWidth: function(self: Texture): number
 
 	-- 获取纹理的高度。
 	-- @return (number) 纹理的高度。
-	getHeight: function(self: Image): number
+	getHeight: function(self: Texture): number
 
 	-- 获取纹理的宽度和高度。
 	-- @return (number) 纹理的宽度。
 	-- @return (number) 纹理的高度。
-	getDimensions: function(self: Image): number, number
+	getDimensions: function(self: Texture): number, number
 
 	-- 获取纹理的宽度（以像素为单位）。
 	-- DPI 比例因子，而不是像素。使用 getWidth 进行与绘制纹理相关的计算（例如，计算原点偏移量），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelWidth。
 	-- @return (integer) 纹理的宽度，以像素为单位。
-	getPixelWidth: function(self: Image): integer
+	getPixelWidth: function(self: Texture): integer
 
 	-- 获取纹理的高度（以像素为单位）。
 	-- DPI 比例因子，而不是像素。使用 getHeight 进行与绘制纹理相关的计算（例如，计算原点偏移量），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelHeight。
 	-- @return (integer) 纹理的高度，以像素为单位。
-	getPixelHeight: function(self: Image): integer
+	getPixelHeight: function(self: Texture): integer
 
 	-- 获取纹理的宽度和高度（以像素为单位）。
 	-- Texture:getDimensions 获取纹理的尺寸，单位是按纹理的 DPI 比例因子缩放的单位，而不是像素。使用 getDimensions
 	-- 进行与绘制纹理相关的计算（例如计算原点偏移），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelDimensions。
 	-- @return (integer) 纹理的宽度，以像素为单位。
 	-- @return (integer) 纹理的高度，以像素为单位。
-	getPixelDimensions: function(self: Image): integer, integer
+	getPixelDimensions: function(self: Texture): integer, integer
 
 	-- 获取纹理的DPI比例因子。
 	-- DPI 比例因子表示相对像素密度。 DPI 比例因子为 2 意味着纹理在每个维度上的像素密度是 DPI 比例因子为 1 的纹理的两倍（同一区域中像素数量的 4 倍）。
 	-- 例如，像素尺寸为 100x100、DPI 比例因子为 2 的纹理将被绘制为 50x50。这对于高 dpi/视网膜显示器非常有用，可以轻松地交换更高或更低像素密度的图像和画布，而无需任何额外的手动缩放逻辑。
 	-- @return (number) 纹理的 DPI 比例因子。
-	getDPIScale: function(self: Image): number
+	getDPIScale: function(self: Texture): number
 
 	-- 获取纹理的类型。
 	-- @return (TextureType) 纹理的类型。
-	getTextureType: function(self: Image): TextureType
+	getTextureType: function(self: Texture): TextureType
 
 	-- 获取体积纹理的深度。对于 2D、立方体贴图和数组纹理返回 1。
 	-- @return (integer) 体积纹理的深度。
-	getDepth: function(self: Image): integer
+	getDepth: function(self: Texture): integer
 
 	-- 获取数组纹理中的层数/切片数。对于 2D、立方体贴图和体积纹理，返回 1。
 	-- @return (integer) 阵列纹理中的层数。
-	getLayerCount: function(self: Image): integer
+	getLayerCount: function(self: Texture): integer
 
 	-- 获取纹理中包含的 mipmap 数量。如果纹理不是使用 mipmap 创建的，它将返回 1。
 	-- @return (integer) 纹理中 mipmap 的数量。
-	getMipmapCount: function(self: Image): integer
+	getMipmapCount: function(self: Texture): integer
 
 	-- 获取纹理的 mipmap 过滤模式。在 11.0 之前，此方法仅适用于图像。
 	-- @return (FilterMode | nil) 在 mipmap 级别之间使用的过滤模式。如果未启用 mipmap 过滤，则为 nil。
 	-- @return (number) 用于确定图像在绘制时是否应使用比正常情况更多或更少详细的 mipmap 级别的值。
-	getMipmapFilter: function(self: Image): FilterMode | nil, number
+	getMipmapFilter: function(self: Texture): FilterMode | nil, number
 
 	-- 设置纹理的 mipmap 过滤器模式。在 11.0 之前，此方法仅适用于图像。
 	--
@@ -617,7 +620,7 @@ local record Image
 	-- 在创建时启用了 mipmaps 标志，以便 mipmap 过滤器产生任何效果。在 0.10.0 之前的版本中，最好在使用 love.graphics.newImage 创建图像后直接调用此方法，以避免某些图形驱动程序中的错误。
 	--
 	-- 由于硬件限制和驱动程序错误，在 0.10.0 之前的版本中，未从 CompressedData 加载的图像必须具有二维幂（64x64、512x256 等）才能使用 mipmap。
-	setMipmapFilter: function(self: Image)
+	setMipmapFilter: function(self: Texture)
 
 	-- 设置纹理的 mipmap 过滤器模式。在 11.0 之前，此方法仅适用于图像。
 	--
@@ -628,7 +631,59 @@ local record Image
 	-- 由于硬件限制和驱动程序错误，在 0.10.0 之前的版本中，未从 CompressedData 加载的图像必须具有二维幂（64x64、512x256 等）才能使用 mipmap。
 	-- @param filter (FilterMode) 在 mipmap 级别之间使用的过滤模式。 'nearest' 通常会提供更好的性能。
 	-- @param sharpness (number) 正的锐度值使纹理在绘制时使用更详细的 mipmap 级别，但会牺牲性能。负值则相反。 （默认值：0。）
-	setMipmapFilter: function(self: Image, filter: FilterMode, sharpness?: number)
+	setMipmapFilter: function(self: Texture, filter: FilterMode, sharpness?: number)
+
+	-- 获取是否可以绘制纹理并将其发送到着色器。
+	-- 使用模板和/或深度 PixelFormat 创建的画布默认情况下不可读，除非在传递到 love.graphics.newCanvas. 的设置表中指定 Readable=true
+	-- 仍然可以渲染不可读的画布。
+	-- @return (boolean) 纹理是否可读。
+	isReadable: function(self: Texture): boolean
+
+	-- 获取在着色器中从深度纹理采样时使用的比较模式。
+	-- 深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
+	-- @return (CompareMode | nil) 在着色器中从此纹理采样时使用的比较模式，如果尚未在此纹理上调用 setDepthSampleMode，则为 nil。 （默认值：无。）
+	getDepthSampleMode: function(self: Texture): CompareMode | nil
+
+	-- 设置从着色器中的深度纹理采样时使用的比较模式。深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
+	-- 在着色器中使用具有比较模式设置的深度纹理时，必须将其声明为sampler2DShadow 并在GLSL 3 着色器中使用。在着色器中访问纹理的结果将返回一个介于 0 和 1
+	-- 之间的浮点数，与通过比较操作的测试集的样本数量成正比（如果启用双线性过滤，最多将使用 4 个样本）。
+	-- 深度纹理比较只能与可读的深度格式画布一起使用。
+	-- @param mode (CompareMode) 在着色器中从此纹理采样时使用的比较模式。
+	setDepthSampleMode: function(self: Texture, mode?: CompareMode)
+
+	-- 设置纹理的过滤模式。
+	-- @param min_filter (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
+	-- @param mag_filter (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更大的尺寸渲染它）。 （默认值：分钟。）
+	-- @param anisotropy (number) 使用的各向异性过滤的最大数量。 （默认值：1。）
+	setFilter: function(self: Texture, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
+
+	-- 获取纹理的滤镜模式。
+	-- @return (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
+	-- @return (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
+	-- @return (number) 使用的各向异性过滤的最大量。
+	getFilter: function(self: Texture): FilterMode, FilterMode, number
+
+	-- 设置纹理的环绕属性。
+	-- 当使用大于纹理范围的四边形绘制纹理时，或者使用使用 [0, 1] 之外的纹理坐标的自定义着色器时，此函数设置纹理的重复方式。纹理可以被夹紧或设置为在水平和垂直方向上重复。
+	-- 夹紧的纹理仅出现一次（纹理的边缘拉伸以填充四边形的范围），而重复的纹理则根据四边形中的空间重复多次。
+	-- @param horizontal (WrapMode) 纹理的水平环绕模式。
+	-- @param vertical (WrapMode) 纹理的垂直环绕模式。 （默认：水平。）
+	-- @param depth (WrapMode) 体积纹理 z 轴的包裹模式。 （默认值：水平。）
+	setWrap: function(self: Texture, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
+
+	-- 获取纹理的环绕属性。
+	-- 该函数返回当前设置的纹理水平和垂直环绕模式。
+	-- @return (WrapMode) 纹理的水平环绕模式。
+	-- @return (WrapMode) 纹理的垂直环绕模式。
+	-- @return (WrapMode) 体积纹理 z 轴的包裹模式。
+	getWrap: function(self: Texture): WrapMode, WrapMode, WrapMode
+end
+
+-- 可绘制到屏幕或 Canvas 的图像纹理。
+local record Image
+
+	-- 继承通用的纹理操作。
+	embed Texture
 
 	-- 获取纹理的像素格式。
 	-- @return (ImagePixelFormat) 创建纹理时使用的像素格式。
@@ -652,51 +707,6 @@ local record Image
 	-- @param y (integer) 距要替换的图像左上角的 y 偏移量（以像素为单位）。给定 ImageData 的高度加上此值不得大于图像指定 mipmap 级别的像素高度。 （默认值：0。）
 	-- @param reload_mipmaps (boolean) 替换图像像素后是否生成新的 mipmap。如果图像是使用自动生成的 mipmap 创建的，则默认为 true，否则默认为 false。 （默认值：假。）
 	replacePixels: function(self: Image, data: any, slice?: integer, mipmap?: integer, x?: integer, y?: integer, reload_mipmaps?: boolean)
-
-	-- 获取是否可以绘制纹理并将其发送到着色器。
-	-- 使用模板和/或深度 PixelFormat 创建的画布默认情况下不可读，除非在传递到 love.graphics.newCanvas. 的设置表中指定 Readable=true
-	-- 仍然可以渲染不可读的画布。
-	-- @return (boolean) 纹理是否可读。
-	isReadable: function(self: Image): boolean
-
-	-- 获取在着色器中从深度纹理采样时使用的比较模式。
-	-- 深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
-	-- @return (CompareMode | nil) 在着色器中从此纹理采样时使用的比较模式，如果尚未在此纹理上调用 setDepthSampleMode，则为 nil。 （默认值：无。）
-	getDepthSampleMode: function(self: Image): CompareMode | nil
-
-	-- 设置从着色器中的深度纹理采样时使用的比较模式。深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
-	-- 在着色器中使用具有比较模式设置的深度纹理时，必须将其声明为sampler2DShadow 并在GLSL 3 着色器中使用。在着色器中访问纹理的结果将返回一个介于 0 和 1
-	-- 之间的浮点数，与通过比较操作的测试集的样本数量成正比（如果启用双线性过滤，最多将使用 4 个样本）。
-	-- 深度纹理比较只能与可读的深度格式画布一起使用。
-	-- @param mode (CompareMode) 在着色器中从此纹理采样时使用的比较模式。
-	setDepthSampleMode: function(self: Image, mode?: CompareMode)
-
-	-- 设置纹理的过滤模式。
-	-- @param min_filter (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @param mag_filter (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更大的尺寸渲染它）。 （默认值：分钟。）
-	-- @param anisotropy (number) 使用的各向异性过滤的最大数量。 （默认值：1。）
-	setFilter: function(self: Image, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
-
-	-- 获取纹理的滤镜模式。
-	-- @return (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @return (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @return (number) 使用的各向异性过滤的最大量。
-	getFilter: function(self: Image): FilterMode, FilterMode, number
-
-	-- 设置纹理的环绕属性。
-	-- 当使用大于纹理范围的四边形绘制纹理时，或者使用使用 [0, 1] 之外的纹理坐标的自定义着色器时，此函数设置纹理的重复方式。纹理可以被夹紧或设置为在水平和垂直方向上重复。
-	-- 夹紧的纹理仅出现一次（纹理的边缘拉伸以填充四边形的范围），而重复的纹理则根据四边形中的空间重复多次。
-	-- @param horizontal (WrapMode) 纹理的水平环绕模式。
-	-- @param vertical (WrapMode) 纹理的垂直环绕模式。 （默认：水平。）
-	-- @param depth (WrapMode) 体积纹理 z 轴的包裹模式。 （默认值：水平。）
-	setWrap: function(self: Image, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
-
-	-- 获取纹理的环绕属性。
-	-- 该函数返回当前设置的纹理水平和垂直环绕模式。
-	-- @return (WrapMode) 纹理的水平环绕模式。
-	-- @return (WrapMode) 纹理的垂直环绕模式。
-	-- @return (WrapMode) 体积纹理 z 轴的包裹模式。
-	getWrap: function(self: Image): WrapMode, WrapMode, WrapMode
 end
 
 -- 解码、流式传输和控制视频的对象。
@@ -834,55 +844,8 @@ end
 -- Canvas 用于离屏渲染。将其视为您可以绘制的不可见屏幕，但只有将其绘制到实际可见屏幕上时，它才会可见。它也称为 "render to texture"。
 local record Canvas
 
-	-- 销毁对象的 Lua 引用。如果该对象未被任何其他 LÖVE 对象或线程引用，则该对象将被完全删除。
-	-- 这个方法可以用来立即清理资源，而不需要等待Lua的垃圾收集器。
-	-- @return (boolean) 如果对象已通过此调用释放，则为 true；如果先前已释放过该对象，则为 false。
-	release: function(self: Canvas): boolean
-
-	-- 获取字符串形式的对象类型。
-	-- @return (string) 字符串类型。
-	type: function(self: Canvas): string
-
-	-- 检查对象是否属于某种类型。如果对象的层次结构中具有指定名称的类型，则此函数将返回 true。
-	-- @param type_name (string) 要检查的类型的名称。
-	-- @return (boolean) 如果对象属于指定类型，则为 true，否则为 false。
-	typeOf: function(self: Canvas, type_name: string): boolean
-
-	-- 获取纹理的宽度。
-	-- @return (integer) 纹理的宽度。
-	getWidth: function(self: Canvas): integer
-
-	-- 获取纹理的高度。
-	-- @return (integer) 纹理的高度。
-	getHeight: function(self: Canvas): integer
-
-	-- 获取纹理的宽度和高度。
-	-- @return (integer) 纹理的宽度。
-	-- @return (integer) 纹理的高度。
-	getDimensions: function(self: Canvas): integer, integer
-
-	-- 获取纹理的宽度（以像素为单位）。
-	-- DPI 比例因子，而不是像素。使用 getWidth 进行与绘制纹理相关的计算（例如，计算原点偏移量），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelWidth。
-	-- @return (integer) 纹理的宽度，以像素为单位。
-	getPixelWidth: function(self: Canvas): integer
-
-	-- 获取纹理的高度（以像素为单位）。
-	-- DPI 比例因子，而不是像素。使用 getHeight 进行与绘制纹理相关的计算（例如，计算原点偏移量），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelHeight。
-	-- @return (integer) 纹理的高度，以像素为单位。
-	getPixelHeight: function(self: Canvas): integer
-
-	-- 获取纹理的宽度和高度（以像素为单位）。
-	-- Texture:getDimensions 获取纹理的尺寸，单位是按纹理的 DPI 比例因子缩放的单位，而不是像素。使用 getDimensions
-	-- 进行与绘制纹理相关的计算（例如计算原点偏移），并且仅在专门处理像素时（例如使用 Canvas:newImageData 时）使用 getPixelDimensions。
-	-- @return (integer) 纹理的宽度，以像素为单位。
-	-- @return (integer) 纹理的高度，以像素为单位。
-	getPixelDimensions: function(self: Canvas): integer, integer
-
-	-- 获取纹理的DPI比例因子。
-	-- DPI 比例因子表示相对像素密度。 DPI 比例因子为 2 意味着纹理在每个维度上的像素密度是 DPI 比例因子为 1 的纹理的两倍（同一区域中像素数量的 4 倍）。
-	-- 例如，像素尺寸为 100x100、DPI 比例因子为 2 的纹理将被绘制为 50x50。这对于高 dpi/视网膜显示器非常有用，可以轻松地交换更高或更低像素密度的图像和画布，而无需任何额外的手动缩放逻辑。
-	-- @return (number) 纹理的 DPI 比例因子。
-	getDPIScale: function(self: Canvas): number
+	-- 继承通用的纹理操作。
+	embed Texture
 
 	-- 获取纹理的像素格式。
 	-- @return (CanvasFormat) 创建纹理时使用的像素格式。
@@ -893,62 +856,9 @@ local record Canvas
 	-- @return (integer) 画布在绘制时使用的多重采样抗锯齿样本数。
 	getMSAA: function(self: Canvas): integer
 
-	-- 获取纹理的类型。
-	-- @return (TextureType) 纹理的类型。
-	getTextureType: function(self: Canvas): TextureType
-
-	-- 获取体积纹理的深度。对于 2D、立方体贴图和数组纹理返回 1。
-	-- @return (integer) 体积纹理的深度。
-	getDepth: function(self: Canvas): integer
-
-	-- 获取数组纹理中的层数/切片数。对于 2D、立方体贴图和体积纹理，返回 1。
-	-- @return (integer) 阵列纹理中的层数。
-	getLayerCount: function(self: Canvas): integer
-
-	-- 获取纹理中包含的 mipmap 数量。如果纹理不是使用 mipmap 创建的，它将返回 1。
-	-- @return (integer) 纹理中 mipmap 的数量。
-	getMipmapCount: function(self: Canvas): integer
-
 	-- 获取创建此 Canvas 时使用的 MipmapMode。
 	-- @return (string) 创建此 Canvas 时使用的 mipmap 模式。
 	getMipmapMode: function(self: Canvas): string
-
-	-- 获取纹理的 mipmap 过滤模式。在 11.0 之前，此方法仅适用于图像。
-	-- @return (FilterMode | nil) 在 mipmap 级别之间使用的过滤模式。如果未启用 mipmap 过滤，则为 nil。
-	-- @return (number) 用于确定图像在绘制时是否应使用比正常情况更多或更少详细的 mipmap 级别的值。
-	getMipmapFilter: function(self: Canvas): FilterMode | nil, number
-
-	-- 设置纹理的 mipmap 过滤器模式。在 11.0 之前，此方法仅适用于图像。
-	--
-	-- Mipmapping 在以缩小比例绘制纹理时非常有用。它可以提高性能并减少锯齿问题。
-	--
-	-- 在创建时启用了 mipmaps 标志，以便 mipmap 过滤器产生任何效果。在 0.10.0 之前的版本中，最好在使用 love.graphics.newImage 创建图像后直接调用此方法，以避免某些图形驱动程序中的错误。
-	--
-	-- 由于硬件限制和驱动程序错误，在 0.10.0 之前的版本中，未从 CompressedData 加载的图像必须具有二维幂（64x64、512x256 等）才能使用 mipmap。
-	setMipmapFilter: function(self: Canvas)
-
-	-- 设置纹理的 mipmap 过滤器模式。在 11.0 之前，此方法仅适用于图像。
-	--
-	-- Mipmapping 在以缩小比例绘制纹理时非常有用。它可以提高性能并减少锯齿问题。
-	--
-	-- 在创建时启用了 mipmaps 标志，以便 mipmap 过滤器产生任何效果。在 0.10.0 之前的版本中，最好在使用 love.graphics.newImage 创建图像后直接调用此方法，以避免某些图形驱动程序中的错误。
-	--
-	-- 由于硬件限制和驱动程序错误，在 0.10.0 之前的版本中，未从 CompressedData 加载的图像必须具有二维幂（64x64、512x256 等）才能使用 mipmap。
-	-- @param filter (FilterMode) 在 mipmap 级别之间使用的过滤模式。 'nearest' 通常会提供更好的性能。
-	-- @param sharpness (number) 正的锐度值使纹理在绘制时使用更详细的 mipmap 级别，但会牺牲性能。负值则相反。 （默认值：0。）
-	setMipmapFilter: function(self: Canvas, filter: FilterMode, sharpness?: number)
-
-	-- 获取在着色器中从深度纹理采样时使用的比较模式。
-	-- 深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
-	-- @return (CompareMode | nil) 在着色器中从此纹理采样时使用的比较模式，如果尚未在此纹理上调用 setDepthSampleMode，则为 nil。 （默认值：无。）
-	getDepthSampleMode: function(self: Canvas): CompareMode | nil
-
-	-- 设置从着色器中的深度纹理采样时使用的比较模式。深度纹理比较模式是高级低级功能，通常与 3D 阴影贴图一起使用。
-	-- 在着色器中使用具有比较模式设置的深度纹理时，必须将其声明为sampler2DShadow 并在GLSL 3 着色器中使用。在着色器中访问纹理的结果将返回一个介于 0 和 1
-	-- 之间的浮点数，与通过比较操作的测试集的样本数量成正比（如果启用双线性过滤，最多将使用 4 个样本）。
-	-- 深度纹理比较只能与可读的深度格式画布一起使用。
-	-- @param mode (CompareMode) 在着色器中从此纹理采样时使用的比较模式。
-	setDepthSampleMode: function(self: Canvas, mode?: CompareMode)
 
 	-- 根据最高分辨率 mipmap 级别的内容为画布生成 mipmap。
 	-- 创建画布时必须将 mipmap 设置为除 'none' 之外的 MipmapMode，此函数才能正常工作。仅当 Canvas 不是活动渲染目标时才应调用它。
@@ -965,12 +875,6 @@ local record Canvas
 	-- @param callback (function) 执行绘图操作的函数。
 	renderTo: function(self: Canvas, callback: function())
 
-	-- 获取是否可以绘制纹理并将其发送到着色器。
-	-- 使用模板和/或深度 PixelFormat 创建的画布默认情况下不可读，除非在传递到 love.graphics.newCanvas. 的设置表中指定 Readable=true
-	-- 仍然可以渲染不可读的画布。
-	-- @return (boolean) 纹理是否可读。
-	isReadable: function(self: Canvas): boolean
-
 	-- 从画布的内容生成图像数据。
 	-- @param slice (integer) 分别是立方体贴图、数组或体积类型画布的立方体贴图面索引、数组索引或深度层。对于常规 2D 画布，此参数将被忽略。
 	-- @param mipmap (integer) 要使用的 mipmap 索引，用于具有 mipmap 的画布。 （默认值：1。）
@@ -978,35 +882,8 @@ local record Canvas
 	-- @param y (integer) 画布内要捕获的区域的左上角（以像素为单位）的 y 轴。
 	-- @param width (integer) 画布内要捕获的区域的宽度（以像素为单位）。
 	-- @param height (integer) 画布内要捕获的区域的高度（以像素为单位）。
-	-- @return (any) 由画布内容制成的新 ImageData。
-	newImageData: function(self: Canvas, slice?: integer, mipmap?: integer, x?: integer, y?: integer, width?: integer, height?: integer): any
-
-	-- 设置纹理的过滤模式。
-	-- @param min_filter (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @param mag_filter (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更大的尺寸渲染它）。 （默认值：分钟。）
-	-- @param anisotropy (number) 使用的各向异性过滤的最大数量。 （默认值：1。）
-	setFilter: function(self: Canvas, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
-
-	-- 获取纹理的滤镜模式。
-	-- @return (FilterMode) 缩小纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @return (FilterMode) 放大纹理时使用的过滤器模式（在屏幕上以比其像素大小更小的尺寸渲染它）。
-	-- @return (number) 使用的各向异性过滤的最大量。
-	getFilter: function(self: Canvas): FilterMode, FilterMode, number
-
-	-- 设置纹理的环绕属性。
-	-- 当使用大于纹理范围的四边形绘制纹理时，或者使用使用 [0, 1] 之外的纹理坐标的自定义着色器时，此函数设置纹理的重复方式。纹理可以被夹紧或设置为在水平和垂直方向上重复。
-	-- 夹紧的纹理仅出现一次（纹理的边缘拉伸以填充四边形的范围），而重复的纹理则根据四边形中的空间重复多次。
-	-- @param horizontal (WrapMode) 纹理的水平环绕模式。
-	-- @param vertical (WrapMode) 纹理的垂直环绕模式。 （默认：水平。）
-	-- @param depth (WrapMode) 体积纹理 z 轴的包裹模式。 （默认值：水平。）
-	setWrap: function(self: Canvas, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
-
-	-- 获取纹理的环绕属性。
-	-- 该函数返回当前设置的纹理水平和垂直环绕模式。
-	-- @return (WrapMode) 纹理的水平环绕模式。
-	-- @return (WrapMode) 纹理的垂直环绕模式。
-	-- @return (WrapMode) 体积纹理 z 轴的包裹模式。
-	getWrap: function(self: Canvas): WrapMode, WrapMode, WrapMode
+	-- @return (ImageData) 由画布内容制成的新 ImageData。
+	newImageData: function(self: Canvas, slice?: integer, mipmap?: integer, x?: integer, y?: integer, width?: integer, height?: integer): ImageData
 end
 
 local record CanvasSetup
@@ -1509,11 +1386,11 @@ local record Mesh
 
 	-- 设置绘制网格时使用的纹理（图像或画布）。
 	-- @param texture (Image | Canvas) 绘制时用于纹理网格的图像或画布。
-	setTexture: function(self: Mesh, texture: Image | Canvas)
+	setTexture: function(self: Mesh, texture: Texture)
 
 	-- 获取绘制网格时使用的纹理（图像或画布）。
 	-- @return (Image or Canvas or nil) 绘制时用于纹理网格的图像或画布，如果未设置则为零。
-	getTexture: function(self: Mesh): Image | Canvas | nil
+	getTexture: function(self: Mesh): Texture | nil
 
 	-- 设置绘制网格时使用的模式。
 	-- @param mode (MeshDrawMode) 绘制网格时使用的模式。
@@ -1682,11 +1559,11 @@ local record SpriteBatch
 
 	-- 设置绘制时用于批处理中的精灵的纹理（图像或画布）。
 	-- @param texture (Image or Canvas) 用于批处理中的精灵的新图像或画布。
-	setTexture: function(self: SpriteBatch, texture: Image | Canvas)
+	setTexture: function(self: SpriteBatch, texture: Texture)
 
 	-- 获取SpriteBatch使用的纹理（Image或Canvas）。
 	-- @return (Image or Canvas) SpriteBatch 使用的图像或画布。
-	getTexture: function(self: SpriteBatch): Image | Canvas
+	getTexture: function(self: SpriteBatch): Texture
 
 	-- 设置将用于下一个添加和设置操作的颜色。调用不带参数的函数将禁用 SpriteBatch 的所有每个精灵颜色。
 	--
@@ -1778,11 +1655,11 @@ local record ParticleSystem
 
 	-- 设置用于粒子的纹理（图像或画布）。
 	-- @param texture (Image or Canvas) 用于粒子的图像或画布。
-	setTexture: function(self: ParticleSystem, texture: Image | Canvas)
+	setTexture: function(self: ParticleSystem, texture: Texture)
 
 	-- 获取用于粒子的纹理（图像或画布）。
 	-- @return (Image or Canvas) 用于粒子的图像或画布。
-	getTexture: function(self: ParticleSystem): Image | Canvas
+	getTexture: function(self: ParticleSystem): Texture
 
 	-- 设置缓冲区的大小（系统中允许的最大粒子量）。
 	-- @param size (integer) 缓冲区大小。
@@ -2110,7 +1987,7 @@ local record Shader
 	-- @param name (string) 发送到着色器的数字名称。
 	-- @param texture (Image | Canvas) 纹理（图像或画布）发送到统一变量。
 	-- @param textures (Image | Canvas...) 如果统一变量是表，则要发送的附加数字。
-	send: function(self: Shader, name: string, texture: Image | Canvas, textures: Image | Canvas...)
+	send: function(self: Shader, name: string, texture: Texture, textures: Texture...)
 
 	-- 将一个或多个值发送到特殊的 (''uniform'') variable inside the shader. Uniform variables have to be marked using the ''uniform'' or ''extern'' 关键字，例如
 	--
@@ -2374,9 +2251,9 @@ local record Window
 	-- 如果宽度或高度为0，updateMode 将使用桌面的宽度和高度。
 	--
 	-- 更改显示模式可能会产生副作用：例如，画布将被清除。确保事先保存画布的内容，或者如果需要的话，之后重新绘制。
-	-- @param settings (WindowModeSettings) 具有以下可选字段的设置表。任何未填写的字段都将使用 love.window.getMode.
+	-- @param settings (WindowMode) 具有以下可选字段的设置表。任何未填写的字段都将使用 love.window.getMode.
 	-- @return (boolean) success — 如果成功则为 true，否则为 false。
-	updateMode: function(settings: WindowModeSettings): boolean
+	updateMode: function(settings: WindowMode): boolean
 
 	-- 设置窗口的显示模式和属性，不修改未指定的属性。
 	--
@@ -2385,9 +2262,9 @@ local record Window
 	-- 更改显示模式可能会产生副作用：例如，画布将被清除。确保事先保存画布的内容，或者如果需要的话，之后重新绘制。
 	-- @param width (number) 窗口宽度。
 	-- @param height (integer) 窗口高度。
-	-- @param settings (WindowModeSettings) 具有以下可选字段的设置表。任何未填写的字段都将使用 love.window.getMode.
+	-- @param settings (WindowMode) 具有以下可选字段的设置表。任何未填写的字段都将使用 love.window.getMode.
 	-- @return (boolean) success — 如果成功则为 true，否则为 false。
-	updateMode: function(width: number, height: integer, settings?: WindowModeSettings): boolean
+	updateMode: function(width: number, height: integer, settings?: WindowMode): boolean
 
 	-- 获取窗口在屏幕上的位置。
 	-- 窗口位置位于其当前所在显示器的坐标空间中。
@@ -3007,7 +2884,7 @@ local record FontModule
 	-- @param images (ImageData or string or FileData or {ImageData or string or FileData}) ImageData 中的字形序列。
 	-- @param dpi_scale (number) DPI 比例。 （默认值：1。）
 	-- @return (Rasterizer) 光栅器。
-	newBMFontRasterizer: function(filename_or_file_data: string | FileData, images?: ImageData | string | FileData | {ImageData | string | FileData}, dpi_scale?: number): Rasterizer
+	newBMFontRasterizer: function(filename_or_file_data: string | FileData, images?: Data | string | {Data | string}, dpi_scale?: number): Rasterizer
 
 	-- 创建一个新的 TrueType 光栅化器。
 	-- @param size (number) 字体大小。 （默认值：12。）
@@ -3628,12 +3505,14 @@ local record Transform
 	-- @param layout (string) 如何解释矩阵元素参数（行优先或列优先）。
 	-- @param elements ({number} | {{number}}) 包含 16 个矩阵元素的平面表。
 	-- @return (Transform) transform — 调用该方法的 Transform 对象。允许轻松链接 Transform 方法。
-	setMatrix: function(self: Transform, layout: string, elements: {number} | {{number}}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {number}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {{number}}): Transform
 
 	-- 直接设置Transform的内部4x4变换矩阵。
 	-- @param elements ({number} | {{number}}) 如何解释矩阵元素参数（行优先或列优先）。
 	-- @return (Transform) transform — 调用该方法的 Transform 对象。允许轻松链接 Transform 方法。
-	setMatrix: function(self: Transform, elements: {number} | {{number}}): Transform
+	setMatrix: function(self: Transform, elements: {number}): Transform
+	setMatrix: function(self: Transform, elements: {{number}}): Transform
 
 	-- 获取此Transform存储的内部4x4变换矩阵。矩阵按行优先顺序返回。
 	-- @return (number) 矩阵第一行的第一列。
@@ -4635,7 +4514,9 @@ local record Mouse
 	-- @param hot_x (integer) 光标热点的 ImageData 中的 x 坐标。 （默认值：0。）取决于重载：光标热点图像中的 x 坐标。 （默认值：0。）
 	-- @param hot_y (integer) 光标热点的 ImageData 中的 y 坐标。 （默认值：0。）取决于过载：光标热点图像中的 y 坐标。 （默认值：0。）
 	-- @return (Cursor) 新的 Cursor 对象。
-	newCursor: function(image: ImageData | FileData | string, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: ImageData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: FileData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: string, hot_x?: integer, hot_y?: integer): Cursor
 
 	-- 获取表示系统本机硬件光标的 Cursor 对象。
 	-- 硬件光标与帧速率无关，并且与普通操作系统光标的工作方式相同。与在鼠标的当前坐标处绘制图像不同，即使在低帧速率下，硬件光标在鼠标移动和光标位置更新之间也不会出现明显的滞后。
@@ -7304,7 +7185,9 @@ local record Graphics
 	-- @param extra_spacing (integer) 应用于字体中每个字形的附加间距（正或负）。 （默认值：0。）
 	-- @param dpi_scale (number) 字体的 DPI 缩放系数。（默认值：1。）
 	-- @return (Font) font — 可用于在屏幕上绘制文本的 Font 对象。
-	newImageFont: function(source: string | FileData | ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: string, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: FileData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
 
 	-- 创建一个新的特定格式的图像。
 	--
@@ -7524,7 +7407,7 @@ local record Graphics
 	-- @param height (number) 图像中四边形的高度。 （必须大于 0。）
 	-- @param image (Image | Canvas) 纹理的宽度和高度将用作参考宽度和高度。
 	-- @return (Quad) quad — 新的四边形。
-	newQuad: function(x: number, y: number, width: number, height: number, image: Image | Canvas): Quad
+	newQuad: function(x: number, y: number, width: number, height: number, image: Texture): Quad
 
 	-- 创建一个新的四边形。
 	--
@@ -7567,13 +7450,13 @@ local record Graphics
 	-- @param size (integer) SpriteBatch 在任何给定时间可以包含的精灵的最大数量。自版本 11.0 起，添加超过此数量的额外精灵将自动增加精灵批次。 （默认值：1000。）
 	-- @param usage (MeshUsage) SpriteBatch 的预期用法。指定的使用模式会影响SpriteBatch的内存使用和性能。 （默认：'dynamic'。）
 	-- @return (SpriteBatch) 新的 SpriteBatch。
-	newSpriteBatch: function(texture: Image | Canvas, size?: integer, usage?: MeshUsage): SpriteBatch
+	newSpriteBatch: function(texture: Texture, size?: integer, usage?: MeshUsage): SpriteBatch
 
 	-- 创建一个新的粒子系统。
 	-- @param texture (Image or Canvas) 要使用的纹理（图像或画布）。
 	-- @param size (integer) 同时最大粒子数。 （默认值：1000。）
 	-- @return (ParticleSystem) 一个新的粒子系统。
-	newParticleSystem: function(texture: Image | Canvas, size?: integer): ParticleSystem
+	newParticleSystem: function(texture: Texture, size?: integer): ParticleSystem
 
 	-- 为硬件加速顶点和像素效果创建一个新的 Shader 对象。着色器包含顶点着色器代码、像素着色器代码或两者。
 	-- 着色器是绘图时在显卡上运行的小程序。顶点着色器针对每个顶点运行一次（例如，图像有 4 个顶点 -
@@ -7622,11 +7505,13 @@ local record Graphics
 	-- @param origin_x (number) 原点偏移（x 轴）。 （默认值：0。）
 	-- @param origin_y (number) 原点偏移（y 轴）。 （默认值：0。）
 	draw: function(image: Image, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- 使用 Transform 对象在屏幕上绘制 Image。
 	-- @param image (Image) 要绘制的 Image。
 	-- @param transform (Transform) 包含绘制位置、旋转、缩放、剪切和原点的 Transform 对象。
 	draw: function(image: Image, transform: Transform)
+	draw: function(texture: Texture, transform: Transform)
 
 	-- 在屏幕上绘制可绘制对象（图像、画布、SpriteBatch、粒子系统、网格、文本对象或视频），并可选择旋转、缩放和剪切。
 	--
@@ -7649,12 +7534,14 @@ local record Graphics
 	-- @param origin_x (number) 原点偏移（y 轴）。 （默认值：0。）
 	-- @param origin_y (number) 剪切系数（x 轴）。 （默认值：0。）
 	draw: function(image: Image, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- 使用 Transform 对象在屏幕上绘制 Image 的 Quad 子区域。
 	-- @param image (Image) 要绘制的 Image。
 	-- @param quad (Quad) 要绘制的 Image 子区域。
 	-- @param transform (Transform) 包含绘制位置、旋转、缩放、剪切和原点的 Transform 对象。
 	draw: function(image: Image, quad: Quad, transform: Transform)
+	draw: function(texture: Texture, quad: Quad, transform: Transform)
 
 	-- 在屏幕上绘制 Canvas，并可选择旋转、缩放和剪切。
 	-- @param canvas (Canvas) 要绘制的 Canvas。
@@ -7791,6 +7678,7 @@ local record Graphics
 	-- @param origin_x (number) 原点偏移（x 轴）。 （默认值：0。）
 	-- @param origin_y (number) 原点偏移（y 轴）。 （默认值：0。）
 	drawLayer: function(image: Image, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- 绘制表纹理的一层。
 	-- @param image (Image) 要绘制的表纹理。
@@ -7804,6 +7692,7 @@ local record Graphics
 	-- @param origin_x (number) 原点偏移（y 轴）。 （默认值：0。）
 	-- @param origin_y (number) 剪切系数（x 轴）。 （默认值：0。）
 	drawLayer: function(image: Image, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- 使用硬件几何实例，通过一次绘制调用绘制网格的许多实例。
 	-- 每个实例都可以具有唯一的属性（位置、颜色等），但默认情况下不会，除非使用自定义的每个实例顶点属性或 love_InstanceID GLSL 3 顶点着色器变量，否则它们将全部渲染在彼此之上的相同位置。
@@ -7960,7 +7849,8 @@ local record Love
 		-- @return (JoystickInputType | nil) 虚拟游戏手柄轴绑定的输入类型。取决于过载：虚拟游戏手柄按钮绑定的输入类型。
 		-- @return (integer or nil) 虚拟游戏手柄轴绑定到的操纵杆按钮、轴或帽子的索引。 取决于过载：虚拟游戏手柄按钮绑定到的操纵杆按钮、轴或帽子的索引。
 		-- @return (JoystickHat | nil) 帽子的方向（如果虚拟游戏手柄轴绑定到帽子）。否则为零。取决于过载：帽子的方向（如果虚拟游戏手柄按钮绑定到帽子）。否则为零。
-		getGamepadMapping: function(self: Joystick, input: GamepadAxis | GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadAxis): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
 
 		-- 获取此操纵杆的完整游戏手柄映射字符串，如果未将其识别为游戏手柄，则返回 nil。
 		-- 映射字符串包含用于将操纵杆的按钮和轴映射到标准游戏手柄布局的绑定信息，并且可以在以后与 love.joystick.loadGamepadMappings.
@@ -8012,7 +7902,8 @@ local record Love
 	-- @param type (JoystickInputType) 将虚拟游戏手柄按钮绑定到的输入类型。
 	-- @param index (integer) 将虚拟游戏手柄按钮绑定到的轴、按钮或帽子的索引。
 	-- @return (boolean) success — 虚拟手柄按键是否绑定成功。
-	setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer): boolean
+	setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer): boolean
 
 	-- 将虚拟游戏手柄输入绑定到特定类型的所有操纵杆的按钮、轴或帽子。例如，如果此函数与 OS X 中的 Dualshock 3 控制器返回的 GUID 一起使用，则绑定将影响在 OS X 中运行时与游戏一起使用的“'all'”Dualshock 3 控制器的 Joystick:getGamepadAxis 和 Joystick:isGamepadDown。
 	--
@@ -8025,7 +7916,8 @@ local record Love
 	-- @param index (integer) 将虚拟游戏手柄轴绑定到的轴、按钮或帽子的索引。
 	-- @param direction (JoystickHat) 帽子的方向，如果虚拟游戏手柄轴将绑定到帽子。否则为零。 （默认值：无。）
 	-- @return (boolean) 情况：虚拟手柄轴是否绑定成功。
-	setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+	setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
 
 		-- 加载使用 love.joystick.saveGamepadMappings. 创建的游戏手柄映射字符串或文件
 		-- 它还可以识别任何 SDL 游戏控制器映射字符串，例如使用 Steam 的 Big Picture 控制器配置界面或这个漂亮的数据库创建的字符串。如果为已知的控制器 GUID 加载新映射，则更高版本将覆盖当前加载的映射。

@@ -23,7 +23,7 @@ type: function(self: Joystick): string
 | --- | --- |
 | string | 字符串类型。 |
 
-## Of
+## typeOf
 
 **类型：** 函数。
 
@@ -406,7 +406,8 @@ getGamepadAxis: function(self: Joystick, axis: GamepadAxis): number
 
 **签名：**
 ```tl
-getGamepadMapping: function(self: Joystick, input: GamepadAxis | GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
+getGamepadMapping: function(self: Joystick, input: GamepadAxis): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
 ```
 
 **参数：**

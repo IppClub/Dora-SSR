@@ -3,3 +3,28 @@
 **Description:**
 
 &emsp;&emsp;URL parsing, composition, escaping and relative resolution helpers.
+
+## escape
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Percent-encodes bytes outside LuaSocket's unreserved set.
+
+**Signature:**
+```tl
+escape: function(value: string): string
+	-- Decodes percent-escaped bytes.
+	unescape: function(value: string): string
+	-- Splits a URL into named components, optionally seeded with defaults.
+	parse: function(value: string, defaults?: URLParts): URLParts | nil, string | nil
+	-- Rebuilds a URL from parsed components.
+	build: function(parts: URLParts): string
+	-- Resolves a relative URL against a base URL.
+	absolute: function(base: string | URLParts, relative: string): string
+	-- Splits and decodes a URL path into segments.
+	parse_path: function(path: string): {string}
+	-- Joins path segments and escapes them unless unsafe is true.
+	build_path: function(path: {string}, unsafe?: boolean): string
+```

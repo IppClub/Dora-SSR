@@ -1,5 +1,6 @@
 local Node3D = require("Node3D").Type
 local Node = require("Node").Type
+local Color3 = require("Color3").Type
 local Vec2 = require("Vec2").Type
 local Vec3 = require("Vec3").Type
 local Model3D = require("Model3D").Type
@@ -22,6 +23,9 @@ local record View3D
 
 	-- The shadow map side length. The value is normalized to 256, 512, 1024, 2048, or 4096.
 	shadowMapSize: number
+
+	-- Whether to output linear HDR color without tone mapping or sRGB conversion.
+	hdrOutput: boolean
 
 	-- Returns the world-space origin of the picking ray through a view point.
 	getRayOrigin: function(self: View3D, viewPoint: Vec2): Vec3
@@ -47,6 +51,22 @@ local record View3D
 		specular: number,
 		exposure?: number --[[1.0]]
 	)
+
+	-- Sets distance fog and optional height fog for lit 3D materials.
+	setFog: function(
+		self: View3D,
+		color: Color3,
+		density: number,
+		start?: number,
+		heightFalloff?: number,
+		heightBase?: number,
+		sunColor?: Color3,
+		sunScattering?: number,
+		maxOpacity?: number
+	)
+
+	-- Disables atmospheric fog.
+	clearFog: function(self: View3D)
 end
 
 local record View3DClass

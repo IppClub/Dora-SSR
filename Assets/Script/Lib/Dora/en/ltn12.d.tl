@@ -23,7 +23,9 @@ local record Sources
 end
 
 local record Sinks
-	chain: function(...: Filter | Sink): Sink
+	chain: function(filter: Filter, sink: Sink): Sink
+	-- Additional filters precede the final sink in the variadic form.
+	chain: function(first: Filter, second: Filter, third: function, rest: function...): Sink
 	error: function(message: string): Sink
 	null: function(): Sink
 	simplify: function(sink: Sink): Sink
@@ -44,7 +46,11 @@ local record ltn12
 	const _VERSION: string
 	const filter: Filters
 	const source: Sources
+
+	-- Streaming sinks. Use `sink.chain(filter, sink)` or pass additional filters before the final sink.
 	const sink: Sinks
+
+	-- Pumps transfer data from a source to a sink.
 	const pump: Pumps
 end
 

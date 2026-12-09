@@ -23,7 +23,7 @@ type: function(self: Mesh): string
 | --- | --- |
 | string | 字符串类型。 |
 
-## Of
+## typeOf
 
 **类型：** 函数。
 
@@ -501,7 +501,7 @@ setTexture: function(self: Mesh)
 
 **签名：**
 ```tl
-setTexture: function(self: Mesh, texture: Image | Canvas)
+setTexture: function(self: Mesh, texture: Texture)
 ```
 
 **参数：**
@@ -520,7 +520,7 @@ setTexture: function(self: Mesh, texture: Image | Canvas)
 
 **签名：**
 ```tl
-getTexture: function(self: Mesh): Image | Canvas | nil
+getTexture: function(self: Mesh): Texture | nil
 ```
 
 **返回值：**

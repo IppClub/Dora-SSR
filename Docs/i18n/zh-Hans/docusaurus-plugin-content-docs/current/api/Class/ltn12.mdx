@@ -3,3 +3,29 @@
 **描述：**
 
 &emsp;&emsp;LTN12 流式过滤器、数据源、数据接收器和传输泵。
+
+## sink
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;流式数据的接收端。可调用 `sink.chain(filter, sink)`，也可在最后一个 sink 前传入多个过滤器。
+
+**签名：**
+```tl
+const sink: Sinks
+```
+
+## pump
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;在数据源与接收端之间传输数据。
+
+**签名：**
+```tl
+const pump: Pumps
+```

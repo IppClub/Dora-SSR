@@ -1,4 +1,4 @@
-// Runtime-only desktop importers: no EditorNode, user scripts or external process.
+// Embedded asset importers that run without EditorNode or project scripts.
 #pragma once
 #include "runtime_diagnostics.h"
 #include "GodotBridgeImport.h"
@@ -319,13 +319,13 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 template <class Runtime, class Boot>
 inline const char *import_asset(Runtime &runtime, const DoraGodotConfig *config, const char *file, const char *options, Boot boot) {
     DoraGodotDiagnostics::ScopedMetadataQuery diagnostics;
-#if defined(MACOS_ENABLED) || defined(WINDOWS_ENABLED) || defined(LINUXBSD_ENABLED)
 	if (!config || config->size < sizeof(*config) || !config->project_path) {
 		return reply("", "failed", "Invalid import request");
 	}
 	if (!file) {
 		return import_project(runtime, config, options, boot);
 	}
+#if defined(MACOS_ENABLED) || defined(WINDOWS_ENABLED) || defined(LINUXBSD_ENABLED)
 	if (runtime.active) {
 		return reply(String::utf8(file), "failed", "Stop the running Godot project before importing assets");
 	}

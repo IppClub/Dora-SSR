@@ -1977,7 +1977,9 @@ setNewFont: function(filename: string, size?: integer): Font
 
 **签名：**
 ```tl
-newImageFont: function(source: string | FileData | ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+newImageFont: function(source: string, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: FileData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
 ```
 
 **参数：**
@@ -2661,7 +2663,7 @@ getCanvas: function(): Canvas | nil
 
 **签名：**
 ```tl
-newQuad: function(x: number, y: number, width: number, height: number, image: Image | Canvas): Quad
+newQuad: function(x: number, y: number, width: number, height: number, image: Texture): Quad
 ```
 
 **参数：**
@@ -2757,7 +2759,8 @@ newMesh: function(vertices: {MeshVertex} | number, draw_mode?: MeshDrawMode, usa
 
 **签名：**
 ```tl
-newMesh: function(format: {MeshVertexFormat}, vertices: {MeshVertex} | number | Data, draw_mode?: MeshDrawMode, usage?: MeshUsage): Mesh
+newMesh: function(format: {MeshVertexFormat}, vertices: {MeshVertex} | number, draw_mode?: MeshDrawMode, usage?: MeshUsage): Mesh
+	newMesh: function(format: {MeshVertexFormat}, vertices: Data, draw_mode?: MeshDrawMode, usage?: MeshUsage): Mesh
 ```
 
 **参数：**
@@ -2785,7 +2788,7 @@ newMesh: function(format: {MeshVertexFormat}, vertices: {MeshVertex} | number | 
 
 **签名：**
 ```tl
-newSpriteBatch: function(texture: Image | Canvas, size?: integer, usage?: MeshUsage): SpriteBatch
+newSpriteBatch: function(texture: Texture, size?: integer, usage?: MeshUsage): SpriteBatch
 ```
 
 **参数：**
@@ -2812,7 +2815,7 @@ newSpriteBatch: function(texture: Image | Canvas, size?: integer, usage?: MeshUs
 
 **签名：**
 ```tl
-newParticleSystem: function(texture: Image | Canvas, size?: integer): ParticleSystem
+newParticleSystem: function(texture: Texture, size?: integer): ParticleSystem
 ```
 
 **参数：**
@@ -2956,6 +2959,7 @@ getShader: function(): Shader | nil
 **签名：**
 ```tl
 draw: function(image: Image, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 ```
 
 **参数：**
@@ -2982,6 +2986,7 @@ draw: function(image: Image, x?: number, y?: number, angle?: number, scale_x?: n
 **签名：**
 ```tl
 draw: function(image: Image, transform: Transform)
+	draw: function(texture: Texture, transform: Transform)
 ```
 
 **参数：**
@@ -3012,6 +3017,7 @@ draw: function(image: Image, transform: Transform)
 **签名：**
 ```tl
 draw: function(image: Image, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 ```
 
 **参数：**
@@ -3039,6 +3045,7 @@ draw: function(image: Image, quad: Quad, x?: number, y?: number, angle?: number,
 **签名：**
 ```tl
 draw: function(image: Image, quad: Quad, transform: Transform)
+	draw: function(texture: Texture, quad: Quad, transform: Transform)
 ```
 
 **参数：**
@@ -3394,6 +3401,7 @@ draw: function(video: Video, transform: Transform)
 **签名：**
 ```tl
 drawLayer: function(image: Image, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 ```
 
 **参数：**
@@ -3421,6 +3429,7 @@ drawLayer: function(image: Image, layer: integer, x?: number, y?: number, angle?
 **签名：**
 ```tl
 drawLayer: function(image: Image, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 ```
 
 **参数：**

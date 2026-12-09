@@ -71,7 +71,7 @@ post: function(self: HttpClient, url: string, headers: {string}, json: string, t
 
 **Signature:**
 ```tl
-post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): boolean, callback: function(data: string | nil)): integer
+post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): (boolean), callback: function(data: string | nil)): integer
 ```
 
 **Parameters:**
@@ -83,7 +83,7 @@ post: function(self: HttpClient, url: string, headers: {string}, json: string, t
 | json | string | The JSON text to send in the request. |
 | timeout | number | [optional] The request timeout in seconds (default is 5 seconds). |
 | partCallback | function | [optional] Called when response chunks arrive. Return `true` to stop and cancel the request early. |
-| callback | function | Called when the request finishes. It receives the full response text, or nil if the request fails or is cancelled. |
+| callback | function | Receives the response body on success without a chunk callback, an empty string on streaming success, or `nil` on failure or cancellation. |
 
 **Returns:**
 
@@ -145,7 +145,7 @@ postAsync: function(self: HttpClient, url: string, headers: {string}, json: stri
 
 | Return Type | Description |
 | --- | --- |
-| string | The response text, or nil if the request fails. |
+| string | The response body on success without a chunk callback, an empty string on streaming success, or `nil` on failure or cancellation. |
 
 ## get
 

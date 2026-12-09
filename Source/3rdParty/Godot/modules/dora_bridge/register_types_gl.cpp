@@ -194,15 +194,11 @@ const char *check_code(const DoraGodotConfig *config,const char *file,const char
     return DoraGodotCodeCheck::check(runtime,config,file,source,boot_check);
 }
 const char *import_asset(const DoraGodotConfig *config,const char *file,const char *options) {
-#if defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
     if(!config || config->size<sizeof(*config) || !config->project_path || !config->native_device) return DoraGodotAssetImport::reply("","failed","Invalid GL import configuration");
     if(runtime.active || runtime.terminated) return DoraGodotAssetImport::reply("","failed","Stop the running project or restart a terminated Godot runtime before importing");
     if(!runtime.instance && !boot_check(config)) return DoraGodotAssetImport::reply("","failed",String::utf8(runtime.error.c_str()));
     ProducerScope scope;if(!scope.ok) return DoraGodotAssetImport::reply("","failed","Cannot activate Godot import GL context");
     return DoraGodotAssetImport::import_asset(runtime,config,file,options,boot_check);
-#else
-    return DoraGodotAssetImport::reply("","failed","Embedded asset importing is available on desktop only");
-#endif
 }
 
 const char *inspect_scene(const DoraGodotConfig *config,const char *file,const char *options) {

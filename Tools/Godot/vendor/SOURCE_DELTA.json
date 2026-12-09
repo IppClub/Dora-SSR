@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "3291661b8bfefe23487d8b68b87b4feae1c4a35f9c0a94ffd40981b18283cca2",
+  "delta_patch_sha256": "e33d01994bc872d1a01b506a82c317d9769111038950bb73b3fac1b410fa14cc",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -466,7 +466,7 @@
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "84398e256f96ca62106d6da65986b4dc4af1b22f1b2cee8ef6fc88e8625c1cd2",
+      "canonical_sha256": "185fc1fd7225e35685c535d538afb2109d4d64ae6498d12c493cc4ddd7ebd74a",
       "upstream_canonical_sha256": null
     },
     {
@@ -508,7 +508,7 @@
       "path": "modules/dora_bridge/runtime_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "87bde7d22c7080db24fb447f9358a8a3632eadad088fdc95657bc5ed713dd4b9",
+      "canonical_sha256": "535ae05ce977d15e195f27d5eedb8101b31c7c1c24dbd95e7be097ccc1534065",
       "upstream_canonical_sha256": null
     },
     {
@@ -550,7 +550,7 @@
       "path": "modules/dora_bridge/runtime_project_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "bd5d9a6cf4788162054f68b6bd0840676ca5dd32baf33610153b9217a129344a",
+      "canonical_sha256": "0e43d2496d3c03ac2165c05736d09777b65ddf20672f5c275073bf705fb15c95",
       "upstream_canonical_sha256": null
     },
     {
@@ -585,7 +585,7 @@
       "path": "modules/dora_bridge/web/web_api.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "665e614b41afb2e2857dbd28993940039dd615bf1c7434db356b806c5adfc795",
+      "canonical_sha256": "07235f7f2053a48a49d4a725c338c2aa809ffe67fb2f666e658aa3af097633c0",
       "upstream_canonical_sha256": null
     },
     {

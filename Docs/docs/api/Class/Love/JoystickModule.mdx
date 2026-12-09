@@ -56,7 +56,8 @@ getJoystickCount: function(): integer
 
 **Signature:**
 ```tl
-setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer): boolean
+setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer): boolean
 ```
 
 **Parameters:**
@@ -88,7 +89,8 @@ setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, ty
 
 **Signature:**
 ```tl
-setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
 ```
 
 **Parameters:**
