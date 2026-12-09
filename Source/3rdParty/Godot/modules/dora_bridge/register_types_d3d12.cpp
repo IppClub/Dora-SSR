@@ -36,6 +36,8 @@
 #include <set>
 #include <string>
 
+void dora_godot_d3d12_set_host_adapter(LUID adapter);
+
 void initialize_dora_bridge_module(ModuleInitializationLevel) {}
 void uninitialize_dora_bridge_module(ModuleInitializationLevel) {}
 
@@ -206,6 +208,11 @@ bool configure_project(std::string &error) {
     return true;
 }
 bool boot_check(const DoraGodotConfig *config) {
+    if (!config->native_device) {
+        runtime.error = "Dora D3D12 host device is unavailable";
+        return false;
+    }
+    dora_godot_d3d12_set_host_adapter(static_cast<ID3D12Device *>(config->native_device)->GetAdapterLuid());
     if(!prepare_audio()) return false;
     runtime.project=config->project_path;
     return DoraGodotServiceBoot::boot(runtime,extension_init,"dora-d3d12","d3d12","mobile");
@@ -236,6 +243,7 @@ void *open(const DoraGodotConfig *config) {
     runtime.scene=config->scene_path?config->scene_path:"";
     DoraGodotIME::reset();runtime.width=config->width;runtime.height=config->height;runtime.buffers=config->buffer_count;
     if (!runtime.instance) {
+        dora_godot_d3d12_set_host_adapter(static_cast<ID3D12Device *>(config->native_device)->GetAdapterLuid());
         if (!prepare_audio()) return nullptr;
         runtime.project=config->project_path;
         std::string resolution=std::to_string(runtime.width)+"x"+std::to_string(runtime.height);
@@ -244,7 +252,7 @@ void *open(const DoraGodotConfig *config) {
         char executable[]="Dora-Godot";
         char *args[]={executable,(char*)project_argument,(char*)runtime.project.c_str(),(char*)"--display-driver",(char*)"dora-d3d12",
             (char*)"--rendering-driver",(char*)"d3d12",(char*)"--rendering-method",(char*)"mobile",
-            (char*)"--audio-driver",(char*)"Dummy",(char*)"--render-thread",(char*)"safe",
+            (char*)"--audio-driver",(char*)"Dummy",(char*)"--accessibility-driver",(char*)"dummy",(char*)"--render-thread",(char*)"safe",
             (char*)"--disable-render-loop",(char*)"--disable-crash-handler",(char*)"--resolution",(char*)resolution.c_str()};
         runtime.instance=(GodotInstance*)libgodot_create_godot_instance(sizeof(args)/sizeof(args[0]),args,extension_init);
         if (!runtime.instance) { runtime.error="LibGodot D3D12 initialization failed";return nullptr; }
@@ -267,10 +275,8 @@ void *open(const DoraGodotConfig *config) {
     }
     if(!runtime.device && !prepare_device(config->native_device)) return nullptr;
     runtime.tree->set_pause(false);runtime.root->set_disable_input(false);
-    // Do not submit a temporary Windows swap-chain/offscreen draw before the
-    // host-owned textures are imported. In particular, ARM64 WARP can execute
-    // that queued work asynchronously after open() returns. The scene still
-    // gets its startup iterations; the first draw is made into a bound slot.
+    // Give the scene its startup iterations. Draw only after a host texture
+    // has been imported and bound as the output target.
     for (int i=0;i<3;++i) runtime.instance->iteration();
     std::fprintf(stderr,"DORA_GODOT_D3D12_CPU open warmup_ready\n");
     runtime.active=true;runtime.paused=false;return &runtime;
