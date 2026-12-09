@@ -59,10 +59,13 @@ export const syncMobileResource = (
 	synchronize().then(result => onDone(result), error => onDone({ success: false, message: tostring(error) }));
 };
 
+export const mobileEntrypointPath = (workDir: string, entrypoint: string) =>
+	Path(workDir, Path.getFilename(entrypoint) === "project.godot" ? entrypoint : Path.replaceExt(entrypoint, ""));
+
 const installedEntry = (resource: ResourceInfo): MobileReadyEntry => {
 	const workDir = getResourceInstallPath(resource.id);
 	return {
-		fileName: Path(workDir, Path.replaceExt(resource.entrypoints[0].path, "")),
+		fileName: mobileEntrypointPath(workDir, resource.entrypoints[0].path),
 		workDir,
 		installed: true,
 	};

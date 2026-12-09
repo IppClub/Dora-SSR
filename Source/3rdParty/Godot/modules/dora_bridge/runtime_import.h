@@ -42,6 +42,11 @@ inline bool inside(const std::filesystem::path &root, const std::filesystem::pat
 	}
 	return f != file.end();
 }
+inline void register_import_uid(ResourceUID::ID uid, const String &path) {
+	auto *uids = ResourceUID::get_singleton();
+	if (uids->has_id(uid)) uids->set_id(uid, path);
+	else uids->add_id(uid, path);
+}
 inline const char *convert(const char *project, const char *file, const char *options, bool persist_uid = true) {
 	const String source = String::utf8(file ? file : "");
 	std::error_code error;
@@ -154,11 +159,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 		// Restore the UID cache too: a user may have deleted only uid_cache.bin.
 		const auto cached_uid = ResourceUID::get_singleton()->text_to_id(metadata.get_value("remap", "uid", String()));
 		if (cached_uid != ResourceUID::INVALID_ID) {
-			if (ResourceUID::get_singleton()->has_id(cached_uid)) {
-				ResourceUID::get_singleton()->set_id(cached_uid, local);
-			} else {
-				ResourceUID::get_singleton()->add_id(cached_uid, local);
-			}
+			register_import_uid(cached_uid, local);
 			if (persist_uid && ResourceUID::get_singleton()->save_to_cache() != OK) {
 				return reply(source, "failed", "Cannot persist imported resource UID cache");
 			}
@@ -194,7 +195,17 @@ inline const char *convert(const char *project, const char *file, const char *op
 		imported = importer->import(uid, local, temporary, parameters, &variants, &generated, &details);
 		type = importer->get_resource_type();
 	} else {
-		if (image) {
+		if (image && ext == "png" && !bool(settings["mipmaps"])) {
+			const auto png = FileAccess::get_file_as_bytes(local, &imported);
+			if (imported == OK) {
+				Ref<PortableCompressedTexture2D> texture;
+				texture.instantiate();
+				texture->set_keep_compressed_buffer(true);
+				imported = texture->create_from_png(png);
+				resource = texture;
+				type = "PortableCompressedTexture2D";
+			}
+		} else if (image) {
 			Ref<Image> pixels;
 			pixels.instantiate();
 			imported = ImageLoader::load_image(local, pixels);
@@ -296,18 +307,14 @@ inline const char *convert(const char *project, const char *file, const char *op
 		DirAccess::remove_absolute(pending_metadata);
 		return reply(source, "failed", "Cannot publish import metadata");
 	}
-	if (ResourceUID::get_singleton()->has_id(uid)) {
-		ResourceUID::get_singleton()->set_id(uid, local);
-	} else {
-		ResourceUID::get_singleton()->add_id(uid, local);
-	}
+	register_import_uid(uid, local);
 	if (persist_uid && ResourceUID::get_singleton()->save_to_cache() != OK) {
 		return reply(source, "failed", "Cannot persist imported resource UID cache");
 	}
 	return reply(source, "imported", "Imported with bundled Godot runtime", output, settings);
 }
 template <class Runtime, class Boot>
-inline const char *import_project(Runtime &runtime, const DoraGodotConfig *config, Boot boot);
+inline const char *import_project(Runtime &runtime, const DoraGodotConfig *config, const char *options, Boot boot);
 
 template <class Runtime, class Boot>
 inline const char *import_asset(Runtime &runtime, const DoraGodotConfig *config, const char *file, const char *options, Boot boot) {
@@ -317,7 +324,7 @@ inline const char *import_asset(Runtime &runtime, const DoraGodotConfig *config,
 		return reply("", "failed", "Invalid import request");
 	}
 	if (!file) {
-		return import_project(runtime, config, boot);
+		return import_project(runtime, config, options, boot);
 	}
 	if (runtime.active) {
 		return reply(String::utf8(file), "failed", "Stop the running Godot project before importing assets");

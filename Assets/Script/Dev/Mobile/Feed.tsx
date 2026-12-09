@@ -37,6 +37,7 @@ interface FeedEntry extends ModelFeedEntry {
 	resource?: ResourceInfo;
 	catalogCommit?: string;
 	launchError?: string;
+	importOnly?: boolean;
 }
 
 interface MobileFeedOptions {
@@ -430,6 +431,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	};
 	const activate = (action: "play" | "remix", item: FeedEntry | undefined) => {
 		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || item === undefined || preparing || transitioning || syncConfirmation || managementOpen || updatePanel) return;
+		if (item.importOnly && (action !== "play" || item.installed)) return;
 		if (item.webPlayUrl) {
 			render();
 			const url = action === "play" ? item.webPlayUrl : item.sourceUrl;
@@ -438,6 +440,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		}
 		item.launchError = undefined;
 		const done = () => {
+			if (item.importOnly) { render(); return; }
 			returnEntry = item;
 			return action === "play" ? onPlay(item) : onRemix(item);
 		};
@@ -571,7 +574,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				const item = current();
 				const cartridge = launchRef.current,
 					slot = slotRef.current;
-				if (!cartridge || App.reducedMotion || item?.webPlayUrl) {
+				if (!cartridge || App.reducedMotion || item?.webPlayUrl || item?.importOnly) {
 					activate("play", item);
 					return;
 				}
@@ -1010,7 +1013,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 															width={actionWidth} height={actionHeight} fontSize={actionFontSize} text={zh ? "管理" : "Manage"}
 															disabled={preparing || transitioning !== false} onTapped={openManagement} />
 													) : undefined}
-													{!entry.webPlayUrl || entry.sourceUrl ? (
+													{!entry.importOnly && (!entry.webPlayUrl || entry.sourceUrl) ? (
 														<MobileButton
 															tag={activePage ? "mobile-feed-remix" : undefined}
 															x={infoWidth - 2 * actionWidth - actionGap}
@@ -1024,15 +1027,17 @@ export function startMobileFeed(options: MobileFeedOptions) {
 														/>
 													) : undefined}
 													<MobileButton
-														tag={activePage ? "mobile-feed-play" : undefined}
+														tag={activePage ? (entry.importOnly ? "mobile-feed-download" : "mobile-feed-play") : undefined}
 														x={infoWidth - actionWidth}
 														y={0}
 														width={actionWidth}
 														height={actionHeight}
 														fontSize={actionFontSize}
-														text={entry.webPlayUrl ? (zh ? "在线试玩" : actionWidth < 95 ? "Play" : "Play online") : (zh ? "试玩" : "Play")}
+														text={entry.importOnly
+															? (entry.installed ? (zh ? "已下载" : "Downloaded") : (zh ? "下载" : "Download"))
+															: entry.webPlayUrl ? (zh ? "在线试玩" : actionWidth < 95 ? "Play" : "Play online") : (zh ? "试玩" : "Play")}
 														primary={true}
-														disabled={!activePage || preparing || transitioning !== false}
+														disabled={!activePage || preparing || transitioning !== false || (entry.importOnly === true && entry.installed === true)}
 														onTapped={() => commit("play")}
 													/>
 												</node>

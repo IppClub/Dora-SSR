@@ -48,9 +48,9 @@ export function start(repository?: string) {
 			if (disposed || current.canceled) return;
 			project = result;
 			const entryExt = Path.getExt(result.entry).toLowerCase();
-			if ((entryExt === "ts" || entryExt === "tsx") && !Content.exist(Path.replaceExt(result.entry, "lua"))) {
+			if (entryExt === "ts" || entryExt === "tsx") {
 				if (canBuildTypeScript()) return compileProject(result, current);
-				buildDeferred = true;
+				buildDeferred = !Content.exist(Path.replaceExt(result.entry, "lua"));
 			}
 			phase = "ready"; emit("RepositoryImported", result.entry); render();
 		}).catch(error => {
@@ -116,7 +116,9 @@ export function start(repository?: string) {
 			: phase === "building" ? (zh ? "正在编译项目…" : "Building project…")
 			: phase === "busy" ? (operation?.phase === "verify" ? (zh ? "正在校验项目…" : "Verifying project…") : (zh ? "正在下载项目…" : "Cloning project…")) : (zh ? "从仓库导入" : "Import repository");
 		const buttonWidth = (width - 60) / 2, contentWidth = width - 66;
-		const hasFooterPrimary = phase === "input" || phase === "error" || (phase === "ready" && targets.length === 0);
+		const importOnly = project && (Path.getFilename(project.entry) === "project.godot" || Content.isdir(project.entry));
+		const canReveal = phase === "ready" && targets.length === 0 && !importOnly;
+		const hasFooterPrimary = phase === "input" || phase === "error" || canReveal;
 		const name = url !== "" ? Path.getFilename(url) : (zh ? "公开开源仓库" : "Public repository");
 		shownBytes = getCloneBytes();
 		shownGitMessage = operation?.status?.message;
@@ -153,6 +155,7 @@ export function start(repository?: string) {
 		}
 		if (phase === "ready") {
 			if (compiled) text(zh ? "编译完成，可以开始测试。" : "Build complete. The project is ready to test.", 13);
+			else if (importOnly) text(zh ? "源码已导入。添加 Dora init 入口后即可运行。" : "Source imported. Add a Dora init entry to run the project.", 13);
 			else if (buildDeferred) text(zh ? "源码已导入。请连接 Web IDE 编译项目。" : "Source imported. Connect the Web IDE to build the project.", 13);
 			else if (buildError !== undefined) {
 				text(zh ? "源码已导入，编译失败。" : "Source imported. Build failed.", 13);
@@ -161,6 +164,10 @@ export function start(repository?: string) {
 			} else text(zh ? "源码已就绪，选择下一步。" : "Source is ready. Choose what to do next.", 13);
 			if ((buildError !== undefined || buildDeferred) && canBuildTypeScript()) {
 				add(toNode(<MobileButton tag="import-build-retry" x={0} y={0} width={contentWidth} height={36} fontSize={13} text={buildDeferred ? (zh ? "编译项目" : "Build project") : (zh ? "重试编译" : "Retry build")} onTapped={() => {if (project && operation && phase === "ready") void compileProject(project, operation);}} />), 36);
+			}
+			if (project && !importOnly && !buildDeferred && buildError === undefined) {
+				add(toNode(<MobileButton tag="import-run" x={0} y={0} width={contentWidth} height={42} fontSize={14} primary={true}
+					text={zh ? "测试运行" : "Test run"} onTapped={() => { if (phase === "ready") emit("RepositoryImportRun", project!.entry); }} />), 42);
 			}
 			if (targets.length > 1) text(zh ? "选择打开位置" : "Choose an IDE", 12);
 			for (let i = 0; i < targets.length; i++) {
@@ -185,7 +192,7 @@ export function start(repository?: string) {
 				<custom-node x={width / 2} y={86 + viewHeight / 2} onCreate={() => scroll} />
 				<MobileButton tag="import-close" x={24} y={24} width={hasFooterPrimary ? buttonWidth : width - 48} text={phase === "busy" || phase === "building" || phase === "opening" ? (zh ? "取消" : "Cancel") : (zh ? "完成" : "Done")} fontSize={14} onTapped={finish} />
 				{phase === "input" || phase === "error" ? <MobileButton tag="import-primary" x={36 + buttonWidth} y={24} width={buttonWidth} primary={true} text={phase === "error" ? (zh ? "重试" : "Retry") : (zh ? "导入项目" : "Import")} fontSize={14} onTapped={begin} /> : undefined}
-				{phase === "ready" && targets.length === 0 ? <MobileButton tag="import-primary" x={36 + buttonWidth} y={24} width={buttonWidth} primary={true} text={zh ? "查看项目" : "View project"} fontSize={14} onTapped={() => {emit("RepositoryImportReveal", project!.entry);}} /> : undefined}
+				{canReveal ? <MobileButton tag="import-primary" x={36 + buttonWidth} y={24} width={buttonWidth} primary={true} text={zh ? "查看项目" : "View project"} fontSize={14} onTapped={() => {emit("RepositoryImportReveal", project!.entry);}} /> : undefined}
 			</node>
 		</node>);
 		scene?.addTo(host);

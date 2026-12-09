@@ -60,128 +60,129 @@ ____exports.syncMobileResource = function(resourceId, force, onProgress, onDone,
 		}) end -- 59
 	) -- 59
 end -- 32
-local function installedEntry(resource) -- 62
-	local workDir = getResourceInstallPath(resource.id) -- 63
-	return { -- 64
-		fileName = Path( -- 65
-			workDir, -- 65
-			Path:replaceExt(resource.entrypoints[1].path, "") -- 65
-		), -- 65
-		workDir = workDir, -- 66
-		installed = true -- 67
-	} -- 67
-end -- 62
-____exports.resolveMobileLaunchEntry = function(entry) return { -- 73
-	fileName = entry.fileName, -- 74
-	workDir = Path:getPath(entry.fileName) -- 75
-} end -- 75
-____exports.isMobileResourceReady = function(resource) -- 78
-	local entrypoint = resource.entrypoints[1] -- 79
-	if entrypoint == nil or not isResourceInstalled(resource.id) then -- 79
-		return false -- 80
-	end -- 80
-	local entryPath = Path( -- 81
-		getResourceInstallPath(resource.id), -- 81
-		entrypoint.path -- 81
-	) -- 81
-	if Content:exist(entryPath) then -- 81
-		return true -- 82
-	end -- 82
-	if Path:getExt(entrypoint.path) ~= "" then -- 82
+____exports.mobileEntrypointPath = function(workDir, entrypoint) return Path( -- 62
+	workDir, -- 63
+	Path:getFilename(entrypoint) == "project.godot" and entrypoint or Path:replaceExt(entrypoint, "") -- 63
+) end -- 63
+local function installedEntry(resource) -- 65
+	local workDir = getResourceInstallPath(resource.id) -- 66
+	return { -- 67
+		fileName = ____exports.mobileEntrypointPath(workDir, resource.entrypoints[1].path), -- 68
+		workDir = workDir, -- 69
+		installed = true -- 70
+	} -- 70
+end -- 65
+____exports.resolveMobileLaunchEntry = function(entry) return { -- 76
+	fileName = entry.fileName, -- 77
+	workDir = Path:getPath(entry.fileName) -- 78
+} end -- 78
+____exports.isMobileResourceReady = function(resource) -- 81
+	local entrypoint = resource.entrypoints[1] -- 82
+	if entrypoint == nil or not isResourceInstalled(resource.id) then -- 82
 		return false -- 83
 	end -- 83
-	for ____, extension in ipairs({ -- 84
-		"lua", -- 84
-		"xml", -- 84
-		"yue", -- 84
-		"tl", -- 84
-		"wasm" -- 84
-	}) do -- 84
-		if Content:exist((entryPath .. ".") .. extension) then -- 84
-			return true -- 85
-		end -- 85
+	local entryPath = Path( -- 84
+		getResourceInstallPath(resource.id), -- 84
+		entrypoint.path -- 84
+	) -- 84
+	if Content:exist(entryPath) then -- 84
+		return true -- 85
 	end -- 85
-	return false -- 87
-end -- 78
-local function reserveRecoveryPath(resourceId) -- 90
-	local downloadPath = Path(Content.writablePath, "Download") -- 91
-	local stem = (resourceId .. ".recovery-") .. tostring(os.time()) -- 92
-	local recoveryPath = Path(downloadPath, stem) -- 93
-	local suffix = 1 -- 94
-	while Content:exist(recoveryPath) do -- 94
-		recoveryPath = Path( -- 96
-			downloadPath, -- 96
-			(stem .. "-") .. tostring(suffix) -- 96
-		) -- 96
-		suffix = suffix + 1 -- 97
-	end -- 97
-	return recoveryPath -- 99
-end -- 90
-____exports.prepareMobileResource = function(resource, catalogCommit, onProgress, onDone, repairIncomplete, isCanceled) -- 102
-	if repairIncomplete == nil then -- 102
-		repairIncomplete = false -- 107
-	end -- 107
-	if ____exports.isMobileResourceReady(resource) then -- 107
-		onDone({ -- 111
-			success = true, -- 111
-			entry = installedEntry(resource) -- 111
-		}) -- 111
-		return -- 112
-	end -- 112
-	local index = math.max( -- 114
-		1, -- 114
-		math.min(resource.selectedVersion, #resource.versions) -- 114
-	) -- 114
-	local version = resource.versions[index] -- 115
-	if version == nil then -- 115
-		onDone({success = false, message = "resource version is unavailable"}) -- 117
-		return -- 118
-	end -- 118
-	local recoveryPath -- 120
-	local installPath = getResourceInstallPath(resource.id) -- 121
-	if isResourceInstalled(resource.id) then -- 121
-		if not repairIncomplete then -- 121
-			onDone({success = false, message = "installed resource is incomplete; tap again to repair it", repairable = true}) -- 124
-			return -- 129
-		end -- 129
-		recoveryPath = reserveRecoveryPath(resource.id) -- 131
-		if not Content:move(installPath, recoveryPath) then -- 131
-			onDone({success = false, message = "failed to preserve the incomplete installation"}) -- 133
-			return -- 134
-		end -- 134
-	end -- 134
-	(function() -- 137
-		return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 137
-			local result = __TS__Await(installResource( -- 138
-				resource, -- 138
-				version, -- 138
-				{ -- 138
-					catalogCommit = catalogCommit, -- 139
-					onProgress = function(____, item) return onProgress(item.progress, item.message, item.transferredBytes) end, -- 140
-					isCanceled = isCanceled -- 141
-				} -- 141
-			)) -- 141
-			if not result.success then -- 141
-				local message = result.message or "installation failed" -- 144
-				if recoveryPath and not Content:exist(installPath) then -- 144
-					if Content:move(recoveryPath, installPath) then -- 144
-						message = message .. "; previous installation restored" -- 146
-					else -- 146
-						message = message .. "; previous installation remains at " .. recoveryPath -- 147
-					end -- 147
-				end -- 147
-				onDone({ -- 149
-					success = false, -- 149
-					message = message, -- 149
-					repairable = isResourceInstalled(resource.id) -- 149
-				}) -- 149
-				return ____awaiter_resolve(nil) -- 149
-			end -- 149
-			onDone({ -- 152
-				success = true, -- 152
-				entry = installedEntry(resource) -- 152
-			}) -- 152
-		end) -- 152
-	end)() -- 137
-end -- 102
-return ____exports -- 102
+	if Path:getExt(entrypoint.path) ~= "" then -- 85
+		return false -- 86
+	end -- 86
+	for ____, extension in ipairs({ -- 87
+		"lua", -- 87
+		"xml", -- 87
+		"yue", -- 87
+		"tl", -- 87
+		"wasm" -- 87
+	}) do -- 87
+		if Content:exist((entryPath .. ".") .. extension) then -- 87
+			return true -- 88
+		end -- 88
+	end -- 88
+	return false -- 90
+end -- 81
+local function reserveRecoveryPath(resourceId) -- 93
+	local downloadPath = Path(Content.writablePath, "Download") -- 94
+	local stem = (resourceId .. ".recovery-") .. tostring(os.time()) -- 95
+	local recoveryPath = Path(downloadPath, stem) -- 96
+	local suffix = 1 -- 97
+	while Content:exist(recoveryPath) do -- 97
+		recoveryPath = Path( -- 99
+			downloadPath, -- 99
+			(stem .. "-") .. tostring(suffix) -- 99
+		) -- 99
+		suffix = suffix + 1 -- 100
+	end -- 100
+	return recoveryPath -- 102
+end -- 93
+____exports.prepareMobileResource = function(resource, catalogCommit, onProgress, onDone, repairIncomplete, isCanceled) -- 105
+	if repairIncomplete == nil then -- 105
+		repairIncomplete = false -- 110
+	end -- 110
+	if ____exports.isMobileResourceReady(resource) then -- 110
+		onDone({ -- 114
+			success = true, -- 114
+			entry = installedEntry(resource) -- 114
+		}) -- 114
+		return -- 115
+	end -- 115
+	local index = math.max( -- 117
+		1, -- 117
+		math.min(resource.selectedVersion, #resource.versions) -- 117
+	) -- 117
+	local version = resource.versions[index] -- 118
+	if version == nil then -- 118
+		onDone({success = false, message = "resource version is unavailable"}) -- 120
+		return -- 121
+	end -- 121
+	local recoveryPath -- 123
+	local installPath = getResourceInstallPath(resource.id) -- 124
+	if isResourceInstalled(resource.id) then -- 124
+		if not repairIncomplete then -- 124
+			onDone({success = false, message = "installed resource is incomplete; tap again to repair it", repairable = true}) -- 127
+			return -- 132
+		end -- 132
+		recoveryPath = reserveRecoveryPath(resource.id) -- 134
+		if not Content:move(installPath, recoveryPath) then -- 134
+			onDone({success = false, message = "failed to preserve the incomplete installation"}) -- 136
+			return -- 137
+		end -- 137
+	end -- 137
+	(function() -- 140
+		return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 140
+			local result = __TS__Await(installResource( -- 141
+				resource, -- 141
+				version, -- 141
+				{ -- 141
+					catalogCommit = catalogCommit, -- 142
+					onProgress = function(____, item) return onProgress(item.progress, item.message, item.transferredBytes) end, -- 143
+					isCanceled = isCanceled -- 144
+				} -- 144
+			)) -- 144
+			if not result.success then -- 144
+				local message = result.message or "installation failed" -- 147
+				if recoveryPath and not Content:exist(installPath) then -- 147
+					if Content:move(recoveryPath, installPath) then -- 147
+						message = message .. "; previous installation restored" -- 149
+					else -- 149
+						message = message .. "; previous installation remains at " .. recoveryPath -- 150
+					end -- 150
+				end -- 150
+				onDone({ -- 152
+					success = false, -- 152
+					message = message, -- 152
+					repairable = isResourceInstalled(resource.id) -- 152
+				}) -- 152
+				return ____awaiter_resolve(nil) -- 152
+			end -- 152
+			onDone({ -- 155
+				success = true, -- 155
+				entry = installedEntry(resource) -- 155
+			}) -- 155
+		end) -- 155
+	end)() -- 140
+end -- 105
+return ____exports -- 105

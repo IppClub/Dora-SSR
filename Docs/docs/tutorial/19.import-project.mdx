@@ -96,7 +96,7 @@ Use an address such as `https://github.com/IppClub/Dora-Example`. GitHub, AtomGi
 
 ### Download and verify
 
-The tool shows cloning and resource verification progress. Keep Dora open until **Project imported** appears. The repository needs a Dora `init` entry; a source-only TypeScript project may still need to be built in the IDE before running.
+The tool shows cloning and verification progress, including downloads for files tracked with Git LFS. The importer accepts repositories with a Dora `init` entry or a Godot `project.godot` file. If the TypeScript compiler is available, the importer builds TypeScript after verification.
 
 <DocScreenshot src={progressImage} width={1120} height={1000} alt="Repository cloning progress with a Cancel button" maxWidth={650} />
 
@@ -110,4 +110,4 @@ When the source is ready, select **Open in embedded IDE** or **Open in browser I
 
 <DocScreenshot src={readyImage} width={1120} height={1000} alt="Project imported successfully, with choices for opening it in connected IDE sessions" maxWidth={650} />
 
-Opening the project does not run its code. In the IDE, open the entry file, build if needed, then select **Run** when you are ready. For a repository containing multiple examples, choose the particular example project you want to run.
+Select **Test run** to launch the repository’s Dora `init` entry. A repository containing only `project.godot` can be imported and opened in the IDE. To enable **Test run** in the importer and **Play** in Go, provide a Dora `init` entry that prepares and starts the Godot game.

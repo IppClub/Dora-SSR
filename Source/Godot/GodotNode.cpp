@@ -5,6 +5,8 @@
 #include "Godot/GodotNode.h"
 #include "Basic/Content.h"
 #include "Basic/Application.h"
+#include "Basic/Director.h"
+#include "Basic/Scheduler.h"
 #include "Event/Event.h"
 #include "Cache/ShaderCache.h"
 #include "Shader/ShaderCompiler.h"
@@ -12,6 +14,7 @@
 #include "Input/TouchDispather.h"
 #include "Input/Keyboard.h"
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <unordered_map>
 #include "rapidjson/document.h"
@@ -46,6 +49,17 @@ std::atomic<bool> runtimeShutdownRequired{false};
 std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
 uint64_t preparedGodotGeneration = 0;
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+struct ProjectImportRequest {
+    std::string directory;
+    std::function<void(bool, std::string)> callback;
+    uint64_t generation;
+    std::chrono::steady_clock::time_point lastProgress{};
+    bool started = false;
+    bool waiting = false;
+    bool finished = false;
+};
+// The logic scheduler owns the request and its Lua callback.
+std::weak_ptr<ProjectImportRequest> activeProjectImport;
 GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
 bool godotOwnsSDLRelativeMode=false; // SDL thread.
 #if BX_PLATFORM_WINDOWS
@@ -87,6 +101,12 @@ std::string GodotNode::getUnsupportedReason() {
 }
 namespace {
 void callGodotService(int operation,String project,String file,String content,const std::function<void(bool,std::string)> &callback) {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    if (!activeProjectImport.expired() && operation != GodotRuntimeServices::ImportProject) {
+        callback(false, "A Godot project import is in progress");
+        return;
+    }
+#endif
     const auto reason=GodotNode::getUnsupportedReason();
     if(!reason.empty()) {callback(false,reason);return;}
     runtimeShutdownRequired=true;
@@ -119,18 +139,53 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 
 void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback) {
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS || BX_PLATFORM_LINUX
-    callGodotService(GodotRuntimeServices::ImportProject, SharedContent.getFullPath(directory), "", "",
-        [generation = preparedGodotGeneration, callback](bool available, std::string reply) {
-            if (available && generation == preparedGodotGeneration) {
+    auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
+        SharedContent.getFullPath(directory), callback, preparedGodotGeneration});
+    SharedDirector.getSystemScheduler()->schedule([request](double) {
+        if (request->finished) return true;
+        if (request->waiting) return false;
+        const bool cancelled = request->generation != preparedGodotGeneration;
+        if (cancelled && !request->started) {
+            request->callback(false, "Godot project import cancelled");
+            return true;
+        }
+        if (auto active = activeProjectImport.lock(); active && active != request) {
+            if (active->generation != preparedGodotGeneration) return false;
+            request->callback(false, "A Godot project import is in progress");
+            return true;
+        }
+        activeProjectImport = request;
+        const char* action = cancelled ? "cancel" : request->started ? "step" : "begin";
+        request->started = true;
+        request->waiting = true;
+        callGodotService(GodotRuntimeServices::ImportProject, request->directory, "", action,
+            [request](bool available, std::string reply) {
+                request->waiting = false;
                 rapidjson::Document response;
-                response.Parse(reply.c_str());
-                if (response.IsObject() && response.HasMember("sourceProject") && response["sourceProject"].IsString() &&
+                if (available) response.Parse(reply.c_str());
+                const bool current = request->generation == preparedGodotGeneration;
+                if (response.IsObject() && response.HasMember("status") && response["status"].IsString() &&
+                    Slice(response["status"].GetString()) == "pending"_slice) {
+                    const auto now = std::chrono::steady_clock::now();
+                    if (current && response.HasMember("completed") && response["completed"].IsInt() &&
+                        response.HasMember("total") && response["total"].IsInt() &&
+                        now - request->lastProgress >= std::chrono::milliseconds(200)) {
+                        request->lastProgress = now;
+                        Event::send("GodotProjectImportProgress"_slice, response["completed"].GetInt(), response["total"].GetInt());
+                    }
+                    return;
+                }
+                request->finished = true;
+                activeProjectImport.reset();
+                if (current && response.IsObject() && response.HasMember("sourceProject") && response["sourceProject"].IsString() &&
                     response.HasMember("project") && response["project"].IsString()) {
                     preparedGodotProjects[std::filesystem::u8path(response["sourceProject"].GetString())] = response["project"].GetString();
                 }
-            }
-            callback(available, std::move(reply));
-        });
+                if (current) request->callback(available, std::move(reply));
+                else request->callback(false, "Godot project import cancelled");
+            });
+        return false;
+    });
 #else
     callback(false, "Embedded Godot project importing is available on desktop only");
 #endif
@@ -149,6 +204,12 @@ void GodotNode::inspectSceneAsync(String project,String file,String options,cons
 }
 
 GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, int height, int buffers) {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    if (!activeProjectImport.expired()) {
+        Error("GodotNode: a Godot project import is in progress");
+        return nullptr;
+    }
+#endif
     const auto unsupported=getUnsupportedReason();
     if (!unsupported.empty()) { Error("GodotNode: {}",unsupported); return nullptr; }
     // Reject invalid requests before Sprite construction creates GPU effects.

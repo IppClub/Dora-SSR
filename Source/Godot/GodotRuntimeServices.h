@@ -29,10 +29,19 @@ inline std::pair<bool, std::string> call(int operation, const DoraGodotConfig& c
 		const auto getter = reinterpret_cast<DoraGodotGetImportAPI>(resolve("dora_godot_get_import_api"));
 		DoraGodotImportAPI api{};
 		api.size = sizeof(api);
-		const auto version = operation == ImportProject ? DORA_GODOT_PROJECT_IMPORT_ABI_VERSION : DORA_GODOT_IMPORT_ABI_VERSION;
-		if (!getter || !getter(version, &api) || api.size < sizeof(api) || api.abi_version != version || !api.import_asset)
+		auto version = operation == ImportProject ? DORA_GODOT_STEPPED_IMPORT_ABI_VERSION : DORA_GODOT_IMPORT_ABI_VERSION;
+		bool supported = getter && getter(version, &api);
+		if (!supported && getter && operation == ImportProject) {
+			version = DORA_GODOT_PROJECT_IMPORT_ABI_VERSION;
+			api = {};
+			api.size = sizeof(api);
+			supported = getter(version, &api);
+		}
+		if (!supported ||
+				api.size < sizeof(api) || api.abi_version != version || !api.import_asset)
 			return {false, "Bundled Godot runtime has no asset-import settings API; rebuild the runtime library"};
-		reply = api.import_asset(&config, operation == ImportProject ? nullptr : file.c_str(), content.c_str());
+		reply = api.import_asset(&config, operation == ImportProject ? nullptr : file.c_str(),
+			version == DORA_GODOT_PROJECT_IMPORT_ABI_VERSION ? "{}" : content.c_str());
 	} else {
 		const auto getter = reinterpret_cast<DoraGodotGetCheckAPI>(resolve("dora_godot_get_check_api"));
 		DoraGodotCheckAPI api{};

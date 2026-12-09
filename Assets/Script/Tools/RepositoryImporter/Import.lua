@@ -106,148 +106,149 @@ function ____exports.importRepository(url, operation) -- 57
 		local name = (((owner .. "-") .. repo) .. "-") .. host -- 61
 		local root = Path(Content.writablePath, name) -- 62
 		local legacyRoot = Path(Content.writablePath, (((host .. "-") .. owner) .. "-") .. repo) -- 64
-		if not Content:exist(root) and Content:load(Path(legacyRoot, ".git", "dora-import-repository")) == repository then -- 64
-			root = legacyRoot -- 65
-		end -- 65
-		local marker = Path(root, ".git", "dora-import-repository") -- 66
-		if Content:exist(root) then -- 66
-			if not Content:isdir(root) or Content:load(marker) ~= repository then -- 66
-				error( -- 68
-					__TS__New(Error, "The destination already exists and belongs to another project."), -- 68
-					0 -- 68
-				) -- 68
-			end -- 68
-			local entry = ____exports.findEntry(root) -- 69
-			if not entry then -- 69
-				error( -- 70
-					__TS__New(Error, "The local project has no Dora init entry or project.godot."), -- 70
-					0 -- 70
-				) -- 70
-			end -- 70
-			return ____awaiter_resolve(nil, {root = root, entry = entry, existing = true}) -- 70
-		end -- 70
-		local temporary -- 73
-		repeat -- 73
-			do -- 73
-				temporary = Path( -- 74
-					Content.writablePath, -- 74
-					((".import-" .. tostring(os.time())) .. "-") .. tostring(math.random(1, 2147483647)) -- 74
-				) -- 74
-			end -- 74
-		until not Content:exist(temporary) -- 74
-		local ____hasReturned, ____returnValue -- 74
-		local ____try = __TS__AsyncAwaiter(function() -- 74
-			operation.phase = "clone" -- 76
-			local command = (("clone --depth 1 --no-tags --no-lfs --read-timeout 5m " .. quoteGitArgument(repository)) .. " ") .. quoteGitArgument(Path:getFilename(temporary))
-			local options = { -- 78
-				timeout = false, -- 79
-				isCanceled = function() return operation.canceled end, -- 80
-				onStatus = function(status) -- 81
-					operation.status = status -- 81
-				end -- 81
-			} -- 81
-			local clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 83
-			if operation.canceled then -- 83
-				error( -- 84
-					__TS__New(Error, "Canceled"), -- 84
-					0 -- 84
-				) -- 84
-			end -- 84
-			local ____temp_4 = not clone.success -- 85
-			if ____temp_4 then -- 85
-				local ____opt_2 = clone.status -- 85
-				local ____opt_0 = ____opt_2 and ____opt_2.data -- 85
-				____temp_4 = (____opt_0 and ____opt_0.retryable) == true -- 85
+		local legacyMarker = Path(legacyRoot, ".git", "dora-import-repository") -- 65
+		if not Content:exist(root) and Content:exist(legacyMarker) and Content:load(legacyMarker) == repository then -- 65
+			root = legacyRoot -- 66
+		end -- 66
+		local marker = Path(root, ".git", "dora-import-repository") -- 67
+		if Content:exist(root) then -- 67
+			if not Content:isdir(root) or Content:load(marker) ~= repository then -- 67
+				error( -- 69
+					__TS__New(Error, "The destination already exists and belongs to another project."), -- 69
+					0 -- 69
+				) -- 69
+			end -- 69
+			local entry = ____exports.findEntry(root) -- 70
+			if not entry then -- 70
+				error( -- 71
+					__TS__New(Error, "The local project has no Dora init entry or project.godot."), -- 71
+					0 -- 71
+				) -- 71
+			end -- 71
+			return ____awaiter_resolve(nil, {root = root, entry = entry, existing = true}) -- 71
+		end -- 71
+		local temporary -- 74
+		repeat -- 74
+			do -- 74
+				temporary = Path( -- 75
+					Content.writablePath, -- 75
+					((".import-" .. tostring(os.time())) .. "-") .. tostring(math.random(1, 2147483647)) -- 75
+				) -- 75
+			end -- 75
+		until not Content:exist(temporary) -- 75
+		local ____hasReturned, ____returnValue -- 75
+		local ____try = __TS__AsyncAwaiter(function() -- 75
+			operation.phase = "clone" -- 77
+			local command = (("clone --depth 1 --no-tags --read-timeout 5m " .. quoteGitArgument(repository)) .. " ") .. quoteGitArgument(Path:getFilename(temporary))
+			local options = { -- 79
+				timeout = false, -- 80
+				isCanceled = function() return operation.canceled end, -- 81
+				onStatus = function(status) -- 82
+					operation.status = status -- 82
+				end -- 82
+			} -- 82
+			local clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 84
+			if operation.canceled then -- 84
+				error( -- 85
+					__TS__New(Error, "Canceled"), -- 85
+					0 -- 85
+				) -- 85
 			end -- 85
-			if ____temp_4 then -- 85
-				if Content:exist(temporary) and not Content:remove(temporary) then -- 85
-					error( -- 88
-						__TS__New(Error, "Could not clear the interrupted download."), -- 88
-						0 -- 88
-					) -- 88
-				end -- 88
-				operation.retrying = true -- 89
-				operation.status = nil -- 90
-				clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 91
-			end -- 91
-			if operation.canceled then -- 91
-				error( -- 93
-					__TS__New(Error, "Canceled"), -- 93
-					0 -- 93
-				) -- 93
-			end -- 93
-			if not clone.success then -- 93
+			local ____temp_4 = not clone.success -- 86
+			if ____temp_4 then -- 86
+				local ____opt_2 = clone.status -- 86
+				local ____opt_0 = ____opt_2 and ____opt_2.data -- 86
+				____temp_4 = (____opt_0 and ____opt_0.retryable) == true -- 86
+			end -- 86
+			if ____temp_4 then -- 86
+				if Content:exist(temporary) and not Content:remove(temporary) then -- 86
+					error( -- 89
+						__TS__New(Error, "Could not clear the interrupted download."), -- 89
+						0 -- 89
+					) -- 89
+				end -- 89
+				operation.retrying = true -- 90
+				operation.status = nil -- 91
+				clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 92
+			end -- 92
+			if operation.canceled then -- 92
 				error( -- 94
-					__TS__New(Error, clone.message or "Clone failed"), -- 94
+					__TS__New(Error, "Canceled"), -- 94
 					0 -- 94
 				) -- 94
 			end -- 94
-			operation.phase = "verify" -- 95
-			operation.status = nil -- 96
-			local verified = __TS__Await(runGit( -- 97
-				temporary, -- 97
-				"verify-resource", -- 97
-				{isCanceled = function() return operation.canceled end} -- 97
-			)) -- 97
-			if operation.canceled then -- 97
-				error( -- 98
-					__TS__New(Error, "Canceled"), -- 98
-					0 -- 98
-				) -- 98
-			end -- 98
-			if not verified.success then -- 98
+			if not clone.success then -- 94
+				error( -- 95
+					__TS__New(Error, clone.message or "Clone failed"), -- 95
+					0 -- 95
+				) -- 95
+			end -- 95
+			operation.phase = "verify" -- 96
+			operation.status = nil -- 97
+			local verified = __TS__Await(runGit( -- 98
+				temporary, -- 98
+				"verify-resource", -- 98
+				{isCanceled = function() return operation.canceled end} -- 98
+			)) -- 98
+			if operation.canceled then -- 98
 				error( -- 99
-					__TS__New(Error, verified.message or "Project verification failed"), -- 99
+					__TS__New(Error, "Canceled"), -- 99
 					0 -- 99
 				) -- 99
 			end -- 99
-			local entry = ____exports.findEntry(temporary) -- 100
-			if not entry then -- 100
-				error( -- 101
-					__TS__New(Error, "The repository has no Dora init entry or project.godot."), -- 101
-					0 -- 101
-				) -- 101
-			end -- 101
-			if not Content:save( -- 101
-				Path(temporary, ".git", "dora-import-repository"), -- 102
-				repository -- 102
-			) then -- 102
+			if not verified.success then -- 99
+				error( -- 100
+					__TS__New(Error, verified.message or "Project verification failed"), -- 100
+					0 -- 100
+				) -- 100
+			end -- 100
+			local entry = ____exports.findEntry(temporary) -- 101
+			if not entry then -- 101
 				error( -- 102
-					__TS__New(Error, "Could not record the repository."), -- 102
+					__TS__New(Error, "The repository has no Dora init entry or project.godot."), -- 102
 					0 -- 102
 				) -- 102
 			end -- 102
-			if Content:exist(root) or not Content:move(temporary, root) then -- 102
-				error( -- 105
-					__TS__New(Error, "Could not move the project into the workspace."), -- 105
-					0 -- 105
-				) -- 105
-			end -- 105
-			____hasReturned = true -- 106
-			____returnValue = { -- 106
-				root = root, -- 106
-				entry = entry == temporary and root or Path( -- 106
-					root, -- 106
-					Path:getRelative(entry, temporary) -- 106
-				), -- 106
-				existing = false -- 106
-			} -- 106
-			return -- 106
-		end) -- 106
-		____try = ____try.finally( -- 106
-			____try, -- 106
-			function() -- 106
-				return __TS__AsyncAwaiter(function() -- 106
-					if Content:exist(temporary) then -- 106
-						Content:remove(temporary) -- 108
-					end -- 108
-				end) -- 108
-			end -- 108
-		) -- 108
-		__TS__Await(____try) -- 75
-		if ____hasReturned then -- 75
-			return ____awaiter_resolve(nil, ____returnValue) -- 75
-		end -- 75
-	end) -- 75
+			if not Content:save( -- 102
+				Path(temporary, ".git", "dora-import-repository"), -- 103
+				repository -- 103
+			) then -- 103
+				error( -- 103
+					__TS__New(Error, "Could not record the repository."), -- 103
+					0 -- 103
+				) -- 103
+			end -- 103
+			if Content:exist(root) or not Content:move(temporary, root) then -- 103
+				error( -- 106
+					__TS__New(Error, "Could not move the project into the workspace."), -- 106
+					0 -- 106
+				) -- 106
+			end -- 106
+			____hasReturned = true -- 107
+			____returnValue = { -- 107
+				root = root, -- 107
+				entry = entry == temporary and root or Path( -- 107
+					root, -- 107
+					Path:getRelative(entry, temporary) -- 107
+				), -- 107
+				existing = false -- 107
+			} -- 107
+			return -- 107
+		end) -- 107
+		____try = ____try.finally( -- 107
+			____try, -- 107
+			function() -- 107
+				return __TS__AsyncAwaiter(function() -- 107
+					if Content:exist(temporary) then -- 107
+						Content:remove(temporary) -- 109
+					end -- 109
+				end) -- 109
+			end -- 109
+		) -- 109
+		__TS__Await(____try) -- 76
+		if ____hasReturned then -- 76
+			return ____awaiter_resolve(nil, ____returnValue) -- 76
+		end -- 76
+	end) -- 76
 end -- 57
 return ____exports -- 57

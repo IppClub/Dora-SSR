@@ -343,6 +343,7 @@ void close(void *handle,DoraGodotStats *stats) {
     DoraGodotRenderTiming::reset();DoraGodotIME::reset();
 }
 void shutdown() {
+    DoraGodotAssetImport::cancel_project_import(runtime);
     stop_audio_capture();if (runtime.active) close(&runtime,nullptr);
     if (runtime.instance) { output.close(runtime.root);libgodot_destroy_godot_instance(runtime.instance); }
     runtime.instance=nullptr;runtime.tree=nullptr;runtime.root=nullptr;

@@ -66,7 +66,7 @@ Prepares a Godot source project on desktop Dora. Pass a directory containing `pr
 
 Dora imports the project's assets with one project load, writes the result under `.godot/dora-project/`, and reuses a valid cache. The original assets and editor-managed `.import` files stay in the source project. Stop any running Godot project before importing. The bundled importers cover their supported formats and settings, and errors identify unsupported files.
 
-The callback follows the `importAssetAsync` convention. On success, the JSON contains `success`, the original directory `sourceProject`, the runnable directory `project`, the number of files imported `imported` and the cache flag `cached`. Pass `project` to `GodotNode` to start the game. Dora's project run entry point also prepares source projects automatically.
+The callback follows the `importAssetAsync` convention. On success, the JSON contains `success`, the original directory `sourceProject`, the runnable directory `project`, the number of files imported `imported` and the cache flag `cached`. Pass `project` to `GodotNode` to start the game. Call this API from the project’s Dora `init` script to prepare resources at startup. If your Lua entry waits for the callback with `Dora.wait`, return a startup function from `init.lua` and wait inside that function.
 
 ## inspectSceneAsync
 

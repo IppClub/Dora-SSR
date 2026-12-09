@@ -371,12 +371,6 @@ allEntries.scanDir = (path, dir, noPreview = false) ->
 							if bannerTex := Texture2D bannerFile
 								entry.bannerTex = bannerTex
 				entries[] = entry
-		if isDesktop and #entries == 0
-			import "Script.Dev.GodotProject" as GodotProject
-			if GodotProject.find root
-				repo = if Content\exist Path(root, ".dora", "repo.json")
-					json.decode Content\load Path(root, ".dora", "repo.json")
-				entries[] = entryName: dir, fileName: Path(root, "project.godot"), projectPath: root, workDir: root, :repo
 	entries
 
 export getProjectEntries = (path, noPreview = false) ->
@@ -967,6 +961,12 @@ setupEventHandlers = ->
 					argument: repository
 				}
 		\gslot "RepositoryImported", -> updateEntries!
+		\gslot "RepositoryImportRun", (file) ->
+			Director.systemScheduler\schedule once ->
+				return unless currentEntry and currentEntry.entryName == "RepositoryImporter"
+				allEntries.importRestoreIDE = false
+				allClear!
+				enterEntryAsync entryName: Path\getName(Path\getPath(file)), fileName: Path\replaceExt(file, ""), workDir: Path\getPath(file), runKind: "project"
 		\gslot "RepositoryImportDone", ->
 			Director.systemScheduler\schedule once ->
 				stop!
@@ -1009,39 +1009,18 @@ export enterEntryAsync = (entry) ->
 	fileName: file, :workDir = entry
 	sleep!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
-	superseded = false
 	success, failure = try
-		import "Script.Dev.GodotProject" as GodotProject
 		workDir ??= entry.projectPath or Path\getPath file
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
-		projectRun = entry.runKind == "project" or entry.projectPath ~= nil
-		godotOnly = Path\getFilename(file) == "project.godot"
-		local prepared
-		if isDesktop and projectRun and GodotProject.find workDir
-			-- Projects with a Dora entry keep their own launch settings. Known
-			-- project-local importers already prepare their own working copy.
-			hasInit = false
-			unless godotOnly
-				for name in *Content\getFiles Path\getPath(file)
-					if Path\getName(name) == "init" and Path\getExt(name) in ["lua", "xml", yueext, "tl", "wasm", "ts", "tsx"]
-						hasInit = true
-						break
-			unless hasInit and Content\exist Path(workDir, "dora_import.lua")
-				project, reason = GodotProject.prepare workDir
-				superseded = launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
-				unless superseded
-					_G.assert project, reason
-					prepared = project unless hasInit
-		unless superseded
-			if prepared
-				GodotProject.launch prepared
-			else
-				result = require file
-				result entry.argument if "function" == type result
+		result = require file
+		result entry.argument if "function" == type result
 		nil
 	catch msg
-		err = debug.traceback msg
+		debug.traceback msg
+	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
+	unless success
+		err = failure
 		Log "Error", err
 		allClear!
 		import "UI.Control.Basic.ScrollArea"
@@ -1072,8 +1051,6 @@ export enterEntryAsync = (entry) ->
 					.alignment = "Left"
 					.textWidth = width - fontSize
 					.text = err
-		err
-	return false, "superseded" if superseded
 	success, failure
 
 enterDemoEntry = (entry) -> thread -> enterEntryAsync entry
@@ -1938,12 +1915,18 @@ startMobileUI = ->
 			-- enterEntryAsync yields once before constructing the game. Keep the
 			-- complete Feed visible through that boundary, then hide it only when
 			-- the replacement scene is ready to render as a whole.
-			success, err = enterEntryAsync lifecycle.resolveMobileLaunchEntry entry
+			launchEntry = lifecycle.resolveMobileLaunchEntry entry
+			runId = allEntries.runId + 1
+			success, err = enterEntryAsync launchEntry
 			return unless playActive
-			if success
+			if success and not err
+				transition = oldRequire "Script.Dev.RunTransition"
+				success, err = transition.waitForFrameAsync { :getCurrentEntryStatus }, runId
+			return unless playActive
+			if success and not err
 				originFeed.visible = false if originFeed and originFeed.parent
 				return
-			mobileLaunchErrors[entry.id] = useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again."
+			mobileLaunchErrors[entry.id] = err or (useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again.")
 			restoreMobileFeed!
 	feedOptions = {
 		takeReceivedFile: ->
@@ -1974,17 +1957,19 @@ startMobileUI = ->
 			for resource in *getMobileFeedResources cached.snapshot.catalog.resources
 				installed = lifecycle.isMobileResourceReady resource
 				installPath = getResourceInstallPath resource.id
+				importOnly = resource.entrypoints[1] and Path\getFilename(resource.entrypoints[1].path) == "project.godot"
 				items[] = {
 					id: resource.id
 					title: resource.title[useChinese and "zh-Hans" or "en"]
 					description: resource.description[useChinese and "zh-Hans" or "en"]
 					kind: "discover"
 					bannerFile: resource.bannerPath
-					webPlayUrl: not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil
+					webPlayUrl: not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil
 					sourceUrl: resource.versions[1].sources[1].url
 					workDir: installed and installPath or nil
-					fileName: installed and Path(installPath, Path\replaceExt(resource.entrypoints[1].path, "")) or nil
+					fileName: installed and lifecycle.mobileEntrypointPath(installPath, resource.entrypoints[1].path) or nil
 					:installed
+					:importOnly
 					:resource
 					catalogCommit: cached.snapshot.commit
 					launchError: mobileLaunchErrors[resource.id]

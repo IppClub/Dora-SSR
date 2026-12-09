@@ -71,6 +71,7 @@ private:
 
 	bool image_stored = false;
 
+	void _store_image(const Ref<Image> &p_image, const Vector<uint8_t> &p_data);
 	Image::BasisUniversalPackerParams basisu_params;
 
 protected:
@@ -82,6 +83,7 @@ protected:
 public:
 	CompressionMode get_compression_mode() const;
 	void create_from_image(const Ref<Image> &p_image, CompressionMode p_compression_mode, bool p_normal_map = false, float p_lossy_quality = 0.8);
+	Error create_from_png(const Vector<uint8_t> &p_png);
 
 	virtual Image::Format get_format() const override;
 
