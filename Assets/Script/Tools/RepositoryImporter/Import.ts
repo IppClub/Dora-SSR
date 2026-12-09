@@ -62,7 +62,8 @@ export async function importRepository(url: string, operation: ImportOperation):
 	let root = Path(Content.writablePath, name);
 	// Reuse previous imports without renaming projects or losing local edits.
 	const legacyRoot = Path(Content.writablePath, `${host}-${owner}-${repo}`);
-	if (!Content.exist(root) && Content.load(Path(legacyRoot, ".git", "dora-import-repository")) === repository) root = legacyRoot;
+	const legacyMarker = Path(legacyRoot, ".git", "dora-import-repository");
+	if (!Content.exist(root) && Content.exist(legacyMarker) && Content.load(legacyMarker) === repository) root = legacyRoot;
 	const marker = Path(root, ".git", "dora-import-repository");
 	if (Content.exist(root)) {
 		if (!Content.isdir(root) || Content.load(marker) !== repository) throw new Error("The destination already exists and belongs to another project.");
@@ -74,7 +75,7 @@ export async function importRepository(url: string, operation: ImportOperation):
 	do { temporary = Path(Content.writablePath, `.import-${os.time()}-${math.random(1, 2147483647)}`); } while (Content.exist(temporary));
 	try {
 		operation.phase = "clone";
-		const command = `clone --depth 1 --no-tags --no-lfs --read-timeout 5m ${quoteGitArgument(repository)} ${quoteGitArgument(Path.getFilename(temporary))}`;
+		const command = `clone --depth 1 --no-tags --read-timeout 5m ${quoteGitArgument(repository)} ${quoteGitArgument(Path.getFilename(temporary))}`;
 		const options = {
 			timeout: false,
 			isCanceled: () => operation.canceled,

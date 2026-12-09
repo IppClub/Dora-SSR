@@ -460,6 +460,7 @@ void close(void *handle,DoraGodotStats *stats) {
 #endif
 }
 void shutdown() {
+    DoraGodotAssetImport::cancel_project_import(runtime);
     stop_audio_capture();
     if (runtime.active) close(&runtime,nullptr);
     if (runtime.transport) {
