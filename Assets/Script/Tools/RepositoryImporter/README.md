@@ -59,7 +59,7 @@ services and temporary project modules exchange TSTL Promises.
 
 Validation:
 
-- `python3 Tools/Tests/test_project_links.py`: production parser and repeated IPC
+- `xmake test-suite --case=test_project_links`: production parser and repeated IPC
   activation, including the maximum accepted payload size.
 - `go test ./internal/gitjobs` from `Source/3rdParty/Wa/Source`: LFS opt-out and
   ordinary Git behavior.
