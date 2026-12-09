@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "f0c5f07bd5240692bfab6f88e899d5eb0dde073d2f9579a4e5d313b29a9fa4dc",
+  "delta_patch_sha256": "22b6a53daf5b429bdb7468e899c783a03051c3ee8c4035012a411ed2ca7bfbc0",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -375,7 +375,7 @@
       "path": "modules/dora_bridge/display_server_dora_d3d12.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "cad4f51225f3cc48a24309ca6c189cb7b3d860396c79853cd0d10308439157c9",
+      "canonical_sha256": "2fed6efb43c34f0204774851bfb4e22e1d44fa6bc2f93a9ea775bb153fc9ce31",
       "upstream_canonical_sha256": null
     },
     {
