@@ -5,7 +5,7 @@
   "attributes_baseline_commit": "199c2c69c0e707808ad189200922bf71d04057b8",
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
   "upstream_files": 13989,
-  "registered_current_files": 14047,
+  "registered_current_files": 14048,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "e33d01994bc872d1a01b506a82c317d9769111038950bb73b3fac1b410fa14cc",
+  "delta_patch_sha256": "f0c5f07bd5240692bfab6f88e899d5eb0dde073d2f9579a4e5d313b29a9fa4dc",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -284,7 +284,7 @@
       "path": "modules/dora_bridge/GodotBridgeIME.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "7ca56e0be9c0f75c1753645a89216507a431d17a45a65e2f700b83095c1488d8",
+      "canonical_sha256": "309aafc4091634b60e02bf837665f8ebc05a269eebdc25ec57a4745e1596bf80",
       "upstream_canonical_sha256": null
     },
     {
@@ -375,21 +375,21 @@
       "path": "modules/dora_bridge/display_server_dora_d3d12.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "04dc36b27b69336640344edd53585035ce8064d005ed52f4e7c86c03f57e1aac",
+      "canonical_sha256": "cad4f51225f3cc48a24309ca6c189cb7b3d860396c79853cd0d10308439157c9",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/display_server_dora_metal.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "5e0edf4db76e71459d8996e955db5a7cc50e084e7e66e010c767e0de0c1b7c21",
+      "canonical_sha256": "2157a5de11feecf8ded206d150ddc3e334022cc72fc7c07acb7002b592475b51",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/gl/display_server_dora_gl.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "2460e0658094b44c39c8ff831b0a1a3ee3225fbad9a09cc5ce83a1990c4bb389",
+      "canonical_sha256": "ca6546a801822f0978da9b82c65e3add401c507bf34d5505ccd296f31c91dd63",
       "upstream_canonical_sha256": null
     },
     {
@@ -491,6 +491,13 @@
       "upstream_canonical_sha256": null
     },
     {
+      "path": "modules/dora_bridge/runtime_cursor.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "2e392774421ddd392dd31da802f7e1184a471f726621bd38b232f4cf72ec8ffc",
+      "upstream_canonical_sha256": null
+    },
+    {
       "path": "modules/dora_bridge/runtime_diagnostics.h",
       "status": "added",
       "mode": "100644",
@@ -501,7 +508,7 @@
       "path": "modules/dora_bridge/runtime_ime.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "320a7734119e11ae57a85b5569cf3172821165696f372e0f8a114d6c05819e10",
+      "canonical_sha256": "8095a117781c54de5c9a1ac50a2cddca9454a08cacfeb8939442842efc4b826d",
       "upstream_canonical_sha256": null
     },
     {
@@ -550,7 +557,7 @@
       "path": "modules/dora_bridge/runtime_project_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "0e43d2496d3c03ac2165c05736d09777b65ddf20672f5c275073bf705fb15c95",
+      "canonical_sha256": "f466a03c4248a9d2f03957dcc663b4d5e285acf8bbaa8f36d9a62f857df01efb",
       "upstream_canonical_sha256": null
     },
     {

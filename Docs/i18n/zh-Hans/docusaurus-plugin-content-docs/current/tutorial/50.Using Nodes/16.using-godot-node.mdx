@@ -104,6 +104,8 @@ Dora 会通过资源搜索路径找到 `GodotGame/project.godot`。`importProjec
 
 缩放计算使用 `Dora.View.size`。它返回渲染像素尺寸，在高 DPI 屏幕上可能与逻辑窗口尺寸不同。示例在挂载节点前计算缩放，每帧更新一次以跟随窗口尺寸变化。将这次等比适配放在 Dora 端，Godot 视口继续使用设置好的输出尺寸。
 
+Dora 管理系统窗口。嵌入的 Godot 项目设置全屏、最大化、最小化或无边框模式时，宿主窗口保持原状。要切换宿主全屏，在 Dora 代码中使用 `App.fullScreen`。嵌入画面的输出尺寸通过 `GodotNode` 单独设置。
+
 ## 加载导出的 PCK
 
 在 Godot 编辑器中打开**项目 → 导出**，选择目标平台的预设，再用 **导出 PCK/ZIP** 保存一个 `.pck` 文件。导出时包含要运行的场景及其依赖资源。把 `game.pck` 放在 `init.lua` 同级。把示例中 `startGame` 函数定义之后的代码替换为 `startGame("game.pck")`，即可沿用相同的屏幕适配和启动状态检查。

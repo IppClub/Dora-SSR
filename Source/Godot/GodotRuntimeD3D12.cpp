@@ -149,10 +149,6 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         });
     }
     void retireShared() { retireSlots(_slots); }
-    bool queryIME(DoraGodotWindowInputState &state) {
-        state={}; state.ime.size=sizeof(state);
-        return imeAPI.get_state && imeAPI.get_state(_handle,&state.ime) && acceptIMEState(state.ime);
-    }
     bool produce(uint32_t slot,bool publishToLogic=true) {
         const uint64_t sequence=api.advance(_handle,slot,0);
         if (!sequence) return false;
@@ -161,7 +157,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         if (bgfx::overrideInternal(_slots[slot].wrapper,(uintptr_t)_slots[slot].resource)!=(uintptr_t)_slots[slot].resource)
             return false;
         if (!publishToLogic) return true;
-        DoraGodotWindowInputState ime{};const bool imeChanged=queryIME(ime);
+        GodotWindowInputSnapshot ime{};const bool imeChanged=readWindowInput(imeAPI,_handle,ime);
         auto self=shared_from_this();
         const std::string diagnostic=api.last_error(_handle);
         SharedApplication.invokeInLogic([self,slot,ime,imeChanged,diagnostic] {
@@ -195,7 +191,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         }
         api.set_paused(_handle,_paused.load());
         if (!produce(0,false)) { fail(api.last_error(_handle));return; }
-        DoraGodotWindowInputState initialIME{};const bool hasInitialIME=queryIME(initialIME);
+        GodotWindowInputSnapshot initialIME{};const bool hasInitialIME=readWindowInput(imeAPI,_handle,initialIME);
         if (audioAPI.read_pcm && !_audio.configure(audioAPI,_handle)) { fail("Godot D3D12 audio configuration failed");return; }
         auto self=shared_from_this();
         const std::string diagnostic=api.last_error(_handle);

@@ -17,6 +17,17 @@ typedef struct DoraGodotWindowInputState {
     DoraGodotIMEState ime;
     uint32_t mouse_captured;
 } DoraGodotWindowInputState;
+// Desktop cursor data is borrowed until the next Godot call on the owner
+// thread. Copy the RGBA8 bytes before publishing the snapshot to another thread.
+typedef struct DoraGodotCursorState {
+    uint64_t revision;
+    uint32_t shape, width, height, hotspot_x, hotspot_y;
+    const uint8_t *rgba8;
+} DoraGodotCursorState;
+typedef struct DoraGodotWindowState {
+    DoraGodotWindowInputState input;
+    DoraGodotCursorState cursor;
+} DoraGodotWindowState;
 typedef struct DoraGodotIMEAPI {
     uint32_t size,abi_version;
     int (*get_state)(void *runtime,DoraGodotIMEState *state);
