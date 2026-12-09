@@ -5,9 +5,14 @@
 extern "C" {
 #endif
 #define DORA_GODOT_IMPORT_ABI_VERSION 2u
+#define DORA_GODOT_PROJECT_IMPORT_ABI_VERSION 3u
+#define DORA_GODOT_STEPPED_IMPORT_ABI_VERSION 4u
 typedef struct DoraGodotImportAPI {
 	uint32_t size, abi_version;
 	// v2 requires per-file settings support; v1 callers remain compatible.
+	// In v3 a null file imports the source project identified by config->project_path.
+	// In v4 a null file accepts "begin", "step" or "cancel" in options.
+	// A pending reply means another step (or cancellation poll) is needed.
 	// options: {"force":false,"settings":{"mipmaps":true}}. JSON is library-owned.
 	const char* (*import_asset)(const DoraGodotConfig*, const char* file, const char* options);
 } DoraGodotImportAPI;

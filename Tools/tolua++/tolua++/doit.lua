@@ -50,6 +50,11 @@ function doit()
 		return -- only parse
 	end
 
+	p:decltype()
+	if validate_object_bindings then
+		validate_object_bindings(p)
+	end
+
 	if flags.o then
 		local st, msg = writeto(flags.o)
 		if not st then
@@ -57,7 +62,6 @@ function doit()
 		end
 	end
 
-	p:decltype()
 	if flags.P then
 		p:print()
 	else

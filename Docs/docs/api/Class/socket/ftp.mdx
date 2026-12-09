@@ -3,3 +3,20 @@
 **Description:**
 
 &emsp;&emsp;Blocking FTP client built on LuaSocket.
+
+## get
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Downloads a URL to a string, or streams a table-form request into its sink.
+
+**Signature:**
+```tl
+get: function(request: string | Request): string | integer | nil, string | nil
+	-- Uploads a string to a URL, or streams a request from its source.
+	put: function(request: string | Request, body?: string): integer | nil, string | nil
+	-- Executes one or more FTP control commands.
+	command: function(request: Request): integer | nil, string | nil
+```

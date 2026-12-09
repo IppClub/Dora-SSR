@@ -3043,4 +3043,12 @@ bool Git::dispose(int64_t jobId) {
 #endif // !DORA_NO_WA
 }
 
+void Git::shutdown() {
+	auto& gitHandles = handles();
+	for (const auto& entry : gitHandles) {
+		dispose(entry.first);
+	}
+	gitHandles.clear();
+}
+
 NS_DORA_END

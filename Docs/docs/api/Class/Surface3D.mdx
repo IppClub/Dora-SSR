@@ -5,3 +5,39 @@
 &emsp;&emsp;Displays a 2D Node subtree in a View3D scene.
 The engine automatically chooses direct rendering when the subtree can share
 the 3D depth buffer, otherwise it uses an isolated render target.
+
+## Surface3D.Billboard
+
+**Type:** Enumeration.
+
+**Description:**
+
+&emsp;&emsp;Billboard modes used by Surface3D.
+
+**Signature:**
+```tl
+enum Billboard
+	"None"
+	"Screen"
+	"YAxis"
+end
+```
+
+## size
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;The physical width and height in the 3D world.
+
+**Signature:**
+```tl
+size: Size
+	-- Raster size used when the subtree requires an isolated render target.
+	pixelSize: Size
+	-- Billboard mode. Default is `Billboard.None`.
+	billboard: Billboard
+	-- Whether the current frame selected the isolated render-target path.
+	const usingTexture: boolean
+```

@@ -96,7 +96,7 @@ dora-ssr://open?repo=https%3A%2F%2Fgithub.com%2FIppClub%2FDora-Example
 
 ### 下载与校验
 
-工具会显示克隆和资源校验的进度。保持 Dora 开启，直到出现**项目已导入**。仓库需要包含 Dora 的 `init` 入口；只有 TypeScript 源码的项目，运行前可能仍需在 IDE 中构建。
+工具会显示克隆和校验进度，也会下载由 Git LFS 跟踪的文件。导入器接受包含 Dora `init` 入口或 Godot `project.godot` 文件的仓库。TypeScript 编译器可用时，导入器会在校验通过后编译 TypeScript。
 
 <DocScreenshot src={progressImage} width={1120} height={1000} alt="仓库克隆进度，以及取消按钮" maxWidth={650} />
 
@@ -110,4 +110,4 @@ dora-ssr://open?repo=https%3A%2F%2Fgithub.com%2FIppClub%2FDora-Example
 
 <DocScreenshot src={readyImage} width={1120} height={1000} alt="项目导入完成，可选择在已连接的 IDE 会话中打开" maxWidth={650} />
 
-打开项目不会自动运行其中的代码。在 IDE 中打开入口文件，按需构建，再点击**运行**。仓库包含多个示例时，先选择希望运行的具体示例项目。
+点击**测试运行**可以启动仓库中的 Dora `init` 入口。只包含 `project.godot` 的仓库可以导入并在 IDE 中打开。要启用导入器的**测试运行**和 Go 的**试玩**，请在仓库中提供 Dora `init`，由它准备资源并启动 Godot 游戏。

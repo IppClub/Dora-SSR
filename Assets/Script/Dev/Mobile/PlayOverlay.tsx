@@ -163,7 +163,7 @@ export function startMobilePlayOverlay(options: PlayOverlayOptions) {
 		if (setting === "Locale") zh = string.match(App.locale, "^zh")[0] !== undefined;
 		if (setting === "Size" || setting === "Locale") render();
 	});
-	host.onAppEvent(event => { if (event === "BackButton") exit(); });
+	host.onAppEvent(event => { if (event === "BackButton" || event === "Shutdown") exit(); });
 	host.gslot("ScriptError", fail);
 	render();
 	return host;

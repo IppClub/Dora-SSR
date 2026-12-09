@@ -10,9 +10,9 @@
 
 ## 加载已有工程
 
-先用与内置运行库兼容的 Godot 编辑器打开工程，设置主场景，等素材导入完成后确认工程能运行。如果要把工程复制到 Dora 工作区，请保留目录结构，并确保副本中的素材有有效的导入缓存。如果缺少导入后的资源，用 Godot 编辑器打开副本重新导入。
+在桌面版 Dora Web IDE 中新建一个 Lua 项目。将 Godot 源工程复制到 `GodotGame` 子目录，保留场景、脚本、素材和导入元数据的相对路径，并在 `project.godot` 中配置主场景。对于 Dora 内置导入器支持的资源，可以直接使用没有 `.godot` 缓存的干净克隆。导入前请先停止 Dora 中正在运行的 Godot 游戏。
 
-在 Dora Web IDE 中新建一个 Lua 项目，按下方结构放置文件。Godot 场景和脚本的文件名以你的工程为准。
+如果 `GodotGame` 打包在只读应用资源中，先用 `Dora.Content:copy` 将它复制到 `Dora.Content.writablePath`，再把副本的上级目录加入 Dora 的资源搜索路径，让示例找到可写副本。
 
 ```text
 MyDoraGame/
@@ -27,43 +27,86 @@ MyDoraGame/
 
 ```lua title="init.lua"
 local Dora = require("Dora")
+local json = require("json")
 
 local reason = Dora.GodotNode.getUnsupportedReason()
 assert(reason == "", reason)
 
 local width, height = 640, 360
-local game = assert(
-    Dora.GodotNode("GodotGame", "", width, height, 3),
-    "Could not create GodotNode. See the Dora log."
-)
-game:addTo(Dora.Director.ui)
 
-local ready = false
-game:schedule(function()
-    local size = Dora.View.size
-    local scale = math.min(size.width / width, size.height / height)
-    game.scaleX, game.scaleY = scale, scale
+local function startGame(project)
+    local game = Dora.GodotNode(project, "", width, height, 3)
+    if not game then
+        print("Could not create GodotNode. See the Dora log.")
+        return
+    end
 
-    if game.lastError ~= "" then
-        print("Godot error: " .. game.lastError)
-        game:removeFromParent()
-        return true
+    local function fitToView()
+        local size = Dora.View.size
+        local scale = math.min(size.width / width, size.height / height)
+        game.scaleX, game.scaleY = scale, scale
     end
-    if game.running and not ready then
-        ready = true
-        print("Godot project ready")
-    end
-    return false
+
+    fitToView()
+    game:addTo(Dora.Director.ui)
+
+    local ready = false
+    game:schedule(function()
+        fitToView()
+        if game.lastError ~= "" then
+            print("Godot error: " .. game.lastError)
+            game:removeFromParent()
+            return true
+        end
+        if game.running and not ready then
+            ready = true
+            print("Godot project ready")
+        end
+        return false
+    end)
+end
+
+local projectFile = Dora.Content:getFullPath("GodotGame/project.godot")
+local sourceProject = Dora.Path:getPath(projectFile)
+Dora.thread(function()
+    Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
+        if not available then
+            print("Godot import error: " .. result)
+            return
+        end
+
+        local imported, decodeError = json.decode(result)
+        if not imported then
+            print("Godot import error: " .. tostring(decodeError))
+            return
+        end
+        if not imported.success then
+            print(imported.message or "Godot project import failed")
+            return
+        end
+
+        startGame(imported.project)
+    end, function(completed, total)
+        print(string.format("Godot import: %d/%d resources", completed, total))
+    end)
 end)
 ```
 
-Dora 通过资源搜索路径解析 `"GodotGame"`，也可以直接传入包含 `project.godot` 的目录的绝对路径。第二个参数 `""` 表示使用 `project.godot` 配置的主场景。如果要从指定场景启动，可以传入 Godot 工程内的路径，例如 `"res://levels/demo.tscn"`。
+Dora 会通过资源搜索路径找到 `GodotGame/project.godot`。`importProjectAsync` 会在源工程的 `.godot/dora-project/` 下准备可运行的副本，并复用有效缓存。先检查回调的可用标志和 JSON 中的 `success`，再将返回的 `project` 目录传给 `GodotNode`。入口用 `Dora.thread()` 调度导入，可选的进度回调会打印已处理的资源数和资源总数。省略它时，可监听全局事件 `GodotProjectImportProgress` 获取进度。命中缓存时可能直接完成。完成回调确认导入成功后再创建节点。
 
-最后三个参数分别设置输出宽度、高度和纹理缓冲数量。示例把 Sprite 等比缩放到 Dora 视图内，Godot 输出仍保持 640 × 360。启动是异步的，代码主动发送输入事件前，应等待 `game.running` 变为 `true`。
+第二个参数为空字符串时，使用 `project.godot` 配置的主场景。要启动其他场景，可以传入 `res://levels/demo.tscn` 这样的路径。最后三个参数分别设置输出宽度、高度和纹理缓冲数量。代码主动发送输入事件前，应等待 `game.running` 变为 `true`。
+
+如果工程依赖 Dora 暂不支持的格式或自定义导入器，可以先在兼容的 Godot 编辑器中导入素材。源工程已有有效导入缓存时，保留示例中解析 `sourceProject` 的两行代码，将末尾的导入调用替换为 `startGame(sourceProject)`。
+
+## 让 GodotNode 自适应屏幕
+
+选择与游戏设计宽高比一致的输出尺寸。示例把 Godot 的输出固定为 640 × 360，并用 Dora 默认的 UI 相机将节点居中显示在 `Director.ui`。`fitToView()` 取横向和纵向缩放比例中较小的值，并同时应用到两个轴。画面始终完整可见，视图与游戏宽高比不同时，两侧或上下会留出空白。
+
+缩放计算使用 `Dora.View.size`。它返回渲染像素尺寸，在高 DPI 屏幕上可能与逻辑窗口尺寸不同。示例在挂载节点前计算缩放，每帧更新一次以跟随窗口尺寸变化。将这次等比适配放在 Dora 端，Godot 视口继续使用设置好的输出尺寸。
 
 ## 加载导出的 PCK
 
-在 Godot 编辑器中打开**项目 → 导出**，选择目标平台的预设，再用 **导出 PCK/ZIP** 保存一个 `.pck` 文件。导出时包含要运行的场景及其依赖资源。把 `game.pck` 放在 `init.lua` 同级，然后把构造调用改成 `Dora.GodotNode("game.pck", "", width, height, 3)`。启动状态的检查方式相同。
+在 Godot 编辑器中打开**项目 → 导出**，选择目标平台的预设，再用 **导出 PCK/ZIP** 保存一个 `.pck` 文件。导出时包含要运行的场景及其依赖资源。把 `game.pck` 放在 `init.lua` 同级。把示例中 `startGame` 函数定义之后的代码替换为 `startGame("game.pck")`，即可沿用相同的屏幕适配和启动状态检查。
 
 ## 排查启动问题与切换工程
 
@@ -71,4 +114,4 @@ Dora 通过资源搜索路径解析 `"GodotGame"`，也可以直接传入包含 
 - 如果构造函数返回 `nil`，检查 Dora 日志、工程目录或 PCK 路径以及输出参数。如果节点已经创建但启动失败，查看 `lastError` 和**查看日志**中的 `[Godot]` 消息，优先检查主场景路径和资源导入。
 - `game:restart()` 会重新加载当前场景并保留 Autoload。要在同一个 Dora 进程中加载另一个工程，先等待 `game:unloadAsync(callback)` 的回调报告成功，再创建下一个 GodotNode。支持卸载的后端见 API 参考。
 
-输入和生命周期方法见 [GodotNode](/docs/api/Class/GodotNode)，构造参数见 [GodotNode 类对象](/docs/api/Class%20Object/GodotNode)。
+输入和生命周期方法见 [GodotNode](/docs/api/Class/GodotNode)，构造参数和工程导入接口见 [GodotNode 类对象](/docs/api/Class%20Object/GodotNode)。

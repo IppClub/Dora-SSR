@@ -17,7 +17,7 @@ local record VideoNode
 	resume: function(self: VideoNode)
 
 	-- Whether the video is currently paused.
-	readonly paused: boolean
+	const paused: boolean
 
 	-- Starts or resumes both tracks; restarts from zero after the end.
 	play: function(self: VideoNode)
@@ -29,13 +29,13 @@ local record VideoNode
 	rewind: function(self: VideoNode)
 
 	-- Current playback position in seconds.
-	readonly currentTime: number
+	const currentTime: number
 
 	-- Total playback duration in seconds, the longer of the audio and video tracks.
-	readonly duration: number
+	const duration: number
 
 	-- Whether playback is requested in the running scene and has not paused or ended. Includes buffering.
-	readonly playing: boolean
+	const playing: boolean
 end
 
 -- A class for creating VideoNode objects.

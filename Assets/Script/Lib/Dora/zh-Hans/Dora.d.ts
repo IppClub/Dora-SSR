@@ -3978,7 +3978,7 @@ class View3D extends Node {
 	hdrOutput: boolean;
 
 	/** 添加3D子节点到场景根节点。 */
-	addChild(child: Node3D): void;
+	addChild(child: Node3D, order?: number, tag?: string): void;
 	addChild(child: Node, order?: number, tag?: string): void;
 
 	/** 返回穿过视图坐标点的拾取射线世界坐标起点。 */
@@ -4245,6 +4245,14 @@ export {Material3D as Material3DType};
 export namespace Material3D {
 	export type Type = Material3D;
 }
+
+interface Material3DClass {
+	readonly Opaque: MaterialAlphaMode3D.Opaque;
+	readonly Mask: MaterialAlphaMode3D.Mask;
+	readonly Blend: MaterialAlphaMode3D.Blend;
+}
+const material3DClass: Material3DClass;
+export {material3DClass as Material3D};
 
 
 /** glTF/GLB 模型节点，动画和材质按实例管理。 */
@@ -4588,6 +4596,9 @@ class SpotLight3D extends Node3D {
 	/** 外锥半角（度）。 */
 	outerAngle: number;
 }
+
+export {SpotLight3D as SpotLight3DType};
+export namespace SpotLight3D { export type Type = SpotLight3D; }
 
 interface SpotLight3DClass {
 	(this: void): SpotLight3D;
@@ -8928,6 +8939,8 @@ interface GodotNodeClass {
     checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
     importAssetAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** 使用内置运行库准备可写目录中的 Godot 源工程。可选进度回调接收本次导入已处理的资源数和资源总数。省略进度回调时，进度通过全局 GodotProjectImportProgress 事件发送。 */
+    importProjectAsync(directory: string, callback: (this: void, available: boolean, result: string) => void, progress?: (this: void, completed: number, total: number) => void): void;
     /** Read an active matching project without script getters/calls. options/result are bounded JSON; no game is started or restarted. */
     inspectRuntimeSceneAsync(project: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Read saved .tscn metadata through the bundled runtime without loading resources or executing scripts. options/result are JSON. */
@@ -8996,6 +9009,20 @@ export const enum TypeName {
 	Node3D = "Node3D",
 	View3D = "View3D",
 	Model3D = "Model3D",
+	Body3D = "Body3D",
+	BodyDef3D = "BodyDef3D",
+	CharacterController3D = "CharacterController3D",
+	Constraint3D = "Constraint3D",
+	DirectionalLight3D = "DirectionalLight3D",
+	FixtureDef3D = "FixtureDef3D",
+	Material3D = "Material3D",
+	Particle3D = "Particle3D",
+	PhysicsWorld3D = "PhysicsWorld3D",
+	PointLight3D = "PointLight3D",
+	SpotLight3D = "SpotLight3D",
+	Surface3D = "Surface3D",
+	Trail3D = "Trail3D",
+	Tween3D = "Tween3D",
 	RenderTarget = "RenderTarget",
 	Buffer = "Buffer",
 	ClipNode = "ClipNode",
@@ -9055,6 +9082,20 @@ export interface TypeMap {
 	[TypeName.Node3D]: Node3D;
 	[TypeName.View3D]: View3D;
 	[TypeName.Model3D]: Model3D;
+	[TypeName.Body3D]: Body3D;
+	[TypeName.BodyDef3D]: BodyDef3D;
+	[TypeName.CharacterController3D]: CharacterController3D;
+	[TypeName.Constraint3D]: Constraint3D;
+	[TypeName.DirectionalLight3D]: DirectionalLight3D;
+	[TypeName.FixtureDef3D]: FixtureDef3D;
+	[TypeName.Material3D]: Material3D;
+	[TypeName.Particle3D]: Particle3D;
+	[TypeName.PhysicsWorld3D]: PhysicsWorld3D;
+	[TypeName.PointLight3D]: PointLight3D;
+	[TypeName.SpotLight3D]: SpotLight3D;
+	[TypeName.Surface3D]: Surface3D;
+	[TypeName.Trail3D]: Trail3D;
+	[TypeName.Tween3D]: Tween3D;
 	[TypeName.RenderTarget]: RenderTarget;
 	[TypeName.Buffer]: Buffer;
 	[TypeName.ClipNode]: ClipNode;
@@ -9271,7 +9312,7 @@ interface HttpClient {
 	 * @param json 要发送的JSON文本。
 	 * @param timeout [可选] 请求的超时时间（以秒为单位）。默认为5。
 	 * @param partCallback [可选] 当收到部分响应内容时调用。返回 `true` 可提前停止并取消请求。
-	 * @param callback 请求完成时调用。参数为完整响应文本；如果请求失败或被取消则为 `undefined`。
+	 * @param callback 请求完成时调用。未传入分块回调且请求成功时，参数为响应正文。流式请求成功时，参数为空字符串。失败或取消时，参数为 `undefined`。
 	 * @returns 请求句柄。如果请求无法发起则返回 `0`。
 	 */
 	post(url: string, headers: string[], json: string, timeout: number | undefined, partCallback: ((this: void, data: string) => boolean) | undefined, callback: (this: void, data: string | undefined) => void): number;
@@ -9290,7 +9331,7 @@ interface HttpClient {
 	 * @param json 要发送的JSON文本。
 	 * @param timeout [可选] 请求的超时时间（以秒为单位）。默认为5。
 	 * @param partCallback [可选] 当收到部分响应内容时调用。返回 `true` 可提前停止并取消请求。
-	 * @returns 响应文本，如果请求失败则返回 `undefined`。
+	 * @returns 成功时返回响应正文。如果传入了分块回调，成功时返回空字符串。失败或取消时返回 `undefined`。
 	 */
 	postAsync(url: string, headers: string[], json: string, timeout?: number, partCallback?: (this: void, data: string) => boolean): string | undefined;
 	/**

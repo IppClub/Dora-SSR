@@ -3,3 +3,28 @@
 **Description:**
 
 &emsp;&emsp;A typed input action event emitted by an input manager.
+
+## action
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;The action name.
+
+**Signature:**
+```tl
+action: string
+	-- The context name that owns the action.
+	context: string
+	-- The trigger state.
+	state: string
+	-- The trigger progress.
+	progress: number
+	-- The trigger value.
+	value: InputValue
+	-- The trigger that emitted the event.
+	trigger: any
+	-- The input manager that emitted the event.
+	inputManager: any
+```

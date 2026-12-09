@@ -22,6 +22,9 @@ local record DirectionalLight3D
 
 	-- 以阴影贴图 texel 为单位的阴影过滤半径。设为零会关闭过滤。
 	shadowSoftness: number
+
+	-- 方向光阴影距离相机的最远距离。
+	shadowDistance: number
 end
 
 local record DirectionalLight3DClass

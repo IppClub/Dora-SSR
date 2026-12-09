@@ -3983,7 +3983,7 @@ class View3D extends Node {
 	hdrOutput: boolean;
 
 	/** Adds a 3D child node to the scene root. */
-	addChild(child: Node3D): void;
+	addChild(child: Node3D, order?: number, tag?: string): void;
 	addChild(child: Node, order?: number, tag?: string): void;
 
 	/** Returns the world-space origin of the picking ray through a view point. */
@@ -4252,6 +4252,14 @@ export {Material3D as Material3DType};
 export namespace Material3D {
 	export type Type = Material3D;
 }
+
+interface Material3DClass {
+	readonly Opaque: MaterialAlphaMode3D.Opaque;
+	readonly Mask: MaterialAlphaMode3D.Mask;
+	readonly Blend: MaterialAlphaMode3D.Blend;
+}
+const material3DClass: Material3DClass;
+export {material3DClass as Material3D};
 
 
 /** A glTF/GLB model node with per-instance animation and materials. */
@@ -4595,6 +4603,9 @@ class SpotLight3D extends Node3D {
 	/** Outer cone half-angle in degrees. */
 	outerAngle: number;
 }
+
+export {SpotLight3D as SpotLight3DType};
+export namespace SpotLight3D { export type Type = SpotLight3D; }
 
 interface SpotLight3DClass {
 	(this: void): SpotLight3D;
@@ -8937,6 +8948,8 @@ interface GodotNodeClass {
     checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
     importAssetAsync(project: string, file: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
+    /** Prepare a writable Godot source project with the embedded runtime. The optional progress callback receives the processed and total resource counts for this request. With no callback, progress is sent through the global GodotProjectImportProgress event. */
+    importProjectAsync(directory: string, callback: (this: void, available: boolean, result: string) => void, progress?: (this: void, completed: number, total: number) => void): void;
     /** Read an active matching project without script getters/calls. options/result are bounded JSON; no game is started or restarted. */
     inspectRuntimeSceneAsync(project: string, options: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Read saved .tscn metadata through the bundled runtime without loading resources or executing scripts. options/result are JSON. */
@@ -9005,6 +9018,20 @@ export const enum TypeName {
 	Node3D = "Node3D",
 	View3D = "View3D",
 	Model3D = "Model3D",
+	Body3D = "Body3D",
+	BodyDef3D = "BodyDef3D",
+	CharacterController3D = "CharacterController3D",
+	Constraint3D = "Constraint3D",
+	DirectionalLight3D = "DirectionalLight3D",
+	FixtureDef3D = "FixtureDef3D",
+	Material3D = "Material3D",
+	Particle3D = "Particle3D",
+	PhysicsWorld3D = "PhysicsWorld3D",
+	PointLight3D = "PointLight3D",
+	SpotLight3D = "SpotLight3D",
+	Surface3D = "Surface3D",
+	Trail3D = "Trail3D",
+	Tween3D = "Tween3D",
 	RenderTarget = "RenderTarget",
 	Buffer = "Buffer",
 	ClipNode = "ClipNode",
@@ -9064,6 +9091,20 @@ export interface TypeMap {
 	[TypeName.Node3D]: Node3D;
 	[TypeName.View3D]: View3D;
 	[TypeName.Model3D]: Model3D;
+	[TypeName.Body3D]: Body3D;
+	[TypeName.BodyDef3D]: BodyDef3D;
+	[TypeName.CharacterController3D]: CharacterController3D;
+	[TypeName.Constraint3D]: Constraint3D;
+	[TypeName.DirectionalLight3D]: DirectionalLight3D;
+	[TypeName.FixtureDef3D]: FixtureDef3D;
+	[TypeName.Material3D]: Material3D;
+	[TypeName.Particle3D]: Particle3D;
+	[TypeName.PhysicsWorld3D]: PhysicsWorld3D;
+	[TypeName.PointLight3D]: PointLight3D;
+	[TypeName.SpotLight3D]: SpotLight3D;
+	[TypeName.Surface3D]: Surface3D;
+	[TypeName.Trail3D]: Trail3D;
+	[TypeName.Tween3D]: Tween3D;
 	[TypeName.RenderTarget]: RenderTarget;
 	[TypeName.Buffer]: Buffer;
 	[TypeName.ClipNode]: ClipNode;
@@ -9280,7 +9321,7 @@ interface HttpClient {
 	 * @param json The JSON data to send in the request body.
 	 * @param timeout [optional] The timeout in seconds for the request. Defaults to 5.
 	 * @param partCallback [optional] Called when response chunks arrive. Return `true` to stop and cancel the request early.
-	 * @param callback Called when the request finishes. It receives the full response body text, or `undefined` if the request fails or is cancelled.
+	 * @param callback Receives the response body on success without a chunk callback, an empty string on streaming success, or `undefined` on failure or cancellation.
 	 * @returns The request handle. Returns `0` if the request cannot be scheduled.
 	 */
 	post(url: string, headers: string[], json: string, timeout: number | undefined, partCallback: ((this: void, data: string) => boolean) | undefined, callback: (this: void, data: string | undefined) => void): number;
@@ -9299,7 +9340,7 @@ interface HttpClient {
 	 * @param json The JSON data to send in the request body.
 	 * @param timeout [optional] The timeout in seconds for the request. Defaults to 5.
 	 * @param partCallback [optional] Called when response chunks arrive. Return `true` to stop and cancel the request early.
-	 * @returns The response body text, or `undefined` if the request fails.
+	 * @returns The response body on success without a chunk callback, an empty string on streaming success, or `undefined` on failure or cancellation.
 	 */
 	postAsync(url: string, headers: string[], json: string, timeout?: number, partCallback?: (this: void, data: string) => boolean): string | undefined;
 	/**

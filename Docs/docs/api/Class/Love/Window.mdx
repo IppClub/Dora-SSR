@@ -4,6 +4,21 @@
 
 &emsp;&emsp;Provides an interface for modifying and retrieving information about the program's window.
 
+## getWidth
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Deprecated aliases for the current window dimensions.
+
+**Signature:**
+```tl
+getWidth: function(): integer
+	getHeight: function(): integer
+	getDimensions: function(): integer, integer
+```
+
 ## getDesktopDimensions
 
 **Type:** Function.
@@ -314,14 +329,14 @@ setMode: function(width: integer, height: integer, settings?: WindowMode): boole
 
 **Signature:**
 ```tl
-updateMode: function(settings: WindowModeSettings): boolean
+updateMode: function(settings: WindowMode): boolean
 ```
 
 **Parameters:**
 
 | Parameter | Type | Description |
 | --- | --- | --- |
-| settings | WindowModeSettings | The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode. |
+| settings | WindowMode | The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode. |
 
 **Returns:**
 
@@ -343,7 +358,7 @@ updateMode: function(settings: WindowModeSettings): boolean
 
 **Signature:**
 ```tl
-updateMode: function(width: number, height: integer, settings?: WindowModeSettings): boolean
+updateMode: function(width: number, height: integer, settings?: WindowMode): boolean
 ```
 
 **Parameters:**
@@ -352,7 +367,7 @@ updateMode: function(width: number, height: integer, settings?: WindowModeSettin
 | --- | --- | --- |
 | width | number | Window width. |
 | height | integer | Window height. |
-| settings | WindowModeSettings | The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode. |
+| settings | WindowMode | The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode. |
 
 **Returns:**
 

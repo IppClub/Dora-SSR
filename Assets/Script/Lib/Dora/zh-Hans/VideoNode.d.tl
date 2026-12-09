@@ -17,7 +17,7 @@ local record VideoNode
 	resume: function(self: VideoNode)
 
 	-- 视频当前是否暂停。
-	readonly paused: boolean
+	const paused: boolean
 
 	-- 开始或继续音画播放；已结束时从头播放。
 	play: function(self: VideoNode)
@@ -29,13 +29,13 @@ local record VideoNode
 	rewind: function(self: VideoNode)
 
 	-- 当前播放位置，单位为秒。
-	readonly currentTime: number
+	const currentTime: number
 
 	-- 总播放时长，单位为秒，取音画两条轨道中的较长时长。
-	readonly duration: number
+	const duration: number
 
 	-- 节点在运行场景中请求播放且未暂停、未结束，包括缓冲过程。
-	readonly playing: boolean
+	const playing: boolean
 end
 
 -- 用于创建 VideoNode 实例的类。

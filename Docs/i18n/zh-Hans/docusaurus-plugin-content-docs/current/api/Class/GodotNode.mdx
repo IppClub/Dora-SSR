@@ -6,21 +6,100 @@
 
 **类对象：** [GodotNode 类](/docs/api/Class%20Object/GodotNode)。
 
-## 字段
-
-以下字段均为只读。
-
-| 名称 | 类型 | 描述 |
-| --- | --- | --- |
-| projectPath | string | 解析后的 Godot 项目目录或 `.pck` 路径。 |
-| sceneFile | string | 请求的场景路径；空字符串表示项目主场景。 |
-| lastError | string | 最近一次运行错误；未报告错误时为空。 |
-| running | boolean | 是否已完成异步启动且节点处于活动状态。 |
-| paused | boolean | 请求的场景暂停状态。 |
-| unloaded | boolean | 项目是否已成功卸载。仅有 `running == false` 不代表卸载完成。 |
-| viewportSize | Size | 当前输出分辨率，单位为像素；尺寸调整生效时更新。 |
+**继承自：**[Sprite](/docs/api/Class/Sprite)。
 
 继承的 `texture` 会随渲染更新，保留纹理引用并不会生成截图。自定义着色效果和混合模式需处理预乘透明度。
+
+## projectPath
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;解析后的 Godot 工程目录或导出的 `.pck` 文件路径。
+
+**签名：**
+```tl
+const projectPath: string
+```
+
+## sceneFile
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;请求加载的场景路径。空字符串表示使用工程的主场景。
+
+**签名：**
+```tl
+const sceneFile: string
+```
+
+## lastError
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;最近一次启动或运行错误。空字符串表示尚未报告错误。
+
+**签名：**
+```tl
+const lastError: string
+```
+
+## running
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;Godot 工程是否已完成异步启动并处于活动状态。
+
+**签名：**
+```tl
+const running: boolean
+```
+
+## paused
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;Godot 场景树被请求进入的暂停状态。
+
+**签名：**
+```tl
+const paused: boolean
+```
+
+## unloaded
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;Godot 工程是否已成功卸载。
+
+**签名：**
+```tl
+const unloaded: boolean
+```
+
+## viewportSize
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;当前输出分辨率，单位为像素。分辨率调整生效后更新。
+
+**签名：**
+```tl
+const viewportSize: Size
+```
 
 ## unloadAsync
 

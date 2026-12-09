@@ -1,5 +1,5 @@
 local Node3D = require("Node3D").Type
-local Color3 = require("Color3")
+local Color3 = require("Color3").Type
 
 -- A point light whose position follows its world transform.
 local record PointLight3D

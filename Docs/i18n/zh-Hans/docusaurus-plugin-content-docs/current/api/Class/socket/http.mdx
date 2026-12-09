@@ -3,3 +3,24 @@
 **描述：**
 
 &emsp;&emsp;阻塞式 HTTP/1.1 客户端；HTTPS 由 Dora 的 XRT 客户端提供。
+
+## TIMEOUT
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;以秒为单位的连接超时时间。
+
+**签名：**
+```tl
+TIMEOUT: number
+	-- 默认 User-Agent 请求头。
+	USERAGENT: string
+	-- 可选的代理 URL。
+	PROXY: string
+	-- 执行简单 URL 形式的请求，返回正文、状态码、响应头和状态行。
+	request: function(url: string, body?: string): string | nil, integer | string, {string: string} | nil, string | nil
+	-- 执行请求表形式的请求，可通过 LTN12 流式传输数据。
+	request: function(request: Request): integer | nil, integer | string, {string: string} | nil, string | nil
+```

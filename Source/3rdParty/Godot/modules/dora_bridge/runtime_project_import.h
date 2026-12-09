@@ -1,0 +1,462 @@
+// Directory discovery and isolated project caches for the embedded importer.
+#pragma once
+
+#include "core/version.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <fstream>
+#include <future>
+#include <iomanip>
+#include <iterator>
+#include <map>
+#include <memory>
+#include <vector>
+
+namespace DoraGodotAssetImport {
+namespace fs = std::filesystem;
+
+inline String resource_path(const fs::path &path) {
+	const auto utf8 = path.generic_u8string();
+	return String::utf8(reinterpret_cast<const char *>(utf8.c_str()));
+}
+
+inline bool hidden_directory(const fs::path &path) {
+	const auto name = path.filename().native();
+	return (!name.empty() && name.front() == '.') || path.filename() == "node_modules";
+}
+
+// A project at the requested root takes precedence. Stop descending on a
+// project boundary so subprojects do not count as competing candidates.
+inline void find_projects(const fs::path &directory, std::vector<fs::path> &projects, std::error_code &error) {
+	if (fs::is_regular_file(fs::symlink_status(directory / "project.godot", error))) {
+		projects.push_back(directory);
+		return;
+	}
+	if (error == std::errc::no_such_file_or_directory) error.clear();
+	for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
+		if (fs::is_directory(it->symlink_status(error)) && !hidden_directory(it->path())) {
+			find_projects(it->path(), projects, error);
+		}
+	}
+}
+
+struct ProjectAsset {
+	fs::path relative;
+	Dictionary settings;
+	String uid;
+	bool model = false;
+	String cached_output;
+};
+
+inline constexpr const char *cache_version = "Dora project cache v2 " GODOT_VERSION_FULL_CONFIG;
+inline constexpr const char *inputs_name = ".dora-import-inputs";
+using ImportClock = std::chrono::steady_clock;
+
+struct ProjectImport {
+	std::string request;
+	fs::path source, prepared, staging, marker;
+	String digest;
+	std::map<fs::path, String> hashes;
+	std::vector<ProjectAsset> assets;
+	std::vector<String> outputs;
+	std::atomic<bool> cancelled{false};
+	std::future<String> planning;
+	bool owned = false;
+	bool cached = false;
+	bool loaded = false;
+	size_t next = 0;
+	int imported = 0;
+
+	explicit ProjectImport(std::string path) : request(std::move(path)) {}
+
+	~ProjectImport() {
+		if (planning.valid()) {
+			cancelled = true;
+			planning.wait();
+		}
+		if (!staging.empty()) {
+			std::error_code error;
+			fs::remove_all(staging, error);
+		}
+	}
+
+	bool load_cached_metadata(const fs::path &sidecar, ConfigFile &metadata) const {
+		std::error_code error;
+		const auto previous_sidecar = prepared / sidecar;
+		if (!fs::is_regular_file(fs::symlink_status(previous_sidecar, error))) return false;
+		const auto resolved_sidecar = fs::canonical(previous_sidecar, error);
+		return !error && inside(prepared, resolved_sidecar) && metadata.load(resource_path(resolved_sidecar)) == OK &&
+				int(metadata.get_value("dora", "import_version", 0)) == 1;
+	}
+
+	String seed_cached_asset(const fs::path &relative, const fs::path &sidecar, const fs::path &destination_cache,
+			ConfigFile &metadata) const {
+		if (String(metadata.get_value("dora", "source_sha256", String())) != hashes.at(relative) ||
+				metadata.get_value("dora", "settings", Dictionary()).get_type() != Variant::DICTIONARY) return {};
+		const String path = metadata.get_value("remap", "path", String());
+		const String local = "res://" + resource_path(relative);
+		const String ext = local.get_extension().to_lower();
+		const String suffix = ext == "ogg" ? "oggvorbisstr" : ext == "mp3" ? "mp3str" : "res";
+		const String expected = "res://.godot/imported/" + local.get_file() + "-" + local.md5_text() + "." + suffix;
+		if (path != expected || ResourceUID::get_singleton()->text_to_id(metadata.get_value("remap", "uid", String())) ==
+				ResourceUID::INVALID_ID) return {};
+		std::error_code error;
+		const auto output = fs::u8path(path.get_file().utf8().get_data());
+		const auto previous_output = prepared / ".godot" / "imported" / output;
+		if (!fs::is_regular_file(fs::symlink_status(previous_output, error))) return {};
+		const auto resolved_output = fs::canonical(previous_output, error);
+		if (error || !inside(prepared, resolved_output)) return {};
+		const auto staged_output = destination_cache / output;
+		if (!fs::copy_file(resolved_output, staged_output, error)) return {};
+		const auto output_hash = FileAccess::get_sha256(resource_path(staged_output));
+		if (output_hash.is_empty() || String(metadata.get_value("dora", "output_sha256", String())) != output_hash) return {};
+		if (metadata.save(resource_path(staging / sidecar)) != OK) return {};
+		return path.trim_prefix("res://");
+	}
+
+	String prepare() {
+		std::error_code error;
+		const auto root = fs::canonical(fs::u8path(request), error);
+		if (error || !fs::is_directory(root, error)) return "Invalid project directory";
+
+		std::vector<fs::path> projects;
+		find_projects(root, projects, error);
+		if (error) return "Cannot scan directory for Godot projects";
+		if (projects.empty()) return "No project.godot found";
+		const auto depth = [](const fs::path &path) { return std::distance(path.begin(), path.end()); };
+		const auto nearest = depth(*std::min_element(projects.begin(), projects.end(),
+				[&](const fs::path &a, const fs::path &b) { return depth(a) < depth(b); }));
+		projects.erase(std::remove_if(projects.begin(), projects.end(),
+				[&](const fs::path &path) { return depth(path) > nearest; }), projects.end());
+		if (projects.size() != 1) {
+			std::sort(projects.begin(), projects.end());
+			String message = "Multiple Godot projects found. Choose one directory:";
+			for (const auto &project : projects) message += "\n" + resource_path(project.lexically_relative(root));
+			return message;
+		}
+
+		source = projects.front();
+
+		const auto cache = source / ".godot";
+		prepared = cache / "dora-project";
+		marker = prepared / ".dora-source-snapshot";
+		for (const auto &path : {cache, prepared, marker}) {
+			if (fs::is_symlink(fs::symlink_status(path, error))) return "Godot cache path is a symlink";
+			if (error && error != std::errc::no_such_file_or_directory) return "Cannot inspect Godot cache";
+			error.clear();
+		}
+
+		std::vector<fs::path> files;
+		for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
+			const auto status = it->symlink_status(error);
+			if (fs::is_directory(status) && hidden_directory(it->path())) it.disable_recursion_pending();
+			if (fs::is_regular_file(status)) files.push_back(it->path().lexically_relative(source));
+		}
+		if (error) return "Cannot scan Godot project files";
+		std::sort(files.begin(), files.end());
+		String signature = "Dora project import v1\n";
+		for (const auto &relative : files) {
+			if (cancelled) return "Godot project import cancelled";
+			const auto hash = FileAccess::get_sha256(resource_path(source / relative));
+			if (hash.is_empty()) return "Cannot read source file: " + resource_path(relative);
+			hashes.emplace(relative, hash);
+			signature += resource_path(relative) + ":" + hash + "\n";
+		}
+		const String legacy_digest = signature.sha256_text();
+		digest = (String(cache_version) + "\n" + legacy_digest).sha256_text();
+		// The snapshot is published last. Its output list lets a missing generated
+		// resource invalidate the cache even when the original inputs stayed intact.
+		bool reusable = false;
+		if (fs::is_regular_file(marker, error)) {
+			std::ifstream snapshot(marker);
+			std::string version;
+			std::getline(snapshot, version);
+			reusable = version == cache_version;
+			owned = version.rfind("Dora project cache v2 ", 0) == 0 || version == "Dora project cache v1";
+		}
+		if (owned) {
+			std::ifstream snapshot(marker);
+			std::string line;
+			std::getline(snapshot, line);
+			std::getline(snapshot, line);
+			bool complete = line == (reusable ? digest : legacy_digest).utf8().get_data();
+			while (complete && std::getline(snapshot, line)) {
+				const auto file = fs::weakly_canonical(prepared / fs::u8path(line), error);
+				complete = !error && inside(prepared, file) && fs::is_regular_file(file, error);
+			}
+			for (const auto &relative : files) {
+				if (!complete || relative.extension() == ".import") continue;
+				complete = fs::is_regular_file(fs::symlink_status(prepared / relative, error));
+			}
+			if (complete && snapshot.eof()) {
+				cached = true;
+				return {};
+			}
+		}
+		error.clear();
+		if (fs::exists(prepared, error) && !owned) return "The Dora project cache directory is already in use";
+		error.clear();
+		fs::create_directories(cache, error);
+		staging = cache / ("dora-project-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+		if (error || !fs::create_directory(staging, error)) {
+			staging.clear();
+			return "Cannot create an isolated Godot project cache";
+		}
+		if (cancelled) return "Godot project import cancelled";
+		const auto destination_cache = staging / ".godot" / "imported";
+		fs::create_directories(destination_cache, error);
+		if (error) return "Cannot create Godot import cache";
+
+		std::map<fs::path, String> previous;
+		if (reusable && fs::is_regular_file(fs::symlink_status(prepared / inputs_name, error))) {
+			std::ifstream inputs(prepared / inputs_name);
+			std::string path, hash;
+			while (inputs >> std::quoted(path) >> hash) {
+				previous.emplace(fs::u8path(path), String::utf8(hash.c_str()));
+			}
+		}
+		const auto unchanged = [&](const fs::path &path) {
+			const auto current = hashes.find(path);
+			const auto old = previous.find(path);
+			if (current == hashes.end()) return old == previous.end();
+			return old != previous.end() && current->second == old->second;
+		};
+		for (const auto &relative : files) {
+			if (cancelled) return "Godot project import cancelled";
+			if (relative.extension() == ".import") continue;
+			const auto destination = staging / relative;
+			fs::create_directories(destination.parent_path(), error);
+			if (error || !fs::copy_file(source / relative, destination, error)) return "Cannot copy project file" ": " + resource_path(relative);
+
+			if (FileAccess::get_sha256(resource_path(destination)) != hashes.at(relative)) {
+				return "Source file changed during Godot import: " + resource_path(relative);
+			}
+
+			const String ext = resource_path(relative.extension()).to_lower();
+			const bool model = ext == ".gltf" || ext == ".glb";
+			const bool supported = model || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" ||
+					ext == ".svg" || ext == ".bmp" || ext == ".tga" || ext == ".wav" || ext == ".ogg" || ext == ".mp3" ||
+					ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2" || ext == ".fnt";
+			auto sidecar = relative;
+			sidecar += ".import";
+			Ref<ConfigFile> metadata;
+			metadata.instantiate();
+			const auto sidecarStatus = fs::symlink_status(source / sidecar, error);
+			const bool has_metadata = fs::is_regular_file(sidecarStatus);
+			if (has_metadata && metadata->load(resource_path(source / sidecar)) != OK) return "Cannot read Godot import settings" ": " + resource_path(relative);
+			if (has_metadata != (hashes.count(sidecar) != 0) ||
+					(has_metadata && FileAccess::get_sha256(resource_path(source / sidecar)) != hashes.at(sidecar))) {
+				return "Import settings changed during Godot import: " + resource_path(relative);
+			}
+			const String importer = metadata->get_value("remap", "importer", String());
+			if (importer == "skip" || importer == "keep") {
+				if (!fs::copy_file(source / sidecar, staging / sidecar, error)) return "Cannot copy Godot import settings" ": " + resource_path(relative);
+				continue;
+			}
+			if (!supported) {
+				if (has_metadata) return "This Godot import format is not supported by Dora" ": " + resource_path(relative);
+				continue;
+			}
+			Dictionary settings;
+			if (bool(metadata->get_value("params", "mipmaps/generate", false))) settings["mipmaps"] = true;
+			if (bool(metadata->get_value("params", "loop", false)) || int(metadata->get_value("params", "edit/loop_mode", 0)) == 2) {
+				settings["loop"] = true;
+				if (ext != ".wav") settings["loopOffsetSeconds"] = metadata->get_value("params", "loop_offset", 0.0);
+			}
+			String uid = metadata->get_value("remap", "uid", String());
+			String cached_output;
+			ConfigFile previous_metadata;
+			if (owned && load_cached_metadata(sidecar, previous_metadata)) {
+				const String previous_uid = previous_metadata.get_value("remap", "uid", String());
+				// Models and bitmap fonts may read other files during conversion.
+				if ((uid.is_empty() || uid == previous_uid) && !model && ext != ".fnt" &&
+						unchanged(relative) && unchanged(sidecar)) {
+					cached_output = seed_cached_asset(relative, sidecar, destination_cache, previous_metadata);
+				}
+				if (uid.is_empty()) uid = previous_uid;
+			}
+			assets.push_back({ relative, settings, uid, model, cached_output });
+		}
+		std::stable_partition(assets.begin(), assets.end(), [](const ProjectAsset &asset) { return !asset.model; });
+		return {};
+	}
+
+	const char *progress() const {
+		Dictionary value;
+		value["success"] = true;
+		value["status"] = "pending";
+		value["completed"] = int64_t(next);
+		value["total"] = int64_t(assets.size());
+		result = JSON::stringify(value).utf8().get_data();
+		return result.c_str();
+	}
+
+	const char *success() const {
+		Dictionary value;
+		value["success"] = true;
+		value["sourceProject"] = resource_path(source);
+		value["project"] = resource_path(prepared);
+		value["imported"] = imported;
+		value["reused"] = int64_t(next) - imported;
+		value["cached"] = cached;
+		result = JSON::stringify(value).utf8().get_data();
+		return result.c_str();
+	}
+
+	String convert_next() {
+		const auto &asset = assets[next];
+		if (!asset.cached_output.is_empty()) {
+			const String relative = resource_path(asset.relative);
+			register_import_uid(ResourceUID::get_singleton()->text_to_id(asset.uid), "res://" + relative);
+			outputs.push_back(asset.cached_output);
+			outputs.push_back(relative + ".import");
+			++next;
+			return {};
+		}
+		const auto destination = resource_path(staging / asset.relative);
+		if (!asset.uid.is_empty()) {
+			ConfigFile seed;
+			seed.set_value("remap", "uid", asset.uid);
+			seed.set_value("dora", "import_version", 1);
+			if (seed.save(destination + ".import") != OK) return "Cannot preserve Godot resource UID: " + destination;
+		}
+		Dictionary options;
+		options["settings"] = asset.settings;
+		const auto encoded = JSON::stringify(options).utf8();
+		const char *converted = convert(staging.u8string().c_str(), destination.utf8().get_data(), encoded.get_data(), false);
+		const Dictionary response = JSON::parse_string(String::utf8(converted));
+		if (!bool(response["success"])) return response["message"];
+		if (String(response["status"]) == "imported") ++imported;
+		outputs.push_back(String(response["output"]).trim_prefix("res://"));
+		outputs.push_back(resource_path(asset.relative) + ".import");
+		++next;
+		return {};
+	}
+
+	String publish() const {
+		std::ofstream inputs(staging / inputs_name);
+		for (const auto &[path, hash] : hashes) {
+			inputs << std::quoted(path.generic_u8string()) << " " << hash.utf8().get_data() << "\n";
+		}
+		inputs.close();
+		if (!inputs) return "Cannot save Godot source fingerprints";
+
+		std::ofstream snapshot(staging / marker.filename());
+		snapshot << cache_version << "\n" << digest.utf8().get_data() << "\n";
+		if (!assets.empty()) snapshot << ".godot/uid_cache.bin\n";
+		snapshot << inputs_name << "\n";
+		for (const auto &output : outputs) snapshot << output.utf8().get_data() << "\n";
+		snapshot.close();
+		if (!snapshot) return "Cannot save Dora project snapshot";
+
+		// Keep the last complete snapshot available if promotion fails.
+		std::error_code error;
+		auto backup = staging;
+		backup += ".previous";
+		if (owned) {
+			fs::rename(prepared, backup, error);
+			if (error) return "Cannot preserve previous Dora project cache";
+		}
+		fs::rename(staging, prepared, error);
+		if (error) {
+			if (owned) {
+				std::error_code restore_error;
+				fs::rename(backup, prepared, restore_error);
+				if (restore_error) return "Cannot publish cache; previous cache remains at " + resource_path(backup);
+			}
+			return "Cannot publish Dora project cache";
+		}
+		if (owned) fs::remove_all(backup, error);
+		return {};
+	}
+};
+
+inline std::unique_ptr<ProjectImport> project_import;
+
+template <class Runtime>
+inline void cancel_project_import(Runtime &runtime) {
+	if (!project_import) return;
+	if (project_import->loaded) DoraGodotProject::unload(runtime.instance);
+	project_import.reset();
+}
+
+template <class Runtime, class Boot>
+inline const char *import_project(Runtime &runtime, const DoraGodotConfig *config, const char *options, Boot boot) {
+	const String input = String::utf8(config->project_path);
+	const String action = String::utf8(options ? options : "");
+	const bool sliced = action == "begin" || action == "step" || action == "cancel";
+	if (action == "cancel") {
+		if (project_import) {
+			project_import->cancelled = true;
+			if (project_import->planning.valid() &&
+					project_import->planning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+				// The planner owns its data until the worker returns.
+				Dictionary value;
+				value["status"] = "pending";
+				result = JSON::stringify(value).utf8().get_data();
+				return result.c_str();
+			}
+		}
+		cancel_project_import(runtime);
+		return reply(input, "failed", "Godot project import cancelled");
+	}
+	if (action != "step") {
+		if (project_import || runtime.active || runtime.terminated) {
+			return reply(input, "failed", "Stop the running Godot project or import before starting another import");
+		}
+		if (!runtime.instance && !boot(config)) return reply(input, "failed", String::utf8(runtime.error.c_str()));
+		project_import = std::make_unique<ProjectImport>(config->project_path);
+		if (sliced) {
+#ifndef WEB_ENABLED
+			auto *job = project_import.get();
+			job->planning = std::async(std::launch::async, [job] { return job->prepare(); });
+			// The worker owns preparation; only report its fields after joining.
+#endif
+			// On Web, prepare on the next render turn in the browser-owned file system.
+			Dictionary value;
+			value["status"] = "pending";
+			result = JSON::stringify(value).utf8().get_data();
+			return result.c_str();
+		}
+	}
+	if (!project_import) return reply(input, "failed", "No Godot project import is pending");
+	auto &job = *project_import;
+	const auto finish = [&](const String &error) {
+		const char *response = error.is_empty() ? job.success() : reply(input, "failed", error);
+		cancel_project_import(runtime);
+		return response;
+	};
+	if (!job.loaded) {
+		String error;
+		if (job.planning.valid()) {
+			if (job.planning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+				Dictionary value;
+				value["status"] = "pending";
+				result = JSON::stringify(value).utf8().get_data();
+				return result.c_str();
+			}
+			error = job.planning.get();
+		} else {
+			error = job.prepare();
+		}
+		if (!error.is_empty() || job.cached) return finish(error);
+		job.loaded = true;
+		if (!DoraGodotProject::load(runtime.instance, reinterpret_cast<const char *>(job.staging.u8string().c_str()), "", 1, 1, runtime.error, false)) {
+			return finish(String::utf8(runtime.error.c_str()));
+		}
+		if (sliced) return job.progress();
+	}
+	const auto deadline = ImportClock::now() + std::chrono::milliseconds(6);
+	while (job.next < job.assets.size()) {
+		const auto error = job.convert_next();
+		if (!error.is_empty()) return finish(error);
+		if (sliced && ImportClock::now() >= deadline) return job.progress();
+	}
+	if (!job.assets.empty() && ResourceUID::get_singleton()->save_to_cache() != OK) return finish("Cannot persist imported resource UID cache");
+	DoraGodotProject::unload(runtime.instance);
+	job.loaded = false;
+	return finish(job.publish());
+}
+} // namespace DoraGodotAssetImport

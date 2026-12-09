@@ -1,0 +1,57 @@
+# Particle3D的类对象
+
+**描述：**
+
+&emsp;&emsp;用于创建 Particle3D 对象。
+
+## Orb
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;面向相机的圆形粒子。
+
+**签名：**
+```tl
+const Orb: integer
+```
+
+## Streak
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;沿速度方向拉伸的粒子。
+
+**签名：**
+```tl
+const Streak: integer
+```
+
+## Ring
+
+**类型：** 只读成员变量。
+
+**描述：**
+
+&emsp;&emsp;垂直于粒子速度方向的环形粒子。
+
+**签名：**
+```tl
+const Ring: integer
+```
+
+## __call
+
+**类型：** 元方法。
+
+**描述：**
+
+&emsp;&emsp;创建发射器，默认容量为 256 个粒子。
+
+**签名：**
+```tl
+metamethod __call: function(self: Particle3DClass, maxParticles?: integer): Particle3D
+```

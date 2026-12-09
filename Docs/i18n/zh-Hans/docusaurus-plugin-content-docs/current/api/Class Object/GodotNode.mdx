@@ -27,6 +27,8 @@ metamethod __call: function(self: GodotNodeClass, projectPath: string, sceneFile
 
 即时验证失败返回 `nil`，否则返回异步启动的节点，请检查 `running` 和 `lastError`。Dora 运行包须包含匹配的 Godot 运行库。同一时间仅允许一个活动节点；切换项目前，须等待旧节点的 `unloadAsync` 回调报告成功。
 
+Godot 项目调用 `get_tree().quit()` 时，Dora 会关闭 Godot 会话并调用 `App.shutdown()`。开发模式下会结束当前运行，独立桌面游戏会退出。
+
 ```lua
 local Dora = require("Dora")
 local reason = Dora.GodotNode.getUnsupportedReason()
@@ -55,6 +57,41 @@ importAssetAsync: function(self: GodotNodeClass, project: string, file: string, 
 在 macOS、Windows 或 Linux 桌面版中直接使用内置 runtime 导入单个素材。项目和文件须使用绝对路径，`options` 为 JSON 字符串（`{}` 或 `{"force":true}`）。先停止正在运行的 Godot 工程。支持图片、WAV／MP3／Ogg Vorbis 音频、字体和 glTF／GLB 的默认导入。已有编辑器管理的导入设置会保留，并返回失败而不覆盖。
 
 逻辑线程回调的 `available` 含义同 `checkCodeAsync`。JSON 响应包含 `success`、`status`（`imported`／`skipped`／`failed`）、`path`、`output` 和 `message`。产物写入 `.godot/imported`，并生成素材旁的 `.import` 映射及 UID 缓存，不修改原素材。源文件与产物校验和用于识别失效或损坏的缓存；模型始终重新导入以包含外部 buffer／纹理。不启动外部 Godot 可执行程序、场景、Autoload 或用户脚本。Agent 应使用 `execute_command` 的 Lua 注入函数 `importGodotAssets({project=".", paths={"art/player.png"}})` 解析工作区路径并取得批量结果。
+
+## importProjectAsync
+
+```tl
+importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string), progress?: function(completed: integer, total: integer))
+```
+
+使用内置 Godot 运行库准备 Godot 源工程。可以传入包含 `project.godot` 的工程目录或其仓库目录。工程目录必须可写。扫描时忽略隐藏目录和 `node_modules`，优先选择距离传入目录最近的工程。最近一层存在多个工程时，结果会列出候选目录供选择。
+
+Dora 使用一次工程加载完成批量导入，将结果写入 `.godot/dora-project/` 并复用有效缓存。原工程的素材和 `.import` 文件由编辑器继续管理。如果工程打包在只读应用资源中，请先复制到可写目录。运行中的 Godot 工程需要先停止。支持内置导入器的资源格式及导入选项，遇到暂不支持的格式时会返回文件名。
+
+当 `available` 为假时，`result` 是错误消息。为真时，解析 JSON 并检查 `success`。成功结果包含原始工程目录 `sourceProject`、可运行目录 `project`、本次导入和复用数量 `imported` 与 `reused`，以及表示整个工程命中缓存的 `cached`。在 `init.lua` 中用 `Dora.thread()` 调度导入，完成回调确认成功后，再将返回的 `project` 传给 `GodotNode`。
+
+可选的第三个参数 `progress(completed, total)` 在 Dora 逻辑线程接收本次导入的进度，两个参数分别表示已处理的资源数和资源总数。省略该参数或传入 `nil` 时，Dora 用相同的参数发送全局事件 `GodotProjectImportProgress`。传入回调时，进度只通过该回调通知。进度通知每 200 毫秒最多一次。命中缓存时可能直接完成，导入是否结束以及是否成功以完成回调为准。
+
+## inspectRuntimeSceneAsync
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;读取匹配的活动 Godot 工程的场景，读取过程不会调用脚本 getter 或方法。
+
+**签名：**
+```tl
+inspectRuntimeSceneAsync: function(self: GodotNodeClass, project: string, options: string, callback: function(available: boolean, result: string))
+```
+
+**参数：**
+
+| 参数名 | 类型 | 描述 |
+| --- | --- | --- |
+| project | string | 待检查的活动 Godot 工程路径。 |
+| options | string | JSON 检查选项。 |
+| callback | function | 在 Dora 逻辑线程上调用。可用时返回 JSON 检查报告，否则返回错误信息。 |
 
 ## inspectSceneAsync
 

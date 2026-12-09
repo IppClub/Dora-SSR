@@ -52,9 +52,9 @@ pause: function(self: VideoNode)
 resume: function(self: VideoNode)
 ```
 
-## readonly
+## paused
 
-**Type:** Field.
+**Type:** Readonly Field.
 
 **Description:**
 
@@ -62,7 +62,7 @@ resume: function(self: VideoNode)
 
 **Signature:**
 ```tl
-readonly paused: boolean
+const paused: boolean
 ```
 
 ## play
@@ -94,7 +94,7 @@ rewind: function(self: VideoNode)
 Current playback position in seconds.
 
 ```tl
-readonly currentTime: number
+const currentTime: number
 ```
 
 ## duration
@@ -102,7 +102,7 @@ readonly currentTime: number
 Total playback duration in seconds, the longer of the audio and video tracks.
 
 ```tl
-readonly duration: number
+const duration: number
 ```
 
 ## playing
@@ -110,5 +110,5 @@ readonly duration: number
 Whether playback is requested in the running scene and has not paused or ended. Includes buffering.
 
 ```tl
-readonly playing: boolean
+const playing: boolean
 ```

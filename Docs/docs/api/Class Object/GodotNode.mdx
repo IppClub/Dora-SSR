@@ -27,6 +27,8 @@ metamethod __call: function(self: GodotNodeClass, projectPath: string, sceneFile
 
 Returns `nil` on immediate validation failure. Otherwise, the node starts asynchronously: check `running` and `lastError`. The Dora package must include a matching Godot runtime. Only one node may be active; when switching projects, wait for the previous node's `unloadAsync` callback to report success.
 
+When the Godot project calls `get_tree().quit()`, Dora closes the Godot session and invokes `App.shutdown()`. This ends the current run in development mode and exits a standalone desktop game.
+
 ```lua
 local Dora = require("Dora")
 local reason = Dora.GodotNode.getUnsupportedReason()
@@ -55,6 +57,41 @@ importAssetAsync: function(self: GodotNodeClass, project: string, file: string, 
 Imports one asset directly through the bundled runtime on desktop macOS, Windows or Linux. Supply absolute project/file paths and JSON options (`{}` or `{"force":true}`). Stop any running Godot project first. Supports default imports for images, WAV/MP3/Ogg Vorbis audio, fonts and glTF/GLB scenes. Existing editor-managed import settings are preserved and return a failure rather than being overwritten.
 
 The logic-thread callback uses the same `available` convention as `checkCodeAsync`. The JSON result contains `success`, `status` (`imported`, `skipped` or `failed`), `path`, `output` and `message`. Generated resources go into `.godot/imported` with adjacent `.import` mappings and a UID cache. Source and output checksums detect stale/corrupt caches; models always reimport external buffers/textures. Source assets are unchanged. No external Godot executable, scene, Autoload or user script runs. Agent callers should use the `execute_command` Lua injection `importGodotAssets({project=".", paths={"art/player.png"}})` for workspace path resolution and batch results.
+
+## importProjectAsync
+
+```tl
+importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string), progress?: function(completed: integer, total: integer))
+```
+
+Prepares a Godot source project using the embedded Godot runtime. Pass a project directory containing `project.godot` or its repository directory. The project directory must be writable. Discovery skips hidden directories and `node_modules` and selects the nearest Godot project. If several projects are equally close, the error lists their directories.
+
+Dora imports the project's assets with one project load, writes the result under `.godot/dora-project/`, and reuses a valid cache. The original assets and editor-managed `.import` files stay in the source project. If the project is bundled in read-only app assets, copy it to the writable area before importing. Stop any running Godot project before importing. The bundled importers cover their supported formats and settings, and errors identify unsupported files.
+
+When `available` is false, `result` is an error message. When it is true, decode `result` as JSON and check `success`. A successful result includes `sourceProject`, the runnable directory `project`, the counts `imported` and `reused`, and the flag `cached` for a full cache hit. From a Lua `init.lua` entry, schedule the import with `Dora.thread()` and pass the returned `project` to `GodotNode` in the successful completion callback.
+
+Pass an optional third argument, `progress(completed, total)`, to receive progress for this import request on Dora's logic thread. The counts refer to processed resources and total resources. If the argument is omitted or `nil`, Dora emits the global `GodotProjectImportProgress` event with the same arguments. A supplied callback receives those updates exclusively. Updates are throttled to one every 200 ms. A cached import may finish without a progress update. Use the completion callback to determine when the import finishes and whether it succeeded.
+
+## inspectRuntimeSceneAsync
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Reads the active Godot scene for a matching project without invoking script getters or methods.
+
+**Signature:**
+```tl
+inspectRuntimeSceneAsync: function(self: GodotNodeClass, project: string, options: string, callback: function(available: boolean, result: string))
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| project | string | Path of the active Godot project to inspect. |
+| options | string | JSON inspection options. |
+| callback | function | Runs on Dora's logic thread with a JSON inspection report if available, or an error message otherwise. |
 
 ## inspectSceneAsync
 

@@ -18,6 +18,13 @@
 #include "core/object/script_language.h"
 #include "core/string/translation_server.h"
 #include "modules/gdscript/gdscript.h"
+#if defined(MACOS_ENABLED)
+#include "platform/macos/dir_access_macos.h"
+#elif defined(WINDOWS_ENABLED)
+#include "drivers/windows/dir_access_windows.h"
+#elif defined(LINUXBSD_ENABLED)
+#include "drivers/unix/dir_access_unix.h"
+#endif
 
 #include "main/main.h"
 #include "scene/main/scene_tree.h"
@@ -183,6 +190,15 @@ inline void unload(GodotInstance *instance) {
     PackedData::get_singleton()->clear();
     ResourceUID::get_singleton()->clear();
     ProjectSettings::get_singleton()->reset_embedded_project();
+    // Loading a pack replaces the res:// directory factory with read-only
+    // DirAccessPack. Resetting the settings alone does not restore it.
+#if defined(MACOS_ENABLED)
+    DirAccess::make_default<DirAccessMacOS>(DirAccess::ACCESS_RESOURCES);
+#elif defined(WINDOWS_ENABLED)
+    DirAccess::make_default<DirAccessWindows>(DirAccess::ACCESS_RESOURCES);
+#elif defined(LINUXBSD_ENABLED)
+    DirAccess::make_default<DirAccessUnix>(DirAccess::ACCESS_RESOURCES);
+#endif
     RenderingServer::get_singleton()->sync();
     int orphan_nodes=0;
     ObjectDB::debug_objects([](Object *object,void *count) {
