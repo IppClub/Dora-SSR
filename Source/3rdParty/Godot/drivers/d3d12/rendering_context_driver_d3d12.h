@@ -49,6 +49,8 @@ class RenderingContextDriverD3D12 : public RenderingContextDriver {
 	Microsoft::WRL::ComPtr<IDXGIFactory2> dxgi_factory;
 	TightLocalVector<Device> driver_devices;
 	bool tearing_supported = false;
+	bool has_required_adapter = false;
+	LUID required_adapter{};
 
 	Error _init_device_factory();
 	Error _initialize_debug_layers();
@@ -116,6 +118,7 @@ public:
 	HMODULE lib_dcomp = nullptr;
 #endif
 
+	void set_required_adapter(LUID p_adapter);
 	IDXGIAdapter1 *create_adapter(uint32_t p_adapter_index) const;
 	ID3D12DeviceFactory *device_factory_get() const;
 	IDXGIFactory2 *dxgi_factory_get();
