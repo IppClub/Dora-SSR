@@ -14,7 +14,12 @@ class DisplayServerDoraGL : public DisplayServerHeadless {
 public:
     static bool desktop;
     static void *transport;
-    bool has_feature(DisplayServerEnums::Feature feature) const override { return feature==DisplayServerEnums::FEATURE_IME || feature==DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD; }
+    bool has_feature(DisplayServerEnums::Feature feature) const override {
+#if defined(WINDOWS_ENABLED) || defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED)
+        if (feature == DisplayServerEnums::FEATURE_CURSOR_SHAPE || feature == DisplayServerEnums::FEATURE_CUSTOM_CURSOR_SHAPE) return true;
+#endif
+        return feature == DisplayServerEnums::FEATURE_IME || feature == DisplayServerEnums::FEATURE_VIRTUAL_KEYBOARD;
+    }
     int get_screen_count() const override { return 1; }
     Size2i screen_get_size(int=DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return virtual_size; }
     Rect2i screen_get_usable_rect(int=DisplayServerEnums::SCREEN_OF_MAIN_WINDOW) const override { return Rect2i(Point2i(),virtual_size); }
@@ -27,6 +32,12 @@ public:
     }
     DisplayServerEnums::MouseMode mouse_get_mode() const override {
         return DoraGodotIME::mouse_captured ? DisplayServerEnums::MOUSE_MODE_CAPTURED : DisplayServerEnums::MOUSE_MODE_VISIBLE;
+    }
+    void cursor_set_shape(DisplayServerEnums::CursorShape shape) override { DoraGodotIME::set_cursor_shape(shape); }
+    DisplayServerEnums::CursorShape cursor_get_shape() const override { return DoraGodotCursor::shape; }
+    void cursor_set_custom_image(const Ref<Resource> &cursor, DisplayServerEnums::CursorShape shape, const Vector2 &hotspot) override {
+        const auto image = cursor.is_valid() ? _get_cursor_image_from_resource(cursor, hotspot) : Ref<Image>();
+        if (cursor.is_null() || image.is_valid()) DoraGodotIME::set_cursor_image(shape, image, hotspot);
     }
 #endif
     void window_set_ime_active(const bool active,DisplayServerEnums::WindowID=DisplayServerEnums::MAIN_WINDOW_ID) override { DoraGodotIME::set_active(active); }

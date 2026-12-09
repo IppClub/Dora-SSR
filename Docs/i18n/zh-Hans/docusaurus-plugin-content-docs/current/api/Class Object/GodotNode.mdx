@@ -64,9 +64,9 @@ importAssetAsync: function(self: GodotNodeClass, project: string, file: string, 
 importProjectAsync: function(self: GodotNodeClass, directory: string, callback: function(available: boolean, result: string), progress?: function(completed: integer, total: integer))
 ```
 
-使用内置 Godot 运行库准备 Godot 源工程。可以传入包含 `project.godot` 的工程目录或其仓库目录。工程目录必须可写。扫描时忽略隐藏目录和 `node_modules`，优先选择距离传入目录最近的工程。最近一层存在多个工程时，结果会列出候选目录供选择。
+使用内置 Godot 运行库准备 Godot 源工程。可以传入包含 `project.godot` 的工程目录或其仓库目录。工程目录必须可写。扫描时忽略隐藏目录、`node_modules` 和标有 `.gdignore` 的目录，优先选择距离传入目录最近的工程。最近一层存在多个工程时，结果会列出候选目录供选择。
 
-Dora 使用一次工程加载完成批量导入，将结果写入 `.godot/dora-project/` 并复用有效缓存。原工程的素材和 `.import` 文件由编辑器继续管理。如果工程打包在只读应用资源中，请先复制到可写目录。运行中的 Godot 工程需要先停止。支持内置导入器的资源格式及导入选项，遇到暂不支持的格式时会返回文件名。
+Dora 使用一次工程加载完成批量导入，将结果写入 `.godot/dora-project/` 并复用有效缓存。标有 `.gdignore` 的目录中，源文件只复制，不转换。原工程的素材和 `.import` 文件由编辑器继续管理。如果工程打包在只读应用资源中，请先复制到可写目录。运行中的 Godot 工程需要先停止。支持内置导入器的资源格式及导入选项，遇到暂不支持的格式时会返回文件名。
 
 当 `available` 为假时，`result` 是错误消息。为真时，解析 JSON 并检查 `success`。成功结果包含原始工程目录 `sourceProject`、可运行目录 `project`、本次导入和复用数量 `imported` 与 `reused`，以及表示整个工程命中缓存的 `cached`。在 `init.lua` 中用 `Dora.thread()` 调度导入，完成回调确认成功后，再将返回的 `project` 传给 `GodotNode`。
 

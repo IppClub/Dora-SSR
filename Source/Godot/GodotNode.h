@@ -19,11 +19,17 @@ struct GodotUnloadState {
 	std::vector<std::function<void(bool, std::string)>> callbacks;
 };
 class GodotSession;
+struct GodotCursor;
+struct GodotWindowInputSnapshot {
+	DoraGodotWindowInputState input{};
+	std::shared_ptr<const GodotCursor> cursor;
+};
 class GodotNode : public Sprite {
 public:
 	virtual ~GodotNode() override;
 	virtual bool init() override;
 	virtual bool update(double deltaTime) override;
+	virtual void onExit() override;
 	virtual void cleanup() override;
 	String getProjectPath() const noexcept { return _project; }
 	String getSceneFile() const noexcept { return _scene; }
@@ -48,6 +54,11 @@ public:
 	void sendKey(String name, bool pressed);
 	void sendText(String text);
 	static bool dispatchCapturedPointer(const SDL_Event& event);
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+	static void trackCursorMotion(const SDL_Event& event);
+	static void finishCursorMotion();
+	static void clearCursorHover();
+#endif
 	static void shutdownRuntime(); // Application render thread, after bgfx drain.
 	// Once a session is accepted, process exit must drain the runtime even if
 	// its node has already been removed. Thread-safe; does not load the library.
@@ -74,6 +85,8 @@ private:
 	void sendPointerButton(double x, double y, int button, bool pressed, bool doubleClick);
 	void sendWheel(double x, double y, const SDL_Event& event);
 	void setMouseCaptured(bool captured);
+	void updateHostCursor();
+	std::shared_ptr<const GodotCursor> _cursor;
 	bool _inputFocused = true;
 	uint32_t _capturedButtons = 0;
 
@@ -133,18 +146,16 @@ protected:
 			target->_running = false;
 		}
 	}
-	bool acceptIMEState(const DoraGodotIMEState& state) {
-		if (!state.revision || state.revision == _imeRevision) return false;
-		_imeRevision = state.revision;
-		return true;
-	}
-	void applyWindowInput(const DoraGodotWindowInputState& state);
+	bool readWindowInput(const DoraGodotIMEAPI& api, void* runtime, GodotWindowInputSnapshot& snapshot);
+	void applyWindowInput(const GodotWindowInputSnapshot& snapshot);
 	void releaseWindowInput();
 
 private:
 	WRef<GodotNode> _node;
 	std::shared_ptr<GodotUnloadState> _unload;
 	uint64_t _imeRevision = 0;
+	uint64_t _cursorRevision = 0;
+	std::shared_ptr<const GodotCursor> _readCursor;
 	DoraGodotWindowInputState _windowInput{};
 	bool _imeAttached = false, _inputReleased = false;
 };
