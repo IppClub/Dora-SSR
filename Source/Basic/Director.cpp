@@ -753,7 +753,9 @@ void Director::popViewProjection() {
 }
 
 void Director::cleanup() {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	GodotNode::clearPreparedProjects();
+#endif
 	if (!_unmanagedNodes.empty()) {
 		for (Node* node : _unmanagedNodes) {
 			bool belongsToSystemUI = false;
