@@ -255,6 +255,12 @@ func parseClone(_ string, args []string) (gitCommand, error) {
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		switch arg {
+		case "--revision":
+			i++
+			if i >= len(args) || !plumbing.IsHash(args[i]) || cmd.commitHash != "" {
+				return cmd, errors.New("clone revision requires one full commit hash")
+			}
+			cmd.commitHash = strings.ToLower(args[i])
 		case "--no-lfs":
 			cmd.skipLFS = true
 		case "--no-tags":
@@ -294,6 +300,9 @@ func parseClone(_ string, args []string) (gitCommand, error) {
 				return cmd, fmt.Errorf("unexpected clone argument %q", arg)
 			}
 		}
+	}
+	if cmd.commitHash != "" && cmd.branch != "" {
+		return cmd, errors.New("clone revision and branch are mutually exclusive")
 	}
 	if cmd.url == "" {
 		return cmd, errors.New("clone URL is required")
@@ -913,7 +922,12 @@ func execClone(ctx context.Context, j *job, cmd gitCommand) (map[string]any, err
 		cloneContext, cancel = http.WithReadTimeout(ctx, cmd.readTimeout)
 		defer cancel()
 	}
-	repo, err := git.PlainCloneContext(cloneContext, targetPath, false, opts)
+	var repo *git.Repository
+	if cmd.commitHash == "" {
+		repo, err = git.PlainCloneContext(cloneContext, targetPath, false, opts)
+	} else {
+		repo, err = cloneRevision(cloneContext, targetPath, cmd.commitHash, opts)
+	}
 	if err != nil {
 		if cause := context.Cause(cloneContext); cause != nil {
 			return nil, cause
@@ -939,6 +953,44 @@ func execClone(ctx context.Context, j *job, cmd gitCommand) (map[string]any, err
 		data["lfs"] = lfsData
 	}
 	return data, nil
+}
+
+// Fetch the requested object directly. A missing or denied object must never resolve to HEAD.
+func cloneRevision(ctx context.Context, path, revision string, opts *git.CloneOptions) (*git.Repository, error) {
+	repo, err := git.PlainInit(path, false)
+	if err != nil {
+		return nil, err
+	}
+	remote, err := repo.CreateRemote(&config.RemoteConfig{Name: "origin", URLs: []string{opts.URL}})
+	if err != nil {
+		return nil, err
+	}
+	err = remote.FetchContext(ctx, &git.FetchOptions{
+		RefSpecs: []config.RefSpec{config.RefSpec(revision + ":refs/dora/locked")},
+		Depth:    opts.Depth, Tags: git.NoTags, Progress: opts.Progress, Auth: opts.Auth,
+	})
+	if errors.Is(err, git.ErrExactSHA1NotSupported) {
+		// Some transports only advertise branch tips. Fetch their history,
+		// then require the requested commit to exist before checkout.
+		err = remote.FetchContext(ctx, &git.FetchOptions{
+			Tags: git.NoTags, Progress: opts.Progress, Auth: opts.Auth,
+		})
+	}
+	if err != nil {
+		return nil, err
+	}
+	hash := plumbing.NewHash(revision)
+	if _, err := repo.CommitObject(hash); err != nil {
+		return nil, err
+	}
+	tree, err := repo.Worktree()
+	if err != nil {
+		return nil, err
+	}
+	if err := tree.Checkout(&git.CheckoutOptions{Hash: hash}); err != nil {
+		return nil, err
+	}
+	return repo, nil
 }
 
 func execInit(repoPath string, cmd gitCommand) (map[string]any, error) {

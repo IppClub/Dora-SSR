@@ -7,7 +7,7 @@ import * as ScrollArea from "UI/Control/Basic/ScrollArea";
 import { createTextInput } from "Dev/Mobile/TextInput";
 import { attachGamepad } from "Dev/Mobile/Gamepad";
 import { getTargets, openProject, IDETarget } from "Dev/ImportIDE";
-import { importRepository, ImportOperation, ImportedProject, normalizeRepository } from "Tools/RepositoryImporter/Import";
+import { importRepository, ImportOperation, ImportedProject, parseRepository } from "Tools/RepositoryImporter/Import";
 
 function canBuildTypeScript() {
 	return App.platform === "Windows" || App.platform === "macOS" || App.platform === "Android" || HttpServer.wsConnectionCount > 0;
@@ -39,12 +39,12 @@ export function start(repository?: string) {
 		getPlaceholder: () => "https://github.com/owner/project", isEnabled: () => !disposed && phase === "input",
 		onReturn: () => { begin(); return true; }});
 	const begin = () => {
-		const normalized = normalizeRepository(url);
+		const normalized = parseRepository(url);
 		if (!normalized) { message = zh ? "请输入 GitHub、AtomGit、Gitee 或 GitCode 的公开 HTTPS 仓库地址。" : "Enter a public HTTPS repository on GitHub, AtomGit, Gitee or GitCode."; render(); return; }
-		input.blur(); url = normalized; phase = "busy"; message = ""; project = undefined;
+		input.blur(); url = normalized.url + (normalized.commit ? "/commit/" + normalized.commit : ""); phase = "busy"; message = ""; project = undefined;
 		const current: ImportOperation = {canceled: false, phase: "clone"}; operation = current;
 		render();
-		importRepository(url, current).then(result => {
+		importRepository(normalized, current).then(result => {
 			if (disposed || current.canceled) return;
 			project = result;
 			const entryExt = Path.getExt(result.entry).toLowerCase();
