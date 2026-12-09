@@ -23,7 +23,7 @@ type: function(self: Joystick): string
 | --- | --- |
 | string | The type as a string. |
 
-## Of
+## typeOf
 
 **Type:** Function.
 
@@ -421,7 +421,8 @@ layout of a standard Xbox 360 controller.
 
 **Signature:**
 ```tl
-getGamepadMapping: function(self: Joystick, input: GamepadAxis | GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
+getGamepadMapping: function(self: Joystick, input: GamepadAxis): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
 ```
 
 **Parameters:**

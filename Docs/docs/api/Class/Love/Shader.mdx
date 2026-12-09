@@ -24,7 +24,7 @@ type: function(self: Shader): string
 | --- | --- |
 | string | The type as a string. |
 
-## Of
+## typeOf
 
 **Type:** Function.
 
@@ -166,7 +166,7 @@ hasUniform: function(self: Shader, name: string): boolean
 
 **Signature:**
 ```tl
-send: function(self: Shader, name: string, texture: Image | Canvas, textures: Image | Canvas...)
+send: function(self: Shader, name: string, texture: Texture, textures: Texture...)
 ```
 
 **Parameters:**
@@ -205,7 +205,8 @@ send: function(self: Shader, name: string, texture: Image | Canvas, textures: Im
 
 **Signature:**
 ```tl
-send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {number} | {{number}}...)
+send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {number}...)
+	send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {{number}}...)
 ```
 
 **Parameters:**
@@ -366,7 +367,11 @@ send: function(self: Shader, name: string, data: Data, matrix_layout: MatrixLayo
 
 **Signature:**
 ```tl
-send: function(self: Shader, name: string, values: ShaderValue...)
+send: function(self: Shader, name: string, values: number...)
+	send: function(self: Shader, name: string, values: boolean...)
+	send: function(self: Shader, name: string, values: {number}...)
+	send: function(self: Shader, name: string, values: {{number}}...)
+	send: function(self: Shader, name: string, values: {boolean}...)
 ```
 
 **Parameters:**
@@ -432,7 +437,7 @@ sendColor: function(self: Shader, name: string, data: Data, offset?: number, siz
 
 **Signature:**
 ```tl
-sendColor: function(self: Shader, name: string, values: ShaderValue...)
+sendColor: function(self: Shader, name: string, colors: Color...)
 ```
 
 **Parameters:**

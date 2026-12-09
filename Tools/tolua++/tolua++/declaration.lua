@@ -218,6 +218,9 @@ function classDeclaration:outchecktype(narg)
 	if self.type == "tolua_table" then
 		return "!tolua_istable(tolua_S," .. narg .. ",0,&tolua_err)"
 	elseif self.type:match("^tolua_function.*$") or self.type == "tolua_handler" then
+		if self.type:match("^tolua_function_") and self.def ~= "" then
+			return "(!lua_isnoneornil(tolua_S," .. narg .. ") && !tolua_isfunction(tolua_S," .. narg .. ",&tolua_err))"
+		end
 		return "!tolua_isfunction(tolua_S," .. narg .. ",&tolua_err)"
 	end
 	local def
@@ -245,10 +248,13 @@ function classDeclaration:builddeclaration(narg, cplusplus)
 	if self.type == "tolua_table" then
 		return "  int " .. self.name .. " = " .. tostring(narg) .. ";"
 	elseif self.type:match("^tolua_function_") then
-		return "  LuaFunction<" ..
-			self.type:match("^tolua_function_([^ ]+)") ..
-				(self.ptr == "*" and "*> " or "> ") ..
-					self.name .. "(tolua_ref_function(tolua_S," .. tostring(narg) .. "));"
+		local luaFunction = "LuaFunction<" .. self.type:match("^tolua_function_([^ ]+)") .. (self.ptr == "*" and "*>" or ">")
+		local reference = "tolua_ref_function(tolua_S," .. tostring(narg) .. ")"
+		if self.def ~= "" then
+			return "  auto " .. self.name .. " = lua_isnoneornil(tolua_S," .. narg .. ") ? " .. self.def ..
+				" : decltype(" .. self.def .. ")(" .. luaFunction .. "(" .. reference .. "));"
+		end
+		return "  " .. luaFunction .. " " .. self.name .. "(" .. reference .. ");"
 	elseif self.type == "tolua_handler" then
 		return "  LuaHandler* " ..
 			self.name .. " = LuaHandler::create(tolua_ref_function(tolua_S," .. tostring(narg) .. "));"

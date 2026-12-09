@@ -3,3 +3,29 @@
 **Description:**
 
 &emsp;&emsp;LTN12 streaming filters, sources, sinks and transfer pumps.
+
+## sink
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Streaming sinks. Use `sink.chain(filter, sink)` or pass additional filters before the final sink.
+
+**Signature:**
+```tl
+const sink: Sinks
+```
+
+## pump
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Pumps transfer data from a source to a sink.
+
+**Signature:**
+```tl
+const pump: Pumps
+```

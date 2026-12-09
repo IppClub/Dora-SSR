@@ -23,7 +23,7 @@ type: function(self: Transform): string
 | --- | --- |
 | string | 字符串类型。 |
 
-## Of
+## typeOf
 
 **类型：** 函数。
 
@@ -316,7 +316,8 @@ setTransformation: function(self: Transform, x?: number, y?: number, angle?: num
 
 **签名：**
 ```tl
-setMatrix: function(self: Transform, layout: string, elements: {number} | {{number}}): Transform
+setMatrix: function(self: Transform, layout: string, elements: {number}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {{number}}): Transform
 ```
 
 **参数：**
@@ -342,7 +343,8 @@ setMatrix: function(self: Transform, layout: string, elements: {number} | {{numb
 
 **签名：**
 ```tl
-setMatrix: function(self: Transform, elements: {number} | {{number}}): Transform
+setMatrix: function(self: Transform, elements: {number}): Transform
+	setMatrix: function(self: Transform, elements: {{number}}): Transform
 ```
 
 **参数：**

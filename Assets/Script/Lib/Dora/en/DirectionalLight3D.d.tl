@@ -22,6 +22,9 @@ local record DirectionalLight3D
 
 	-- Shadow filter radius measured in shadow-map texels. Zero disables filtering.
 	shadowSoftness: number
+
+	-- Maximum distance of the directional shadow from the camera.
+	shadowDistance: number
 end
 
 local record DirectionalLight3DClass

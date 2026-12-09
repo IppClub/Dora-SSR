@@ -3,3 +3,24 @@
 **Description:**
 
 &emsp;&emsp;Blocking HTTP/1.1 client. HTTPS is backed by Dora's XRT client.
+
+## TIMEOUT
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Connection timeout in seconds.
+
+**Signature:**
+```tl
+TIMEOUT: number
+	-- Default User-Agent header.
+	USERAGENT: string
+	-- Optional proxy URL.
+	PROXY: string
+	-- Performs the simple URL form and returns body, status code, headers and status line.
+	request: function(url: string, body?: string): string | nil, integer | string, {string: string} | nil, string | nil
+	-- Performs a table-form request suitable for streaming through LTN12.
+	request: function(request: Request): integer | nil, integer | string, {string: string} | nil, string | nil
+```

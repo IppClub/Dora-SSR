@@ -409,9 +409,12 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 		if (!runtime.instance && !boot(config)) return reply(input, "failed", String::utf8(runtime.error.c_str()));
 		project_import = std::make_unique<ProjectImport>(config->project_path);
 		if (sliced) {
+#ifndef WEB_ENABLED
 			auto *job = project_import.get();
 			job->planning = std::async(std::launch::async, [job] { return job->prepare(); });
 			// The worker owns preparation; only report its fields after joining.
+#endif
+			// On Web, prepare on the next render turn in the browser-owned file system.
 			Dictionary value;
 			value["status"] = "pending";
 			result = JSON::stringify(value).utf8().get_data();

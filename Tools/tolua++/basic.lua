@@ -136,7 +136,7 @@ local objects = {
 	"Model",
 	"Spine",
 	"DragonBone",
-	"OthoCamera",
+	"CameraOtho",
 	"FixtureDef",
 	"BodyDef",
 	"Buffer",
@@ -146,15 +146,12 @@ local objects = {
 	"MotorJoint",
 	"Menu",
 	"Action",
-	"Array",
 	"Body",
-	"Dictionary",
 	"Entity",
 	"EntityGroup",
 	"EntityObserver",
 	"Joint",
 	"Sensor",
-	"Scheduler",
 	"RenderTarget",
 	"SpriteEffect",
 	"MoveJoint",
@@ -162,9 +159,16 @@ local objects = {
 	"ScissorNode",
 	"Texture2D",
 	"Camera3D",
+	"DirectionalLight3D",
+	"PointLight3D",
+	"SpotLight3D",
 	"Material3D",
 	"Model3D",
 	"Node3D",
+	"Surface3D",
+	"Trail3D",
+	"Particle3D",
+	"Tween3D",
 	"View3D",
 	"Body3D",
 	"CharacterController3D",
@@ -193,7 +197,6 @@ local objects = {
 	"Platformer::Face",
 	"Platformer::PlatformCamera",
 	"Platformer::Visual",
-	"Platformer::UnitDef",
 	"Platformer::BulletDef",
 	"Platformer::Decision::Leaf",
 	"Platformer::Behavior::Leaf",
@@ -202,10 +205,52 @@ local objects = {
 }
 _push_object_func_name = "tolua_pushobject"
 _is_object_func_name = "tolua_isobject"
+local object_collector = "tolua_collect_object"
 for i = 1, #objects do
-	_is_functions[objects[i]] = _is_object_func_name
-	_push_functions[objects[i]] = _push_object_func_name
-	_collect_functions[objects[i]] = "tolua_collect_object"
+	local name = objects[i]
+	assert(_collect_functions[name] ~= object_collector, "duplicate Object binding: " .. name)
+	_is_functions[name] = _is_object_func_name
+	_push_functions[name] = _push_object_func_name
+	_collect_functions[name] = object_collector
+end
+
+function validate_object_bindings(package)
+	if flags.f ~= "LuaBinding.pkg" and flags.f ~= "LuaBindingWeb.pkg" then
+		return
+	end
+
+	local bases = {}
+	local function collect_classes(container)
+		for _, member in ipairs(container) do
+			if type(member) == "table" and member.check_public_access and member:check_public_access() then
+				if getmetatable(member) == classClass then
+					bases[member.type] = _userltype[member.btype] or ""
+				end
+				collect_classes(member)
+			end
+		end
+	end
+	collect_classes(package)
+
+	-- Group and Observer inherit Object in C++ without exposing it as a Lua base.
+	local object_roots = {Object = true, EntityGroup = true, EntityObserver = true}
+	local function is_object(name)
+		return object_roots[name] or (bases[name] ~= nil and is_object(bases[name]))
+	end
+	local problems = {}
+	for name in pairs(bases) do
+		if is_object(name) and (_is_functions[name] ~= _is_object_func_name
+			or _push_functions[name] ~= _push_object_func_name or _collect_functions[name] ~= object_collector) then
+			problems[#problems + 1] = "missing Object binding: " .. name
+		end
+	end
+	for _, name in ipairs(objects) do
+		if not bases[name] or not is_object(name) then
+			problems[#problems + 1] = "invalid Object binding: " .. name
+		end
+	end
+	table.sort(problems)
+	assert(#problems == 0, table.concat(problems, "; "))
 end
 
 _light_object = "Vec2"

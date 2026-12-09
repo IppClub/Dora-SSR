@@ -1,5 +1,6 @@
 local Node3D = require("Node3D").Type
 local Node = require("Node").Type
+local Color3 = require("Color3").Type
 local Vec2 = require("Vec2").Type
 local Vec3 = require("Vec3").Type
 local Model3D = require("Model3D").Type
@@ -22,6 +23,9 @@ local record View3D
 
 	-- 阴影贴图边长。该值会归一化为 256、512、1024、2048 或 4096。
 	shadowMapSize: number
+
+	-- 是否输出线性 HDR 颜色，跳过色调映射和 sRGB 转换。
+	hdrOutput: boolean
 
 	-- 返回穿过视图坐标点的拾取射线世界坐标起点。
 	getRayOrigin: function(self: View3D, viewPoint: Vec2): Vec3
@@ -47,6 +51,22 @@ local record View3D
 		specular: number,
 		exposure?: number --[[1.0]]
 	)
+
+	-- 为受光的 3D 材质设置距离雾和可选的高度雾。
+	setFog: function(
+		self: View3D,
+		color: Color3,
+		density: number,
+		start?: number,
+		heightFalloff?: number,
+		heightBase?: number,
+		sunColor?: Color3,
+		sunScattering?: number,
+		maxOpacity?: number
+	)
+
+	-- 关闭场景雾效。
+	clearFog: function(self: View3D)
 end
 
 local record View3DClass

@@ -23,7 +23,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Event/Event.h"
 #include "Event/Listener.h"
 #include "GUI/ImGuiDora.h"
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 #include "Godot/GodotNode.h"
 #endif
 #include "Http/HttpServer.h"
@@ -78,6 +78,10 @@ Director::Director()
 Director::~Director() {
 	cleanup();
 	clearSystemUI();
+#if !BX_PLATFORM_EMSCRIPTEN && !defined(DORA_NO_WA)
+	// Release Git callbacks while their Lua references can still be removed.
+	Git::shutdown();
+#endif
 	if (_retiredNVGContext) nvgDelete(_retiredNVGContext);
 }
 
@@ -753,7 +757,7 @@ void Director::popViewProjection() {
 }
 
 void Director::cleanup() {
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 	GodotNode::clearPreparedProjects();
 #endif
 	if (!_unmanagedNodes.empty()) {

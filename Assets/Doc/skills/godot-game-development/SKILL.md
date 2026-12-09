@@ -35,15 +35,55 @@ The result is returned/printed and attached to `execute_command.godotRuntimeScen
 5. Run the built Dora host entry, normally `init.ts`/`init.lua`, through the existing entry tools. Do not run `main.gd` as a Dora Lua entry. For a requested visual check, `previewGame({entry="init.ts", captureAtSeconds={1}})` uses the same host entry and capture budgets as other Dora games. Capturing a screenshot saves an artifact. Review its appearance only when the current tool list includes image analysis.
 6. Check asynchronous startup (`GodotNode.running` and `lastError`) and reproduce relevant inputs. GodotNode forwards mouse/touch and provides `sendPointer`, `sendKey`, and `sendText`. Confirm gameplay separately from a screenshot.
 
+## Start a clean source project
+
+```lua
+-- init.lua, with the source project at GodotGame/project.godot.
+-- Use a Dora build with the embedded Godot runtime.
+-- Copy bundled read-only sources to Dora.Content.writablePath first.
+-- Add their parent directory to Dora's resource search paths.
+-- Stop any running Godot session before importing.
+local Dora = require("Dora")
+local json = require("json")
+local source = Dora.Path:getPath(Dora.Content:getFullPath("GodotGame/project.godot"))
+
+Dora.thread(function()
+    Dora.GodotNode:importProjectAsync(source, function(available, result)
+        assert(available, result)
+        local imported, err = json.decode(result)
+        assert(imported, err)
+        assert(imported.success, imported.message)
+
+        -- Start the main scene from the prepared directory returned by the importer.
+        local game = assert(Dora.GodotNode(imported.project), "Could not create GodotNode")
+        game:addTo(Dora.Director.ui)
+        game:schedule(function()
+            if game.lastError ~= "" then
+                print(game.lastError)
+                game:removeFromParent()
+                return true
+            end
+            if game.running then print("Godot project ready") end
+            return game.running
+        end)
+    end, function(completed, total)
+        -- Optional per-request progress. Omit it to use the global GodotProjectImportProgress event.
+        -- A cache hit may finish without progress updates.
+        print(string.format("Godot import: %d/%d resources", completed, total))
+    end)
+end)
+```
+
+## Fit GodotNode to the screen
+
+- Choose a fixed Godot output size matching the game's design aspect ratio. With the default Dora UI camera, center the Sprite at the origin in `Director.ui`. Apply `min(View.size.width / outputWidth, View.size.height / outputHeight)` equally to `scaleX` and `scaleY` before the first frame, then update the fit as the window changes. `View.size` is in render pixels and can differ from `App.visualSize` on high-DPI displays. Keep the Godot output size fixed for this fit. A different view aspect ratio leaves space around the fitted game. Use `TextureFilter.Point` for pixel art.
+
 ## Iteration and diagnostics
 
 - Only one GodotNode may be active. Wait for `unloadAsync` completion before replacing it; use the serial `GodotPlayer` helper for explicit project switching. Do not assume `running === false` means unload completed.
 - `restart()` reloads a scene and retains Autoloads. To validate project settings, changed scripts, or a fresh project state, stop/unload and relaunch the host entry.
-- Keep a fixed Godot design viewport and fit the Dora Sprite once. For the default Dora camera use `View.size` (render pixels), not `App.visualSize`/window points: Retina displays can differ by 2x. Fit with `min(View.size.width / designWidth, View.size.height / designHeight)` applied to `scaleX`/`scaleY`; use `TextureFilter.Point` for pixel art. Avoid applying equivalent scaling in both Dora and Godot.
 - Keep atlas region size and TileSet cell size in source pixels (for example 16). Enlarge the TileMapLayer once and put collisions/actors in the resulting design grid. Increasing only TileSet cell size leaves gaps between small textures. Inspect selected tiles themselves; do not infer their meaning from file size, average color, or uncertain visual-model coordinates. Prefer labeled, enlarged individual PNGs when atlas row/column selection is ambiguous, and verify the actual rendered result.
 - For generated levels, independently check consistent row widths and reachability from spawn to all collectibles/exits. Build success and a connected grid do not establish correct terrain art, collision alignment or gameplay.
 - `enterEntryAsync` success does not mean Godot is ready for input. Wait for `GodotNode.running` before `sendKey`/pointer events. For repeatable gameplay tests use observed positions/state with bounded input steps; fixed key durations can drift or lose initial events during startup. Keep test telemetry opt-in, and never teleport or directly set game state to claim an input test passed.
 - Use build diagnostics for script/resource errors. Godot errors, warnings and `printerr()` messages are forwarded to Dora's engine/Web IDE log with a `[Godot]` prefix; error callbacks preserve file, line and function when provided. Normal `print()` output and complete script backtraces are not part of this bridge. The bounded queue reports dropped records on overflow. Static queries/compiler/import services retain their own diagnostics instead of reporting them as live game failures. Older runtime libraries without the optional logging API retain the previous `lastError` behavior; rebuild the bundled runtime to enable forwarding.
 - Godot API signatures are distinct from Dora APIs. Use `search_dora_doc` with `docType="godot-api"` and `programmingLanguage="gdscript"` for the offline API reference matching the bundled source version. Search a class or `Class.member`; inherited members resolve to the declaring class. Read results with `read_file` using the exact `@dora-doc/godot-api/...` path. English originals are returned for Chinese requests. Read `@dora-doc/godot-api/README.md` for hosting boundaries. Documentation availability does not establish runtime or backend support.
-- Godot game development is supported in the desktop Dora Web IDE. Dora Studio intentionally does not support Godot game development; direct those projects to desktop Dora rather than proposing a Studio editor import service.
-- Mobile runtime builds do not contain an editor import service. If `build` reports that limitation, preserve the source and report the missing service instead of claiming validation passed.

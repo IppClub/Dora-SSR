@@ -13,6 +13,9 @@ local record Material3D
 	-- The emissive color factor.
 	emissive: Color3
 
+	-- Multiplier for the emissive color. Defaults to 1.
+	emissiveIntensity: number
+
 	-- The metallic factor.
 	metallic: number
 

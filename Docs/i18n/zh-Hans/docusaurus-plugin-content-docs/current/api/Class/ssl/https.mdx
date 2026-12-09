@@ -3,3 +3,18 @@
 **描述：**
 
 &emsp;&emsp;由 Dora XRT HTTP 客户端实现的阻塞式 HTTPS 请求兼容模块。
+
+## request
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;返回响应正文、状态码、响应头和状态行。
+
+**签名：**
+```tl
+request: function(url: string, body?: string): string | nil, integer | string, {string: string} | nil, string | nil
+	-- 执行请求表形式的请求；提供 sink 时会把完整响应写入该 sink。
+	request: function(request: Request): integer | nil, integer | string, {string: string} | nil, string | nil
+```

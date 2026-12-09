@@ -23,7 +23,7 @@ type: function(self: Transform): string
 | --- | --- |
 | string | The type as a string. |
 
-## Of
+## typeOf
 
 **Type:** Function.
 
@@ -322,7 +322,8 @@ setTransformation: function(self: Transform, x?: number, y?: number, angle?: num
 
 **Signature:**
 ```tl
-setMatrix: function(self: Transform, layout: string, elements: {number} | {{number}}): Transform
+setMatrix: function(self: Transform, layout: string, elements: {number}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {{number}}): Transform
 ```
 
 **Parameters:**
@@ -348,7 +349,8 @@ setMatrix: function(self: Transform, layout: string, elements: {number} | {{numb
 
 **Signature:**
 ```tl
-setMatrix: function(self: Transform, elements: {number} | {{number}}): Transform
+setMatrix: function(self: Transform, elements: {number}): Transform
+	setMatrix: function(self: Transform, elements: {{number}}): Transform
 ```
 
 **Parameters:**

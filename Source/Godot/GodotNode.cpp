@@ -7,10 +7,10 @@
 #include "Basic/Application.h"
 #include "Basic/Director.h"
 #include "Basic/Scheduler.h"
-#include "Event/Event.h"
 #include "Cache/ShaderCache.h"
 #include "Shader/ShaderCompiler.h"
 #include "Effect/Effect.h"
+#include "Event/Event.h"
 #include "Input/TouchDispather.h"
 #include "Input/Keyboard.h"
 #include <atomic>
@@ -48,10 +48,11 @@ std::atomic<bool> runtimeShutdownRequired{false};
 // project after Stop or another entry has taken ownership of the scene.
 std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
 uint64_t preparedGodotGeneration = 0;
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 struct ProjectImportRequest {
     std::string directory;
     std::function<void(bool, std::string)> callback;
+    GodotNode::ImportProgress progress;
     uint64_t generation;
     std::chrono::steady_clock::time_point lastProgress{};
     bool started = false;
@@ -60,6 +61,8 @@ struct ProjectImportRequest {
 };
 // The logic scheduler owns the request and its Lua callback.
 std::weak_ptr<ProjectImportRequest> activeProjectImport;
+#endif
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
 bool godotOwnsSDLRelativeMode=false; // SDL thread.
 #if BX_PLATFORM_WINDOWS
@@ -101,7 +104,7 @@ std::string GodotNode::getUnsupportedReason() {
 }
 namespace {
 void callGodotService(int operation,String project,String file,String content,const std::function<void(bool,std::string)> &callback) {
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     if (!activeProjectImport.expired() && operation != GodotRuntimeServices::ImportProject) {
         callback(false, "A Godot project import is in progress");
         return;
@@ -137,10 +140,10 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 #endif
 }
 
-void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback) {
-#if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS || BX_PLATFORM_LINUX
+void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
-        SharedContent.getFullPath(directory), callback, preparedGodotGeneration});
+        SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration});
     SharedDirector.getSystemScheduler()->schedule([request](double) {
         if (request->finished) return true;
         if (request->waiting) return false;
@@ -171,7 +174,13 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
                         response.HasMember("total") && response["total"].IsInt() &&
                         now - request->lastProgress >= std::chrono::milliseconds(200)) {
                         request->lastProgress = now;
-                        Event::send("GodotProjectImportProgress"_slice, response["completed"].GetInt(), response["total"].GetInt());
+                        const int completed = response["completed"].GetInt();
+                        const int total = response["total"].GetInt();
+                        if (request->progress) {
+                            request->progress(completed, total);
+                        } else {
+                            Event::send("GodotProjectImportProgress"_slice, completed, total);
+                        }
                     }
                     return;
                 }
@@ -187,7 +196,8 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
         return false;
     });
 #else
-    callback(false, "Embedded Godot project importing is available on desktop only");
+    DORA_UNUSED_PARAM(progress);
+    callback(false, "This Dora build does not include the Web Godot runtime");
 #endif
 }
 
@@ -204,7 +214,7 @@ void GodotNode::inspectSceneAsync(String project,String file,String options,cons
 }
 
 GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, int height, int buffers) {
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     if (!activeProjectImport.expired()) {
         Error("GodotNode: a Godot project import is in progress");
         return nullptr;

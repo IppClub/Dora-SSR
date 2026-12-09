@@ -23,7 +23,9 @@ local record Sources
 end
 
 local record Sinks
-	chain: function(...: Filter | Sink): Sink
+	chain: function(filter: Filter, sink: Sink): Sink
+	-- 可变参数形式中，额外的过滤器位于最后一个 sink 之前。
+	chain: function(first: Filter, second: Filter, third: function, rest: function...): Sink
 	error: function(message: string): Sink
 	null: function(): Sink
 	simplify: function(sink: Sink): Sink
@@ -44,7 +46,11 @@ local record ltn12
 	const _VERSION: string
 	const filter: Filters
 	const source: Sources
+
+	-- 流式数据的接收端。可调用 `sink.chain(filter, sink)`，也可在最后一个 sink 前传入多个过滤器。
 	const sink: Sinks
+
+	-- 在数据源与接收端之间传输数据。
 	const pump: Pumps
 end
 
