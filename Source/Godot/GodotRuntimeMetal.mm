@@ -160,6 +160,7 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
         auto unreported=runtimeLog.failureText(message);
         auto self=shared_from_this();
         SharedApplication.invokeInLogic([self,message=std::move(message),unreported=std::move(unreported)] {
+            if (self->_closing || self->shutdownIfRequested(message)) return;
             self->error(message);
             if (!unreported.empty()) Error("GodotNode: {}",unreported);
             self->close();

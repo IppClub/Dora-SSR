@@ -27,6 +27,8 @@ metamethod __call: function(self: GodotNodeClass, projectPath: string, sceneFile
 
 Returns `nil` on immediate validation failure. Otherwise, the node starts asynchronously: check `running` and `lastError`. The Dora package must include a matching Godot runtime. Only one node may be active; when switching projects, wait for the previous node's `unloadAsync` callback to report success.
 
+When the Godot project calls `get_tree().quit()`, Dora closes the Godot session and invokes `App.shutdown()`. This ends the current run in development mode and exits a standalone desktop game.
+
 ```lua
 local Dora = require("Dora")
 local reason = Dora.GodotNode.getUnsupportedReason()

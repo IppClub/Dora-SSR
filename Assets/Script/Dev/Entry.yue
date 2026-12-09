@@ -1897,7 +1897,7 @@ startMobileUI = ->
 			-- allClear preserves systemUI; every return path owns the play HUD cleanup.
 			playHost\removeFromParent true if playHost and playHost.parent
 			playHost = nil
-			allClear!
+			allClear! unless isInEntry
 			isInEntry = true
 			currentEntry = nil
 			if originRemix and originRemix.parent and mobileMode

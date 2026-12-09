@@ -107,6 +107,7 @@ public:
 
 protected:
 	void completeClose(bool success, std::string error = {});
+	bool shutdownIfRequested(const std::string& message);
 	GodotNode* node() const { return _node.get(); }
 	void resized(int width, int height) {
 		if (auto* target = node()) {
