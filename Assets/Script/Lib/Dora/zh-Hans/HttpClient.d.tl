@@ -24,9 +24,9 @@ local record HttpClient
 	-- @param json (string) 要在请求中发送的JSON文本。
 	-- @param timeout (number) [可选] 请求超时时间（以秒为单位，默认为5秒）。
 	-- @param partCallback (function) [可选] 当收到部分响应内容时调用。返回 `true` 可提前停止并取消请求。
-	-- @param callback (function) 请求完成时调用。参数为完整响应文本；如果请求失败或被取消则为 nil。
+	-- @param callback (function) 请求完成时调用。未传入分块回调且请求成功时，参数为响应正文。流式请求成功时，参数为空字符串。失败或取消时，参数为 `nil`。
 	-- @return (integer) 请求句柄；如果请求无法发起则返回 0。
-	post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): boolean, callback: function(data: string | nil)): integer
+	post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): (boolean), callback: function(data: string | nil)): integer
 
 	-- 发送带 JSON 请求体的 POST 请求，并等待响应文本返回。
 	-- @param url (string) 要发送请求的URL。
@@ -41,7 +41,7 @@ local record HttpClient
 	-- @param json (string) 要在请求中发送的JSON文本。
 	-- @param timeout (number) [可选] 请求超时时间（以秒为单位，默认为5秒）。
 	-- @param partCallback (function) [可选] 当收到部分响应内容时调用。返回 `true` 可提前停止并取消请求。
-	-- @return (string) 响应体的文本，如果请求失败则返回nil。
+	-- @return (string) 成功时返回响应正文。如果传入了分块回调，成功时返回空字符串。失败或取消时返回 `nil`。
 	postAsync: function(self: HttpClient, url: string, headers: {string}, json: string, timeout?: number, partCallback?: function(data: string): boolean): string | nil
 
 	-- 发起非阻塞的 GET 请求。

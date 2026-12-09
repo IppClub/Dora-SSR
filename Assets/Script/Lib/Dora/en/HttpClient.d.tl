@@ -24,9 +24,9 @@ local record HttpClient
 	-- @param json (string) The JSON text to send in the request.
 	-- @param timeout (number) [optional] The request timeout in seconds (default is 5 seconds).
 	-- @param partCallback (function) [optional] Called when response chunks arrive. Return `true` to stop and cancel the request early.
-	-- @param callback (function) Called when the request finishes. It receives the full response text, or nil if the request fails or is cancelled.
+	-- @param callback (function) Receives the response body on success without a chunk callback, an empty string on streaming success, or `nil` on failure or cancellation.
 	-- @return (integer) The request handle, or 0 if the request cannot be scheduled.
-	post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): boolean, callback: function(data: string | nil)): integer
+	post: function(self: HttpClient, url: string, headers: {string}, json: string, timeout: number, partCallback: function(data: string): (boolean), callback: function(data: string | nil)): integer
 
 	-- Sends a POST request with a JSON body and waits for the response text.
 	-- @param url (string) The URL to make the request to.
@@ -41,7 +41,7 @@ local record HttpClient
 	-- @param json (string) The JSON text to send in the request.
 	-- @param timeout (number) [optional] The request timeout in seconds (default is 5 seconds).
 	-- @param partCallback (function) [optional] Called when response chunks arrive. Return `true` to stop and cancel the request early.
-	-- @return (string) The response text, or nil if the request fails.
+	-- @return (string) The response body on success without a chunk callback, an empty string on streaming success, or `nil` on failure or cancellation.
 	postAsync: function(self: HttpClient, url: string, headers: {string}, json: string, timeout?: number, partCallback?: function(data: string): boolean): string | nil
 
 	-- Starts a non-blocking GET request.

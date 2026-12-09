@@ -52,9 +52,9 @@ pause: function(self: VideoNode)
 resume: function(self: VideoNode)
 ```
 
-## readonly
+## paused
 
-**类型：** 成员变量。
+**类型：** 只读成员变量。
 
 **描述：**
 
@@ -62,7 +62,7 @@ resume: function(self: VideoNode)
 
 **签名：**
 ```tl
-readonly paused: boolean
+const paused: boolean
 ```
 
 ## play
@@ -94,7 +94,7 @@ rewind: function(self: VideoNode)
 当前播放位置，单位为秒。
 
 ```tl
-readonly currentTime: number
+const currentTime: number
 ```
 
 ## duration
@@ -102,7 +102,7 @@ readonly currentTime: number
 总播放时长，单位为秒，取音画两条轨道中的较长时长。
 
 ```tl
-readonly duration: number
+const duration: number
 ```
 
 ## playing
@@ -110,5 +110,5 @@ readonly duration: number
 节点在运行场景中请求播放且未暂停、未结束，包括缓冲过程。
 
 ```tl
-readonly playing: boolean
+const playing: boolean
 ```

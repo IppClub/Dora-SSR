@@ -3,3 +3,18 @@
 **Description:**
 
 &emsp;&emsp;Blocking SMTP client and RFC 2045 message-source builder.
+
+## message
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Converts a message description, including multipart bodies, into an LTN12 source.
+
+**Signature:**
+```tl
+message: function(message: Message): Source
+	-- Sends one message through the configured SMTP server.
+	send: function(mail: Mail): integer | nil, string | nil
+```

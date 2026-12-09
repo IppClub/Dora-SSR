@@ -30,7 +30,13 @@ Comment = C "--" * White * (1 - Newline)^1
 
 Space = (S" \t" + Newline)^1
 
-CommentBlock = Ct White * Comment * (White * Comment)^0 * White * C(P"enum" * (1 - Space * P"end" * Space)^1 * White * P"end" + (1 - (Space * P"end" * Space + Seperator))^1)
+-- A record header ends on its own line, even without a blank line before its first documented field.
+Indent = S(" \t")^0
+RecordMarker = Newline * Indent * (P"userdata" * Indent * #Newline + P"embed" * Space * (1 - Newline)^1)
+RecordEnd = Newline * Indent * P"end" * Indent * #(Newline + -P(1))
+RecordHeader = (P"local" * Space)^-1 * P"record" * Space * (1 - Newline)^1 * (RecordMarker^0 * RecordEnd)^-1
+EnumDeclaration = P"enum" * Space * (1 - Space * P"end" * Space)^1 * White * P"end"
+CommentBlock = Ct White * Comment * (White * Comment)^0 * White * C(RecordHeader + EnumDeclaration + (1 - (Space * P"end" * Space + Seperator))^1)
 
 Doc = Ct CommentBlock^-1 * (White * Ct(C(P"end")) + Skip + CommentBlock)^0
 
@@ -46,6 +52,7 @@ generate = (path, file, cn)->
 	path = Path\getPath(file)\gsub "[\\//]", "."
 	if res := match Doc, codes
 		topLevelGroups = {}
+		inlineRecords = {}
 		for x = 1, #res
 			group = res[x]
 			newGroup = []
@@ -61,15 +68,16 @@ generate = (path, file, cn)->
 					newGroup[] = group[i]
 				lastComment = comment
 			last = newGroup[#]
-			localRecordName = last\match "^%s*local%s+record%s*([%w_]+)"
-			className = localRecordName or last\match "^%s*record%s*([%w_]+)"
+			localRecordName = last\match "^%s*local%s+record%s+([%w_]+)"
+			className = localRecordName or last\match "^%s*record%s+([%w_]+)"
 			if className
 				topLevelGroups[newGroup] = true if localRecordName
+				inlineRecords[newGroup] = true if last\match "%s+end%s*$"
 				newGroup[#] = className
 				newGroup[] = false
 			elseif #newGroup == 1 and newGroup[1] == "end"
 				newGroup[] = false
-			elseif typeDef := last\match "^%s*local%s+type%s*([%w_]+)"
+			elseif typeDef := last\match "^%s*local%s+type%s+([%w_]+)"
 				newGroup[] = "__ITEM__"
 				newGroup[] = false
 			elseif last\match "^%s*local%s+"
@@ -155,6 +163,7 @@ generate = (path, file, cn)->
 						docs[#] = nil
 				else
 					name = group[# - 1]
+					previousType = currentType
 					if topLevelGroups[group]
 						mods = {}
 						docs = {}
@@ -189,7 +198,7 @@ generate = (path, file, cn)->
 					if currentType == "Item"
 						doc[] = "# #{modName}"
 						sig = group[# - 2]
-						if "MapRemapCallback" == sig\match "^%s*local%s*type%s*([%w_]+)"
+						if "MapRemapCallback" == sig\match "^%s*local%s+type%s+([%w_]+)"
 							doc[] = "## MapRemapCallback"
 							doc[] = cn and '**类型：** 类型定义。' or '**Type:** Type Definition.'
 						doc[] = "**#{cn and '描述：' or 'Description:'}**"
@@ -204,22 +213,26 @@ generate = (path, file, cn)->
 						doc[] = "**#{cn and '描述：' or 'Description:'}**"
 						doc[] = "&emsp;&emsp;" .. group[1]
 						transformDocs doc, group, 2, #group - 2
+					if inlineRecords[group]
+						mods[#] = nil
+						docs[#] = nil
+						currentType = previousType
 			else
 				doc = docs[#]
 				last = group[#]
 				last = last\gsub "[ \t]+$", ""
-				metaField = last\match "^%s*metamethod%s*([%w_]+)"
+				metaField = last\match "^%s*metamethod%s+([%w_]+)"
 				fieldName = metaField
-				constField = last\match "^%s*const%s*([%w_]+)"
-				embedField = last\match "^%s*embed%s*([%w_]+)"
-				enumField = last\match "^%s*enum%s*([%w_]+)"
+				constField = last\match "^%s*const%s+([%w_]+)"
+				embedField = last\match "^%s*embed%s+([%w_]+)"
+				enumField = last\match "^%s*enum%s+([%w_]+)"
 				recordType = last\match "^{"
 				fieldName or= constField
-				typeAlias = last\match "^%s*type%s*([%w_]+)"
-				typeAlias or= last\match "^%s*local%s*type%s*([%w_]+)"
+				typeAlias = last\match "^%s*type%s+([%w_]+)"
+				typeAlias or= last\match "^%s*local%s+type%s+([%w_]+)"
 				fieldName or= typeAlias
-				functionField = last\match "^%s*([%w_]+)%s*:%s*function%s*%("
-				functionField or= last\match "^global%s*([%w_]+)%s*:%s*function%s*%("
+				functionField = last\match "^%s*([%w_]+)%s*:%s*function%s*[(<]"
+				functionField or= last\match "^global%s*([%w_]+)%s*:%s*function%s*[(<]"
 				fieldName or= functionField
 				fieldName or= last\match '^%s*%["([%w_]+)"%]'
 				fieldName or= last\match '^%s*([%w_]+)'
@@ -227,7 +240,8 @@ generate = (path, file, cn)->
 				if recordType
 					doc[] = "**#{cn and 'Teal类型：**' or 'Teal Type:** '}#{last}#{period}"
 				elseif embedField
-					doc[] = "**#{cn and '继承自：**' or 'Inherits from:** '}[#{embedField}](/docs/api/Class/#{embedField})#{period}"
+					embedPath = modName == "love" and "Love/#{embedField}" or embedField
+					doc[] = "**#{cn and '继承自：**' or 'Inherits from:** '}[#{embedField}](/docs/api/Class/#{embedPath})#{period}"
 				elseif enumField
 					mods[] = enumField
 					doc[] = "## #{table.concat(mods, '.')}"
@@ -276,7 +290,7 @@ generate = (path, file, cn)->
 				if loveDoc[i]\match "Class/LoveEnums"
 					table.remove loveDoc, i
 			firstEnumDescription, firstEnumSignature, firstEnumName = codes\match "local%s+record%s+LoveEnums%s+%-%- ([^\n]+)%s+(enum%s+([%w_]+).-\n%s*end)"
-			if firstEnumName
+			if firstEnumName and not table.concat(enumDoc, "\n")\find("## LoveEnums.#{firstEnumName}\n", 1, true)
 				firstEnumSignature = firstEnumSignature |> string.gsub("[ \t]+%-%-", "\t--") |> string.gsub("\n[ \t]+\"", "\n\t\"") |> string.gsub("[ \t]*end", "end")
 				loveDoc[] = "## Love.#{firstEnumName}"
 				loveDoc[] = cn and '**类型：** 枚举。' or '**Type:** Enumeration.'

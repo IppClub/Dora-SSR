@@ -3,3 +3,22 @@
 **描述：**
 
 &emsp;&emsp;传给 love.graphics.getTextureFormats 的纹理用途要求。
+
+## canvas
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;是否查询渲染目标纹理格式。
+
+**签名：**
+```tl
+canvas: boolean
+	-- 是否要求支持计算着色器写入。
+	computewrite: boolean
+	-- 是否要求支持着色器原子操作。
+	shaderatomics: boolean
+	-- 是否要求纹理可由 CPU 读取。
+	readable: boolean
+```

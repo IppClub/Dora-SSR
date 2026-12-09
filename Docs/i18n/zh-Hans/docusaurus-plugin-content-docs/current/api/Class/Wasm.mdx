@@ -4,6 +4,25 @@
 
 &emsp;&emsp;用于提供 WASM 相关功能的模块。
 
+## executeMainFile
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;加载并执行一个主 WASM 模块文件 (例如 init.wasm)。
+
+**签名：**
+```tl
+executeMainFile: function(self: Wasm, filename: string)
+```
+
+**参数：**
+
+| 参数名 | 类型 | 描述 |
+| --- | --- | --- |
+| filename | string | 主 WASM 模块文件的名称。 |
+
 ## executeMainFileAsync
 
 **类型：** 函数。

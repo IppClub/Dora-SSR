@@ -3,3 +3,18 @@
 **Description:**
 
 &emsp;&emsp;Blocking HTTPS request compatibility backed by Dora's XRT HTTP client.
+
+## request
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Returns response body, status code, response headers and status line.
+
+**Signature:**
+```tl
+request: function(url: string, body?: string): string | nil, integer | string, {string: string} | nil, string | nil
+	-- Sends a table-form request and writes the completed response through its sink when provided.
+	request: function(request: Request): integer | nil, integer | string, {string: string} | nil, string | nil
+```

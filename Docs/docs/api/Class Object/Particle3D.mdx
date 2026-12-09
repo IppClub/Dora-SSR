@@ -1,0 +1,57 @@
+# Particle3D Class
+
+**Description:**
+
+&emsp;&emsp;Creates Particle3D objects.
+
+## Orb
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Camera-facing particle.
+
+**Signature:**
+```tl
+const Orb: integer
+```
+
+## Streak
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Particle stretched along its velocity.
+
+**Signature:**
+```tl
+const Streak: integer
+```
+
+## Ring
+
+**Type:** Readonly Field.
+
+**Description:**
+
+&emsp;&emsp;Ring perpendicular to the particle velocity.
+
+**Signature:**
+```tl
+const Ring: integer
+```
+
+## __call
+
+**Type:** Metamethod.
+
+**Description:**
+
+&emsp;&emsp;Creates an emitter. Capacity defaults to 256 particles.
+
+**Signature:**
+```tl
+metamethod __call: function(self: Particle3DClass, maxParticles?: integer): Particle3D
+```

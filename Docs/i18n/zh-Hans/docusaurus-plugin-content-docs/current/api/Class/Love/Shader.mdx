@@ -23,7 +23,7 @@ type: function(self: Shader): string
 | --- | --- |
 | string | 字符串类型。 |
 
-## Of
+## typeOf
 
 **类型：** 函数。
 
@@ -161,7 +161,7 @@ hasUniform: function(self: Shader, name: string): boolean
 
 **签名：**
 ```tl
-send: function(self: Shader, name: string, texture: Image | Canvas, textures: Image | Canvas...)
+send: function(self: Shader, name: string, texture: Texture, textures: Texture...)
 ```
 
 **参数：**
@@ -200,7 +200,8 @@ send: function(self: Shader, name: string, texture: Image | Canvas, textures: Im
 
 **签名：**
 ```tl
-send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {number} | {{number}}...)
+send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {number}...)
+	send: function(self: Shader, name: string, matrix_layout: MatrixLayout, matrices: {{number}}...)
 ```
 
 **参数：**
@@ -361,7 +362,11 @@ send: function(self: Shader, name: string, data: Data, matrix_layout: MatrixLayo
 
 **签名：**
 ```tl
-send: function(self: Shader, name: string, values: ShaderValue...)
+send: function(self: Shader, name: string, values: number...)
+	send: function(self: Shader, name: string, values: boolean...)
+	send: function(self: Shader, name: string, values: {number}...)
+	send: function(self: Shader, name: string, values: {{number}}...)
+	send: function(self: Shader, name: string, values: {boolean}...)
 ```
 
 **参数：**
@@ -427,7 +432,7 @@ sendColor: function(self: Shader, name: string, data: Data, offset?: number, siz
 
 **签名：**
 ```tl
-sendColor: function(self: Shader, name: string, values: ShaderValue...)
+sendColor: function(self: Shader, name: string, colors: Color...)
 ```
 
 **参数：**

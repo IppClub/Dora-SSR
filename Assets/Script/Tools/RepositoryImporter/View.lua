@@ -116,11 +116,11 @@ function ____exports.start(repository) -- 16
 				end -- 48
 				project = result -- 49
 				local entryExt = string.lower(Path:getExt(result.entry)) -- 50
-				if (entryExt == "ts" or entryExt == "tsx") and not Content:exist(Path:replaceExt(result.entry, "lua")) then -- 50
+				if entryExt == "ts" or entryExt == "tsx" then -- 50
 					if canBuildTypeScript() then -- 50
 						return compileProject(result, current) -- 52
 					end -- 52
-					buildDeferred = true -- 53
+					buildDeferred = not Content:exist(Path:replaceExt(result.entry, "lua")) -- 53
 				end -- 53
 				phase = "ready" -- 55
 				emit("RepositoryImported", result.entry) -- 55
@@ -246,386 +246,413 @@ function ____exports.start(repository) -- 16
 		local title = phase == "ready" and (project and project.existing and (zh and "项目已在本地" or "Already imported") or (zh and "项目已导入" or "Project imported")) or (phase == "error" and (zh and "导入未完成" or "Import failed") or (phase == "opening" and (zh and "正在打开项目…" or "Opening project…") or (phase == "building" and (zh and "正在编译项目…" or "Building project…") or (phase == "busy" and ((operation and operation.phase) == "verify" and (zh and "正在校验项目…" or "Verifying project…") or (zh and "正在下载项目…" or "Cloning project…")) or (zh and "从仓库导入" or "Import repository"))))) -- 114
 		local buttonWidth = (width - 60) / 2 -- 118
 		local contentWidth = width - 66 -- 118
-		local hasFooterPrimary = phase == "input" or phase == "error" or phase == "ready" and #targets == 0 -- 119
-		local name = url ~= "" and Path:getFilename(url) or (zh and "公开开源仓库" or "Public repository") -- 120
-		shownBytes = getCloneBytes() -- 121
-		local ____opt_18 = operation and operation.status -- 121
-		shownGitMessage = ____opt_18 and ____opt_18.message -- 122
-		local items = {} -- 123
-		local top = 0 -- 124
-		local function add(node, height) -- 125
-			if node then -- 125
-				items[#items + 1] = {node = node, top = top, label = false} -- 125
-				top = top + (height + 12) -- 125
-			end -- 125
-		end -- 125
-		local function text(value, size, color) -- 126
-			if size == nil then -- 126
-				size = 14 -- 126
-			end -- 126
-			if color == nil then -- 126
-				color = 11055037 -- 126
-			end -- 126
-			local node = Label("sarasa-mono-sc-regular", size, true) -- 127
-			node.textWidth = contentWidth -- 128
-			node.alignment = "Left" -- 128
-			node.anchor = Vec2(0, 1) -- 128
-			node.text = value -- 129
-			node.color3 = Color3(color) -- 129
-			items[#items + 1] = {node = node, top = top, label = true} -- 130
-			top = top + (node.height + 14) -- 130
-		end -- 126
-		text(name, 20, 4294954035) -- 132
-		if phase == "input" then -- 132
-			local field = Node() -- 134
-			field.tag = "repository-input" -- 134
-			field.anchor = Vec2.zero -- 134
-			field.size = Size(contentWidth, 44) -- 134
-			input.mount(field) -- 134
-			add(field, 44) -- 134
-			add( -- 135
-				toNode(React.createElement( -- 135
-					MobileButton, -- 135
-					{ -- 135
-						tag = "import-paste", -- 135
-						x = 0, -- 135
-						y = 0, -- 135
-						width = contentWidth, -- 135
-						height = 36, -- 135
-						text = zh and "粘贴仓库地址" or "Paste repository URL", -- 135
-						fontSize = 13, -- 135
-						onTapped = function() -- 135
-							input.pasteFromClipboard(true) -- 135
-						end -- 135
-					} -- 135
-				)), -- 135
-				36 -- 135
-			) -- 135
-			text(zh and "支持 GitHub、AtomGit、Gitee 和 GitCode 的公开 HTTPS 仓库。" or "Public HTTPS repositories on GitHub, AtomGit, Gitee and GitCode.", 12) -- 136
-		else -- 136
-			text(url, 12) -- 137
-		end -- 137
-		if phase == "busy" then -- 137
-			if (operation and operation.phase) == "verify" then -- 137
-				text(zh and "✓ 下载完成" or "✓ Download complete", 14, 10280374) -- 140
-				text(zh and "正在校验项目" or "Verifying project", 27, 10279679) -- 141
-				text(zh and "正在检查仓库内容，通过后将导入工作区。" or "Checking repository contents before adding the project to the workspace.") -- 142
-			else -- 142
-				if operation and operation.retrying then -- 142
-					text(zh and "连接中断，正在重新下载…" or "Connection interrupted. Retrying download…", 14) -- 144
-				end -- 144
-				if shownBytes then -- 144
-					text(zh and "已传输" or "Transferred", 14) -- 146
-					text(shownBytes, 32, 16768875) -- 147
-				else -- 147
-					text(zh and "等待 Git 传输数据" or "Waiting for Git data", 23, 16768875) -- 149
-				end -- 149
-				if shownGitMessage then -- 149
-					text(shownGitMessage, 14) -- 151
+		local importOnly = project and (Path:getFilename(project.entry) == "project.godot" or Content:isdir(project.entry)) -- 119
+		local canReveal = phase == "ready" and #targets == 0 and not importOnly -- 120
+		local hasFooterPrimary = phase == "input" or phase == "error" or canReveal -- 121
+		local name = url ~= "" and Path:getFilename(url) or (zh and "公开开源仓库" or "Public repository") -- 122
+		shownBytes = getCloneBytes() -- 123
+		local ____opt_18 = operation and operation.status -- 123
+		shownGitMessage = ____opt_18 and ____opt_18.message -- 124
+		local items = {} -- 125
+		local top = 0 -- 126
+		local function add(node, height) -- 127
+			if node then -- 127
+				items[#items + 1] = {node = node, top = top, label = false} -- 127
+				top = top + (height + 12) -- 127
+			end -- 127
+		end -- 127
+		local function text(value, size, color) -- 128
+			if size == nil then -- 128
+				size = 14 -- 128
+			end -- 128
+			if color == nil then -- 128
+				color = 11055037 -- 128
+			end -- 128
+			local node = Label("sarasa-mono-sc-regular", size, true) -- 129
+			node.textWidth = contentWidth -- 130
+			node.alignment = "Left" -- 130
+			node.anchor = Vec2(0, 1) -- 130
+			node.text = value -- 131
+			node.color3 = Color3(color) -- 131
+			items[#items + 1] = {node = node, top = top, label = true} -- 132
+			top = top + (node.height + 14) -- 132
+		end -- 128
+		text(name, 20, 4294954035) -- 134
+		if phase == "input" then -- 134
+			local field = Node() -- 136
+			field.tag = "repository-input" -- 136
+			field.anchor = Vec2.zero -- 136
+			field.size = Size(contentWidth, 44) -- 136
+			input.mount(field) -- 136
+			add(field, 44) -- 136
+			add( -- 137
+				toNode(React.createElement( -- 137
+					MobileButton, -- 137
+					{ -- 137
+						tag = "import-paste", -- 137
+						x = 0, -- 137
+						y = 0, -- 137
+						width = contentWidth, -- 137
+						height = 36, -- 137
+						text = zh and "粘贴仓库地址" or "Paste repository URL", -- 137
+						fontSize = 13, -- 137
+						onTapped = function() -- 137
+							input.pasteFromClipboard(true) -- 137
+						end -- 137
+					} -- 137
+				)), -- 137
+				36 -- 137
+			) -- 137
+			text(zh and "支持 GitHub、AtomGit、Gitee 和 GitCode 的公开 HTTPS 仓库。" or "Public HTTPS repositories on GitHub, AtomGit, Gitee and GitCode.", 12) -- 138
+		else -- 138
+			text(url, 12) -- 139
+		end -- 139
+		if phase == "busy" then -- 139
+			if (operation and operation.phase) == "verify" then -- 139
+				text(zh and "✓ 下载完成" or "✓ Download complete", 14, 10280374) -- 142
+				text(zh and "正在校验项目" or "Verifying project", 27, 10279679) -- 143
+				text(zh and "正在检查仓库内容，通过后将导入工作区。" or "Checking repository contents before adding the project to the workspace.") -- 144
+			else -- 144
+				if operation and operation.retrying then -- 144
+					text(zh and "连接中断，正在重新下载…" or "Connection interrupted. Retrying download…", 14) -- 146
+				end -- 146
+				if shownBytes then -- 146
+					text(zh and "已传输" or "Transferred", 14) -- 148
+					text(shownBytes, 32, 16768875) -- 149
+				else -- 149
+					text(zh and "等待 Git 传输数据" or "Waiting for Git data", 23, 16768875) -- 151
 				end -- 151
-			end -- 151
-		end -- 151
-		if phase == "ready" then -- 151
-			if compiled then -- 151
-				text(zh and "编译完成，可以开始测试。" or "Build complete. The project is ready to test.", 13) -- 155
-			elseif buildDeferred then -- 155
-				text(zh and "源码已导入。请连接 Web IDE 编译项目。" or "Source imported. Connect the Web IDE to build the project.", 13) -- 156
-			elseif buildError ~= nil then -- 156
-				text(zh and "源码已导入，编译失败。" or "Source imported. Build failed.", 13) -- 158
-				text( -- 159
-					details and buildError or __TS__StringSubstring(buildError, 0, 130), -- 159
-					12, -- 159
-					16745861 -- 159
-				) -- 159
-				add( -- 160
-					toNode(React.createElement( -- 160
-						MobileButton, -- 160
-						{ -- 160
-							tag = "import-build-details", -- 160
-							x = 0, -- 160
-							y = 0, -- 160
-							width = contentWidth, -- 160
-							height = 32, -- 160
-							fontSize = 12, -- 160
-							text = details and (zh and "收起详情" or "Hide details") or (zh and "查看详情" or "Show details"), -- 160
-							onTapped = function() -- 160
-								details = not details -- 160
-								render() -- 160
-							end -- 160
-						} -- 160
-					)), -- 160
-					32 -- 160
-				) -- 160
-			else -- 160
-				text(zh and "源码已就绪，选择下一步。" or "Source is ready. Choose what to do next.", 13) -- 161
-			end -- 161
-			if (buildError ~= nil or buildDeferred) and canBuildTypeScript() then -- 161
+				if shownGitMessage then -- 151
+					text(shownGitMessage, 14) -- 153
+				end -- 153
+			end -- 153
+		end -- 153
+		if phase == "ready" then -- 153
+			if compiled then -- 153
+				text(zh and "编译完成，可以开始测试。" or "Build complete. The project is ready to test.", 13) -- 157
+			elseif importOnly then -- 157
+				text(zh and "源码已导入。添加 Dora init 入口后即可运行。" or "Source imported. Add a Dora init entry to run the project.", 13) -- 158
+			elseif buildDeferred then -- 158
+				text(zh and "源码已导入。请连接 Web IDE 编译项目。" or "Source imported. Connect the Web IDE to build the project.", 13) -- 159
+			elseif buildError ~= nil then -- 159
+				text(zh and "源码已导入，编译失败。" or "Source imported. Build failed.", 13) -- 161
+				text( -- 162
+					details and buildError or __TS__StringSubstring(buildError, 0, 130), -- 162
+					12, -- 162
+					16745861 -- 162
+				) -- 162
 				add( -- 163
 					toNode(React.createElement( -- 163
 						MobileButton, -- 163
 						{ -- 163
-							tag = "import-build-retry", -- 163
+							tag = "import-build-details", -- 163
 							x = 0, -- 163
 							y = 0, -- 163
 							width = contentWidth, -- 163
-							height = 36, -- 163
-							fontSize = 13, -- 163
-							text = buildDeferred and (zh and "编译项目" or "Build project") or (zh and "重试编译" or "Retry build"), -- 163
+							height = 32, -- 163
+							fontSize = 12, -- 163
+							text = details and (zh and "收起详情" or "Hide details") or (zh and "查看详情" or "Show details"), -- 163
 							onTapped = function() -- 163
-								if project and operation and phase == "ready" then -- 163
-									compileProject(project, operation) -- 163
-								end -- 163
+								details = not details -- 163
+								render() -- 163
 							end -- 163
 						} -- 163
 					)), -- 163
-					36 -- 163
+					32 -- 163
 				) -- 163
-			end -- 163
-			if #targets > 1 then -- 163
-				text(zh and "选择打开位置" or "Choose an IDE", 12) -- 165
-			end -- 165
-			do -- 165
-				local i = 0 -- 166
-				while i < #targets do -- 166
-					local target = targets[i + 1] -- 167
-					local caption = target.embedded and (zh and "在内置 IDE 中打开" or "Open in embedded IDE") or (zh and "在浏览器 IDE 中打开" or "Open in browser IDE") .. (#__TS__ArrayFilter( -- 168
-						targets, -- 168
-						function(____, t) return not t.embedded end -- 168
-					) > 1 and (" (" .. string.sub(target.id, -4)) .. ")" or "") -- 168
-					add( -- 169
-						toNode(React.createElement( -- 169
-							MobileButton, -- 169
-							{ -- 169
-								tag = "import-ide-" .. tostring(i), -- 169
-								x = 0, -- 169
-								y = 0, -- 169
-								width = contentWidth, -- 169
-								height = 42, -- 169
-								fontSize = 14, -- 169
-								primary = i == 0, -- 169
-								text = caption, -- 169
-								onTapped = function() return open(target) end -- 169
-							} -- 169
-						)), -- 169
-						42 -- 169
-					) -- 169
-					i = i + 1 -- 166
-				end -- 166
+			else -- 163
+				text(zh and "源码已就绪，选择下一步。" or "Source is ready. Choose what to do next.", 13) -- 164
+			end -- 164
+			if (buildError ~= nil or buildDeferred) and canBuildTypeScript() then -- 164
+				add( -- 166
+					toNode(React.createElement( -- 166
+						MobileButton, -- 166
+						{ -- 166
+							tag = "import-build-retry", -- 166
+							x = 0, -- 166
+							y = 0, -- 166
+							width = contentWidth, -- 166
+							height = 36, -- 166
+							fontSize = 13, -- 166
+							text = buildDeferred and (zh and "编译项目" or "Build project") or (zh and "重试编译" or "Retry build"), -- 166
+							onTapped = function() -- 166
+								if project and operation and phase == "ready" then -- 166
+									compileProject(project, operation) -- 166
+								end -- 166
+							end -- 166
+						} -- 166
+					)), -- 166
+					36 -- 166
+				) -- 166
 			end -- 166
-		end -- 166
-		if message ~= "" then -- 166
-			text( -- 172
-				details and message or __TS__StringSubstring(message, 0, 130), -- 172
-				12, -- 172
-				phase == "error" and 16745861 or 11055037 -- 172
-			) -- 172
-		end -- 172
-		if phase == "error" then -- 172
-			add( -- 173
-				toNode(React.createElement( -- 173
-					MobileButton, -- 173
-					{ -- 173
-						tag = "import-details", -- 173
-						x = 0, -- 173
-						y = 0, -- 173
-						width = contentWidth, -- 173
-						height = 32, -- 173
-						fontSize = 12, -- 173
-						text = details and (zh and "收起详情" or "Hide details") or (zh and "查看详情" or "Show details"), -- 173
-						onTapped = function() -- 173
-							details = not details -- 173
-							render() -- 173
-						end -- 173
-					} -- 173
-				)), -- 173
-				32 -- 173
-			) -- 173
+			if project and not importOnly and not buildDeferred and buildError == nil then -- 166
+				add( -- 169
+					toNode(React.createElement( -- 169
+						MobileButton, -- 169
+						{ -- 169
+							tag = "import-run", -- 169
+							x = 0, -- 169
+							y = 0, -- 169
+							width = contentWidth, -- 169
+							height = 42, -- 169
+							fontSize = 14, -- 169
+							primary = true, -- 169
+							text = zh and "测试运行" or "Test run", -- 169
+							onTapped = function() -- 169
+								if phase == "ready" then -- 169
+									emit("RepositoryImportRun", project.entry) -- 170
+								end -- 170
+							end -- 170
+						} -- 170
+					)), -- 170
+					42 -- 170
+				) -- 170
+			end -- 170
+			if #targets > 1 then -- 170
+				text(zh and "选择打开位置" or "Choose an IDE", 12) -- 172
+			end -- 172
+			do -- 172
+				local i = 0 -- 173
+				while i < #targets do -- 173
+					local target = targets[i + 1] -- 174
+					local caption = target.embedded and (zh and "在内置 IDE 中打开" or "Open in embedded IDE") or (zh and "在浏览器 IDE 中打开" or "Open in browser IDE") .. (#__TS__ArrayFilter( -- 175
+						targets, -- 175
+						function(____, t) return not t.embedded end -- 175
+					) > 1 and (" (" .. string.sub(target.id, -4)) .. ")" or "") -- 175
+					add( -- 176
+						toNode(React.createElement( -- 176
+							MobileButton, -- 176
+							{ -- 176
+								tag = "import-ide-" .. tostring(i), -- 176
+								x = 0, -- 176
+								y = 0, -- 176
+								width = contentWidth, -- 176
+								height = 42, -- 176
+								fontSize = 14, -- 176
+								primary = i == 0, -- 176
+								text = caption, -- 176
+								onTapped = function() return open(target) end -- 176
+							} -- 176
+						)), -- 176
+						42 -- 176
+					) -- 176
+					i = i + 1 -- 173
+				end -- 173
+			end -- 173
 		end -- 173
-		local viewHeight = height - 154 -- 174
-		local contentHeight = math.max(viewHeight, top) -- 174
-		scroll = ScrollArea({ -- 175
-			width = width - 48, -- 175
-			height = viewHeight, -- 175
-			viewWidth = width - 48, -- 175
-			viewHeight = contentHeight, -- 175
-			paddingX = 0, -- 175
-			paddingY = 0, -- 175
-			scrollBar = true -- 175
-		}) -- 175
-		scroll.offset = Vec2( -- 176
-			0, -- 176
-			math.min( -- 176
-				offset, -- 176
-				math.max(0, contentHeight - viewHeight) -- 176
-			) -- 176
-		) -- 176
-		local body = Node() -- 177
-		body.anchor = Vec2.zero -- 177
-		body.size = Size(contentWidth, contentHeight) -- 177
-		body.y = viewHeight - contentHeight -- 177
-		for ____, item in ipairs(items) do -- 178
-			item.node.y = contentHeight - item.top - (item.label and 0 or item.node.height) -- 178
-			body:addChild(item.node) -- 178
-		end -- 178
-		body:addTo(scroll.view) -- 179
-		local ____toNode_32 = toNode -- 180
-		local ____React_createElement_31 = React.createElement -- 180
-		local ____React_createElement_result_30 = React.createElement( -- 180
-			"draw-node", -- 180
-			nil, -- 180
-			React.createElement("rect-shape", {width = App.visualSize.width, height = App.visualSize.height, fillColor = 4279506198}) -- 180
-		) -- 180
-		local ____React_createElement_29 = React.createElement -- 180
-		local ____array_28 = __TS__SparseArrayNew( -- 180
-			"node", -- 180
-			{ -- 180
-				x = left, -- 180
-				y = bottom, -- 180
-				width = width, -- 180
-				height = height, -- 180
-				anchorX = 0, -- 180
-				anchorY = 0 -- 180
-			}, -- 180
-			React.createElement(MobilePanelSurface, {width = width, height = height}), -- 180
-			React.createElement("label", { -- 180
-				x = 24, -- 180
-				y = height - 24, -- 180
-				anchorX = 0, -- 180
-				anchorY = 1, -- 180
-				fontName = "sarasa-mono-sc-regular", -- 180
-				fontSize = 22, -- 180
-				text = title, -- 180
-				color3 = 16052712 -- 180
-			}), -- 180
-			React.createElement( -- 180
-				"custom-node", -- 180
-				{ -- 180
-					x = width / 2, -- 180
-					y = 86 + viewHeight / 2, -- 180
-					onCreate = function() return scroll end -- 180
-				} -- 180
-			), -- 180
-			React.createElement(MobileButton, { -- 180
-				tag = "import-close", -- 180
-				x = 24, -- 180
-				y = 24, -- 180
-				width = hasFooterPrimary and buttonWidth or width - 48, -- 180
-				text = (phase == "busy" or phase == "building" or phase == "opening") and (zh and "取消" or "Cancel") or (zh and "完成" or "Done"), -- 180
-				fontSize = 14, -- 180
-				onTapped = finish -- 180
-			}) -- 180
-		) -- 180
-		local ____temp_26 -- 187
-		if phase == "input" or phase == "error" then -- 187
-			____temp_26 = React.createElement(MobileButton, { -- 187
-				tag = "import-primary", -- 187
-				x = 36 + buttonWidth, -- 187
+		if message ~= "" then -- 173
+			text( -- 179
+				details and message or __TS__StringSubstring(message, 0, 130), -- 179
+				12, -- 179
+				phase == "error" and 16745861 or 11055037 -- 179
+			) -- 179
+		end -- 179
+		if phase == "error" then -- 179
+			add( -- 180
+				toNode(React.createElement( -- 180
+					MobileButton, -- 180
+					{ -- 180
+						tag = "import-details", -- 180
+						x = 0, -- 180
+						y = 0, -- 180
+						width = contentWidth, -- 180
+						height = 32, -- 180
+						fontSize = 12, -- 180
+						text = details and (zh and "收起详情" or "Hide details") or (zh and "查看详情" or "Show details"), -- 180
+						onTapped = function() -- 180
+							details = not details -- 180
+							render() -- 180
+						end -- 180
+					} -- 180
+				)), -- 180
+				32 -- 180
+			) -- 180
+		end -- 180
+		local viewHeight = height - 154 -- 181
+		local contentHeight = math.max(viewHeight, top) -- 181
+		scroll = ScrollArea({ -- 182
+			width = width - 48, -- 182
+			height = viewHeight, -- 182
+			viewWidth = width - 48, -- 182
+			viewHeight = contentHeight, -- 182
+			paddingX = 0, -- 182
+			paddingY = 0, -- 182
+			scrollBar = true -- 182
+		}) -- 182
+		scroll.offset = Vec2( -- 183
+			0, -- 183
+			math.min( -- 183
+				offset, -- 183
+				math.max(0, contentHeight - viewHeight) -- 183
+			) -- 183
+		) -- 183
+		local body = Node() -- 184
+		body.anchor = Vec2.zero -- 184
+		body.size = Size(contentWidth, contentHeight) -- 184
+		body.y = viewHeight - contentHeight -- 184
+		for ____, item in ipairs(items) do -- 185
+			item.node.y = contentHeight - item.top - (item.label and 0 or item.node.height) -- 185
+			body:addChild(item.node) -- 185
+		end -- 185
+		body:addTo(scroll.view) -- 186
+		local ____toNode_32 = toNode -- 187
+		local ____React_createElement_31 = React.createElement -- 187
+		local ____React_createElement_result_30 = React.createElement( -- 187
+			"draw-node", -- 187
+			nil, -- 187
+			React.createElement("rect-shape", {width = App.visualSize.width, height = App.visualSize.height, fillColor = 4279506198}) -- 187
+		) -- 187
+		local ____React_createElement_29 = React.createElement -- 187
+		local ____array_28 = __TS__SparseArrayNew( -- 187
+			"node", -- 187
+			{ -- 187
+				x = left, -- 187
+				y = bottom, -- 187
+				width = width, -- 187
+				height = height, -- 187
+				anchorX = 0, -- 187
+				anchorY = 0 -- 187
+			}, -- 187
+			React.createElement(MobilePanelSurface, {width = width, height = height}), -- 187
+			React.createElement("label", { -- 187
+				x = 24, -- 187
+				y = height - 24, -- 187
+				anchorX = 0, -- 187
+				anchorY = 1, -- 187
+				fontName = "sarasa-mono-sc-regular", -- 187
+				fontSize = 22, -- 187
+				text = title, -- 187
+				color3 = 16052712 -- 187
+			}), -- 187
+			React.createElement( -- 187
+				"custom-node", -- 187
+				{ -- 187
+					x = width / 2, -- 187
+					y = 86 + viewHeight / 2, -- 187
+					onCreate = function() return scroll end -- 187
+				} -- 187
+			), -- 187
+			React.createElement(MobileButton, { -- 187
+				tag = "import-close", -- 187
+				x = 24, -- 187
 				y = 24, -- 187
-				width = buttonWidth, -- 187
-				primary = true, -- 187
-				text = phase == "error" and (zh and "重试" or "Retry") or (zh and "导入项目" or "Import"), -- 187
+				width = hasFooterPrimary and buttonWidth or width - 48, -- 187
+				text = (phase == "busy" or phase == "building" or phase == "opening") and (zh and "取消" or "Cancel") or (zh and "完成" or "Done"), -- 187
 				fontSize = 14, -- 187
-				onTapped = begin -- 187
+				onTapped = finish -- 187
 			}) -- 187
-		else -- 187
-			____temp_26 = nil -- 187
-		end -- 187
-		__TS__SparseArrayPush(____array_28, ____temp_26) -- 187
-		local ____temp_27 -- 188
-		if phase == "ready" and #targets == 0 then -- 188
-			____temp_27 = React.createElement( -- 188
-				MobileButton, -- 188
-				{ -- 188
-					tag = "import-primary", -- 188
-					x = 36 + buttonWidth, -- 188
-					y = 24, -- 188
-					width = buttonWidth, -- 188
-					primary = true, -- 188
-					text = zh and "查看项目" or "View project", -- 188
-					fontSize = 14, -- 188
-					onTapped = function() -- 188
-						emit("RepositoryImportReveal", project.entry) -- 188
-					end -- 188
-				} -- 188
-			) -- 188
-		else -- 188
-			____temp_27 = nil -- 188
-		end -- 188
-		__TS__SparseArrayPush(____array_28, ____temp_27) -- 188
-		local scene = ____toNode_32(____React_createElement_31( -- 180
-			"node", -- 180
-			nil, -- 180
-			____React_createElement_result_30, -- 180
-			____React_createElement_29(__TS__SparseArraySpread(____array_28)) -- 180
-		)) -- 180
-		if scene ~= nil then -- 180
-			scene:addTo(host) -- 191
-		end -- 191
-	end -- 102
-	host:onCleanup(function() -- 193
-		disposed = true -- 193
-		if operation then -- 193
-			operation.canceled = true -- 193
-		end -- 193
-		input.unmount() -- 193
-	end) -- 193
-	host:onAppChange(function(setting) -- 194
-		if setting == "Size" then -- 194
-			render() -- 194
+		) -- 187
+		local ____temp_26 -- 194
+		if phase == "input" or phase == "error" then -- 194
+			____temp_26 = React.createElement(MobileButton, { -- 194
+				tag = "import-primary", -- 194
+				x = 36 + buttonWidth, -- 194
+				y = 24, -- 194
+				width = buttonWidth, -- 194
+				primary = true, -- 194
+				text = phase == "error" and (zh and "重试" or "Retry") or (zh and "导入项目" or "Import"), -- 194
+				fontSize = 14, -- 194
+				onTapped = begin -- 194
+			}) -- 194
+		else -- 194
+			____temp_26 = nil -- 194
 		end -- 194
-	end) -- 194
-	host:onAppEvent(function(event) -- 195
-		if event == "BackButton" then -- 195
-			finish() -- 195
+		__TS__SparseArrayPush(____array_28, ____temp_26) -- 194
+		local ____canReveal_27 -- 195
+		if canReveal then -- 195
+			____canReveal_27 = React.createElement( -- 195
+				MobileButton, -- 195
+				{ -- 195
+					tag = "import-primary", -- 195
+					x = 36 + buttonWidth, -- 195
+					y = 24, -- 195
+					width = buttonWidth, -- 195
+					primary = true, -- 195
+					text = zh and "查看项目" or "View project", -- 195
+					fontSize = 14, -- 195
+					onTapped = function() -- 195
+						emit("RepositoryImportReveal", project.entry) -- 195
+					end -- 195
+				} -- 195
+			) -- 195
+		else -- 195
+			____canReveal_27 = nil -- 195
 		end -- 195
-	end) -- 195
-	host:schedule(function() -- 196
-		if App.runningTime - lastRefresh < 0.15 then -- 196
-			return false -- 197
-		end -- 197
-		lastRefresh = App.runningTime -- 198
-		local ____temp_43 = phase == "busy" -- 199
-		if ____temp_43 then -- 199
-			local ____temp_42 = shownPhase ~= (operation and operation.phase) or shownBytes ~= getCloneBytes() -- 199
-			if not ____temp_42 then -- 199
-				local ____shownGitMessage_41 = shownGitMessage -- 199
-				local ____opt_37 = operation and operation.status -- 199
-				____temp_42 = ____shownGitMessage_41 ~= (____opt_37 and ____opt_37.message) -- 199
-			end -- 199
-			____temp_43 = ____temp_42 -- 199
-		end -- 199
-		if ____temp_43 or phase == "ready" and targetKey ~= table.concat( -- 199
-			__TS__ArrayMap( -- 199
-				getTargets(), -- 199
-				function(____, t) return t.id end -- 199
-			), -- 199
-			"," -- 199
-		) then -- 199
-			render() -- 199
-		end -- 199
-		return false -- 200
-	end) -- 196
-	attachGamepad( -- 202
-		host, -- 202
-		{ -- 202
-			initialTag = "import-primary", -- 202
-			onBack = finish, -- 202
-			onScroll = function(amount) -- 202
-				if scroll then -- 202
-					scroll.offset = Vec2( -- 202
-						0, -- 202
-						math.max( -- 202
-							0, -- 202
-							math.min(scroll.view.height - scroll.height, scroll.offset.y + amount) -- 202
-						) -- 202
-					) -- 202
-				end -- 202
-			end -- 202
-		} -- 202
-	) -- 202
-	render() -- 203
-	if repository then -- 203
-		begin() -- 203
-	end -- 203
+		__TS__SparseArrayPush(____array_28, ____canReveal_27) -- 195
+		local scene = ____toNode_32(____React_createElement_31( -- 187
+			"node", -- 187
+			nil, -- 187
+			____React_createElement_result_30, -- 187
+			____React_createElement_29(__TS__SparseArraySpread(____array_28)) -- 187
+		)) -- 187
+		if scene ~= nil then -- 187
+			scene:addTo(host) -- 198
+		end -- 198
+	end -- 102
+	host:onCleanup(function() -- 200
+		disposed = true -- 200
+		if operation then -- 200
+			operation.canceled = true -- 200
+		end -- 200
+		input.unmount() -- 200
+	end) -- 200
+	host:onAppChange(function(setting) -- 201
+		if setting == "Size" then -- 201
+			render() -- 201
+		end -- 201
+	end) -- 201
+	host:onAppEvent(function(event) -- 202
+		if event == "BackButton" then -- 202
+			finish() -- 202
+		end -- 202
+	end) -- 202
+	host:schedule(function() -- 203
+		if App.runningTime - lastRefresh < 0.15 then -- 203
+			return false -- 204
+		end -- 204
+		lastRefresh = App.runningTime -- 205
+		local ____temp_43 = phase == "busy" -- 206
+		if ____temp_43 then -- 206
+			local ____temp_42 = shownPhase ~= (operation and operation.phase) or shownBytes ~= getCloneBytes() -- 206
+			if not ____temp_42 then -- 206
+				local ____shownGitMessage_41 = shownGitMessage -- 206
+				local ____opt_37 = operation and operation.status -- 206
+				____temp_42 = ____shownGitMessage_41 ~= (____opt_37 and ____opt_37.message) -- 206
+			end -- 206
+			____temp_43 = ____temp_42 -- 206
+		end -- 206
+		if ____temp_43 or phase == "ready" and targetKey ~= table.concat( -- 206
+			__TS__ArrayMap( -- 206
+				getTargets(), -- 206
+				function(____, t) return t.id end -- 206
+			), -- 206
+			"," -- 206
+		) then -- 206
+			render() -- 206
+		end -- 206
+		return false -- 207
+	end) -- 203
+	attachGamepad( -- 209
+		host, -- 209
+		{ -- 209
+			initialTag = "import-primary", -- 209
+			onBack = finish, -- 209
+			onScroll = function(amount) -- 209
+				if scroll then -- 209
+					scroll.offset = Vec2( -- 209
+						0, -- 209
+						math.max( -- 209
+							0, -- 209
+							math.min(scroll.view.height - scroll.height, scroll.offset.y + amount) -- 209
+						) -- 209
+					) -- 209
+				end -- 209
+			end -- 209
+		} -- 209
+	) -- 209
+	render() -- 210
+	if repository then -- 210
+		begin() -- 210
+	end -- 210
 end -- 16
 return ____exports -- 16

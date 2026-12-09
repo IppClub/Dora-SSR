@@ -2838,24 +2838,16 @@ export default function PersistentDrawerLeft() {
 			dir = selectedNode.dir;
 		}
 		let asProj = mode === "Run";
-		if (dir) {
-			if (mode === "Run This") {
-				addAlert(t("alert.runThisNoFolder"), "info");
-				return;
-			}
-			key = path.join(key, "init");
-			asProj = true;
+		if (dir && !asProj) {
+			addAlert(t("alert.runThisNoFolder"), "info");
+			return;
 		}
-		if (getGodotFileLanguage(key) !== undefined) {
-			const project = await Service.godotProject({ path: key });
-			if (!project.success || !project.found || !project.projectRoot) {
-				addAlert(project.message ?? t("alert.buildProjectNoRoot"), "error");
-				return;
-			}
-			key = path.join(project.projectRoot, "init");
-			asProj = true;
+		const godotFile = !dir && getGodotFileLanguage(key) !== undefined;
+		if (godotFile && !asProj) {
+			addAlert(t("alert.godotRunThisUnsupported"), "info");
+			return;
 		}
-		const ext = path.extname(key).toLowerCase();
+		const ext = dir || godotFile ? "" : path.extname(key).toLowerCase();
 		if ((ext === ".model" || ext === ".par") && !asProj) {
 			addAlert(t("alert.modelRunCurrentUnsupported", { title }), "info");
 			return;
@@ -2885,7 +2877,14 @@ export default function PersistentDrawerLeft() {
 				if (ext === ".mod" && !asProj) {
 					asProj = true;
 				}
-				const rootRes = await Service.projectRoot({ path: key, isDir: false });
+				const rootRes = await Service.projectRoot({ path: key, isDir: dir });
+				if (dir || godotFile) {
+					if (!rootRes.success || !rootRes.found || !rootRes.projectRoot) {
+						addAlert(t("alert.runProjectNoInit"), "error");
+						return;
+					}
+					key = rootRes.projectRoot;
+				}
 				if (rootRes.success && rootRes.found && rootRes.projectRoot) {
 					const runningAgentRes = await getRunningAgentSessionForProject(rootRes.projectRoot);
 					if (!runningAgentRes.success) {

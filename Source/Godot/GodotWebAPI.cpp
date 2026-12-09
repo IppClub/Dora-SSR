@@ -2,6 +2,7 @@
 // Local C ABI thunks; function pointers never cross the independent WASM tables.
 #include "Const/Header.h"
 #include "Godot/GodotWebAPI.h"
+#include "Godot/GodotRuntimeServices.h"
 #include <emscripten.h>
 namespace Dora {
 namespace {
@@ -53,17 +54,17 @@ uint32_t audioRead(void *handle,float *samples,uint32_t frames){return valid(han
 int audioStats(void *handle,DoraGodotAudioStats *value){return valid(handle)&&value&&value->size>=sizeof(*value)&&dispatch(AudioStats,value,0,0,0,0);}
 }
 DoraGodotLogAPI godotWebLogAPI(){return {sizeof(DoraGodotLogAPI),DORA_GODOT_LOG_ABI_VERSION,enableLogs,popLog};}
-EM_JS(char *,checkService,(int operation,const char *project,const char *file,const char *source),{
+EM_JS(char *,callService,(int operation,const char *project,const char *file,const char *source),{
     const bridge=Module['doraGodotBridge'];
-    const method=operation===3?'inspectRuntimeScene':operation===2?'inspectScene':'checkCode';
+    const method=operation===4?'importProject':operation===3?'inspectRuntimeScene':operation===2?'inspectScene':'checkCode';
     if(!bridge || typeof bridge[method]!=='function')return 0;
     try {return stringToNewUTF8(bridge[method](UTF8ToString(project),UTF8ToString(file),UTF8ToString(source)));}
     catch(error) {return stringToNewUTF8(JSON.stringify({success:false,message:String(error),info:[['tool',UTF8ToString(file),1,0,String(error)]]}));}
 });
 std::pair<bool,std::string> callGodotWebService(const DoraGodotConfig &config,const std::string &file,const std::string &source,int operation) {
-    if(operation==1)return {false,"Embedded Godot asset importing is available on desktop only"};
-    char *value=checkService(operation,config.project_path,file.c_str(),source.c_str());
-    if(!value)return {false,"Bundled Web runtime has no requested read-only service API; rebuild the Web runtime"};
+    if(operation==GodotRuntimeServices::Import)return {false,"Embedded single-asset importing is available on desktop only"};
+    char *value=callService(operation,config.project_path,file.c_str(),source.c_str());
+    if(!value)return {false,"Bundled Web runtime has no requested Godot service API; rebuild the Web runtime"};
     std::string result=value;free(value);return {true,std::move(result)};
 }
 bool loadGodotWebAPI(DoraGodotAPI &api,DoraGodotGLAPI &gl,DoraGodotAudioAPI &audio,DoraGodotGLTargetsAPI &targets,DoraGodotOutputAPI &out,DoraGodotIMEAPI &imeAPI,DoraGodotProjectAPI &project,std::string &error){

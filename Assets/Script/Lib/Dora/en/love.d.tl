@@ -537,50 +537,53 @@ local record CompressedImageSettings
 	dpiscale: number
 end
 
-local record Image
+local type ImageSettings = CompressedImageSettings
+
+-- Shared texture operations for Images and Canvases.
+local record Texture
 
 	-- Destroys the object's Lua reference. The object will be completely deleted if it's not referenced by any other
 	-- LÖVE object or thread.
 	-- This method can be used to immediately clean up resources without waiting for Lua's garbage collector.
 	-- @return (boolean) True if the object was released by this call, false if it had been previously released.
-	release: function(self: Image): boolean
+	release: function(self: Texture): boolean
 
 	-- Gets the type of the object as a string.
 	-- @return (string) The type as a string.
-	type: function(self: Image): string
+	type: function(self: Texture): string
 
 	-- Checks whether an object is of a certain type. If the object has the type with the specified name in its
 	-- hierarchy, this function will return true.
 	-- @param type_name (string) The name of the type to check for.
 	-- @return (boolean) True if the object is of the specified type, false otherwise.
-	typeOf: function(self: Image, type_name: string): boolean
+	typeOf: function(self: Texture, type_name: string): boolean
 
 	-- Gets the width of the Texture.
 	-- @return (number) The width of the Texture.
-	getWidth: function(self: Image): number
+	getWidth: function(self: Texture): number
 
 	-- Gets the height of the Texture.
 	-- @return (number) The height of the Texture.
-	getHeight: function(self: Image): number
+	getHeight: function(self: Texture): number
 
 	-- Gets the width and height of the Texture.
 	-- @return (number) The width of the Texture.
 	-- @return (number) The height of the Texture.
-	getDimensions: function(self: Image): number, number
+	getDimensions: function(self: Texture): number, number
 
 	-- Gets the width in pixels of the Texture.
 	-- DPI scale factor, rather than pixels. Use getWidth for calculations related to drawing the texture (calculating an
 	-- origin offset, for example), and getPixelWidth only when dealing specifically with pixels, for example when using
 	-- Canvas:newImageData.
 	-- @return (integer) The width of the Texture, in pixels.
-	getPixelWidth: function(self: Image): integer
+	getPixelWidth: function(self: Texture): integer
 
 	-- Gets the height in pixels of the Texture.
 	-- DPI scale factor, rather than pixels. Use getHeight for calculations related to drawing the texture (calculating
 	-- an origin offset, for example), and getPixelHeight only when dealing specifically with pixels, for example when
 	-- using Canvas:newImageData.
 	-- @return (integer) The height of the Texture, in pixels.
-	getPixelHeight: function(self: Image): integer
+	getPixelHeight: function(self: Texture): integer
 
 	-- Gets the width and height in pixels of the Texture.
 	-- Texture:getDimensions gets the dimensions of the texture in units scaled by the texture's DPI scale factor, rather
@@ -589,7 +592,7 @@ local record Image
 	-- Canvas:newImageData.
 	-- @return (integer) The width of the Texture, in pixels.
 	-- @return (integer) The height of the Texture, in pixels.
-	getPixelDimensions: function(self: Image): integer, integer
+	getPixelDimensions: function(self: Texture): integer, integer
 
 	-- Gets the DPI scale factor of the Texture.
 	-- The DPI scale factor represents relative pixel density. A DPI scale factor of 2 means the texture has twice the
@@ -599,29 +602,29 @@ local record Image
 	-- 50x50. This is useful with high-dpi / retina displays to easily allow swapping out higher or lower pixel density
 	-- Images and Canvases without needing any extra manual scaling logic.
 	-- @return (number) The DPI scale factor of the Texture.
-	getDPIScale: function(self: Image): number
+	getDPIScale: function(self: Texture): number
 
 	-- Gets the type of the Texture.
 	-- @return (TextureType) The type of the Texture.
-	getTextureType: function(self: Image): TextureType
+	getTextureType: function(self: Texture): TextureType
 
 	-- Gets the depth of a Volume Texture. Returns 1 for 2D, Cubemap, and Array textures.
 	-- @return (integer) The depth of the volume Texture.
-	getDepth: function(self: Image): integer
+	getDepth: function(self: Texture): integer
 
 	-- Gets the number of layers / slices in an Array Texture. Returns 1 for 2D, Cubemap, and Volume textures.
 	-- @return (integer) The number of layers in the Array Texture.
-	getLayerCount: function(self: Image): integer
+	getLayerCount: function(self: Texture): integer
 
 	-- Gets the number of mipmaps contained in the Texture. If the texture was not created with mipmaps, it will return
 	-- 1.
 	-- @return (integer) The number of mipmaps in the Texture.
-	getMipmapCount: function(self: Image): integer
+	getMipmapCount: function(self: Texture): integer
 
 	-- Gets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
 	-- @return (FilterMode | nil) The filter mode used in between mipmap levels. nil if mipmap filtering is not enabled.
 	-- @return (number) Value used to determine whether the image should use more or less detailed mipmap levels than normal when drawing.
-	getMipmapFilter: function(self: Image): FilterMode | nil, number
+	getMipmapFilter: function(self: Texture): FilterMode | nil, number
 
 	-- Sets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
 	--
@@ -630,7 +633,7 @@ local record Image
 	-- In created with the mipmaps flag enabled for the mipmap filter to have any effect. In versions prior to 0.10.0 it's best to call this method directly after creating the image with love.graphics.newImage, to avoid bugs in certain graphics drivers.
 	--
 	-- Due to hardware restrictions and driver bugs, in versions prior to 0.10.0 images that weren't loaded from a CompressedData must have power-of-two dimensions (64x64, 512x256, etc.) to use mipmaps.
-	setMipmapFilter: function(self: Image)
+	setMipmapFilter: function(self: Texture)
 
 	-- Sets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
 	--
@@ -641,7 +644,66 @@ local record Image
 	-- Due to hardware restrictions and driver bugs, in versions prior to 0.10.0 images that weren't loaded from a CompressedData must have power-of-two dimensions (64x64, 512x256, etc.) to use mipmaps.
 	-- @param filter (FilterMode) The filter mode to use in between mipmap levels. 'nearest' will often give better performance.
 	-- @param sharpness (number) A positive sharpness value makes the texture use a more detailed mipmap level when drawing, at the expense of performance. A negative value does the reverse. (Default: 0.)
-	setMipmapFilter: function(self: Image, filter: FilterMode, sharpness?: number)
+	setMipmapFilter: function(self: Texture, filter: FilterMode, sharpness?: number)
+
+	-- Gets whether the Texture can be drawn and sent to a Shader.
+	-- Canvases created with stencil and/or depth PixelFormats are not readable by default, unless readable=true is
+	-- specified in the settings table passed into love.graphics.newCanvas.
+	-- Non-readable Canvases can still be rendered to.
+	-- @return (boolean) Whether the Texture is readable.
+	isReadable: function(self: Texture): boolean
+
+	-- Gets the comparison mode used when sampling from a depth texture in a shader.
+	-- Depth texture comparison modes are advanced low-level functionality typically used with shadow mapping in 3D.
+	-- @return (CompareMode | nil) The comparison mode used when sampling from this texture in a shader, or nil if setDepthSampleMode has not been called on this Texture. (Default: nil.)
+	getDepthSampleMode: function(self: Texture): CompareMode | nil
+
+	-- Sets the comparison mode used when sampling from a depth texture in a shader. Depth texture comparison modes are
+	-- advanced low-level functionality typically used with shadow mapping in 3D.
+	-- When using a depth texture with a comparison mode set in a shader, it must be declared as a sampler2DShadow and
+	-- used in a GLSL 3 Shader. The result of accessing the texture in the shader will return a float between 0 and 1,
+	-- proportional to the number of samples (up to 4 samples will be used if bilinear filtering is enabled) that passed
+	-- the test set by the comparison operation.
+	-- Depth texture comparison can only be used with readable depth-formatted Canvases.
+	-- @param mode (CompareMode) The comparison mode used when sampling from this texture in a shader.
+	setDepthSampleMode: function(self: Texture, mode?: CompareMode)
+
+	-- Sets the filter mode of the Texture.
+	-- @param min_filter (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
+	-- @param mag_filter (FilterMode) Filter mode to use when magnifying the texture (rendering it at a larger size on-screen than its size in pixels). (Default: min.)
+	-- @param anisotropy (number) Maximum amount of anisotropic filtering to use. (Default: 1.)
+	setFilter: function(self: Texture, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
+
+	-- Gets the filter mode of the Texture.
+	-- @return (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
+	-- @return (FilterMode) Filter mode to use when magnifying the texture (rendering it at a smaller size on-screen than its size in pixels).
+	-- @return (number) Maximum amount of anisotropic filtering used.
+	getFilter: function(self: Texture): FilterMode, FilterMode, number
+
+	-- Sets the wrapping properties of a Texture.
+	-- This function sets the way a Texture is repeated when it is drawn with a Quad that is larger than the texture's
+	-- extent, or when a custom Shader is used which uses texture coordinates outside of [0, 1]. A texture may be clamped
+	-- or set to repeat in both horizontal and vertical directions.
+	-- Clamped textures appear only once (with the edges of the texture stretching to fill the extent of the Quad),
+	-- whereas repeated ones repeat as many times as there is room in the Quad.
+	-- @param horizontal (WrapMode) Horizontal wrapping mode of the texture.
+	-- @param vertical (WrapMode) Vertical wrapping mode of the texture. (Default: horiz.)
+	-- @param depth (WrapMode) Wrapping mode for the z-axis of a Volume texture. (Default: horiz.)
+	setWrap: function(self: Texture, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
+
+	-- Gets the wrapping properties of a Texture.
+	-- This function returns the currently set horizontal and vertical wrapping modes for the texture.
+	-- @return (WrapMode) Horizontal wrapping mode of the texture.
+	-- @return (WrapMode) Vertical wrapping mode of the texture.
+	-- @return (WrapMode) Wrapping mode for the z-axis of a Volume texture.
+	getWrap: function(self: Texture): WrapMode, WrapMode, WrapMode
+end
+
+-- An image texture that can be drawn to the screen or a Canvas.
+local record Image
+
+	-- Inherits the common texture operations.
+	embed Texture
 
 	-- Gets the pixel format of the Texture.
 	-- @return (ImagePixelFormat) The pixel format the Texture was created with.
@@ -666,58 +728,6 @@ local record Image
 	-- @param y (integer) The y-offset in pixels from the top-left of the image to replace. The given ImageData's height plus this value must not be greater than the pixel height of the Image's specified mipmap level. (Default: 0.)
 	-- @param reload_mipmaps (boolean) Whether to generate new mipmaps after replacing the Image's pixels. True by default if the Image was created with automatically generated mipmaps, false by default otherwise. (Default: false.)
 	replacePixels: function(self: Image, data: any, slice?: integer, mipmap?: integer, x?: integer, y?: integer, reload_mipmaps?: boolean)
-
-	-- Gets whether the Texture can be drawn and sent to a Shader.
-	-- Canvases created with stencil and/or depth PixelFormats are not readable by default, unless readable=true is
-	-- specified in the settings table passed into love.graphics.newCanvas.
-	-- Non-readable Canvases can still be rendered to.
-	-- @return (boolean) Whether the Texture is readable.
-	isReadable: function(self: Image): boolean
-
-	-- Gets the comparison mode used when sampling from a depth texture in a shader.
-	-- Depth texture comparison modes are advanced low-level functionality typically used with shadow mapping in 3D.
-	-- @return (CompareMode | nil) The comparison mode used when sampling from this texture in a shader, or nil if setDepthSampleMode has not been called on this Texture. (Default: nil.)
-	getDepthSampleMode: function(self: Image): CompareMode | nil
-
-	-- Sets the comparison mode used when sampling from a depth texture in a shader. Depth texture comparison modes are
-	-- advanced low-level functionality typically used with shadow mapping in 3D.
-	-- When using a depth texture with a comparison mode set in a shader, it must be declared as a sampler2DShadow and
-	-- used in a GLSL 3 Shader. The result of accessing the texture in the shader will return a float between 0 and 1,
-	-- proportional to the number of samples (up to 4 samples will be used if bilinear filtering is enabled) that passed
-	-- the test set by the comparison operation.
-	-- Depth texture comparison can only be used with readable depth-formatted Canvases.
-	-- @param mode (CompareMode) The comparison mode used when sampling from this texture in a shader.
-	setDepthSampleMode: function(self: Image, mode?: CompareMode)
-
-	-- Sets the filter mode of the Texture.
-	-- @param min_filter (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @param mag_filter (FilterMode) Filter mode to use when magnifying the texture (rendering it at a larger size on-screen than its size in pixels). (Default: min.)
-	-- @param anisotropy (number) Maximum amount of anisotropic filtering to use. (Default: 1.)
-	setFilter: function(self: Image, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
-
-	-- Gets the filter mode of the Texture.
-	-- @return (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @return (FilterMode) Filter mode to use when magnifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @return (number) Maximum amount of anisotropic filtering used.
-	getFilter: function(self: Image): FilterMode, FilterMode, number
-
-	-- Sets the wrapping properties of a Texture.
-	-- This function sets the way a Texture is repeated when it is drawn with a Quad that is larger than the texture's
-	-- extent, or when a custom Shader is used which uses texture coordinates outside of [0, 1]. A texture may be clamped
-	-- or set to repeat in both horizontal and vertical directions.
-	-- Clamped textures appear only once (with the edges of the texture stretching to fill the extent of the Quad),
-	-- whereas repeated ones repeat as many times as there is room in the Quad.
-	-- @param horizontal (WrapMode) Horizontal wrapping mode of the texture.
-	-- @param vertical (WrapMode) Vertical wrapping mode of the texture. (Default: horiz.)
-	-- @param depth (WrapMode) Wrapping mode for the z-axis of a Volume texture. (Default: horiz.)
-	setWrap: function(self: Image, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
-
-	-- Gets the wrapping properties of a Texture.
-	-- This function returns the currently set horizontal and vertical wrapping modes for the texture.
-	-- @return (WrapMode) Horizontal wrapping mode of the texture.
-	-- @return (WrapMode) Vertical wrapping mode of the texture.
-	-- @return (WrapMode) Wrapping mode for the z-axis of a Volume texture.
-	getWrap: function(self: Image): WrapMode, WrapMode, WrapMode
 end
 
 -- An object which decodes, streams, and controls Videos.
@@ -864,67 +874,8 @@ end
 -- texture".
 local record Canvas
 
-	-- Destroys the object's Lua reference. The object will be completely deleted if it's not referenced by any other
-	-- LÖVE object or thread.
-	-- This method can be used to immediately clean up resources without waiting for Lua's garbage collector.
-	-- @return (boolean) True if the object was released by this call, false if it had been previously released.
-	release: function(self: Canvas): boolean
-
-	-- Gets the type of the object as a string.
-	-- @return (string) The type as a string.
-	type: function(self: Canvas): string
-
-	-- Checks whether an object is of a certain type. If the object has the type with the specified name in its
-	-- hierarchy, this function will return true.
-	-- @param type_name (string) The name of the type to check for.
-	-- @return (boolean) True if the object is of the specified type, false otherwise.
-	typeOf: function(self: Canvas, type_name: string): boolean
-
-	-- Gets the width of the Texture.
-	-- @return (integer) The width of the Texture.
-	getWidth: function(self: Canvas): integer
-
-	-- Gets the height of the Texture.
-	-- @return (integer) The height of the Texture.
-	getHeight: function(self: Canvas): integer
-
-	-- Gets the width and height of the Texture.
-	-- @return (integer) The width of the Texture.
-	-- @return (integer) The height of the Texture.
-	getDimensions: function(self: Canvas): integer, integer
-
-	-- Gets the width in pixels of the Texture.
-	-- DPI scale factor, rather than pixels. Use getWidth for calculations related to drawing the texture (calculating an
-	-- origin offset, for example), and getPixelWidth only when dealing specifically with pixels, for example when using
-	-- Canvas:newImageData.
-	-- @return (integer) The width of the Texture, in pixels.
-	getPixelWidth: function(self: Canvas): integer
-
-	-- Gets the height in pixels of the Texture.
-	-- DPI scale factor, rather than pixels. Use getHeight for calculations related to drawing the texture (calculating
-	-- an origin offset, for example), and getPixelHeight only when dealing specifically with pixels, for example when
-	-- using Canvas:newImageData.
-	-- @return (integer) The height of the Texture, in pixels.
-	getPixelHeight: function(self: Canvas): integer
-
-	-- Gets the width and height in pixels of the Texture.
-	-- Texture:getDimensions gets the dimensions of the texture in units scaled by the texture's DPI scale factor, rather
-	-- than pixels. Use getDimensions for calculations related to drawing the texture (calculating an origin offset, for
-	-- example), and getPixelDimensions only when dealing specifically with pixels, for example when using
-	-- Canvas:newImageData.
-	-- @return (integer) The width of the Texture, in pixels.
-	-- @return (integer) The height of the Texture, in pixels.
-	getPixelDimensions: function(self: Canvas): integer, integer
-
-	-- Gets the DPI scale factor of the Texture.
-	-- The DPI scale factor represents relative pixel density. A DPI scale factor of 2 means the texture has twice the
-	-- pixel density in each dimension (4 times as many pixels in the same area) compared to a texture with a DPI scale
-	-- factor of 1.
-	-- For example, a texture with pixel dimensions of 100x100 with a DPI scale factor of 2 will be drawn as if it was
-	-- 50x50. This is useful with high-dpi / retina displays to easily allow swapping out higher or lower pixel density
-	-- Images and Canvases without needing any extra manual scaling logic.
-	-- @return (number) The DPI scale factor of the Texture.
-	getDPIScale: function(self: Canvas): number
+	-- Inherits the common texture operations.
+	embed Texture
 
 	-- Gets the pixel format of the Texture.
 	-- @return (CanvasFormat) The pixel format the Texture was created with.
@@ -936,66 +887,9 @@ local record Canvas
 	-- @return (integer) The number of multisample antialiasing samples used by the canvas when drawing to it.
 	getMSAA: function(self: Canvas): integer
 
-	-- Gets the type of the Texture.
-	-- @return (TextureType) The type of the Texture.
-	getTextureType: function(self: Canvas): TextureType
-
-	-- Gets the depth of a Volume Texture. Returns 1 for 2D, Cubemap, and Array textures.
-	-- @return (integer) The depth of the volume Texture.
-	getDepth: function(self: Canvas): integer
-
-	-- Gets the number of layers / slices in an Array Texture. Returns 1 for 2D, Cubemap, and Volume textures.
-	-- @return (integer) The number of layers in the Array Texture.
-	getLayerCount: function(self: Canvas): integer
-
-	-- Gets the number of mipmaps contained in the Texture. If the texture was not created with mipmaps, it will return
-	-- 1.
-	-- @return (integer) The number of mipmaps in the Texture.
-	getMipmapCount: function(self: Canvas): integer
-
 	-- Gets the MipmapMode this Canvas was created with.
 	-- @return (string) The mipmap mode this Canvas was created with.
 	getMipmapMode: function(self: Canvas): string
-
-	-- Gets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
-	-- @return (FilterMode | nil) The filter mode used in between mipmap levels. nil if mipmap filtering is not enabled.
-	-- @return (number) Value used to determine whether the image should use more or less detailed mipmap levels than normal when drawing.
-	getMipmapFilter: function(self: Canvas): FilterMode | nil, number
-
-	-- Sets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
-	--
-	-- Mipmapping is useful when drawing a texture at a reduced scale. It can improve performance and reduce aliasing issues.
-	--
-	-- In created with the mipmaps flag enabled for the mipmap filter to have any effect. In versions prior to 0.10.0 it's best to call this method directly after creating the image with love.graphics.newImage, to avoid bugs in certain graphics drivers.
-	--
-	-- Due to hardware restrictions and driver bugs, in versions prior to 0.10.0 images that weren't loaded from a CompressedData must have power-of-two dimensions (64x64, 512x256, etc.) to use mipmaps.
-	setMipmapFilter: function(self: Canvas)
-
-	-- Sets the mipmap filter mode for a Texture. Prior to 11.0 this method only worked on Images.
-	--
-	-- Mipmapping is useful when drawing a texture at a reduced scale. It can improve performance and reduce aliasing issues.
-	--
-	-- In created with the mipmaps flag enabled for the mipmap filter to have any effect. In versions prior to 0.10.0 it's best to call this method directly after creating the image with love.graphics.newImage, to avoid bugs in certain graphics drivers.
-	--
-	-- Due to hardware restrictions and driver bugs, in versions prior to 0.10.0 images that weren't loaded from a CompressedData must have power-of-two dimensions (64x64, 512x256, etc.) to use mipmaps.
-	-- @param filter (FilterMode) The filter mode to use in between mipmap levels. 'nearest' will often give better performance.
-	-- @param sharpness (number) A positive sharpness value makes the texture use a more detailed mipmap level when drawing, at the expense of performance. A negative value does the reverse. (Default: 0.)
-	setMipmapFilter: function(self: Canvas, filter: FilterMode, sharpness?: number)
-
-	-- Gets the comparison mode used when sampling from a depth texture in a shader.
-	-- Depth texture comparison modes are advanced low-level functionality typically used with shadow mapping in 3D.
-	-- @return (CompareMode | nil) The comparison mode used when sampling from this texture in a shader, or nil if setDepthSampleMode has not been called on this Texture. (Default: nil.)
-	getDepthSampleMode: function(self: Canvas): CompareMode | nil
-
-	-- Sets the comparison mode used when sampling from a depth texture in a shader. Depth texture comparison modes are
-	-- advanced low-level functionality typically used with shadow mapping in 3D.
-	-- When using a depth texture with a comparison mode set in a shader, it must be declared as a sampler2DShadow and
-	-- used in a GLSL 3 Shader. The result of accessing the texture in the shader will return a float between 0 and 1,
-	-- proportional to the number of samples (up to 4 samples will be used if bilinear filtering is enabled) that passed
-	-- the test set by the comparison operation.
-	-- Depth texture comparison can only be used with readable depth-formatted Canvases.
-	-- @param mode (CompareMode) The comparison mode used when sampling from this texture in a shader.
-	setDepthSampleMode: function(self: Canvas, mode?: CompareMode)
 
 	-- Generates mipmaps for the Canvas, based on the contents of the highest-resolution mipmap level.
 	-- The Canvas must be created with mipmaps set to a MipmapMode other than 'none' for this function to work. It should
@@ -1014,13 +908,6 @@ local record Canvas
 	-- @param callback (function) A function performing drawing operations.
 	renderTo: function(self: Canvas, callback: function())
 
-	-- Gets whether the Texture can be drawn and sent to a Shader.
-	-- Canvases created with stencil and/or depth PixelFormats are not readable by default, unless readable=true is
-	-- specified in the settings table passed into love.graphics.newCanvas.
-	-- Non-readable Canvases can still be rendered to.
-	-- @return (boolean) Whether the Texture is readable.
-	isReadable: function(self: Canvas): boolean
-
 	-- Generates ImageData from the contents of the Canvas.
 	-- @param slice (integer) The cubemap face index, array index, or depth layer for cubemap, array, or volume type Canvases, respectively. This argument is ignored for regular 2D canvases.
 	-- @param mipmap (integer) The mipmap index to use, for Canvases with mipmaps. (Default: 1.)
@@ -1028,38 +915,8 @@ local record Canvas
 	-- @param y (integer) The y-axis of the top-left corner (in pixels) of the area within the Canvas to capture.
 	-- @param width (integer) The width in pixels of the area within the Canvas to capture.
 	-- @param height (integer) The height in pixels of the area within the Canvas to capture.
-	-- @return (any) The new ImageData made from the Canvas' contents.
-	newImageData: function(self: Canvas, slice?: integer, mipmap?: integer, x?: integer, y?: integer, width?: integer, height?: integer): any
-
-	-- Sets the filter mode of the Texture.
-	-- @param min_filter (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @param mag_filter (FilterMode) Filter mode to use when magnifying the texture (rendering it at a larger size on-screen than its size in pixels). (Default: min.)
-	-- @param anisotropy (number) Maximum amount of anisotropic filtering to use. (Default: 1.)
-	setFilter: function(self: Canvas, min_filter: FilterMode, mag_filter?: FilterMode, anisotropy?: number)
-
-	-- Gets the filter mode of the Texture.
-	-- @return (FilterMode) Filter mode to use when minifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @return (FilterMode) Filter mode to use when magnifying the texture (rendering it at a smaller size on-screen than its size in pixels).
-	-- @return (number) Maximum amount of anisotropic filtering used.
-	getFilter: function(self: Canvas): FilterMode, FilterMode, number
-
-	-- Sets the wrapping properties of a Texture.
-	-- This function sets the way a Texture is repeated when it is drawn with a Quad that is larger than the texture's
-	-- extent, or when a custom Shader is used which uses texture coordinates outside of [0, 1]. A texture may be clamped
-	-- or set to repeat in both horizontal and vertical directions.
-	-- Clamped textures appear only once (with the edges of the texture stretching to fill the extent of the Quad),
-	-- whereas repeated ones repeat as many times as there is room in the Quad.
-	-- @param horizontal (WrapMode) Horizontal wrapping mode of the texture.
-	-- @param vertical (WrapMode) Vertical wrapping mode of the texture. (Default: horiz.)
-	-- @param depth (WrapMode) Wrapping mode for the z-axis of a Volume texture. (Default: horiz.)
-	setWrap: function(self: Canvas, horizontal: WrapMode, vertical?: WrapMode, depth?: WrapMode): boolean
-
-	-- Gets the wrapping properties of a Texture.
-	-- This function returns the currently set horizontal and vertical wrapping modes for the texture.
-	-- @return (WrapMode) Horizontal wrapping mode of the texture.
-	-- @return (WrapMode) Vertical wrapping mode of the texture.
-	-- @return (WrapMode) Wrapping mode for the z-axis of a Volume texture.
-	getWrap: function(self: Canvas): WrapMode, WrapMode, WrapMode
+	-- @return (ImageData) The new ImageData made from the Canvas' contents.
+	newImageData: function(self: Canvas, slice?: integer, mipmap?: integer, x?: integer, y?: integer, width?: integer, height?: integer): ImageData
 end
 
 local record CanvasSetup
@@ -1596,11 +1453,11 @@ local record Mesh
 
 	-- Sets the texture (Image or Canvas) used when drawing the Mesh.
 	-- @param texture (Image | Canvas) The Image or Canvas to texture the Mesh with when drawing.
-	setTexture: function(self: Mesh, texture: Image | Canvas)
+	setTexture: function(self: Mesh, texture: Texture)
 
 	-- Gets the texture (Image or Canvas) used when drawing the Mesh.
 	-- @return (Image or Canvas or nil) The Image or Canvas to texture the Mesh with when drawing, or nil if none is set.
-	getTexture: function(self: Mesh): Image | Canvas | nil
+	getTexture: function(self: Mesh): Texture | nil
 
 	-- Sets the mode used when drawing the Mesh.
 	-- @param mode (MeshDrawMode) The mode to use when drawing the Mesh.
@@ -1777,11 +1634,11 @@ local record SpriteBatch
 
 	-- Sets the texture (Image or Canvas) used for the sprites in the batch, when drawing.
 	-- @param texture (Image or Canvas) The new Image or Canvas to use for the sprites in the batch.
-	setTexture: function(self: SpriteBatch, texture: Image | Canvas)
+	setTexture: function(self: SpriteBatch, texture: Texture)
 
 	-- Gets the texture (Image or Canvas) used by the SpriteBatch.
 	-- @return (Image or Canvas) The Image or Canvas used by the SpriteBatch.
-	getTexture: function(self: SpriteBatch): Image | Canvas
+	getTexture: function(self: SpriteBatch): Texture
 
 	-- Sets the color that will be used for the next add and set operations. Calling the function without arguments will disable all per-sprite colors for the SpriteBatch.
 	--
@@ -1883,11 +1740,11 @@ local record ParticleSystem
 
 	-- Sets the texture (Image or Canvas) to be used for the particles.
 	-- @param texture (Image or Canvas) An Image or Canvas to use for the particles.
-	setTexture: function(self: ParticleSystem, texture: Image | Canvas)
+	setTexture: function(self: ParticleSystem, texture: Texture)
 
 	-- Gets the texture (Image or Canvas) used for the particles.
 	-- @return (Image or Canvas) The Image or Canvas used for the particles.
-	getTexture: function(self: ParticleSystem): Image | Canvas
+	getTexture: function(self: ParticleSystem): Texture
 
 	-- Sets the size of the buffer (the max allowed amount of particles in the system).
 	-- @param size (integer) The buffer size.
@@ -2230,7 +2087,7 @@ local record Shader
 	-- @param name (string) Name of the number to send to the shader.
 	-- @param texture (Image | Canvas) Texture (Image or Canvas) to send to the uniform variable.
 	-- @param textures (Image | Canvas...) Additional numbers to send if the uniform variable is a table.
-	send: function(self: Shader, name: string, texture: Image | Canvas, textures: Image | Canvas...)
+	send: function(self: Shader, name: string, texture: Texture, textures: Texture...)
 
 	-- Sends one or more values to a special (''uniform'') variable inside the shader. Uniform variables have to be marked using the ''uniform'' or ''extern'' keyword, e.g.
 	--
@@ -2505,9 +2362,9 @@ local record Window
 	-- If width or height is 0, updateMode will use the width and height of the desktop.
 	--
 	-- Changing the display mode may have side effects: for example, canvases will be cleared. Make sure to save the contents of canvases beforehand or re-draw to them afterward if you need to.
-	-- @param settings (WindowModeSettings) The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode.
+	-- @param settings (WindowMode) The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode.
 	-- @return (boolean) success — True if successful, false otherwise.
-	updateMode: function(settings: WindowModeSettings): boolean
+	updateMode: function(settings: WindowMode): boolean
 
 	-- Sets the display mode and properties of the window, without modifying unspecified properties.
 	--
@@ -2516,9 +2373,9 @@ local record Window
 	-- Changing the display mode may have side effects: for example, canvases will be cleared. Make sure to save the contents of canvases beforehand or re-draw to them afterward if you need to.
 	-- @param width (number) Window width.
 	-- @param height (integer) Window height.
-	-- @param settings (WindowModeSettings) The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode.
+	-- @param settings (WindowMode) The settings table with the following optional fields. Any field not filled in will use the current value that would be returned by love.window.getMode.
 	-- @return (boolean) success — True if successful, false otherwise.
-	updateMode: function(width: number, height: integer, settings?: WindowModeSettings): boolean
+	updateMode: function(width: number, height: integer, settings?: WindowMode): boolean
 
 	-- Gets the position of the window on the screen.
 	-- The window position is in the coordinate space of the display it is currently in.
@@ -3171,7 +3028,7 @@ local record FontModule
 	-- @param images (ImageData or string or FileData or {ImageData or string or FileData}) The sequence of glyphs in the ImageData.
 	-- @param dpi_scale (number) DPI scale. (Default: 1.)
 	-- @return (Rasterizer) The rasterizer.
-	newBMFontRasterizer: function(filename_or_file_data: string | FileData, images?: ImageData | string | FileData | {ImageData | string | FileData}, dpi_scale?: number): Rasterizer
+	newBMFontRasterizer: function(filename_or_file_data: string | FileData, images?: Data | string | {Data | string}, dpi_scale?: number): Rasterizer
 
 	-- Creates a new TrueType Rasterizer.
 	-- @param size (number) The font size. (Default: 12.)
@@ -3819,12 +3676,14 @@ local record Transform
 	-- @param layout (string) How to interpret the matrix element arguments (row-major or column-major).
 	-- @param elements ({number} | {{number}}) A flat table containing the 16 matrix elements.
 	-- @return (Transform) transform — The Transform object the method was called on. Allows easily chaining Transform methods.
-	setMatrix: function(self: Transform, layout: string, elements: {number} | {{number}}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {number}): Transform
+	setMatrix: function(self: Transform, layout: string, elements: {{number}}): Transform
 
 	-- Directly sets the Transform's internal 4x4 transformation matrix.
 	-- @param elements ({number} | {{number}}) A table of 4 tables, with each sub-table containing 4 matrix elements.
 	-- @return (Transform) transform — The Transform object the method was called on. Allows easily chaining Transform methods.
-	setMatrix: function(self: Transform, elements: {number} | {{number}}): Transform
+	setMatrix: function(self: Transform, elements: {number}): Transform
+	setMatrix: function(self: Transform, elements: {{number}}): Transform
 
 	-- Gets the internal 4x4 transformation matrix stored by this Transform. The matrix is returned in row-major order.
 	-- @return (number) The first column of the first row of the matrix.
@@ -4880,7 +4739,9 @@ local record Mouse
 	-- @param hot_x (integer) The x-coordinate in the ImageData of the cursor's hot spot. (Default: 0.) Depending on the overload: The x-coordinate in the image of the cursor's hot spot. (Default: 0.)
 	-- @param hot_y (integer) The y-coordinate in the ImageData of the cursor's hot spot. (Default: 0.) Depending on the overload: The y-coordinate in the image of the cursor's hot spot. (Default: 0.)
 	-- @return (Cursor) The new Cursor object.
-	newCursor: function(image: ImageData | FileData | string, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: ImageData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: FileData, hot_x?: integer, hot_y?: integer): Cursor
+	newCursor: function(image: string, hot_x?: integer, hot_y?: integer): Cursor
 
 	-- Gets a Cursor object representing a system-native hardware cursor.
 	-- Hardware cursors are framerate-independent and work the same way as normal operating system cursors. Unlike
@@ -7763,7 +7624,9 @@ local record Graphics
 	-- @param extra_spacing (integer) Additional spacing (positive or negative) to apply to each glyph in the Font. (Default: 0.)
 	-- @param dpi_scale (number) The DPI scale factor of the font. (Default: 1.)
 	-- @return (Font) font — A Font object which can be used to draw text on screen.
-	newImageFont: function(source: string | FileData | ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: string, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: FileData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
+	newImageFont: function(source: ImageData, glyphs: string, extra_spacing?: integer, dpi_scale?: number): Font
 
 	-- Creates a new specifically formatted image.
 	--
@@ -8008,7 +7871,7 @@ local record Graphics
 	-- @param height (number) The height of the Quad in the Image. (Must be greater than 0.)
 	-- @param image (Image | Canvas) The texture whose width and height will be used as the reference width and height.
 	-- @return (Quad) quad — The new Quad.
-	newQuad: function(x: number, y: number, width: number, height: number, image: Image | Canvas): Quad
+	newQuad: function(x: number, y: number, width: number, height: number, image: Texture): Quad
 
 	-- Creates a new Quad.
 	--
@@ -8051,13 +7914,13 @@ local record Graphics
 	-- @param size (integer) The maximum number of sprites that the SpriteBatch can contain at any given time. Since version 11.0, additional sprites added past this number will automatically grow the spritebatch. (Default: 1000.)
 	-- @param usage (MeshUsage) The expected usage of the SpriteBatch. The specified usage mode affects the SpriteBatch's memory usage and performance. (Default: 'dynamic'.)
 	-- @return (SpriteBatch) The new SpriteBatch.
-	newSpriteBatch: function(texture: Image | Canvas, size?: integer, usage?: MeshUsage): SpriteBatch
+	newSpriteBatch: function(texture: Texture, size?: integer, usage?: MeshUsage): SpriteBatch
 
 	-- Creates a new ParticleSystem.
 	-- @param texture (Image or Canvas) The texture (Image or Canvas) to use.
 	-- @param size (integer) The max number of particles at the same time. (Default: 1000.)
 	-- @return (ParticleSystem) A new ParticleSystem.
-	newParticleSystem: function(texture: Image | Canvas, size?: integer): ParticleSystem
+	newParticleSystem: function(texture: Texture, size?: integer): ParticleSystem
 
 	-- Creates a new Shader object for hardware-accelerated vertex and pixel effects. A Shader contains either vertex
 	-- shader code, pixel shader code, or both.
@@ -8109,11 +7972,13 @@ local record Graphics
 	-- @param origin_x (number) Origin offset (x-axis). (Default: 0.)
 	-- @param origin_y (number) Origin offset (y-axis). (Default: 0.)
 	draw: function(image: Image, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- Draws an Image on the screen using a Transform object.
 	-- @param image (Image) The Image to draw.
 	-- @param transform (Transform) The Transform object containing the draw position, rotation, scale, shear, and origin.
 	draw: function(image: Image, transform: Transform)
+	draw: function(texture: Texture, transform: Transform)
 
 	-- Draws a Drawable object (an Image, Canvas, SpriteBatch, ParticleSystem, Mesh, Text object, or Video) on the screen with optional rotation, scaling and shearing.
 	--
@@ -8136,12 +8001,14 @@ local record Graphics
 	-- @param origin_x (number) Origin offset (y-axis). (Default: 0.)
 	-- @param origin_y (number) Shearing factor (x-axis). (Default: 0.)
 	draw: function(image: Image, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	draw: function(texture: Texture, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- Draws a Quad subsection of an Image on the screen using a Transform object.
 	-- @param image (Image) The Image to draw.
 	-- @param quad (Quad) The subsection of the Image to draw.
 	-- @param transform (Transform) The Transform object containing the draw position, rotation, scale, shear, and origin.
 	draw: function(image: Image, quad: Quad, transform: Transform)
+	draw: function(texture: Texture, quad: Quad, transform: Transform)
 
 	-- Draws a Canvas on the screen with optional rotation, scaling, and shearing.
 	-- @param canvas (Canvas) The Canvas to draw.
@@ -8278,6 +8145,7 @@ local record Graphics
 	-- @param origin_x (number) Origin offset (x-axis). (Default: 0.)
 	-- @param origin_y (number) Origin offset (y-axis). (Default: 0.)
 	drawLayer: function(image: Image, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- Draws a layer of an Table Texture.
 	-- @param image (Image) The Table Texture to draw.
@@ -8291,6 +8159,7 @@ local record Graphics
 	-- @param origin_x (number) Origin offset (y-axis). (Default: 0.)
 	-- @param origin_y (number) Shearing factor (x-axis). (Default: 0.)
 	drawLayer: function(image: Image, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
+	drawLayer: function(texture: Texture, layer: integer, quad: Quad, x?: number, y?: number, angle?: number, scale_x?: number, scale_y?: number, origin_x?: number, origin_y?: number)
 
 	-- Draws many instances of a Mesh with a single draw call, using hardware geometry instancing.
 	-- Each instance can have unique properties (positions, colors, etc.) but will not by default unless a custom
@@ -8468,7 +8337,8 @@ local record Love
 		-- @return (JoystickInputType | nil) The type of input the virtual gamepad axis is bound to. Depending on the overload: The type of input the virtual gamepad button is bound to.
 		-- @return (integer or nil) The index of the Joystick's button, axis or hat that the virtual gamepad axis is bound to. Depending on the overload: The index of the Joystick's button, axis or hat that the virtual gamepad button is bound to.
 		-- @return (JoystickHat | nil) The direction of the hat, if the virtual gamepad axis is bound to a hat. nil otherwise. Depending on the overload: The direction of the hat, if the virtual gamepad button is bound to a hat. nil otherwise.
-		getGamepadMapping: function(self: Joystick, input: GamepadAxis | GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadAxis): JoystickInputType | nil, integer | nil, JoystickHat | nil
+		getGamepadMapping: function(self: Joystick, input: GamepadButton): JoystickInputType | nil, integer | nil, JoystickHat | nil
 
 		-- Gets the full gamepad mapping string of this Joystick, or nil if it's not recognized as a gamepad.
 		-- The mapping string contains binding information used to map the Joystick's buttons an axes to the standard
@@ -8522,7 +8392,8 @@ local record Love
 	-- @param type (JoystickInputType) The type of input to bind the virtual gamepad button to.
 	-- @param index (integer) The index of the axis, button, or hat to bind the virtual gamepad button to.
 	-- @return (boolean) success — Whether the virtual gamepad button was successfully bound.
-	setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer): boolean
+	setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer): boolean
 
 	-- Binds a virtual gamepad input to a button, axis or hat for all Joysticks of a certain type. For example, if this function is used with a GUID returned by a Dualshock 3 controller in OS X, the binding will affect Joystick:getGamepadAxis and Joystick:isGamepadDown for ''all'' Dualshock 3 controllers used with the game when run in OS X.
 	--
@@ -8535,7 +8406,8 @@ local record Love
 	-- @param index (integer) The index of the axis, button, or hat to bind the virtual gamepad axis to.
 	-- @param direction (JoystickHat) The direction of the hat, if the virtual gamepad axis will be bound to a hat. nil otherwise. (Default: nil.)
 	-- @return (boolean) Whether the virtual gamepad axis was successfully bound.
-	setGamepadMapping: function(guid: string, input: GamepadAxis | GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+	setGamepadMapping: function(guid: string, input: GamepadAxis, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
+	setGamepadMapping: function(guid: string, input: GamepadButton, type: JoystickInputType, index: integer, direction: JoystickHat): boolean
 
 		-- Loads a gamepad mappings string or file created with love.joystick.saveGamepadMappings.
 		-- It also recognizes any SDL gamecontroller mapping string, such as those created with Steam's Big Picture

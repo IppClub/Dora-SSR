@@ -1,5 +1,5 @@
 local Node3D = require("Node3D").Type
-local Color3 = require("Color3")
+local Color3 = require("Color3").Type
 
 -- 位置由世界变换决定的点光源。
 local record PointLight3D

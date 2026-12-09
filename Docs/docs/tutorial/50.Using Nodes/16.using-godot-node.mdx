@@ -10,9 +10,9 @@
 
 ## Load an existing project
 
-In the Godot editor, open the project with a version compatible with the bundled runtime. Set its main scene, wait for assets to finish importing, and confirm that the project runs. If you copy the project to the Dora workspace, keep its directory structure and make sure the copy has a valid import cache for its assets. If imported resources are missing, open the copy in the Godot editor and let it reimport them.
+Create a Lua project in the desktop Dora Web IDE. Copy a Godot source project into a `GodotGame` subdirectory, keeping its scenes, scripts, assets and import metadata in their original locations. Set the main scene in `project.godot`. A fresh clone with no `.godot` cache is enough for assets supported by Dora's built-in importers. Stop any Godot game already running in Dora before importing.
 
-Create a Lua project in the Dora Web IDE and arrange the files like this. The Godot scene and script names will depend on your project.
+If `GodotGame` ships in read-only app assets, copy it to `Dora.Content.writablePath` with `Dora.Content:copy` before running the entry. Add the writable parent of `GodotGame` to Dora's resource search paths so the example resolves the copy.
 
 ```text
 MyDoraGame/
@@ -27,43 +27,86 @@ Replace the contents of `init.lua` with the following and choose **Run**.
 
 ```lua title="init.lua"
 local Dora = require("Dora")
+local json = require("json")
 
 local reason = Dora.GodotNode.getUnsupportedReason()
 assert(reason == "", reason)
 
 local width, height = 640, 360
-local game = assert(
-    Dora.GodotNode("GodotGame", "", width, height, 3),
-    "Could not create GodotNode. See the Dora log."
-)
-game:addTo(Dora.Director.ui)
 
-local ready = false
-game:schedule(function()
-    local size = Dora.View.size
-    local scale = math.min(size.width / width, size.height / height)
-    game.scaleX, game.scaleY = scale, scale
+local function startGame(project)
+    local game = Dora.GodotNode(project, "", width, height, 3)
+    if not game then
+        print("Could not create GodotNode. See the Dora log.")
+        return
+    end
 
-    if game.lastError ~= "" then
-        print("Godot error: " .. game.lastError)
-        game:removeFromParent()
-        return true
+    local function fitToView()
+        local size = Dora.View.size
+        local scale = math.min(size.width / width, size.height / height)
+        game.scaleX, game.scaleY = scale, scale
     end
-    if game.running and not ready then
-        ready = true
-        print("Godot project ready")
-    end
-    return false
+
+    fitToView()
+    game:addTo(Dora.Director.ui)
+
+    local ready = false
+    game:schedule(function()
+        fitToView()
+        if game.lastError ~= "" then
+            print("Godot error: " .. game.lastError)
+            game:removeFromParent()
+            return true
+        end
+        if game.running and not ready then
+            ready = true
+            print("Godot project ready")
+        end
+        return false
+    end)
+end
+
+local projectFile = Dora.Content:getFullPath("GodotGame/project.godot")
+local sourceProject = Dora.Path:getPath(projectFile)
+Dora.thread(function()
+    Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
+        if not available then
+            print("Godot import error: " .. result)
+            return
+        end
+
+        local imported, decodeError = json.decode(result)
+        if not imported then
+            print("Godot import error: " .. tostring(decodeError))
+            return
+        end
+        if not imported.success then
+            print(imported.message or "Godot project import failed")
+            return
+        end
+
+        startGame(imported.project)
+    end, function(completed, total)
+        print(string.format("Godot import: %d/%d resources", completed, total))
+    end)
 end)
 ```
 
-Dora resolves `"GodotGame"` through its resource search paths. You can also pass the absolute path to the directory containing `project.godot`. The second argument, `""`, uses the main scene from `project.godot`. Pass a path such as `"res://levels/demo.tscn"` to start from a specific scene inside the Godot project.
+Dora resolves `GodotGame/project.godot` through its resource search paths. `importProjectAsync` prepares a runnable copy under the source project's `.godot/dora-project/` and reuses a valid cache. Check both the callback's availability flag and the decoded `success` field, then pass the returned `project` directory to `GodotNode`. The top-level entry schedules the import with `Dora.thread()`. The optional progress callback prints the number of processed resources out of the total. Omit it to receive progress through the global `GodotProjectImportProgress` event. A cached import can finish without a progress update. The completion callback creates the node once the import succeeds.
 
-The last three arguments set the output width, height, and texture buffer count. The example scales the Sprite to fit the Dora view while keeping the Godot output at 640 × 360. Startup is asynchronous. Wait for `game.running` before forwarding input programmatically.
+The empty scene argument uses the main scene from `project.godot`. To choose another scene, pass a path such as `res://levels/demo.tscn`. The last three arguments set the output width, height and texture buffer count. Wait for `game.running` before forwarding input programmatically.
+
+If the project needs a format or custom importer that Dora does not support, import the assets in a compatible Godot editor. With a valid import cache, replace the import block at the end of the example with `startGame(sourceProject)`, keeping the two lines that resolve `sourceProject`.
+
+## Fit GodotNode to the screen
+
+Choose an output size that matches your game's design aspect ratio. The example keeps the Godot output at 640 × 360 and centers the node in `Director.ui` with the default Dora UI camera. `fitToView()` applies the smaller of the horizontal and vertical scale factors to both axes, keeping the entire game visible with space on two sides when the aspect ratios differ.
+
+Use `Dora.View.size` for this calculation. It gives the view size in render pixels, which can differ from the logical window size on a high-DPI display. The example applies the scale before adding the node and refreshes it each frame to follow window size changes. Apply this fit on the Dora side once, leaving the Godot viewport at the chosen output size.
 
 ## Load an exported PCK
 
-In the Godot editor, open **Project → Export**, select a preset for the target platform, and use **Export PCK/ZIP** to save a `.pck` file. Include the resources for the scenes you want to run. Put `game.pck` next to `init.lua` and change the constructor call to `Dora.GodotNode("game.pck", "", width, height, 3)`. The same startup checks apply.
+In the Godot editor, open **Project → Export**, select a preset for the target platform, and use **Export PCK/ZIP** to save a `.pck` file. Include the resources for the scenes you want to run. Put `game.pck` next to `init.lua`. Replace the code after the `startGame` function with `startGame("game.pck")` to load the PCK with the same screen fit and startup checks.
 
 ## Troubleshoot startup and switch projects
 
@@ -71,4 +114,4 @@ In the Godot editor, open **Project → Export**, select a preset for the target
 - If the constructor returns `nil`, check the Dora log, the directory or PCK path, and the output settings. If the node is created but startup fails, inspect `lastError` and the `[Godot]` entries in **View Log**. Check the main scene path and resource imports first.
 - Use `game:restart()` to reload the current scene while keeping its Autoloads. To load another project in the same Dora process, wait for `game:unloadAsync(callback)` to report success before creating the next GodotNode. See the API reference for the backends that support unloading.
 
-See [GodotNode](/docs/api/Class/GodotNode) for input and lifecycle methods, and [GodotNode Class](/docs/api/Class%20Object/GodotNode) for constructor arguments.
+See [GodotNode](/docs/api/Class/GodotNode) for input and lifecycle methods, and [GodotNode Class](/docs/api/Class%20Object/GodotNode) for the constructor and project import API.

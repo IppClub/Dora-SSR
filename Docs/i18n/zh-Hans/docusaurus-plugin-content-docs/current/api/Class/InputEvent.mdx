@@ -3,3 +3,28 @@
 **描述：**
 
 &emsp;&emsp;输入管理器发出的类型化输入动作事件。
+
+## action
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;动作名称。
+
+**签名：**
+```tl
+action: string
+	-- 拥有该动作的上下文名称。
+	context: string
+	-- 触发器状态。
+	state: string
+	-- 触发器进度。
+	progress: number
+	-- 触发器的值。
+	value: InputValue
+	-- 发出事件的触发器。
+	trigger: any
+	-- 发出事件的输入管理器。
+	inputManager: any
+```

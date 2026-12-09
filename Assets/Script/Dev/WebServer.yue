@@ -2368,16 +2368,15 @@ HttpServer\postSchedule "/run", (req): success: false ->
 				projectRoot
 			else
 				getProjectDirFromFile file
-			if workDir
-				Entry.allClear!
-				target = Path workDir, "init"
-				runId = Entry.getCurrentEntryStatus!.runId + 1
-				success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project"
-				if success and not err and req.body.waitForFrame == true
-					import "Script.Dev.RunTransition" as RunTransition
-					success, err = RunTransition.waitForFrameAsync Entry, runId, Content\exist Path(workDir, "project.godot")
-				target = target |> Path\getPath |> Path\getName
-				return :success, :target, :err
+			return success: false, err: "Project has no Dora init entry." unless workDir and isProjectRootDir workDir
+			Entry.allClear!
+			target = Path workDir, "init"
+			runId = Entry.getCurrentEntryStatus!.runId + 1
+			success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project"
+			if success and not err and req.body.waitForFrame == true
+				import "Script.Dev.RunTransition" as RunTransition
+				success, err = RunTransition.waitForFrameAsync Entry, runId
+			return :success, target: Path\getName(workDir), :err
 		else
 			workDir = getProjectDirFromFile file
 			if not workDir and Path\getExt(file) == "wasm"
@@ -2397,7 +2396,7 @@ HttpServer\postSchedule "/run", (req): success: false ->
 		success, err = Entry.enterEntryAsync entry
 		if success and not err and req.body.waitForFrame == true
 			import "Script.Dev.RunTransition" as RunTransition
-			success, err = RunTransition.waitForFrameAsync Entry, runId, workDir and Content\exist Path(workDir, "project.godot")
+			success, err = RunTransition.waitForFrameAsync Entry, runId
 		return :success, :err
 
 HttpServer\postSchedule "/agent/preview", (req): success: false, message: "invalid call" ->

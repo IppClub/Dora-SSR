@@ -67,7 +67,10 @@ export function installDoraGodot(host,godot,canvas,Boundary) {
     }
     return gl;
   };
-  const facade={lastError:'',inspectRuntimeScene(project,_file,options) {
+  const facade={lastError:'',importProject(project,_file,action) {
+    if(!bridge)throw new Error('Godot Web runtime is not initialized');
+    return bridge.importProject(project,action);
+  },inspectRuntimeScene(project,_file,options) {
     if(!bridge)return JSON.stringify({success:false,message:'No running Godot project'});
     return bridge.inspectRuntimeScene(project,options);
   },dispatch(...args) {
@@ -198,10 +201,70 @@ GodotWebBridge.prototype.dispatch=function(operation,data,a,b,c,d) {
 
 GodotWebBridge.prototype.shutdown=function() {
   const g=this.godot;g._dora_web_shutdown();this.releaseProjectCopy();
+  this.releaseImportMount();
   g.GL.currentContext.GLctx.deleteVertexArray(this.defaultVAO);g.GL.vaos[0]=null;
   this.boundary.states.delete('godot');
   if(this.scratch)g._free(this.scratch);if(this.audioBuffer)g._free(this.audioBuffer);
   this.scratch=0;this.audioBuffer=0;
+};
+
+// Mount the workspace directory in the importer so the prepared cache is
+// immediately available in Dora's file system, including on a cache hit.
+GodotWebBridge.prototype.importProject=function(project,action) {
+  const g=this.godot;
+  const fs=g.FS,hostFS=this.host.FS;
+  const invoke=g._dora_web_import_project;
+  if(typeof invoke!=='function' || !fs.filesystems.PROXYFS)
+    throw new Error('Bundled Web runtime has no project import API');
+  if(action==='begin') {
+    if(this.importMount)throw new Error('A Godot project import is in progress');
+    const {path:root,node}=hostFS.lookupPath(project,{follow:true});
+    if(!hostFS.isDir(node.mode))throw new Error('Invalid project directory');
+    let path;
+    do {
+      this.importSequence=(this.importSequence||0)+1;
+      path='/tmp/dora-project-import-'+this.importSequence;
+    }while(fs.analyzePath(path).exists);
+    fs.mkdir(path);
+    try {
+      fs.mount(fs.filesystems.PROXYFS,{root,fs:hostFS},path);
+      this.importMount={root,path};
+    }catch(error){fs.rmdir(path);throw error;}
+  }
+  const mount=this.importMount;
+  if(!mount)throw new Error('No Godot project import is pending');
+  let p=0,a=0,pending=false;
+  try {
+    this.boundary.activate('godot');
+    p=g.stringToNewUTF8(mount.path);a=g.stringToNewUTF8(action);
+    const result=invoke(p,a);
+    if(!result)throw new Error('Godot project importer returned no result');
+    const report=JSON.parse(g.UTF8ToString(result));
+    pending=report.status==='pending';
+    if(!pending && report.success) {
+      const hostPath=path=>{
+        if(path===mount.path)return mount.root;
+        if(!path.startsWith(mount.path+'/'))throw new Error('Invalid path returned by Godot project importer');
+        return (mount.root==='/'?'':mount.root)+path.slice(mount.path.length);
+      };
+      report.sourceProject=hostPath(report.sourceProject);
+      report.project=hostPath(report.project);
+    }
+    return JSON.stringify(report);
+  }finally {
+    if(p)g._free(p);if(a)g._free(a);
+    this.boundary.activate('host');
+    if(!pending)this.releaseImportMount();
+  }
+};
+
+GodotWebBridge.prototype.releaseImportMount=function() {
+  if(!this.importMount)return;
+  const fs=this.godot.FS,{path}=this.importMount;
+  const cwd=fs.cwd();
+  if(cwd===path || cwd.startsWith(path+'/'))fs.chdir('/');
+  fs.unmount(path);fs.rmdir(path);
+  this.importMount=null;
 };
 
 // Copy strings and source bytes between independent WASM heaps. Compiler
