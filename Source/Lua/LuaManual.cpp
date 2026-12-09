@@ -20,6 +20,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "rapidjson/document.h"
 #include "Http/XrtNetwork.h"
 
+#include <limits>
+
 #ifdef __EMSCRIPTEN_PTHREADS__
 #include <emscripten/proxying.h>
 #include <pthread.h>
@@ -1259,6 +1261,78 @@ int Label_SetTextAlign(lua_State* L) {
 }
 
 /* DrawNode */
+
+static std::string DrawPolygonWarning(lua_State* L, const char* message) {
+	lua_Debug frame;
+	for (int level = 0; lua_getstack(L, level, &frame); ++level) {
+		lua_getinfo(L, "Sl", &frame);
+		if (frame.currentline <= 0 || !frame.source || frame.what[0] == 'C') continue;
+		std::string source = frame.source;
+		const bool chunkLabel = source[0] == '=';
+		if (source[0] == '@' || source[0] == '=') source.erase(0, 1);
+		if (source.empty() || source.find_first_of("\r\n") != std::string::npos) return message;
+		if (chunkLabel) return fmt::format("{}:{}: {}", source, frame.currentline, message);
+		auto sourceFile = Path::getExt(source) == "lua" ? source : source + ".lua";
+		auto filename = sourceFile;
+		if (!SharedContent.isAbsolutePath(sourceFile)) {
+			filename = Path::concat({SharedContent.getAssetPath(), sourceFile});
+			if (!SharedContent.exist(filename)) filename = Path::concat({SharedContent.getWritablePath(), sourceFile});
+		}
+		if (!SharedContent.exist(filename)) filename = SharedContent.getFullPath(sourceFile);
+		if (!SharedContent.exist(filename)) return fmt::format("{}:{}: {}", source, frame.currentline, message);
+		auto fallback = fmt::format("{}:{}: {}", filename, frame.currentline, message);
+		auto mappingSource = Path::replaceExt(filename, ""sv);
+		auto input = fmt::format("{}:{}: {}", mappingSource, frame.currentline, message);
+		const int top = lua_gettop(L);
+		lua_pushcfunction(L, [](lua_State* state) -> int {
+			lua_getglobal(state, "package");
+			lua_getfield(state, -1, "path");
+			lua_getglobal(state, "debug");
+			lua_getfield(state, -1, "traceback");
+			lua_pushvalue(state, 1);
+			// Map the supplied call site without collecting the remaining stack.
+			lua_pushinteger(state, std::numeric_limits<int>::max() / 2);
+			const int result = lua_pcall(state, 2, 1, 0);
+			// Dora's traceback temporarily changes package.path, even on failure.
+			lua_pushliteral(state, "path");
+			lua_pushvalue(state, 3);
+			lua_rawset(state, 2);
+			if (result != LUA_OK) return lua_error(state);
+			return 1;
+		});
+		lua_pushlstring(L, input.data(), input.size());
+		std::string mapped;
+		if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_type(L, -1) == LUA_TSTRING) {
+			size_t length = 0;
+			const char* text = lua_tolstring(L, -1, &length);
+			mapped.assign(text, length);
+		}
+		lua_settop(L, top);
+		const auto newline = mapped.find_first_of("\r\n");
+		if (newline != std::string::npos) mapped.resize(newline);
+		const auto suffix = fmt::format(": {}", message);
+		if (mapped == input || mapped.size() <= suffix.size() || mapped.compare(mapped.size() - suffix.size(), suffix.size(), suffix) != 0) return fallback;
+		mapped.resize(mapped.size() - suffix.size());
+		const auto colon = mapped.rfind(':');
+		if (colon == std::string::npos || colon + 1 == mapped.size() || mapped[colon + 1] == '0' || mapped.find_first_not_of("0123456789", colon + 1) != std::string::npos) return fallback;
+		auto mappedFile = mapped.substr(0, colon);
+		if (mappedFile.compare(0, 9, "[string \"") == 0 && mappedFile.size() >= 11 && mappedFile.compare(mappedFile.size() - 2, 2, "\"]") == 0) {
+			mappedFile = mappedFile.substr(9, mappedFile.size() - 11);
+		}
+		if (mappedFile.empty()) return fallback;
+		if (mappedFile.find_first_of("/\\") == std::string::npos) {
+			mappedFile = Path::concat({Path::getPath(filename), mappedFile});
+		}
+		return fmt::format("{}:{}: {}", mappedFile, mapped.substr(colon + 1), message);
+	}
+	return message;
+}
+
+void DrawNode_drawPolygon(DrawNode* self, Vec2* verts, int count, Color fillColor, float borderWidth, Color borderColor, lua_State* L) {
+	self->drawPolygon(verts, s_cast<uint32_t>(count), fillColor, borderWidth, borderColor, [L](const char* message) {
+		Warn("{}", DrawPolygonWarning(L, message));
+	});
+}
 
 int DrawNode_drawVertices(lua_State* L) {
 #ifndef TOLUA_RELEASE

@@ -155,6 +155,7 @@ int Label_GetTextAlign(lua_State* L);
 int Label_SetTextAlign(lua_State* L);
 
 /* DrawNode */
+void DrawNode_drawPolygon(DrawNode* self, Vec2* verts, int count, Color fillColor, float borderWidth, Color borderColor, lua_State* L);
 int DrawNode_drawVertices(lua_State* L);
 
 /* Vec2 */
