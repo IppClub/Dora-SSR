@@ -1,6 +1,6 @@
 import { Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogContentText, DialogTitle, IconButton, InputAdornment, MenuItem, Stack, Tab, Tabs, TextField, Tooltip, Typography } from '@mui/material';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { CSSProperties } from 'react';
+import type { ComponentProps, CSSProperties } from 'react';
 import { useTranslation } from 'react-i18next';
 import AddIcon from '@mui/icons-material/Add';
 import DeleteIcon from '@mui/icons-material/Delete';
@@ -16,9 +16,57 @@ import type { ColumnsType } from 'antd/es/table';
 import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
 
-interface LLMConfigDialogProps {
+import { AgentStorageSettings, EngineAbout, GeneralSettings } from './EngineSettingsPanels';
+
+export type EngineConfigTab = 'agent' | 'general' | 'about';
+
+const tabPanelSx = {
+	flex: '1 1 auto',
+	minHeight: 0,
+	overflowY: 'auto',
+	overscrollBehavior: 'contain',
+	scrollbarGutter: 'stable',
+	scrollbarWidth: 'thin',
+	scrollbarColor: 'rgba(255,255,255,0.2) transparent',
+	px: {xs: 2, sm: 3},
+	pt: 2,
+	pb: 2.5,
+} as const;
+
+const dialogActionsSx = {
+	borderTop: `1px solid ${Color.Line}`,
+	px: {xs: 2, sm: 3},
+	py: 1,
+	'& .MuiButton-text.Mui-disabled': {backgroundColor: 'transparent'},
+};
+
+const neutralActionSx = {
+	'&:hover': {backgroundColor: Color.SurfaceHover},
+};
+
+const primaryActionSx = {
+	color: Color.Theme,
+	'&:hover': {backgroundColor: Color.ThemeMuted},
+};
+
+const deleteActionSx = {
+	color: Color.Error,
+	'&:hover': {backgroundColor: 'rgba(244, 67, 54, 0.12)'},
+};
+
+const inputIconSx = {
+	color: Color.Secondary,
+	'&:hover': {color: Color.TextPrimary, backgroundColor: Color.SurfaceHover},
+};
+
+const tableBorder = 'rgba(255,255,255,0.08)';
+
+interface EngineConfigDialogProps {
 	open: boolean;
 	onClose: () => void;
+	tab: EngineConfigTab;
+	onTabChange: (tab: EngineConfigTab) => void;
+	workspace: ComponentProps<typeof GeneralSettings>;
 }
 
 type Mode = 'create' | 'edit';
@@ -71,7 +119,7 @@ const ConfigHelp = ({label, text}: {label: string; text: string}) => {
 	const [open, setOpen] = useState(false);
 	return <InputAdornment position="end">
 		<Tooltip title={text} describeChild open={open} onOpen={() => setOpen(true)} onClose={() => setOpen(false)} enterTouchDelay={0} leaveTouchDelay={3000}>
-			<IconButton size="small" edge="end" aria-label={label} onClick={() => setOpen(true)}
+			<IconButton size="small" edge="end" aria-label={label} onClick={() => setOpen(true)} sx={inputIconSx}
 				onKeyDown={(event) => {
 					if (open && event.key === 'Escape') {
 						event.stopPropagation();
@@ -190,9 +238,8 @@ const createLocalAgentForm = (provider: Service.LocalAgentProvider): LocalAgentF
 	};
 };
 
-const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
+const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: EngineConfigDialogProps) => {
 	const { t } = useTranslation();
-	const [tab, setTab] = useState(0);
 	const [items, setItems] = useState<Service.LLMConfigItem[]>([]);
 	const [localItems, setLocalItems] = useState<Service.LocalAgentConfigItem[]>([]);
 	const [localSupported, setLocalSupported] = useState(false);
@@ -424,13 +471,22 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 	};
 
 	const columns: ColumnsType<Service.LLMConfigItem> = [
-		{ title: t('llm.name'), dataIndex: 'name', key: 'name' },
-		{ title: t('llm.model'), dataIndex: 'model', key: 'model' },
-		{ title: t('llm.contextWindow'), dataIndex: 'contextWindow', key: 'contextWindow', width: 120 },
-		{ title: t('llm.url'), dataIndex: 'url', key: 'url' },
+		{ title: t('llm.name'), dataIndex: 'name', key: 'name', ellipsis: {showTitle: true} },
+		{ title: t('llm.model'), dataIndex: 'model', key: 'model', ellipsis: {showTitle: true} },
+		{
+			title: t('llm.contextWindow'),
+			dataIndex: 'contextWindow',
+			key: 'contextWindow',
+			width: 120,
+			align: 'right',
+			onCell: () => ({style: {fontVariantNumeric: 'tabular-nums'}}),
+		},
+		{ title: t('llm.url'), dataIndex: 'url', key: 'url', ellipsis: {showTitle: true} },
 		{
 			title: t('llm.actions'),
 			key: 'actions',
+			width: 80,
+			align: 'right',
 			render: (_, record) => (
 				<Stack
 					direction="row"
@@ -474,114 +530,174 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 	const isEditing = mode === 'edit';
 
 	return (
-		<Dialog open={open} onClose={onClose} fullWidth maxWidth="md">
-			<DialogTitle>{t('llm.agentConfiguration')}</DialogTitle>
-			<DialogContent sx={{px: {xs: 2, sm: 3}}}>
-				<Tabs value={tab} onChange={(_, value) => setTab(value)} sx={{mb: 2}}><Tab label={t('llm.llmApiTab')} /><Tab label={t('llm.localAgentTab')} /></Tabs>
-				{error ? <Typography color={Color.Error} sx={{mb: 2}}>{error}</Typography> : null}
-				<Stack spacing={2} sx={{display: tab === 0 ? 'flex' : 'none'}}>
-					<Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
-						<Typography color={Color.TextSecondary}>{t('llm.list')}</Typography>
-						<Button size="small" startIcon={<AddIcon />} onClick={openCreateForm}>
-							{t('llm.add')}
-						</Button>
-					</Stack>
-					<ConfigProvider
-						theme={{
-							algorithm: [theme.darkAlgorithm, theme.compactAlgorithm],
-							components: {
-								Radio: {
-									colorPrimary: Color.Theme + 'aa',
-								},
-								Checkbox: {
-									colorPrimary: Color.Theme + 'aa',
-									colorPrimaryHover: Color.Theme,
-								}
-							}
-						}}
-					>
-						<MacScrollbar skin="dark" style={{ maxHeight: 360 }}>
-							<div style={{ minWidth: 720 }}>
-								<Table
-									rowKey="id"
-									columns={columns}
-									dataSource={items}
-									loading={loading}
-									pagination={false}
-									size="small"
-									locale={{ emptyText: t('llm.empty') }}
-								/>
-							</div>
-						</MacScrollbar>
-					</ConfigProvider>
-				</Stack>
-				<Stack spacing={2} sx={{display: tab === 1 ? 'flex' : 'none'}}>
-					<Typography color={Color.TextSecondary}>{t('llm.localAgentDescription')}</Typography>
-					{localSupported ? <Stack sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))'}, gap: 1}}>
-						{LOCAL_AGENT_PROVIDERS.map(provider => {
-							const template = LOCAL_AGENT_TEMPLATES[provider];
-							const configured = localItems.find(item => item.provider === provider && item.verifiedAt)
-								?? localItems.find(item => item.provider === provider);
-							const verified = Boolean(configured?.verifiedAt);
-							return <Button
-								key={provider}
-								data-local-agent-card={provider}
-								onClick={() => openLocalAgent(provider)}
-								sx={{
-									minHeight: 88,
-									p: 1.25,
-									border: `1px solid ${Color.Line}`,
-									borderRadius: '10px',
-									background: `linear-gradient(145deg, ${Color.SurfaceRaised} 0%, #1b1b1b 72%)`,
-									textTransform: 'none',
-									justifyContent: 'flex-start',
-									boxShadow: '0 1px 0 rgba(255,255,255,0.025) inset, 0 8px 24px rgba(0,0,0,0.12)',
-									transition: 'transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease',
-									'&:hover': {
-										transform: 'translateY(-2px)',
-										borderColor: Color.LineStrong,
-										background: `linear-gradient(145deg, #292929 0%, ${Color.SurfaceRaised} 72%)`,
-										boxShadow: '0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 28px rgba(0,0,0,0.2)',
+		<Dialog
+			open={open}
+			onClose={onClose}
+			fullWidth
+			maxWidth="md"
+			aria-labelledby="engine-config-title"
+			transitionDuration={0}
+			slotProps={{
+				transition: {appear: false, enter: false, exit: false},
+				paper: {
+					sx: {
+						// Size the dialog from the viewport, independently of tab contents.
+						height: 'min(640px, calc(var(--dora-viewport-height, 100dvh) - 32px))',
+						maxHeight: 'calc(var(--dora-viewport-height, 100dvh) - 32px)',
+						width: 'calc(100% - 32px)',
+						m: 2,
+						overflow: 'hidden',
+					},
+				},
+			}}
+		>
+			<DialogTitle id="engine-config-title" sx={{px: {xs: 2, sm: 3}, pb: 1, fontSize: 18, fontWeight: 600}}>{t('settings.engineConfig')}</DialogTitle>
+			<Tabs value={tab} onChange={(_, value: EngineConfigTab) => onTabChange(value)} variant="scrollable" aria-label={t('settings.engineConfig')} sx={{
+				px: {xs: 2, sm: 3},
+				mb: 0,
+				flexShrink: 0,
+				borderBottom: `1px solid ${Color.Line}`,
+				'& .MuiTab-root': {
+					textTransform: 'none',
+					color: Color.TextSecondary,
+					'&.Mui-selected': {color: Color.TextPrimary},
+				},
+				'& .MuiTabs-indicator': {height: 2, backgroundColor: Color.Theme},
+			}}>
+				<Tab value="agent" id="engine-config-tab-agent" aria-controls="engine-config-panel-agent" label={t('settings.agentConfig')} />
+				<Tab value="general" id="engine-config-tab-general" aria-controls="engine-config-panel-general" label={t('settings.general')} />
+				<Tab value="about" id="engine-config-tab-about" aria-controls="engine-config-panel-about" label={t('settings.about')} />
+			</Tabs>
+			<DialogContent sx={{p: 0, display: 'flex', minHeight: 0, overflow: 'hidden'}}>
+				<Box role="tabpanel" id="engine-config-panel-general" aria-labelledby="engine-config-tab-general" hidden={tab !== 'general'} sx={tabPanelSx}>
+					{open && tab === 'general' && <GeneralSettings {...workspace} />}
+				</Box>
+				<Box role="tabpanel" id="engine-config-panel-about" aria-labelledby="engine-config-tab-about" hidden={tab !== 'about'} sx={tabPanelSx}>
+					{open && tab === 'about' && <EngineAbout />}
+				</Box>
+				<Box role="tabpanel" id="engine-config-panel-agent" aria-labelledby="engine-config-tab-agent" hidden={tab !== 'agent'} sx={tabPanelSx}>
+					<Stack spacing={3}>
+						{error ? <Typography role="alert" color={Color.Error}>{error}</Typography> : null}
+						<Stack component="section" aria-labelledby="engine-config-llm-heading" spacing={2}>
+							<Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
+								<Typography component="h3" id="engine-config-llm-heading" variant="subtitle1" fontWeight={600}>{t('llm.llmApiSection')}</Typography>
+								<Button variant="text" size="small" startIcon={<AddIcon />} onClick={openCreateForm} sx={primaryActionSx}>
+									{t('llm.add')}
+								</Button>
+							</Stack>
+							<ConfigProvider
+								theme={{
+									algorithm: [theme.darkAlgorithm, theme.compactAlgorithm],
+									token: {
+										colorBgContainer: Color.BackgroundDark,
+										colorBorderSecondary: tableBorder,
 									},
+									components: {
+										Table: {
+											headerBg: Color.Background,
+											headerColor: Color.TextSecondary,
+											rowHoverBg: Color.SurfaceHover,
+											borderColor: tableBorder,
+										},
+										Radio: {
+											colorPrimary: Color.Theme + 'aa',
+										},
+										Checkbox: {
+											colorPrimary: Color.Theme + 'aa',
+											colorPrimaryHover: Color.Theme,
+										}
+									}
 								}}
 							>
-								<Stack direction="row" spacing={1.25} alignItems="center" sx={{width: '100%'}}>
-									<Box sx={{
-										width: 38,
-										height: 38,
-										flex: '0 0 auto',
-										display: 'grid',
-										placeItems: 'center',
-										borderRadius: '8px',
-										backgroundColor: '#252525',
-										border: '1px solid #303030',
-									}}>
-										<img src={template.icon} alt="" width={30} height={30} />
-									</Box>
-									<Stack spacing={0.35} alignItems="flex-start" sx={{minWidth: 0, flex: 1}}>
-										<Typography color={Color.TextPrimary} fontWeight={600} fontSize={14} noWrap>{template.name}</Typography>
-										<Typography variant="caption" color={Color.TextSecondary} noWrap sx={{width: '100%', opacity: 0.72, textAlign: 'left'}}>{verified && configured?.verifiedVersion ? configured.verifiedVersion : configured?.executable ?? template.executable}</Typography>
-									</Stack>
-									<Stack direction="row" spacing={0.6} alignItems="center" sx={{
-										flex: '0 0 auto',
-										ml: '8px !important',
-										px: {xs: 0.75, sm: 1},
-										py: 0.45,
-										borderRadius: '999px',
-										border: `1px solid ${verified ? 'rgba(112,201,149,0.24)' : Color.Line}`,
-										backgroundColor: verified ? 'rgba(112,201,149,0.08)' : 'rgba(255,255,255,0.025)',
-									}}>
-										<Box sx={{width: 6, height: 6, borderRadius: '50%', backgroundColor: verified ? '#70c995' : configured ? Color.Warning : Color.TextSecondary, boxShadow: verified ? '0 0 0 2px rgba(112,201,149,0.10)' : 'none'}} />
-										<Typography variant="caption" color={verified ? '#8ed7aa' : Color.TextSecondary} whiteSpace="nowrap">{verified ? t('llm.localActivated') : configured ? t('llm.localNeedsVerification') : t('llm.localNotConfigured')}</Typography>
-									</Stack>
-								</Stack>
-							</Button>;
-						})}
-					</Stack> : <Typography color={Color.Warning}>{t('llm.localUnsupported')}</Typography>}
-				</Stack>
+								<Box sx={{border: `1px solid ${Color.Line}`, borderRadius: '6px', overflow: 'hidden'}}>
+									<MacScrollbar skin="dark" style={{ maxHeight: 360 }}>
+										<div style={{ minWidth: 520 }}>
+											<Table
+												rowKey="id"
+												columns={columns}
+												dataSource={items}
+												loading={loading}
+												pagination={false}
+												tableLayout="fixed"
+												size="small"
+												locale={{ emptyText: t('llm.empty') }}
+											/>
+										</div>
+									</MacScrollbar>
+								</Box>
+							</ConfigProvider>
+						</Stack>
+						<Stack component="section" aria-labelledby="engine-config-local-heading" spacing={2} sx={{pt: 2, borderTop: `1px solid ${Color.Line}`}}>
+							<Typography component="h3" id="engine-config-local-heading" variant="subtitle1" fontWeight={600}>{t('llm.localAgentSection')}</Typography>
+							<Typography color={Color.TextSecondary}>{t('llm.localAgentDescription')}</Typography>
+							{localSupported ? <Stack sx={{display: 'grid', gridTemplateColumns: {xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))'}, gap: 1}}>
+								{LOCAL_AGENT_PROVIDERS.map(provider => {
+									const template = LOCAL_AGENT_TEMPLATES[provider];
+									const configured = localItems.find(item => item.provider === provider && item.verifiedAt)
+										?? localItems.find(item => item.provider === provider);
+									const verified = Boolean(configured?.verifiedAt);
+									return <Button
+										key={provider}
+										data-local-agent-card={provider}
+										onClick={() => openLocalAgent(provider)}
+										sx={{
+											minHeight: 88,
+											p: 1.25,
+											border: `1px solid ${Color.Line}`,
+											borderRadius: '10px',
+											background: `linear-gradient(145deg, ${Color.SurfaceRaised} 0%, #1b1b1b 72%)`,
+											textTransform: 'none',
+											justifyContent: 'flex-start',
+											boxShadow: '0 1px 0 rgba(255,255,255,0.025) inset, 0 8px 24px rgba(0,0,0,0.12)',
+											transition: 'transform 160ms ease, border-color 160ms ease, background-color 160ms ease, box-shadow 160ms ease',
+											'&:hover': {
+												transform: 'translateY(-2px)',
+												borderColor: Color.LineStrong,
+												background: `linear-gradient(145deg, #292929 0%, ${Color.SurfaceRaised} 72%)`,
+												boxShadow: '0 1px 0 rgba(255,255,255,0.04) inset, 0 12px 28px rgba(0,0,0,0.2)',
+											},
+										}}
+									>
+										<Stack direction="row" spacing={1.25} alignItems="center" sx={{width: '100%'}}>
+											<Box sx={{
+												width: 38,
+												height: 38,
+												flex: '0 0 auto',
+												display: 'grid',
+												placeItems: 'center',
+												borderRadius: '8px',
+												backgroundColor: '#252525',
+												border: '1px solid #303030',
+											}}>
+												<img src={template.icon} alt="" width={30} height={30} />
+											</Box>
+											<Stack spacing={0.35} alignItems="flex-start" sx={{minWidth: 0, flex: 1}}>
+												<Typography color={Color.TextPrimary} fontWeight={600} fontSize={14} noWrap>{template.name}</Typography>
+												<Typography variant="caption" color={Color.TextSecondary} noWrap sx={{width: '100%', opacity: 0.72, textAlign: 'left'}}>{verified && configured?.verifiedVersion ? configured.verifiedVersion : configured?.executable ?? template.executable}</Typography>
+											</Stack>
+											<Stack direction="row" spacing={0.6} alignItems="center" sx={{
+												flex: '0 0 auto',
+												ml: '8px !important',
+												px: {xs: 0.75, sm: 1},
+												py: 0.45,
+												borderRadius: '999px',
+												border: `1px solid ${verified ? 'rgba(112,201,149,0.24)' : Color.Line}`,
+												backgroundColor: verified ? 'rgba(112,201,149,0.08)' : 'rgba(255,255,255,0.025)',
+											}}>
+												<Box sx={{width: 6, height: 6, borderRadius: '50%', backgroundColor: verified ? '#70c995' : configured ? Color.Warning : Color.TextSecondary, boxShadow: verified ? '0 0 0 2px rgba(112,201,149,0.10)' : 'none'}} />
+												<Typography variant="caption" color={verified ? '#8ed7aa' : Color.TextSecondary} whiteSpace="nowrap">{verified ? t('llm.localActivated') : configured ? t('llm.localNeedsVerification') : t('llm.localNotConfigured')}</Typography>
+											</Stack>
+										</Stack>
+									</Button>;
+								})}
+							</Stack> : <Typography color={Color.Warning}>{t('llm.localUnsupported')}</Typography>}
+						</Stack>
+						{open && tab === 'agent' && <AgentStorageSettings />}
+					</Stack>
+				</Box>
 			</DialogContent>
-			<DialogActions>
-				<Button onClick={onClose}>{t('action.close')}</Button>
+			<DialogActions sx={dialogActionsSx}>
+				<Button variant="text" sx={neutralActionSx} onClick={onClose}>{t('action.close')}</Button>
 			</DialogActions>
 			<Dialog open={pendingDelete !== null} onClose={() => setPendingDelete(null)} fullWidth maxWidth="xs">
 				<DialogTitle>{t('llm.deleteTitle')}</DialogTitle>
@@ -590,11 +706,11 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 						{t('llm.deleteConfirm', { name: pendingDelete?.name ?? '' })}
 					</DialogContentText>
 				</DialogContent>
-				<DialogActions>
-					<Button onClick={() => setPendingDelete(null)}>{t('action.cancel')}</Button>
+				<DialogActions sx={dialogActionsSx}>
+					<Button variant="text" sx={neutralActionSx} onClick={() => setPendingDelete(null)}>{t('action.cancel')}</Button>
 					<Button
-						color="error"
-						variant="contained"
+						variant="text"
+						sx={deleteActionSx}
 						onClick={async () => {
 							const target = pendingDelete;
 							setPendingDelete(null);
@@ -610,16 +726,16 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 			<Dialog open={localFormOpen} onClose={() => setLocalFormOpen(false)} fullWidth maxWidth="sm">
 				<DialogTitle>{localEditing ? t('llm.localEditTitle') : t('llm.localCreateTitle')}</DialogTitle>
 				<DialogContent><Stack spacing={2} sx={{mt: 1}}>
-					<TextField select label={t('llm.localTemplate')} value={localForm.provider} onChange={event => applyLocalAgentTemplate(event.target.value as Service.LocalAgentProvider)}>{LOCAL_AGENT_PROVIDERS.map(provider => <MenuItem key={provider} value={provider}>{LOCAL_AGENT_TEMPLATES[provider].name}</MenuItem>)}</TextField>
-					<TextField label={t('llm.name')} value={localForm.name} onChange={event => setLocalForm({...localForm, name: event.target.value})} />
-					<TextField label={t('llm.localExecutable')} value={localForm.executable} onChange={event => setLocalForm({...localForm, executable: event.target.value})} helperText={t('llm.localExecutableHint')} />
-					<TextField label={t('llm.localCommandPreview')} value={LOCAL_AGENT_TEMPLATES[localForm.provider].commandPreview} slotProps={{input: {readOnly: true}}} helperText={t('llm.localCommandPreviewHint')} />
-					<TextField label={t('llm.localExtraArgs')} multiline minRows={3} value={localForm.extraArgs} onChange={event => setLocalForm({...localForm, extraArgs: event.target.value})} helperText={t('llm.localExtraArgsHint')} />
+					<TextField size="small" sx={inputStyle} select label={t('llm.localTemplate')} value={localForm.provider} onChange={event => applyLocalAgentTemplate(event.target.value as Service.LocalAgentProvider)}>{LOCAL_AGENT_PROVIDERS.map(provider => <MenuItem key={provider} value={provider}>{LOCAL_AGENT_TEMPLATES[provider].name}</MenuItem>)}</TextField>
+					<TextField size="small" sx={inputStyle} label={t('llm.name')} value={localForm.name} onChange={event => setLocalForm({...localForm, name: event.target.value})} />
+					<TextField size="small" sx={inputStyle} label={t('llm.localExecutable')} value={localForm.executable} onChange={event => setLocalForm({...localForm, executable: event.target.value})} helperText={t('llm.localExecutableHint')} />
+					<TextField size="small" sx={inputStyle} label={t('llm.localCommandPreview')} value={LOCAL_AGENT_TEMPLATES[localForm.provider].commandPreview} slotProps={{input: {readOnly: true}}} helperText={t('llm.localCommandPreviewHint')} />
+					<TextField size="small" sx={inputStyle} label={t('llm.localExtraArgs')} multiline minRows={3} value={localForm.extraArgs} onChange={event => setLocalForm({...localForm, extraArgs: event.target.value})} helperText={t('llm.localExtraArgsHint')} />
 				</Stack></DialogContent>
-				<DialogActions>
-					{localEditing ? <Button color="error" onClick={() => void removeLocal()}>{t('llm.localRemove')}</Button> : null}
-					<Button onClick={() => setLocalFormOpen(false)}>{t('action.cancel')}</Button>
-					<Button variant="contained" disabled={localVerifying || !localForm.name.trim() || !localForm.executable.trim()} onClick={() => void verifyAndActivateLocal()}>{localVerifying ? <CircularProgress size={18} /> : t('llm.localVerifyActivate')}</Button>
+				<DialogActions sx={dialogActionsSx}>
+					{localEditing ? <Button variant="text" sx={deleteActionSx} onClick={() => void removeLocal()}>{t('llm.localRemove')}</Button> : null}
+					<Button variant="text" sx={neutralActionSx} onClick={() => setLocalFormOpen(false)}>{t('action.cancel')}</Button>
+					<Button variant="text" sx={primaryActionSx} disabled={localVerifying || !localForm.name.trim() || !localForm.executable.trim()} onClick={() => void verifyAndActivateLocal()}>{localVerifying ? <CircularProgress size={18} /> : t('llm.localVerifyActivate')}</Button>
 				</DialogActions>
 			</Dialog>
 			<Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
@@ -760,6 +876,7 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 												<IconButton
 													edge="end"
 													size="small"
+													sx={inputIconSx}
 													onClick={() => setShowApiKey((value) => !value)}
 												>
 													{showApiKey ? <VisibilityOffIcon fontSize="small" /> : <VisibilityIcon fontSize="small" />}
@@ -779,9 +896,9 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 						{error ? <Typography color={Color.Error}>{error}</Typography> : null}
 					</Stack>
 				</DialogContent>
-				<DialogActions>
-					<Button onClick={() => setFormOpen(false)}>{t('action.close')}</Button>
-					<Button onClick={onSave} variant="contained" disabled={loading}>
+				<DialogActions sx={dialogActionsSx}>
+					<Button variant="text" sx={neutralActionSx} onClick={() => setFormOpen(false)}>{t('action.close')}</Button>
+					<Button onClick={onSave} variant="text" sx={primaryActionSx} disabled={loading}>
 						{isEditing ? t('llm.save') : t('llm.create')}
 					</Button>
 				</DialogActions>
@@ -790,4 +907,4 @@ const LLMConfigDialog = ({ open, onClose }: LLMConfigDialogProps) => {
 	);
 };
 
-export default LLMConfigDialog;
+export default EngineConfigDialog;

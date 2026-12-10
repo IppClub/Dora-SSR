@@ -7,7 +7,6 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 import React, { ChangeEvent, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { isNativeIDE } from './NativeIDERun';
 import Box from '@mui/material/Box';
 import Toolbar from '@mui/material/Toolbar';
 import CssBaseline from '@mui/material/CssBaseline';
@@ -49,7 +48,6 @@ import type { CodeWireData } from './CodeWire';
 import { AutoTypings } from './3rdParty/monaco-editor-auto-typings';
 import { TbSwitchVertical } from "react-icons/tb";
 import SearchIcon from '@mui/icons-material/Search';
-import SettingsIcon from '@mui/icons-material/Settings';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import BottomLog from './BottomLog';
 import Modal from '@mui/material/Modal';
@@ -59,7 +57,7 @@ import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
-import LLMConfigDialog from './LLMConfigDialog';
+import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
@@ -797,8 +795,9 @@ export default function PersistentDrawerLeft() {
 	} | null>(null);
 
 	const [openFilter, setOpenFilter] = useState(false);
-	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools" | "settings">("explorer");
+	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools">("explorer");
 	const [workspaceChanging, setWorkspaceChanging] = useState(false);
+	const [workspaceChangeError, setWorkspaceChangeError] = useState<string | null>(null);
 	const workspaceRefreshPending = useRef(false);
 	const [filterOptionCount, setFilterOptionCount] = useState(0);
 	const [filterOptionsLoading, setFilterOptionsLoading] = useState(false);
@@ -808,7 +807,12 @@ export default function PersistentDrawerLeft() {
 		promise: Promise<number | null>;
 	} | null>(null);
 	const fileSearchInvalidationEpochRef = useRef(0);
-	const [openLLMConfig, setOpenLLMConfig] = useState(false);
+	const [openEngineConfig, setOpenEngineConfig] = useState(false);
+	const [engineConfigTab, setEngineConfigTab] = useState<EngineConfigTab>("agent");
+	const openLLMConfig = () => {
+		setEngineConfigTab("agent");
+		setOpenEngineConfig(true);
+	};
 	const [toolEntries, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const entriesLoadedRef = useRef(false);
@@ -1409,15 +1413,16 @@ export default function PersistentDrawerLeft() {
 
 	const changeWorkspace = async (action: "choose" | "default") => {
 		setWorkspaceChanging(true);
+		setWorkspaceChangeError(null);
 		try {
 			const result = await Service.workspace(action);
 			if (result.success) workspaceRefreshPending.current = true;
 			if (!result.success && !result.cancelled) {
-				addAlert(t(result.code === "WEB_IDE_CONNECTED" ? "settings.webIDEConnected"
-					: result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed"), "error");
+				setWorkspaceChangeError(result.code === "WEB_IDE_CONNECTED" ? "settings.webIDEConnected"
+					: result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed");
 			}
 		} catch {
-			addAlert(t("settings.changeFailed"), "error");
+			setWorkspaceChangeError("settings.changeFailed");
 		} finally {
 			setWorkspaceChanging(false);
 		}
@@ -4806,8 +4811,9 @@ export default function PersistentDrawerLeft() {
 			startFirstProjectTour();
 			return;
 		}
-		if (mode === "LLM Config") {
-			setOpenLLMConfig(true);
+		if (mode === "Engine Config") {
+			setEngineConfigTab("agent");
+			setOpenEngineConfig(true);
 			return;
 		}
 		if (mode === "Go to File") {
@@ -5647,7 +5653,21 @@ export default function PersistentDrawerLeft() {
 				</DialogActions>
 			</Dialog>
 			<NewFileDialog open={openNewFile !== null} onClose={onNewFileClose} />
-			<LLMConfigDialog open={openLLMConfig} onClose={() => setOpenLLMConfig(false)} />
+			<EngineConfigDialog
+				open={openEngineConfig}
+				onClose={() => {
+					setOpenEngineConfig(false);
+					setWorkspaceChangeError(null);
+				}}
+				tab={engineConfigTab}
+				onTabChange={setEngineConfigTab}
+				workspace={{
+					path: treeData.at(0)?.key ?? "",
+					changing: workspaceChanging,
+					error: workspaceChangeError,
+					onChange: action => void changeWorkspace(action),
+				}}
+			/>
 			<ExportDialog action={webPackageAction} />
 			<FirstProjectTour
 				open={firstProjectTourOpen}
@@ -5908,22 +5928,6 @@ export default function PersistentDrawerLeft() {
 										<SearchIcon fontSize="small" />
 									</IconButton>
 								</Tooltip>
-								<Tooltip title={t("settings.title")}>
-									<IconButton
-										size="small"
-										color="inherit"
-										aria-label={t("settings.title")}
-										aria-pressed={leftDockTab === "settings"}
-										onClick={() => setLeftDockTab("settings")}
-										sx={{
-											backgroundColor: leftDockTab === "settings" ? Color.Theme + "11" : "transparent",
-											border: `1px solid ${leftDockTab === "settings" ? Color.Theme + "55" : Color.Line}`,
-											borderRadius: 1.5,
-										}}
-									>
-										<SettingsIcon fontSize="small" />
-									</IconButton>
-								</Tooltip>
 								{narrowLayout ? (
 									<Tooltip title={t("action.closeResourcePanel")}>
 										<IconButton
@@ -5941,26 +5945,6 @@ export default function PersistentDrawerLeft() {
 											<CloseIcon fontSize="small" />
 										</IconButton>
 									</Tooltip>
-								) : null}
-							</Stack>
-						</div>
-						<div style={{ flex: 1, minHeight: 0, overflow: 'auto' }} hidden={leftDockTab !== "settings"}>
-							<Stack spacing={1.5} sx={{ p: 1.5 }}>
-								<Typography variant="subtitle2">{t("settings.title")}</Typography>
-								<Typography variant="body2">{t("settings.workspace")}</Typography>
-								<Typography variant="body2" sx={{ color: Color.TextSecondary, overflowWrap: 'anywhere', userSelect: 'text' }}>
-									{treeData.at(0)?.key ?? ""}
-								</Typography>
-								{!isNativeIDE() ? <Typography variant="body2" sx={{ color: Color.TextSecondary }}>{t("settings.nativeIDEOnly")}</Typography> : null}
-								{["Windows", "macOS", "Linux"].includes(Info.platform) ? (
-									<Stack direction="row" spacing={1}>
-										<Button size="small" variant="outlined" disabled={workspaceChanging || !isNativeIDE()} onClick={() => void changeWorkspace("choose")}>
-											{t("settings.setFolder")}
-										</Button>
-										<Button size="small" variant="outlined" disabled={workspaceChanging || !isNativeIDE()} onClick={() => void changeWorkspace("default")}>
-											{t("settings.useDefault")}
-										</Button>
-									</Stack>
 								) : null}
 							</Stack>
 						</div>
@@ -6162,7 +6146,7 @@ export default function PersistentDrawerLeft() {
 									onOpenFile={(filePath) => onAgentOpenFile(file.key, filePath)}
 									onOpenProject={onGitOpenProject}
 									onRepositoryFilesChanged={scheduleGitAssetsRefresh}
-									onOpenLLMConfig={() => setOpenLLMConfig(true)}
+									onOpenLLMConfig={openLLMConfig}
 								/>
 							</Main>;
 						}
@@ -6676,7 +6660,7 @@ export default function PersistentDrawerLeft() {
 											onOpenFile={(filePath) => onAgentOpenFile(file.key, filePath)}
 											onOpenProject={onGitOpenProject}
 											onRepositoryFilesChanged={scheduleGitAssetsRefresh}
-											onOpenLLMConfig={() => setOpenLLMConfig(true)}
+											onOpenLLMConfig={openLLMConfig}
 										/>
 									);
 								}

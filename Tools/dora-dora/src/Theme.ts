@@ -180,6 +180,76 @@ export const theme = createTheme({
 				},
 			},
 		},
+		MuiSwitch: {
+			styleOverrides: {
+				root: {
+					width: 36,
+					height: 20,
+					padding: 0,
+				},
+				switchBase: {
+					padding: 2,
+					color: Color.TextPrimary,
+					'&.Mui-checked': {
+						transform: 'translateX(16px)',
+						color: Color.BackgroundDark,
+						'& + .MuiSwitch-track': {
+							backgroundColor: Color.Theme,
+							opacity: 1,
+						},
+					},
+					'&.Mui-disabled': {
+						opacity: 0.45,
+						'& + .MuiSwitch-track': {opacity: 0.45},
+					},
+					'&.Mui-focusVisible .MuiSwitch-thumb': {
+						outline: `1px solid ${Color.TextPrimary}`,
+						outlineOffset: -2,
+					},
+				},
+				thumb: {
+					width: 16,
+					height: 16,
+					boxShadow: 'none',
+				},
+				track: {
+					borderRadius: 10,
+					backgroundColor: '#3a3a3a',
+					opacity: 1,
+				},
+			},
+		},
+		MuiSelect: {
+			styleOverrides: {
+				icon: {
+					color: Color.Secondary,
+					'&.Mui-disabled': {color: Color.DisabledText},
+				},
+			},
+		},
+		MuiMenu: {
+			styleOverrides: {
+				paper: {
+					backgroundColor: Color.Background,
+					backgroundImage: 'none',
+					border: `1px solid ${Color.Line}`,
+					borderRadius: 6,
+					boxShadow: '0 8px 24px rgba(0, 0, 0, 0.4)',
+				},
+			},
+		},
+		MuiMenuItem: {
+			styleOverrides: {
+				root: {
+					'&:hover': {backgroundColor: Color.SurfaceHover},
+					'&.Mui-selected': {
+						backgroundColor: Color.ThemeMuted,
+						color: Color.Theme,
+						'&:hover': {backgroundColor: 'rgba(250, 192, 61, 0.2)'},
+					},
+				},
+			},
+		},
 		MuiFormControlLabel: {
 			styleOverrides: {
 				label: {

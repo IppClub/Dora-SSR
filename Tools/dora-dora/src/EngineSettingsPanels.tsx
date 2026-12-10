@@ -1,0 +1,361 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Box, Button, FormControlLabel, MenuItem, Stack, Switch, TextField, Typography } from '@mui/material';
+import { useTranslation } from 'react-i18next';
+import Info from './Info';
+import { isNativeIDE } from './NativeIDERun';
+import * as Service from './Service';
+import { Color } from './Theme';
+import logo from './logo.svg';
+
+// Classic UI exposes workspace actions and native window settings on desktop.
+const isDesktopEngine = () => ["Windows", "macOS", "Linux"].includes(Info.platform);
+const hasNativeDesktopSettings = () => isDesktopEngine() && isNativeIDE();
+
+const actionRow = {direction: 'row', spacing: 1, useFlexGap: true, flexWrap: 'wrap'} as const;
+const workspaceActionSx = {
+	borderColor: Color.Line,
+	'&:hover': {borderColor: Color.LineStrong, backgroundColor: Color.SurfaceHover},
+};
+const compactSelectSx = {
+	minWidth: 160,
+	'& .MuiInputBase-root': {backgroundColor: Color.BackgroundDark},
+};
+const settingRow = {direction: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5} as const;
+const rowDivider = '1px solid rgba(255,255,255,0.06)';
+const switchRowSx = {
+	justifyContent: 'space-between',
+	m: 0,
+	width: '100%',
+	py: 0.75,
+	borderBottom: rowDivider,
+};
+
+interface WorkspaceSettingsProps {
+	path: string;
+	changing: boolean;
+	error: string | null;
+	onChange: (action: "choose" | "default") => void;
+}
+
+function WorkspaceSettings({path, changing, error, onChange}: WorkspaceSettingsProps) {
+	const {t} = useTranslation();
+	const [status, setStatus] = useState<"copied" | "copyManually" | "openFolderFailed" | null>(null);
+	const [opening, setOpening] = useState(false);
+	const nativeDesktop = hasNativeDesktopSettings();
+	const pathLabel = useRef<HTMLParagraphElement>(null);
+	const copy = async () => {
+		try {
+			if (navigator.clipboard?.writeText) {
+				await navigator.clipboard.writeText(path);
+				setStatus("copied");
+				return;
+			}
+		} catch {
+			// An external IDE may be served over plain HTTP.
+		}
+		const selection = window.getSelection();
+		if (selection && pathLabel.current) {
+			const range = document.createRange();
+			range.selectNodeContents(pathLabel.current);
+			selection.removeAllRanges();
+			selection.addRange(range);
+			try {
+				if (document.execCommand("copy")) {
+					selection.removeAllRanges();
+					setStatus("copied");
+					return;
+				}
+			} catch {
+				// Leave the path selected for manual copying.
+			}
+		}
+		setStatus("copyManually");
+	};
+	const open = async () => {
+		setOpening(true);
+		setStatus(null);
+		try {
+			if (!(await Service.changeEngineSetting({action: "openWorkspace"})).success) {
+				setStatus("openFolderFailed");
+			}
+		} catch {
+			setStatus("openFolderFailed");
+		} finally {
+			setOpening(false);
+		}
+	};
+	return <Stack spacing={1.5}>
+		<Typography ref={pathLabel} variant="body2" sx={{
+			color: Color.TextSecondary,
+			overflowWrap: 'anywhere',
+			userSelect: 'text',
+			fontFamily: 'ui-monospace, SFMono-Regular, Consolas, monospace',
+			fontSize: 13,
+			bgcolor: 'rgba(255,255,255,0.03)',
+			px: 1.25,
+			py: 0.75,
+			borderRadius: '6px',
+		}}>{path}</Typography>
+		{isDesktopEngine() && <Stack {...actionRow}>
+			<Button size="small" variant="outlined" sx={workspaceActionSx} disabled={!path} onClick={() => void copy()}>{t("settings.copyPath")}</Button>
+			{nativeDesktop && <>
+				<Button size="small" variant="outlined" sx={workspaceActionSx} disabled={!path || opening || changing} onClick={() => void open()}>{t("settings.openFolder")}</Button>
+				<Button size="small" variant="outlined" sx={workspaceActionSx} disabled={changing} onClick={() => onChange("choose")}>{t("settings.setFolder")}</Button>
+				<Button size="small" variant="outlined" sx={workspaceActionSx} disabled={changing} onClick={() => onChange("default")}>{t("settings.useDefault")}</Button>
+			</>}
+		</Stack>}
+		{isDesktopEngine() && !nativeDesktop && <Typography variant="body2" color="text.secondary">{t("settings.nativeIDEOnly")}</Typography>}
+		{status && <Typography variant="body2" role="status" color={status === "openFolderFailed" ? Color.Error : "text.secondary"}>{t(`settings.${status}`)}</Typography>}
+		{error && <Typography role="alert" variant="body2" color={Color.Error}>{t(error)}</Typography>}
+	</Stack>;
+}
+
+export function GeneralSettings(workspace: WorkspaceSettingsProps) {
+	const {t, i18n} = useTranslation();
+	const [busy, setBusy] = useState(false);
+	const [failed, setFailed] = useState(false);
+	const saveLanguage = async (locale: "en" | "zh-Hans") => {
+		setBusy(true);
+		setFailed(false);
+		try {
+			if (!(await Service.changeEngineSetting({action: "locale", value: locale})).success) {
+				setFailed(true);
+				return;
+			}
+			Info.locale = locale;
+			await i18n.changeLanguage(locale === "en" ? "en" : "zh");
+		} catch {
+			setFailed(true);
+		} finally {
+			setBusy(false);
+		}
+	};
+	const sectionStyle = {pt: 2, borderTop: `1px solid ${Color.Line}`};
+	return <Stack spacing={2}>
+		<Stack spacing={1.5}>
+			<Stack {...settingRow}>
+				<Typography id="engine-config-language-label" variant="subtitle1" fontWeight={600}>{t("settings.language")}</Typography>
+				<TextField select size="small" value={i18n.language?.startsWith("zh") ? "zh-Hans" : "en"}
+					disabled={busy} onChange={event => void saveLanguage(event.target.value === "en" ? "en" : "zh-Hans")}
+					sx={compactSelectSx} slotProps={{select: {labelId: "engine-config-language-label"}}}>
+					<MenuItem value="en">English</MenuItem>
+					<MenuItem value="zh-Hans">简体中文</MenuItem>
+				</TextField>
+			</Stack>
+			{failed && <Typography role="alert" color={Color.Error}>{t("settings.saveFailed")}</Typography>}
+		</Stack>
+		<Stack component="section" aria-labelledby="engine-config-workspace-heading" spacing={1.5} sx={sectionStyle}>
+			<Typography component="h3" id="engine-config-workspace-heading" variant="subtitle1" fontWeight={600}>{t("settings.workspace")}</Typography>
+			<WorkspaceSettings {...workspace} />
+		</Stack>
+		{hasNativeDesktopSettings() && <Stack component="section" aria-labelledby="engine-config-window-heading" spacing={1.5} sx={sectionStyle}>
+			<Typography component="h3" id="engine-config-window-heading" variant="subtitle1" fontWeight={600}>{t("settings.window")}</Typography>
+			<WindowSettings />
+		</Stack>}
+	</Stack>;
+}
+
+const windowSizes = [[4096, 2160], [2560, 1440], [1920, 1080], [1280, 720], [720, 480], [640, 480], [320, 240]];
+
+function WindowSettings() {
+	const {t} = useTranslation();
+	const [settings, setSettings] = useState<Service.EngineWindowSettings>();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<"loadFailed" | "saveFailed" | null>(null);
+	const refresh = useCallback(async () => {
+		try {
+			const result = await Service.readEngineSettings();
+			if (!result.success || !result.window) {
+				setError("loadFailed");
+				return;
+			}
+			setSettings(result.window);
+		} catch {
+			setError("loadFailed");
+		}
+	}, []);
+	useEffect(() => { void refresh(); }, [refresh]);
+
+	const apply = async (
+		change: {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
+	) => {
+		setBusy(true);
+		setError(null);
+		try {
+			if (!(await Service.changeEngineSetting(change)).success) {
+				setError("saveFailed");
+			} else {
+				setSettings(current => current && (change.action === "windowSize"
+					? {...current, width: change.width, height: change.height, fullScreen: false}
+					: {...current, [change.action]: change.value}));
+			}
+		} catch {
+			setError("saveFailed");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const size = settings ? `${settings.width}×${settings.height}` : "";
+	const isPreset = windowSizes.some(([width, height]) => size === `${width}×${height}`);
+	return <Stack spacing={1.5}>
+		<Typography variant="body2" color="text.secondary">{t("settings.nativeWindowDescription")}</Typography>
+		{settings ? <Stack>
+			<FormControlLabel label={t("settings.alwaysOnTop")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.alwaysOnTop}
+				onChange={event => void apply({action: "alwaysOnTop", value: event.target.checked})} />} />
+			<FormControlLabel label={t("settings.fullScreen")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.fullScreen}
+				onChange={event => void apply({action: "fullScreen", value: event.target.checked})} />} />
+			<Stack {...settingRow} sx={{py: 0.75}}>
+				<Typography id="engine-config-window-size-label">{t("settings.windowSize")}</Typography>
+				<TextField select size="small" value={size} disabled={busy}
+					sx={{...compactSelectSx, width: 160, '& .MuiSelect-select': {fontVariantNumeric: 'tabular-nums'}}}
+					slotProps={{select: {labelId: "engine-config-window-size-label", MenuProps: {sx: {fontVariantNumeric: 'tabular-nums'}}}}}
+					onChange={event => {
+						const [width, height] = event.target.value.split("×").map(Number);
+						void apply({action: "windowSize", width, height});
+					}}>
+					{!isPreset && <MenuItem value={size} disabled>{size}</MenuItem>}
+					{windowSizes.map(([width, height]) => <MenuItem key={width} value={`${width}×${height}`}>{width} × {height}</MenuItem>)}
+				</TextField>
+			</Stack>
+		</Stack> : !error && <Typography role="status">{t("settings.loading")}</Typography>}
+		{error && <Typography role="alert" color={Color.Error}>{t(`settings.${error}`)}</Typography>}
+	</Stack>;
+}
+
+export function AgentStorageSettings() {
+	const {t, i18n} = useTranslation();
+	const [usage, setUsage] = useState<Service.AgentStorageUsage>();
+	const [busy, setBusy] = useState<"read" | "clean" | null>(null);
+	const [message, setMessage] = useState<{key: string; count?: number; failed?: number}>();
+	const bytes = (value: number) => {
+		if (value >= 1024 ** 2) return `${(value / 1024 ** 2).toLocaleString(i18n.language, {maximumFractionDigits: 2})} MiB`;
+		if (value >= 1024) return `${(value / 1024).toLocaleString(i18n.language, {maximumFractionDigits: 1})} KiB`;
+		return `${value.toLocaleString(i18n.language)} B`;
+	};
+	const refresh = useCallback(async () => {
+		try {
+			const result = await Service.agentStorageUsage();
+			if (!result.success) throw new Error();
+			setUsage(result.usage);
+		} catch {
+			setUsage(undefined);
+			setMessage({key: "storageReadFailed"});
+		}
+	}, []);
+	useEffect(() => {
+		setBusy("read");
+		void refresh().finally(() => setBusy(null));
+	}, [refresh]);
+	const clean = async () => {
+		setBusy("clean");
+		setMessage(undefined);
+		try {
+			const result = await Service.cleanupAgentStorage();
+			setMessage(result.success
+				? {key: "storageCleaned", count: result.cleaned, failed: result.failed}
+				: {key: result.code === "BUSY" ? "storageBusy" : "storageCleanFailed"});
+		} catch {
+			setMessage({key: "storageCleanFailed"});
+		} finally {
+			await refresh();
+			setBusy(null);
+		}
+	};
+	const stats = usage && [
+		["storageAllocated", bytes(usage.database.allocatedBytes)],
+		["storageReusable", bytes(usage.database.freeBytes)],
+		["storageMessages", `${usage.records.messages} · ${bytes(usage.payload.messageBytes)}`],
+		["storageCheckpoints", `${usage.records.checkpoints} · ${bytes(usage.payload.checkpointStoredBytes)}`],
+		["storageCheckpointOriginals", bytes(usage.payload.checkpointRawBytes)],
+		["storageSteps", `${usage.records.steps} · ${bytes(usage.payload.stepBytes)}`],
+		["storageCandidates", usage.orphanHeavyData.success ? usage.orphanHeavyData.taskCount.toLocaleString(i18n.language) : t("settings.storageReadFailed")],
+	];
+	return <Stack component="section" aria-labelledby="engine-config-storage-heading" spacing={1.5} sx={{pt: 2, borderTop: `1px solid ${Color.Line}`}}>
+		<Typography component="h3" id="engine-config-storage-heading" variant="subtitle1" fontWeight={600}>{t("settings.agentStorage")}</Typography>
+		{stats && usage && <Stack component="dl" sx={{m: 0}}>
+			{stats.map(([key, value]) => <Stack key={key} direction="row" justifyContent="space-between" gap={2}
+				sx={{py: 0.6, '&:not(:last-child)': {borderBottom: rowDivider}}}>
+				<Typography variant="body2" component="dt" color="text.secondary">{t(`settings.${key}`)}</Typography>
+				<Typography variant="body2" component="dd" sx={{
+					m: 0, textAlign: 'right', fontVariantNumeric: 'tabular-nums',
+					color: key === "storageCandidates" && usage.orphanHeavyData.success && usage.orphanHeavyData.taskCount > 0
+						? Color.Theme : undefined,
+				}}>{value}</Typography>
+			</Stack>)}
+		</Stack>}
+		<Typography variant="body2" color="text.secondary">{t("settings.storageScope")}</Typography>
+		<Stack {...actionRow}>
+			<Button size="small" variant="outlined" disabled={!!busy} onClick={() => {
+				setMessage(undefined);
+				setBusy("read");
+				void refresh().finally(() => setBusy(null));
+			}}>{t("settings.storageRefresh")}</Button>
+			<Button size="small" variant="outlined"
+				disabled={!!busy || !usage?.orphanHeavyData.success || usage.orphanHeavyData.taskCount === 0}
+				onClick={() => void clean()}>{t("settings.storageClean")}</Button>
+		</Stack>
+		{(busy || message) && <Typography variant="body2" role="status">
+			{busy === "clean" ? t("settings.storageCleaning") : busy === "read" ? t("settings.loading") : message && t(`settings.${message.key}`, {count: message.count ?? 0, failed: message.failed ?? 0})}
+		</Typography>}
+	</Stack>;
+}
+
+function parseLicenses(text: string) {
+	// Split only before a software/license header. A delimiter also occurs inside
+	// concurrentqueue's dual-license text, which belongs to the same entry.
+	return text.replace(/\r\n/g, "\n").trim()
+		.split(/\n--------\n(?=\s*[^\n:]+: [^\n]+)/)
+		.filter(entry => entry.trim())
+		.map(entry => {
+			const section = entry.trim();
+			const header = /^([^\n:]+): ([^\n]+)\n/.exec(section);
+			return header
+				? {name: header[1], license: header[2], text: section.slice(header[0].length).trim()}
+				: {name: "", license: "", text: section};
+		});
+}
+
+export function EngineAbout() {
+	const {t} = useTranslation();
+	const [licenses, setLicenses] = useState<ReturnType<typeof parseLicenses>>();
+	const [failed, setFailed] = useState(false);
+	useEffect(() => {
+		let active = true;
+		void Service.engineLicenses().then(result => {
+			if (!active) return;
+			const entries = result.success ? parseLicenses(result.licenses) : [];
+			if (entries.length) setLicenses(entries);
+			else setFailed(true);
+		}).catch(() => { if (active) setFailed(true); });
+		return () => { active = false; };
+	}, []);
+	return <Stack spacing={1.5}>
+		<Stack {...settingRow}>
+			<Box component="img" src={logo} alt="Dora SSR" sx={{height: {xs: 34, sm: 40}, width: 'auto', maxWidth: '100%'}} />
+			<Typography variant="body2" color="text.secondary" sx={{ml: 'auto', textAlign: 'right'}}>
+				{[Info.version, Info.platform].filter(Boolean).join(' · ')}
+			</Typography>
+		</Stack>
+		<Typography component="h3" variant="subtitle2" sx={{pt: 1.5, borderTop: `1px solid ${Color.Line}`}}>{t("settings.licenses")}</Typography>
+		{licenses ? <Stack>
+			{licenses.map(({name, license, text}) => (
+				<Stack component="details" key={name} sx={{
+					display: 'block', borderBottom: `1px solid ${Color.Line}`,
+					'& summary': {cursor: 'pointer', py: 0.85, px: 0.75, overflowWrap: 'anywhere'},
+					'& summary:hover': {backgroundColor: Color.SurfaceHover},
+					'& summary:focus-visible': {outline: `1px solid ${Color.Theme}`, outlineOffset: -1},
+				}}>
+					<summary>
+						<Typography component="span" variant="body2" color={Color.Theme}>{name || t("settings.licenses")}</Typography>
+						{license && <Typography component="span" variant="body2" color="text.secondary" sx={{ml: 1.5}}>{license}</Typography>}
+					</summary>
+					<Typography component="pre" sx={{
+						m: 0, mb: 0.75, py: 1, px: 1.5, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
+						bgcolor: '#121212', borderRadius: '6px',
+						fontFamily: 'monospace', fontSize: 12, userSelect: 'text',
+					}}>{text}</Typography>
+				</Stack>
+			))}
+		</Stack> : <Typography role={failed ? "alert" : "status"} color={failed ? Color.Error : "text.secondary"}>{t(failed ? "settings.loadFailed" : "settings.loading")}</Typography>}
+	</Stack>;
+}

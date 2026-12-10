@@ -3508,3 +3508,5 @@ handleNativeExport = (req, signing = false) ->
 
 HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
 HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true
+
+require("Script.Dev.EngineSettings").register AgentStorage
