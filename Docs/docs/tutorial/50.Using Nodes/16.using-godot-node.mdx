@@ -104,6 +104,8 @@ Choose an output size that matches your game's design aspect ratio. The example 
 
 Use `Dora.View.size` for this calculation. It gives the view size in render pixels, which can differ from the logical window size on a high-DPI display. The example applies the scale before adding the node and refreshes it each frame to follow window size changes. Apply this fit on the Dora side once, leaving the Godot viewport at the chosen output size.
 
+Dora owns the system window. Embedded Godot window settings such as fullscreen, maximize, minimize, and borderless mode do not change it. To switch the host to fullscreen, use `App.fullScreen` from Dora code. Set the embedded output size separately through `GodotNode`.
+
 ## Load an exported PCK
 
 In the Godot editor, open **Project → Export**, select a preset for the target platform, and use **Export PCK/ZIP** to save a `.pck` file. Include the resources for the scenes you want to run. Put `game.pck` next to `init.lua`. Replace the code after the `startGame` function with `startGame("game.pck")` to load the PCK with the same screen fit and startup checks.

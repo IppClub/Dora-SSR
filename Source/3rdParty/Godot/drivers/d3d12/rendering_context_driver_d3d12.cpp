@@ -356,7 +356,26 @@ bool RenderingContextDriverD3D12::is_debug_utils_enabled() const {
 #endif
 }
 
+void RenderingContextDriverD3D12::set_required_adapter(LUID p_adapter) {
+	required_adapter = p_adapter;
+	has_required_adapter = true;
+}
+
 IDXGIAdapter1 *RenderingContextDriverD3D12::create_adapter(uint32_t p_adapter_index) const {
+	// Interoperable shared textures require the same adapter as the host.
+	if (has_required_adapter) {
+		if (p_adapter_index != 0) {
+			return nullptr;
+		}
+		ComPtr<IDXGIFactory4> factory_4;
+		dxgi_factory.As(&factory_4);
+		IDXGIAdapter1 *adapter = nullptr;
+		if (factory_4 && SUCCEEDED(factory_4->EnumAdapterByLuid(required_adapter, IID_PPV_ARGS(&adapter)))) {
+			return adapter;
+		}
+		ERR_PRINT("Could not open the Dora host D3D12 adapter.");
+		return nullptr;
+	}
 	// Dora D3D12 WARP validation adapter; opt-in and never used in production.
 	if (OS::get_singleton()->get_environment("DORA_GODOT_D3D12_WARP") == "1") {
 		if (p_adapter_index != 0) return nullptr;

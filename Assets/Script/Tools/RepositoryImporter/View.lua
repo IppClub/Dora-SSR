@@ -40,7 +40,7 @@ local getTargets = ____ImportIDE.getTargets -- 9
 local openProject = ____ImportIDE.openProject -- 9
 local ____Import = require("Tools.RepositoryImporter.Import") -- 10
 local importRepository = ____Import.importRepository -- 10
-local normalizeRepository = ____Import.normalizeRepository -- 10
+local parseRepository = ____Import.parseRepository -- 10
 local function canBuildTypeScript() -- 12
 	return App.platform == "Windows" or App.platform == "macOS" or App.platform == "Android" or HttpServer.wsConnectionCount > 0 -- 13
 end -- 12
@@ -93,21 +93,21 @@ function ____exports.start(repository) -- 16
 		end -- 40
 	}) -- 40
 	begin = function() -- 41
-		local normalized = normalizeRepository(url) -- 42
+		local normalized = parseRepository(url) -- 42
 		if not normalized then -- 42
 			message = zh and "请输入 GitHub、AtomGit、Gitee 或 GitCode 的公开 HTTPS 仓库地址。" or "Enter a public HTTPS repository on GitHub, AtomGit, Gitee or GitCode." -- 43
 			render() -- 43
 			return -- 43
 		end -- 43
 		input.blur() -- 44
-		url = normalized -- 44
+		url = normalized.url .. (normalized.commit and "/commit/" .. normalized.commit or "") -- 44
 		phase = "busy" -- 44
 		message = "" -- 44
 		project = nil -- 44
 		local current = {canceled = false, phase = "clone"} -- 45
 		operation = current -- 45
 		render() -- 46
-		local ____self_6 = importRepository(url, current) -- 46
+		local ____self_6 = importRepository(normalized, current) -- 46
 		____self_6["then"]( -- 47
 			____self_6, -- 47
 			function(____, result) -- 47

@@ -8,6 +8,13 @@ shows a URL input with clipboard paste and Enter submission.
 const link = `dora-ssr://open?repo=${encodeURIComponent(repositoryUrl)}`;
 ```
 
+To share a specific version, add the full 40-character commit hash:
+```js
+const link = `dora-ssr://open?repo=${encodeURIComponent(repositoryUrl)}&commit=${commit}`;
+```
+
+You can also paste an HTTPS commit or tree link ending in the full hash into the importer, or encode it in `repo` (for example, `https://github.com/owner/project/commit/<hash>`). Dora checks out and verifies that exact commit. Different revisions use separate workspace directories. Reopening a pinned link reuses a clean checkout at that revision. If Git reports local changes, Dora imports another copy and preserves the edited files.
+
 Public HTTPS repositories on GitHub, AtomGit, Gitee and GitCode are supported. The
 encoded link is limited to 2048 bytes for desktop activation transport. Both `open`
 and the Windows Shell-normalized `open/` form are accepted. No website metadata
@@ -52,7 +59,7 @@ services and temporary project modules exchange TSTL Promises.
 
 Validation:
 
-- `python3 Tools/Tests/test_project_links.py`: production parser and repeated IPC
+- `xmake test-suite --case=test_project_links`: production parser and repeated IPC
   activation, including the maximum accepted payload size.
 - `go test ./internal/gitjobs` from `Source/3rdParty/Wa/Source`: LFS opt-out and
   ordinary Git behavior.

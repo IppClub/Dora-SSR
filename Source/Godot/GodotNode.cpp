@@ -64,6 +64,12 @@ std::weak_ptr<ProjectImportRequest> activeProjectImport;
 #endif
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 GodotNode *capturedMouseNode=nullptr; // Dora logic thread.
+WRef<GodotNode> hoveredGodotNode;
+WRef<GodotNode> cursorMotionTarget;
+SDL_MouseMotionEvent cursorMotion{};
+bool cursorMotionPending = false;
+std::shared_ptr<const GodotCursor> requestedGodotCursor;
+SDL_Cursor* displayedGodotCursor = nullptr; // SDL thread.
 bool godotOwnsSDLRelativeMode=false; // SDL thread.
 #if BX_PLATFORM_WINDOWS
 bool godotOwnsSDLWarpHint = false; // SDL thread.
@@ -81,6 +87,60 @@ bool validateGodotProject(std::string &project, int width, int height, int buffe
     return true;
 }
 }
+struct GodotCursor {
+    uint32_t shape = 0;
+    int width = 0;
+    int height = 0;
+    int hotspotX = 0;
+    int hotspotY = 0;
+    std::vector<uint8_t> rgba8;
+};
+
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+namespace {
+// DisplayServerEnums::CursorShape order, shared by the embedded Godot builds.
+constexpr SDL_SystemCursor systemCursors[] = {
+    SDL_SYSTEM_CURSOR_ARROW, SDL_SYSTEM_CURSOR_IBEAM, SDL_SYSTEM_CURSOR_HAND,
+    SDL_SYSTEM_CURSOR_CROSSHAIR, SDL_SYSTEM_CURSOR_WAIT, SDL_SYSTEM_CURSOR_WAITARROW,
+    SDL_SYSTEM_CURSOR_SIZEALL, SDL_SYSTEM_CURSOR_HAND, SDL_SYSTEM_CURSOR_NO,
+    SDL_SYSTEM_CURSOR_SIZENS, SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_SIZENESW,
+    SDL_SYSTEM_CURSOR_SIZENWSE, SDL_SYSTEM_CURSOR_SIZEALL, SDL_SYSTEM_CURSOR_SIZENS,
+    SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_ARROW,
+};
+
+SDL_Cursor* createSDLCursor(const GodotCursor& cursor) {
+    if (!cursor.rgba8.empty()) {
+        auto* surface = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t*>(cursor.rgba8.data()),
+            cursor.width, cursor.height, 32, cursor.width * 4, SDL_PIXELFORMAT_RGBA32);
+        if (surface) {
+            auto* custom = SDL_CreateColorCursor(surface, cursor.hotspotX, cursor.hotspotY);
+            SDL_FreeSurface(surface);
+            if (custom) return custom;
+        }
+    }
+    const auto shape = cursor.shape < std::size(systemCursors) ? systemCursors[cursor.shape] : SDL_SYSTEM_CURSOR_ARROW;
+    return shape == SDL_SYSTEM_CURSOR_ARROW ? nullptr : SDL_CreateSystemCursor(shape);
+}
+
+void applySDLCursor(const GodotCursor* cursor) {
+    auto* next = cursor ? createSDLCursor(*cursor) : nullptr;
+    if (next) {
+        SDL_SetCursor(next);
+    } else if (displayedGodotCursor && SDL_GetCursor() == displayedGodotCursor) {
+        SDL_SetCursor(SDL_GetDefaultCursor());
+    }
+    if (displayedGodotCursor) SDL_FreeCursor(displayedGodotCursor);
+    displayedGodotCursor = next;
+}
+
+void requestHostCursor(const std::shared_ptr<const GodotCursor>& cursor) {
+    if (requestedGodotCursor == cursor) return;
+    requestedGodotCursor = cursor;
+    SharedApplication.invokeInRender([cursor] { applySDLCursor(cursor.get()); });
+}
+}
+#endif
+
 std::string GodotNode::getUnsupportedReason() {
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
     if (bgfx::getRendererType()!=bgfx::RendererType::Metal) return "Metal renderer required on Apple platforms";
@@ -332,8 +392,15 @@ vec4 a_color0 : COLOR0;
     return true;
 }
 bool GodotNode::update(double deltaTime) {
+    updateHostCursor();
     if (_session) _session->step();
     return Sprite::update(deltaTime);
+}
+void GodotNode::onExit() {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    if (hoveredGodotNode.get() == this) clearCursorHover();
+#endif
+    Sprite::onExit();
 }
 void GodotNode::cleanup() {
     setMouseCaptured(false);
@@ -547,6 +614,13 @@ private:
             case SDL_MOUSEMOTION:
                 if (_finger) return false;
                 _position = position(event);
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+                if (cursorMotionPending && !cursorMotionTarget && contains(_position)
+                    && event.motion.timestamp == cursorMotion.timestamp
+                    && event.motion.x == cursorMotion.x && event.motion.y == cursorMotion.y) {
+                    cursorMotionTarget = _node;
+                }
+#endif
                 _node->sendPointerMove(_position.x, _position.y);
                 return _buttons != 0;
             case SDL_MOUSEWHEEL: {
@@ -752,9 +826,85 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 #endif
     return false;
 }
-void GodotSession::applyWindowInput(const DoraGodotWindowInputState &state) {
-    if (_inputReleased) return;
-    _windowInput=state;
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+void GodotNode::trackCursorMotion(const SDL_Event& event) {
+    if (event.type != SDL_MOUSEMOTION || event.motion.which == SDL_TOUCH_MOUSEID) return;
+    // A frame can receive several moves. Only the newest can claim the cursor,
+    // and only if it reaches the Godot handler after overlays dispatch.
+    cursorMotion = event.motion;
+    cursorMotionPending = true;
+}
+
+void GodotNode::finishCursorMotion() {
+    if (!cursorMotionPending) return;
+    cursorMotionPending = false;
+    hoveredGodotNode = cursorMotionTarget;
+    cursorMotionTarget = nullptr;
+    if (auto* target = hoveredGodotNode.get()) target->updateHostCursor();
+    else requestHostCursor(nullptr);
+}
+
+void GodotNode::clearCursorHover() {
+    cursorMotionPending = false;
+    cursorMotionTarget = nullptr;
+    hoveredGodotNode = nullptr;
+    requestHostCursor(nullptr);
+}
+#endif
+
+void GodotNode::updateHostCursor() {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    if (hoveredGodotNode.get() != this) return;
+    if (!_cursor || !_inputFocused || _paused || !_running || capturedMouseNode == this || !isTouchEnabled()) {
+        requestHostCursor(nullptr);
+        return;
+    }
+    for (auto* node = static_cast<Node*>(this); node; node = node->getParent()) {
+        if (!node->isVisible()) {
+            requestHostCursor(nullptr);
+            return;
+        }
+    }
+    requestHostCursor(_cursor);
+#endif
+}
+
+bool GodotSession::readWindowInput(const DoraGodotIMEAPI& api, void* runtime, GodotWindowInputSnapshot& snapshot) {
+    DoraGodotWindowState state{};
+    auto& ime = state.input.ime;
+    ime.size = sizeof(state);
+    if (!api.get_state || !api.get_state(runtime, &ime) || !ime.revision) return false;
+    snapshot.input = state.input;
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    const auto& source = state.cursor;
+    if (ime.size >= sizeof(state) && source.revision && source.revision != _cursorRevision) {
+        _cursorRevision = source.revision;
+        auto cursor = std::make_shared<GodotCursor>();
+        cursor->shape = source.shape;
+        if (source.rgba8 && source.width && source.height && source.width <= 256 && source.height <= 256
+            && source.hotspot_x < source.width && source.hotspot_y < source.height) {
+            cursor->width = int(source.width);
+            cursor->height = int(source.height);
+            cursor->hotspotX = int(source.hotspot_x);
+            cursor->hotspotY = int(source.hotspot_y);
+            cursor->rgba8.assign(source.rgba8, source.rgba8 + size_t(source.width) * source.height * 4);
+        }
+        _readCursor = std::move(cursor);
+    }
+    // A viewport resize can discard a queued frame before logic receives it.
+    // Keep the latest copy available for the next publication.
+    snapshot.cursor = _readCursor;
+#endif
+    return true;
+}
+
+void GodotSession::applyWindowInput(const GodotWindowInputSnapshot& snapshot) {
+    if (_inputReleased || snapshot.input.ime.revision == _imeRevision) return;
+    _imeRevision = snapshot.input.ime.revision;
+    _windowInput = snapshot.input;
+    if (snapshot.cursor) {
+        if (auto* target = node()) target->_cursor = snapshot.cursor;
+    }
     refreshWindowInput();
 }
 void GodotSession::refreshWindowInput() {
@@ -762,6 +912,7 @@ void GodotSession::refreshWindowInput() {
     if (!target || _inputReleased) return;
     const bool active=target->_inputFocused && !target->_paused;
     target->setMouseCaptured(active && _windowInput.ime.size>=sizeof(_windowInput) && _windowInput.mouse_captured);
+    target->updateHostCursor();
     const auto &ime=_windowInput.ime;
     if (!active || !ime.active) {
         if (_imeAttached) target->detachIME();
@@ -775,6 +926,8 @@ void GodotSession::releaseWindowInput() {
     _inputReleased=true;
     if (auto *target=node()) {
         target->setMouseCaptured(false);
+        target->_cursor.reset();
+        target->updateHostCursor();
         if (_imeAttached) target->detachIME();
     }
     _imeAttached=false;
@@ -783,6 +936,9 @@ bool GodotNode::requiresRuntimeShutdown() noexcept {
     return runtimeShutdownRequired.load(std::memory_order_acquire);
 }
 void GodotNode::shutdownRuntime() {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+    applySDLCursor(nullptr);
+#endif
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
     shutdownGodotMetalRuntime();
 #elif BX_PLATFORM_WINDOWS
