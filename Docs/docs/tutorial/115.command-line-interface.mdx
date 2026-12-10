@@ -70,6 +70,7 @@ Commands:
   build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
   run [-p project] [--entry init.lua]
   buildrun [-p project] [-f file] [--lang ...] [--entry init.lua]
+  debug <start|status|break|stack|variables|continue|stop> [options]
   export <windows|android|html|http> [-p project] [-o output]
   stop
   status [-p project]
@@ -82,7 +83,7 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, debug, stop, status, log, and export
 ```
 
 Use `-h` or `--help` after a grouped command for details:
@@ -98,7 +99,7 @@ The `agent` commands use the isolated Agent engine: `status` reports its state, 
 
 ## JSON output and exit codes {#json-output}
 
-Use `--json` with `build`, `buildrun`, `run`, `stop`, `status`, `log`, and `export` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.
+Use `--json` with `build`, `buildrun`, `run`, `debug`, `stop`, `status`, `log`, and `export` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.
 
 ```sh
 Dora cli build -p ./MyGame --json
@@ -256,3 +257,28 @@ Dora cli rust upload Hello --run --host 127.0.0.1 -p /path/to/rust-project
 ```
 
 `Hello` must already exist in the Dora SSR resource tree.
+
+## Source breakpoints (desktop)
+
+Build your TypeScript project first. Start a new debug run with initial source breakpoints:
+
+```sh
+Dora cli debug start -p /path/to/project --break Player.ts:20 --json
+Dora cli debug status --session <session> --json
+Dora cli debug stack --session <session> --json
+Dora cli debug variables --session <session> --pause <pause> --frame 0 --json
+Dora cli debug continue --session <session> --json
+Dora cli debug stop --session <session> --json
+```
+
+Use the session returned by `start` and the pause identity returned by `status` or `stack`. Each command exits independently; the engine retains the paused game. `continue` resumes until another breakpoint is reached. Frames and variable references expire on resume. `stop` returns `stopping` until engine cleanup completes; query status before starting another run. It skips the project's error handlers and custom cleanup scripts while releasing engine resources.
+
+The `breakpoints` array in `status` includes IDs, files and lines, including initial breakpoints. Breakpoints may be changed while running or paused:
+
+```sh
+Dora cli debug break add --session <session> --file Player.ts --line 25 --json
+Dora cli debug break remove --session <session> --id <breakpoint> --json
+Dora cli debug variables --session <session> --pause <pause> --reference <reference> --start 0 --count 100 --json
+```
+
+Breakpoint registration does not check executable lines or adjust positions. Use executable source statements. Variables are read-only: parameters, locals, upvalues and Lua tables; engine objects expose an opaque reference, without getters or expression evaluation. Stop an existing game before starting a debug run. IDE controls, stepping and attaching to an ordinary run are outside this version.

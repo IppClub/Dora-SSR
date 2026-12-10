@@ -2349,7 +2349,45 @@ HttpServer\post "/run/status", ->
 	import "Script.Dev.Entry"
 	Entry.getCurrentEntryStatus!
 
+if _ENV._G._DoraDebugger
+	_ENV._G._DoraDebugger.cleanup ->
+		import "Script.Dev.Entry"
+		Entry.stop!
+		_ENV._G._DoraDebugger.finish true
+
+	HttpServer\post "/debug/start", (req) ->
+		import "Script.Dev.Entry"
+		return success: false, message: "Stop the debug session first." if _ENV._G._DoraDebugger.active!
+		return success: false, message: "Stop the current game first." if Entry.getCurrentEntryStatus!.running
+		body = req.body or {}
+		project = body.project
+		return success: false, message: "Expected an existing absolute project directory." unless type(project) == "string" and Content\isAbsolutePath(project) and Content\exist(project) and Content\isdir(project)
+		entry = body.entry or "init.lua"
+		return success: false, message: "Expected a project-relative Lua entry." unless type(entry) == "string" and entry ~= "" and not Content\isAbsolutePath(entry) and not entry\match("%.%.")
+		target = Path project, entry
+		return success: false, message: "Build the entry before starting the debugger." unless Content\exist target
+		for point in *(body.breakpoints or {})
+			return success: false, message: "Expected source file and positive integer line." unless type(point.file) == "string" and point.file ~= "" and type(point.line) == "number" and point.line >= 1 and point.line % 1 == 0
+		Entry.allClear!
+		session, message = _ENV._G._DoraDebugger.begin project
+		return success: false, :message unless session
+		for point in *(body.breakpoints or {})
+			_ENV._G._DoraDebugger.request "break/add", json.encode {:session, file: point.file, line: point.line}
+		thread ->
+			return unless _ENV._G._DoraDebugger.active! and _ENV._G._DoraDebugger.session! == session and not _ENV._G._DoraDebugger.cancelled!
+			success, err = Entry.enterEntryAsync {
+				entryName: "Debug"
+				fileName: Path\replaceExt target, ""
+				workDir: project
+				projectRoot: project
+				runKind: "project"
+				debugSession: session
+			}
+			_ENV._G._DoraDebugger.finish false unless success or _ENV._G._DoraDebugger.cancelled!
+		return success: true, :session, state: "starting"
+
 HttpServer\postSchedule "/run", (req): success: false ->
+	return success: false, err: "Stop the debug session first." if _ENV._G._DoraDebugger and _ENV._G._DoraDebugger.active!
 	switch req when {body: {:file}}
 		return success: false unless type(file) == "string" and file ~= ""
 		if not Content\isAbsolutePath file
@@ -2475,6 +2513,8 @@ HttpServer\postSchedule "/agent/command", (req): success: false, code: "INVALID_
 		return result
 
 HttpServer\postSchedule "/stop", ->
+	if _ENV._G._DoraDebugger and _ENV._G._DoraDebugger.active!
+		return json.decode _ENV._G._DoraDebugger.request "stop", json.encode session: _ENV._G._DoraDebugger.session!
 	import "Script.Dev.Entry"
 	success: Entry.stop!
 
