@@ -276,7 +276,7 @@ const App = React.lazy(() => Service.info().then((res) => {
 	Path.setPath(Info.path);
 
 	(window as any).getLanguageSetting = () => {
-		if (locale.match(/^zh/)) {
+		if (Info.locale.match(/^zh/)) {
 			return "zh-cn";
 		}
 		return "en";

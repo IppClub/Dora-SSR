@@ -757,6 +757,34 @@ export const info = (req?: InfoRequest) => {
 	return post<InfoResponse>("/info", { ...req, embedded: isNativeIDE() });
 };
 
+export interface EngineWindowSettings {
+	width: number;
+	height: number;
+	alwaysOnTop: boolean;
+	fullScreen: boolean;
+}
+
+export type EngineSettings = {
+	success: true;
+	locale: string;
+	window?: EngineWindowSettings;
+} | {success: false};
+
+type EngineSettingChange =
+	| {action: "locale"; value: "en" | "zh-Hans"}
+	| {action: "alwaysOnTop" | "fullScreen"; value: boolean}
+	| {action: "windowSize"; width: number; height: number}
+	| {action: "openWorkspace"};
+
+export const readEngineSettings = () =>
+	post<EngineSettings>("/engine-settings", {action: "read", embedded: isNativeIDE()});
+
+export const changeEngineSetting = (change: EngineSettingChange) =>
+	post<{success: boolean}>("/engine-settings", {...change, embedded: isNativeIDE()});
+
+export const engineLicenses = () =>
+	post<{success: true; licenses: string} | {success: false}>("/engine-settings/licenses");
+
 export type TypeScriptSnapshot = {
 	projectRoot: string;
 	projectScriptRoot?: string;
@@ -1880,6 +1908,9 @@ export interface AgentStorageUsage {
 }
 
 /** agent.db allocation and logical payload sizes; excludes project .agent files. */
+export const cleanupAgentStorage = () =>
+	post<{success: boolean; cleaned?: number; failed?: number; code?: string}>("/agent/storage/cleanup");
+
 export const agentStorageUsage = () => post<{success: true; usage: AgentStorageUsage} | {success: false; message: string}>("/agent/storage/usage");
 
 export const agentSessionCreate = (req: { projectRoot: string; title?: string; }) => {

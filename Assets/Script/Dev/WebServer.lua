@@ -8532,4 +8532,5 @@ end) -- 3509
 HttpServer:postSchedule("/native-game/sign", function(req) -- 3510
 	return handleNativeExport(req, true) -- 3510
 end) -- 3510
+require("Script.Dev.EngineSettings").register(AgentStorage) -- 3512
 return _module_0 -- 1

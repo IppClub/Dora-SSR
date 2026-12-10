@@ -1,0 +1,84 @@
+_ENV = Dora
+import global
+
+export register = (AgentStorage) ->
+	invalidArguments = success: false, message: "invalid arguments"
+
+	do
+		isDesktop = App.platform in ["Windows", "macOS", "Linux"]
+		isEmbeddedDesktop = (body) -> isDesktop and body.embedded == true
+		windowPresets = {
+			[4096]: 2160
+			[2560]: 1440
+			[1920]: 1080
+			[1280]: 720
+			[720]: 480
+			[640]: 480
+			[320]: 240
+		}
+		HttpServer\post "/engine-settings", (req): invalidArguments ->
+			body = req.body
+			return invalidArguments unless type(body) == "table"
+			switch body.action
+				when "read"
+					result = success: true, locale: App.locale
+					if isEmbeddedDesktop body
+						:width, :height = App.visualSize
+						result.window = {:width, :height, fullScreen: App.fullScreen, alwaysOnTop: App.alwaysOnTop}
+					return result
+				when "locale"
+					return invalidArguments unless body.value in ["en", "zh-Hans"]
+					App.locale = body.value
+					return success: true
+				when "alwaysOnTop", "fullScreen", "windowSize"
+					return success: false, code: "UNSUPPORTED_PLATFORM" unless isEmbeddedDesktop body
+					switch body.action
+						when "alwaysOnTop"
+							return invalidArguments unless type(body.value) == "boolean"
+							import "Script.Dev.Entry"
+							App.alwaysOnTop = body.value
+							Entry.getConfig!.alwaysOnTop = body.value
+						when "fullScreen"
+							return invalidArguments unless type(body.value) == "boolean"
+							App.fullScreen = body.value
+						when "windowSize"
+							{:width, :height} = body
+							return invalidArguments unless type(width) == "number" and type(height) == "number" and windowPresets[width] == height
+							visualWidth = App.visualSize.width
+							ratio = visualWidth > 0 and App.winSize.width / visualWidth or 1
+							App.winSize = Size width * ratio, height * ratio
+					return success: true
+				when "openWorkspace"
+					return success: false, code: "UNSUPPORTED_PLATFORM" unless isEmbeddedDesktop body
+					:writablePath = Content
+					return success: false unless Content\exist(writablePath) and Content\isdir(writablePath)
+					target = if App.platform == "Windows" then writablePath else "file://" .. writablePath\gsub("[^A-Za-z0-9/._~-]", (char) -> string.format("%%%02X", char\byte!))
+					App\openURL target
+					return success: true
+
+	HttpServer\post "/engine-settings/licenses", ->
+		if licenses := Content\load Path(Content.assetPath, "LICENSES")
+			return success: true, :licenses
+		success: false
+
+	do
+		agentStorageCleaning = false
+		HttpServer\postSchedule "/agent/storage/cleanup", ->
+			return success: false, code: "BUSY" if agentStorageCleaning
+			agentStorageCleaning = true
+			close _ = <close>: -> agentStorageCleaning = false
+			cleaned, failed = 0, 0
+			ok = pcall ->
+				result = AgentStorage.getStorageUsage!
+				error "audit failed" unless result.success and result.usage.orphanHeavyData.success
+				budget = result.usage.orphanHeavyData.taskCount
+				while budget > 0
+					batch = AgentStorage.cleanupOrphanHeavyDataBatch math.min(4, budget)
+					error "cleanup failed" unless batch.success
+					cleaned += batch.cleanedTaskCount
+					failed += batch.failedTaskCount
+					attempted = batch.cleanedTaskCount + batch.failedTaskCount
+					break if attempted == 0
+					budget -= attempted
+					sleep! if budget > 0
+			success: ok, :cleaned, :failed

@@ -93,7 +93,7 @@ export const DrawerHeader = styled('div')(({ theme }) => ({
 	justifyContent: 'flex-end',
 }));
 
-export type PlayControlMode = "Run" | "Run This" | "Stop" | "Go to File" | "View Log" | "LLM Config" | "First Project Tour";
+export type PlayControlMode = "Run" | "Run This" | "Stop" | "Go to File" | "View Log" | "Engine Config" | "First Project Tour";
 
 export interface PlayControlProp {
 	onClick: (mode: PlayControlMode, noLog?: boolean) => void;
@@ -175,7 +175,7 @@ export const PlayControl = memo((prop: PlayControlProp) => {
 		{ mode: "Run This", icon: <BsFillFileEarmarkPlayFill style={iconStyle} />, name: t("menu.runThis"), shortcut: "Mod+Shift+R" },
 		{ mode: "View Log", icon: <BsTerminal style={iconStyle} />, name: t("menu.viewLog"), shortcut: "Mod+." },
 		{ mode: "Go to File", icon: <BsSearch style={iconStyle} />, name: t("menu.goToFile"), shortcut: "Mod+P" },
-		{ mode: "LLM Config", icon: <BsGear style={iconStyle} />, name: t("menu.llmConfig") },
+		{ mode: "Engine Config", icon: <BsGear style={iconStyle} />, name: t("settings.engineConfig") },
 		{ mode: "First Project Tour", icon: <BsQuestionCircle style={iconStyle} />, name: t("menu.firstProjectTour") },
 	];
 	const actionItems: React.ReactNode[] = [];
