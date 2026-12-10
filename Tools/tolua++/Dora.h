@@ -1053,7 +1053,7 @@ class DrawNode : public Node
 	void drawArc(Vec2 center, float radius, float startAngle, float endAngle, float lineRadius, Color color = Color::White);
 	void drawQuadraticBezier(Vec2 from, Vec2 control, Vec2 to, float radius, Color color = Color::White);
 	void drawCubicBezier(Vec2 from, Vec2 control1, Vec2 control2, Vec2 to, float radius, Color color = Color::White);
-	tolua_outside void DrawNode_drawPolygon @ drawPolygon(Vec2 verts[tolua_len], Color fillColor = Color::White, float borderWidth = 0.0f, Color borderColor = Color::White, lua_State* L);
+	void drawPolygon(Vec2 verts[tolua_len], Color fillColor = Color::White, float borderWidth = 0.0f, Color borderColor = Color::White);
 	void clear();
 	static DrawNode* create();
 };

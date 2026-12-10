@@ -928,25 +928,17 @@ void DrawNode::drawPolygon(const std::vector<Vec2>& verts, Color fillColor, floa
 }
 
 void DrawNode::drawPolygon(const Vec2* verts, uint32_t count, Color fillColor, float borderWidth, Color borderColor) {
-	drawPolygon(verts, count, fillColor, borderWidth, borderColor, [](const char* message) {
-		Warn("{}", message);
-	});
-}
-
-void DrawNode::drawPolygon(const Vec2* verts, uint32_t count, Color fillColor, float borderWidth, Color borderColor, const std::function<void(const char*)>& warn) {
 	if (!verts || count < 3 || !std::isfinite(borderWidth)) return;
 	const bool outline = borderColor.a > 0 && borderWidth > 0.0f;
 	const bool fill = fillColor.a > 0;
 	if (!outline && !fill) return;
 	std::vector<Vec2> polygon;
 	if (!PreparePolygon(verts, count, polygon)) {
-		warn("DrawNode.drawPolygon requires a finite, non-self-intersecting polygon with at least three distinct vertices.");
-		return;
+		throw std::runtime_error("DrawNode.drawPolygon requires a finite, non-self-intersecting polygon with at least three distinct vertices.");
 	}
 	std::vector<uint32_t> triangles;
 	if (!TriangulatePolygon(polygon, triangles)) {
-		warn("DrawNode.drawPolygon could not triangulate the polygon.");
-		return;
+		throw std::runtime_error("DrawNode.drawPolygon could not triangulate the polygon.");
 	}
 	DrawingMesh mesh;
 	if (fill) {
@@ -963,8 +955,7 @@ void DrawNode::drawPolygon(const Vec2* verts, uint32_t count, Color fillColor, f
 	}
 	if (outline && mesh.valid) BuildStroke(mesh, polygon, borderWidth, borderColor.toVec4(), true);
 	if (!mesh.valid) {
-		warn("DrawNode.drawPolygon geometry exceeds the vertex limit or contains non-finite positions.");
-		return;
+		throw std::runtime_error("DrawNode.drawPolygon geometry exceeds the vertex limit or contains non-finite positions.");
 	}
 	// Submit the whole fill and border atomically, with shared fill vertices.
 	drawIndexedVertices(mesh.vertices, mesh.indices);
