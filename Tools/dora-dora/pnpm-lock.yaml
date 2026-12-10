@@ -39,6 +39,9 @@ importers:
       '@esotericsoftware/spine-player':
         specifier: 4.3.5
         version: 4.3.5
+      '@ffmpeg/ffmpeg':
+        specifier: 0.12.15
+        version: 0.12.15
       '@fortawesome/fontawesome-free':
         specifier: ^5.15.4
         version: 5.15.4
@@ -1127,6 +1130,14 @@ packages:
 
   '@esotericsoftware/spine-webgl@4.3.5':
     resolution: {integrity: sha512-0YGErvtO6pny9TSNcL6RWHJ7Ko/kWdF2rIh1f9AsNwbjS1NZQbumaqL7u9l1m1fX1+iwu0kqRcXxmyXa2GX/Lw==}
+
+  '@ffmpeg/ffmpeg@0.12.15':
+    resolution: {integrity: sha512-1C8Obr4GsN3xw+/1Ww6PFM84wSQAGsdoTuTWPOj2OizsRDLT4CXTaVjPhkw6ARyDus1B9X/L2LiXHqYYsGnRFw==}
+    engines: {node: '>=18.x'}
+
+  '@ffmpeg/types@0.12.4':
+    resolution: {integrity: sha512-k9vJQNBGTxE5AhYDtOYR5rO5fKsspbg51gbcwtbkw2lCdoIILzklulcjJfIDwrtn7XhDeF2M+THwJ2FGrLeV6A==}
+    engines: {node: '>=16.x'}
 
   '@fortawesome/fontawesome-free@5.15.4':
     resolution: {integrity: sha512-eYm8vijH/hpzr/6/1CJ/V/Eb1xQFW2nnUKArb3z+yUWv7HTwj6M7SP957oMjfZjAHU6qpoNc2wQvIxBLWYa/Jg==}
@@ -4807,6 +4818,12 @@ snapshots:
   '@esotericsoftware/spine-webgl@4.3.5':
     dependencies:
       '@esotericsoftware/spine-core': 4.3.5
+
+  '@ffmpeg/ffmpeg@0.12.15':
+    dependencies:
+      '@ffmpeg/types': 0.12.4
+
+  '@ffmpeg/types@0.12.4': {}
 
   '@fortawesome/fontawesome-free@5.15.4': {}
 
