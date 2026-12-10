@@ -1163,8 +1163,8 @@ export interface FileExistRequest {
 export interface FileExistResponse {
 	success: boolean;
 };
-export const exist = (req: FileExistRequest) => {
-	return post<FileExistResponse>("/exist", req);
+export const exist = (req: FileExistRequest, signal?: AbortSignal) => {
+	return post<FileExistResponse>("/exist", req, signal);
 };
 
 // Git

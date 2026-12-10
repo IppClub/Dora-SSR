@@ -25,7 +25,23 @@ An embedded track creates an `AudioSource` child tagged `VideoAudio`. Use `video
 
 The decoded-frame queue is limited by both two seconds of video and a 32 MiB RGBA budget. A single frame larger than the budget is still allowed for playback. Decoder reference frames and in-flight GPU uploads are additional memory.
 
-### 1.2 Converting Videos Using FFmpeg
+### 1.2 Converting MP4 in the Web IDE
+
+In the project's upload panel, use **Select File** to select an MP4, enable
+**Also convert selected MP4 files to OGV**, and start uploading. The IDE keeps
+the original MP4 and generates an OGV in the same directory for use with VideoNode.
+If the OGV name already exists, conversion is skipped; rename the file to retry.
+Name checks use the normal upload service; avoid uploading the same target name
+from multiple clients at the same time.
+
+The bundled converter runs on the device viewing the IDE and requires no installed
+FFmpeg or external download. It supports H.264 video with AAC audio (or no audio),
+up to 128 MiB per input MP4. Conversion can be slow for large videos. Progress and
+cancellation are available; uploaded files are kept if conversion fails or is cancelled.
+Folder uploads, drag-and-drop uploads, and URL downloads do not trigger conversion.
+For other encodings or larger files, convert separately using FFmpeg below.
+
+### 1.3 Converting Videos Using FFmpeg
 
 Use an FFmpeg build with the `libtheora` encoder to create an Ogg/Theora file:
 
