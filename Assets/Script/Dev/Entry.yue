@@ -1076,7 +1076,7 @@ extraOperations = do
 	isOSSLicenseExist = Content\exist "LICENSES"
 	ossLicenses = nil
 	ossLicensePopup = "#{useChinese and '开源协议' or 'OSS Licenses'}##ossLicenses"
-	failedSetFolder = false
+	workspaceState = {failedSetFolder: false, copyPathFeedbackUntil: 0}
 	statusFlags = $WindowFlag(
 		NoResize
 		NoMove
@@ -1137,12 +1137,31 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 			PushTextWrapPos 400, ->
 				TextColored themeColor, writablePath
 			goto skipSetting unless isDesktop
+			if Button zh and "复制路径" or "Copy Path"
+				App\setClipboardText writablePath
+				workspaceState.copyPathFeedbackUntil = App.runningTime + 2
+			SameLine!
+			if Button zh and "打开文件夹" or "Open Folder"
+				if Content\exist(writablePath) and Content\isdir(writablePath)
+					workspaceState.missingWorkspace = nil
+					if App.platform == "Windows"
+						App\openURL writablePath
+					else
+						encodedPath = writablePath\gsub "[^A-Za-z0-9/._~-]", (char) -> string.format "%%%02X", char\byte!
+						App\openURL "file://" .. encodedPath
+				else
+					workspaceState.missingWorkspace = writablePath
+			if App.runningTime < workspaceState.copyPathFeedbackUntil
+				Text zh and "已请求复制路径" or "Path copy requested"
+			workspaceState.missingWorkspace = nil if workspaceState.missingWorkspace ~= writablePath
+			if workspaceState.missingWorkspace
+				TextWrapped zh and "工作目录不存在或不是文件夹" or "The workspace does not exist or is not a folder"
 			popupName = "#{zh and '工作目录错误' or 'Invalid Workspace Path'}##failedSetFolder"
 			if Button zh and "改变目录" or "Set Folder"
 				chooseWorkspace (result) ->
-					failedSetFolder = true if result.code == "INVALID_WORKSPACE"
-			if failedSetFolder
-				failedSetFolder = false
+					workspaceState.failedSetFolder = true if result.code == "INVALID_WORKSPACE"
+			if workspaceState.failedSetFolder
+				workspaceState.failedSetFolder = false
 				OpenPopup popupName
 			SetNextWindowPosCenter $SetCond(Always), Vec2 0.5, 0.5
 			BeginPopupModal popupName, statusFlags, ->
