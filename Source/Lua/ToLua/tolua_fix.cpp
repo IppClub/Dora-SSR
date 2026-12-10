@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Lua/LuaEngine.h"
+#include "Lua/LuaDebugger.h"
 #include "Lua/ToLua/tolua++.h"
 
 NS_DORA_BEGIN
@@ -104,6 +105,7 @@ int tolua_ref_function(lua_State* L, int lo) {
 	int type = lua_type(L, lo);
 	if (type == LUA_TFUNCTION || type == LUA_TTHREAD) {
 		int refid = tolua_alloc_callback_ref_id();
+		LuaDebugger::retainCallback(L, refid, lo);
 		lua_pushvalue(L, lo); // fun
 		lua_rawgeti(L, LUA_REGISTRYINDEX, TOLUA_REG_INDEX_CALLBACK); // fun, funcMap
 		lua_insert(L, -2); // funcMap, fun
@@ -121,6 +123,7 @@ void tolua_get_function_by_refid(lua_State* L, int refid) {
 }
 
 void tolua_remove_function_by_refid(lua_State* L, int refid) {
+	auto previous = LuaDebugger::enterCallback(L, refid);
 	lua_rawgeti(L, LUA_REGISTRYINDEX, TOLUA_REG_INDEX_CALLBACK); // funcMap
 	lua_rawgeti(L, -1, refid); // funcMap func
 	if (lua_isthread(L, -1)) {
@@ -141,6 +144,8 @@ void tolua_remove_function_by_refid(lua_State* L, int refid) {
 	lua_rawseti(L, -2, refid); // funcMap[refid] = false, funcMap
 	lua_pop(L, 1); // empty
 	tolua_collect_callback_ref_id(refid);
+	LuaDebugger::releaseCallback(refid);
+	LuaDebugger::leaveCallback(previous);
 }
 
 int tolua_isfunction(lua_State* L, int lo, tolua_Error* err) {

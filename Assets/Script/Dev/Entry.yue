@@ -1043,14 +1043,21 @@ export enterEntryAsync = (entry) ->
 			ok, message = Director\runProjectGame file
 			error message or "Could not start the project." unless ok
 		else
-			result = if kind and Path\getExt(file) == "yue"
-				dofile file
+			launch = ->
+				result = if kind and Path\getExt(file) == "yue"
+					dofile file
+				else
+					require file
+				result entry.argument if "function" == type result
+			if entry.debugSession
+				ok, message = _ENV._G._DoraDebugger.run launch
+				error message unless ok or _ENV._G._DoraDebugger.cancelled!
 			else
-				require file
-			result entry.argument if "function" == type result
+				launch!
 		nil
 	catch msg
 		debug.traceback msg
+	return false, "cancelled" if entry.debugSession and _ENV._G._DoraDebugger.cancelled!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	unless success
 		err = failure
