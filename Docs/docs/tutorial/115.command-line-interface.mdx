@@ -65,6 +65,8 @@ Commands:
   agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
   agent command [-p project] --input request.json
   agent log [-n lines]
+  scene inspect [-p project] [--root entry|ui|ui3D|post] [--path entry/1] [--max-nodes 128] [--max-depth 64]
+  scene set [-p project] --input change.json
   ts install [-p project] [-l zh-Hans|en]
   wa install [-p project]
   build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
@@ -82,13 +84,14 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, stop, status, log, export, and scene
 ```
 
 Use `-h` or `--help` after a grouped command for details:
 
 ```sh
 Dora cli agent --help
+Dora cli scene --help
 Dora cli ts --help
 Dora cli wa install -h
 Dora cli rust run --help
@@ -98,7 +101,7 @@ The `agent` commands use the isolated Agent engine: `status` reports its state, 
 
 ## JSON output and exit codes {#json-output}
 
-Use `--json` with `build`, `buildrun`, `run`, `stop`, `status`, `log`, and `export` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.
+Use `--json` with `build`, `buildrun`, `run`, `stop`, `status`, `log`, `export`, and `scene` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.
 
 ```sh
 Dora cli build -p ./MyGame --json
@@ -121,6 +124,7 @@ A directory build with nothing to compile, such as a Lua-only project, succeeds 
 | `status` | Service details, including `version`, `platform`, `writablePath`, and `running`. An unreachable service is a failure. |
 | `log` | The requested log tail in `log`. |
 | `export` | `format` and the absolute `output` path, plus `signingKeyPath` when an Android signing key is generated. |
+| `scene` | A bounded node snapshot for `inspect`, or the assigned property value for `set`. |
 
 Use the error code to decide how to handle a failure. Compiler and runtime messages may contain multiple lines.
 
@@ -130,6 +134,42 @@ Use the error code to decide how to handle a failure. Compiler and runtime messa
 | `DORA_SERVICE_UNAVAILABLE`, `HTTP_ERROR`, `INVALID_RESPONSE` | Transport failure, unsuccessful HTTP response, or unexpected response from the service. |
 | `BUILD_FAILED`, `RUN_FAILED`, `STOP_FAILED`, `STATUS_FAILED`, `LOG_FAILED`, `EXPORT_FAILED` | An operation failed after the request was validated. |
 | `CLI_ERROR` | An unexpected CLI error. |
+
+## Inspect a Running Dora Scene {#runtime-scene}
+
+`scene` inspects the **interactive runtime** started by ordinary `Dora cli run`. It does not inspect the isolated runtime used by `agent preview` or `agent command`, or the embedded Godot tree. The project selected with `-p` must match the running project. These commands reuse the engine service without launching another engine.
+
+```sh
+Dora cli run -p ./MyGame
+Dora cli scene inspect -p ./MyGame --max-depth 2 --json
+Dora cli scene inspect -p ./MyGame --root entry --path entry/2 --json
+```
+
+The JSON envelope follows the `success`, `command`, `result` and exit-code convention above. `result.nodes` contains paths, IDs, types, tags, local position/size/rotation/scale, visibility, opacity, sibling `order`, running/debug flags and child counts. Paths use 1-based child indices; `depth` starts at 0 at the selected subtree. Non-finite numeric properties return `null`. Parent transforms, visibility, clipping and rendering groups can affect appearance; combine inspection with screenshots.
+
+Roots are `entry` (default), `ui`, `ui3D` and `post`. This follows script-visible `Node.children`, not a full `Node3D` hierarchy. Limits are 1–256 nodes (default 128), depth 0–64 (default 64), 4096 visits and 128 KiB per response. Tags are capped at 512 UTF-8 bytes. Check `truncated`; read a shallow overview, then narrow `--path` to a relevant subtree.
+
+To test a layout or visibility hypothesis, copy `root`, `runId` and `snapshotId` from the snapshot, and `path` and `id` from the target node, into `change.json`. Replace the illustrative values below with actual query results:
+
+```json
+{
+  "root": "entry",
+  "runId": 1,
+  "snapshotId": "copy-from-inspect",
+  "path": "entry/2/1",
+  "id": 123,
+  "property": "visible",
+  "value": true
+}
+```
+
+```sh
+Dora cli scene set -p ./MyGame --input change.json --json
+```
+
+Writable properties are `x`, `y`, `z`, `width`, `height`, `visible`, `opacity`, `order`, `angle`, `scaleX`, `scaleY` and `showDebug`. Numbers must be finite and fit the native float range, dimensions must be non-negative, opacity must be 0–1, `order` must be a signed 32-bit integer, and boolean properties require JSON booleans. The result returns the value immediately after assignment. Changes only affect the current runtime; game logic may overwrite them on the next frame. Fix the source separately after diagnosing the cause.
+
+Snapshots last at most 60 seconds; only the latest eight are retained. Weak node references may expire earlier during garbage collection. On `STALE_NODE` or `NODE_NOT_FOUND`, inspect again before retrying. Reordering can change paths and deletion can recycle IDs, so never construct a write from only a path and ID. `NOT_RUNNING` means start the interactive project; `PROJECT_MISMATCH` means the selected project differs from the running one. Invalid fields/properties return `INVALID_ARGUMENT` or `INVALID_PROPERTY`.
 
 ## Export a Game {#export-a-game}
 

@@ -3508,3 +3508,6 @@ handleNativeExport = (req, signing = false) ->
 
 HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
 HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true
+
+HttpServer\post "/runtime/scene", (req) -> require("Script.Dev.RuntimeScene").inspect req.body
+HttpServer\post "/runtime/set", (req) -> require("Script.Dev.RuntimeScene").set req.body
