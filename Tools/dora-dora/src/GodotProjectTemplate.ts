@@ -120,6 +120,9 @@ func _process(delta: float) -> void:
 	cube.rotate_x(delta * 0.35)
 `;
 
+const OUTPUT_WIDTH = 1920;
+const OUTPUT_HEIGHT = 1080;
+
 const HOST_ENTRY = `// @preview-file on clear
 import { App, Content, Director, GodotNode, Path, View } from 'Dora';
 
@@ -129,7 +132,7 @@ if (reason !== "") {
 	print(\`Godot unavailable: \${reason}\`);
 } else {
 	const project = Path.getPath(Content.getFullPath("project.godot"));
-	const game = GodotNode(project, "", 640, 360, 3);
+	const game = GodotNode(project, "", ${OUTPUT_WIDTH}, ${OUTPUT_HEIGHT}, 3);
 	if (game === undefined) {
 		print("Cannot create GodotNode; check the project path and runtime.");
 	} else {
@@ -137,7 +140,7 @@ if (reason !== "") {
 		const started = App.runningTime;
 		let ready = false;
 		game.onUpdate(() => {
-			const scale = Math.min(View.size.width / 640, View.size.height / 360);
+			const scale = Math.min(View.size.width / ${OUTPUT_WIDTH}, View.size.height / ${OUTPUT_HEIGHT});
 			game.scaleX = scale;
 			game.scaleY = scale;
 			if (game.lastError !== "") {
