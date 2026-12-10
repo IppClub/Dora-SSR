@@ -235,7 +235,8 @@ target("Dora")
         add_frameworks(
             "AudioToolbox", "AudioUnit", "Carbon", "Cocoa", "CoreAudio",
             "CoreFoundation", "CoreHaptics", "CoreVideo", "ForceFeedback",
-            "GameController", "IOKit", "Metal", "QuartzCore", "Security", "WebKit"
+            "GameController", "IOKit", "Metal", "QuartzCore", "Security",
+            "UniformTypeIdentifiers", "WebKit"
         )
     elseif is_plat("iphoneos") then
         add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
