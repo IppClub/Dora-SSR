@@ -76,6 +76,7 @@ Commands:
 	build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
 	run [-p project] [--entry init.lua]
 	buildrun [-p project] [-f file] [--lang ...] [--entry init.lua]
+	debug <start|status|break|stack|variables|continue|stop> [options]
 	export <windows|android|html|http> [-p project] [-o output]
 	stop
 	status [-p project]
@@ -88,7 +89,7 @@ Commands:
 	rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, debug, stop, status, log, and export
 
 Recursive builds honor .dora-no-build. An empty file or comments alone skip
 the entire directory. Relative paths on separate lines skip those entries.
@@ -1588,9 +1589,78 @@ local nativeCommands = {
 	export = runExport,
 }
 
+local debugHelp = [[
+Usage: Dora cli debug <command> [options] [--json]
+  start -p <project> [--entry init.lua] [--break <source.ts>:<line>]...
+  status --session <id>
+  break add --session <id> --file <source.ts> --line <line>
+  break remove --session <id> --id <breakpoint>
+  stack --session <id>
+  variables --session <id> --pause <pause> --frame <frame>
+  variables --session <id> --pause <pause> --reference <ref> [--start <offset>] [--count <count>]
+  continue --session <id>
+  stop --session <id>
+
+Build the project before starting. Breakpoints are registered without executable-line validation.
+Commands exit independently; the engine retains the session until stop or shutdown.
+stop skips project error handlers and cleanup scripts; engine resources are released.
+]]
+local debugOptions = {
+	["--break"] = "files", ["--session"] = "debugSession", ["--line"] = "debugLine",
+	["--id"] = "debugId", ["--frame"] = "debugFrame", ["--pause"] = "debugPause",
+	["--reference"] = "debugReference", ["--count"] = "debugCount",
+}
+local function runDebug(options)
+	local action = options.debugAction
+	if action ~= "start" and action ~= "status" and action ~= "break/add" and action ~= "break/remove" and action ~= "stack" and action ~= "variables" and action ~= "continue" and action ~= "stop" then
+		invalidArgument("Unknown debug command")
+	end
+	local function number(value, name, minimum)
+		value = tonumber(value)
+		value = value and math.tointeger(value)
+		if not value or value < minimum then invalidArgument(name .. " expects an integer >= " .. minimum) end
+		return value
+	end
+	local body = {session = options.debugSession}
+	if action == "start" then
+		body.project = ensureProject(options)
+		body.entry = options.entry
+		body.breakpoints = {}
+		for _, position in ipairs(options.files) do
+			local file, line = position:match("^(.*):(%d+)$")
+			if not file or file == "" then invalidArgument("--break expects source.ts:line") end
+			body.breakpoints[#body.breakpoints + 1] = {file = file, line = number(line, "breakpoint line", 1)}
+		end
+	else
+		if not options.debugSession then invalidArgument("--session is required") end
+		if action == "break/add" then
+			body.file = options.files[1] or invalidArgument("--file is required")
+			body.line = number(options.debugLine, "--line", 1)
+		elseif action == "break/remove" then
+			body.id = number(options.debugId, "--id", 1)
+		elseif action == "stack" then
+			local state = postJson(options, "/debug/status", body)
+			expectSuccess(state, "Failed to query debug state")
+			body.pause = state.pause
+		elseif action == "variables" then
+			body.pause = number(options.debugPause, "--pause", 1)
+			if options.debugReference then
+				body.reference = number(options.debugReference, "--reference", 1)
+				body.start = number(options.startLine or 0, "--start", 0)
+				body.count = number(options.debugCount or 100, "--count", 1)
+			else body.frame = number(options.debugFrame, "--frame", 0) end
+		end
+	end
+	local response = postJson(options, "/debug/" .. action, body)
+	expectSuccess(response, response.message or "Debug operation failed", "DEBUG_FAILED")
+	printText(options, json.encode(response))
+	return response
+end
+
 local function runNativeCommand(args, command, handler)
 	local index, format, extra, jsonOutput = 2, nil, nil, false
 	local usage = helpText
+	if command == "debug" then usage, extra = debugHelp, debugOptions end
 	if command == "export" then
 		usage, extra = exportHelpText, exportOptions
 		if args[index] == "--json" then
@@ -1620,6 +1690,7 @@ local function runNativeCommand(args, command, handler)
 	local options
 	local ok, result = pcall(function()
 		options = parseOptionsExact(args, index, extra)
+		if command == "debug" then options.debugAction = args.debugAction end
 		options.json = jsonOutput
 		local port = math.tointeger(options.port)
 		if not port or port < 1 or port > 65535 then invalidArgument("--port expects an integer from 1 to 65535") end
@@ -1661,6 +1732,18 @@ local function main()
 	local handler = nativeCommands[command]
 	if handler then
 		return runNativeCommand(args, command, handler)
+	elseif command == "debug" then
+		local action = args[2]
+		if not action or isHelpArg(action) then print(debugHelp); return 0 end
+		local first = 3
+		if action == "break" then
+			action = "break/" .. (args[3] or "")
+			first = 4
+		end
+		local debugArgs = {"debug"}
+		for i = first, #args do debugArgs[#debugArgs + 1] = args[i] end
+		debugArgs.debugAction = action
+		return runNativeCommand(debugArgs, "debug", runDebug)
 	elseif command == "agent" then
 		return runAgentCommand(args)
 	elseif command == "doctor" then

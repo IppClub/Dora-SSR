@@ -1,6 +1,7 @@
 function main()
     return {
         sources = {
+    "Source/Lua/LuaDebugger.cpp",
     "Source/Platformer/AINode.cpp",
     "Source/Platformer/Define.cpp",
     "Source/Platformer/AI.cpp",

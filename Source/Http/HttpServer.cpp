@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Http/HttpServer.h"
+#include "Lua/LuaDebugger.h"
 #include "Http/HttpOriginPolicy.h"
 #include "Http/HttpValidators.h"
 #include "Http/HttpStaticContent.h"
@@ -1194,6 +1195,7 @@ bool HttpServer::start(int port) {
 	// Scheduled routes may wait for further HTTP requests (compiler startup,
 	// polling and results). Keep that wait off XRT's network worker.
 	events.shouldDefer = [](void* owner, const char* path) -> int {
+		if (std::string_view(path).starts_with("/debug/")) return 1;
 		auto self = r_cast<HttpServer*>(owner);
 		for (const auto& route : self->_postScheduled) {
 			if (route_matches(route.pattern, path)) return 1;
@@ -1376,6 +1378,20 @@ bool HttpServer::start(int port) {
 			return true;
 		}
 		if (nativeRequest->method != DORA_XRT_HTTP_METHOD_POST) return false;
+		if ((path == "/debug/start" || path == "/run") && LuaDebugger::active()) {
+			set_response(nativeResponse, 200, R"({"success":false,"message":"Stop the debug session first."})", "application/json");
+			return true;
+		}
+		if (path == "/stop" && LuaDebugger::active()) {
+			auto response = LuaDebugger::stop();
+			set_response(nativeResponse, 200, response, "application/json");
+			return true;
+		}
+		if (path.starts_with("/debug/") && path != "/debug/start") {
+			auto response = LuaDebugger::request(std::string_view(path).substr(7), request.body.toString());
+			set_response(nativeResponse, 200, response, "application/json");
+			return true;
+		}
 		if (path == "/upload/resumable") {
 			if (std::none_of(self->_files.begin(), self->_files.end(), [](const auto& route) { return route_matches(route.pattern, "/upload"); })) {
 				set_response(nativeResponse, 404, {}, {});

@@ -11,6 +11,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Application.h"
 #include "Lua/BuiltinModules.h"
 #include "Lua/LuaEngine.h"
+#include "Lua/LuaDebugger.h"
 #if BX_PLATFORM_EMSCRIPTEN
 #include <emscripten.h>
 #endif
@@ -260,6 +261,10 @@ static int dora_bgfx_probe_clear_red(lua_State* L) {
 }
 
 static int dora_trace_back(lua_State* L) {
+	if (LuaDebugger::cancelled()) {
+		lua_pushliteral(L, "debug run cancelled");
+		return 1;
+	}
 	// Error values may be tables (for example TypeScript Error). Protect their
 	// __tostring too: a broken error formatter must not panic the host runtime.
 	lua_pushcfunction(L, [](lua_State* state) -> int {
@@ -866,6 +871,7 @@ static int dora_load_file(lua_State* L, String filename, String moduleName = nul
 		if (displayPath.empty() || Slice(displayPath).left(2) == ".."sv) {
 			displayPath = targetFilename;
 		}
+		LuaDebugger::loaded(displayPath, SharedContent.getFullPath(targetFile), {codeBuffer, codeBufferSize});
 		if (luaL_loadbuffer(L, codeBuffer, codeBufferSize, displayPath.c_str()) != 0) {
 			luaL_error(L, "error loading module \"%s\" from file \"%s\" :\n\t%s",
 				lua_tostring(L, 1), filename.c_str().get(), lua_tostring(L, -1));
@@ -2038,6 +2044,9 @@ LuaEngine::LuaEngine()
 	tolua_setlightmetatable(L);
 
 	// load binding codes
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+	LuaDebugger::install(L);
+#endif
 	tolua_LuaCode_open(L);
 
 	lua_settop(L, 0); // clear stack
@@ -2763,7 +2772,31 @@ bool LuaEngine::scriptHandlerEqual(int handlerA, int handlerB) {
 
 bool LuaEngine::call(lua_State* L, int paramCount, int returnCount) {
 	int functionIndex = -(paramCount + 1);
-#if !defined(TOLUA_RELEASE) || BX_PLATFORM_EMSCRIPTEN
+#if defined(TOLUA_RELEASE) && !BX_PLATFORM_EMSCRIPTEN
+	if (!LuaDebugger::active()) {
+
+		int type = lua_type(L, functionIndex);
+		switch (type) {
+			case LUA_TFUNCTION: {
+				lua_call(L, paramCount, returnCount);
+				break;
+			}
+			case LUA_TTHREAD: {
+				int nres = 0;
+				lua_State* co = lua_tothread(L, functionIndex);
+				lua_xmove(L, co, paramCount);
+				lua_pop(L, 1);
+				int res = lua_resume(co, nullptr, paramCount, &nres);
+				if (res == LUA_OK || res == LUA_YIELD) {
+					lua_xmove(co, L, nres);
+				}
+				break;
+			}
+		}
+
+		return true;
+	}
+#endif
 	int top = lua_gettop(L);
 	int traceIndex = std::max(functionIndex + top, 1);
 	int type = lua_type(L, functionIndex);
@@ -2805,26 +2838,7 @@ bool LuaEngine::call(lua_State* L, int paramCount, int returnCount) {
 			return false;
 		}
 	}
-#else
-	int type = lua_type(L, functionIndex);
-	switch (type) {
-		case LUA_TFUNCTION: {
-			lua_call(L, paramCount, returnCount);
-			break;
-		}
-		case LUA_TTHREAD: {
-			int nres = 0;
-			lua_State* co = lua_tothread(L, functionIndex);
-			lua_xmove(L, co, paramCount);
-			lua_pop(L, 1);
-			int res = lua_resume(co, nullptr, paramCount, &nres);
-			if (res == LUA_OK || res == LUA_YIELD) {
-				lua_xmove(co, L, nres);
-			}
-			break;
-		}
-	}
-#endif
+
 	return true;
 }
 
@@ -2843,6 +2857,10 @@ bool LuaEngine::execute(lua_State* L, int numArgs) {
 }
 
 bool LuaEngine::execute(lua_State* L, int handler, int numArgs) {
+	if (!LuaDebugger::callbackAllowed(handler)) {
+		lua_pop(L, numArgs);
+		return true;
+	}
 	tolua_get_function_by_refid(L, handler); // args... func
 	if (!tolua_isfunction(L, -1)) {
 		Slice name = tolua_typename(L, -1);
@@ -2851,10 +2869,17 @@ bool LuaEngine::execute(lua_State* L, int handler, int numArgs) {
 		return true;
 	}
 	if (numArgs > 0) lua_insert(L, -(numArgs + 1)); // func args...
-	return LuaEngine::execute(L, numArgs);
+	auto previous = LuaDebugger::enterCallback(L, handler);
+	bool result = LuaEngine::execute(L, numArgs);
+	LuaDebugger::leaveCallback(previous);
+	return result;
 }
 
 bool LuaEngine::invoke(lua_State* L, int handler, int numArgs, int numRets) {
+	if (!LuaDebugger::callbackAllowed(handler)) {
+		lua_pop(L, numArgs);
+		return false;
+	}
 	tolua_get_function_by_refid(L, handler); // args... func
 	if (!tolua_isfunction(L, -1)) {
 		Slice name = tolua_typename(L, -1);
@@ -2863,7 +2888,10 @@ bool LuaEngine::invoke(lua_State* L, int handler, int numArgs, int numRets) {
 		return false;
 	}
 	if (numArgs > 0) lua_insert(L, -(numArgs + 1)); // func args...
-	return LuaEngine::call(L, numArgs, numRets);
+	auto previous = LuaDebugger::enterCallback(L, handler);
+	bool result = LuaEngine::call(L, numArgs, numRets);
+	LuaDebugger::leaveCallback(previous);
+	return result;
 }
 
 NS_DORA_END

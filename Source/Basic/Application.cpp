@@ -7,6 +7,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #include "Const/Header.h"
+#include "Lua/LuaDebugger.h"
 
 #include "Basic/Application.h"
 #include "Basic/ProjectLink.h"
@@ -1461,10 +1462,14 @@ int Application::run(MainFunc mainFunc) {
 #if BX_PLATFORM_OSX
 		// Let Cocoa own the idle wait while the IDE is visible. Waiting on
 		// bgfx's semaphore cannot be interrupted by WebKit or native input.
-		frameReady = bgfx::renderFrame(isIDEWebViewVisible() ? 0 : -1) == bgfx::RenderFrame::Render;
+		frameReady = bgfx::renderFrame(isIDEWebViewVisible() ? 0 : LuaDebugger::active() ? 1
+																						 : -1)
+				  == bgfx::RenderFrame::Render;
 #elif BX_PLATFORM_WINDOWS
 		// Browser input must not wait for the logic thread to submit a frame.
-		frameReady = bgfx::renderFrame(isIDEWebViewVisible() ? 1 : -1) == bgfx::RenderFrame::Render;
+		frameReady = bgfx::renderFrame(isIDEWebViewVisible() || LuaDebugger::active() ? 1 : -1) == bgfx::RenderFrame::Render;
+#elif BX_PLATFORM_LINUX
+		frameReady = bgfx::renderFrame(LuaDebugger::active() ? 1 : -1) == bgfx::RenderFrame::Render;
 #else
 		bgfx::renderFrame();
 #endif
@@ -1492,6 +1497,7 @@ int Application::run(MainFunc mainFunc) {
 					continue;
 
 				case SDL_QUIT:
+					LuaDebugger::shutdown();
 					if (Singleton<DB>::isInitialized()) {
 						SharedDB.stop();
 					}
@@ -2020,6 +2026,8 @@ int Application::mainLogic(Application* app) {
 		}
 		if (!projectId.empty()) Event::send("RepositoryImport"sv, projectId);
 		SharedDirector.doLogic();
+		LuaDebugger::update();
+		if (LuaDebugger::takeResumed()) app->_lastTime = app->getCurrentTime();
 
 		app->_logicTime = app->getElapsedTime() - startTime;
 

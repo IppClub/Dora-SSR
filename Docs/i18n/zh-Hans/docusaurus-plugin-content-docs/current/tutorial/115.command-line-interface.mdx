@@ -70,6 +70,7 @@ Commands:
   build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
   run [-p project] [--entry init.lua]
   buildrun [-p project] [-f file] [--lang ...] [--entry init.lua]
+  debug <start|status|break|stack|variables|continue|stop> [options]
   export <windows|android|html|http> [-p project] [-o output]
   stop
   status [-p project]
@@ -82,7 +83,7 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, debug, stop, status, log, and export
 ```
 
 在分组命令后使用 `-h` 或 `--help` 可以查看详细说明：
@@ -98,7 +99,7 @@ Dora cli rust run --help
 
 ## JSON 输出与退出码 {#json-output}
 
-`build`、`buildrun`、`run`、`stop`、`status`、`log` 和 `export` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
+`build`、`buildrun`、`run`、`debug`、`stop`、`status`、`log` 和 `export` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
 
 ```sh
 Dora cli build -p ./MyGame --json
@@ -256,3 +257,28 @@ Dora cli rust upload Hello --run --host 127.0.0.1 -p /path/to/rust-project
 ```
 
 `Hello` 必须是 Dora SSR 资源树中已经存在的目录。
+
+## 源码断点（桌面端）
+
+先编译 TypeScript 项目，再配置初始源码断点并启动调试：
+
+```sh
+Dora cli debug start -p /path/to/project --break Player.ts:20 --json
+Dora cli debug status --session <session> --json
+Dora cli debug stack --session <session> --json
+Dora cli debug variables --session <session> --pause <pause> --frame 0 --json
+Dora cli debug continue --session <session> --json
+Dora cli debug stop --session <session> --json
+```
+
+使用 `start` 返回的会话 ID，以及 `status` 或 `stack` 返回的暂停标识。每条命令独立退出，引擎保留暂停现场。`continue` 恢复执行，遇到后续断点再次暂停；继续后旧调用帧和变量引用失效。`stop` 先返回 `stopping`，引擎清理完成后才成为 `stopped`；开始下一次运行前查询状态。停止时跳过项目错误处理函数和自定义清理脚本，由引擎释放资源。
+
+`status` 的 `breakpoints` 数组包含断点 ID、文件和行号，包括启动时登记的断点。运行中及暂停中均可修改断点，Lua 表可分页展开：
+
+```sh
+Dora cli debug break add --session <session> --file Player.ts --line 25 --json
+Dora cli debug break remove --session <session> --id <breakpoint> --json
+Dora cli debug variables --session <session> --pause <pause> --reference <reference> --start 0 --count 100 --json
+```
+
+登记断点不预验证可执行性，也不自动调整行号，请选择可执行语句。只读查看参数、局部变量、闭包变量和 Lua 表；引擎对象仅提供不透明引用，不调用 getter 或求值表达式。启动调试前请先停止已有游戏。本版不提供 IDE 调试界面、单步或接管普通运行。

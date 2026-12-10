@@ -1013,11 +1013,18 @@ export enterEntryAsync = (entry) ->
 		workDir ??= entry.projectPath or Path\getPath file
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
-		result = require file
-		result entry.argument if "function" == type result
+		if entry.debugSession
+			ok, message = _ENV._G._DoraDebugger.run ->
+				result = require file
+				result entry.argument if "function" == type result
+			error message unless ok or _ENV._G._DoraDebugger.cancelled!
+		else
+			result = require file
+			result entry.argument if "function" == type result
 		nil
 	catch msg
 		debug.traceback msg
+	return false, "cancelled" if entry.debugSession and _ENV._G._DoraDebugger.cancelled!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	unless success
 		err = failure
