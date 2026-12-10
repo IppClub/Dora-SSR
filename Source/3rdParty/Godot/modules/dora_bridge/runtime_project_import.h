@@ -12,6 +12,7 @@
 #include <iterator>
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace DoraGodotAssetImport {
@@ -27,6 +28,11 @@ inline bool hidden_directory(const fs::path &path) {
 	return (!name.empty() && name.front() == '.') || path.filename() == "node_modules";
 }
 
+inline bool ignores_godot_imports(const fs::path &directory) {
+	std::error_code error;
+	return fs::is_regular_file(fs::symlink_status(directory / ".gdignore", error));
+}
+
 // A project at the requested root takes precedence. Stop descending on a
 // project boundary so subprojects do not count as competing candidates.
 inline void find_projects(const fs::path &directory, std::vector<fs::path> &projects, std::error_code &error) {
@@ -36,7 +42,8 @@ inline void find_projects(const fs::path &directory, std::vector<fs::path> &proj
 	}
 	if (error == std::errc::no_such_file_or_directory) error.clear();
 	for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error)) {
-		if (fs::is_directory(it->symlink_status(error)) && !hidden_directory(it->path())) {
+		if (fs::is_directory(it->symlink_status(error)) && !hidden_directory(it->path()) &&
+				!ignores_godot_imports(it->path())) {
 			find_projects(it->path(), projects, error);
 		}
 	}
@@ -149,12 +156,22 @@ struct ProjectImport {
 		}
 
 		std::vector<fs::path> files;
+		std::set<fs::path> ignored_import_directories;
 		for (fs::recursive_directory_iterator it(source, error), end; !error && it != end; it.increment(error)) {
 			const auto status = it->symlink_status(error);
-			if (fs::is_directory(status) && hidden_directory(it->path())) it.disable_recursion_pending();
+			if (fs::is_directory(status)) {
+				if (hidden_directory(it->path())) it.disable_recursion_pending();
+				else if (ignores_godot_imports(it->path())) ignored_import_directories.insert(it->path().lexically_relative(source));
+			}
 			if (fs::is_regular_file(status)) files.push_back(it->path().lexically_relative(source));
 		}
 		if (error) return "Cannot scan Godot project files";
+		const auto imports_allowed = [&](const fs::path &relative) {
+			for (auto directory = relative.parent_path(); !directory.empty(); directory = directory.parent_path()) {
+				if (ignored_import_directories.count(directory) != 0) return false;
+			}
+			return true;
+		};
 		std::sort(files.begin(), files.end());
 		String signature = "Dora project import v1\n";
 		for (const auto &relative : files) {
@@ -165,7 +182,8 @@ struct ProjectImport {
 			signature += resource_path(relative) + ":" + hash + "\n";
 		}
 		const String legacy_digest = signature.sha256_text();
-		digest = (String(cache_version) + "\n" + legacy_digest).sha256_text();
+		const String import_policy = ignored_import_directories.empty() ? String() : String("Respect .gdignore\n");
+		digest = (String(cache_version) + "\n" + import_policy + legacy_digest).sha256_text();
 		// The snapshot is published last. Its output list lets a missing generated
 		// resource invalidate the cache even when the original inputs stayed intact.
 		bool reusable = false;
@@ -181,7 +199,8 @@ struct ProjectImport {
 			std::string line;
 			std::getline(snapshot, line);
 			std::getline(snapshot, line);
-			bool complete = line == (reusable ? digest : legacy_digest).utf8().get_data();
+			bool complete = line == (reusable ? digest : legacy_digest).utf8().get_data() &&
+					(reusable || ignored_import_directories.empty());
 			while (complete && std::getline(snapshot, line)) {
 				const auto file = fs::weakly_canonical(prepared / fs::u8path(line), error);
 				complete = !error && inside(prepared, file) && fs::is_regular_file(file, error);
@@ -233,6 +252,10 @@ struct ProjectImport {
 			if (FileAccess::get_sha256(resource_path(destination)) != hashes.at(relative)) {
 				return "Source file changed during Godot import: " + resource_path(relative);
 			}
+
+			// Keep source files available to scripts, but do not convert resources
+			// in directories the Godot editor excludes from its import scan.
+			if (!imports_allowed(relative)) continue;
 
 			const String ext = resource_path(relative.extension()).to_lower();
 			const bool model = ext == ".gltf" || ext == ".glb";

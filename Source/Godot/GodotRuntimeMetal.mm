@@ -151,10 +151,6 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
                 std::chrono::duration<double, std::milli>(now - _startupTime).count());
         }
     }
-    bool queryIME(DoraGodotWindowInputState &state) {
-        state={}; state.ime.size=sizeof(state);
-        return imeAPI.get_state && imeAPI.get_state(_handle,&state.ime) && acceptIMEState(state.ime);
-    }
     void fail(std::string message) {
         if (message.empty()) message="Godot operation failed without a runtime diagnostic";
         auto unreported=runtimeLog.failureText(message);
@@ -196,7 +192,7 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
             phase = StartupClock::now();
             const uint64_t first=api.advance(self->_handle,0,0);
             self->traceStartup("submit first frame", phase);
-            DoraGodotWindowInputState initialIME{};const bool hasInitialIME=self->queryIME(initialIME);
+            GodotWindowInputSnapshot initialIME{};const bool hasInitialIME=self->readWindowInput(imeAPI,self->_handle,initialIME);
             DoraGodotOutputSize initialOutput{};initialOutput.size=sizeof(initialOutput);
             if (!first && !(outputAPI.get_size && outputAPI.get_size(self->_handle,&initialOutput) && initialOutput.resize_pending
                 && initialOutput.width && initialOutput.height && initialOutput.width<=8192 && initialOutput.height<=8192
@@ -301,7 +297,7 @@ public:
                     self->fail(api.last_error(self->_handle)); return;
                 }
                 if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GPU publication"); return; }
-                DoraGodotWindowInputState ime{};const bool imeChanged=self->queryIME(ime);
+                GodotWindowInputSnapshot ime{};const bool imeChanged=self->readWindowInput(imeAPI,self->_handle,ime);
                 const std::string diagnostic=api.last_error(self->_handle);
                 SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
                     if (self->_closing || self->_generation!=generation) return;

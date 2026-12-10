@@ -365,6 +365,9 @@ void Director::handleTouchEvents() {
 		SharedTouchDispatcher.dispatch();
 	}
 
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+	GodotNode::finishCursorMotion();
+#endif
 	SharedTouchDispatcher.clearEvents();
 }
 
@@ -978,6 +981,11 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 				case SDL_WINDOWEVENT_MOVED:
 					Event::send("AppChange"_slice, "Position"s);
 					break;
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+				case SDL_WINDOWEVENT_LEAVE:
+					GodotNode::clearCursorHover();
+					break;
+#endif
 			}
 			break;
 		}
@@ -991,6 +999,7 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 		case SDL_FINGERMOTION:
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 			if (GodotNode::dispatchCapturedPointer(event)) break;
+			GodotNode::trackCursorMotion(event);
 #endif
 			SharedTouchDispatcher.add(event);
 			break;

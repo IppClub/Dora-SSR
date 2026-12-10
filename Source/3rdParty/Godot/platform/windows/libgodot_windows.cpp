@@ -39,6 +39,10 @@
 #include "modules/dora_bridge/gl/display_server_dora_gl.h"
 #elif defined(D3D12_ENABLED)
 #include "modules/dora_bridge/display_server_dora_d3d12.h"
+
+void dora_godot_d3d12_set_host_adapter(LUID adapter) {
+	DisplayServerDoraD3D12::host_adapter = adapter;
+}
 #endif
 
 static OS_Windows *os = nullptr;
