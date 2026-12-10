@@ -71,6 +71,7 @@ local record DrawNode
 	drawCubicBezier: function(self: DrawNode, from: Vec2, control1: Vec2, control2: Vec2, to: Vec2, radius: number, color?: Color --[[0xffffffff]])
 
 	-- 按边界顺序绘制简单凸多边形或凹多边形，支持两种方向；不支持自相交或孔洞。边框以轮廓为中心向两侧延伸。
+	-- 多边形预处理、三角剖分或几何生成失败时抛出错误。
 	-- @param verts ({Vec2}) 多边形的顶点。
 	-- @param fillColor (Color) [可选] 多边形的填充颜色（默认为白色）。
 	-- @param borderWidth (number) [可选] 边框宽度的一半，向轮廓两侧延伸（默认为 0）。

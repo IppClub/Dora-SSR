@@ -5758,6 +5758,7 @@ class DrawNode extends Node {
 
 	/**
 	 * Draws a simple convex or concave polygon in boundary order with either winding. Self-intersections and holes are unsupported; the border is centered on the outline.
+	 * Throws an error if polygon preparation, triangulation, or geometry generation fails.
 	 * @param verts The vertices of the polygon.
 	 * @param fillColor The fill color of the polygon (default is white).
 	 * @param borderWidth Half of the border width, extending to both sides of the outline (default is 0).
