@@ -8532,4 +8532,10 @@ end) -- 3509
 HttpServer:postSchedule("/native-game/sign", function(req) -- 3510
 	return handleNativeExport(req, true) -- 3510
 end) -- 3510
+HttpServer:post("/runtime/scene", function(req) -- 3512
+	return require("Script.Dev.RuntimeScene").inspect(req.body) -- 3512
+end) -- 3512
+HttpServer:post("/runtime/set", function(req) -- 3513
+	return require("Script.Dev.RuntimeScene").set(req.body) -- 3513
+end) -- 3513
 return _module_0 -- 1

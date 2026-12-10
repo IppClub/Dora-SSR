@@ -71,6 +71,8 @@ Commands:
 	agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
 	agent command [-p project] --input request.json
 	agent log [-n lines]
+	scene inspect [-p project] [--root entry|ui|ui3D|post] [--path entry/1] [--max-nodes 128] [--max-depth 64]
+	scene set [-p project] --input change.json
 	ts install [-p project] [-l zh-Hans|en]
 	wa install [-p project]
 	build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
@@ -88,7 +90,7 @@ Commands:
 	rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, stop, status, log, export, and scene
 
 Recursive builds honor .dora-no-build. An empty file or comments alone skip
 the entire directory. Relative paths on separate lines skip those entries.
@@ -1588,11 +1590,69 @@ local nativeCommands = {
 	export = runExport,
 }
 
+local sceneHelpText = [[
+Usage: Dora cli scene inspect [-p project] [--root entry|ui|ui3D|post] [--path entry/1] [--max-nodes 128] [--max-depth 64] [--json]
+       Dora cli scene set [-p project] --input change.json [--json]
+
+Inspect the interactive runtime started by Dora cli run, not the isolated Agent runtime.
+Inspect returns a bounded snapshot; narrow --path or --max-depth when truncated.
+Limits: max-nodes 1..256, max-depth 0..64, 4096 visits, 128 KiB response.
+set requires root, path, id, runId, snapshotId, property and value in the JSON file.
+Copy target fields from inspect. Snapshots expire after 60 seconds, after 8 newer
+queries, or when their weak node references are collected. Reinspect on stale targets.
+Writable: x, y, z, width, height, visible, opacity, order, angle, scaleX, scaleY, showDebug.
+Changes affect only the current runtime and game logic may immediately overwrite them.
+Connection options: --host, --port, --timeout.
+]]
+
+local sceneOptions = {
+	["--root"] = "sceneRoot",
+	["--path"] = "scenePath",
+	["--max-nodes"] = "sceneMaxNodes",
+	["--max-depth"] = "sceneMaxDepth",
+}
+
+local function runScene(options, action)
+	local project = ensureProject(options)
+	local body
+	if action == "inspect" then
+		body = {
+			root = options.sceneRoot or "entry",
+			path = options.scenePath,
+			maxNodes = options.sceneMaxNodes and tonumber(options.sceneMaxNodes) or nil,
+			maxDepth = options.sceneMaxDepth and tonumber(options.sceneMaxDepth) or nil,
+		}
+		if (options.sceneMaxNodes and body.maxNodes == nil) or (options.sceneMaxDepth and body.maxDepth == nil) then
+			invalidArgument("--max-nodes and --max-depth expect integers")
+		end
+	elseif action == "set" then
+		if not options.commandInput then invalidArgument("scene set requires --input change.json") end
+		if options.sceneRoot or options.scenePath or options.sceneMaxNodes or options.sceneMaxDepth then
+			invalidArgument("scene set takes target fields from --input, not inspect options")
+		end
+		local inputPath = CLI.absolute(options.commandInput)
+		if not CLI.exists(inputPath) or CLI.isDir(inputPath) then invalidArgument("Input file does not exist: " .. inputPath) end
+		local content = CLI.readFile(inputPath)
+		if not content or #content > 8192 then invalidArgument("Input must be a JSON object of at most 8 KiB") end
+		local ok, decoded = pcall(json.decode, content)
+		if not ok or type(decoded) ~= "table" then invalidArgument("Input must be a JSON object") end
+		body = decoded
+	else
+		invalidArgument("Expected scene inspect or scene set. Run Dora cli scene --help.")
+	end
+	body.projectRoot = project:gsub("\\", "/")
+	local doc = postJson(options, action == "inspect" and "/runtime/scene" or "/runtime/set", body)
+	expectSuccess(doc, "Runtime scene request failed.", doc.code or "INSPECTION_FAILED")
+	if not options.json then print(json.encode(doc, true)) end
+	return doc
+end
+
 local function runNativeCommand(args, command, handler)
 	local index, format, extra, jsonOutput = 2, nil, nil, false
 	local usage = helpText
-	if command == "export" then
-		usage, extra = exportHelpText, exportOptions
+	if command == "export" or command == "scene" then
+		usage = command == "scene" and sceneHelpText or exportHelpText
+		extra = command == "scene" and sceneOptions or exportOptions
 		if args[index] == "--json" then
 			jsonOutput = true
 			index = index + 1
@@ -1612,7 +1672,7 @@ local function runNativeCommand(args, command, handler)
 		end
 		return 0
 	end
-	if command == "export" and format == nil and not jsonOutput then
+	if (command == "export" or command == "scene") and format == nil and not jsonOutput then
 		print(usage)
 		return 1
 	end
@@ -1661,6 +1721,8 @@ local function main()
 	local handler = nativeCommands[command]
 	if handler then
 		return runNativeCommand(args, command, handler)
+	elseif command == "scene" then
+		return runNativeCommand(args, command, runScene)
 	elseif command == "agent" then
 		return runAgentCommand(args)
 	elseif command == "doctor" then

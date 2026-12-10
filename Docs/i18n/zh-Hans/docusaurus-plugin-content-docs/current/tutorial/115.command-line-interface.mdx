@@ -65,6 +65,8 @@ Commands:
   agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
   agent command [-p project] --input request.json
   agent log [-n lines]
+  scene inspect [-p project] [--root entry|ui|ui3D|post] [--path entry/1] [--max-nodes 128] [--max-depth 64]
+  scene set [-p project] --input change.json
   ts install [-p project] [-l zh-Hans|en]
   wa install [-p project]
   build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
@@ -82,13 +84,14 @@ Commands:
   rust upload <target-path> [-p project] [--run]
 
 Connection options: --host, --port, --timeout
-JSON output: --json on build, buildrun, run, stop, status, log, and export
+JSON output: --json on build, buildrun, run, stop, status, log, export, and scene
 ```
 
 在分组命令后使用 `-h` 或 `--help` 可以查看详细说明：
 
 ```sh
 Dora cli agent --help
+Dora cli scene --help
 Dora cli ts --help
 Dora cli wa install -h
 Dora cli rust run --help
@@ -98,7 +101,7 @@ Dora cli rust run --help
 
 ## JSON 输出与退出码 {#json-output}
 
-`build`、`buildrun`、`run`、`stop`、`status`、`log` 和 `export` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
+`build`、`buildrun`、`run`、`stop`、`status`、`log`、`export` 和 `scene` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
 
 ```sh
 Dora cli build -p ./MyGame --json
@@ -121,6 +124,7 @@ Dora cli export windows -p ./MyGame --json
 | `status` | 服务详情，包括 `version`、`platform`、`writablePath` 和 `running`。服务无法连接时返回失败。 |
 | `log` | `log` 包含请求的日志尾部内容。 |
 | `export` | 返回 `format` 和绝对路径 `output`，生成 Android 签名密钥时还返回 `signingKeyPath`。 |
+| `scene` | `inspect` 返回有界节点快照，`set` 返回赋值后的属性值。 |
 
 程序可以根据错误码决定如何处理。编译器和运行时的诊断信息可能包含多行。
 
@@ -130,6 +134,42 @@ Dora cli export windows -p ./MyGame --json
 | `DORA_SERVICE_UNAVAILABLE`、`HTTP_ERROR`、`INVALID_RESPONSE` | 连接失败、HTTP 请求失败或服务响应格式异常。 |
 | `BUILD_FAILED`、`RUN_FAILED`、`STOP_FAILED`、`STATUS_FAILED`、`LOG_FAILED`、`EXPORT_FAILED` | 请求通过验证后，操作执行失败。 |
 | `CLI_ERROR` | CLI 发生意外错误。 |
+
+## 检查运行中的 Dora 场景 {#runtime-scene}
+
+`scene` 检查普通 `Dora cli run` 启动的**交互运行时**，不检查 `agent preview`、`agent command` 使用的隔离运行时，也不检查内嵌 Godot 场景树。`-p` 指定的项目必须与当前运行项目一致。这组命令复用引擎服务，不会再启动一个引擎。
+
+```sh
+Dora cli run -p ./MyGame
+Dora cli scene inspect -p ./MyGame --max-depth 2 --json
+Dora cli scene inspect -p ./MyGame --root entry --path entry/2 --json
+```
+
+JSON 响应沿用前述 `success`、`command`、`result` 和退出码约定。`result.nodes` 包含节点路径、ID、类型、标签、局部位置/尺寸/旋转/缩放、可见性、透明度、同级顺序 `order`、运行/调试状态及子节点数量。路径中的子节点下标从 1 开始，`depth` 从选中子树的 0 层开始。非有限数值属性返回 `null`。父节点变换、可见性、裁剪和渲染分组都可能影响显示效果，应结合截图验证。
+
+可选根为 `entry`（默认）、`ui`、`ui3D`、`post`。遍历范围是脚本可访问的 `Node.children`，不是完整的 `Node3D` 层级。节点数量限制为 1–256（默认 128），深度为 0–64（默认 64），访问上限 4096，响应上限 128 KiB，标签最多保留 512 个 UTF-8 字节。检查 `truncated`；先浅层查看概况，再通过 `--path` 深入相关子树。
+
+临时验证布局或可见性问题时，将快照的 `root`、`runId`、`snapshotId` 及目标节点的 `path`、`id` 复制到 `change.json`。以下仅为示例，必须替换为查询实际返回的值：
+
+```json
+{
+  "root": "entry",
+  "runId": 1,
+  "snapshotId": "copy-from-inspect",
+  "path": "entry/2/1",
+  "id": 123,
+  "property": "visible",
+  "value": true
+}
+```
+
+```sh
+Dora cli scene set -p ./MyGame --input change.json --json
+```
+
+允许修改 `x`、`y`、`z`、`width`、`height`、`visible`、`opacity`、`order`、`angle`、`scaleX`、`scaleY`、`showDebug`。数值必须有限且处于原生浮点数范围内，尺寸非负，透明度为 0–1，`order` 为有符号 32 位整数，布尔属性必须使用 JSON 布尔值。结果返回赋值后立即读取的值。修改仅对当前运行现场生效，游戏逻辑可能在下一帧覆盖它；确定原因后需要另行修改源码。
+
+快照最多有效 60 秒，只保留最近八份；节点弱引用可能在垃圾回收时提前失效。遇到 `STALE_NODE` 或 `NODE_NOT_FOUND` 应先重新查询。排序后路径可能变化，删除后对象 ID 可能被复用，因此不能只凭路径和 ID 构造写入。`NOT_RUNNING` 表示需要先启动交互项目，`PROJECT_MISMATCH` 表示指定项目与运行项目不同；字段或属性不合法时返回 `INVALID_ARGUMENT` 或 `INVALID_PROPERTY`。
 
 ## 导出游戏 {#export-a-game}
 
