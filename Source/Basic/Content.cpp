@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Basic/Content.h"
+#include "Basic/SDLCompat.h"
 
 #include "Basic/Application.h"
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
@@ -167,16 +168,16 @@ std::string Content::loadStr(String filename) {
 	return loadInMainUnsafe(filename);
 }
 
-SDL_RWops* Content::openReadFile(String filename) {
+DoraIO* Content::openReadFile(String filename) {
 	if (filename.empty()) return nullptr;
-	SDL_RWops* io = nullptr;
+	DoraIO* io = nullptr;
 	_thread->runInMainSync([&]() {
 		auto resolved = getFullPathAndPackage(filename);
 		if (resolved.zipFile || resolved.fullPath.empty()) return;
 #if BX_PLATFORM_ANDROID
 		if (isAndroidAsset(resolved.fullPath)) return;
 #endif
-		io = SDL_RWFromFile(resolved.fullPath.c_str(), "rb");
+		io = doraIOFromFile(resolved.fullPath.c_str(), "rb");
 	});
 	return io;
 }
@@ -197,15 +198,15 @@ std::string Content::read(String filename, int64_t offset, int64_t length) {
 		}
 #endif
 		if (resolved.fullPath.empty()) return;
-		SDL_RWops* io = SDL_RWFromFile(resolved.fullPath.c_str(), "rb");
+		DoraIO* io = doraIOFromFile(resolved.fullPath.c_str(), "rb");
 		if (!io) return;
-		DEFER(SDL_RWclose(io));
-		const auto size = SDL_RWsize(io);
-		if (size < 0 || offset >= size || SDL_RWseek(io, offset, RW_SEEK_SET) != offset) return;
+		DEFER(doraIOClose(io));
+		const auto size = doraIOSize(io);
+		if (size < 0 || offset >= size || doraIOSeek(io, offset, DORA_SEEK_SET) != offset) return;
 		const auto count = s_cast<uint64_t>(std::min<int64_t>(length, size - offset));
 		if (count > result.max_size()) return;
 		result.resize(s_cast<size_t>(count));
-		if (SDL_RWread(io, result.data(), 1, result.size()) != result.size()) result.clear();
+		if (doraIORead(io, result.data(), 1, result.size()) != result.size()) result.clear();
 	});
 	return result;
 }
@@ -260,11 +261,11 @@ bool Content::save(String filename, const uint8_t* content, int64_t size) {
 	PROFILE("FileIO"_slice);
 	auto fullPath = Content::getFullPathForWriting(filename);
 	if (fullPath.empty()) return false;
-	SDL_RWops* io = SDL_RWFromFile(fullPath.c_str(), "wb+");
+	DoraIO* io = doraIOFromFile(fullPath.c_str(), "wb+");
 	if (!io) return false;
-	DEFER(SDL_RWclose(io));
+	DEFER(doraIOClose(io));
 	if (size <= 0) return true;
-	size_t written = SDL_RWwrite(io, content, 1, size);
+	size_t written = doraIOWrite(io, content, 1, size);
 	bool success = written == size;
 	if (!success) {
 		Error("failed to write to file {}", fullPath);
@@ -1220,11 +1221,11 @@ bool Content::copyUnsafe(String src, String dst) {
 		for (const std::string& file : files) {
 			// Info("now copy file {}",file);
 			auto fullPath = (fs::path(dstPath) / file).string();
-			SDL_RWops* io = SDL_RWFromFile(fullPath.c_str(), "wb+");
+			DoraIO* io = doraIOFromFile(fullPath.c_str(), "wb+");
 			if (!io) return false;
-			DEFER(SDL_RWclose(io));
+			DEFER(doraIOClose(io));
 			bool result = Content::loadByChunks((fs::path(srcPath) / file).string(), [&](uint8_t* buffer, int size) {
-				size_t written = SDL_RWwrite(io, buffer, 1, s_cast<size_t>(size));
+				size_t written = doraIOWrite(io, buffer, 1, s_cast<size_t>(size));
 				if (written != s_cast<size_t>(size)) {
 					Error("failed to copy to file \"{}\"", (fs::path(dstPath) / file).string());
 					return true;
@@ -1237,14 +1238,14 @@ bool Content::copyUnsafe(String src, String dst) {
 		}
 	} else {
 		auto fullPath = dstPath;
-		SDL_RWops* io = SDL_RWFromFile(fullPath.c_str(), "wb+");
+		DoraIO* io = doraIOFromFile(fullPath.c_str(), "wb+");
 		if (!io) {
 			Error("failed to open file: \"{}\"", dst.toString());
 			return false;
 		}
-		DEFER(SDL_RWclose(io));
+		DEFER(doraIOClose(io));
 		bool result = Content::loadByChunks(srcPath, [&](uint8_t* buffer, int size) {
-			size_t written = SDL_RWwrite(io, buffer, 1, s_cast<size_t>(size));
+			size_t written = doraIOWrite(io, buffer, 1, s_cast<size_t>(size));
 			if (written != s_cast<size_t>(size)) {
 				Error("failed to copy to file \"{}\"", dst.toString());
 				return true;
@@ -1485,11 +1486,11 @@ void Content::unzipAsync(String zipFile, String folderPath, const std::function<
 			if (auto parent = Path::getPath(path); !exist(parent)) {
 				createFolder(parent);
 			}
-			SDL_RWops* io = SDL_RWFromFile(path.c_str(), "wb+");
+			DoraIO* io = doraIOFromFile(path.c_str(), "wb+");
 			if (io) {
-				DEFER(SDL_RWclose(io));
+				DEFER(doraIOClose(io));
 				if (!zip->getFileDataByChunks(file, [&io](uint8_t* data, size_t size) {
-						size_t written = SDL_RWwrite(io, data, 1, size);
+						size_t written = doraIOWrite(io, data, 1, size);
 						if (written == size) {
 							return false;
 						}
@@ -1572,13 +1573,13 @@ std::optional<Content::FileAttr> Content::getAttr(String filename) {
 		return std::nullopt;
 	}
 	attr.size = s_cast<int64_t>(fileSize);
-	SDL_RWops* io = SDL_RWFromFile(fullPath.c_str(), "rb");
+	DoraIO* io = doraIOFromFile(fullPath.c_str(), "rb");
 	if (!io) {
 		return std::nullopt;
 	}
-	DEFER(SDL_RWclose(io));
+	DEFER(doraIOClose(io));
 	uint8_t buffer[DORA_BINARY_CHECK_SIZE];
-	size_t readSize = SDL_RWread(io, buffer, sizeof(uint8_t), DORA_BINARY_CHECK_SIZE);
+	size_t readSize = doraIORead(io, buffer, sizeof(uint8_t), DORA_BINARY_CHECK_SIZE);
 	attr.isBinary = isBinaryData(buffer, readSize);
 	return attr;
 }
@@ -1873,10 +1874,16 @@ bool Content::isFileExist(String filePath) {
 Content::Content()
 	: _thread(SharedAsyncThread.newThread())
 	, _appPath(getPrefPath()) {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	const char* currentPath = SDL_GetBasePath();
+#else
 	char* currentPath = SDL_GetBasePath();
-	_assetPath = currentPath;
+#endif
+	_assetPath = currentPath ? currentPath : "";
 	trimTrailingSlashes(_assetPath);
+#if !SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_free(currentPath);
+#endif
 	_writablePath = _appPath;
 }
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_IOS
@@ -1896,16 +1903,16 @@ uint8_t* Content::loadUnsafe(String filename, int64_t& size) {
 		Error("failed to load file: \"{}\", due to: can not locate full path", filename.toString());
 		return nullptr;
 	}
-	SDL_RWops* io = SDL_RWFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
+	DoraIO* io = doraIOFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
 	if (!io) {
 		size = 0;
 		Error("failed to load file: \"{}\", due to: {}", filename.toString(), SDL_GetError());
 		return nullptr;
 	}
-	DEFER(SDL_RWclose(io));
-	size = SDL_RWsize(io);
+	DEFER(doraIOClose(io));
+	size = doraIOSize(io);
 	uint8_t* buffer = new uint8_t[s_cast<size_t>(size)];
-	SDL_RWread(io, buffer, sizeof(uint8_t), s_cast<size_t>(size));
+	doraIORead(io, buffer, sizeof(uint8_t), s_cast<size_t>(size));
 	return buffer;
 }
 
@@ -1919,16 +1926,16 @@ std::string Content::loadUnsafe(String filename) {
 		Error("failed to load file: \"{}\", due to: can not locate full path", filename.toString());
 		return {};
 	}
-	SDL_RWops* io = SDL_RWFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
+	DoraIO* io = doraIOFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
 	if (!io) {
 		Error("failed to load file: \"{}\", due to: {}", filename.toString(), SDL_GetError());
 		return {};
 	}
-	DEFER(SDL_RWclose(io));
-	size_t size = s_cast<size_t>(SDL_RWsize(io));
+	DEFER(doraIOClose(io));
+	size_t size = s_cast<size_t>(doraIOSize(io));
 	std::string buffer;
 	buffer.resize(size);
-	SDL_RWread(io, buffer.data(), sizeof(uint8_t), size);
+	doraIORead(io, buffer.data(), sizeof(uint8_t), size);
 	return buffer;
 }
 
@@ -1938,15 +1945,15 @@ bool Content::loadByChunks(String filename, const std::function<bool(uint8_t*, i
 	if (fullPathAndPackage.zipFile) {
 		return fullPathAndPackage.zipFile->getFileDataByChunks(fullPathAndPackage.zipRelativePath, handler);
 	}
-	SDL_RWops* io = SDL_RWFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
+	DoraIO* io = doraIOFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
 	if (!io) {
 		Error("failed to load file: \"{}\"", filename.toString());
 		return false;
 	}
-	DEFER(SDL_RWclose(io));
+	DEFER(doraIOClose(io));
 	uint8_t buffer[DORA_COPY_BUFFER_SIZE];
 	int size = 0;
-	while ((size = s_cast<int>(SDL_RWread(io, buffer, sizeof(uint8_t), DORA_COPY_BUFFER_SIZE)))) {
+	while ((size = s_cast<int>(doraIORead(io, buffer, sizeof(uint8_t), DORA_COPY_BUFFER_SIZE)))) {
 		if (handler(buffer, size)) {
 			return false;
 		}

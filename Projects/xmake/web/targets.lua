@@ -38,7 +38,7 @@ local function engine_flags(t, c)
     t:add("cxflags", "-fwasm-exceptions", {force = true})
     t:add("defines", "BX_CONFIG_DEBUG=0", "BGFX_GL_CONFIG_TEXTURE_READ_BACK_EMULATION=1", "DORA_DEBUG=0",
         "DORA_EMSCRIPTEN", "DORA_NO_WA", "DORA_TEST=0", "DORA_WEB_MINIMAL", "DORA_WEB_TASK_AUTORELEASE_POOL",
-        "WITH_SDL2_STATIC", "SPDLOG_FMT_EXTERNAL", "BGFX_CONFIG_RENDERER_OPENGLES=30", "d_m3HasWASI", "SQLITE_OMIT_LOAD_EXTENSION")
+        "WITH_SDL3_STATIC", "WITH_SDL2_STATIC", "SPDLOG_FMT_EXTERNAL", "BGFX_CONFIG_RENDERER_OPENGLES=30", "d_m3HasWASI", "SQLITE_OMIT_LOAD_EXTENSION")
     if not c.godot then t:add("defines", "DORA_WEB_NO_GODOT") end
     if c.pthreads then t:add("cxflags", "-pthread", {force = true}) end
     if c.studio_agent_host then t:add("defines", "DORA_WEB_STUDIO_AGENT_HOST") end
@@ -50,7 +50,7 @@ local function engine_flags(t, c)
     t:add("defines", c.features.model_3d and "DORA_WEB_MODEL_3D" or "DORA_WEB_NO_MODEL_3D")
     if not c.features.model_3d then t:add("defines", "DORA_NO_3D_PHYSICS") end
     t:add("includedirs", path.join(c.out, "bgfx-embedded"))
-    for _, dir in ipairs({"Source/3rdParty/SDL2/include", "Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
+    for _, dir in ipairs({"Source/3rdParty/SDL3/include/SDL3", "Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
         "Source/3rdParty/bx/include", "Source/3rdParty/bx/include/compat/emscripten", "Source", "Source/3rdParty",
         "Source/3rdParty/Love/src", "Source/3rdParty/Love/src/modules", "Source/3rdParty/JoltPhysics",
         "Source/3rdParty/Lua", "Source/3rdParty/LuaSocket/src", "Source/3rdParty/Zip", "Source/3rdParty/Zip/zlib",
@@ -232,7 +232,7 @@ target("dora-web-player")
         if c.rust then t:add("deps", "dora-web-rust"); t:add("links", path.join(c.out, "libdora_runtime.a")) end
         -- WebHttp uses in-memory/streamed responses, not Fetch's persistent
         -- cache. Do not let an unused cache database block runtime startup.
-        for _, flag in ipairs({"--ignore-dynamic-linking", "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm", "-sUSE_SDL=2", "-sUSE_WEBGL2=1",
+        for _, flag in ipairs({"--ignore-dynamic-linking", "-fwasm-exceptions", "-sSUPPORT_LONGJMP=wasm", "-sUSE_SDL=3", "-sUSE_WEBGL2=1",
             "-sFULL_ES3=1", "-sALLOW_MEMORY_GROWTH=1", "-sSTACK_SIZE=8MB", "-sINITIAL_MEMORY=64MB", "-sMAXIMUM_MEMORY=1GB", "-sEXIT_RUNTIME=0",
             "-sFILESYSTEM=1", "-lidbfs.js", "-sFETCH=1", "-sFETCH_SUPPORT_INDEXEDDB=0", "-sFETCH_STREAMING=1", (c.godot and "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','IDBFS','GL','HEAPU8','HEAPU32','HEAPF32','UTF8ToString']" or "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','IDBFS']"),
             "--pre-js @out@/dora-web-features.js", "--pre-js @web@/web-audio.js", "--pre-js @web@/web-platform.js",

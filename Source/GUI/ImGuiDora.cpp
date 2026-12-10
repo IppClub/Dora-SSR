@@ -32,6 +32,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "imgui_internal.h"
 #include "implot.h"
 
+#include "Basic/SDLCompat.h"
 #include "SDL.h"
 
 NS_DORA_BEGIN
@@ -958,35 +959,35 @@ static bool DoraIsOtherImGuiWindowFocused() {
 	return window && !DoraIsGamepadInputWindow(window);
 }
 
-static ImGuiKey DoraGetGamepadButtonKey(SDL_GameControllerButton button) {
+static ImGuiKey DoraGetGamepadButtonKey(DoraGamepadButton button) {
 	switch (button) {
-		case SDL_CONTROLLER_BUTTON_START:
+		case DORA_GAMEPAD_BUTTON_START:
 			return ImGuiKey_GamepadStart;
-		case SDL_CONTROLLER_BUTTON_BACK:
+		case DORA_GAMEPAD_BUTTON_BACK:
 			return ImGuiKey_GamepadBack;
-		case SDL_CONTROLLER_BUTTON_X:
+		case DORA_GAMEPAD_BUTTON_X:
 			return ImGuiKey_GamepadFaceUp;
-		case SDL_CONTROLLER_BUTTON_B:
+		case DORA_GAMEPAD_BUTTON_B:
 			return ImGuiKey_GamepadFaceRight;
-		case SDL_CONTROLLER_BUTTON_Y:
+		case DORA_GAMEPAD_BUTTON_Y:
 			return ImGuiKey_GamepadFaceLeft;
-		case SDL_CONTROLLER_BUTTON_A:
+		case DORA_GAMEPAD_BUTTON_A:
 			return ImGuiKey_GamepadFaceDown;
-		case SDL_CONTROLLER_BUTTON_DPAD_LEFT:
+		case DORA_GAMEPAD_BUTTON_DPAD_LEFT:
 			return ImGuiKey_GamepadDpadLeft;
-		case SDL_CONTROLLER_BUTTON_DPAD_RIGHT:
+		case DORA_GAMEPAD_BUTTON_DPAD_RIGHT:
 			return ImGuiKey_GamepadDpadRight;
-		case SDL_CONTROLLER_BUTTON_DPAD_UP:
+		case DORA_GAMEPAD_BUTTON_DPAD_UP:
 			return ImGuiKey_GamepadDpadUp;
-		case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+		case DORA_GAMEPAD_BUTTON_DPAD_DOWN:
 			return ImGuiKey_GamepadDpadDown;
-		case SDL_CONTROLLER_BUTTON_LEFTSHOULDER:
+		case DORA_GAMEPAD_BUTTON_LEFTSHOULDER:
 			return ImGuiKey_GamepadL1;
-		case SDL_CONTROLLER_BUTTON_RIGHTSHOULDER:
+		case DORA_GAMEPAD_BUTTON_RIGHTSHOULDER:
 			return ImGuiKey_GamepadR1;
-		case SDL_CONTROLLER_BUTTON_LEFTSTICK:
+		case DORA_GAMEPAD_BUTTON_LEFTSTICK:
 			return ImGuiKey_GamepadL3;
-		case SDL_CONTROLLER_BUTTON_RIGHTSTICK:
+		case DORA_GAMEPAD_BUTTON_RIGHTSTICK:
 			return ImGuiKey_GamepadR3;
 		default:
 			return ImGuiKey_None;
@@ -1013,10 +1014,7 @@ static void DoraAddGamepadAxisEvent(ImGuiIO& io, ImGuiKey negativeKey, ImGuiKey 
 }
 
 static bool DoraHasGameController() {
-	for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-		if (SDL_IsGameController(i)) return true;
-	}
-	return false;
+	return doraHasGamepad();
 }
 
 void ImGuiDora::clearGamepadInputs(ImGuiIO& io) {
@@ -1061,22 +1059,23 @@ void ImGuiDora::clearGamepadInputs(ImGuiIO& io) {
 
 void ImGuiDora::handleGamepadEvent(ImGuiIO& io, const SDL_Event& event) {
 	switch (event.type) {
-		case SDL_CONTROLLERDEVICEADDED:
+		case DORA_EVENT_GAMEPAD_ADDED:
 			io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
 			break;
-		case SDL_CONTROLLERDEVICEREMOVED:
+		case DORA_EVENT_GAMEPAD_REMOVED:
 			clearGamepadInputs(io);
 			if (!DoraHasGameController()) {
 				io.BackendFlags &= ~ImGuiBackendFlags_HasGamepad;
 			}
 			break;
-		case SDL_CONTROLLERBUTTONDOWN:
-		case SDL_CONTROLLERBUTTONUP: {
+		case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
+		case DORA_EVENT_GAMEPAD_BUTTON_UP: {
 			io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
-			auto down = event.type == SDL_CONTROLLERBUTTONDOWN;
-			auto button = static_cast<SDL_GameControllerButton>(event.cbutton.button);
+			const auto& buttonEvent = DORA_GAMEPAD_BUTTON_EVENT(event);
+			auto down = event.type == DORA_EVENT_GAMEPAD_BUTTON_DOWN;
+			auto button = static_cast<DoraGamepadButton>(buttonEvent.button);
 			bool suppressButton = false;
-			if (button == SDL_CONTROLLER_BUTTON_BACK) {
+			if (button == DORA_GAMEPAD_BUTTON_BACK) {
 				_gamepadBackDown = down;
 				if (!down && _gamepadWindowingActive) {
 					_gamepadWindowingDown = false;
@@ -1087,7 +1086,7 @@ void ImGuiDora::handleGamepadEvent(ImGuiIO& io, const SDL_Event& event) {
 				}
 			}
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_Y:
+				case DORA_GAMEPAD_BUTTON_Y:
 					if (!down && _gamepadWindowingActive) {
 						_gamepadWindowingDown = false;
 						_gamepadWindowingActive = false;
@@ -1107,7 +1106,7 @@ void ImGuiDora::handleGamepadEvent(ImGuiIO& io, const SDL_Event& event) {
 						io.AddKeyEvent(ImGuiKey_GamepadR1, down && _gamepadWindowingDpadDownDown);
 					}
 					break;
-				case SDL_CONTROLLER_BUTTON_DPAD_UP:
+				case DORA_GAMEPAD_BUTTON_DPAD_UP:
 					_gamepadWindowingDpadUpDown = down;
 					if (_gamepadWindowingDown) {
 						io.AddKeyEvent(ImGuiKey_GamepadL1, down);
@@ -1115,7 +1114,7 @@ void ImGuiDora::handleGamepadEvent(ImGuiIO& io, const SDL_Event& event) {
 						suppressButton = true;
 					}
 					break;
-				case SDL_CONTROLLER_BUTTON_DPAD_DOWN:
+				case DORA_GAMEPAD_BUTTON_DPAD_DOWN:
 					_gamepadWindowingDpadDownDown = down;
 					if (_gamepadWindowingDown) {
 						io.AddKeyEvent(ImGuiKey_GamepadR1, down);
@@ -1132,31 +1131,33 @@ void ImGuiDora::handleGamepadEvent(ImGuiIO& io, const SDL_Event& event) {
 			}
 			break;
 		}
-		case SDL_CONTROLLERAXISMOTION:
+		case DORA_EVENT_GAMEPAD_AXIS_MOTION: {
 			io.BackendFlags |= ImGuiBackendFlags_HasGamepad;
-			switch (event.caxis.axis) {
-				case SDL_CONTROLLER_AXIS_LEFTX:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, event.caxis.value);
+			const auto& axisEvent = DORA_GAMEPAD_AXIS_EVENT(event);
+			switch (axisEvent.axis) {
+				case DORA_GAMEPAD_AXIS_LEFTX:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadLStickLeft, ImGuiKey_GamepadLStickRight, axisEvent.value);
 					break;
-				case SDL_CONTROLLER_AXIS_LEFTY:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown, event.caxis.value);
+				case DORA_GAMEPAD_AXIS_LEFTY:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadLStickUp, ImGuiKey_GamepadLStickDown, axisEvent.value);
 					break;
-				case SDL_CONTROLLER_AXIS_RIGHTX:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadRStickLeft, ImGuiKey_GamepadRStickRight, event.caxis.value);
+				case DORA_GAMEPAD_AXIS_RIGHTX:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadRStickLeft, ImGuiKey_GamepadRStickRight, axisEvent.value);
 					break;
-				case SDL_CONTROLLER_AXIS_RIGHTY:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadRStickUp, ImGuiKey_GamepadRStickDown, event.caxis.value);
+				case DORA_GAMEPAD_AXIS_RIGHTY:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_GamepadRStickUp, ImGuiKey_GamepadRStickDown, axisEvent.value);
 					break;
-				case SDL_CONTROLLER_AXIS_TRIGGERLEFT:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_None, ImGuiKey_GamepadL2, event.caxis.value);
+				case DORA_GAMEPAD_AXIS_TRIGGERLEFT:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_None, ImGuiKey_GamepadL2, axisEvent.value);
 					break;
-				case SDL_CONTROLLER_AXIS_TRIGGERRIGHT:
-					DoraAddGamepadAxisEvent(io, ImGuiKey_None, ImGuiKey_GamepadR2, event.caxis.value);
+				case DORA_GAMEPAD_AXIS_TRIGGERRIGHT:
+					DoraAddGamepadAxisEvent(io, ImGuiKey_None, ImGuiKey_GamepadR2, axisEvent.value);
 					break;
 				default:
 					break;
 			}
 			break;
+		}
 		default:
 			break;
 	}
@@ -1201,12 +1202,12 @@ bool ImGuiDora::init() {
 	DoraSetupTheme(SharedApplication.getThemeColor());
 
 	_keymap[SDLK_TAB] = ImGuiKey_Tab;
-	_keymap[SDLK_z] = ImGuiKey_Z;
-	_keymap[SDLK_y] = ImGuiKey_Y;
-	_keymap[SDLK_x] = ImGuiKey_X;
-	_keymap[SDLK_v] = ImGuiKey_V;
-	_keymap[SDLK_c] = ImGuiKey_C;
-	_keymap[SDLK_a] = ImGuiKey_A;
+	_keymap[DORA_SDLK_z] = ImGuiKey_Z;
+	_keymap[DORA_SDLK_y] = ImGuiKey_Y;
+	_keymap[DORA_SDLK_x] = ImGuiKey_X;
+	_keymap[DORA_SDLK_v] = ImGuiKey_V;
+	_keymap[DORA_SDLK_c] = ImGuiKey_C;
+	_keymap[DORA_SDLK_a] = ImGuiKey_A;
 	_keymap[SDLK_ESCAPE] = ImGuiKey_Escape;
 	_keymap[SDLK_RETURN] = ImGuiKey_Enter;
 	_keymap[SDLK_BACKSPACE] = ImGuiKey_Backspace;
@@ -1258,10 +1259,15 @@ bool ImGuiDora::init() {
 	SharedDirector.getSystemScheduler()->schedule([this](double deltaTime) {
 		if (_backSpaceIgnore) _backSpaceIgnore = false;
 		if (!_inputs.empty()) {
-			auto& event = *std::any_cast<SDL_Event>(&_inputs.front());
 			ImGuiIO& io = ImGui::GetIO();
+			if (auto text = std::any_cast<std::string>(&_inputs.front())) {
+				io.AddInputCharactersUTF8(text->c_str());
+				_inputs.pop_front();
+				return false;
+			}
+			auto& event = *std::any_cast<SDL_Event>(&_inputs.front());
 			switch (event.type) {
-				case SDL_MOUSEBUTTONUP: {
+				case DORA_EVENT_MOUSE_BUTTON_UP: {
 					switch (event.button.button) {
 						case SDL_BUTTON_LEFT: _mousePressed[0] = false; break;
 						case SDL_BUTTON_RIGHT: _mousePressed[1] = false; break;
@@ -1269,33 +1275,33 @@ bool ImGuiDora::init() {
 					}
 					break;
 				}
-				case SDL_TEXTINPUT: {
+				case DORA_EVENT_TEXT_INPUT: {
 					if (event.text.text[0] != '\0') {
 						io.AddInputCharactersUTF8(event.text.text);
 					}
 					break;
 				}
-				case SDL_KEYDOWN:
-				case SDL_KEYUP: {
-					SDL_Keycode code = event.key.keysym.sym;
+				case DORA_EVENT_KEY_DOWN:
+				case DORA_EVENT_KEY_UP: {
+					SDL_Keycode code = DORA_KEY_SYM(event);
 					int key = code & ~SDLK_SCANCODE_MASK;
-					uint16_t mod = event.key.keysym.mod;
-					io.AddKeyEvent(ImGuiMod_Shift, (mod & KMOD_SHIFT) != 0);
-					io.AddKeyEvent(ImGuiMod_Ctrl, (mod & KMOD_CTRL) != 0);
-					io.AddKeyEvent(ImGuiMod_Alt, (mod & KMOD_ALT) != 0);
-					io.AddKeyEvent(ImGuiMod_Super, (mod & KMOD_GUI) != 0);
+					uint16_t mod = DORA_KEY_MOD(event);
+					io.AddKeyEvent(ImGuiMod_Shift, (mod & DORA_KMOD_SHIFT) != 0);
+					io.AddKeyEvent(ImGuiMod_Ctrl, (mod & DORA_KMOD_CTRL) != 0);
+					io.AddKeyEvent(ImGuiMod_Alt, (mod & DORA_KMOD_ALT) != 0);
+					io.AddKeyEvent(ImGuiMod_Super, (mod & DORA_KMOD_GUI) != 0);
 					if (_textEditing.empty() || code == SDLK_BACKSPACE || code == SDLK_LEFT || code == SDLK_RIGHT) {
 						if (auto it = _keymap.find(key); it != _keymap.end()) {
-							io.AddKeyEvent(static_cast<ImGuiKey>(it->second), event.type == SDL_KEYDOWN);
+							io.AddKeyEvent(static_cast<ImGuiKey>(it->second), DORA_KEY_IS_DOWN(event));
 						}
 					}
 					break;
 				}
-				case SDL_CONTROLLERDEVICEADDED:
-				case SDL_CONTROLLERDEVICEREMOVED:
-				case SDL_CONTROLLERBUTTONDOWN:
-				case SDL_CONTROLLERBUTTONUP:
-				case SDL_CONTROLLERAXISMOTION:
+				case DORA_EVENT_GAMEPAD_ADDED:
+				case DORA_EVENT_GAMEPAD_REMOVED:
+				case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
+				case DORA_EVENT_GAMEPAD_BUTTON_UP:
+				case DORA_EVENT_GAMEPAD_AXIS_MOTION:
 					handleGamepadEvent(io, event);
 					break;
 			}
@@ -1346,7 +1352,19 @@ void ImGuiDora::begin() {
 			if (_textInputing) {
 				setImePositionHint(_lastIMEPosX, _lastIMEPosY);
 			}
-			SharedApplication.invokeInRender(_textInputing ? SDL_StartTextInput : SDL_StopTextInput);
+			SharedApplication.invokeInRender([this]() {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+				if (_textInputing)
+					SDL_StartTextInput(SharedApplication.getSDLWindow());
+				else
+					SDL_StopTextInput(SharedApplication.getSDLWindow());
+#else
+				if (_textInputing)
+					SDL_StartTextInput();
+				else
+					SDL_StopTextInput();
+#endif
+			});
 		}
 	}
 
@@ -1359,8 +1377,15 @@ void ImGuiDora::begin() {
 	if (_mouseVisible != io.MouseDrawCursor) {
 		_mouseVisible = io.MouseDrawCursor;
 		SharedApplication.invokeInRender([this]() {
-			// Hide OS mouse cursor if ImGui is drawing it
+		// Hide OS mouse cursor if ImGui is drawing it
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (_mouseVisible)
+				SDL_HideCursor();
+			else
+				SDL_ShowCursor();
+#else
 			SDL_ShowCursor(_mouseVisible ? SDL_FALSE : SDL_TRUE);
+#endif
 		});
 	}
 
@@ -1512,10 +1537,21 @@ void ImGuiDora::render() {
 void ImGuiDora::sendKey(int key, int count) {
 	for (int i = 0; i < count; i++) {
 		SDL_Event e = {};
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		e.type = SDL_EVENT_KEY_DOWN;
+		e.key.key = key;
+		e.key.down = true;
+#else
 		e.type = SDL_KEYDOWN;
 		e.key.keysym.sym = key;
+#endif
 		_inputs.push_back(e);
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		e.type = SDL_EVENT_KEY_UP;
+		e.key.down = false;
+#else
 		e.type = SDL_KEYUP;
+#endif
 		_inputs.push_back(e);
 	}
 }
@@ -1523,26 +1559,27 @@ void ImGuiDora::sendKey(int key, int count) {
 bool ImGuiDora::shouldCaptureControllerEvent(const SDL_Event& event, bool* updateControllerState) {
 	if (updateControllerState) *updateControllerState = false;
 	switch (event.type) {
-		case SDL_CONTROLLERDEVICEREMOVED:
+		case DORA_EVENT_GAMEPAD_REMOVED:
 			_gamepadCaptureBackDown = false;
 			_gamepadCaptureYDown = false;
 			_gamepadCaptureWindowingActive = false;
 			_gamepadCaptureComboActive = false;
 			return false;
-		case SDL_CONTROLLERAXISMOTION:
+		case DORA_EVENT_GAMEPAD_AXIS_MOTION:
 			if (DoraIsOtherImGuiWindowFocused()) {
 				if (updateControllerState) *updateControllerState = true;
 				return true;
 			}
 			return _gamepadCaptureWindowingActive;
-		case SDL_CONTROLLERBUTTONDOWN:
-		case SDL_CONTROLLERBUTTONUP: {
+		case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
+		case DORA_EVENT_GAMEPAD_BUTTON_UP: {
 			const bool gameInputFocused = DoraIsGamepadInputFocused();
 			const bool otherImGuiWindowFocused = DoraIsOtherImGuiWindowFocused();
-			auto down = event.type == SDL_CONTROLLERBUTTONDOWN;
-			auto button = static_cast<SDL_GameControllerButton>(event.cbutton.button);
+			const auto& buttonEvent = DORA_GAMEPAD_BUTTON_EVENT(event);
+			auto down = event.type == DORA_EVENT_GAMEPAD_BUTTON_DOWN;
+			auto button = static_cast<DoraGamepadButton>(buttonEvent.button);
 			switch (button) {
-				case SDL_CONTROLLER_BUTTON_BACK:
+				case DORA_GAMEPAD_BUTTON_BACK:
 					_gamepadCaptureBackDown = down;
 					if (!down && _gamepadCaptureComboActive) {
 						_gamepadCaptureWindowingActive = false;
@@ -1557,7 +1594,7 @@ bool ImGuiDora::shouldCaptureControllerEvent(const SDL_Event& event, bool* updat
 						return true;
 					}
 					return false;
-				case SDL_CONTROLLER_BUTTON_Y:
+				case DORA_GAMEPAD_BUTTON_Y:
 					if (down) {
 						_gamepadCaptureYDown = true;
 						if (gameInputFocused && _gamepadCaptureBackDown) {
@@ -1620,11 +1657,22 @@ Texture2D* ImGuiDora::createTexture(uint8_t* data, int width, int height, bgfx::
 
 void ImGuiDora::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		case SDL_EVENT_WINDOW_FOCUS_LOST:
+#else
 		case SDL_WINDOWEVENT:
-			if (event.window.event == SDL_WINDOWEVENT_FOCUS_LOST) {
+			if (event.window.event != SDL_WINDOWEVENT_FOCUS_LOST && event.window.event != SDL_WINDOWEVENT_FOCUS_GAINED) break;
+#endif
+			if (
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+				event.type == SDL_EVENT_WINDOW_FOCUS_LOST
+#else
+				event.window.event == SDL_WINDOWEVENT_FOCUS_LOST
+#endif
+			) {
 				_inputs.remove_if([](const std::any& value) {
 					const auto* input = std::any_cast<SDL_Event>(&value);
-					return input && (input->type == SDL_KEYDOWN || input->type == SDL_KEYUP);
+					return input && (input->type == DORA_EVENT_KEY_DOWN || input->type == DORA_EVENT_KEY_UP);
 				});
 				auto& io = ImGui::GetIO();
 				std::fill(std::begin(_mousePressed), std::end(_mousePressed), false);
@@ -1632,11 +1680,16 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 				io.ClearInputKeys();
 				io.ClearInputMouse();
 				io.AddFocusEvent(false);
-			} else if (event.window.event == SDL_WINDOWEVENT_FOCUS_GAINED) {
+			} else {
 				ImGui::GetIO().AddFocusEvent(true);
 			}
 			break;
-		case SDL_MOUSEWHEEL: {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			ImGui::GetIO().AddFocusEvent(true);
+			break;
+#endif
+		case DORA_EVENT_MOUSE_WHEEL: {
 			if (event.wheel.y > 0) {
 				_mouseWheel.y = 1;
 			} else if (event.wheel.y < 0) {
@@ -1649,7 +1702,7 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 			}
 			break;
 		}
-		case SDL_MOUSEBUTTONDOWN: {
+		case DORA_EVENT_MOUSE_BUTTON_DOWN: {
 			switch (event.button.button) {
 				case SDL_BUTTON_LEFT: _mousePressed[0] = true; break;
 				case SDL_BUTTON_RIGHT: _mousePressed[1] = true; break;
@@ -1657,7 +1710,7 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 			}
 			break;
 		}
-		case SDL_MOUSEBUTTONUP: {
+		case DORA_EVENT_MOUSE_BUTTON_UP: {
 			SharedDirector.getSystemScheduler()->schedule([this, event](double deltaTime) {
 				DORA_UNUSED_PARAM(deltaTime);
 				_inputs.push_back(event);
@@ -1665,7 +1718,7 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 			});
 			break;
 		}
-		case SDL_MOUSEMOTION: {
+		case DORA_EVENT_MOUSE_MOTION: {
 			if (event.motion.state == 0 && _mousePressed[0]) {
 				break;
 			}
@@ -1676,24 +1729,24 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 				s_cast<float>(event.motion.y) * visualSize.height / winSize.height);
 			break;
 		}
-		case SDL_KEYDOWN:
-		case SDL_KEYUP: {
+		case DORA_EVENT_KEY_DOWN:
+		case DORA_EVENT_KEY_UP: {
 			if (_textEditing.empty()) {
-				int key = event.key.keysym.sym & ~SDLK_SCANCODE_MASK;
+				int key = DORA_KEY_SYM(event) & ~SDLK_SCANCODE_MASK;
 				if (key != SDLK_BACKSPACE || !_backSpaceIgnore) {
 					_inputs.push_back(event);
 				}
 			}
 			break;
 		}
-		case SDL_CONTROLLERDEVICEADDED:
-		case SDL_CONTROLLERDEVICEREMOVED:
-		case SDL_CONTROLLERBUTTONDOWN:
-		case SDL_CONTROLLERBUTTONUP:
-		case SDL_CONTROLLERAXISMOTION:
+		case DORA_EVENT_GAMEPAD_ADDED:
+		case DORA_EVENT_GAMEPAD_REMOVED:
+		case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
+		case DORA_EVENT_GAMEPAD_BUTTON_UP:
+		case DORA_EVENT_GAMEPAD_AXIS_MOTION:
 			_inputs.push_back(event);
 			break;
-		case SDL_TEXTINPUT: {
+		case DORA_EVENT_TEXT_INPUT: {
 			int size = s_cast<int>(_textEditing.size());
 			if (_lastCursor < size) {
 				sendKey(SDLK_RIGHT, size - _lastCursor);
@@ -1723,16 +1776,13 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 				lastPos = stop;
 				return false;
 			});
-			SDL_Event e = {};
-			e.type = SDL_TEXTINPUT;
-			memcpy(e.text.text, event.edit.text + start, length - start + 1);
-			_inputs.push_back(e);
+			_inputs.emplace_back(std::string(event.edit.text + start, length - start));
 
 			_textEditing.clear();
 			_lastCursor = 0;
 			break;
 		}
-		case SDL_TEXTEDITING: {
+		case DORA_EVENT_TEXT_EDITING: {
 			auto newText = CodeCvt::utf8_get_characters(event.edit.text);
 			if (newText.size() == _textEditing.size()) {
 				bool changed = false;
@@ -1791,11 +1841,8 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 				lastPos = stop;
 				return false;
 			});
-			SDL_Event e = {};
-			e.type = SDL_TEXTINPUT;
-			memcpy(e.text.text, event.edit.text + start, length - start + 1);
-			_inputs.push_back(e);
-			int addCount = CodeCvt::utf8_count_characters(e.text.text);
+			_inputs.emplace_back(std::string(event.edit.text + start, length - start));
+			int addCount = CodeCvt::utf8_count_characters(std::string(event.edit.text + start, length - start).c_str());
 			_lastCursor += addCount;
 			int32_t cursor = event.edit.start;
 			if (cursor > _lastCursor) {
@@ -1817,10 +1864,14 @@ bool ImGuiDora::ImGuiTouchHandler::handle(const SDL_Event& event) {
 		return false;
 	}
 	switch (event.type) {
-		case SDL_MOUSEBUTTONDOWN:
+		case DORA_EVENT_MOUSE_BUTTON_DOWN:
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		case SDL_EVENT_FINGER_DOWN:
+#else
 		case SDL_FINGERDOWN:
 		case SDL_MULTIGESTURE:
-		case SDL_MOUSEWHEEL:
+#endif
+		case DORA_EVENT_MOUSE_WHEEL:
 			return ImGui::IsAnyItemHovered()
 				|| ImGui::IsWindowHovered(ImGuiHoveredFlags_AnyWindow)
 				|| ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);

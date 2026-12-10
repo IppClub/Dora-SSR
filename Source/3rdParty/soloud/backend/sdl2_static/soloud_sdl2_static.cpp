@@ -38,9 +38,10 @@ namespace SoLoud
 #else
 
 #include "SDL.h"
+#include <math.h>
 #include <stdint.h>
 #include <string.h>
-#include <math.h>
+#include <vector>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
 #endif
@@ -51,6 +52,9 @@ namespace SoLoud
 	{
 		SDL_AudioSpec activeAudioSpec;
 		SDL_AudioDeviceID audioDeviceID;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		SDL_AudioStream* audioStream;
+#endif
 		SoLoud::Soloud *soloud;
 		uint64_t generation;
 #ifdef __EMSCRIPTEN__
@@ -60,6 +64,17 @@ namespace SoLoud
 
 	static uint64_t gNextBackendGeneration = 0;
 
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	void soloud_sdl2static_audiomixer(void* userdata, SDL_AudioStream* stream, int additional, int total) {
+		(void)total;
+		SDL2StaticBackendData* backend = (SDL2StaticBackendData*)userdata;
+		if (!backend || backend->generation == 0 || !backend->soloud || additional <= 0) return;
+		std::vector<Uint8> buffer((size_t)additional, 0);
+		const int samples = additional / (backend->activeAudioSpec.channels * (int)sizeof(float));
+		backend->soloud->mix((float*)buffer.data(), samples);
+		SDL_PutAudioStreamData(stream, buffer.data(), additional);
+	}
+#else
 	void soloud_sdl2static_audiomixer(void *userdata, Uint8 *stream, int len)
 	{
 		SDL2StaticBackendData *backend = (SDL2StaticBackendData *)userdata;
@@ -80,6 +95,7 @@ namespace SoLoud
 			backend->soloud->mixSigned16(buf, samples);
 		}
 	}
+#endif
 
 	static void soloud_sdl2static_deinit(SoLoud::Soloud *aSoloud)
 	{
@@ -90,6 +106,16 @@ namespace SoLoud
 		MAIN_THREAD_EM_ASM({ Module.doraLegacyAudio?.dispose(); });
 		SDL_free(backend->webBuffer);
 #endif
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		if (backend->audioStream) {
+			SDL_LockAudioStream(backend->audioStream);
+			backend->generation = 0;
+			backend->soloud = NULL;
+			SDL_UnlockAudioStream(backend->audioStream);
+			SDL_DestroyAudioStream(backend->audioStream);
+			backend->audioStream = NULL;
+		}
+#else
 		if (backend->audioDeviceID)
 		{
 			// SDL holds the device lock while invoking the callback. Taking it here
@@ -101,6 +127,7 @@ namespace SoLoud
 			SDL_CloseAudioDevice(backend->audioDeviceID);
 			backend->audioDeviceID = 0;
 		}
+#endif
 		aSoloud->mBackendData = NULL;
 		delete backend;
 	}
@@ -179,7 +206,11 @@ namespace SoLoud
 #else
 		if (!SDL_WasInit(SDL_INIT_AUDIO))
 		{
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (!SDL_InitSubSystem(SDL_INIT_AUDIO))
+#else
 			if (SDL_InitSubSystem(SDL_INIT_AUDIO) < 0)
+#endif
 			{
 				return UNKNOWN_ERROR;
 			}
@@ -193,12 +224,28 @@ namespace SoLoud
 		SDL_AudioSpec as;
 		memset(&as, 0, sizeof(as));
 		as.freq = aSamplerate;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		as.format = SDL_AUDIO_F32;
+#else
 		as.format = AUDIO_F32;
+#endif
 		as.channels = aChannels;
+#if !SDL_VERSION_ATLEAST(3, 0, 0)
 		as.samples = aBuffer;
 		as.callback = soloud_sdl2static_audiomixer;
 		as.userdata = backend;
+#endif
 
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		backend->activeAudioSpec = as;
+		backend->audioStream = SDL_OpenAudioDeviceStream(
+			SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &as, soloud_sdl2static_audiomixer, backend);
+		if (!backend->audioStream) {
+			delete backend;
+			return UNKNOWN_ERROR;
+		}
+		aSoloud->postinit_internal(as.freq, aBuffer, aFlags, as.channels);
+#else
 		backend->audioDeviceID = SDL_OpenAudioDevice(NULL, 0, &as, &backend->activeAudioSpec, SDL_AUDIO_ALLOW_ANY_CHANGE & ~(SDL_AUDIO_ALLOW_FORMAT_CHANGE | SDL_AUDIO_ALLOW_CHANNELS_CHANGE));
 		if (backend->audioDeviceID == 0)
 		{
@@ -210,16 +257,21 @@ namespace SoLoud
 				return UNKNOWN_ERROR;
 			}
 		}
-
 		aSoloud->postinit_internal(backend->activeAudioSpec.freq, backend->activeAudioSpec.samples, aFlags, backend->activeAudioSpec.channels);
+#endif
 
 		aSoloud->mBackendData = backend;
 		aSoloud->mBackendCleanupFunc = soloud_sdl2static_deinit;
 
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		SDL_ResumeAudioStreamDevice(backend->audioStream);
+		aSoloud->mBackendString = "SDL3 (static)";
+#else
 		SDL_PauseAudioDevice(backend->audioDeviceID, 0);
 		aSoloud->mBackendString = "SDL2 (static)";
+#endif
 		return 0;
 #endif
-	}	
+		}
 };
 #endif

@@ -15,6 +15,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Scheduler.h"
 #include "Event/Event.h"
 
+#include "Basic/SDLCompat.h"
 #include "SDL.h"
 #if BX_PLATFORM_EMSCRIPTEN
 #include <emscripten.h>
@@ -29,12 +30,12 @@ static void setWebIMEActive(bool active, bool focus) {
 #endif
 
 Keyboard::Keyboard()
-	: _oldCodeStates(SDL_NUM_SCANCODES, false)
-	, _newCodeStates(SDL_NUM_SCANCODES, false)
-	, _oldKeyStates(SDL_NUM_SCANCODES, false)
-	, _newKeyStates(SDL_NUM_SCANCODES, false)
-	, _keyNames(SDL_NUM_SCANCODES)
-	, _codeNames(SDL_NUM_SCANCODES) {
+	: _oldCodeStates(DORA_SDL_SCANCODE_COUNT, false)
+	, _newCodeStates(DORA_SDL_SCANCODE_COUNT, false)
+	, _oldKeyStates(DORA_SDL_SCANCODE_COUNT, false)
+	, _newKeyStates(DORA_SDL_SCANCODE_COUNT, false)
+	, _keyNames(DORA_SDL_SCANCODE_COUNT)
+	, _codeNames(DORA_SDL_SCANCODE_COUNT) {
 }
 
 Keyboard::~Keyboard() { }
@@ -46,12 +47,12 @@ bool Keyboard::init() {
 	_keyNames[SDLK_TAB] = "Tab"s;
 	_keyNames[SDLK_SPACE] = "Space"s;
 	_keyNames[SDLK_EXCLAIM] = "!"s;
-	_keyNames[SDLK_QUOTEDBL] = "\""s;
+	_keyNames[DORA_SDLK_QUOTEDBL] = "\""s;
 	_keyNames[SDLK_HASH] = "#"s;
 	_keyNames[SDLK_PERCENT] = "%"s;
 	_keyNames[SDLK_DOLLAR] = "$"s;
 	_keyNames[SDLK_AMPERSAND] = "&"s;
-	_keyNames[SDLK_QUOTE] = "\'"s;
+	_keyNames[DORA_SDLK_QUOTE] = "\'"s;
 	_keyNames[SDLK_LEFTPAREN] = "("s;
 	_keyNames[SDLK_RIGHTPAREN] = ")"s;
 	_keyNames[SDLK_ASTERISK] = "*"s;
@@ -83,38 +84,38 @@ bool Keyboard::init() {
 	_keyNames[SDLK_RIGHTBRACKET] = "]"s;
 	_keyNames[SDLK_CARET] = "^"s;
 	_keyNames[SDLK_UNDERSCORE] = "_"s;
-	_keyNames[SDLK_BACKQUOTE] = "`"s;
+	_keyNames[DORA_SDLK_BACKQUOTE] = "`"s;
 
-	_keyNames[SDLK_a] = "A"s;
-	_keyNames[SDLK_b] = "B"s;
-	_keyNames[SDLK_c] = "C"s;
-	_keyNames[SDLK_d] = "D"s;
-	_keyNames[SDLK_e] = "E"s;
-	_keyNames[SDLK_f] = "F"s;
-	_keyNames[SDLK_g] = "G"s;
-	_keyNames[SDLK_h] = "H"s;
-	_keyNames[SDLK_i] = "I"s;
-	_keyNames[SDLK_j] = "J"s;
-	_keyNames[SDLK_k] = "K"s;
-	_keyNames[SDLK_l] = "L"s;
-	_keyNames[SDLK_m] = "M"s;
-	_keyNames[SDLK_n] = "N"s;
-	_keyNames[SDLK_o] = "O"s;
-	_keyNames[SDLK_p] = "P"s;
-	_keyNames[SDLK_q] = "Q"s;
-	_keyNames[SDLK_r] = "R"s;
-	_keyNames[SDLK_s] = "S"s;
-	_keyNames[SDLK_t] = "T"s;
-	_keyNames[SDLK_u] = "U"s;
-	_keyNames[SDLK_v] = "V"s;
-	_keyNames[SDLK_w] = "W"s;
-	_keyNames[SDLK_x] = "X"s;
-	_keyNames[SDLK_y] = "Y"s;
-	_keyNames[SDLK_z] = "Z"s;
+	_keyNames[DORA_SDLK_a] = "A"s;
+	_keyNames[DORA_SDLK_b] = "B"s;
+	_keyNames[DORA_SDLK_c] = "C"s;
+	_keyNames[DORA_SDLK_d] = "D"s;
+	_keyNames[DORA_SDLK_e] = "E"s;
+	_keyNames[DORA_SDLK_f] = "F"s;
+	_keyNames[DORA_SDLK_g] = "G"s;
+	_keyNames[DORA_SDLK_h] = "H"s;
+	_keyNames[DORA_SDLK_i] = "I"s;
+	_keyNames[DORA_SDLK_j] = "J"s;
+	_keyNames[DORA_SDLK_k] = "K"s;
+	_keyNames[DORA_SDLK_l] = "L"s;
+	_keyNames[DORA_SDLK_m] = "M"s;
+	_keyNames[DORA_SDLK_n] = "N"s;
+	_keyNames[DORA_SDLK_o] = "O"s;
+	_keyNames[DORA_SDLK_p] = "P"s;
+	_keyNames[DORA_SDLK_q] = "Q"s;
+	_keyNames[DORA_SDLK_r] = "R"s;
+	_keyNames[DORA_SDLK_s] = "S"s;
+	_keyNames[DORA_SDLK_t] = "T"s;
+	_keyNames[DORA_SDLK_u] = "U"s;
+	_keyNames[DORA_SDLK_v] = "V"s;
+	_keyNames[DORA_SDLK_w] = "W"s;
+	_keyNames[DORA_SDLK_x] = "X"s;
+	_keyNames[DORA_SDLK_y] = "Y"s;
+	_keyNames[DORA_SDLK_z] = "Z"s;
 
 	_keyNames[SDLK_DELETE] = "Delete"s;
 
-	for (int i = 0; i < SDL_NUM_SCANCODES; i++) {
+	for (int i = 0; i < DORA_SDL_SCANCODE_COUNT; i++) {
 		if (!_keyNames[i].empty()) {
 			_keyMap[_keyNames[i]] = i;
 		}
@@ -178,7 +179,7 @@ bool Keyboard::init() {
 	_codeNames[SDL_SCANCODE_RALT] = "RAlt"s;
 	_codeNames[SDL_SCANCODE_RGUI] = "RGui"s;
 
-	for (int i = 0; i < SDL_NUM_SCANCODES; i++) {
+	for (int i = 0; i < DORA_SDL_SCANCODE_COUNT; i++) {
 		if (!_codeNames[i].empty()) {
 			_codeMap[_codeNames[i]] = i;
 		}
@@ -201,7 +202,7 @@ void Keyboard::clearChanges() {
 }
 
 void Keyboard::clearStates() {
-	for (int key = 0; key < SDL_NUM_SCANCODES; ++key) {
+	for (int key = 0; key < DORA_SDL_SCANCODE_COUNT; ++key) {
 		if (_newCodeStates[key] && !_codeNames[key].empty()) {
 			EventArgs<Slice> keyUp("KeyUp"_slice, _codeNames[key]);
 			handler(&keyUp);
@@ -225,16 +226,16 @@ void Keyboard::attachIME(const KeyboardHandler& handler, bool showScreenKeyboard
 	} else {
 		SharedApplication.invokeInRender([showScreenKeyboard]() {
 			if (showScreenKeyboard) {
-				SDL_StartTextInput();
+				DORA_SDL_START_TEXT_INPUT();
 			} else {
 				const char* previousHint = SDL_GetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD);
 				const bool hadPreviousHint = previousHint != nullptr;
 				const std::string previousValue = previousHint ? previousHint : "";
 				// Match SDL's initial state: accept text events without opening the
 				// mobile screen keyboard or keeping Android's DummyEdit focused.
-				SDL_StopTextInput();
+				DORA_SDL_STOP_TEXT_INPUT();
 				SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, "0");
-				SDL_StartTextInput();
+				DORA_SDL_START_TEXT_INPUT();
 				if (hadPreviousHint)
 					SDL_SetHint(SDL_HINT_ENABLE_SCREEN_KEYBOARD, previousValue.c_str());
 				else
@@ -256,7 +257,7 @@ void Keyboard::detachIME() {
 		_imeHandler(&detachEvent);
 		_imeHandler = nullptr;
 		SharedApplication.invokeInRender([] {
-			SDL_StopTextInput();
+			DORA_SDL_STOP_TEXT_INPUT();
 #if BX_PLATFORM_EMSCRIPTEN
 			setWebIMEActive(false, false);
 #endif
@@ -277,7 +278,7 @@ void Keyboard::updateIMEPosHint(const Vec2& winPos) {
 #endif
 	SDL_Rect rc = {s_cast<int>(winPos.x), s_cast<int>(winPos.y) + offsetY, 0, 0};
 	SharedApplication.invokeInRender([rc]() {
-		SDL_SetTextInputRect(c_cast<SDL_Rect*>(&rc));
+		DORA_SDL_SET_TEXT_INPUT_AREA(c_cast<SDL_Rect*>(&rc));
 #if BX_PLATFORM_EMSCRIPTEN
 		EM_ASM({ Module['doraWebPlatform']?.setIMEPosition($0, $1); }, rc.x, rc.y);
 #endif
@@ -286,15 +287,15 @@ void Keyboard::updateIMEPosHint(const Vec2& winPos) {
 
 void Keyboard::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
-		case SDL_KEYDOWN: {
-			if (event.key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {
-				int key = event.key.keysym.scancode;
+		case DORA_SDL_EVENT_KEY_DOWN: {
+			if (DORA_SDL_KEY_SCANCODE(event) != SDL_SCANCODE_UNKNOWN) {
+				int key = DORA_SDL_KEY_SCANCODE(event);
 				Slice name = _codeNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newCodeStates[key];
 					_newCodeStates[key] = true;
 					if (!oldDown && event.key.repeat == 0) {
-						_changedKeys.push_back(event.key.keysym.sym);
+						_changedKeys.push_back(DORA_SDL_KEY_SYM(event));
 						EventArgs<Slice> keyDown("KeyDown"_slice, name);
 						handler(&keyDown);
 					} else if (event.key.repeat != 0) {
@@ -305,14 +306,14 @@ void Keyboard::handleEvent(const SDL_Event& event) {
 					handler(&keyPressed);
 				}
 			}
-			if (event.key.keysym.sym != SDLK_UNKNOWN && event.key.keysym.sym < SDL_NUM_SCANCODES) {
-				int key = event.key.keysym.sym;
+			if (DORA_SDL_KEY_SYM(event) != SDLK_UNKNOWN && DORA_SDL_KEY_SYM(event) < DORA_SDL_SCANCODE_COUNT) {
+				int key = DORA_SDL_KEY_SYM(event);
 				Slice name = _keyNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newKeyStates[key];
 					_newKeyStates[key] = true;
 					if (!oldDown && event.key.repeat == 0) {
-						_changedKeys.push_back(event.key.keysym.sym);
+						_changedKeys.push_back(DORA_SDL_KEY_SYM(event));
 						EventArgs<Slice> keyDown("KeyDown"_slice, name);
 						handler(&keyDown);
 					} else if (event.key.repeat != 0) {
@@ -325,28 +326,28 @@ void Keyboard::handleEvent(const SDL_Event& event) {
 			}
 			break;
 		}
-		case SDL_KEYUP: {
-			if (event.key.keysym.scancode != SDL_SCANCODE_UNKNOWN) {
-				int key = event.key.keysym.scancode;
+		case DORA_SDL_EVENT_KEY_UP: {
+			if (DORA_SDL_KEY_SCANCODE(event) != SDL_SCANCODE_UNKNOWN) {
+				int key = DORA_SDL_KEY_SCANCODE(event);
 				Slice name = _codeNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newCodeStates[key];
 					_newCodeStates[key] = false;
 					if (oldDown) {
-						_changedKeys.push_back(event.key.keysym.sym);
+						_changedKeys.push_back(DORA_SDL_KEY_SYM(event));
 						EventArgs<Slice> keyUp("KeyUp"_slice, name);
 						handler(&keyUp);
 					}
 				}
 			}
-			if (event.key.keysym.sym != SDLK_UNKNOWN && event.key.keysym.sym < SDL_NUM_SCANCODES) {
-				int key = event.key.keysym.sym;
+			if (DORA_SDL_KEY_SYM(event) != SDLK_UNKNOWN && DORA_SDL_KEY_SYM(event) < DORA_SDL_SCANCODE_COUNT) {
+				int key = DORA_SDL_KEY_SYM(event);
 				Slice name = _keyNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newKeyStates[key];
 					_newKeyStates[key] = false;
 					if (oldDown) {
-						_changedKeys.push_back(event.key.keysym.sym);
+						_changedKeys.push_back(DORA_SDL_KEY_SYM(event));
 						EventArgs<Slice> keyUp("KeyUp"_slice, name);
 						handler(&keyUp);
 					}
@@ -354,13 +355,13 @@ void Keyboard::handleEvent(const SDL_Event& event) {
 			}
 			break;
 		}
-		case SDL_TEXTINPUT: {
+		case DORA_SDL_EVENT_TEXT_INPUT: {
 			Slice text(event.text.text);
 			EventArgs<Slice> textInput("TextInput"_slice, text);
 			_imeHandler(&textInput);
 			break;
 		}
-		case SDL_TEXTEDITING: {
+		case DORA_SDL_EVENT_TEXT_EDITING: {
 			Slice text(event.edit.text);
 			EventArgs<Slice, int, int> textEditing("TextEditing"_slice, text, event.edit.start, event.edit.length);
 			_imeHandler(&textEditing);
