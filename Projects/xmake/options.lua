@@ -4,6 +4,12 @@ option("dora_host_tools_only")
     set_description("Load only the bundled Lua host/generator targets, without engine toolchains")
 option_end()
 
+option("sdl2")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Build against the vendored SDL2 instead of the default SDL3")
+option_end()
+
 option("dora_native_tests")
     set_default(false)
     set_showmenu(true)

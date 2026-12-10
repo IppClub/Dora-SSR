@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Input/Mouse.h"
 
+#include "Basic/Application.h"
 #include "Basic/Director.h"
 #include "Input/TouchDispather.h"
 
@@ -26,11 +27,19 @@ Vec2 Mouse::getDelta() {
 }
 
 bool Mouse::isRelativeMode() {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	return SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow());
+#else
 	return SDL_GetRelativeMouseMode() == SDL_TRUE;
+#endif
 }
 
 void Mouse::setRelativeMode(bool enabled) {
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+	SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), enabled);
+#else
 	SDL_SetRelativeMouseMode(enabled ? SDL_TRUE : SDL_FALSE);
+#endif
 }
 
 bool Mouse::isLeftButtonPressed() {
