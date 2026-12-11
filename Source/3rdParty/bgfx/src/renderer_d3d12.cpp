@@ -6652,7 +6652,9 @@ namespace bgfx { namespace d3d12
 
 					prim = s_primInfo[Topology::Count]; // Force primitive type update.
 
-					submitBlit(bs, view);
+					// Blit keys use the remapped view order, not the original view ID.
+					const ViewId blitView = ViewId((encodedKey & kSortKeyViewMask) >> kSortKeyViewBitShift);
+					submitBlit(bs, blitView);
 				}
 
 				if (isCompute)
