@@ -693,13 +693,11 @@ std::string HttpServer::getStaticCacheControl(String requestPath) {
 }
 
 void HttpServer::setAuthToken(String var) {
+	std::lock_guard<std::mutex> lock(_authMutex);
 	_authToken = var.toString();
 	_authSessionId.clear();
 	_authSessionSecret.clear();
-	{
-		std::lock_guard<std::mutex> lock(_authNonceMutex);
-		_authNonces.clear();
-	}
+	_authNonces.clear();
 	if (_authToken.empty()) {
 		_authTokenHasExpiry = false;
 	} else {
@@ -719,7 +717,8 @@ const std::string& HttpServer::getAuthToken() const noexcept {
 	return _authToken;
 }
 
-bool HttpServer::isAuthorized(const Request& req) {
+bool HttpServer::isAuthorized(const Request& req, std::string* staticToken) {
+	std::lock_guard<std::mutex> lock(_authMutex);
 	if (_authToken.empty()) {
 		return false;
 	}
@@ -763,53 +762,32 @@ bool HttpServer::isAuthorized(const Request& req) {
 		if (!constant_time_equal(expected, signatureHeader->toString())) {
 			return false;
 		}
-		{
-			std::lock_guard<std::mutex> lock(_authNonceMutex);
-			auto cutoff = std::chrono::steady_clock::now() - std::chrono::seconds(AuthSignatureTTLSeconds);
-			for (auto it = _authNonces.begin(); it != _authNonces.end();) {
-				if (it->second < cutoff) {
-					it = _authNonces.erase(it);
-				} else {
-					++it;
-				}
-			}
-			if (_authNonces.find(nonce) != _authNonces.end()) {
-				return false;
-			}
-			_authNonces.emplace(nonce, std::chrono::steady_clock::now());
-		}
+		if (!rememberAuthNonce(nonce)) return false;
 	} else if (!has_valid_auth(req, _authToken)) {
 		return false;
 	}
 	if (_authTokenHasExpiry) {
 		_authTokenExpiry = std::chrono::steady_clock::now() + std::chrono::seconds(AuthTokenTTLSeconds);
 	}
+	if (staticToken) *staticToken = makeStaticToken(req);
 	return true;
 }
 
-bool HttpServer::isTokenValid(const std::string& token) {
-	if (_authToken.empty()) {
-		return false;
+bool HttpServer::rememberAuthNonce(const std::string& nonce) {
+	const auto now = std::chrono::steady_clock::now();
+	const auto cutoff = now - std::chrono::seconds(AuthSignatureTTLSeconds);
+	for (auto it = _authNonces.begin(); it != _authNonces.end();) {
+		if (it->second < cutoff) {
+			it = _authNonces.erase(it);
+		} else {
+			++it;
+		}
 	}
-	if (_authTokenHasExpiry && std::chrono::steady_clock::now() > _authTokenExpiry) {
-		_authToken.clear();
-		_authSessionId.clear();
-		_authSessionSecret.clear();
-		_authTokenHasExpiry = false;
-		return false;
-	}
-	if (!_authSessionId.empty()) {
-		return false;
-	} else if (!constant_time_equal(token, _authToken)) {
-		return false;
-	}
-	if (_authTokenHasExpiry) {
-		_authTokenExpiry = std::chrono::steady_clock::now() + std::chrono::seconds(AuthTokenTTLSeconds);
-	}
-	return true;
+	return _authNonces.emplace(nonce, now).second;
 }
 
 bool HttpServer::isWebSocketAuthorized(const std::string& resource) {
+	std::lock_guard<std::mutex> lock(_authMutex);
 	if (_authToken.empty()) {
 		return false;
 	}
@@ -822,7 +800,11 @@ bool HttpServer::isWebSocketAuthorized(const std::string& resource) {
 	}
 	if (_authSessionId.empty()) {
 		auto token = get_query_param(resource, "auth"s);
-		return isTokenValid(token);
+		if (!constant_time_equal(token, _authToken)) return false;
+		if (_authTokenHasExpiry) {
+			_authTokenExpiry = std::chrono::steady_clock::now() + std::chrono::seconds(AuthTokenTTLSeconds);
+		}
+		return true;
 	}
 	auto params = parse_query_pairs(resource);
 	std::string sessionId;
@@ -877,21 +859,7 @@ bool HttpServer::isWebSocketAuthorized(const std::string& resource) {
 	if (!constant_time_equal(expected, signature)) {
 		return false;
 	}
-	{
-		std::lock_guard<std::mutex> lock(_authNonceMutex);
-		auto cutoff = std::chrono::steady_clock::now() - std::chrono::seconds(AuthSignatureTTLSeconds);
-		for (auto it = _authNonces.begin(); it != _authNonces.end();) {
-			if (it->second < cutoff) {
-				it = _authNonces.erase(it);
-			} else {
-				++it;
-			}
-		}
-		if (_authNonces.find(nonce) != _authNonces.end()) {
-			return false;
-		}
-		_authNonces.emplace(nonce, std::chrono::steady_clock::now());
-	}
+	if (!rememberAuthNonce(nonce)) return false;
 	if (_authTokenHasExpiry) {
 		_authTokenExpiry = std::chrono::steady_clock::now() + std::chrono::seconds(AuthTokenTTLSeconds);
 	}
@@ -1011,6 +979,43 @@ static std::string_view trim_http_token(std::string_view value) {
 	return value;
 }
 
+static constexpr auto StaticSessionCookie = "DoraStaticSession="sv;
+
+std::string HttpServer::makeStaticToken(const Request& req) const {
+	auto host = find_header(req, "Host"_slice);
+	if (!host) return {};
+	// Bind the credential to this HTTP authority and keep it separate from
+	// the signatures accepted by the HTTP API and WebSocket handshake.
+	return hmac_sha256_hex(_authToken, "Dora static session\n"s + HttpPolicy::lowerAscii(host->toString()));
+}
+
+bool HttpServer::isStaticAuthorized(const Request& req) {
+	auto cookie = find_header(req, "Cookie"_slice);
+	if (!cookie) return false;
+	auto origin = find_header(req, "Origin"_slice);
+	auto fetchSite = find_header(req, "Sec-Fetch-Site"_slice);
+	auto host = find_header(req, "Host"_slice);
+	if ((fetchSite && *fetchSite != "same-origin"_slice)
+		|| (origin && (!host || !HttpPolicy::sameHttpOrigin(host->toString(), origin->toString(), _httpPort)))) {
+		return false;
+	}
+	const auto header = cookie->toString();
+	auto pairs = std::string_view(header);
+	while (!pairs.empty()) {
+		auto separator = pairs.find(';');
+		auto pair = trim_http_token(pairs.substr(0, separator));
+		if (pair.starts_with(StaticSessionCookie)) {
+			std::lock_guard<std::mutex> lock(_authMutex);
+			if (_authToken.empty() || (_authTokenHasExpiry && std::chrono::steady_clock::now() > _authTokenExpiry)) return false;
+			auto expected = makeStaticToken(req);
+			return !expected.empty() && constant_time_equal(pair.substr(StaticSessionCookie.size()), expected);
+		}
+		if (separator == std::string_view::npos) break;
+		pairs.remove_prefix(separator + 1);
+	}
+	return false;
+}
+
 static bool token_equals_ignore_case(std::string_view left, std::string_view right) {
 	return left.size() == right.size() && std::equal(left.begin(), left.end(), right.begin(), [](char a, char b) {
 		return std::tolower(s_cast<unsigned char>(a)) == std::tolower(s_cast<unsigned char>(b));
@@ -1090,22 +1095,57 @@ static std::optional<std::string> gzip_compress(std::string_view content) {
 
 using StaticContent = HttpPolicy::StaticContent;
 
+struct StaticFile {
+	std::string original;
+	std::string precompressed;
+
+	explicit operator bool() const { return !original.empty() || !precompressed.empty(); }
+};
+
+// Public requests only resolve files in the configured physical web root.
+// Never use Content's implicit workspace, asset or project search paths here.
+static StaticFile resolvePublicStaticFile(const std::string& directory, const std::string& relativePath) {
+	if (directory.empty()) return {};
+	auto relative = HttpUpload::fromUtf8(relativePath);
+	if (relative.has_root_path()) return {};
+	for (const auto& part : relative) {
+		auto name = HttpUpload::utf8(part);
+		if (name.starts_with('.') || name == "dora-ready") return {};
+	}
+	std::error_code error;
+	auto directoryPath = HttpUpload::fromUtf8(directory);
+	if (fs::is_symlink(directoryPath, error) || error) return {};
+	auto root = fs::canonical(directoryPath, error);
+	if (error) return {};
+	auto resolve = [&](const fs::path& candidate) -> std::string {
+		auto file = fs::canonical(root / candidate, error);
+		if (error || !HttpUpload::contained(root, file) || !fs::is_regular_file(file, error) || error) return {};
+		return HttpUpload::utf8(file);
+	};
+	return {resolve(relative), resolve(HttpUpload::fromUtf8(relativePath + ".gz"))};
+}
+
 // Resolve the original once so a companion cannot come from another Content
 // search path. Content handles disk files, ZIP mounts and Android APK assets.
-static StaticContent loadStaticContent(const std::string& path, bool useGzip) {
-	if (!SharedContent.exist(path)) {
-		auto companion = SharedContent.getFullPath(path + ".gz");
-		auto packed = SharedContent.loadUnsafe(companion);
+static StaticFile resolveStaticFile(const std::string& path) {
+	auto file = SharedContent.exist(path) ? SharedContent.getFullPath(path) : ""s;
+	auto companion = (file.empty() ? path : file) + ".gz";
+	if (SharedContent.exist(companion)) companion = SharedContent.getFullPath(companion);
+	else companion.clear();
+	return {std::move(file), std::move(companion)};
+}
+
+static StaticContent loadStaticContent(const StaticFile& file, bool useGzip) {
+	if (file.original.empty()) {
+		auto packed = SharedContent.loadUnsafe(file.precompressed);
 		if (useGzip && HttpPolicy::isPrecompressedGzip(packed)) return {std::move(packed), true};
 		if (auto data = HttpPolicy::decodePrecompressedGzip(packed)) return {std::move(*data), false};
 		return {};
 	}
-	auto file = SharedContent.getFullPath(path);
-	auto data = SharedContent.loadUnsafe(file);
+	auto data = SharedContent.loadUnsafe(file.original);
 	if (!useGzip || data.empty()) return {std::move(data), false};
-	auto companion = file + ".gz";
-	if (SharedContent.exist(companion)) {
-		auto packed = SharedContent.loadUnsafe(companion);
+	if (!file.precompressed.empty()) {
+		auto packed = SharedContent.loadUnsafe(file.precompressed);
 		if (HttpPolicy::matchesPrecompressedGzip(data, packed)) return {std::move(packed), true};
 	}
 	// Custom/development assets need no build step. Retain the existing gzip
@@ -1249,10 +1289,21 @@ bool HttpServer::start(int port) {
 		// the actual request must still authenticate before reaching a handler.
 		auto origin = find_header(request, "Origin"_slice);
 		auto fetchSite = find_header(request, "Sec-Fetch-Site"_slice);
-		// GET APIs (notably synchronous compiler reads) are protected too.
-		// Only static navigation/bootstrap reads may be public without Origin.
-		const bool publicRead = (nativeRequest->method == DORA_XRT_HTTP_METHOD_GET || nativeRequest->method == DORA_XRT_HTTP_METHOD_HEAD)
+		const bool readMethod = nativeRequest->method == DORA_XRT_HTTP_METHOD_GET || nativeRequest->method == DORA_XRT_HTTP_METHOD_HEAD;
+		const bool staticRead = readMethod
 			&& std::none_of(self->_gets.begin(), self->_gets.end(), [&](const auto& route) { return route_matches(route.pattern, path); });
+		std::string requestPath;
+		StaticFile publicFile;
+		if (readMethod) {
+			requestPath.resize(path.size() + 1);
+			size_t decodedLength = 0;
+			if (!DoraXrtPercentDecode(path.data(), path.size(), requestPath.data(), requestPath.size(), &decodedLength, false)) return false;
+			requestPath.resize(decodedLength);
+			if (!valid_static_path(requestPath)) return false;
+			if (requestPath.back() == '/') requestPath += "index.html";
+			if (staticRead) publicFile = resolvePublicStaticFile(self->_wwwPath, requestPath.substr(1));
+		}
+		const bool publicRead = static_cast<bool>(publicFile);
 		auto fetchMode = find_header(request, "Sec-Fetch-Mode"_slice);
 		auto fetchDest = find_header(request, "Sec-Fetch-Dest"_slice);
 		const bool documentNavigation = fetchMode && fetchDest && *fetchMode == "navigate"_slice && *fetchDest == "document"_slice;
@@ -1264,8 +1315,13 @@ bool HttpServer::start(int port) {
 			&& HttpPolicy::sameHttpOrigin(host->toString(), origin->toString(), self->_httpPort);
 		const bool authenticationRequired = HttpPolicy::needsAuthentication(access, publicRead,
 			origin.has_value() && !sameOriginBootstrap, fetchSite ? fetchSite->toString() : ""s, documentNavigation);
-		DoraXrtHttpServerResponseSetHeader(nativeResponse, "Vary", "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest");
-		if (authenticationRequired || path == "/native-game/sign") DoraXrtHttpServerResponseSetHeader(nativeResponse, "Cache-Control", "no-store");
+		const bool privateStaticRead = staticRead && !publicRead;
+		DoraXrtHttpServerResponseSetHeader(nativeResponse, "Vary", privateStaticRead
+			? "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest, Cookie"
+			: "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest");
+		const bool staticSessionRequest = nativeRequest->method == DORA_XRT_HTTP_METHOD_POST && path == "/static-session"sv;
+		if (authenticationRequired || privateStaticRead || staticSessionRequest || path == "/native-game/sign")
+			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Cache-Control", "no-store");
 		if (origin) {
 			auto value = origin->toString();
 			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Access-Control-Allow-Origin", value.c_str());
@@ -1273,11 +1329,22 @@ bool HttpServer::start(int port) {
 			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Access-Control-Allow-Headers", "Content-Type, Authorization, X-Dora-Auth, If-None-Match, Range, X-Dora-Session, X-Dora-Timestamp, X-Dora-Nonce, X-Dora-Signature");
 			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Access-Control-Expose-Headers", "ETag, Content-Range, Retry-After");
 		}
+		std::string staticToken;
 		if (nativeRequest->method != DORA_XRT_HTTP_METHOD_OPTIONS
 			&& path != "/auth"sv && path != "/auth/confirm"sv
 			&& authenticationRequired
-			&& !nativeRequest->uploadAuthorized && !self->isAuthorized(request)) {
+			&& !nativeRequest->uploadAuthorized
+			&& !(staticRead && self->isStaticAuthorized(request))
+			&& !self->isAuthorized(request, staticSessionRequest ? &staticToken : nullptr)) {
 			set_unauthorized(nativeResponse);
+			return true;
+		}
+		if (staticSessionRequest) {
+			if (!staticToken.empty()) {
+				const auto cookie = fmt::format("{}{}; Path=/; HttpOnly; SameSite=Strict", StaticSessionCookie, staticToken);
+				DoraXrtHttpServerResponseSetHeader(nativeResponse, "Set-Cookie", cookie.c_str());
+			}
+			set_response(nativeResponse, 204, {}, {});
 			return true;
 		}
 		const bool gzipAccepted = accepts_gzip(request);
@@ -1291,7 +1358,7 @@ bool HttpServer::start(int port) {
 			set_response(nativeResponse, 200, {}, {});
 			return true;
 		}
-		if (nativeRequest->method == DORA_XRT_HTTP_METHOD_GET || nativeRequest->method == DORA_XRT_HTTP_METHOD_HEAD) {
+		if (readMethod) {
 			if (nativeRequest->method == DORA_XRT_HTTP_METHOD_GET) {
 				for (const auto& route : self->_gets) {
 					if (!route_matches(route.pattern, path)) continue;
@@ -1306,33 +1373,19 @@ bool HttpServer::start(int port) {
 					return true;
 				}
 			}
-			std::string decodedPath(path.size() + 1, '\0');
-			size_t decodedLength = 0;
-			if (!DoraXrtPercentDecode(path.data(), path.size(), decodedPath.data(), decodedPath.size(), &decodedLength, false)) return false;
-			decodedPath.resize(decodedLength);
-			if (!valid_static_path(decodedPath)) return false;
-			if (decodedPath.back() == '/') decodedPath += "index.html";
-			auto requestPath = decodedPath;
-			decodedPath.erase(decodedPath.begin());
-			auto exists = [](const std::string& file) { return SharedContent.exist(file) || SharedContent.exist(file + ".gz"); };
-			if (!exists(decodedPath)) {
-				bool found = false;
-				if (!self->_wwwPath.empty()) {
-					auto checkPath = Path::concat({self->_wwwPath, decodedPath});
-					if (exists(checkPath)) { decodedPath = checkPath; found = true; }
-				}
-				if (!found) {
-					auto checkPath = Path::concat({SharedContent.getWritablePath(), decodedPath});
-					if (exists(checkPath)) { decodedPath = checkPath; found = true; }
-				}
-				if (!found) return false;
+			auto relativePath = requestPath.substr(1);
+			auto file = std::move(publicFile);
+			if (!file) {
+				file = resolveStaticFile(relativePath);
+				if (!file && !self->_wwwPath.empty()) file = resolveStaticFile(Path::concat({self->_wwwPath, relativePath}));
+				if (!file) file = resolveStaticFile(Path::concat({SharedContent.getWritablePath(), relativePath}));
+				if (!file) return false;
 			}
-			const auto* contentType = content_type_for_path(decodedPath);
-			const bool compressible = is_compressible_content_type(contentType)
-				|| !SharedContent.exist(decodedPath);
+			const auto* contentType = content_type_for_path(relativePath);
+			const bool compressible = is_compressible_content_type(contentType) || file.original.empty();
 			const bool useGzip = compressible && !find_header(request, "Range"_slice) && accepts_gzip(request);
 			auto pending = std::make_shared<PendingLogicResult<StaticContent>>();
-			SharedContent.getThread()->run([pending, file = decodedPath, useGzip]() {
+			SharedContent.getThread()->run([pending, file = std::move(file), useGzip]() {
 				if (pending->isCancelled()) return;
 				StaticContent result = loadStaticContent(file, useGzip);
 				if (!pending->isCancelled()) pending->complete(std::move(result));
@@ -1346,9 +1399,11 @@ bool HttpServer::start(int port) {
 			const auto etag = fmt::format("\"{:08x}-{}{}\"",
 				crc32(0, r_cast<const Bytef*>(content->data.data()), s_cast<uInt>(content->data.size())),
 				content->data.size(), content->gzipEncoded ? "-g"sv : ""sv);
-			auto cacheControl = authenticationRequired ? "no-store"s : self->getStaticCacheControl(requestPath);
+			auto cacheControl = authenticationRequired || !publicRead ? "no-store"s : self->getStaticCacheControl(requestPath);
 			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Content-Type", contentType);
-			if (compressible) DoraXrtHttpServerResponseSetHeader(nativeResponse, "Vary", "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest, Accept-Encoding");
+			if (compressible) DoraXrtHttpServerResponseSetHeader(nativeResponse, "Vary", privateStaticRead
+				? "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest, Cookie, Accept-Encoding"
+				: "Origin, Sec-Fetch-Site, Sec-Fetch-Mode, Sec-Fetch-Dest, Accept-Encoding");
 			if (content->gzipEncoded) DoraXrtHttpServerResponseSetHeader(nativeResponse, "Content-Encoding", "gzip");
 			if (!cacheControl.empty()) DoraXrtHttpServerResponseSetHeader(nativeResponse, "Cache-Control", cacheControl.c_str());
 			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Accept-Ranges", "bytes");

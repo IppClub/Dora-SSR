@@ -39,14 +39,14 @@
 
 2. 第二步：编写 Wa 游戏代码
 
-    - 先启动 Dora SSR 和 Web IDE，然后在命令行中创建新的 Wa 项目。
+    - 在本机启动 Dora SSR 和 Web IDE，然后在命令行中创建新的 Wa 项目。
 
       ```sh
-      Dora cli wa init hello_dora --host 192.168.3.1
+      Dora cli wa install -p hello_dora
       cd hello_dora
       ```
 
-    - 该命令会创建 `wa.mod`、`src/main.wa` 和 `vendor/dora`。之后如需刷新 `vendor/dora`，可以在 Wa 项目目录中执行 `Dora cli wa update`。
+    - 该命令会创建 `wa.mod`、`src/main.wa` 和 `vendor/dora`。之后如需刷新 `vendor/dora`，可以在 Wa 项目目录中执行 `Dora cli wa install`。
 
     - 在 `src/main.wa` 中编写代码。
 
@@ -78,16 +78,16 @@
     - 如果只需要编译检查，可以执行构建命令。该命令会在 Wa 项目目录中生成 `init.wasm`。
 
       ```sh
-      Dora cli wa build --host 192.168.3.1
+      Dora cli build --lang wa
       ```
 
     - 常规命令行工作流可以直接运行项目。该命令会构建 WASM 文件，并从 Wa 项目目录直接运行。
 
       ```sh
-      Dora cli wa run --host 192.168.3.1
+      Dora cli run
       ```
 
-      这里的 IP 地址是 Dora SSR Web IDE 的地址。如果 `Dora` 不在 `PATH` 中，请替换为实际的 Dora 可执行文件路径。该命令使用引擎内置的 Wa 编译器。
+      如果 `Dora` 不在 `PATH` 中，请替换为实际的 Dora 可执行文件路径。该命令使用引擎内置的 Wa 编译器。
 
 3. 第三步：运行游戏
 

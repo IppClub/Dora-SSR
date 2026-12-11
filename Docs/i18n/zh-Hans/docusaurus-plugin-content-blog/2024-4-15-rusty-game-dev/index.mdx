@@ -95,10 +95,10 @@ cargo build --release --target wasm32-wasip1
    通过 Web IDE 上传文件，相比用辅助脚本操作可能要更方便
 </p>
 
-&emsp;&emsp;或者使用辅助脚本 [upload.py](https://github.com/IppClub/Dora-SSR/blob/main/Tools/dora-rust/dora-test/upload.py) 在 Rust 项目文件夹内上传 WASM 文件，命令如下，其中的 IP 参数为 Dora SSR 启动后显示的 Web IDE 地址，后一个参数为要上传目录的相对路径：
+&emsp;&emsp;也可以在运行 Dora SSR 的设备上，从 Rust 项目目录运行内置 CLI，一次完成构建、上传和运行。`Hello` 是 Dora SSR 资源树中的已有目标目录。
 
 ```shell
-python3 upload.py "192.168.3.1" "Hello"
+Dora cli rust run Hello
 ```
 
 <p align="center">
