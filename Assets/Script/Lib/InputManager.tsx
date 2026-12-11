@@ -1471,22 +1471,27 @@ class InputManager {
 	private contextMap: Map<string, InputAction[]>;
 	private contextStack: string[][];
 	private actionHandlers: Map<string, Map<InputHandler, InputGlobalSlot[]>>;
+	private actionListeners: Map<InputAction, TriggerListener>;
 
 	constructor(contexts: { [contextName: string]: { [actionName: string]: Trigger } }) {
 		this.manager = Node();
 		this.contextMap = new Map();
 		this.actionHandlers = new Map();
+		this.actionListeners = new Map();
 		for (let [contextName, actionMap] of pairs(contexts)) {
 			const context = contextName as string;
 			let actions: InputAction[] = [];
 			for (let [actionName, trigger] of pairs(actionMap)) {
 				const name = actionName as string;
 				const eventName = this.getEventName(name);
-				trigger.addListener(() => {
-					const { state, progress, value } = trigger;
-					emit(eventName, state, progress, value, name, context, trigger, this);
-				});
-				actions.push({ name, trigger });
+				const action = { name, trigger };
+				const listener: TriggerListener = current => {
+					const { state, progress, value } = current;
+					emit(eventName, state, progress, value, name, context, current, this);
+				};
+				trigger.addListener(listener);
+				this.actionListeners.set(action, listener);
+				actions.push(action);
 			}
 			this.contextMap.set(context, actions);
 		}
@@ -1512,6 +1517,25 @@ class InputManager {
 
 	getNode(): Node.Type {
 		return this.manager;
+	}
+
+	setTrigger(contextName: string, actionName: string, trigger: Trigger): boolean {
+		const actions = this.contextMap.get(contextName);
+		if (actions === undefined) return false;
+		for (const action of actions) {
+			if (action.name !== actionName) continue;
+			if (action.trigger === trigger) return true;
+			const active = this.contextStack.length > 0 &&
+				this.contextStack[this.contextStack.length - 1].indexOf(contextName) !== -1;
+			if (active) action.trigger.stop(this.manager);
+			const listener = this.actionListeners.get(action)!;
+			action.trigger.removeListener(listener);
+			action.trigger = trigger;
+			trigger.addListener(listener);
+			if (active) trigger.start(this.manager);
+			return true;
+		}
+		return false;
 	}
 
 	getEventName(actionName: string): string {
@@ -1710,7 +1734,14 @@ class InputManager {
 	}
 
 	destroy() {
+		if (this.contextStack.length > 0) this.popContext(this.contextStack.length);
+		for (const [action, listener] of this.actionListeners) {
+			action.trigger.removeListener(listener);
+		}
+		this.actionListeners.clear();
 		this.getNode().removeFromParent();
+		this.manager.cleanup();
+		this.actionHandlers.clear();
 		this.contextStack = [];
 	}
 }

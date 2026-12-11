@@ -6,6 +6,8 @@ local __TS__ClassExtends = ____lualib.__TS__ClassExtends -- 1
 local __TS__ArrayConcat = ____lualib.__TS__ArrayConcat -- 1
 local __TS__New = ____lualib.__TS__New -- 1
 local Map = ____lualib.Map -- 1
+local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
+local __TS__Iterator = ____lualib.__TS__Iterator -- 1
 local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
 local ____exports = {} -- 1
 local ____DoraX = require("DoraX") -- 1
@@ -1421,1095 +1423,1140 @@ do -- 1230
 end -- 1447
 local InputManager = __TS__Class() -- 1469
 InputManager.name = "InputManager" -- 1469
-function InputManager.prototype.____constructor(self, contexts) -- 1475
-	self.manager = Node() -- 1476
-	self.contextMap = __TS__New(Map) -- 1477
-	self.actionHandlers = __TS__New(Map) -- 1478
-	for contextName, actionMap in pairs(contexts) do -- 1479
-		local context = contextName -- 1480
-		local actions = {} -- 1481
-		for actionName, trigger in pairs(actionMap) do -- 1482
-			local name = actionName -- 1483
-			local eventName = self:getEventName(name) -- 1484
-			trigger:addListener(function() -- 1485
-				local ____trigger_1 = trigger -- 1486
-				local state = ____trigger_1.state -- 1486
-				local progress = ____trigger_1.progress -- 1486
-				local value = ____trigger_1.value -- 1486
-				emit( -- 1487
-					eventName, -- 1487
-					state, -- 1487
-					progress, -- 1487
-					value, -- 1487
-					name, -- 1487
-					context, -- 1487
-					trigger, -- 1487
-					self -- 1487
-				) -- 1487
-			end) -- 1485
-			actions[#actions + 1] = {name = name, trigger = trigger} -- 1489
-		end -- 1489
-		self.contextMap:set(context, actions) -- 1491
-	end -- 1491
-	self.contextStack = {} -- 1493
-	self.manager:schedule(function(deltaTime) -- 1494
-		if #self.contextStack > 0 then -- 1494
-			local lastNames = self.contextStack[#self.contextStack] -- 1496
-			for ____, name in ipairs(lastNames) do -- 1497
-				do -- 1497
-					local actions = self.contextMap:get(name) -- 1498
-					if actions == nil then -- 1498
-						goto __continue366 -- 1500
-					end -- 1500
-					for ____, action in ipairs(actions) do -- 1502
-						if action.trigger.onUpdate then -- 1502
-							action.trigger:onUpdate(deltaTime) -- 1504
-						end -- 1504
-					end -- 1504
-				end -- 1504
-				::__continue366:: -- 1504
-			end -- 1504
-		end -- 1504
-		return false -- 1509
-	end) -- 1494
-end -- 1475
-function InputManager.prototype.getNode(self) -- 1513
-	return self.manager -- 1514
-end -- 1513
-function InputManager.prototype.getEventName(self, actionName) -- 1517
-	return "Input." .. actionName -- 1518
-end -- 1517
-function InputManager.prototype.addActionHandler(self, actionName, handler, state) -- 1521
-	local eventName = self:getEventName(actionName) -- 1522
-	local function listener(stateValue, progress, value, action, context, trigger, inputManager) -- 1523
-		if state ~= nil and stateValue ~= state then -- 1523
-			return -- 1533
-		end -- 1533
-		handler({ -- 1535
-			action = action or actionName, -- 1536
-			context = context or "", -- 1537
-			state = stateValue, -- 1538
-			progress = progress, -- 1539
-			value = value, -- 1540
-			trigger = trigger, -- 1541
-			inputManager = inputManager or self -- 1542
-		}) -- 1542
-	end -- 1523
-	local slot = self.manager:gslot(eventName, listener) -- 1545
-	local handlerMap = self.actionHandlers:get(actionName) -- 1546
-	if handlerMap == nil then -- 1546
-		handlerMap = __TS__New(Map) -- 1548
-		self.actionHandlers:set(actionName, handlerMap) -- 1549
-	end -- 1549
-	local slots = handlerMap:get(handler) -- 1551
-	if slots == nil then -- 1551
-		slots = {} -- 1553
-		handlerMap:set(handler, slots) -- 1554
-	end -- 1554
-	slots[#slots + 1] = slot -- 1556
-end -- 1521
-function InputManager.prototype.on(self, actionName, handler) -- 1559
-	self:addActionHandler(actionName, handler) -- 1560
-end -- 1559
-function InputManager.prototype.once(self, actionName, handler) -- 1563
-	local eventName = self:getEventName(actionName) -- 1564
-	local slot -- 1565
-	local function listener(stateValue, progress, value, action, context, trigger, inputManager) -- 1566
-		if slot ~= nil then -- 1566
-			slot.enabled = false -- 1576
-		end -- 1576
-		handler({ -- 1578
-			action = action or actionName, -- 1579
-			context = context or "", -- 1580
-			state = stateValue, -- 1581
-			progress = progress, -- 1582
-			value = value, -- 1583
-			trigger = trigger, -- 1584
-			inputManager = inputManager or self -- 1585
-		}) -- 1585
-	end -- 1566
-	slot = self.manager:gslot(eventName, listener) -- 1588
-	local handlerMap = self.actionHandlers:get(actionName) -- 1589
-	if handlerMap == nil then -- 1589
-		handlerMap = __TS__New(Map) -- 1591
-		self.actionHandlers:set(actionName, handlerMap) -- 1592
-	end -- 1592
-	local slots = handlerMap:get(handler) -- 1594
-	if slots == nil then -- 1594
-		slots = {} -- 1596
-		handlerMap:set(handler, slots) -- 1597
-	end -- 1597
-	slots[#slots + 1] = slot -- 1599
-end -- 1563
-function InputManager.prototype.off(self, actionName, handler) -- 1602
-	local handlerMap = self.actionHandlers:get(actionName) -- 1603
-	if handlerMap == nil then -- 1603
-		return -- 1605
-	end -- 1605
-	local slots = handlerMap:get(handler) -- 1607
-	if slots == nil then -- 1607
-		return -- 1609
-	end -- 1609
-	for ____, slot in ipairs(slots) do -- 1611
-		slot.enabled = false -- 1612
-	end -- 1612
-	handlerMap:delete(handler) -- 1614
-end -- 1602
-function InputManager.prototype.onCompleted(self, actionName, handler) -- 1617
-	self:addActionHandler(actionName, handler, "Completed") -- 1618
-end -- 1617
-function InputManager.prototype.pushContext(self, contextNames) -- 1621
-	if type(contextNames) == "string" then -- 1621
-		contextNames = {contextNames} -- 1623
-	end -- 1623
-	local exist = true -- 1625
-	for ____, name in ipairs(contextNames) do -- 1626
-		if exist then -- 1626
-			exist = self.contextMap:has(name) -- 1627
-		end -- 1627
-	end -- 1627
-	if not exist then -- 1627
-		print("[Dora Error] got non-existed context name from " .. table.concat(contextNames, ", ")) -- 1630
-		return false -- 1631
-	else -- 1631
-		if #self.contextStack > 0 then -- 1631
-			local lastNames = self.contextStack[#self.contextStack] -- 1634
-			for ____, name in ipairs(lastNames) do -- 1635
-				do -- 1635
-					local actions = self.contextMap:get(name) -- 1636
-					if actions == nil then -- 1636
-						goto __continue398 -- 1638
-					end -- 1638
-					for ____, action in ipairs(actions) do -- 1640
-						action.trigger:stop(self.manager) -- 1641
-					end -- 1641
-				end -- 1641
-				::__continue398:: -- 1641
-			end -- 1641
-		end -- 1641
-		local ____self_contextStack_2 = self.contextStack -- 1641
-		____self_contextStack_2[#____self_contextStack_2 + 1] = contextNames -- 1645
-		for ____, name in ipairs(contextNames) do -- 1646
-			do -- 1646
-				local actions = self.contextMap:get(name) -- 1647
-				if actions == nil then -- 1647
-					goto __continue403 -- 1649
-				end -- 1649
-				for ____, action in ipairs(actions) do -- 1651
-					action.trigger:start(self.manager) -- 1652
-				end -- 1652
-			end -- 1652
-			::__continue403:: -- 1652
-		end -- 1652
-		return true -- 1655
-	end -- 1655
-end -- 1621
-function InputManager.prototype.popContext(self, count) -- 1659
-	if count == nil then -- 1659
-		count = 1 -- 1660
-	end -- 1660
-	if #self.contextStack < count then -- 1660
-		return false -- 1662
-	end -- 1662
-	for i = 1, count do -- 1662
-		local lastNames = self.contextStack[#self.contextStack] -- 1665
-		for ____, name in ipairs(lastNames) do -- 1666
-			do -- 1666
-				local actions = self.contextMap:get(name) -- 1667
-				if actions == nil then -- 1667
-					goto __continue411 -- 1669
-				end -- 1669
-				for ____, action in ipairs(actions) do -- 1671
-					action.trigger:stop(self.manager) -- 1672
-				end -- 1672
-			end -- 1672
-			::__continue411:: -- 1672
-		end -- 1672
-		table.remove(self.contextStack) -- 1675
-		if #self.contextStack > 0 then -- 1675
-			local lastNames = self.contextStack[#self.contextStack] -- 1677
-			for ____, name in ipairs(lastNames) do -- 1678
-				do -- 1678
-					local actions = self.contextMap:get(name) -- 1679
-					if actions == nil then -- 1679
-						goto __continue417 -- 1681
-					end -- 1681
-					for ____, action in ipairs(actions) do -- 1683
-						action.trigger:start(self.manager) -- 1684
-					end -- 1684
-				end -- 1684
-				::__continue417:: -- 1684
-			end -- 1684
-		end -- 1684
+function InputManager.prototype.____constructor(self, contexts) -- 1476
+	self.manager = Node() -- 1477
+	self.contextMap = __TS__New(Map) -- 1478
+	self.actionHandlers = __TS__New(Map) -- 1479
+	self.actionListeners = __TS__New(Map) -- 1480
+	for contextName, actionMap in pairs(contexts) do -- 1481
+		local context = contextName -- 1482
+		local actions = {} -- 1483
+		for actionName, trigger in pairs(actionMap) do -- 1484
+			local name = actionName -- 1485
+			local eventName = self:getEventName(name) -- 1486
+			local action = {name = name, trigger = trigger} -- 1487
+			local function listener(current) -- 1488
+				local ____current_1 = current -- 1489
+				local state = ____current_1.state -- 1489
+				local progress = ____current_1.progress -- 1489
+				local value = ____current_1.value -- 1489
+				emit( -- 1490
+					eventName, -- 1490
+					state, -- 1490
+					progress, -- 1490
+					value, -- 1490
+					name, -- 1490
+					context, -- 1490
+					current, -- 1490
+					self -- 1490
+				) -- 1490
+			end -- 1488
+			trigger:addListener(listener) -- 1492
+			self.actionListeners:set(action, listener) -- 1493
+			actions[#actions + 1] = action -- 1494
+		end -- 1494
+		self.contextMap:set(context, actions) -- 1496
+	end -- 1496
+	self.contextStack = {} -- 1498
+	self.manager:schedule(function(deltaTime) -- 1499
+		if #self.contextStack > 0 then -- 1499
+			local lastNames = self.contextStack[#self.contextStack] -- 1501
+			for ____, name in ipairs(lastNames) do -- 1502
+				do -- 1502
+					local actions = self.contextMap:get(name) -- 1503
+					if actions == nil then -- 1503
+						goto __continue366 -- 1505
+					end -- 1505
+					for ____, action in ipairs(actions) do -- 1507
+						if action.trigger.onUpdate then -- 1507
+							action.trigger:onUpdate(deltaTime) -- 1509
+						end -- 1509
+					end -- 1509
+				end -- 1509
+				::__continue366:: -- 1509
+			end -- 1509
+		end -- 1509
+		return false -- 1514
+	end) -- 1499
+end -- 1476
+function InputManager.prototype.getNode(self) -- 1518
+	return self.manager -- 1519
+end -- 1518
+function InputManager.prototype.setTrigger(self, contextName, actionName, trigger) -- 1522
+	local actions = self.contextMap:get(contextName) -- 1523
+	if actions == nil then -- 1523
+		return false -- 1524
+	end -- 1524
+	for ____, action in ipairs(actions) do -- 1525
+		do -- 1525
+			if action.name ~= actionName then -- 1525
+				goto __continue375 -- 1526
+			end -- 1526
+			if action.trigger == trigger then -- 1526
+				return true -- 1527
+			end -- 1527
+			local active = #self.contextStack > 0 and __TS__ArrayIndexOf(self.contextStack[#self.contextStack], contextName) ~= -1 -- 1528
+			if active then -- 1528
+				action.trigger:stop(self.manager) -- 1530
+			end -- 1530
+			local listener = self.actionListeners:get(action) -- 1531
+			action.trigger:removeListener(listener) -- 1532
+			action.trigger = trigger -- 1533
+			trigger:addListener(listener) -- 1534
+			if active then -- 1534
+				trigger:start(self.manager) -- 1535
+			end -- 1535
+			return true -- 1536
+		end -- 1536
+		::__continue375:: -- 1536
+	end -- 1536
+	return false -- 1538
+end -- 1522
+function InputManager.prototype.getEventName(self, actionName) -- 1541
+	return "Input." .. actionName -- 1542
+end -- 1541
+function InputManager.prototype.addActionHandler(self, actionName, handler, state) -- 1545
+	local eventName = self:getEventName(actionName) -- 1546
+	local function listener(stateValue, progress, value, action, context, trigger, inputManager) -- 1547
+		if state ~= nil and stateValue ~= state then -- 1547
+			return -- 1557
+		end -- 1557
+		handler({ -- 1559
+			action = action or actionName, -- 1560
+			context = context or "", -- 1561
+			state = stateValue, -- 1562
+			progress = progress, -- 1563
+			value = value, -- 1564
+			trigger = trigger, -- 1565
+			inputManager = inputManager or self -- 1566
+		}) -- 1566
+	end -- 1547
+	local slot = self.manager:gslot(eventName, listener) -- 1569
+	local handlerMap = self.actionHandlers:get(actionName) -- 1570
+	if handlerMap == nil then -- 1570
+		handlerMap = __TS__New(Map) -- 1572
+		self.actionHandlers:set(actionName, handlerMap) -- 1573
+	end -- 1573
+	local slots = handlerMap:get(handler) -- 1575
+	if slots == nil then -- 1575
+		slots = {} -- 1577
+		handlerMap:set(handler, slots) -- 1578
+	end -- 1578
+	slots[#slots + 1] = slot -- 1580
+end -- 1545
+function InputManager.prototype.on(self, actionName, handler) -- 1583
+	self:addActionHandler(actionName, handler) -- 1584
+end -- 1583
+function InputManager.prototype.once(self, actionName, handler) -- 1587
+	local eventName = self:getEventName(actionName) -- 1588
+	local slot -- 1589
+	local function listener(stateValue, progress, value, action, context, trigger, inputManager) -- 1590
+		if slot ~= nil then -- 1590
+			slot.enabled = false -- 1600
+		end -- 1600
+		handler({ -- 1602
+			action = action or actionName, -- 1603
+			context = context or "", -- 1604
+			state = stateValue, -- 1605
+			progress = progress, -- 1606
+			value = value, -- 1607
+			trigger = trigger, -- 1608
+			inputManager = inputManager or self -- 1609
+		}) -- 1609
+	end -- 1590
+	slot = self.manager:gslot(eventName, listener) -- 1612
+	local handlerMap = self.actionHandlers:get(actionName) -- 1613
+	if handlerMap == nil then -- 1613
+		handlerMap = __TS__New(Map) -- 1615
+		self.actionHandlers:set(actionName, handlerMap) -- 1616
+	end -- 1616
+	local slots = handlerMap:get(handler) -- 1618
+	if slots == nil then -- 1618
+		slots = {} -- 1620
+		handlerMap:set(handler, slots) -- 1621
+	end -- 1621
+	slots[#slots + 1] = slot -- 1623
+end -- 1587
+function InputManager.prototype.off(self, actionName, handler) -- 1626
+	local handlerMap = self.actionHandlers:get(actionName) -- 1627
+	if handlerMap == nil then -- 1627
+		return -- 1629
+	end -- 1629
+	local slots = handlerMap:get(handler) -- 1631
+	if slots == nil then -- 1631
+		return -- 1633
+	end -- 1633
+	for ____, slot in ipairs(slots) do -- 1635
+		slot.enabled = false -- 1636
+	end -- 1636
+	handlerMap:delete(handler) -- 1638
+end -- 1626
+function InputManager.prototype.onCompleted(self, actionName, handler) -- 1641
+	self:addActionHandler(actionName, handler, "Completed") -- 1642
+end -- 1641
+function InputManager.prototype.pushContext(self, contextNames) -- 1645
+	if type(contextNames) == "string" then -- 1645
+		contextNames = {contextNames} -- 1647
+	end -- 1647
+	local exist = true -- 1649
+	for ____, name in ipairs(contextNames) do -- 1650
+		if exist then -- 1650
+			exist = self.contextMap:has(name) -- 1651
+		end -- 1651
+	end -- 1651
+	if not exist then -- 1651
+		print("[Dora Error] got non-existed context name from " .. table.concat(contextNames, ", ")) -- 1654
+		return false -- 1655
+	else -- 1655
+		if #self.contextStack > 0 then -- 1655
+			local lastNames = self.contextStack[#self.contextStack] -- 1658
+			for ____, name in ipairs(lastNames) do -- 1659
+				do -- 1659
+					local actions = self.contextMap:get(name) -- 1660
+					if actions == nil then -- 1660
+						goto __continue406 -- 1662
+					end -- 1662
+					for ____, action in ipairs(actions) do -- 1664
+						action.trigger:stop(self.manager) -- 1665
+					end -- 1665
+				end -- 1665
+				::__continue406:: -- 1665
+			end -- 1665
+		end -- 1665
+		local ____self_contextStack_2 = self.contextStack -- 1665
+		____self_contextStack_2[#____self_contextStack_2 + 1] = contextNames -- 1669
+		for ____, name in ipairs(contextNames) do -- 1670
+			do -- 1670
+				local actions = self.contextMap:get(name) -- 1671
+				if actions == nil then -- 1671
+					goto __continue411 -- 1673
+				end -- 1673
+				for ____, action in ipairs(actions) do -- 1675
+					action.trigger:start(self.manager) -- 1676
+				end -- 1676
+			end -- 1676
+			::__continue411:: -- 1676
+		end -- 1676
+		return true -- 1679
+	end -- 1679
+end -- 1645
+function InputManager.prototype.popContext(self, count) -- 1683
+	if count == nil then -- 1683
+		count = 1 -- 1684
 	end -- 1684
-	return true -- 1689
-end -- 1659
-function InputManager.prototype.emitKeyDown(self, keyName) -- 1692
-	self.manager:emit("KeyDown", keyName) -- 1693
-end -- 1692
-function InputManager.prototype.emitKeyUp(self, keyName) -- 1696
-	self.manager:emit("KeyUp", keyName) -- 1697
-end -- 1696
-function InputManager.prototype.emitButtonDown(self, buttonName, controllerId) -- 1700
-	self.manager:emit("ButtonDown", controllerId or 0, buttonName) -- 1701
-end -- 1700
-function InputManager.prototype.emitButtonUp(self, buttonName, controllerId) -- 1704
-	self.manager:emit("ButtonUp", controllerId or 0, buttonName) -- 1705
-end -- 1704
-function InputManager.prototype.emitAxis(self, axisName, value, controllerId) -- 1708
-	self.manager:emit("Axis", controllerId or 0, axisName, value) -- 1709
-end -- 1708
-function InputManager.prototype.destroy(self) -- 1712
-	self:getNode():removeFromParent() -- 1713
-	self.contextStack = {} -- 1714
-end -- 1712
-function ____exports.CreateManager(contexts) -- 1718
-	return __TS__New(InputManager, contexts) -- 1719
-end -- 1718
-function ____exports.DPad(props) -- 1731
-	local ____props_3 = props -- 1738
-	local width = ____props_3.width -- 1738
-	if width == nil then -- 1738
-		width = 40 -- 1733
-	end -- 1733
-	local height = ____props_3.height -- 1733
-	if height == nil then -- 1733
-		height = 40 -- 1734
-	end -- 1734
-	local offset = ____props_3.offset -- 1734
-	if offset == nil then -- 1734
-		offset = 5 -- 1735
-	end -- 1735
-	local color = ____props_3.color -- 1735
-	if color == nil then -- 1735
-		color = 4294967295 -- 1736
-	end -- 1736
-	local primaryOpacity = ____props_3.primaryOpacity -- 1736
-	if primaryOpacity == nil then -- 1736
-		primaryOpacity = 0.3 -- 1737
+	if #self.contextStack < count then -- 1684
+		return false -- 1686
+	end -- 1686
+	for i = 1, count do -- 1686
+		local lastNames = self.contextStack[#self.contextStack] -- 1689
+		for ____, name in ipairs(lastNames) do -- 1690
+			do -- 1690
+				local actions = self.contextMap:get(name) -- 1691
+				if actions == nil then -- 1691
+					goto __continue419 -- 1693
+				end -- 1693
+				for ____, action in ipairs(actions) do -- 1695
+					action.trigger:stop(self.manager) -- 1696
+				end -- 1696
+			end -- 1696
+			::__continue419:: -- 1696
+		end -- 1696
+		table.remove(self.contextStack) -- 1699
+		if #self.contextStack > 0 then -- 1699
+			local lastNames = self.contextStack[#self.contextStack] -- 1701
+			for ____, name in ipairs(lastNames) do -- 1702
+				do -- 1702
+					local actions = self.contextMap:get(name) -- 1703
+					if actions == nil then -- 1703
+						goto __continue425 -- 1705
+					end -- 1705
+					for ____, action in ipairs(actions) do -- 1707
+						action.trigger:start(self.manager) -- 1708
+					end -- 1708
+				end -- 1708
+				::__continue425:: -- 1708
+			end -- 1708
+		end -- 1708
+	end -- 1708
+	return true -- 1713
+end -- 1683
+function InputManager.prototype.emitKeyDown(self, keyName) -- 1716
+	self.manager:emit("KeyDown", keyName) -- 1717
+end -- 1716
+function InputManager.prototype.emitKeyUp(self, keyName) -- 1720
+	self.manager:emit("KeyUp", keyName) -- 1721
+end -- 1720
+function InputManager.prototype.emitButtonDown(self, buttonName, controllerId) -- 1724
+	self.manager:emit("ButtonDown", controllerId or 0, buttonName) -- 1725
+end -- 1724
+function InputManager.prototype.emitButtonUp(self, buttonName, controllerId) -- 1728
+	self.manager:emit("ButtonUp", controllerId or 0, buttonName) -- 1729
+end -- 1728
+function InputManager.prototype.emitAxis(self, axisName, value, controllerId) -- 1732
+	self.manager:emit("Axis", controllerId or 0, axisName, value) -- 1733
+end -- 1732
+function InputManager.prototype.destroy(self) -- 1736
+	if #self.contextStack > 0 then -- 1736
+		self:popContext(#self.contextStack) -- 1737
 	end -- 1737
-	local halfSize = height + width / 2 + offset -- 1739
-	local dOffset = height / 2 + width / 2 + offset -- 1740
-	local function DPadButton(props) -- 1742
-		local hw = width / 2 -- 1743
-		local drawNode = reference() -- 1744
-		return React.createElement( -- 1745
-			"node", -- 1745
-			__TS__ObjectAssign( -- 1745
-				{}, -- 1745
-				props, -- 1746
-				{ -- 1746
-					width = width, -- 1746
-					height = height, -- 1746
-					onTapBegan = function() -- 1746
-						if drawNode.current then -- 1746
-							drawNode.current.opacity = 1 -- 1749
-						end -- 1749
-					end, -- 1747
-					onTapEnded = function() -- 1747
-						if drawNode.current then -- 1747
-							drawNode.current.opacity = primaryOpacity -- 1754
-						end -- 1754
-					end -- 1752
-				} -- 1752
-			), -- 1752
-			React.createElement( -- 1752
-				"draw-node", -- 1752
-				{ref = drawNode, y = -hw, x = hw, opacity = primaryOpacity}, -- 1752
-				React.createElement( -- 1752
-					"polygon-shape", -- 1752
-					{ -- 1752
-						verts = { -- 1752
-							Vec2(-hw, hw + height), -- 1760
-							Vec2(hw, hw + height), -- 1761
-							Vec2(hw, hw), -- 1762
-							Vec2.zero, -- 1763
-							Vec2(-hw, hw) -- 1764
-						}, -- 1764
-						fillColor = color -- 1764
-					} -- 1764
-				) -- 1764
-			) -- 1764
-		) -- 1764
-	end -- 1742
-	local function onMount(buttonName) -- 1771
-		return function(node) -- 1772
-			node:slot( -- 1773
-				"TapBegan", -- 1773
-				function() return props.inputManager:emitButtonDown(buttonName) end -- 1773
-			) -- 1773
-			node:slot( -- 1774
-				"TapEnded", -- 1774
-				function() return props.inputManager:emitButtonUp(buttonName) end -- 1774
-			) -- 1774
-		end -- 1772
-	end -- 1771
-	local up = reference() -- 1778
-	local down = reference() -- 1779
-	local left = reference() -- 1780
-	local right = reference() -- 1781
-	local center = reference() -- 1782
-	local current -- 1784
-	local function clearButton() -- 1786
-		if current then -- 1786
-			current:emit("TapEnded") -- 1788
-			current = nil -- 1789
-		end -- 1789
-	end -- 1786
-	local function changeToButton(node) -- 1793
-		if current ~= node then -- 1793
-			clearButton() -- 1795
-			current = node -- 1796
-			current:emit("TapBegan") -- 1797
-		end -- 1797
-	end -- 1793
-	local function touchForButton(touch) -- 1801
-		if not up.current or not down.current or not left.current or not right.current or not center.current then -- 1801
-			return -- 1802
-		end -- 1802
-		local menu = up.current.parent -- 1803
-		if not menu then -- 1803
-			return -- 1804
-		end -- 1804
-		local wp = menu:convertToWorldSpace(touch.location) -- 1805
-		local ____temp_4 = center.current:convertToNodeSpace(wp) -- 1806
-		local x = ____temp_4.x -- 1806
-		local y = ____temp_4.y -- 1806
-		local hw = (width + offset * 2) / 2 -- 1807
-		x = x - hw -- 1808
-		y = y - hw -- 1808
-		local angle = math.deg(math.atan(y, x)) -- 1809
-		if 45 <= angle and angle < 145 then -- 1809
-			changeToButton(up.current) -- 1811
-		elseif -45 <= angle and angle < 45 then -- 1811
-			changeToButton(right.current) -- 1813
-		elseif -145 <= angle and angle < -45 then -- 1813
-			changeToButton(down.current) -- 1815
-		else -- 1815
-			changeToButton(left.current) -- 1817
-		end -- 1817
-	end -- 1801
-	return React.createElement( -- 1821
-		"align-node", -- 1821
-		{style = {width = halfSize * 2, height = halfSize * 2}}, -- 1821
-		React.createElement( -- 1821
-			"menu", -- 1821
-			{x = halfSize, y = halfSize, width = halfSize * 2, height = halfSize * 2}, -- 1821
-			React.createElement( -- 1821
-				DPadButton, -- 1824
-				{ -- 1824
-					ref = up, -- 1824
-					x = halfSize, -- 1824
-					y = dOffset + halfSize, -- 1824
-					onMount = onMount("dpup") -- 1824
-				} -- 1824
-			), -- 1824
-			React.createElement( -- 1824
-				DPadButton, -- 1825
-				{ -- 1825
-					ref = down, -- 1825
-					x = halfSize, -- 1825
-					y = -dOffset + halfSize, -- 1825
-					angle = 180, -- 1825
-					onMount = onMount("dpdown") -- 1825
-				} -- 1825
-			), -- 1825
-			React.createElement( -- 1825
-				DPadButton, -- 1826
-				{ -- 1826
-					ref = right, -- 1826
-					x = dOffset + halfSize, -- 1826
-					y = halfSize, -- 1826
-					angle = 90, -- 1826
-					onMount = onMount("dpright") -- 1826
-				} -- 1826
-			), -- 1826
-			React.createElement( -- 1826
-				DPadButton, -- 1827
-				{ -- 1827
-					ref = left, -- 1827
-					x = -dOffset + halfSize, -- 1827
-					y = halfSize, -- 1827
-					angle = -90, -- 1827
-					onMount = onMount("dpleft") -- 1827
-				} -- 1827
-			), -- 1827
-			React.createElement( -- 1827
-				"node", -- 1827
-				{ -- 1827
-					ref = center, -- 1827
-					x = halfSize, -- 1827
-					y = halfSize, -- 1827
-					width = width + offset * 2, -- 1827
-					height = width + offset * 2, -- 1827
-					onTapBegan = function(touch) return touchForButton(touch) end, -- 1827
-					onTapMoved = function(touch) return touchForButton(touch) end, -- 1827
-					onTapEnded = function() return clearButton() end -- 1827
-				} -- 1827
-			) -- 1827
-		) -- 1827
-	) -- 1827
-end -- 1731
-function ____exports.CreateDPad(props) -- 1838
-	return toNode(React.createElement( -- 1839
-		____exports.DPad, -- 1839
-		__TS__ObjectAssign({}, props) -- 1839
-	)) -- 1839
-end -- 1838
-local function Button(props) -- 1855
-	local ____props_5 = props -- 1863
-	local x = ____props_5.x -- 1863
-	local y = ____props_5.y -- 1863
-	local onMount = ____props_5.onMount -- 1863
-	local text = ____props_5.text -- 1863
-	local fontName = ____props_5.fontName -- 1863
-	if fontName == nil then -- 1863
-		fontName = "sarasa-mono-sc-regular" -- 1859
-	end -- 1859
-	local buttonSize = ____props_5.buttonSize -- 1859
-	local color = ____props_5.color -- 1859
-	if color == nil then -- 1859
-		color = 4294967295 -- 1861
-	end -- 1861
-	local primaryOpacity = ____props_5.primaryOpacity -- 1861
-	if primaryOpacity == nil then -- 1861
-		primaryOpacity = 0.3 -- 1862
-	end -- 1862
-	local drawNode = reference() -- 1864
-	return React.createElement( -- 1865
-		"node", -- 1865
-		{ -- 1865
-			x = x, -- 1865
-			y = y, -- 1865
-			onMount = onMount, -- 1865
-			width = buttonSize * 2, -- 1865
-			height = buttonSize * 2, -- 1865
-			onTapBegan = function() -- 1865
-				if drawNode.current then -- 1865
-					drawNode.current.opacity = 1 -- 1869
-				end -- 1869
-			end, -- 1867
-			onTapEnded = function() -- 1867
-				if drawNode.current then -- 1867
-					drawNode.current.opacity = primaryOpacity -- 1874
-				end -- 1874
-			end -- 1872
-		}, -- 1872
-		React.createElement( -- 1872
-			"draw-node", -- 1872
-			{ref = drawNode, x = buttonSize, y = buttonSize, opacity = primaryOpacity}, -- 1872
-			React.createElement("dot-shape", {radius = buttonSize, color = color}) -- 1872
-		), -- 1872
-		React.createElement("label", { -- 1872
-			x = buttonSize, -- 1872
-			y = buttonSize, -- 1872
-			scaleX = 0.5, -- 1872
-			scaleY = 0.5, -- 1872
-			color3 = color, -- 1872
-			opacity = primaryOpacity + 0.2, -- 1872
-			fontName = fontName, -- 1872
-			fontSize = buttonSize * 2 -- 1872
-		}, text) -- 1872
-	) -- 1872
-end -- 1855
-function ____exports.JoyStick(props) -- 1900
-	local hat = reference() -- 1901
-	local ____props_6 = props -- 1911
-	local moveSize = ____props_6.moveSize -- 1911
-	if moveSize == nil then -- 1911
-		moveSize = 70 -- 1903
-	end -- 1903
-	local hatSize = ____props_6.hatSize -- 1903
-	if hatSize == nil then -- 1903
-		hatSize = 40 -- 1904
-	end -- 1904
-	local stickType = ____props_6.stickType -- 1904
-	if stickType == nil then -- 1904
-		stickType = "Left" -- 1905
-	end -- 1905
-	local color = ____props_6.color -- 1905
-	if color == nil then -- 1905
-		color = 4294967295 -- 1906
-	end -- 1906
-	local primaryOpacity = ____props_6.primaryOpacity -- 1906
-	if primaryOpacity == nil then -- 1906
-		primaryOpacity = 0.3 -- 1907
-	end -- 1907
-	local secondaryOpacity = ____props_6.secondaryOpacity -- 1907
-	if secondaryOpacity == nil then -- 1907
-		secondaryOpacity = 0.1 -- 1908
-	end -- 1908
-	local fontName = ____props_6.fontName -- 1908
-	if fontName == nil then -- 1908
-		fontName = "sarasa-mono-sc-regular" -- 1909
-	end -- 1909
-	local buttonSize = ____props_6.buttonSize -- 1909
-	if buttonSize == nil then -- 1909
-		buttonSize = 20 -- 1910
-	end -- 1910
-	local visualBound = math.max(moveSize - hatSize, 0) -- 1912
-	local stickButton = stickType == "Left" and "leftstick" or "rightstick" -- 1913
-	local function updatePosition(node, location) -- 1915
-		if location.length > visualBound then -- 1915
-			node.position = location:normalize():mul(visualBound) -- 1917
-		else -- 1917
-			node.position = location -- 1919
-		end -- 1919
-		repeat -- 1919
-			local ____switch463 = stickType -- 1919
-			local ____cond463 = ____switch463 == "Left" -- 1919
-			if ____cond463 then -- 1919
-				props.inputManager:emitAxis("leftx", node.x / visualBound) -- 1923
-				props.inputManager:emitAxis("lefty", node.y / visualBound) -- 1924
-				break -- 1925
-			end -- 1925
-			____cond463 = ____cond463 or ____switch463 == "Right" -- 1925
-			if ____cond463 then -- 1925
-				props.inputManager:emitAxis("rightx", node.x / visualBound) -- 1927
-				props.inputManager:emitAxis("righty", node.y / visualBound) -- 1928
-				break -- 1929
-			end -- 1929
-		until true -- 1929
-	end -- 1915
-	local ____React_createElement_11 = React.createElement -- 1915
-	local ____temp_9 = {style = {width = moveSize * 2, height = moveSize * 2}} -- 1915
-	local ____React_createElement_result_10 = React.createElement( -- 1915
-		"node", -- 1915
-		{ -- 1915
-			x = moveSize, -- 1915
-			y = moveSize, -- 1915
-			onTapFilter = function(touch) -- 1915
-				local ____touch_7 = touch -- 1937
-				local location = ____touch_7.location -- 1937
-				if location.length > moveSize then -- 1937
-					touch.enabled = false -- 1939
-				end -- 1939
-			end, -- 1936
-			onTapBegan = function(touch) -- 1936
-				if hat.current then -- 1936
-					hat.current.opacity = 1 -- 1944
-					updatePosition(hat.current, touch.location) -- 1945
-				end -- 1945
-			end, -- 1942
-			onTapMoved = function(touch) -- 1942
-				if hat.current then -- 1942
-					hat.current.opacity = 1 -- 1950
-					updatePosition(hat.current, touch.location) -- 1951
-				end -- 1951
-			end, -- 1948
-			onTapped = function() -- 1948
-				if hat.current then -- 1948
-					hat.current.opacity = primaryOpacity -- 1956
-					updatePosition(hat.current, Vec2.zero) -- 1957
-				end -- 1957
-			end -- 1954
-		}, -- 1954
-		React.createElement( -- 1954
-			"draw-node", -- 1954
-			{opacity = secondaryOpacity}, -- 1954
-			React.createElement("dot-shape", {radius = moveSize, color = color}) -- 1954
-		), -- 1954
-		React.createElement( -- 1954
-			"draw-node", -- 1954
-			{ref = hat, opacity = primaryOpacity}, -- 1954
-			React.createElement("dot-shape", {radius = hatSize, color = color}) -- 1954
-		) -- 1954
-	) -- 1954
-	local ____props_noStickButton_8 -- 1968
-	if props.noStickButton then -- 1968
-		____props_noStickButton_8 = nil -- 1968
-	else -- 1968
-		____props_noStickButton_8 = React.createElement( -- 1968
-			Button, -- 1969
-			{ -- 1969
-				buttonSize = buttonSize, -- 1969
-				x = moveSize, -- 1969
-				y = moveSize * 2 + buttonSize / 2 + 20, -- 1969
-				text = stickType == "Left" and "LS" or "RS", -- 1969
-				fontName = fontName, -- 1969
-				color = color, -- 1969
-				primaryOpacity = primaryOpacity, -- 1969
-				onMount = function(node) -- 1969
-					node:slot( -- 1978
-						"TapBegan", -- 1978
-						function() return props.inputManager:emitButtonDown(stickButton) end -- 1978
-					) -- 1978
-					node:slot( -- 1979
-						"TapEnded", -- 1979
-						function() return props.inputManager:emitButtonUp(stickButton) end -- 1979
-					) -- 1979
-				end -- 1977
-			} -- 1977
-		) -- 1977
-	end -- 1977
-	return ____React_createElement_11("align-node", ____temp_9, ____React_createElement_result_10, ____props_noStickButton_8) -- 1933
-end -- 1900
-function ____exports.ButtonPad(props) -- 1996
-	local ____props_12 = props -- 2003
-	local buttonSize = ____props_12.buttonSize -- 2003
-	if buttonSize == nil then -- 2003
-		buttonSize = 30 -- 1998
-	end -- 1998
-	local buttonPadding = ____props_12.buttonPadding -- 1998
-	if buttonPadding == nil then -- 1998
-		buttonPadding = 10 -- 1999
-	end -- 1999
-	local fontName = ____props_12.fontName -- 1999
-	if fontName == nil then -- 1999
-		fontName = "sarasa-mono-sc-regular" -- 2000
-	end -- 2000
-	local color = ____props_12.color -- 2000
-	if color == nil then -- 2000
-		color = 4294967295 -- 2001
-	end -- 2001
-	local primaryOpacity = ____props_12.primaryOpacity -- 2001
-	if primaryOpacity == nil then -- 2001
-		primaryOpacity = 0.3 -- 2002
-	end -- 2002
-	local width = buttonSize * 5 + buttonPadding * 3 / 2 -- 2004
-	local height = buttonSize * 4 + buttonPadding -- 2005
-	local function onMount(buttonName) -- 2006
-		return function(node) -- 2007
-			node:slot( -- 2008
-				"TapBegan", -- 2008
-				function() return props.inputManager:emitButtonDown(buttonName) end -- 2008
-			) -- 2008
-			node:slot( -- 2009
-				"TapEnded", -- 2009
-				function() return props.inputManager:emitButtonUp(buttonName) end -- 2009
-			) -- 2009
-		end -- 2007
-	end -- 2006
-	return React.createElement( -- 2012
-		"align-node", -- 2012
-		{style = {width = width, height = height}}, -- 2012
-		React.createElement( -- 2012
-			"node", -- 2012
-			{x = (buttonSize + buttonPadding / 2) / 2 + width / 2, y = buttonSize + buttonPadding / 2 + height / 2}, -- 2012
-			React.createElement( -- 2012
-				Button, -- 2018
-				{ -- 2018
-					text = "X", -- 2018
-					fontName = fontName, -- 2018
-					color = color, -- 2018
-					primaryOpacity = primaryOpacity, -- 2018
-					buttonSize = buttonSize, -- 2018
-					x = -buttonSize * 2 - buttonPadding, -- 2018
-					onMount = onMount("x") -- 2018
-				} -- 2018
-			), -- 2018
-			React.createElement( -- 2018
-				Button, -- 2024
-				{ -- 2024
-					text = "Y", -- 2024
-					fontName = fontName, -- 2024
-					color = color, -- 2024
-					primaryOpacity = primaryOpacity, -- 2024
-					buttonSize = buttonSize, -- 2024
-					onMount = onMount("y") -- 2024
-				} -- 2024
-			), -- 2024
-			React.createElement( -- 2024
-				Button, -- 2028
-				{ -- 2028
-					text = "A", -- 2028
-					fontName = fontName, -- 2028
-					color = color, -- 2028
-					primaryOpacity = primaryOpacity, -- 2028
-					buttonSize = buttonSize, -- 2028
-					x = -buttonSize - buttonPadding / 2, -- 2028
-					y = -buttonSize * 2 - buttonPadding, -- 2028
-					onMount = onMount("a") -- 2028
-				} -- 2028
-			), -- 2028
-			React.createElement( -- 2028
-				Button, -- 2035
-				{ -- 2035
-					text = "B", -- 2035
-					fontName = fontName, -- 2035
-					color = color, -- 2035
-					primaryOpacity = primaryOpacity, -- 2035
-					buttonSize = buttonSize, -- 2035
-					x = buttonSize + buttonPadding / 2, -- 2035
-					y = -buttonSize * 2 - buttonPadding, -- 2035
-					onMount = onMount("b") -- 2035
-				} -- 2035
-			) -- 2035
-		) -- 2035
-	) -- 2035
-end -- 1996
-function ____exports.CreateButtonPad(props) -- 2047
-	return toNode(React.createElement( -- 2048
-		____exports.ButtonPad, -- 2048
-		__TS__ObjectAssign({}, props) -- 2048
-	)) -- 2048
-end -- 2047
-function ____exports.ControlPad(props) -- 2061
-	local ____props_13 = props -- 2067
-	local buttonSize = ____props_13.buttonSize -- 2067
-	if buttonSize == nil then -- 2067
-		buttonSize = 35 -- 2063
-	end -- 2063
-	local fontName = ____props_13.fontName -- 2063
-	if fontName == nil then -- 2063
-		fontName = "sarasa-mono-sc-regular" -- 2064
-	end -- 2064
-	local color = ____props_13.color -- 2064
-	if color == nil then -- 2064
-		color = 4294967295 -- 2065
-	end -- 2065
-	local primaryOpacity = ____props_13.primaryOpacity -- 2065
-	if primaryOpacity == nil then -- 2065
-		primaryOpacity = 0.3 -- 2066
-	end -- 2066
-	local function Button(props) -- 2068
-		local drawNode = reference() -- 2069
-		return React.createElement( -- 2070
-			"node", -- 2070
-			__TS__ObjectAssign( -- 2070
-				{}, -- 2070
-				props, -- 2071
-				{ -- 2071
-					width = buttonSize * 2, -- 2071
-					height = buttonSize, -- 2071
-					onTapBegan = function() -- 2071
-						if drawNode.current then -- 2071
-							drawNode.current.opacity = 1 -- 2074
-						end -- 2074
-					end, -- 2072
-					onTapEnded = function() -- 2072
-						if drawNode.current then -- 2072
-							drawNode.current.opacity = primaryOpacity -- 2079
-						end -- 2079
-					end -- 2077
-				} -- 2077
-			), -- 2077
-			React.createElement( -- 2077
-				"draw-node", -- 2077
-				{ref = drawNode, x = buttonSize, y = buttonSize / 2, opacity = primaryOpacity}, -- 2077
-				React.createElement("rect-shape", {width = buttonSize * 2, height = buttonSize, fillColor = color}) -- 2077
-			), -- 2077
-			React.createElement( -- 2077
-				"label", -- 2077
-				{ -- 2077
-					x = buttonSize, -- 2077
-					y = buttonSize / 2, -- 2077
-					scaleX = 0.5, -- 2077
-					scaleY = 0.5, -- 2077
-					fontName = fontName, -- 2077
-					fontSize = math.floor(buttonSize * 1.5), -- 2077
-					color3 = color, -- 2077
-					opacity = primaryOpacity + 0.2 -- 2077
-				}, -- 2077
-				props.text -- 2088
-			) -- 2088
-		) -- 2088
-	end -- 2068
-	local function onMount(buttonName) -- 2092
-		return function(node) -- 2093
-			node:slot( -- 2094
-				"TapBegan", -- 2094
-				function() return props.inputManager:emitButtonDown(buttonName) end -- 2094
-			) -- 2094
-			node:slot( -- 2095
-				"TapEnded", -- 2095
-				function() return props.inputManager:emitButtonUp(buttonName) end -- 2095
-			) -- 2095
-		end -- 2093
-	end -- 2092
-	return React.createElement( -- 2098
-		"align-node", -- 2098
-		{style = {minWidth = buttonSize * 4 + 20, justifyContent = "space-between", flexDirection = "row"}}, -- 2098
-		React.createElement( -- 2098
-			"align-node", -- 2098
-			{style = {width = buttonSize * 2, height = buttonSize}}, -- 2098
-			React.createElement( -- 2098
-				Button, -- 2101
-				{ -- 2101
-					text = "Start", -- 2101
-					x = buttonSize, -- 2101
-					y = buttonSize / 2, -- 2101
-					onMount = onMount("start") -- 2101
-				} -- 2101
-			) -- 2101
-		), -- 2101
-		React.createElement( -- 2101
-			"align-node", -- 2101
-			{style = {width = buttonSize * 2, height = buttonSize}}, -- 2101
-			React.createElement( -- 2101
-				Button, -- 2107
-				{ -- 2107
-					text = "Back", -- 2107
-					x = buttonSize, -- 2107
-					y = buttonSize / 2, -- 2107
-					onMount = onMount("back") -- 2107
-				} -- 2107
-			) -- 2107
-		) -- 2107
-	) -- 2107
-end -- 2061
-function ____exports.CreateControlPad(props) -- 2116
-	return toNode(React.createElement( -- 2117
-		____exports.ControlPad, -- 2117
-		__TS__ObjectAssign({}, props) -- 2117
-	)) -- 2117
-end -- 2116
-function ____exports.TriggerPad(props) -- 2131
-	local ____props_14 = props -- 2137
-	local buttonSize = ____props_14.buttonSize -- 2137
-	if buttonSize == nil then -- 2137
-		buttonSize = 35 -- 2133
-	end -- 2133
-	local fontName = ____props_14.fontName -- 2133
-	if fontName == nil then -- 2133
-		fontName = "sarasa-mono-sc-regular" -- 2134
-	end -- 2134
-	local color = ____props_14.color -- 2134
-	if color == nil then -- 2134
-		color = 4294967295 -- 2135
-	end -- 2135
-	local primaryOpacity = ____props_14.primaryOpacity -- 2135
-	if primaryOpacity == nil then -- 2135
-		primaryOpacity = 0.3 -- 2136
-	end -- 2136
-	local function Button(props) -- 2138
-		local drawNode = reference() -- 2139
-		return React.createElement( -- 2140
-			"node", -- 2140
-			__TS__ObjectAssign( -- 2140
-				{}, -- 2140
-				props, -- 2141
-				{ -- 2141
-					width = buttonSize * 2, -- 2141
-					height = buttonSize, -- 2141
-					onTapBegan = function() -- 2141
-						if drawNode.current then -- 2141
-							drawNode.current.opacity = 1 -- 2144
-						end -- 2144
-					end, -- 2142
-					onTapEnded = function() -- 2142
-						if drawNode.current then -- 2142
-							drawNode.current.opacity = primaryOpacity -- 2149
-						end -- 2149
-					end -- 2147
-				} -- 2147
-			), -- 2147
-			React.createElement( -- 2147
-				"draw-node", -- 2147
-				{ref = drawNode, x = buttonSize, y = buttonSize / 2, opacity = primaryOpacity}, -- 2147
-				React.createElement("rect-shape", {width = buttonSize * 2, height = buttonSize, fillColor = color}) -- 2147
-			), -- 2147
-			React.createElement( -- 2147
-				"label", -- 2147
-				{ -- 2147
-					x = buttonSize, -- 2147
-					y = buttonSize / 2, -- 2147
-					scaleX = 0.5, -- 2147
-					scaleY = 0.5, -- 2147
-					fontName = fontName, -- 2147
-					fontSize = math.floor(buttonSize * 1.5), -- 2147
-					color3 = color, -- 2147
-					opacity = primaryOpacity + 0.2 -- 2147
-				}, -- 2147
-				props.text -- 2157
-			) -- 2157
-		) -- 2157
-	end -- 2138
-	local function onMountAxis(axisName) -- 2161
-		return function(node) -- 2162
-			node:slot( -- 2163
-				"TapBegan", -- 2163
-				function() return props.inputManager:emitAxis(axisName, 1, 0) end -- 2163
-			) -- 2163
-			node:slot( -- 2164
-				"TapEnded", -- 2164
-				function() return props.inputManager:emitAxis(axisName, 0, 0) end -- 2164
-			) -- 2164
-		end -- 2162
-	end -- 2161
-	local function onMountButton(buttonName) -- 2167
-		return function(node) -- 2168
-			node:slot( -- 2169
-				"TapBegan", -- 2169
-				function() return props.inputManager:emitButtonDown(buttonName, 0) end -- 2169
-			) -- 2169
-			node:slot( -- 2170
-				"TapEnded", -- 2170
-				function() return props.inputManager:emitButtonUp(buttonName, 0) end -- 2170
-			) -- 2170
-		end -- 2168
+	for ____, ____value in __TS__Iterator(self.actionListeners) do -- 1738
+		local action = ____value[1] -- 1738
+		local listener = ____value[2] -- 1738
+		action.trigger:removeListener(listener) -- 1739
+	end -- 1739
+	self.actionListeners:clear() -- 1741
+	self:getNode():removeFromParent() -- 1742
+	self.manager:cleanup() -- 1743
+	self.actionHandlers:clear() -- 1744
+	self.contextStack = {} -- 1745
+end -- 1736
+function ____exports.CreateManager(contexts) -- 1749
+	return __TS__New(InputManager, contexts) -- 1750
+end -- 1749
+function ____exports.DPad(props) -- 1762
+	local ____props_3 = props -- 1769
+	local width = ____props_3.width -- 1769
+	if width == nil then -- 1769
+		width = 40 -- 1764
+	end -- 1764
+	local height = ____props_3.height -- 1764
+	if height == nil then -- 1764
+		height = 40 -- 1765
+	end -- 1765
+	local offset = ____props_3.offset -- 1765
+	if offset == nil then -- 1765
+		offset = 5 -- 1766
+	end -- 1766
+	local color = ____props_3.color -- 1766
+	if color == nil then -- 1766
+		color = 4294967295 -- 1767
+	end -- 1767
+	local primaryOpacity = ____props_3.primaryOpacity -- 1767
+	if primaryOpacity == nil then -- 1767
+		primaryOpacity = 0.3 -- 1768
+	end -- 1768
+	local halfSize = height + width / 2 + offset -- 1770
+	local dOffset = height / 2 + width / 2 + offset -- 1771
+	local function DPadButton(props) -- 1773
+		local hw = width / 2 -- 1774
+		local drawNode = reference() -- 1775
+		return React.createElement( -- 1776
+			"node", -- 1776
+			__TS__ObjectAssign( -- 1776
+				{}, -- 1776
+				props, -- 1777
+				{ -- 1777
+					width = width, -- 1777
+					height = height, -- 1777
+					onTapBegan = function() -- 1777
+						if drawNode.current then -- 1777
+							drawNode.current.opacity = 1 -- 1780
+						end -- 1780
+					end, -- 1778
+					onTapEnded = function() -- 1778
+						if drawNode.current then -- 1778
+							drawNode.current.opacity = primaryOpacity -- 1785
+						end -- 1785
+					end -- 1783
+				} -- 1783
+			), -- 1783
+			React.createElement( -- 1783
+				"draw-node", -- 1783
+				{ref = drawNode, y = -hw, x = hw, opacity = primaryOpacity}, -- 1783
+				React.createElement( -- 1783
+					"polygon-shape", -- 1783
+					{ -- 1783
+						verts = { -- 1783
+							Vec2(-hw, hw + height), -- 1791
+							Vec2(hw, hw + height), -- 1792
+							Vec2(hw, hw), -- 1793
+							Vec2.zero, -- 1794
+							Vec2(-hw, hw) -- 1795
+						}, -- 1795
+						fillColor = color -- 1795
+					} -- 1795
+				) -- 1795
+			) -- 1795
+		) -- 1795
+	end -- 1773
+	local function onMount(buttonName) -- 1802
+		return function(node) -- 1803
+			node:slot( -- 1804
+				"TapBegan", -- 1804
+				function() return props.inputManager:emitButtonDown(buttonName) end -- 1804
+			) -- 1804
+			node:slot( -- 1805
+				"TapEnded", -- 1805
+				function() return props.inputManager:emitButtonUp(buttonName) end -- 1805
+			) -- 1805
+		end -- 1803
+	end -- 1802
+	local up = reference() -- 1809
+	local down = reference() -- 1810
+	local left = reference() -- 1811
+	local right = reference() -- 1812
+	local center = reference() -- 1813
+	local current -- 1815
+	local function clearButton() -- 1817
+		if current then -- 1817
+			current:emit("TapEnded") -- 1819
+			current = nil -- 1820
+		end -- 1820
+	end -- 1817
+	local function changeToButton(node) -- 1824
+		if current ~= node then -- 1824
+			clearButton() -- 1826
+			current = node -- 1827
+			current:emit("TapBegan") -- 1828
+		end -- 1828
+	end -- 1824
+	local function touchForButton(touch) -- 1832
+		if not up.current or not down.current or not left.current or not right.current or not center.current then -- 1832
+			return -- 1833
+		end -- 1833
+		local menu = up.current.parent -- 1834
+		if not menu then -- 1834
+			return -- 1835
+		end -- 1835
+		local wp = menu:convertToWorldSpace(touch.location) -- 1836
+		local ____temp_4 = center.current:convertToNodeSpace(wp) -- 1837
+		local x = ____temp_4.x -- 1837
+		local y = ____temp_4.y -- 1837
+		local hw = (width + offset * 2) / 2 -- 1838
+		x = x - hw -- 1839
+		y = y - hw -- 1839
+		local angle = math.deg(math.atan(y, x)) -- 1840
+		if 45 <= angle and angle < 145 then -- 1840
+			changeToButton(up.current) -- 1842
+		elseif -45 <= angle and angle < 45 then -- 1842
+			changeToButton(right.current) -- 1844
+		elseif -145 <= angle and angle < -45 then -- 1844
+			changeToButton(down.current) -- 1846
+		else -- 1846
+			changeToButton(left.current) -- 1848
+		end -- 1848
+	end -- 1832
+	return React.createElement( -- 1852
+		"align-node", -- 1852
+		{style = {width = halfSize * 2, height = halfSize * 2}}, -- 1852
+		React.createElement( -- 1852
+			"menu", -- 1852
+			{x = halfSize, y = halfSize, width = halfSize * 2, height = halfSize * 2}, -- 1852
+			React.createElement( -- 1852
+				DPadButton, -- 1855
+				{ -- 1855
+					ref = up, -- 1855
+					x = halfSize, -- 1855
+					y = dOffset + halfSize, -- 1855
+					onMount = onMount("dpup") -- 1855
+				} -- 1855
+			), -- 1855
+			React.createElement( -- 1855
+				DPadButton, -- 1856
+				{ -- 1856
+					ref = down, -- 1856
+					x = halfSize, -- 1856
+					y = -dOffset + halfSize, -- 1856
+					angle = 180, -- 1856
+					onMount = onMount("dpdown") -- 1856
+				} -- 1856
+			), -- 1856
+			React.createElement( -- 1856
+				DPadButton, -- 1857
+				{ -- 1857
+					ref = right, -- 1857
+					x = dOffset + halfSize, -- 1857
+					y = halfSize, -- 1857
+					angle = 90, -- 1857
+					onMount = onMount("dpright") -- 1857
+				} -- 1857
+			), -- 1857
+			React.createElement( -- 1857
+				DPadButton, -- 1858
+				{ -- 1858
+					ref = left, -- 1858
+					x = -dOffset + halfSize, -- 1858
+					y = halfSize, -- 1858
+					angle = -90, -- 1858
+					onMount = onMount("dpleft") -- 1858
+				} -- 1858
+			), -- 1858
+			React.createElement( -- 1858
+				"node", -- 1858
+				{ -- 1858
+					ref = center, -- 1858
+					x = halfSize, -- 1858
+					y = halfSize, -- 1858
+					width = width + offset * 2, -- 1858
+					height = width + offset * 2, -- 1858
+					onTapBegan = function(touch) return touchForButton(touch) end, -- 1858
+					onTapMoved = function(touch) return touchForButton(touch) end, -- 1858
+					onTapEnded = function() return clearButton() end -- 1858
+				} -- 1858
+			) -- 1858
+		) -- 1858
+	) -- 1858
+end -- 1762
+function ____exports.CreateDPad(props) -- 1869
+	return toNode(React.createElement( -- 1870
+		____exports.DPad, -- 1870
+		__TS__ObjectAssign({}, props) -- 1870
+	)) -- 1870
+end -- 1869
+local function Button(props) -- 1886
+	local ____props_5 = props -- 1894
+	local x = ____props_5.x -- 1894
+	local y = ____props_5.y -- 1894
+	local onMount = ____props_5.onMount -- 1894
+	local text = ____props_5.text -- 1894
+	local fontName = ____props_5.fontName -- 1894
+	if fontName == nil then -- 1894
+		fontName = "sarasa-mono-sc-regular" -- 1890
+	end -- 1890
+	local buttonSize = ____props_5.buttonSize -- 1890
+	local color = ____props_5.color -- 1890
+	if color == nil then -- 1890
+		color = 4294967295 -- 1892
+	end -- 1892
+	local primaryOpacity = ____props_5.primaryOpacity -- 1892
+	if primaryOpacity == nil then -- 1892
+		primaryOpacity = 0.3 -- 1893
+	end -- 1893
+	local drawNode = reference() -- 1895
+	return React.createElement( -- 1896
+		"node", -- 1896
+		{ -- 1896
+			x = x, -- 1896
+			y = y, -- 1896
+			onMount = onMount, -- 1896
+			width = buttonSize * 2, -- 1896
+			height = buttonSize * 2, -- 1896
+			onTapBegan = function() -- 1896
+				if drawNode.current then -- 1896
+					drawNode.current.opacity = 1 -- 1900
+				end -- 1900
+			end, -- 1898
+			onTapEnded = function() -- 1898
+				if drawNode.current then -- 1898
+					drawNode.current.opacity = primaryOpacity -- 1905
+				end -- 1905
+			end -- 1903
+		}, -- 1903
+		React.createElement( -- 1903
+			"draw-node", -- 1903
+			{ref = drawNode, x = buttonSize, y = buttonSize, opacity = primaryOpacity}, -- 1903
+			React.createElement("dot-shape", {radius = buttonSize, color = color}) -- 1903
+		), -- 1903
+		React.createElement("label", { -- 1903
+			x = buttonSize, -- 1903
+			y = buttonSize, -- 1903
+			scaleX = 0.5, -- 1903
+			scaleY = 0.5, -- 1903
+			color3 = color, -- 1903
+			opacity = primaryOpacity + 0.2, -- 1903
+			fontName = fontName, -- 1903
+			fontSize = buttonSize * 2 -- 1903
+		}, text) -- 1903
+	) -- 1903
+end -- 1886
+function ____exports.JoyStick(props) -- 1931
+	local hat = reference() -- 1932
+	local ____props_6 = props -- 1942
+	local moveSize = ____props_6.moveSize -- 1942
+	if moveSize == nil then -- 1942
+		moveSize = 70 -- 1934
+	end -- 1934
+	local hatSize = ____props_6.hatSize -- 1934
+	if hatSize == nil then -- 1934
+		hatSize = 40 -- 1935
+	end -- 1935
+	local stickType = ____props_6.stickType -- 1935
+	if stickType == nil then -- 1935
+		stickType = "Left" -- 1936
+	end -- 1936
+	local color = ____props_6.color -- 1936
+	if color == nil then -- 1936
+		color = 4294967295 -- 1937
+	end -- 1937
+	local primaryOpacity = ____props_6.primaryOpacity -- 1937
+	if primaryOpacity == nil then -- 1937
+		primaryOpacity = 0.3 -- 1938
+	end -- 1938
+	local secondaryOpacity = ____props_6.secondaryOpacity -- 1938
+	if secondaryOpacity == nil then -- 1938
+		secondaryOpacity = 0.1 -- 1939
+	end -- 1939
+	local fontName = ____props_6.fontName -- 1939
+	if fontName == nil then -- 1939
+		fontName = "sarasa-mono-sc-regular" -- 1940
+	end -- 1940
+	local buttonSize = ____props_6.buttonSize -- 1940
+	if buttonSize == nil then -- 1940
+		buttonSize = 20 -- 1941
+	end -- 1941
+	local visualBound = math.max(moveSize - hatSize, 0) -- 1943
+	local stickButton = stickType == "Left" and "leftstick" or "rightstick" -- 1944
+	local function updatePosition(node, location) -- 1946
+		if location.length > visualBound then -- 1946
+			node.position = location:normalize():mul(visualBound) -- 1948
+		else -- 1948
+			node.position = location -- 1950
+		end -- 1950
+		repeat -- 1950
+			local ____switch474 = stickType -- 1950
+			local ____cond474 = ____switch474 == "Left" -- 1950
+			if ____cond474 then -- 1950
+				props.inputManager:emitAxis("leftx", node.x / visualBound) -- 1954
+				props.inputManager:emitAxis("lefty", node.y / visualBound) -- 1955
+				break -- 1956
+			end -- 1956
+			____cond474 = ____cond474 or ____switch474 == "Right" -- 1956
+			if ____cond474 then -- 1956
+				props.inputManager:emitAxis("rightx", node.x / visualBound) -- 1958
+				props.inputManager:emitAxis("righty", node.y / visualBound) -- 1959
+				break -- 1960
+			end -- 1960
+		until true -- 1960
+	end -- 1946
+	local ____React_createElement_11 = React.createElement -- 1946
+	local ____temp_9 = {style = {width = moveSize * 2, height = moveSize * 2}} -- 1946
+	local ____React_createElement_result_10 = React.createElement( -- 1946
+		"node", -- 1946
+		{ -- 1946
+			x = moveSize, -- 1946
+			y = moveSize, -- 1946
+			onTapFilter = function(touch) -- 1946
+				local ____touch_7 = touch -- 1968
+				local location = ____touch_7.location -- 1968
+				if location.length > moveSize then -- 1968
+					touch.enabled = false -- 1970
+				end -- 1970
+			end, -- 1967
+			onTapBegan = function(touch) -- 1967
+				if hat.current then -- 1967
+					hat.current.opacity = 1 -- 1975
+					updatePosition(hat.current, touch.location) -- 1976
+				end -- 1976
+			end, -- 1973
+			onTapMoved = function(touch) -- 1973
+				if hat.current then -- 1973
+					hat.current.opacity = 1 -- 1981
+					updatePosition(hat.current, touch.location) -- 1982
+				end -- 1982
+			end, -- 1979
+			onTapped = function() -- 1979
+				if hat.current then -- 1979
+					hat.current.opacity = primaryOpacity -- 1987
+					updatePosition(hat.current, Vec2.zero) -- 1988
+				end -- 1988
+			end -- 1985
+		}, -- 1985
+		React.createElement( -- 1985
+			"draw-node", -- 1985
+			{opacity = secondaryOpacity}, -- 1985
+			React.createElement("dot-shape", {radius = moveSize, color = color}) -- 1985
+		), -- 1985
+		React.createElement( -- 1985
+			"draw-node", -- 1985
+			{ref = hat, opacity = primaryOpacity}, -- 1985
+			React.createElement("dot-shape", {radius = hatSize, color = color}) -- 1985
+		) -- 1985
+	) -- 1985
+	local ____props_noStickButton_8 -- 1999
+	if props.noStickButton then -- 1999
+		____props_noStickButton_8 = nil -- 1999
+	else -- 1999
+		____props_noStickButton_8 = React.createElement( -- 1999
+			Button, -- 2000
+			{ -- 2000
+				buttonSize = buttonSize, -- 2000
+				x = moveSize, -- 2000
+				y = moveSize * 2 + buttonSize / 2 + 20, -- 2000
+				text = stickType == "Left" and "LS" or "RS", -- 2000
+				fontName = fontName, -- 2000
+				color = color, -- 2000
+				primaryOpacity = primaryOpacity, -- 2000
+				onMount = function(node) -- 2000
+					node:slot( -- 2009
+						"TapBegan", -- 2009
+						function() return props.inputManager:emitButtonDown(stickButton) end -- 2009
+					) -- 2009
+					node:slot( -- 2010
+						"TapEnded", -- 2010
+						function() return props.inputManager:emitButtonUp(stickButton) end -- 2010
+					) -- 2010
+				end -- 2008
+			} -- 2008
+		) -- 2008
+	end -- 2008
+	return ____React_createElement_11("align-node", ____temp_9, ____React_createElement_result_10, ____props_noStickButton_8) -- 1964
+end -- 1931
+function ____exports.ButtonPad(props) -- 2027
+	local ____props_12 = props -- 2034
+	local buttonSize = ____props_12.buttonSize -- 2034
+	if buttonSize == nil then -- 2034
+		buttonSize = 30 -- 2029
+	end -- 2029
+	local buttonPadding = ____props_12.buttonPadding -- 2029
+	if buttonPadding == nil then -- 2029
+		buttonPadding = 10 -- 2030
+	end -- 2030
+	local fontName = ____props_12.fontName -- 2030
+	if fontName == nil then -- 2030
+		fontName = "sarasa-mono-sc-regular" -- 2031
+	end -- 2031
+	local color = ____props_12.color -- 2031
+	if color == nil then -- 2031
+		color = 4294967295 -- 2032
+	end -- 2032
+	local primaryOpacity = ____props_12.primaryOpacity -- 2032
+	if primaryOpacity == nil then -- 2032
+		primaryOpacity = 0.3 -- 2033
+	end -- 2033
+	local width = buttonSize * 5 + buttonPadding * 3 / 2 -- 2035
+	local height = buttonSize * 4 + buttonPadding -- 2036
+	local function onMount(buttonName) -- 2037
+		return function(node) -- 2038
+			node:slot( -- 2039
+				"TapBegan", -- 2039
+				function() return props.inputManager:emitButtonDown(buttonName) end -- 2039
+			) -- 2039
+			node:slot( -- 2040
+				"TapEnded", -- 2040
+				function() return props.inputManager:emitButtonUp(buttonName) end -- 2040
+			) -- 2040
+		end -- 2038
+	end -- 2037
+	return React.createElement( -- 2043
+		"align-node", -- 2043
+		{style = {width = width, height = height}}, -- 2043
+		React.createElement( -- 2043
+			"node", -- 2043
+			{x = (buttonSize + buttonPadding / 2) / 2 + width / 2, y = buttonSize + buttonPadding / 2 + height / 2}, -- 2043
+			React.createElement( -- 2043
+				Button, -- 2049
+				{ -- 2049
+					text = "X", -- 2049
+					fontName = fontName, -- 2049
+					color = color, -- 2049
+					primaryOpacity = primaryOpacity, -- 2049
+					buttonSize = buttonSize, -- 2049
+					x = -buttonSize * 2 - buttonPadding, -- 2049
+					onMount = onMount("x") -- 2049
+				} -- 2049
+			), -- 2049
+			React.createElement( -- 2049
+				Button, -- 2055
+				{ -- 2055
+					text = "Y", -- 2055
+					fontName = fontName, -- 2055
+					color = color, -- 2055
+					primaryOpacity = primaryOpacity, -- 2055
+					buttonSize = buttonSize, -- 2055
+					onMount = onMount("y") -- 2055
+				} -- 2055
+			), -- 2055
+			React.createElement( -- 2055
+				Button, -- 2059
+				{ -- 2059
+					text = "A", -- 2059
+					fontName = fontName, -- 2059
+					color = color, -- 2059
+					primaryOpacity = primaryOpacity, -- 2059
+					buttonSize = buttonSize, -- 2059
+					x = -buttonSize - buttonPadding / 2, -- 2059
+					y = -buttonSize * 2 - buttonPadding, -- 2059
+					onMount = onMount("a") -- 2059
+				} -- 2059
+			), -- 2059
+			React.createElement( -- 2059
+				Button, -- 2066
+				{ -- 2066
+					text = "B", -- 2066
+					fontName = fontName, -- 2066
+					color = color, -- 2066
+					primaryOpacity = primaryOpacity, -- 2066
+					buttonSize = buttonSize, -- 2066
+					x = buttonSize + buttonPadding / 2, -- 2066
+					y = -buttonSize * 2 - buttonPadding, -- 2066
+					onMount = onMount("b") -- 2066
+				} -- 2066
+			) -- 2066
+		) -- 2066
+	) -- 2066
+end -- 2027
+function ____exports.CreateButtonPad(props) -- 2078
+	return toNode(React.createElement( -- 2079
+		____exports.ButtonPad, -- 2079
+		__TS__ObjectAssign({}, props) -- 2079
+	)) -- 2079
+end -- 2078
+function ____exports.ControlPad(props) -- 2092
+	local ____props_13 = props -- 2098
+	local buttonSize = ____props_13.buttonSize -- 2098
+	if buttonSize == nil then -- 2098
+		buttonSize = 35 -- 2094
+	end -- 2094
+	local fontName = ____props_13.fontName -- 2094
+	if fontName == nil then -- 2094
+		fontName = "sarasa-mono-sc-regular" -- 2095
+	end -- 2095
+	local color = ____props_13.color -- 2095
+	if color == nil then -- 2095
+		color = 4294967295 -- 2096
+	end -- 2096
+	local primaryOpacity = ____props_13.primaryOpacity -- 2096
+	if primaryOpacity == nil then -- 2096
+		primaryOpacity = 0.3 -- 2097
+	end -- 2097
+	local function Button(props) -- 2099
+		local drawNode = reference() -- 2100
+		return React.createElement( -- 2101
+			"node", -- 2101
+			__TS__ObjectAssign( -- 2101
+				{}, -- 2101
+				props, -- 2102
+				{ -- 2102
+					width = buttonSize * 2, -- 2102
+					height = buttonSize, -- 2102
+					onTapBegan = function() -- 2102
+						if drawNode.current then -- 2102
+							drawNode.current.opacity = 1 -- 2105
+						end -- 2105
+					end, -- 2103
+					onTapEnded = function() -- 2103
+						if drawNode.current then -- 2103
+							drawNode.current.opacity = primaryOpacity -- 2110
+						end -- 2110
+					end -- 2108
+				} -- 2108
+			), -- 2108
+			React.createElement( -- 2108
+				"draw-node", -- 2108
+				{ref = drawNode, x = buttonSize, y = buttonSize / 2, opacity = primaryOpacity}, -- 2108
+				React.createElement("rect-shape", {width = buttonSize * 2, height = buttonSize, fillColor = color}) -- 2108
+			), -- 2108
+			React.createElement( -- 2108
+				"label", -- 2108
+				{ -- 2108
+					x = buttonSize, -- 2108
+					y = buttonSize / 2, -- 2108
+					scaleX = 0.5, -- 2108
+					scaleY = 0.5, -- 2108
+					fontName = fontName, -- 2108
+					fontSize = math.floor(buttonSize * 1.5), -- 2108
+					color3 = color, -- 2108
+					opacity = primaryOpacity + 0.2 -- 2108
+				}, -- 2108
+				props.text -- 2119
+			) -- 2119
+		) -- 2119
+	end -- 2099
+	local function onMount(buttonName) -- 2123
+		return function(node) -- 2124
+			node:slot( -- 2125
+				"TapBegan", -- 2125
+				function() return props.inputManager:emitButtonDown(buttonName) end -- 2125
+			) -- 2125
+			node:slot( -- 2126
+				"TapEnded", -- 2126
+				function() return props.inputManager:emitButtonUp(buttonName) end -- 2126
+			) -- 2126
+		end -- 2124
+	end -- 2123
+	return React.createElement( -- 2129
+		"align-node", -- 2129
+		{style = {minWidth = buttonSize * 4 + 20, justifyContent = "space-between", flexDirection = "row"}}, -- 2129
+		React.createElement( -- 2129
+			"align-node", -- 2129
+			{style = {width = buttonSize * 2, height = buttonSize}}, -- 2129
+			React.createElement( -- 2129
+				Button, -- 2132
+				{ -- 2132
+					text = "Start", -- 2132
+					x = buttonSize, -- 2132
+					y = buttonSize / 2, -- 2132
+					onMount = onMount("start") -- 2132
+				} -- 2132
+			) -- 2132
+		), -- 2132
+		React.createElement( -- 2132
+			"align-node", -- 2132
+			{style = {width = buttonSize * 2, height = buttonSize}}, -- 2132
+			React.createElement( -- 2132
+				Button, -- 2138
+				{ -- 2138
+					text = "Back", -- 2138
+					x = buttonSize, -- 2138
+					y = buttonSize / 2, -- 2138
+					onMount = onMount("back") -- 2138
+				} -- 2138
+			) -- 2138
+		) -- 2138
+	) -- 2138
+end -- 2092
+function ____exports.CreateControlPad(props) -- 2147
+	return toNode(React.createElement( -- 2148
+		____exports.ControlPad, -- 2148
+		__TS__ObjectAssign({}, props) -- 2148
+	)) -- 2148
+end -- 2147
+function ____exports.TriggerPad(props) -- 2162
+	local ____props_14 = props -- 2168
+	local buttonSize = ____props_14.buttonSize -- 2168
+	if buttonSize == nil then -- 2168
+		buttonSize = 35 -- 2164
+	end -- 2164
+	local fontName = ____props_14.fontName -- 2164
+	if fontName == nil then -- 2164
+		fontName = "sarasa-mono-sc-regular" -- 2165
+	end -- 2165
+	local color = ____props_14.color -- 2165
+	if color == nil then -- 2165
+		color = 4294967295 -- 2166
+	end -- 2166
+	local primaryOpacity = ____props_14.primaryOpacity -- 2166
+	if primaryOpacity == nil then -- 2166
+		primaryOpacity = 0.3 -- 2167
 	end -- 2167
-	local ____React_createElement_24 = React.createElement -- 2167
-	local ____temp_22 = {style = {minWidth = buttonSize * 4 + 20, justifyContent = "space-between", flexDirection = "row"}} -- 2167
-	local ____React_createElement_18 = React.createElement -- 2167
-	local ____temp_16 = {style = {width = buttonSize * 4 + 10, height = buttonSize}} -- 2167
-	local ____React_createElement_result_17 = React.createElement( -- 2167
-		Button, -- 2176
-		{ -- 2176
-			text = "LT", -- 2176
-			x = buttonSize, -- 2176
-			y = buttonSize / 2, -- 2176
-			onMount = onMountAxis("lefttrigger") -- 2176
-		} -- 2176
-	) -- 2176
-	local ____props_noShoulder_15 -- 2180
-	if props.noShoulder then -- 2180
-		____props_noShoulder_15 = nil -- 2180
-	else -- 2180
-		____props_noShoulder_15 = React.createElement( -- 2180
-			Button, -- 2181
-			{ -- 2181
-				text = "LB", -- 2181
-				x = buttonSize * 3 + 10, -- 2181
-				y = buttonSize / 2, -- 2181
-				onMount = onMountButton("leftshoulder") -- 2181
-			} -- 2181
-		) -- 2181
-	end -- 2181
-	local ____React_createElement_18_result_23 = ____React_createElement_18("align-node", ____temp_16, ____React_createElement_result_17, ____props_noShoulder_15) -- 2181
-	local ____React_createElement_21 = React.createElement -- 2181
-	local ____temp_20 = {style = {width = buttonSize * 4 + 10, height = buttonSize}} -- 2181
-	local ____props_noShoulder_19 -- 2188
-	if props.noShoulder then -- 2188
-		____props_noShoulder_19 = nil -- 2188
-	else -- 2188
-		____props_noShoulder_19 = React.createElement( -- 2188
-			Button, -- 2189
-			{ -- 2189
-				text = "RB", -- 2189
-				x = buttonSize, -- 2189
-				y = buttonSize / 2, -- 2189
-				onMount = onMountButton("rightshoulder") -- 2189
-			} -- 2189
-		) -- 2189
-	end -- 2189
-	return ____React_createElement_24( -- 2173
-		"align-node", -- 2173
-		____temp_22, -- 2173
-		____React_createElement_18_result_23, -- 2173
-		____React_createElement_21( -- 2173
-			"align-node", -- 2173
-			____temp_20, -- 2173
-			____props_noShoulder_19, -- 2173
-			React.createElement( -- 2173
-				Button, -- 2194
-				{ -- 2194
-					text = "RT", -- 2194
-					x = buttonSize * 3 + 10, -- 2194
-					y = buttonSize / 2, -- 2194
-					onMount = onMountAxis("righttrigger") -- 2194
-				} -- 2194
+	local function Button(props) -- 2169
+		local drawNode = reference() -- 2170
+		return React.createElement( -- 2171
+			"node", -- 2171
+			__TS__ObjectAssign( -- 2171
+				{}, -- 2171
+				props, -- 2172
+				{ -- 2172
+					width = buttonSize * 2, -- 2172
+					height = buttonSize, -- 2172
+					onTapBegan = function() -- 2172
+						if drawNode.current then -- 2172
+							drawNode.current.opacity = 1 -- 2175
+						end -- 2175
+					end, -- 2173
+					onTapEnded = function() -- 2173
+						if drawNode.current then -- 2173
+							drawNode.current.opacity = primaryOpacity -- 2180
+						end -- 2180
+					end -- 2178
+				} -- 2178
+			), -- 2178
+			React.createElement( -- 2178
+				"draw-node", -- 2178
+				{ref = drawNode, x = buttonSize, y = buttonSize / 2, opacity = primaryOpacity}, -- 2178
+				React.createElement("rect-shape", {width = buttonSize * 2, height = buttonSize, fillColor = color}) -- 2178
+			), -- 2178
+			React.createElement( -- 2178
+				"label", -- 2178
+				{ -- 2178
+					x = buttonSize, -- 2178
+					y = buttonSize / 2, -- 2178
+					scaleX = 0.5, -- 2178
+					scaleY = 0.5, -- 2178
+					fontName = fontName, -- 2178
+					fontSize = math.floor(buttonSize * 1.5), -- 2178
+					color3 = color, -- 2178
+					opacity = primaryOpacity + 0.2 -- 2178
+				}, -- 2178
+				props.text -- 2188
+			) -- 2188
+		) -- 2188
+	end -- 2169
+	local function onMountAxis(axisName) -- 2192
+		return function(node) -- 2193
+			node:slot( -- 2194
+				"TapBegan", -- 2194
+				function() return props.inputManager:emitAxis(axisName, 1, 0) end -- 2194
 			) -- 2194
-		) -- 2194
-	) -- 2194
-end -- 2131
-function ____exports.CreateTriggerPad(props) -- 2203
-	return toNode(React.createElement( -- 2204
-		____exports.TriggerPad, -- 2204
-		__TS__ObjectAssign({}, props) -- 2204
-	)) -- 2204
-end -- 2203
-function ____exports.GamePad(props) -- 2224
-	local ____props_25 = props -- 2225
-	local color = ____props_25.color -- 2225
-	local primaryOpacity = ____props_25.primaryOpacity -- 2225
-	local secondaryOpacity = ____props_25.secondaryOpacity -- 2225
-	local inputManager = ____props_25.inputManager -- 2225
-	local ____React_createElement_41 = React.createElement -- 2225
-	local ____temp_39 = {style = {flexDirection = "column-reverse"}, windowRoot = true} -- 2225
-	local ____React_createElement_36 = React.createElement -- 2225
-	local ____temp_34 = {style = {margin = 20, justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2225
-	local ____React_createElement_29 = React.createElement -- 2225
-	local ____temp_28 = {style = {justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2225
-	local ____props_noDPad_26 -- 2239
-	if props.noDPad then -- 2239
-		____props_noDPad_26 = nil -- 2239
-	else -- 2239
-		____props_noDPad_26 = React.createElement(____exports.DPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2239
-	end -- 2239
-	local ____props_noLeftStick_27 -- 2246
-	if props.noLeftStick then -- 2246
-		____props_noLeftStick_27 = nil -- 2246
-	else -- 2246
-		____props_noLeftStick_27 = React.createElement( -- 2246
-			React.Fragment, -- 2246
-			nil, -- 2246
-			React.createElement("align-node", {style = {width = 10}}), -- 2246
-			React.createElement(____exports.JoyStick, { -- 2246
-				stickType = "Left", -- 2246
-				color = color, -- 2246
-				primaryOpacity = primaryOpacity, -- 2246
-				secondaryOpacity = secondaryOpacity, -- 2246
-				inputManager = inputManager, -- 2246
-				noStickButton = props.noStickButton -- 2246
-			}) -- 2246
-		) -- 2246
-	end -- 2246
-	local ____React_createElement_29_result_35 = ____React_createElement_29("align-node", ____temp_28, ____props_noDPad_26, ____props_noLeftStick_27) -- 2246
-	local ____React_createElement_33 = React.createElement -- 2246
-	local ____temp_32 = {style = {justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2246
-	local ____props_noRightStick_30 -- 2263
-	if props.noRightStick then -- 2263
-		____props_noRightStick_30 = nil -- 2263
-	else -- 2263
-		____props_noRightStick_30 = React.createElement( -- 2263
-			React.Fragment, -- 2263
-			nil, -- 2263
-			React.createElement(____exports.JoyStick, { -- 2263
-				stickType = "Right", -- 2263
-				color = color, -- 2263
-				primaryOpacity = primaryOpacity, -- 2263
-				secondaryOpacity = secondaryOpacity, -- 2263
-				inputManager = inputManager, -- 2263
-				noStickButton = props.noStickButton -- 2263
-			}), -- 2263
-			React.createElement("align-node", {style = {width = 10}}) -- 2263
-		) -- 2263
-	end -- 2263
-	local ____props_noButtonPad_31 -- 2274
-	if props.noButtonPad then -- 2274
-		____props_noButtonPad_31 = nil -- 2274
-	else -- 2274
-		____props_noButtonPad_31 = React.createElement(____exports.ButtonPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2274
-	end -- 2274
-	local ____React_createElement_36_result_40 = ____React_createElement_36( -- 2274
-		"align-node", -- 2274
-		____temp_34, -- 2274
-		____React_createElement_29_result_35, -- 2274
-		____React_createElement_33("align-node", ____temp_32, ____props_noRightStick_30, ____props_noButtonPad_31) -- 2274
-	) -- 2274
-	local ____props_noTriggerPad_37 -- 2283
-	if props.noTriggerPad then -- 2283
-		____props_noTriggerPad_37 = nil -- 2283
-	else -- 2283
-		____props_noTriggerPad_37 = React.createElement( -- 2283
-			"align-node", -- 2283
-			{style = {paddingLeft = 20, paddingRight = 20, paddingTop = 20}}, -- 2283
-			React.createElement(____exports.TriggerPad, {color = color, noShoulder = props.noShoulder, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2283
-		) -- 2283
-	end -- 2283
-	local ____props_noControlPad_38 -- 2293
-	if props.noControlPad then -- 2293
-		____props_noControlPad_38 = nil -- 2293
-	else -- 2293
-		____props_noControlPad_38 = React.createElement( -- 2293
-			"align-node", -- 2293
-			{style = {paddingLeft = 20, paddingRight = 20}}, -- 2293
-			React.createElement(____exports.ControlPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2293
-		) -- 2293
-	end -- 2293
-	return ____React_createElement_41( -- 2226
-		"align-node", -- 2226
-		____temp_39, -- 2226
-		____React_createElement_36_result_40, -- 2226
-		____props_noTriggerPad_37, -- 2226
-		____props_noControlPad_38 -- 2226
-	) -- 2226
-end -- 2224
-function ____exports.CreateGamePad(props) -- 2306
-	return toNode(React.createElement( -- 2307
-		____exports.GamePad, -- 2307
-		__TS__ObjectAssign({}, props) -- 2307
-	)) -- 2307
-end -- 2306
-return ____exports -- 2306
+			node:slot( -- 2195
+				"TapEnded", -- 2195
+				function() return props.inputManager:emitAxis(axisName, 0, 0) end -- 2195
+			) -- 2195
+		end -- 2193
+	end -- 2192
+	local function onMountButton(buttonName) -- 2198
+		return function(node) -- 2199
+			node:slot( -- 2200
+				"TapBegan", -- 2200
+				function() return props.inputManager:emitButtonDown(buttonName, 0) end -- 2200
+			) -- 2200
+			node:slot( -- 2201
+				"TapEnded", -- 2201
+				function() return props.inputManager:emitButtonUp(buttonName, 0) end -- 2201
+			) -- 2201
+		end -- 2199
+	end -- 2198
+	local ____React_createElement_24 = React.createElement -- 2198
+	local ____temp_22 = {style = {minWidth = buttonSize * 4 + 20, justifyContent = "space-between", flexDirection = "row"}} -- 2198
+	local ____React_createElement_18 = React.createElement -- 2198
+	local ____temp_16 = {style = {width = buttonSize * 4 + 10, height = buttonSize}} -- 2198
+	local ____React_createElement_result_17 = React.createElement( -- 2198
+		Button, -- 2207
+		{ -- 2207
+			text = "LT", -- 2207
+			x = buttonSize, -- 2207
+			y = buttonSize / 2, -- 2207
+			onMount = onMountAxis("lefttrigger") -- 2207
+		} -- 2207
+	) -- 2207
+	local ____props_noShoulder_15 -- 2211
+	if props.noShoulder then -- 2211
+		____props_noShoulder_15 = nil -- 2211
+	else -- 2211
+		____props_noShoulder_15 = React.createElement( -- 2211
+			Button, -- 2212
+			{ -- 2212
+				text = "LB", -- 2212
+				x = buttonSize * 3 + 10, -- 2212
+				y = buttonSize / 2, -- 2212
+				onMount = onMountButton("leftshoulder") -- 2212
+			} -- 2212
+		) -- 2212
+	end -- 2212
+	local ____React_createElement_18_result_23 = ____React_createElement_18("align-node", ____temp_16, ____React_createElement_result_17, ____props_noShoulder_15) -- 2212
+	local ____React_createElement_21 = React.createElement -- 2212
+	local ____temp_20 = {style = {width = buttonSize * 4 + 10, height = buttonSize}} -- 2212
+	local ____props_noShoulder_19 -- 2219
+	if props.noShoulder then -- 2219
+		____props_noShoulder_19 = nil -- 2219
+	else -- 2219
+		____props_noShoulder_19 = React.createElement( -- 2219
+			Button, -- 2220
+			{ -- 2220
+				text = "RB", -- 2220
+				x = buttonSize, -- 2220
+				y = buttonSize / 2, -- 2220
+				onMount = onMountButton("rightshoulder") -- 2220
+			} -- 2220
+		) -- 2220
+	end -- 2220
+	return ____React_createElement_24( -- 2204
+		"align-node", -- 2204
+		____temp_22, -- 2204
+		____React_createElement_18_result_23, -- 2204
+		____React_createElement_21( -- 2204
+			"align-node", -- 2204
+			____temp_20, -- 2204
+			____props_noShoulder_19, -- 2204
+			React.createElement( -- 2204
+				Button, -- 2225
+				{ -- 2225
+					text = "RT", -- 2225
+					x = buttonSize * 3 + 10, -- 2225
+					y = buttonSize / 2, -- 2225
+					onMount = onMountAxis("righttrigger") -- 2225
+				} -- 2225
+			) -- 2225
+		) -- 2225
+	) -- 2225
+end -- 2162
+function ____exports.CreateTriggerPad(props) -- 2234
+	return toNode(React.createElement( -- 2235
+		____exports.TriggerPad, -- 2235
+		__TS__ObjectAssign({}, props) -- 2235
+	)) -- 2235
+end -- 2234
+function ____exports.GamePad(props) -- 2255
+	local ____props_25 = props -- 2256
+	local color = ____props_25.color -- 2256
+	local primaryOpacity = ____props_25.primaryOpacity -- 2256
+	local secondaryOpacity = ____props_25.secondaryOpacity -- 2256
+	local inputManager = ____props_25.inputManager -- 2256
+	local ____React_createElement_41 = React.createElement -- 2256
+	local ____temp_39 = {style = {flexDirection = "column-reverse"}, windowRoot = true} -- 2256
+	local ____React_createElement_36 = React.createElement -- 2256
+	local ____temp_34 = {style = {margin = 20, justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2256
+	local ____React_createElement_29 = React.createElement -- 2256
+	local ____temp_28 = {style = {justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2256
+	local ____props_noDPad_26 -- 2270
+	if props.noDPad then -- 2270
+		____props_noDPad_26 = nil -- 2270
+	else -- 2270
+		____props_noDPad_26 = React.createElement(____exports.DPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2270
+	end -- 2270
+	local ____props_noLeftStick_27 -- 2277
+	if props.noLeftStick then -- 2277
+		____props_noLeftStick_27 = nil -- 2277
+	else -- 2277
+		____props_noLeftStick_27 = React.createElement( -- 2277
+			React.Fragment, -- 2277
+			nil, -- 2277
+			React.createElement("align-node", {style = {width = 10}}), -- 2277
+			React.createElement(____exports.JoyStick, { -- 2277
+				stickType = "Left", -- 2277
+				color = color, -- 2277
+				primaryOpacity = primaryOpacity, -- 2277
+				secondaryOpacity = secondaryOpacity, -- 2277
+				inputManager = inputManager, -- 2277
+				noStickButton = props.noStickButton -- 2277
+			}) -- 2277
+		) -- 2277
+	end -- 2277
+	local ____React_createElement_29_result_35 = ____React_createElement_29("align-node", ____temp_28, ____props_noDPad_26, ____props_noLeftStick_27) -- 2277
+	local ____React_createElement_33 = React.createElement -- 2277
+	local ____temp_32 = {style = {justifyContent = "space-between", flexDirection = "row", alignItems = "flex-end"}} -- 2277
+	local ____props_noRightStick_30 -- 2294
+	if props.noRightStick then -- 2294
+		____props_noRightStick_30 = nil -- 2294
+	else -- 2294
+		____props_noRightStick_30 = React.createElement( -- 2294
+			React.Fragment, -- 2294
+			nil, -- 2294
+			React.createElement(____exports.JoyStick, { -- 2294
+				stickType = "Right", -- 2294
+				color = color, -- 2294
+				primaryOpacity = primaryOpacity, -- 2294
+				secondaryOpacity = secondaryOpacity, -- 2294
+				inputManager = inputManager, -- 2294
+				noStickButton = props.noStickButton -- 2294
+			}), -- 2294
+			React.createElement("align-node", {style = {width = 10}}) -- 2294
+		) -- 2294
+	end -- 2294
+	local ____props_noButtonPad_31 -- 2305
+	if props.noButtonPad then -- 2305
+		____props_noButtonPad_31 = nil -- 2305
+	else -- 2305
+		____props_noButtonPad_31 = React.createElement(____exports.ButtonPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2305
+	end -- 2305
+	local ____React_createElement_36_result_40 = ____React_createElement_36( -- 2305
+		"align-node", -- 2305
+		____temp_34, -- 2305
+		____React_createElement_29_result_35, -- 2305
+		____React_createElement_33("align-node", ____temp_32, ____props_noRightStick_30, ____props_noButtonPad_31) -- 2305
+	) -- 2305
+	local ____props_noTriggerPad_37 -- 2314
+	if props.noTriggerPad then -- 2314
+		____props_noTriggerPad_37 = nil -- 2314
+	else -- 2314
+		____props_noTriggerPad_37 = React.createElement( -- 2314
+			"align-node", -- 2314
+			{style = {paddingLeft = 20, paddingRight = 20, paddingTop = 20}}, -- 2314
+			React.createElement(____exports.TriggerPad, {color = color, noShoulder = props.noShoulder, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2314
+		) -- 2314
+	end -- 2314
+	local ____props_noControlPad_38 -- 2324
+	if props.noControlPad then -- 2324
+		____props_noControlPad_38 = nil -- 2324
+	else -- 2324
+		____props_noControlPad_38 = React.createElement( -- 2324
+			"align-node", -- 2324
+			{style = {paddingLeft = 20, paddingRight = 20}}, -- 2324
+			React.createElement(____exports.ControlPad, {color = color, primaryOpacity = primaryOpacity, inputManager = inputManager}) -- 2324
+		) -- 2324
+	end -- 2324
+	return ____React_createElement_41( -- 2257
+		"align-node", -- 2257
+		____temp_39, -- 2257
+		____React_createElement_36_result_40, -- 2257
+		____props_noTriggerPad_37, -- 2257
+		____props_noControlPad_38 -- 2257
+	) -- 2257
+end -- 2255
+function ____exports.CreateGamePad(props) -- 2337
+	return toNode(React.createElement( -- 2338
+		____exports.GamePad, -- 2338
+		__TS__ObjectAssign({}, props) -- 2338
+	)) -- 2338
+end -- 2337
+return ____exports -- 2337
