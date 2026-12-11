@@ -30,7 +30,9 @@ export async function compileAgentCommand({fullAgent=false,lineComments=false}={
     const result=tstl.transpileFiles([
       join(lib,'Agent/Tool/Command.ts'),join(lib,'Agent/Tool/WebIDESync.ts'),...agentSources,...declarations,
     ],{noLib:true,strict:true,skipLibCheck:true,target:99,module:1,moduleResolution:2,
-      baseUrl:lib,paths:{'*':['*','Dora/en/*']},luaTarget:'5.4',luaLibImport:'require',noHeader:true,
+      baseUrl:lib,rootDir:lib,paths:{'*':['*','Dora/en/*'],
+        ...Object.fromEntries(declarations.map(file=>[basename(file,'.d.ts'),[file]])),
+      },luaTarget:'5.4',luaLibImport:'require',noHeader:true,
       noImplicitSelf:true,luaExternalModules:['Dora'],sourceMap:lineComments,
     },(path,text)=>output.set(path,text));
     const errors=result.diagnostics.filter(d=>d.category===1);
