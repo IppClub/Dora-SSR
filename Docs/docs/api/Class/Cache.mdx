@@ -145,6 +145,29 @@ Texture failures use `TEXTURE_LOAD_FAILED` with a cause: `RESOURCE_READ_FAILED` 
 
 `loadAsync` keeps its existing boolean/progress contract. `getLoadState`, `getLoadDiagnostics`, cancellation and budgets remain Model3D-specific; this callback report does not add task handles or change those getters. In particular, use `getLoadDiagnostics` for the existing richer Model3D import diagnostics.
 
+## loadBatchAsync
+
+Loads a list in a coroutine and returns one result per input, in input order. Duplicate paths remain separate entries; a failed resource does not stop the remaining requests. Each entry has `resourcePath` (the original request), `success`, and `report` (the unchanged version-1 JSON returned by `loadAsyncDetailed`). See that method for diagnostic fields and resource-specific limits.
+
+```tl
+loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
+```
+
+```ts
+thread(() => {
+    const results = Cache.loadBatchAsync([
+        "Image/logo.png", "Image/missing.png", "Image/logo.png"
+    ], progress => print(progress));
+    for (const result of results) {
+        if (!result.success) {
+            print(result.resourcePath, result.report);
+        }
+    }
+});
+```
+
+Import `Cache` and `thread` from `"Dora"` for this TypeScript example. The call waits for every request to finish. Progress is completed requests divided by the input count, including failures; it measures counts, not elapsed time or bytes. An empty list returns an empty array without invoking the progress handler. Desktop submits requests concurrently; Web loads one at a time and yields between imports, including cache hits, so the player can draw. This is a Lua/TypeScript coroutine helper; other language bindings retain the single-resource callback API.
+
 ## getLoadState
 
 **Type:** Function.

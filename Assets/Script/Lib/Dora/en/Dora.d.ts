@@ -6361,6 +6361,13 @@ export const enum CacheResourceTypeSafeUnload {
 	TMX = "TMX",
 }
 
+/** One result per batch input, in input order. report is the unchanged version-1 JSON from loadAsyncDetailed. */
+export interface CacheLoadResult {
+	resourcePath: string;
+	success: boolean;
+	report: string;
+}
+
 /**
  * A singleton cache instance for various game resources.
  * Available in Web Player builds with Model3D support.
@@ -6401,6 +6408,9 @@ class Cache {
 
 	/** Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only. */
 	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
+
+	/** Loads a list in a coroutine and returns one result per input, including duplicates and failures. Progress counts all completed requests. An empty list returns an empty array without progress callbacks. Desktop submits concurrently; Web loads sequentially and yields between imports. */
+	loadBatchAsync(filenames: string[], handler?: (this: void, progress: number) => void): CacheLoadResult[];
 
 	/** Gets the Model3D or environment load state. */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";

@@ -145,6 +145,29 @@ end)
 
 `loadAsync` 保留原有布尔返回值及进度契约。状态查询、`getLoadDiagnostics`、取消和预算接口仍适用于 Model3D；此回调报告不引入任务句柄，也不改变这些查询接口。现有更详细的 Model3D 导入诊断仍通过 `getLoadDiagnostics` 取得。
 
+## loadBatchAsync
+
+在协程中加载资源列表，按输入顺序返回每项结果。重复路径保留为不同项；单项失败后仍继续加载其余资源。每项包含 `resourcePath`（原始请求）、`success` 和 `report`（`loadAsyncDetailed` 原样返回的 version=1 JSON）。诊断字段及不同资源类型的诊断范围见该接口说明。
+
+```tl
+loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
+```
+
+```ts
+thread(() => {
+    const results = Cache.loadBatchAsync([
+        "Image/logo.png", "Image/missing.png", "Image/logo.png"
+    ], progress => print(progress));
+    for (const result of results) {
+        if (!result.success) {
+            print(result.resourcePath, result.report);
+        }
+    }
+});
+```
+
+此 TypeScript 示例需要从 `"Dora"` 导入 `Cache` 和 `thread`。调用等待全部请求完成后返回。进度为已完成数量除以输入总数，成功和失败均计入；它表示数量比例，不表示实际耗时或字节比例。空列表返回空数组且不调用进度回调。桌面并发提交请求；Web 逐项加载，并在每次导入（包括缓存命中）之间让出执行机会，以便绘制画面。此接口是 Lua／TypeScript 协程辅助方法；其他语言绑定继续使用单资源回调接口。
+
 ## getLoadState
 
 **类型：** 函数。
