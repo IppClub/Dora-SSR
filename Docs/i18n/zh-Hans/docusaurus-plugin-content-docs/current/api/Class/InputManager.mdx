@@ -303,6 +303,19 @@ emitAxis: function(self: InputManager, axisName: AxisName, value: number, contro
 | value | number | 轴的值，取值范围为-1到1。 |
 | controllerId | number | [optional] 游戏手柄控制器的ID。默认为0。 |
 
+## setTrigger
+
+**类型：** 函数。
+
+**描述：**
+
+替换已有动作的触发器并保留动作订阅。激活动作会停止旧触发器再启动新触发器；未激活上下文保持未激活。上下文或动作不存在时返回 false。
+
+**签名：**
+```tl
+setTrigger: function(self: InputManager, contextName: string, actionName: string, trigger: any): boolean
+```
+
 ## destroy
 
 **类型：** 函数。

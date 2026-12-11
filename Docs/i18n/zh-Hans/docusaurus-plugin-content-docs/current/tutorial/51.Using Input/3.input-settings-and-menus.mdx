@@ -1,0 +1,94 @@
+# 输入设置与手柄菜单
+
+`GameInput` 为 `InputManager` 增加可选的单人输入设置。`GameMenu` 提供纵向菜单焦点、长按导航、确认、返回和焦点恢复。两者复用引擎已有的输入和文件接口。
+
+## 声明默认动作
+
+```ts
+import { ButtonName, Content, KeyName, Path } from "Dora";
+import { GameInput } from "GameInput";
+
+const input = new GameInput({
+  Play: {
+    Jump: {key: KeyName.Space, button: ButtonName.A},
+    Attack: {key: KeyName.J, button: ButtonName.X}
+  },
+  Menu: {
+    Up: {key: KeyName.Up, button: ButtonName.Up},
+    Down: {key: KeyName.Down, button: ButtonName.Down},
+    Confirm: {key: KeyName.Return, button: ButtonName.A, mode: "up"},
+    Back: {key: KeyName.Escape, button: ButtonName.B, mode: "up"}
+  }
+}, Path(Content.writablePath, "my-game-input.json"), 1);
+
+input.load();
+input.manager.pushContext("Play");
+input.manager.onCompleted("Jump", event => {
+  if (event.inputManager === input.manager) print("跳跃！");
+});
+```
+
+每个动作对应一个键盘键和一个 0 号手柄按钮。可选触发方式为 `"down"`（默认）、`"up"` 或 `"pressed"`。组合键、连招等复杂条件继续使用已有的 `InputManager` 接口。
+
+使用当前游戏独立的可写绝对路径。版本号表示输入配置版本；修改动作名称或默认配置时，请主动升级版本号。文件缺失、无效或版本不一致时，`load()` 返回 false 并使用默认配置，不迁移旧设置。
+
+## 改绑与保存
+
+```ts
+const result = input.rebind("Play", "Jump", "key", KeyName.K);
+if (!result.success) print(result.conflict ?? result.message);
+
+input.beginCapture("Play", "Jump", "button", result => {
+  print(result.success ? "已保存" : result.conflict ?? result.message);
+});
+```
+
+只检查同一上下文中同一设备类型的冲突。冲突时返回占用动作名，并保留原设置。不同上下文可以复用按键；多个上下文同时激活时的交叉冲突由游戏作者管理。
+
+捕获期间暂停当前上下文，在释放时接收一个键盘键或 0 号手柄按钮，下一次更新时恢复原上下文。Escape、手柄 Back（Select）或 `cancelCapture()` 可以取消，因此捕获期间这两个输入保留给取消操作。触屏取消按钮可以直接调用 `cancelCapture()`。
+
+修改成功后立即保存。写入失败时返回失败，当前设置不变。`setDeadZone(value)` 保存菜单摇杆阈值，范围为 0～0.95，默认 0.3。`restoreDefaults()` 保存并恢复当前实例的全部绑定和默认阈值；捕获期间或保存失败时返回 false。首版不提供备份和配置迁移系统。
+
+通过 `getBinding(context, action)` 获取当前按键文字。修改键盘绑定会保留手柄绑定，反之亦然。
+
+## 触屏动作
+
+```ts
+button.onTapBegan(() => input.emitTouch("Play", "Jump", true));
+button.onTapEnded(() => input.emitTouch("Play", "Jump", false));
+```
+
+`emitTouch()` 使用独立的虚拟手柄身份，因此实体手柄改绑后，触屏跳跃仍然有效。请将虚拟手柄 ID -1 保留给这个适配器。现有的 `InputManager.GamePad` 控件继续发送原来的按钮身份，不会自动变成按动作名称输入的控件。
+
+## 纵向菜单
+
+```ts
+import { GameMenu } from "GameMenu";
+
+const menu = new GameMenu(input);
+menu.push({
+  node: panel,
+  context: "Menu",
+  items: [{
+    node: resumeButton,
+    activate: () => menu.pop(),
+    setFocused: focused => updateHighlight(focused)
+  }],
+  onBack: () => menu.pop()
+});
+resumeButton.onTapped(() => menu.activate(0));
+```
+
+将面板和选项节点加入 UI。选项节点须可见、已挂载且启用触摸；可选的 `isEnabled()` 回调可以排除禁用选项。`initialIndex` 从 0 开始，默认 0。通过 `setFocused()` 更新选中高亮。
+
+菜单上下文须定义 `Up`、`Down`、`Confirm` 和 `Back`。不要再为这些动作添加激活回调，由 `GameMenu` 统一分发。支持配置的键盘键、0 号手柄按钮，以及左摇杆纵轴。确认和返回在释放时执行；方向按住 0.4 秒后开始重复，每次间隔 0.12 秒。
+
+压入菜单时暂停玩法上下文，并隐藏上一页面；弹出后恢复上一页面的焦点。原选项不可用时，选择其他有效选项。触屏通过 `menu.activate(index)` 激活选项，与手柄共用回调。菜单或改绑正在管理上下文时，不要从外部独立修改输入上下文栈。
+
+移除 UI 时，先调用 `menu.destroy()`，再调用 `input.destroy()`。菜单在收到手柄移除、失焦或切后台事件时清理自身的导航按住状态。这些组件不替代引擎开发界面的输入路由，不提供多人设备分配，也不保证所有平台的硬件重连行为。
+
+## 可运行模板
+
+运行 `Assets/Script/Tools/InputMenu.tsx`，体验主菜单、暂停、操作设置、恢复默认确认和触屏动作。将其复制为游戏项目的 `init.tsx`，修改保存路径，并将示例动作回调替换为游戏逻辑。“结束示例”只结束示例，不关闭开发引擎。
+
+已有复杂触发器的项目可以单独使用 `manager.setTrigger(context, action, trigger)` 替换动作，并保留动作订阅。未激活上下文保持未激活；激活动作会停止旧触发器，再启动新触发器。上下文或动作不存在时返回 false。

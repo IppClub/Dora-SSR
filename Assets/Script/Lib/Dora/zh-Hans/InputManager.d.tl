@@ -77,6 +77,13 @@ local record InputManager
 	-- @return (Node) 输入系统的场景节点。
 	getNode: function(self: InputManager): Node.Type
 
+	-- 替换已有动作的触发器，保留动作订阅；仅在上下文激活时启动新触发器。
+	-- @param contextName (string) 动作所属的上下文。
+	-- @param actionName (string) 要替换的动作。
+	-- @param trigger (any) 新触发器。
+	-- @return (boolean) 上下文或动作不存在时返回 false。
+	setTrigger: function(self: InputManager, contextName: string, actionName: string, trigger: any): boolean
+
 	-- 获取动作对应的全局事件名。
 	-- @param actionName (string) 动作名称。
 	-- @return (string) 全局事件名。

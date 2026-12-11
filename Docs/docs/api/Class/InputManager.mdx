@@ -302,6 +302,19 @@ emitAxis: function(self: InputManager, axisName: AxisName, value: number, contro
 | value | number | The value of the axis, ranging from -1 to 1. |
 | controllerId | number | [optional] The ID of the gamepad controller. Default is 0. |
 
+## setTrigger
+
+**Type:** Function.
+
+**Description:**
+
+Replaces an existing action trigger, retaining action handlers. An active trigger is stopped and replaced; an inactive context remains inactive. Returns false if the context or action does not exist.
+
+**Signature:**
+```tl
+setTrigger: function(self: InputManager, contextName: string, actionName: string, trigger: any): boolean
+```
+
 ## destroy
 
 **Type:** Function.
