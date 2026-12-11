@@ -62,6 +62,9 @@ local record Cache
 	-- @return (boolean) True if the files were loaded successfully, false otherwise.
 	loadAsync: function(self: Cache, filename: string | {string}, handler?: function(progress: number)): boolean
 
+	-- Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only.
+	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+
 	-- Gets the Model3D or environment load state.
 	getLoadState: function(self: Cache, filename: string): LoadState
 

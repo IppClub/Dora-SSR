@@ -1259,19 +1259,27 @@ bool Content::copyUnsafe(String src, String dst) {
 }
 
 void Content::loadAsyncUnsafe(String filename, const std::function<void(uint8_t*, int64_t)>& callback) {
+	loadAsyncUnsafe(filename, [callback](uint8_t* buffer, int64_t size, std::string) {
+		callback(buffer, size);
+	});
+}
+
+void Content::loadAsyncUnsafe(String filename, const std::function<void(uint8_t*, int64_t, std::string)>& callback) {
 	std::string fileStr = filename.toString();
 	auto load = [fileStr, callback, this]() {
 		_thread->run(
 			[fileStr, this]() {
 				int64_t size = 0;
-				uint8_t* buffer = this->loadUnsafe(fileStr, size);
-				return Values::alloc(buffer, size);
+				std::string error;
+				uint8_t* buffer = this->loadUnsafe(fileStr, size, &error);
+				return Values::alloc(buffer, size, std::move(error));
 			},
 			[callback](Own<Values> result) {
 				uint8_t* buffer;
 				int64_t size;
-				result->get(buffer, size);
-				callback(buffer, size);
+				std::string error;
+				result->get(buffer, size, error);
+				callback(buffer, size, std::move(error));
 			});
 	};
 #if BX_PLATFORM_EMSCRIPTEN
@@ -1279,7 +1287,7 @@ void Content::loadAsyncUnsafe(String filename, const std::function<void(uint8_t*
 		Web::fetchAsset(fileStr, [fileStr, callback, load = std::move(load), this](bool success, std::string error) mutable {
 			if (!success) {
 				Error("failed to fetch Web asset \"{}\": {}", fileStr, error);
-				callback(nullptr, 0);
+				callback(nullptr, 0, std::move(error));
 				return;
 			}
 			clearPathCache();
@@ -1678,7 +1686,9 @@ Content::Content()
 	_writablePath = _appPath;
 }
 
-uint8_t* Content::loadUnsafe(String filename, int64_t& size) {
+uint8_t* Content::loadUnsafe(String filename, int64_t& size, std::string* error) {
+	size = 0;
+	if (error) *error = "Resource data could not be read through Content";
 	uint8_t* data = nullptr;
 	if (filename.empty()) {
 		return data;
@@ -1882,30 +1892,57 @@ Content::Content()
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_IOS
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
-uint8_t* Content::loadUnsafe(String filename, int64_t& size) {
-	if (filename.empty()) return nullptr;
+uint8_t* Content::loadUnsafe(String filename, int64_t& size, std::string* error) {
+	size = 0;
+	if (error) error->clear();
+	if (filename.empty()) {
+		if (error) *error = "Resource path is empty";
+		return nullptr;
+	}
 	auto fullPathAndPackage = Content::getFullPathAndPackage(filename);
 	if (fullPathAndPackage.zipFile) {
 		size_t s = 0;
 		auto res = fullPathAndPackage.zipFile->getFileDataUnsafe(fullPathAndPackage.zipRelativePath, &s);
 		size = s_cast<int64_t>(s);
+		if (!res && error) *error = "Resource data could not be read from the ZIP package";
 		return res;
 	}
 	if (fullPathAndPackage.fullPath.empty()) {
 		size = 0;
 		Error("failed to load file: \"{}\", due to: can not locate full path", filename.toString());
+		if (error) *error = "Content could not locate a full path for the resource";
 		return nullptr;
 	}
 	SDL_RWops* io = SDL_RWFromFile(fullPathAndPackage.fullPath.c_str(), "rb");
 	if (!io) {
 		size = 0;
+		if (error) *error = SDL_GetError();
 		Error("failed to load file: \"{}\", due to: {}", filename.toString(), SDL_GetError());
 		return nullptr;
 	}
 	DEFER(SDL_RWclose(io));
 	size = SDL_RWsize(io);
+	if (size < 0) {
+		if (error) *error = SDL_GetError();
+		size = 0;
+		return nullptr;
+	}
 	uint8_t* buffer = new uint8_t[s_cast<size_t>(size)];
-	SDL_RWread(io, buffer, sizeof(uint8_t), s_cast<size_t>(size));
+	int64_t offset = 0;
+	while (offset < size) {
+		SDL_ClearError();
+		auto read = SDL_RWread(io, buffer + offset, 1, s_cast<size_t>(size - offset));
+		if (read == 0) {
+			if (error) {
+				*error = SDL_GetError();
+				if (error->empty()) *error = "Resource read ended before the expected number of bytes";
+			}
+			delete[] buffer;
+			size = 0;
+			return nullptr;
+		}
+		offset += s_cast<int64_t>(read);
+	}
 	return buffer;
 }
 

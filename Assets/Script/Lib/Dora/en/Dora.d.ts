@@ -6399,6 +6399,9 @@ class Cache {
 	 */
 	loadAsync(filename: string | string[], handler?: (this: void, progress: number) => void): boolean;
 
+	/** Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only. */
+	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
+
 	/** Gets the Model3D or environment load state. */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";
 

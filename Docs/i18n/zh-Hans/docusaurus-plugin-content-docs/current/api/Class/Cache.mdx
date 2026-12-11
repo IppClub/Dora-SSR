@@ -118,6 +118,33 @@ end)
 | --- | --- |
 | boolean | 如果资源文件成功加载，则返回 true，否则返回 false。 |
 
+## loadAsyncDetailed
+
+加载单个资源，并调用 `handler(success, report)` 返回本次请求独立持有的 version=1 JSON 报告。此接口使用回调，与 `loadAsync` 不同，无需协程，也不接受资源列表或进度回调。缓存命中和不支持的资源类型可能在函数返回前立即触发回调。
+
+```tl
+loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+```
+
+```lua
+Cache:loadAsyncDetailed("Image/hero.png", function(success, reportJson)
+    local json = require("json")
+    local report = assert(json.decode(reportJson))
+    for _, diagnostic in ipairs(report.diagnostics) do
+        repeat
+            print(diagnostic.code, diagnostic.stage, diagnostic.resourcePath, diagnostic.message)
+            diagnostic = diagnostic.cause
+        until not diagnostic or diagnostic == json.null
+    end
+end)
+```
+
+报告包含 `version`（1）、`resourcePath`（原始请求）、`state`（`ready` 或 `failed`）、`diagnostics`（成功时为空数组）。每项诊断含 `code`、`severity`（`error`）、`stage`、`resourcePath`、`message`、`cause`（底层诊断或 JSON null）。程序应判断错误代码，不应依赖描述文字。每份报告随对应请求完成而返回，并发请求和重试不会覆盖已返回的报告。
+
+纹理失败返回 `TEXTURE_LOAD_FAILED`，并携带底层原因：读取阶段 `read` 的 `RESOURCE_READ_FAILED`；解码阶段 `decode` 的 `IMAGE_DECODE_FAILED` 或 `IMAGE_CONVERSION_FAILED`；上传阶段 `upload` 的 `TEXTURE_UNSUPPORTED` 或 `GPU_UPLOAD_FAILED`。读取及解码描述保留 Content 或解码器可取得的具体信息。上传成功表示渲染器接受纹理创建，不代表物理 GPU 已完成操作。不支持的资源类型返回分发阶段 `dispatch` 的 `UNSUPPORTED_RESOURCE_TYPE`。其他已支持的加载器保留原有加载行为，暂返回加载阶段 `load` 的 `RESOURCE_LOAD_FAILED`，不提供更细原因。
+
+`loadAsync` 保留原有布尔返回值及进度契约。状态查询、`getLoadDiagnostics`、取消和预算接口仍适用于 Model3D；此回调报告不引入任务句柄，也不改变这些查询接口。现有更详细的 Model3D 导入诊断仍通过 `getLoadDiagnostics` 取得。
+
 ## getLoadState
 
 **类型：** 函数。

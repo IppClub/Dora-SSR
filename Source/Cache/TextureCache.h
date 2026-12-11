@@ -9,6 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #pragma once
 
 #include "bx/allocator.h"
+#include "Cache/LoadDiagnostic.h"
 
 NS_DORA_BEGIN
 
@@ -61,6 +62,7 @@ public:
 	/** @brief support format .jpg .png .dds .pvr .ktx */
 	Texture2D* load(String filename);
 	void loadAsync(String filename, const std::function<void(Texture2D*)>& handler);
+	void loadAsyncDetailed(String filename, const std::function<void(Texture2D*, LoadError)>& handler);
 	bool unload(Texture2D* texture);
 	bool unload(String filename);
 	bool unload();

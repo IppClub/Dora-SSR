@@ -13,6 +13,7 @@ extern "C" {
 	fn cache_get_model3_d_count() -> i32;
 	fn cache_load(filename: i64) -> i32;
 	fn cache_load_async(filename: i64, func0: i32, stack0: i64);
+	fn cache_load_async_detailed(filename: i64, func0: i32, stack0: i64);
 	fn cache_get_load_state(filename: i64) -> i64;
 	fn cache_get_load_diagnostics(filename: i64) -> i64;
 	fn cache_cancel_load(filename: i64) -> i32;
@@ -68,6 +69,16 @@ impl Cache {
 			handler(stack0.pop_bool().unwrap())
 		}));
 		unsafe { cache_load_async(crate::dora::from_string(filename), func_id0, stack_raw0); }
+	}
+	/// Loads one resource and calls handler with success and an owning version-1 JSON report.
+	/// Texture failures include stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED.
+	pub fn load_async_detailed(filename: &str, mut handler: Box<dyn FnMut(bool, &str)>) {
+		let mut stack0 = crate::dora::CallStack::new();
+		let stack_raw0 = stack0.raw();
+		let func_id0 = crate::dora::push_function(Box::new(move || {
+			handler(stack0.pop_bool().unwrap(), stack0.pop_str().unwrap().as_str())
+		}));
+		unsafe { cache_load_async_detailed(crate::dora::from_string(filename), func_id0, stack_raw0); }
 	}
 	/// Gets the Model3D or environment load state: "none", "loading", "ready", "failed", or "cancelled".
 	pub fn get_load_state(filename: &str) -> String {
