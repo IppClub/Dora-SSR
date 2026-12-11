@@ -969,6 +969,9 @@ luaCheck = (file, content) ->
 	if info
 		info = for item in *info
 			useCheck = true
+			-- Allow TypeScriptToLua runtime globals (__TS__*): the engine's own
+			-- lualib_bundle.lua creates them too (e.g. __TS__sourcemap).
+			continue if item[1] == "global" and "string" == type(item[5]) and item[5]\match "^cannot create global variable '__TS__"
 			if item[1] ~= "global" and not item[5]\match "unused"
 				for check in *disabledCheckForLua
 					if item[5]\match check
@@ -982,7 +985,16 @@ luaCheck = (file, content) ->
 				when "parsing", "syntax"
 					continue
 			item
-		if #info == 0
+		-- Teal type diagnostics are reclassified to "warning" above, yet the
+		-- overall success flag stayed false, so plain (generated) Lua files
+		-- failed builds on type-inference complaints. Recompute success from
+		-- the remaining hard errors only.
+		hasHardError = false
+		for item in *info
+			if item[1] ~= "warning"
+				hasHardError = true
+				break
+		unless hasHardError
 			info = nil
 			success = true
 	return :success, :info

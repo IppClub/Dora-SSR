@@ -17,8 +17,10 @@ local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
 local ____exports = {} -- 1
 local ____Dora = require("Dora") -- 2
 local Content = ____Dora.Content -- 2
+local GodotNode = ____Dora.GodotNode -- 2
 local Path = ____Dora.Path -- 2
 local Log = ____Dora.Log -- 2
+local sleep = ____Dora.sleep -- 2
 local ____GodotCheck = require("Agent.Tool.GodotCheck") -- 3
 local checkGodotFile = ____GodotCheck.checkGodotFile -- 3
 ____exports.GODOT_RUNTIME_VERSION = "4.7.2" -- 6
@@ -42,140 +44,193 @@ function ____exports.findGodotProject(workDir, target) -- 10
 	end -- 19
 	return nil -- 21
 end -- 10
-function ____exports.buildGodotProject(project, cancelled) -- 28
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 28
-		project = Path:getPath(Path(project, "project.godot")) -- 29
-		local file = Path(project, "project.godot") -- 30
-		local completed = {} -- 31
-		local function finish(result) -- 32
-			local ____result_2 = result -- 32
-			local ____result_success_1 -- 32
-			if result.success then -- 32
-				____result_success_1 = completed -- 32
-			else -- 32
-				local ____array_0 = __TS__SparseArrayNew(table.unpack(completed)) -- 32
-				__TS__SparseArrayPush(____array_0, result) -- 32
-				____result_success_1 = {__TS__SparseArraySpread(____array_0)} -- 32
-			end -- 32
-			return __TS__ObjectAssign({}, ____result_2, {messages = ____result_success_1}) -- 32
-		end -- 32
-		if activeProjects:has(project) then -- 32
-			return ____awaiter_resolve( -- 32
-				nil, -- 32
-				finish({success = false, file = file, failureKind = "tool", message = "A Godot build is already running for this project."}) -- 33
-			) -- 33
-		end -- 33
-		activeProjects:add(project) -- 34
-		local ____hasReturned, ____returnValue -- 34
-		local ____try = __TS__AsyncAwaiter(function() -- 34
-			local format = string.match( -- 36
-				Content:load(file) or "", -- 36
-				"config_version%s*=%s*(%d+)" -- 36
-			) -- 36
-			if format ~= "5" then -- 36
-				____hasReturned = true -- 37
-				____returnValue = finish({success = false, file = file, message = "Expected a Godot 4 project (config_version=5)."}) -- 37
-				return -- 37
-			end -- 37
-			local main = Content:load(file) or "" -- 38
-			if __TS__ArraySome( -- 38
-				__TS__StringSplit(main, "\n"), -- 39
-				function(____, line) return __TS__StringStartsWith( -- 39
-					__TS__StringTrim(line), -- 39
-					"config/features" -- 39
-				) and __TS__StringIncludes(line, "\"C#\"") end -- 39
-			) or #Content:glob(project, {"**/*.gdextension", "!**/.*/**", "!**/node_modules/**"}) > 0 then -- 39
-				____hasReturned = true -- 41
-				____returnValue = finish({success = false, file = file, message = "Dora Godot projects do not support C#/Mono or native GDExtension sidecars."}) -- 41
-				return -- 41
-			end -- 41
-			for ____, relative in ipairs({ -- 42
-				"project.godot", -- 42
-				table.unpack(Content:glob(project, { -- 42
-					"**/*.gd", -- 42
-					"**/*.tscn", -- 42
-					"**/*.tres", -- 42
-					"**/*.gdshader", -- 42
-					"**/*.gdshaderinc", -- 42
-					"!**/.*/**", -- 42
-					"!**/node_modules/**", -- 42
-					"!**/build/**", -- 42
-					"!**/dist/**" -- 42
-				})) -- 42
-			}) do -- 42
-				if (cancelled and cancelled()) == true then -- 42
-					____hasReturned = true -- 43
-					____returnValue = finish({ -- 43
-						success = false, -- 43
-						file = file, -- 43
-						interrupted = true, -- 43
-						failureKind = "tool", -- 43
-						message = "Godot build canceled." -- 43
-					}) -- 43
-					return -- 43
-				end -- 43
-				local target = Path(project, relative) -- 44
-				local content = Content:load(target) -- 45
-				if content == nil then -- 45
-					____hasReturned = true -- 46
-					____returnValue = finish({success = false, file = target, message = "Cannot read Godot source file."}) -- 46
-					return -- 46
-				end -- 46
-				local checked = __TS__Await(checkGodotFile(project, target, content, false)) -- 47
-				if checked.skipped then -- 47
-					____hasReturned = true -- 48
-					____returnValue = finish({success = false, file = target, failureKind = "tool", message = "Godot check was superseded by a newer editor request; retry the build."}) -- 48
-					return -- 48
-				end -- 48
-				if not checked.success then -- 48
-					local ____opt_5 = checked.info -- 48
-					____hasReturned = true -- 49
-					____returnValue = finish({ -- 49
-						success = false, -- 49
-						file = target, -- 49
-						failureKind = ____opt_5 and __TS__ArraySome( -- 50
-							checked.info, -- 50
-							function(____, item) return item[1] == "tool" end -- 50
-						) and "tool" or nil, -- 50
-						message = checked.info ~= nil and #checked.info > 0 and table.concat( -- 51
-							__TS__ArrayMap( -- 52
-								checked.info, -- 52
-								function(____, item) return (((((("res://" .. Path:getRelative(item[2], project)) .. ":") .. tostring(item[3])) .. ":") .. tostring(item[4])) .. ": ") .. item[5] end -- 52
-							), -- 52
-							"\n" -- 52
-						) or "Embedded Godot compiler check failed." -- 52
-					}) -- 52
-					return -- 49
-				end -- 49
-				completed[#completed + 1] = {success = true, file = target, message = "Godot validation passed (bundled runtime)."} -- 54
-				Log( -- 56
-					"Info", -- 56
-					"Built Godot " .. Path( -- 56
-						Path:getFilename(project), -- 56
-						relative -- 56
-					) -- 56
-				) -- 56
-			end -- 56
-			____hasReturned = true -- 58
-			____returnValue = finish({ -- 58
-				success = true, -- 58
-				file = file, -- 58
-				message = tostring(#completed) .. " Godot file(s) passed validation." -- 58
-			}) -- 58
-			return -- 58
-		end) -- 58
-		____try = ____try.finally( -- 58
-			____try, -- 58
-			function() -- 58
-				return __TS__AsyncAwaiter(function() -- 58
-					activeProjects:delete(project) -- 60
-				end) -- 60
-			end -- 60
-		) -- 60
-		__TS__Await(____try) -- 35
-		if ____hasReturned then -- 35
-			return ____awaiter_resolve(nil, ____returnValue) -- 35
-		end -- 35
-	end) -- 35
-end -- 28
-return ____exports -- 28
+local function prepareGodotAssets(project) -- 29
+	if GodotNode == nil or type(GodotNode.importProjectAsync) ~= "function" then -- 29
+		return -- 30
+	end -- 30
+	local needPrepare = false -- 31
+	for ____, imp in ipairs(Content:glob(project, {"**/*.import", "!**/.*/**", "!**/node_modules/**"})) do -- 32
+		do -- 32
+			local body = Content:load(Path(project, imp)) -- 33
+			if type(body) ~= "string" then -- 33
+				goto __continue9 -- 34
+			end -- 34
+			local source = string.match(body, "source_file%s*=%s*\"res://([^\"]+)\"") -- 35
+			for dest in string.gmatch(body, "\"res://([^\"]+)\"") do -- 36
+				if dest ~= source and not Content:exist(Path(project, dest)) then -- 36
+					needPrepare = true -- 38
+					break -- 39
+				end -- 39
+			end -- 39
+			if needPrepare then -- 39
+				break -- 42
+			end -- 42
+		end -- 42
+		::__continue9:: -- 42
+	end -- 42
+	if not needPrepare then -- 42
+		return -- 44
+	end -- 44
+	Log("Info", "Importing missing Godot assets for " .. project) -- 45
+	local prepDone -- 46
+	local ok, prepErr = pcall( -- 47
+		GodotNode.importProjectAsync, -- 47
+		GodotNode, -- 47
+		project, -- 47
+		function(available, text) -- 47
+			prepDone = text or (available and "ok" or "unavailable") -- 48
+		end -- 47
+	) -- 47
+	if not ok then -- 47
+		Log( -- 51
+			"Error", -- 51
+			"Godot project prepare failed: " .. tostring(prepErr) -- 51
+		) -- 51
+		return -- 52
+	end -- 52
+	local deadline = os.time() + 1800 -- 54
+	while prepDone == nil and os.time() < deadline do -- 54
+		sleep(0.05) -- 55
+	end -- 55
+	Log("Info", "Godot project prepared: " .. (prepDone or "timed out")) -- 56
+end -- 29
+function ____exports.buildGodotProject(project, cancelled) -- 62
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 62
+		project = Path:getPath(Path(project, "project.godot")) -- 63
+		local file = Path(project, "project.godot") -- 64
+		local completed = {} -- 65
+		local function finish(result) -- 66
+			local ____result_2 = result -- 66
+			local ____result_success_1 -- 66
+			if result.success then -- 66
+				____result_success_1 = completed -- 66
+			else -- 66
+				local ____array_0 = __TS__SparseArrayNew(table.unpack(completed)) -- 66
+				__TS__SparseArrayPush(____array_0, result) -- 66
+				____result_success_1 = {__TS__SparseArraySpread(____array_0)} -- 66
+			end -- 66
+			return __TS__ObjectAssign({}, ____result_2, {messages = ____result_success_1}) -- 66
+		end -- 66
+		if activeProjects:has(project) then -- 66
+			return ____awaiter_resolve( -- 66
+				nil, -- 66
+				finish({success = false, file = file, failureKind = "tool", message = "A Godot build is already running for this project."}) -- 67
+			) -- 67
+		end -- 67
+		activeProjects:add(project) -- 68
+		local ____hasReturned, ____returnValue -- 68
+		local ____try = __TS__AsyncAwaiter(function() -- 68
+			local format = string.match( -- 70
+				Content:load(file) or "", -- 70
+				"config_version%s*=%s*(%d+)" -- 70
+			) -- 70
+			if format ~= "5" then -- 70
+				Log("Info", (("Skipping non-Godot-4 project (config_version=" .. format) .. "): ") .. project) -- 75
+				____hasReturned = true -- 76
+				____returnValue = finish({success = true, file = file, message = ("Skipped non-Godot-4 project (config_version=" .. format) .. ")."}) -- 76
+				return -- 76
+			end -- 76
+			local main = Content:load(file) or "" -- 78
+			if __TS__ArraySome( -- 78
+				__TS__StringSplit(main, "\n"), -- 79
+				function(____, line) return __TS__StringStartsWith( -- 79
+					__TS__StringTrim(line), -- 79
+					"config/features" -- 79
+				) and __TS__StringIncludes(line, "\"C#\"") end -- 79
+			) or #Content:glob(project, {"**/*.gdextension", "!**/.*/**", "!**/node_modules/**"}) > 0 then -- 79
+				____hasReturned = true -- 81
+				____returnValue = finish({success = false, file = file, message = "Dora Godot projects do not support C#/Mono or native GDExtension sidecars."}) -- 81
+				return -- 81
+			end -- 81
+			prepareGodotAssets(project) -- 82
+			for ____, relative in ipairs({ -- 83
+				"project.godot", -- 83
+				table.unpack(Content:glob(project, { -- 83
+					"**/*.gd", -- 83
+					"**/*.tscn", -- 83
+					"**/*.tres", -- 83
+					"**/*.gdshader", -- 83
+					"**/*.gdshaderinc", -- 83
+					"!**/.*/**", -- 83
+					"!**/node_modules/**", -- 83
+					"!**/build/**", -- 83
+					"!**/dist/**", -- 83
+					"!**/addons/**" -- 87
+				})) -- 87
+			}) do -- 87
+				if (cancelled and cancelled()) == true then -- 87
+					____hasReturned = true -- 88
+					____returnValue = finish({ -- 88
+						success = false, -- 88
+						file = file, -- 88
+						interrupted = true, -- 88
+						failureKind = "tool", -- 88
+						message = "Godot build canceled." -- 88
+					}) -- 88
+					return -- 88
+				end -- 88
+				local target = Path(project, relative) -- 89
+				local content = Content:load(target) -- 90
+				if content == nil then -- 90
+					____hasReturned = true -- 91
+					____returnValue = finish({success = false, file = target, message = "Cannot read Godot source file."}) -- 91
+					return -- 91
+				end -- 91
+				local checked = __TS__Await(checkGodotFile(project, target, content, false)) -- 92
+				if checked.skipped then -- 92
+					____hasReturned = true -- 93
+					____returnValue = finish({success = false, file = target, failureKind = "tool", message = "Godot check was superseded by a newer editor request; retry the build."}) -- 93
+					return -- 93
+				end -- 93
+				if not checked.success then -- 93
+					local ____opt_5 = checked.info -- 93
+					____hasReturned = true -- 94
+					____returnValue = finish({ -- 94
+						success = false, -- 94
+						file = target, -- 94
+						failureKind = ____opt_5 and __TS__ArraySome( -- 95
+							checked.info, -- 95
+							function(____, item) return item[1] == "tool" end -- 95
+						) and "tool" or nil, -- 95
+						message = checked.info ~= nil and #checked.info > 0 and table.concat( -- 96
+							__TS__ArrayMap( -- 97
+								checked.info, -- 97
+								function(____, item) return (((((("res://" .. Path:getRelative(item[2], project)) .. ":") .. tostring(item[3])) .. ":") .. tostring(item[4])) .. ": ") .. item[5] end -- 97
+							), -- 97
+							"\n" -- 97
+						) or "Embedded Godot compiler check failed." -- 97
+					}) -- 97
+					return -- 94
+				end -- 94
+				completed[#completed + 1] = {success = true, file = target, message = "Godot validation passed (bundled runtime)."} -- 99
+				Log( -- 101
+					"Info", -- 101
+					"Built Godot " .. Path( -- 101
+						Path:getFilename(project), -- 101
+						relative -- 101
+					) -- 101
+				) -- 101
+			end -- 101
+			____hasReturned = true -- 103
+			____returnValue = finish({ -- 103
+				success = true, -- 103
+				file = file, -- 103
+				message = tostring(#completed) .. " Godot file(s) passed validation." -- 103
+			}) -- 103
+			return -- 103
+		end) -- 103
+		____try = ____try.finally( -- 103
+			____try, -- 103
+			function() -- 103
+				return __TS__AsyncAwaiter(function() -- 103
+					activeProjects:delete(project) -- 105
+				end) -- 105
+			end -- 105
+		) -- 105
+		__TS__Await(____try) -- 69
+		if ____hasReturned then -- 69
+			return ____awaiter_resolve(nil, ____returnValue) -- 69
+		end -- 69
+	end) -- 69
+end -- 62
+return ____exports -- 62

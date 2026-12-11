@@ -191,122 +191,122 @@ function ____exports.importRepository(repository, operation) -- 67
 			operation.phase = "clone" -- 97
 			local command = ((("clone --depth 1 --no-tags --read-timeout 5m " .. (commit and ("--revision " .. commit) .. " " or "")) .. quoteGitArgument(url)) .. " ") .. quoteGitArgument(Path:getFilename(temporary))
 			local options = { -- 99
-				timeout = false, -- 100
-				isCanceled = function() return operation.canceled end, -- 101
-				onStatus = function(status) -- 102
-					operation.status = status -- 102
-				end -- 102
-			} -- 102
-			local clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 104
-			if operation.canceled then -- 104
-				error( -- 105
-					__TS__New(Error, "Canceled"), -- 105
-					0 -- 105
-				) -- 105
-			end -- 105
-			local ____temp_14 = not clone.success -- 106
-			if ____temp_14 then -- 106
-				local ____opt_12 = clone.status -- 106
-				local ____opt_10 = ____opt_12 and ____opt_12.data -- 106
-				____temp_14 = (____opt_10 and ____opt_10.retryable) == true -- 106
-			end -- 106
-			if ____temp_14 then -- 106
-				if Content:exist(temporary) and not Content:remove(temporary) then -- 106
-					error( -- 109
-						__TS__New(Error, "Could not clear the interrupted download."), -- 109
-						0 -- 109
-					) -- 109
-				end -- 109
-				operation.retrying = true -- 110
-				operation.status = nil -- 111
-				clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 112
-			end -- 112
-			if operation.canceled then -- 112
-				error( -- 114
-					__TS__New(Error, "Canceled"), -- 114
-					0 -- 114
-				) -- 114
-			end -- 114
-			if not clone.success then -- 114
-				error( -- 115
-					__TS__New(Error, clone.message or "Clone failed"), -- 115
-					0 -- 115
-				) -- 115
+				timeout = 1800, -- 103
+				isCanceled = function() return operation.canceled end, -- 104
+				onStatus = function(status) -- 105
+					operation.status = status -- 105
+				end -- 105
+			} -- 105
+			local clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 107
+			if operation.canceled then -- 107
+				error( -- 108
+					__TS__New(Error, "Canceled"), -- 108
+					0 -- 108
+				) -- 108
+			end -- 108
+			local ____temp_14 = not clone.success -- 109
+			if ____temp_14 then -- 109
+				local ____opt_12 = clone.status -- 109
+				local ____opt_10 = ____opt_12 and ____opt_12.data -- 109
+				____temp_14 = (____opt_10 and ____opt_10.retryable) == true -- 109
+			end -- 109
+			if ____temp_14 then -- 109
+				if Content:exist(temporary) and not Content:remove(temporary) then -- 109
+					error( -- 112
+						__TS__New(Error, "Could not clear the interrupted download."), -- 112
+						0 -- 112
+					) -- 112
+				end -- 112
+				operation.retrying = true -- 113
+				operation.status = nil -- 114
+				clone = __TS__Await(runGit(Content.writablePath, command, options)) -- 115
 			end -- 115
-			operation.phase = "verify" -- 116
-			operation.status = nil -- 117
-			local verified = __TS__Await(runGit( -- 118
-				temporary, -- 118
-				"verify-resource", -- 118
-				{isCanceled = function() return operation.canceled end} -- 118
-			)) -- 118
-			if operation.canceled then -- 118
-				error( -- 119
-					__TS__New(Error, "Canceled"), -- 119
-					0 -- 119
-				) -- 119
-			end -- 119
-			if not verified.success then -- 119
-				error( -- 120
-					__TS__New(Error, verified.message or "Project verification failed"), -- 120
-					0 -- 120
-				) -- 120
-			end -- 120
-			local ____commit_19 = commit -- 121
-			if ____commit_19 then -- 121
-				local ____opt_17 = verified.status -- 121
-				local ____opt_15 = ____opt_17 and ____opt_17.data -- 121
-				____commit_19 = (____opt_15 and ____opt_15.commit) ~= commit -- 121
-			end -- 121
-			if ____commit_19 then -- 121
-				error( -- 121
-					__TS__New(Error, "The downloaded project does not match the requested commit."), -- 121
-					0 -- 121
-				) -- 121
-			end -- 121
-			local entry = ____exports.findEntry(temporary) -- 122
-			if not entry then -- 122
+			if operation.canceled then -- 115
+				error( -- 117
+					__TS__New(Error, "Canceled"), -- 117
+					0 -- 117
+				) -- 117
+			end -- 117
+			if not clone.success then -- 117
+				error( -- 118
+					__TS__New(Error, clone.message or "Clone failed"), -- 118
+					0 -- 118
+				) -- 118
+			end -- 118
+			operation.phase = "verify" -- 119
+			operation.status = nil -- 120
+			local verified = __TS__Await(runGit( -- 121
+				temporary, -- 121
+				"verify-resource", -- 121
+				{isCanceled = function() return operation.canceled end} -- 121
+			)) -- 121
+			if operation.canceled then -- 121
+				error( -- 122
+					__TS__New(Error, "Canceled"), -- 122
+					0 -- 122
+				) -- 122
+			end -- 122
+			if not verified.success then -- 122
 				error( -- 123
-					__TS__New(Error, "The repository has no Dora init entry or project.godot."), -- 123
+					__TS__New(Error, verified.message or "Project verification failed"), -- 123
 					0 -- 123
 				) -- 123
 			end -- 123
-			if not Content:save( -- 123
-				Path(temporary, ".git", "dora-import-repository"), -- 124
-				url -- 124
-			) then -- 124
+			local ____commit_19 = commit -- 124
+			if ____commit_19 then -- 124
+				local ____opt_17 = verified.status -- 124
+				local ____opt_15 = ____opt_17 and ____opt_17.data -- 124
+				____commit_19 = (____opt_15 and ____opt_15.commit) ~= commit -- 124
+			end -- 124
+			if ____commit_19 then -- 124
 				error( -- 124
-					__TS__New(Error, "Could not record the repository."), -- 124
+					__TS__New(Error, "The downloaded project does not match the requested commit."), -- 124
 					0 -- 124
 				) -- 124
 			end -- 124
-			if Content:exist(root) or not Content:move(temporary, root) then -- 124
+			local entry = ____exports.findEntry(temporary) -- 125
+			if not entry then -- 125
+				error( -- 126
+					__TS__New(Error, "The repository has no Dora init entry or project.godot."), -- 126
+					0 -- 126
+				) -- 126
+			end -- 126
+			if not Content:save( -- 126
+				Path(temporary, ".git", "dora-import-repository"), -- 127
+				url -- 127
+			) then -- 127
 				error( -- 127
-					__TS__New(Error, "Could not move the project into the workspace."), -- 127
+					__TS__New(Error, "Could not record the repository."), -- 127
 					0 -- 127
 				) -- 127
 			end -- 127
-			____hasReturned = true -- 128
-			____returnValue = { -- 128
-				root = root, -- 128
-				entry = entry == temporary and root or Path( -- 128
-					root, -- 128
-					Path:getRelative(entry, temporary) -- 128
-				), -- 128
-				existing = false -- 128
-			} -- 128
-			return -- 128
-		end) -- 128
-		____try = ____try.finally( -- 128
-			____try, -- 128
-			function() -- 128
-				return __TS__AsyncAwaiter(function() -- 128
-					if Content:exist(temporary) then -- 128
-						Content:remove(temporary) -- 130
-					end -- 130
-				end) -- 130
+			if Content:exist(root) or not Content:move(temporary, root) then -- 127
+				error( -- 130
+					__TS__New(Error, "Could not move the project into the workspace."), -- 130
+					0 -- 130
+				) -- 130
 			end -- 130
-		) -- 130
+			____hasReturned = true -- 131
+			____returnValue = { -- 131
+				root = root, -- 131
+				entry = entry == temporary and root or Path( -- 131
+					root, -- 131
+					Path:getRelative(entry, temporary) -- 131
+				), -- 131
+				existing = false -- 131
+			} -- 131
+			return -- 131
+		end) -- 131
+		____try = ____try.finally( -- 131
+			____try, -- 131
+			function() -- 131
+				return __TS__AsyncAwaiter(function() -- 131
+					if Content:exist(temporary) then -- 131
+						Content:remove(temporary) -- 133
+					end -- 133
+				end) -- 133
+			end -- 133
+		) -- 133
 		__TS__Await(____try) -- 96
 		if ____hasReturned then -- 96
 			return ____awaiter_resolve(nil, ____returnValue) -- 96
