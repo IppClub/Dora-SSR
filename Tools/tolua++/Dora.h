@@ -1521,6 +1521,7 @@ struct Cache
 	static tolua_readonly tolua_property__common uint32_t model3DCount;
 	static bool load(String filename);
 	static void loadAsync(String filename, tolua_function_void callback);
+	static void loadAsyncDetailed(String filename, tolua_function_void callback);
 	static String getLoadState(String filename);
 	static std::string getLoadDiagnostics(String filename);
 	static bool cancelLoad(String filename);

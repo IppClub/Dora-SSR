@@ -15,6 +15,7 @@ class Texture2D;
 struct Cache {
 	static bool load(String filename);
 	static void loadAsync(String filename, const std::function<void(bool)>& callback);
+	static void loadAsyncDetailed(String filename, const std::function<void(bool, std::string)>& callback);
 	static String getLoadState(String filename);
 	static std::string getLoadDiagnostics(String filename);
 	static bool cancelLoad(String filename);

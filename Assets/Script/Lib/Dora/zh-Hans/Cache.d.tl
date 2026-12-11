@@ -62,6 +62,9 @@ local record Cache
 	-- @return (boolean) 如果资源文件成功加载，则返回 true，否则返回 false。
 	loadAsync: function(self: Cache, filename: string | {string}, handler?: function(progress: number)): boolean
 
+	-- 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。
+	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+
 	-- 获取 Model3D 或环境资源的加载状态。
 	getLoadState: function(self: Cache, filename: string): LoadState
 

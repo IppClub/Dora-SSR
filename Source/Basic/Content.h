@@ -75,9 +75,10 @@ public:
 
 public:
 	void loadAsyncUnsafe(String filename, const std::function<void(uint8_t*, int64_t)>& callback);
+	void loadAsyncUnsafe(String filename, const std::function<void(uint8_t*, int64_t, std::string)>& callback);
 	uint8_t* loadInMainUnsafe(String filename, int64_t& size);
 	std::string loadInMainUnsafe(String filename);
-	uint8_t* loadUnsafe(String filename, int64_t& size);
+	uint8_t* loadUnsafe(String filename, int64_t& size, std::string* error = nullptr);
 	std::string loadUnsafe(String filename);
 	// Open an ordinary file resolved through Content. The caller owns the
 	// handle. ZIP and APK entries must use the packaged asset readers.

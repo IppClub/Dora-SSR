@@ -6393,6 +6393,9 @@ class Cache {
 	 */
 	loadAsync(filename: string | string[], handler?: (this: void, progress: number) => void): boolean;
 
+	/** 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。 */
+	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
+
 	/** 获取 Model3D 或环境资源的加载状态。 */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";
 
