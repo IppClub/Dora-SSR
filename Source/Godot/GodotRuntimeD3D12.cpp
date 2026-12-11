@@ -425,7 +425,7 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool en
 		}
 		const auto liveBefore = liveResources.size();
 		retirementQueue.drain(frame);
-		if (liveResources < liveBefore) Info("GodotRuntime D3D12 shared resources: live={}", liveResources.size());
+		if (liveResources.size() < liveBefore) Info("GodotRuntime D3D12 shared resources: live={}", liveResources.size());
 		std::vector<std::shared_ptr<D3D12Session>> ready;
 		for (auto it = closingSessions.begin(); it != closingSessions.end();) {
 			if (int32_t(frame - it->first) >= 0) {
