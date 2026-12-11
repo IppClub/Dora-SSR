@@ -271,6 +271,7 @@ const App = React.lazy(() => Service.info().then((res) => {
 	Info.debugging = res.debugging === true;
 	Info.webProfiler = res.webProfiler;
 	Info.drawerWidth = res.drawerWidth;
+	Info.localAccess = res.localAccess === true;
 	Info.webIDETourCompleted = res.webIDETourCompleted;
 
 	Path.setPath(Info.path);

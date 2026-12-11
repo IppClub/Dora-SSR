@@ -3938,6 +3938,7 @@ HttpServer:post("/info", function(req) -- 1503
 		locale = App.locale, -- 1513
 		version = App.version, -- 1514
 		debugging = App.debugging, -- 1514
+		localAccess = req.localAccess == true, -- 1514
 		engineDev = engineDev, -- 1515
 		webProfiler = webProfiler, -- 1516
 		drawerWidth = drawerWidth, -- 1517

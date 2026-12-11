@@ -58,6 +58,7 @@ i18n
 						changeFailed: "Could not change the workspace.",
 						webIDEConnected: "Close external Web IDE connections before changing the workspace.",
 						nativeIDEOnly: "The workspace can only be changed in the built-in IDE.",
+						localAccessRequired: "Available from the Web IDE on this device using its local address.",
 					},
 					webPackage: {
 						package: "Package",
@@ -1483,6 +1484,7 @@ i18n
 						changeFailed: "无法改变工作目录。",
 						webIDEConnected: "请先关闭外部 Web IDE，再切换工作目录。",
 						nativeIDEOnly: "仅可在内置 IDE 中修改工作目录。",
+						localAccessRequired: "请在运行 Dora 的设备上使用本机地址打开 Web IDE。",
 					},
 					webPackage: {
 						package: "打包",

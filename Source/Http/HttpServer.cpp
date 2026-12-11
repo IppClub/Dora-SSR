@@ -1232,6 +1232,15 @@ bool HttpServer::start(int port) {
 		}
 		auto request = make_request(nativeRequest, access);
 		auto path = request.path.toString();
+		const bool engineSettingsLocalOnly = path == "/engine-settings"sv
+			|| path.starts_with("/engine-settings/"sv) || path == "/agent/storage/cleanup"sv;
+		if (engineSettingsLocalOnly) {
+			DoraXrtHttpServerResponseSetHeader(nativeResponse, "Cache-Control", "no-store");
+			if (!request.localAccess) {
+				set_response(nativeResponse, 403, R"({"success":false,"code":"LOCAL_ACCESS_REQUIRED","message":"engine settings require local same-origin access"})"s, "application/json"s);
+				return true;
+			}
+		}
 		if (path == "/native-game/sign" && !request.localAccess) {
 			set_response(nativeResponse, 403, R"({"success":false,"message":"APK signing requires a loopback connection to Dora"})"s, "application/json"s);
 			return true;
