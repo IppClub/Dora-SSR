@@ -60,7 +60,14 @@ local function request(index)
 		record("switch", {index = index, project = projects[index], buffers = buffers[index], ok = ok, message = message})
 		if expectFailure and index == 2 then
 			assert(not ok and message ~= "" and player.state == "faulted", "unsafe unload was accepted")
-			later(120, function() finish(true, message) end)
+			-- The DLL stays loaded after the failed switch. Cancelling a new
+			-- node before it opens a project still requires no unload.
+			local cancelled = assert(D.GodotNode(root .. "/B", "", 640, 360, 2))
+			cancelled:addTo(D.Director.ui)
+			cancelled:unloadAsync(function(cancelledOK, error)
+				record("cancelled-legacy-before-boot", {ok = cancelledOK, message = error})
+				later(120, function() finish(cancelledOK, error) end)
+			end)
 			return
 		end
 		assert(ok, message)
