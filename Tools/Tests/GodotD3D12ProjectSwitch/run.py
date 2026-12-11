@@ -88,14 +88,16 @@ def main():
     switches = [event["detail"] for event in events if event["stage"] == "switch"]
     if args.expect_unload_failure:
         assert len(switches) == 2 and switches[0]["ok"] and not switches[1]["ok"], switches
+        cancellations = [event["detail"]["ok"] for event in events if event["stage"] == "cancelled-legacy-before-boot"]
+        assert cancellations == [True], "pre-boot cancellation requires no lifecycle export"
     else:
         assert len(switches) == 5 and all(item["ok"] for item in switches), switches
         for stage in ("cancelled-before-boot", "cancelled-after-unload", "closed"):
             matches = [event for event in events if event["stage"] == stage]
             assert len(matches) == 1 and matches[0]["detail"]["ok"], f"missing successful {stage} callback"
         assert any(event["stage"] == "resized" for event in events), "resize was not verified"
-    log = (root / "stdout.log").read_text(errors="replace")
-    assert "Initialized at feature level" in log and "D3D12" in log, "verify actual D3D12 adapter in stdout.log"
+    log = (root / "engine.log").read_text(errors="replace")
+    assert "Initialized at feature level" in log and "D3D12" in log, "verify actual D3D12 adapter in engine.log"
     counts = [int(value) for value in re.findall(r"GodotRuntime D3D12 shared resources: live=(\d+)", log)]
     if not args.expect_unload_failure:
         assert counts and counts[-1] == 0, f"shared resources did not drain: {counts}"

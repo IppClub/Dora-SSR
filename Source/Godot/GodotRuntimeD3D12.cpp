@@ -17,6 +17,7 @@
 #include <dxgi1_4.h>
 #include <windows.h>
 #include <atomic>
+#include <unordered_set>
 
 NS_DORA_BEGIN
 namespace {
@@ -37,7 +38,9 @@ std::atomic<bool> clientReserved{false};
 std::string loaderError;
 GodotRuntimeLog runtimeLog;
 std::atomic<bool> interopStopped{false};
-std::atomic<uint32_t> liveResources{0};
+// The render thread owns the COM references. Texture wrappers and queued
+// callbacks only borrow them; they may outlive the D3D12 renderer at shutdown.
+std::unordered_set<ID3D12Resource*> liveResources;
 
 using SharedResource = std::shared_ptr<ID3D12Resource>;
 struct SharedBinding {
@@ -46,18 +49,18 @@ struct SharedBinding {
 };
 std::vector<std::weak_ptr<SharedBinding>> sharedBindings;
 void retireResource(ID3D12Resource* resource) {
-	SharedResource retained(resource, [](ID3D12Resource* value) {
-		value->Release();
-		--liveResources;
-	});
 	if (interopStopped) return;
 	// The last Texture2D owner may disappear on either thread. Its base
 	// destructor still has to enqueue DestroyTexture on the API thread.
-	SharedApplication.invokeInLogic([retained] {
+	SharedApplication.invokeInLogic([resource] {
 		if (interopStopped) return;
 		const uint32_t completedFrame = SharedApplication.getFrame() + 2;
-		SharedApplication.invokeInRender([retained, completedFrame] {
-			if (!interopStopped) retirementQueue.schedule(completedFrame, [retained] { });
+		SharedApplication.invokeInRender([resource, completedFrame] {
+			if (interopStopped) return;
+			retirementQueue.schedule(completedFrame, [resource] {
+				liveResources.erase(resource);
+				resource->Release();
+			});
 		});
 	});
 }
@@ -142,6 +145,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
     void *_handle=nullptr;
     uint32_t _width=0,_height=0,_buffers=0,_next=0,_generation=0;
     bool _ownsReservation=false,_ready=false,_started=false;
+    bool _openAttempted = false;
     std::atomic<bool> _closing{false},_paused{false};
 
     void fail(std::string message) {
@@ -170,7 +174,8 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
             ID3D12Resource *resource=nullptr;
             if (FAILED(device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_SHARED,&desc,
                     D3D12_RESOURCE_STATE_COMMON,&clear,IID_PPV_ARGS(&resource)))) return false;
-            ++liveResources;slot.resource=SharedResource(resource,retireResource);
+            liveResources.insert(resource);
+            slot.resource=SharedResource(resource,retireResource);
             if (FAILED(device->CreateSharedHandle(resource,nullptr,GENERIC_ALL,nullptr,&slot.handle))) {
                 return false;
             }
@@ -225,6 +230,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,_width,_height,_buffers,
             project.c_str(),scene.c_str(),device};
         runtimeLog.beginProject();
+        _openAttempted = true;
         _handle=api.open(&config);
         if (!_handle) { fail(api.last_error(nullptr));return; }
         activeHandle=_handle;
@@ -348,12 +354,12 @@ public:
 				_buffers, stats.reuse_waits, stats.produced, stats.completed, stats.gpu_errors);
 			Info("GodotRuntime client closed: produced={}, completed={}, gpuErrors={}", stats.produced, stats.completed, stats.gpu_errors);
 			activeHandle = nullptr;
-			activeSession.reset();
 		}
+		if (activeSession.get() == this) activeSession.reset();
 		_handle = nullptr;
 		retireShared();
 		clientReserved = false;
-		const bool unloaded = !api.open || (projectAPI.get_state && projectAPI.get_state() == DORA_GODOT_PROJECT_UNLOADED);
+		const bool unloaded = !_openAttempted || (projectAPI.get_state && projectAPI.get_state() == DORA_GODOT_PROJECT_UNLOADED);
 		std::string reason;
 		if (!unloaded) {
 			const char* message = api.last_error ? api.last_error(nullptr) : nullptr;
@@ -417,9 +423,9 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool en
 			} else
 				it = sharedBindings.erase(it);
 		}
-		const auto liveBefore = liveResources.load();
+		const auto liveBefore = liveResources.size();
 		retirementQueue.drain(frame);
-		if (liveResources < liveBefore) Info("GodotRuntime D3D12 shared resources: live={}", liveResources.load());
+		if (liveResources.size() < liveBefore) Info("GodotRuntime D3D12 shared resources: live={}", liveResources.size());
 		std::vector<std::shared_ptr<D3D12Session>> ready;
 		for (auto it = closingSessions.begin(); it != closingSessions.end();) {
 			if (int32_t(frame - it->first) >= 0) {
@@ -455,6 +461,11 @@ void shutdownInterop(bgfx::RendererType::Enum renderer, void*) {
         runtimeLog.disconnect();
 	}
 	activeSession.reset();api={};targetsAPI={};audioAPI={};outputAPI={};imeAPI={};projectAPI={};clientReserved=false;
+
+	// bgfx has drained its command queue and Godot has closed its device.
+	// Release even the resources whose wrappers are still held by Lua.
+	for (auto* resource : liveResources) resource->Release();
+	liveResources.clear();
 
     if (library) FreeLibrary(library);
     library=nullptr;
