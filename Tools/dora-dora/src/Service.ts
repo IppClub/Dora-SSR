@@ -213,9 +213,11 @@ window.addEventListener("pagehide", () => sendWebSocketMessage({name: "ImportIDE
 window.setInterval(() => announceImportIDE(), 15000);
 
 type WebSocketPayload = Record<string, unknown>;
+// The authentication wrapper preserves readyState but not constructor constants.
+const WEB_SOCKET_OPEN = 1;
 
 const sendWebSocketMessage = (payload: WebSocketPayload) => {
-	if (!webSocket || webSocket.readyState === WebSocket.CLOSED || webSocket.readyState === WebSocket.CLOSING) {
+	if (webSocket?.readyState !== WEB_SOCKET_OPEN) {
 		return false;
 	}
 	webSocket.send(new Blob([JSON.stringify(payload)]));
@@ -807,8 +809,7 @@ export interface WorkspaceResponse {
 };
 export const workspace = async (action: "choose" | "default"): Promise<WorkspaceResponse> => {
 	const embedded = isNativeIDE();
-	// The authentication WebSocket wrapper does not expose static constants.
-	if (webSocket?.readyState !== 1) return { success: false };
+	if (webSocket?.readyState !== WEB_SOCKET_OPEN) return { success: false };
 	const requestId = `${importIDEClientId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 	let resolveResult!: (result: WorkspaceResponse) => void;
 	const result = new Promise<WorkspaceResponse>(resolve => { resolveResult = resolve; });
