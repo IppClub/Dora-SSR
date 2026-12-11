@@ -12,7 +12,7 @@ import { AiOutlineUpload } from 'react-icons/ai';
 import * as Service from './Service';
 import { useTranslation } from 'react-i18next';
 import { UploadOutlined, DownloadOutlined, LinkOutlined, FileTextOutlined } from '@ant-design/icons';
-import { Button, App, Upload, Input, Progress, Space, Typography, Collapse } from 'antd';
+import { Button, App, Upload, Input, Progress, Space, Typography, Collapse, Checkbox } from 'antd';
 import type { RcFile, UploadFile } from 'antd/es/upload/interface';
 import { memo, useState, useEffect, useCallback, useRef } from 'react';
 import { Color } from './Theme';
@@ -20,6 +20,7 @@ import Info from './Info';
 import { checkUploadSize, uploadFile, UploadError, type UploadPhase } from './UploadFile';
 import UploadProgressList, { type UploadProgressFile } from './UploadProgressList';
 import { FolderUploadQueue } from './FolderUploadQueue';
+import { convertVideo, VideoImportError, type VideoPhase } from './VideoImport';
 
 const { Dragger } = Upload;
 const { TextArea } = Input;
@@ -211,7 +212,11 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 	};
 	const [fileList, setFileList] = useState<UploadFile[]>([]);
 	const [uploading, setUploading] = useState(false);
-	const [uploadProgress, setUploadProgress] = useState({ percent: 0, phase: 'hashing' as UploadPhase });
+	const [uploadProgress, setUploadProgress] = useState({ percent: 0, phase: 'hashing' as UploadPhase | VideoPhase });
+	const [convertMP4, setConvertMP4] = useState(false);
+	const [uploadName, setUploadName] = useState('');
+	const uploadAbortRef = useRef<AbortController | null>(null);
+	useEffect(() => () => uploadAbortRef.current?.abort(), []);
 
 	// 文本创建文件相关状态
 	const [textContent, setTextContent] = useState('');
@@ -242,26 +247,72 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 	}, []);
 
 	const handleUpload = async () => {
+		if (uploadAbortRef.current) return;
+		const controller = new AbortController();
+		uploadAbortRef.current = controller;
+		const { signal } = controller;
 		setUploading(true);
+		let conversionFailed = false;
 		try {
 			// Send sequentially: the server admits two disk uploads at a time.
 			// Remove each success immediately so a retry sends only pending files.
 			for (const selectedFile of fileList) {
 				const file = selectedFile as RcFile;
+				signal.throwIfAborted();
+				setUploadName(file.name);
+				setUploadProgress({ phase: 'uploading', percent: 0 });
 				const uploadPath = Service.addr(`/upload?path=${encodeURIComponent(prop.path)}&name=${encodeURIComponent(file.name)}`);
-				await uploadFile(uploadPath, file, undefined, (percent, phase) => setUploadProgress({ percent, phase }));
+				await uploadFile(uploadPath, file, signal, (percent, phase) => setUploadProgress({ percent, phase }));
 				prop.onUploaded(prop.path, file.name, false);
 				setFileList(prev => prev.filter(item => item.uid !== file.uid));
+				if (convertMP4 && /\.mp4$/i.test(file.name)) {
+					const name = file.name.replace(/\.mp4$/i, '.ogv');
+					const target = Info.path.join(prop.path, name);
+					try {
+						if (fileList.some(item => item.name === name) || (await Service.exist({ file: target }, signal)).success) {
+							conversionFailed = true;
+							message.warning(t('upload.videoExists', { name }));
+							continue;
+						}
+						const output = await convertVideo(file, signal, (phase, percent) => setUploadProgress({ phase, percent }));
+						if ((await Service.exist({ file: target }, signal)).success) {
+							conversionFailed = true;
+							message.warning(t('upload.videoExists', { name }));
+							continue;
+						}
+						signal.throwIfAborted();
+						setUploadName(name);
+						setUploadProgress({ phase: 'uploading', percent: 0 });
+						await uploadFile(Service.addr(`/upload?path=${encodeURIComponent(prop.path)}&name=${encodeURIComponent(name)}`), output, signal,
+							(percent, phase) => setUploadProgress({ percent, phase }));
+						prop.onUploaded(prop.path, name, false);
+						message.success(t('upload.videoCreated', { name }));
+					} catch (error) {
+						if (signal.aborted) {
+							message.info(t('upload.videoCancelled'));
+							return;
+						}
+						conversionFailed = true;
+						notification.error({
+							title: t('upload.videoImportFailed'),
+							description: `${file.name}: ${t(`upload.${error instanceof VideoImportError ? error.reason : 'videoOutputUploadFailed'}`)}`,
+							duration: 0,
+						});
+					}
+				}
 			}
-			message.success(t('upload.success'));
+			if (!conversionFailed) message.success(t('upload.success'));
 		} catch (error) {
-			reportUploadError(error, '');
+			if (signal.aborted) message.info(t('upload.cancelled'));
+			else reportUploadError(error, '');
 		} finally {
+			uploadAbortRef.current = null;
 			setUploading(false);
 		}
 	};
 
 	const uprops: UploadProps = {
+		disabled: uploading,
 		onRemove: (file) => {
 			const index = fileList.indexOf(file);
 			const newFileList = fileList.slice();
@@ -361,11 +412,15 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 										{t("upload.hint")}
 									</p>
 								</Dragger>
+								<Checkbox checked={convertMP4} disabled={uploading} onChange={event => setConvertMP4(event.target.checked)}>
+									{t('upload.convertMP4')}
+								</Checkbox>
+								{convertMP4 && <Text type="secondary">{t('upload.videoHint')}</Text>}
 								<Space wrap>
 									<Upload {...uprops}>
 										<Button type="primary" icon={<UploadOutlined />}>{t("upload.selectFile")}</Button>
 									</Upload>
-									{fileList.length > 0 ? (
+									{fileList.length > 0 && !uploading ? (
 										<Button
 											onClick={handleUpload}
 											loading={uploading}
@@ -373,7 +428,12 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 											{uploading ? `${t(`upload.${uploadProgress.phase}`)} ${uploadProgress.percent.toFixed(0)}%` : `${t('upload.startUpload')} (${fileList.length})`}
 										</Button>
 									) : null}
+									{uploading && <Button onClick={() => uploadAbortRef.current?.abort()}>{t('action.cancel')}</Button>}
 								</Space>
+								{uploading && <div role="status" aria-live="polite">
+									<Text>{uploadName} · {t(`upload.${uploadProgress.phase}`)}</Text>
+									<Progress percent={Math.round(uploadProgress.percent)} status="active" />
+								</div>}
 
 								{/* 上传文件列表展示 */}
 								{draggerFileList.length > 0 && (
