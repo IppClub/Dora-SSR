@@ -43,14 +43,14 @@ This repo provides language bindings and a testing project to demonstrate Wa-lan
 
 2. Step 2: Write Wa game code
 
-    - Start Dora SSR and its Web IDE, then create a new Wa project in command line.
+    - Start Dora SSR and its Web IDE on the same device, then create a new Wa project from the command line.
 
       ```sh
-      Dora cli wa init hello_dora --host 192.168.3.1
+      Dora cli wa install -p hello_dora
       cd hello_dora
       ```
 
-    - The command creates `wa.mod`, `src/main.wa`, and `vendor/dora`. To refresh `vendor/dora` later, run `Dora cli wa update` inside the Wa project folder.
+    - The command creates `wa.mod`, `src/main.wa`, and `vendor/dora`. To refresh `vendor/dora` later, run `Dora cli wa install` inside the Wa project folder.
 
     - Write code in `src/main.wa`.
 
@@ -82,16 +82,16 @@ This repo provides language bindings and a testing project to demonstrate Wa-lan
     - To compile only, run the build command. This writes `init.wasm` in the Wa project folder.
 
       ```sh
-      Dora cli wa build --host 192.168.3.1
+      Dora cli build --lang wa
       ```
 
     - For the normal command-line workflow, run the project directly. This command builds the WASM file and runs it from the Wa project folder.
 
       ```sh
-      Dora cli wa run --host 192.168.3.1
+      Dora cli run
       ```
 
-      The IP address is the Dora SSR Web IDE address. Replace `Dora` with the path to your Dora executable if it is not on `PATH`. This command uses the Wa compiler integrated in the engine.
+      Replace `Dora` with the path to your Dora executable if it is not on `PATH`. This command uses the Wa compiler integrated in the engine.
 
 3. Step 3: Run the game
 
