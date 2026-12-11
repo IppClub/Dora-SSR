@@ -34,6 +34,18 @@ DORA_EXPORT void cache_load_async(int64_t filename, int32_t func0, int64_t stack
 		SharedWasmRuntime.invoke(func0);
 	});
 }
+DORA_EXPORT void cache_load_async_detailed(int64_t filename, int32_t func0, int64_t stack0) {
+	std::shared_ptr<void> deref0(nullptr, [func0](auto) {
+		SharedWasmRuntime.deref(func0);
+	});
+	auto args0 = r_cast<CallStack*>(stack0);
+	Cache::loadAsyncDetailed(*Str_From(filename), [func0, args0, deref0](bool success, String report) {
+		args0->clear();
+		args0->push(success);
+		args0->push(report);
+		SharedWasmRuntime.invoke(func0);
+	});
+}
 DORA_EXPORT int64_t cache_get_load_state(int64_t filename) {
 	return Str_Retain(Cache::getLoadState(*Str_From(filename)));
 }
@@ -70,6 +82,7 @@ static void linkCache(wasm3::module3& mod) {
 	mod.link_optional("*", "cache_get_model3_d_count", cache_get_model3_d_count);
 	mod.link_optional("*", "cache_load", cache_load);
 	mod.link_optional("*", "cache_load_async", cache_load_async);
+	mod.link_optional("*", "cache_load_async_detailed", cache_load_async_detailed);
 	mod.link_optional("*", "cache_get_load_state", cache_get_load_state);
 	mod.link_optional("*", "cache_get_load_diagnostics", cache_get_load_diagnostics);
 	mod.link_optional("*", "cache_cancel_load", cache_cancel_load);

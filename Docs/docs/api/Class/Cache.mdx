@@ -118,6 +118,33 @@ end)
 | --- | --- |
 | boolean | True if the files were loaded successfully, false otherwise. |
 
+## loadAsyncDetailed
+
+Loads one resource and invokes `handler(success, report)` with an owning version-1 JSON report for that request. This is a callback API: unlike `loadAsync`, it does not require a coroutine and does not accept a list or progress handler. Cache hits and unsupported resource types may invoke the handler before the call returns.
+
+```tl
+loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+```
+
+```lua
+Cache:loadAsyncDetailed("Image/hero.png", function(success, reportJson)
+    local json = require("json")
+    local report = assert(json.decode(reportJson))
+    for _, diagnostic in ipairs(report.diagnostics) do
+        repeat
+            print(diagnostic.code, diagnostic.stage, diagnostic.resourcePath, diagnostic.message)
+            diagnostic = diagnostic.cause
+        until not diagnostic or diagnostic == json.null
+    end
+end)
+```
+
+The report contains `version` (1), `resourcePath` (the original request), `state` (`ready` or `failed`), and `diagnostics` (empty on success). Each diagnostic has `code`, `severity` (`error`), `stage`, `resourcePath`, `message`, and `cause` (another diagnostic or JSON null). Branch on codes, not message text. A snapshot belongs to its completion; concurrent requests and retries do not overwrite previously returned reports.
+
+Texture failures use `TEXTURE_LOAD_FAILED` with a cause: `RESOURCE_READ_FAILED` at `read`, `IMAGE_DECODE_FAILED` or `IMAGE_CONVERSION_FAILED` at `decode`, or `TEXTURE_UNSUPPORTED` / `GPU_UPLOAD_FAILED` at `upload`. Read and decode messages retain available Content/decoder details. Upload success means the renderer accepted texture creation; it does not confirm physical GPU completion. Unsupported resource types return `UNSUPPORTED_RESOURCE_TYPE` at `dispatch`. Other supported loaders retain existing loading behavior and currently return `RESOURCE_LOAD_FAILED` at `load` without a detailed cause.
+
+`loadAsync` keeps its existing boolean/progress contract. `getLoadState`, `getLoadDiagnostics`, cancellation and budgets remain Model3D-specific; this callback report does not add task handles or change those getters. In particular, use `getLoadDiagnostics` for the existing richer Model3D import diagnostics.
+
 ## getLoadState
 
 **Type:** Function.
