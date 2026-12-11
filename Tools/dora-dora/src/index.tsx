@@ -69,10 +69,8 @@ const showAuthDialog = (refreshAuthRequired: () => Promise<boolean | null>) => {
 
 const setupAuth = async (): Promise<void> => {
 	let authRequired = (await checkAuthRequired()) === true;
-	const isAuthBypassUrl = (input: RequestInfo | URL) => {
-		const url = input instanceof Request ? input.url : String(input);
-		return url.includes('/auth');
-	};
+	const pinPaths = new Set(['/auth', '/auth/confirm'].map(path =>
+		new URL(Service.addr(path), window.location.href).pathname));
 	const storageKey = 'doraWebAuthSession';
 	const parseSession = (raw: string | null): AuthSession | null => {
 		if (!raw) return null;
@@ -218,10 +216,12 @@ const setupAuth = async (): Promise<void> => {
 	};
 
 	window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+		const pathname = new URL(input instanceof Request ? input.url : input, window.location.href).pathname;
+		const bypassAuth = pinPaths.has(pathname);
 		const doFetch = async () => {
 			const request = input instanceof Request ? new Request(input, init) : new Request(input, init);
 			const headers = new Headers(request.headers);
-			if (authRequired && session && !isAuthBypassUrl(input)) {
+			if (authRequired && session && !bypassAuth) {
 				const authHeaders = await buildAuthHeaders(request);
 				if (authHeaders) {
 					Object.entries(authHeaders).forEach(([key, value]) => headers.set(key, value));
@@ -231,7 +231,7 @@ const setupAuth = async (): Promise<void> => {
 			return origFetch(next);
 		};
 
-		if (authRequired && !session && !isAuthBypassUrl(input)) {
+		if (authRequired && !session && !bypassAuth) {
 			await ensureAuth(false);
 			const res = await doFetch();
 			if (res.status === 401) {
@@ -242,7 +242,7 @@ const setupAuth = async (): Promise<void> => {
 		}
 
 		const res = await doFetch();
-		if (res.status === 401 && authRequired && !isAuthBypassUrl(input)) {
+		if (res.status === 401 && authRequired && !bypassAuth) {
 			setSession(null);
 			await ensureAuth(true);
 			return doFetch();
