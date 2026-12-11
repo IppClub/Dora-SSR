@@ -4,7 +4,7 @@
 // oxlint-disable-next-line import/default
 import workerURL from '@ffmpeg/ffmpeg/worker?worker&url';
 
-export const MAX_VIDEO_BYTES = 128 * 1024 * 1024;
+export const MAX_VIDEO_BYTES = 256 * 1024 * 1024;
 export type VideoPhase = 'videoLoading' | 'videoConverting';
 export type VideoFailure = 'videoTooLarge' | 'videoUnsupported' | 'videoFailed' | 'videoLoadFailed' | 'videoBusy';
 
