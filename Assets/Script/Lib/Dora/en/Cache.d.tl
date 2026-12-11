@@ -7,6 +7,13 @@ local record Cache
 	model3DUsage: number
 	model3DCount: integer
 
+	-- One result per batch input, in input order. report is the unchanged version-1 JSON from loadAsyncDetailed.
+	record LoadResult
+		resourcePath: string
+		success: boolean
+		report: string
+	end
+
 	enum LoadState
 		"none"
 		"loading"
@@ -64,6 +71,9 @@ local record Cache
 
 	-- Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only.
 	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+
+	-- Loads a list in a coroutine and returns one result per input, including duplicates and failures. Progress counts all completed requests. An empty list returns an empty array without progress callbacks. Desktop submits concurrently; Web loads sequentially and yields between imports.
+	loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
 
 	-- Gets the Model3D or environment load state.
 	getLoadState: function(self: Cache, filename: string): LoadState

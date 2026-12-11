@@ -7,6 +7,13 @@ local record Cache
 	model3DUsage: number
 	model3DCount: integer
 
+	-- 批量输入的逐项结果，按输入顺序排列。report 为 loadAsyncDetailed 原样返回的 version=1 JSON。
+	record LoadResult
+		resourcePath: string
+		success: boolean
+		report: string
+	end
+
 	enum LoadState
 		"none"
 		"loading"
@@ -64,6 +71,9 @@ local record Cache
 
 	-- 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。
 	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+
+	-- 在协程中加载列表，按输入顺序返回逐项结果，保留重复项和失败项。进度统计所有已完成请求；空列表返回空数组且不调用进度回调。桌面并发提交，Web 逐项加载并在导入间让出绘制机会。
+	loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
 
 	-- 获取 Model3D 或环境资源的加载状态。
 	getLoadState: function(self: Cache, filename: string): LoadState

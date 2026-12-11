@@ -1,5 +1,5 @@
 // Run with this checkout's Assets and a freshly built engine.
-import {Cache, Content, Path, json, thread, wait, sleep} from "Dora";
+import {App, PlatformType, Cache, Content, Path, json, thread, wait, sleep} from "Dora";
 
 interface Diagnostic {
 	code: string;
@@ -83,6 +83,45 @@ thread(() => {
 	check(reports[unsupported].diagnostics[0].code === "UNSUPPORTED_RESOURCE_TYPE"
 		&& reports[unsupported].diagnostics[0].stage === "dispatch", "unsupported type identifies dispatch");
 	check(reports[missingAudio].diagnostics[0].code === "RESOURCE_LOAD_FAILED", "other loaders retain generic failure");
+	// A cached success and unsupported type may finish immediately while disk reads are pending.
+	const batchFiles = [good, missing, good, bad, good];
+	const progress: number[] = [];
+	const batch = Cache.loadBatchAsync(batchFiles, value => progress.push(value));
+	check(batch.length === 5, "batch returns one result per input including duplicates");
+	check(progress.length === 5 && progress.every((value, i) => value === (i + 1) / 5), "batch progress includes failures and reaches one");
+	let failed = 0;
+	for (let i = 0; i < batch.length; i++) {
+		const item = batch[i];
+		const [decoded, decodeError] = json.decode(item.report);
+		check(decoded !== undefined && decodeError === undefined, `batch report JSON at ${i}`);
+		const report = decoded as Report;
+		check(item.resourcePath === batchFiles[i] && report.resourcePath === batchFiles[i], `batch preserves input order at ${i}`);
+		check(item.success === (batchFiles[i] === good) && report.state === (item.success ? "ready" : "failed"), `batch success at ${i}`);
+		if (!item.success) {
+			failed++;
+			check(report.diagnostics[0].cause!.code === (batchFiles[i] === missing ? "RESOURCE_READ_FAILED" : "IMAGE_DECODE_FAILED"), `batch cause at ${i}`);
+		}
+	}
+	check(failed === 2, "five inputs have exactly two failures");
+	check(batch[0] !== batch[2] && batch[2] !== batch[4], "duplicate requests have separate result entries");
+	const emptyFrame = App.frame;
+	let emptyProgress = 0;
+	check(Cache.loadBatchAsync([], () => { emptyProgress++; }).length === 0 && emptyProgress === 0, "empty batch returns no results or progress");
+	check(App.frame === emptyFrame, "empty batch returns without yielding a frame");
+	if (App.platform === PlatformType.Web) {
+		const frames: number[] = [];
+		const startFrame = App.frame;
+		const cachedBatch = Cache.loadBatchAsync([good, good, good], () => frames.push(App.frame));
+		check(cachedBatch.length === 3 && cachedBatch.every(item => item.success), "Web cached batch completes every request");
+		check(frames.length === 3 && frames.every((frame, i) => frame > (i === 0 ? startFrame : frames[i - 1])), "Web yields a frame between cached imports");
+	}
+	const successes = Cache.loadBatchAsync([good, good]);
+	check(successes.length === 2 && successes.every(item => item.success), "all cached successes without a progress handler");
+	const failures = Cache.loadBatchAsync([missing, unsupported, bad]);
+	check(failures.length === 3 && failures.every(item => !item.success), "all failures still return every result");
+	const mixed = Cache.loadBatchAsync([missing, unsupported, good]);
+	check(mixed.length === 3 && mixed[0].resourcePath === missing && mixed[1].resourcePath === unsupported && mixed[2].success, "immediate callbacks preserve order with pending reads");
+	check(!Cache.loadAsync([good, missing]), "legacy batch boolean remains compatible");
 	const savedFailure = snapshots[bad];
 	check(Content.save(bad, Content.load("Image/logo.png")), "replace corrupt image for retry");
 	let retried = false;
@@ -94,6 +133,8 @@ thread(() => {
 	wait(() => retried);
 	const [oldReport] = json.decode(savedFailure);
 	check((oldReport as Report).state === "failed", "old snapshot survives retry");
+	const [oldBatchReport] = json.decode(batch[3].report);
+	check(!batch[3].success && (oldBatchReport as Report).state === "failed", "batch snapshot survives a later retry");
 	let cached = false;
 	Cache.loadAsyncDetailed(good, (success, text) => {
 		const [report] = json.decode(text);
@@ -105,7 +146,7 @@ thread(() => {
 	check(!Cache.loadAsync(missing), "legacy failure contract");
 	check(!Cache.loadAsync([good, missing]), "legacy batch failure contract");
 	for (const file of [good, bad]) Cache.unload(file);
-	saveResult({status: "passed", checks, reports});
+	saveResult({status: "passed", platform: App.platform, checks, reports});
 	finished = true;
 });
 

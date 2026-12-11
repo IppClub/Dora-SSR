@@ -1,6 +1,9 @@
 -- [ts]: init.ts
+local ____lualib = require("lualib_bundle") -- 1
+local __TS__ArrayEvery = ____lualib.__TS__ArrayEvery -- 1
 local ____exports = {} -- 1
 local ____Dora = require("Dora") -- 2
+local App = ____Dora.App -- 2
 local Cache = ____Dora.Cache -- 2
 local Content = ____Dora.Content -- 2
 local Path = ____Dora.Path -- 2
@@ -98,58 +101,175 @@ thread(function() -- 71
 	end -- 81
 	check(reports[unsupported].diagnostics[1].code == "UNSUPPORTED_RESOURCE_TYPE" and reports[unsupported].diagnostics[1].stage == "dispatch", "unsupported type identifies dispatch") -- 83
 	check(reports[missingAudio].diagnostics[1].code == "RESOURCE_LOAD_FAILED", "other loaders retain generic failure") -- 85
-	local savedFailure = snapshots[bad] -- 86
-	check( -- 87
-		Content:save( -- 87
-			bad, -- 87
-			Content:load("Image/logo.png") -- 87
-		), -- 87
-		"replace corrupt image for retry" -- 87
-	) -- 87
-	local retried = false -- 88
-	Cache:loadAsyncDetailed( -- 89
-		bad, -- 89
-		function(success, text) -- 89
-			local report = json.decode(text) -- 90
-			check(success and #report.diagnostics == 0, "retry succeeds without stale diagnostics") -- 91
-			retried = true -- 92
+	local batchFiles = { -- 87
+		good, -- 87
+		missing, -- 87
+		good, -- 87
+		bad, -- 87
+		good -- 87
+	} -- 87
+	local progress = {} -- 88
+	local batch = Cache:loadBatchAsync( -- 89
+		batchFiles, -- 89
+		function(value) -- 89
+			local ____temp_0 = #progress + 1 -- 89
+			progress[____temp_0] = value -- 89
+			return ____temp_0 -- 89
 		end -- 89
 	) -- 89
-	wait(function() return retried end) -- 94
-	local oldReport = json.decode(savedFailure) -- 95
-	check(oldReport.state == "failed", "old snapshot survives retry") -- 96
-	local cached = false -- 97
-	Cache:loadAsyncDetailed( -- 98
-		good, -- 98
-		function(success, text) -- 98
-			local report = json.decode(text) -- 99
-			check(success and #report.diagnostics == 0, "cache hit succeeds") -- 100
-			cached = true -- 101
-		end -- 98
-	) -- 98
-	check(cached, "cache hit callback can complete immediately") -- 103
-	check( -- 104
-		Cache:loadAsync(good), -- 104
-		"legacy success contract" -- 104
-	) -- 104
-	check( -- 105
-		not Cache:loadAsync(missing), -- 105
-		"legacy failure contract" -- 105
-	) -- 105
-	check( -- 106
-		not Cache:loadAsync({good, missing}), -- 106
-		"legacy batch failure contract" -- 106
-	) -- 106
-	for ____, file in ipairs({good, bad}) do -- 107
-		Cache:unload(file) -- 107
-	end -- 107
-	saveResult({status = "passed", checks = checks, reports = reports}) -- 108
-	finished = true -- 109
+	check(#batch == 5, "batch returns one result per input including duplicates") -- 90
+	check( -- 91
+		#progress == 5 and __TS__ArrayEvery( -- 91
+			progress, -- 91
+			function(____, value, i) return value == (i + 1) / 5 end -- 91
+		), -- 91
+		"batch progress includes failures and reaches one" -- 91
+	) -- 91
+	local failed = 0 -- 92
+	do -- 92
+		local i = 0 -- 93
+		while i < #batch do -- 93
+			local item = batch[i + 1] -- 94
+			local decoded, decodeError = json.decode(item.report) -- 95
+			check( -- 96
+				decoded ~= nil and decodeError == nil, -- 96
+				"batch report JSON at " .. tostring(i) -- 96
+			) -- 96
+			local report = decoded -- 97
+			check( -- 98
+				item.resourcePath == batchFiles[i + 1] and report.resourcePath == batchFiles[i + 1], -- 98
+				"batch preserves input order at " .. tostring(i) -- 98
+			) -- 98
+			check( -- 99
+				item.success == (batchFiles[i + 1] == good) and report.state == (item.success and "ready" or "failed"), -- 99
+				"batch success at " .. tostring(i) -- 99
+			) -- 99
+			if not item.success then -- 99
+				failed = failed + 1 -- 101
+				check( -- 102
+					report.diagnostics[1].cause.code == (batchFiles[i + 1] == missing and "RESOURCE_READ_FAILED" or "IMAGE_DECODE_FAILED"), -- 102
+					"batch cause at " .. tostring(i) -- 102
+				) -- 102
+			end -- 102
+			i = i + 1 -- 93
+		end -- 93
+	end -- 93
+	check(failed == 2, "five inputs have exactly two failures") -- 105
+	check(batch[1] ~= batch[3] and batch[3] ~= batch[5], "duplicate requests have separate result entries") -- 106
+	local emptyFrame = App.frame -- 107
+	local emptyProgress = 0 -- 108
+	check( -- 109
+		#Cache:loadBatchAsync( -- 109
+			{}, -- 109
+			function() -- 109
+				emptyProgress = emptyProgress + 1 -- 109
+			end -- 109
+		) == 0 and emptyProgress == 0, -- 109
+		"empty batch returns no results or progress" -- 109
+	) -- 109
+	check(App.frame == emptyFrame, "empty batch returns without yielding a frame") -- 110
+	if App.platform == "Web" then -- 110
+		local frames = {} -- 112
+		local startFrame = App.frame -- 113
+		local cachedBatch = Cache:loadBatchAsync( -- 114
+			{good, good, good}, -- 114
+			function() -- 114
+				local ____temp_1 = #frames + 1 -- 114
+				frames[____temp_1] = App.frame -- 114
+				return ____temp_1 -- 114
+			end -- 114
+		) -- 114
+		check( -- 115
+			#cachedBatch == 3 and __TS__ArrayEvery( -- 115
+				cachedBatch, -- 115
+				function(____, item) return item.success end -- 115
+			), -- 115
+			"Web cached batch completes every request" -- 115
+		) -- 115
+		check( -- 116
+			#frames == 3 and __TS__ArrayEvery( -- 116
+				frames, -- 116
+				function(____, frame, i) return frame > (i == 0 and startFrame or frames[i]) end -- 116
+			), -- 116
+			"Web yields a frame between cached imports" -- 116
+		) -- 116
+	end -- 116
+	local successes = Cache:loadBatchAsync({good, good}) -- 118
+	check( -- 119
+		#successes == 2 and __TS__ArrayEvery( -- 119
+			successes, -- 119
+			function(____, item) return item.success end -- 119
+		), -- 119
+		"all cached successes without a progress handler" -- 119
+	) -- 119
+	local failures = Cache:loadBatchAsync({missing, unsupported, bad}) -- 120
+	check( -- 121
+		#failures == 3 and __TS__ArrayEvery( -- 121
+			failures, -- 121
+			function(____, item) return not item.success end -- 121
+		), -- 121
+		"all failures still return every result" -- 121
+	) -- 121
+	local mixed = Cache:loadBatchAsync({missing, unsupported, good}) -- 122
+	check(#mixed == 3 and mixed[1].resourcePath == missing and mixed[2].resourcePath == unsupported and mixed[3].success, "immediate callbacks preserve order with pending reads") -- 123
+	check( -- 124
+		not Cache:loadAsync({good, missing}), -- 124
+		"legacy batch boolean remains compatible" -- 124
+	) -- 124
+	local savedFailure = snapshots[bad] -- 125
+	check( -- 126
+		Content:save( -- 126
+			bad, -- 126
+			Content:load("Image/logo.png") -- 126
+		), -- 126
+		"replace corrupt image for retry" -- 126
+	) -- 126
+	local retried = false -- 127
+	Cache:loadAsyncDetailed( -- 128
+		bad, -- 128
+		function(success, text) -- 128
+			local report = json.decode(text) -- 129
+			check(success and #report.diagnostics == 0, "retry succeeds without stale diagnostics") -- 130
+			retried = true -- 131
+		end -- 128
+	) -- 128
+	wait(function() return retried end) -- 133
+	local oldReport = json.decode(savedFailure) -- 134
+	check(oldReport.state == "failed", "old snapshot survives retry") -- 135
+	local oldBatchReport = json.decode(batch[4].report) -- 136
+	check(not batch[4].success and oldBatchReport.state == "failed", "batch snapshot survives a later retry") -- 137
+	local cached = false -- 138
+	Cache:loadAsyncDetailed( -- 139
+		good, -- 139
+		function(success, text) -- 139
+			local report = json.decode(text) -- 140
+			check(success and #report.diagnostics == 0, "cache hit succeeds") -- 141
+			cached = true -- 142
+		end -- 139
+	) -- 139
+	check(cached, "cache hit callback can complete immediately") -- 144
+	check( -- 145
+		Cache:loadAsync(good), -- 145
+		"legacy success contract" -- 145
+	) -- 145
+	check( -- 146
+		not Cache:loadAsync(missing), -- 146
+		"legacy failure contract" -- 146
+	) -- 146
+	check( -- 147
+		not Cache:loadAsync({good, missing}), -- 147
+		"legacy batch failure contract" -- 147
+	) -- 147
+	for ____, file in ipairs({good, bad}) do -- 148
+		Cache:unload(file) -- 148
+	end -- 148
+	saveResult({status = "passed", platform = App.platform, checks = checks, reports = reports}) -- 149
+	finished = true -- 150
 end) -- 71
-thread(function() -- 112
-	sleep(15) -- 113
-	if not finished then -- 113
-		check(false, "timed out waiting for load completions") -- 114
-	end -- 114
-end) -- 112
-return ____exports -- 112
+thread(function() -- 153
+	sleep(15) -- 154
+	if not finished then -- 154
+		check(false, "timed out waiting for load completions") -- 155
+	end -- 155
+end) -- 153
+return ____exports -- 153
