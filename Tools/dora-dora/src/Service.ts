@@ -751,6 +751,7 @@ export interface InfoResponse {
 	debugging?: boolean;
 	webProfiler: boolean;
 	drawerWidth: number;
+	localAccess: boolean;
 	webIDETourCompleted: boolean;
 };
 export const info = (req?: InfoRequest) => {

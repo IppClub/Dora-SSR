@@ -1511,7 +1511,7 @@ HttpServer\post "/info", (req) ->
 	return
 		platform: App.platform
 		locale: App.locale
-		version: App.version, debugging: App.debugging
+		version: App.version, debugging: App.debugging, localAccess: req.localAccess == true
 		:engineDev
 		:webProfiler
 		:drawerWidth

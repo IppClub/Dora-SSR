@@ -9,7 +9,7 @@ import logo from './logo.svg';
 
 // Classic UI exposes workspace actions and native window settings on desktop.
 const isDesktopEngine = () => ["Windows", "macOS", "Linux"].includes(Info.platform);
-const hasNativeDesktopSettings = () => isDesktopEngine() && isNativeIDE();
+const hasNativeDesktopSettings = () => Info.localAccess && isDesktopEngine() && isNativeIDE();
 
 const actionRow = {direction: 'row', spacing: 1, useFlexGap: true, flexWrap: 'wrap'} as const;
 const workspaceActionSx = {
@@ -136,12 +136,13 @@ export function GeneralSettings(workspace: WorkspaceSettingsProps) {
 			<Stack {...settingRow}>
 				<Typography id="engine-config-language-label" variant="subtitle1" fontWeight={600}>{t("settings.language")}</Typography>
 				<TextField select size="small" value={i18n.language?.startsWith("zh") ? "zh-Hans" : "en"}
-					disabled={busy} onChange={event => void saveLanguage(event.target.value === "en" ? "en" : "zh-Hans")}
+					disabled={busy || !Info.localAccess} onChange={event => void saveLanguage(event.target.value === "en" ? "en" : "zh-Hans")}
 					sx={compactSelectSx} slotProps={{select: {labelId: "engine-config-language-label"}}}>
 					<MenuItem value="en">English</MenuItem>
 					<MenuItem value="zh-Hans">简体中文</MenuItem>
 				</TextField>
 			</Stack>
+			{!Info.localAccess && <Typography variant="body2" color="text.secondary">{t("settings.localAccessRequired")}</Typography>}
 			{failed && <Typography role="alert" color={Color.Error}>{t("settings.saveFailed")}</Typography>}
 		</Stack>
 		<Stack component="section" aria-labelledby="engine-config-workspace-heading" spacing={1.5} sx={sectionStyle}>
@@ -283,16 +284,16 @@ export function AgentStorageSettings() {
 				}}>{value}</Typography>
 			</Stack>)}
 		</Stack>}
-		<Typography variant="body2" color="text.secondary">{t("settings.storageScope")}</Typography>
+		<Typography variant="body2" color="text.secondary">{t(Info.localAccess ? "settings.storageScope" : "settings.localAccessRequired")}</Typography>
 		<Stack {...actionRow}>
 			<Button size="small" variant="outlined" disabled={!!busy} onClick={() => {
 				setMessage(undefined);
 				setBusy("read");
 				void refresh().finally(() => setBusy(null));
 			}}>{t("settings.storageRefresh")}</Button>
-			<Button size="small" variant="outlined"
+			{Info.localAccess && <Button size="small" variant="outlined"
 				disabled={!!busy || !usage?.orphanHeavyData.success || usage.orphanHeavyData.taskCount === 0}
-				onClick={() => void clean()}>{t("settings.storageClean")}</Button>
+				onClick={() => void clean()}>{t("settings.storageClean")}</Button>}
 		</Stack>
 		{(busy || message) && <Typography variant="body2" role="status">
 			{busy === "clean" ? t("settings.storageCleaning") : busy === "read" ? t("settings.loading") : message && t(`settings.${message.key}`, {count: message.count ?? 0, failed: message.failed ?? 0})}
@@ -320,6 +321,7 @@ export function EngineAbout() {
 	const [licenses, setLicenses] = useState<ReturnType<typeof parseLicenses>>();
 	const [failed, setFailed] = useState(false);
 	useEffect(() => {
+		if (!Info.localAccess) return;
 		let active = true;
 		void Service.engineLicenses().then(result => {
 			if (!active) return;
@@ -337,7 +339,7 @@ export function EngineAbout() {
 			</Typography>
 		</Stack>
 		<Typography component="h3" variant="subtitle2" sx={{pt: 1.5, borderTop: `1px solid ${Color.Line}`}}>{t("settings.licenses")}</Typography>
-		{licenses ? <Stack>
+		{!Info.localAccess ? <Typography variant="body2" color="text.secondary">{t("settings.localAccessRequired")}</Typography> : licenses ? <Stack>
 			{licenses.map(({name, license, text}) => (
 				<Stack component="details" key={name} sx={{
 					display: 'block', borderBottom: `1px solid ${Color.Line}`,
