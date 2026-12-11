@@ -1,4 +1,4 @@
-import {AgentReasoning, hasAgentStepCard} from '@dora-studio/agent-ui';
+import {AgentReasoning, createAgentInputId, hasAgentStepCard} from '@dora-studio/agent-ui';
 import React, { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -1026,7 +1026,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 		const text = submittedText ?? prompt.trim();
 		// Attachment drafts are managed by the composer after uploads finish.
 		if (submittedText === undefined && text !== "") setPrompt("");
-		return Boolean(await sendPromptText(text, selectedSessionId, workMode, {delivery,requestId:requestId??crypto.randomUUID()}));
+		return Boolean(await sendPromptText(text, selectedSessionId, workMode, {delivery,requestId:requestId??createAgentInputId()}));
 	};
 
 	useEffect(() => {
@@ -1693,7 +1693,7 @@ export default function AgentPanel(props: AgentPanelProps) {
 					llmConfigId={selectedBackendId || undefined}
 					onPromptChange={setPrompt}
                     pendingInputs={session?.pendingInputs??[]} canSteer={!localBackendSelected}
-                    onInputAction={async(command,content)=>{const accepted=await sendPromptText(content??"",selectedSessionId,workMode,{...command,requestId:crypto.randomUUID()});if(!accepted)throw new Error("队列操作未完成，请刷新后重试");}}
+                    onInputAction={async(command,content)=>{const accepted=await sendPromptText(content??"",selectedSessionId,workMode,{...command,requestId:createAgentInputId()});if(!accepted)throw new Error("队列操作未完成，请刷新后重试");}}
 					attachmentScopeKey={`${projectRoot}:${selectedSessionId}`}
                     onUploadAttachment={(file,id,signal)=>uploadAgentAttachment(projectRoot,file,id,signal)}
                     onSend={onSend}
