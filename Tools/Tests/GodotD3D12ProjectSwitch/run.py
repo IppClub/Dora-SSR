@@ -88,6 +88,8 @@ def main():
     switches = [event["detail"] for event in events if event["stage"] == "switch"]
     if args.expect_unload_failure:
         assert len(switches) == 2 and switches[0]["ok"] and not switches[1]["ok"], switches
+        cancellations = [event["detail"]["ok"] for event in events if event["stage"] == "cancelled-legacy-before-boot"]
+        assert cancellations == [True], "pre-boot cancellation requires no lifecycle export"
     else:
         assert len(switches) == 5 and all(item["ok"] for item in switches), switches
         for stage in ("cancelled-before-boot", "cancelled-after-unload", "closed"):

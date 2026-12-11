@@ -142,6 +142,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
     void *_handle=nullptr;
     uint32_t _width=0,_height=0,_buffers=0,_next=0,_generation=0;
     bool _ownsReservation=false,_ready=false,_started=false;
+    bool _openAttempted = false;
     std::atomic<bool> _closing{false},_paused{false};
 
     void fail(std::string message) {
@@ -225,6 +226,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,_width,_height,_buffers,
             project.c_str(),scene.c_str(),device};
         runtimeLog.beginProject();
+        _openAttempted = true;
         _handle=api.open(&config);
         if (!_handle) { fail(api.last_error(nullptr));return; }
         activeHandle=_handle;
@@ -348,12 +350,12 @@ public:
 				_buffers, stats.reuse_waits, stats.produced, stats.completed, stats.gpu_errors);
 			Info("GodotRuntime client closed: produced={}, completed={}, gpuErrors={}", stats.produced, stats.completed, stats.gpu_errors);
 			activeHandle = nullptr;
-			activeSession.reset();
 		}
+		if (activeSession.get() == this) activeSession.reset();
 		_handle = nullptr;
 		retireShared();
 		clientReserved = false;
-		const bool unloaded = !api.open || (projectAPI.get_state && projectAPI.get_state() == DORA_GODOT_PROJECT_UNLOADED);
+		const bool unloaded = !_openAttempted || (projectAPI.get_state && projectAPI.get_state() == DORA_GODOT_PROJECT_UNLOADED);
 		std::string reason;
 		if (!unloaded) {
 			const char* message = api.last_error ? api.last_error(nullptr) : nullptr;
