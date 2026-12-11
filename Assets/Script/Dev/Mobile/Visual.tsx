@@ -79,6 +79,11 @@ export function RoundedSurface(props: RoundedSurfaceProps) {
 }
 
 export function VerticalGradient(props: { x?: number; y?: number; width: number; height: number; topColor: number; bottomColor: number }) {
+	if (props.topColor === props.bottomColor) {
+		return <draw-node x={props.x ?? 0} y={props.y ?? 0} anchorX={0} anchorY={0}>
+			<rect-shape centerX={props.width / 2} centerY={props.height / 2} width={props.width} height={props.height} fillColor={props.topColor} />
+		</draw-node>;
+	}
 	const onCreate = () => {
 		const node = Node();
 		node.anchor = Vec2.zero;
@@ -119,15 +124,21 @@ export function roundedRectVerts(width: number, height: number, radius: number, 
 
 /** Stencil-only rounded path for clipping sprites and other scene nodes. */
 export function RoundedStencil(props: { width: number; height: number; radius: number }) {
+	const {width, height, radius} = props;
+	const verts = radius === 0
+		? [Vec2(width, 0), Vec2(width, height), Vec2(0, height), Vec2.zero]
+		: roundedRectVerts(width, height, radius);
 	return (
 		<draw-node>
-			<polygon-shape verts={roundedRectVerts(props.width, props.height, props.radius)} fillColor={0xffffffff} />
+			<polygon-shape verts={verts} fillColor={0xffffffff} />
 		</draw-node>
 	);
 }
 
-/** Ordered surfaces with a subpixel alpha fringe instead of hard polygon strokes. */
-export function SceneSurface(props: RoundedSurfaceProps) {
+type SurfaceVertex = [Vec2.Type, Color.Type];
+const surfaceMeshes = new Map<string, {faces: SurfaceVertex[][]; shadows: Vec2.Type[][]}>();
+
+function buildSurfaceMesh(props: RoundedSurfaceProps) {
 	const w = props.width,
 		h = props.height;
 	const top = Color(props.topColor ?? props.fillColor ?? 0xffffffff);
@@ -141,7 +152,7 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 			math.floor(bottom.b + (top.b - bottom.b) * t)
 		);
 	};
-	const faded = (c: number, alpha: number) => math.floor(Color(c).a * alpha) * 0x1000000 + (c % 0x1000000);
+	const faded = (c: number) => c % 0x1000000;
 	const loop = (inset: number) =>
 		roundedRectVerts(
 			math.max(0, w - 2 * inset),
@@ -149,37 +160,32 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 			math.max(0, props.radius - inset),
 			math.max(0, (props.bottomRadius ?? props.radius) - inset),
 		).map((p) => Vec2(p.x + inset, p.y + inset));
-	const triangles: [Vec2.Type, number][] = [];
+	const faces: SurfaceVertex[][] = [];
 	const ring = (outer: number, inner: number, outerColor: (y: number) => number, innerColor: (y: number) => number) => {
-		const a = loop(outer),
-			b = loop(inner);
+		const vertices = (points: Vec2.Type[], color: (y: number) => number) =>
+			points.map((p): SurfaceVertex => [p, Color(color(p.y))]);
+		const a = vertices(loop(outer), outerColor),
+			b = vertices(loop(inner), innerColor);
 		for (let i = 0; i < a.length; i++) {
 			const j = (i + 1) % a.length;
-			triangles.push(
-				[a[i], outerColor(a[i].y)],
-				[a[j], outerColor(a[j].y)],
-				[b[i], innerColor(b[i].y)],
-				[a[j], outerColor(a[j].y)],
-				[b[j], innerColor(b[j].y)],
-				[b[i], innerColor(b[i].y)],
-			);
+			// Start the fan at the shared diagonal to keep the same triangles.
+			faces.push([b[i], a[i], a[j], b[j]]);
 		}
 	};
 	const edge = 0.6,
 		inner = loop(edge);
-	for (let i = 0; i < inner.length; i++) {
-		const a = inner[i],
-			b = inner[(i + 1) % inner.length];
-		triangles.push([Vec2(w / 2, h / 2), shade(h / 2)], [a, shade(a.y)], [b, shade(b.y)]);
-	}
-	ring(-0.2, edge, (y) => faded(shade(y), 0), shade);
+	const fill: SurfaceVertex[] = [[Vec2(w / 2, h / 2), Color(shade(h / 2))]];
+	for (const p of inner) fill.push([p, Color(shade(p.y))]);
+	fill.push(fill[1]);
+	faces.push(fill);
+	ring(-0.2, edge, (y) => faded(shade(y)), shade);
 	const border = props.borderWidth ?? 0,
 		ink = props.borderColor ?? 0xffffffff;
 	if (border > 0) {
 		ring(
 			-0.25,
 			0.4,
-			() => faded(ink, 0),
+			() => faded(ink),
 			() => ink,
 		);
 		if (border > 0.8)
@@ -193,25 +199,35 @@ export function SceneSurface(props: RoundedSurfaceProps) {
 			math.max(0.4, border - 0.4),
 			border + 0.25,
 			() => ink,
-			() => faded(ink, 0),
+			() => faded(ink),
 		);
 	}
-	const faces: [Vec2.Type, number][][] = [];
-	for (let i = 0; i < triangles.length; i += 3) faces.push(triangles.slice(i, i + 3));
+	return {faces, shadows: props.shadow ? [5, 4, 3, 2, 1].map(i => loop(-i)) : []};
+}
+
+/** Ordered surfaces with a subpixel alpha fringe instead of hard polygon strokes. */
+export function SceneSurface(props: RoundedSurfaceProps) {
+	const key = [props.width, props.height, props.radius, props.bottomRadius ?? props.radius,
+		props.topColor ?? props.fillColor ?? 0xffffffff, props.bottomColor ?? props.fillColor ?? 0xffffffff,
+		props.borderWidth ?? 0, props.borderColor ?? 0xffffffff, props.shadow ? 1 : 0].join(":");
+	let mesh = surfaceMeshes.get(key);
+	if (mesh === undefined) {
+		mesh = buildSurfaceMesh(props);
+		// Bound geometry retained across responsive layouts and transient panels.
+		if (surfaceMeshes.size >= 64) surfaceMeshes.clear();
+		surfaceMeshes.set(key, mesh);
+	}
+	const {faces, shadows} = mesh;
 	return (
 		<node x={props.x ?? 0} y={props.y ?? 0} opacity={props.opacity ?? 1} renderOrder={props.renderOrder}>
-			{props.shadow
-				? [5, 4, 3, 2, 1].map((i) => (
-						<draw-node x={0} y={-2}>
-							<polygon-shape verts={loop(-i)} fillColor={0x023b452f} />
-						</draw-node>
-					))
-				: undefined}
-			<draw-node>
-				{faces.map((face) => (
-					<verts-shape verts={face} />
-				))}
-			</draw-node>
+			{shadows.map(verts => (
+				<draw-node y={-2}>
+					<polygon-shape verts={verts} fillColor={0x023b452f} />
+				</draw-node>
+			))}
+			<draw-node onMount={node => {
+				for (const face of faces) node.drawVertices(face);
+			}} />
 		</node>
 	);
 }

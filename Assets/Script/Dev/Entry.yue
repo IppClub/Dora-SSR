@@ -1872,7 +1872,8 @@ startMobileUI = ->
 		}
 		rememberedMobileFeedData = json.encode rememberedMobileFeedState
 		rawset config, getmetatable(config).mobileFeedCurrentCard, rememberedMobileFeedData
-		DB\exec "insert or replace into Config(name, value_num, value_str, value_bool) values('mobileFeedCurrentCard', NULL, ?, NULL)", [rememberedMobileFeedData,]
+		local data = rememberedMobileFeedData
+		thread -> DB\execAsync "insert or replace into Config(name, value_num, value_str, value_bool) values('mobileFeedCurrentCard', NULL, ?, NULL)", {{data}}
 	restartMobileFeed = (entry) ->
 		feedHost\removeFromParent true if feedHost
 		feedOptions.initialEntry = entry or rememberedMobileFeedState[rememberedMobileFeedState.activeTab]

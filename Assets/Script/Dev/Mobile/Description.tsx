@@ -9,6 +9,46 @@ import { pressFeedback } from "Dev/Mobile/Motion";
 
 const descriptionFontSize = math.floor(15 * mobileFontScale);
 const summaryHeight = 25;
+const layouts = new Map<string, {summary: string; expandable: boolean; expandedHeight: number}>();
+let layoutWidth: number | undefined;
+
+function measureDescription(text: string, width: number) {
+	if (layoutWidth !== width) {
+		layoutWidth = width;
+		layouts.clear();
+	}
+	const cached = layouts.get(text);
+	if (cached) return cached;
+	const label = Label(goTheme.font, descriptionFontSize, true)!;
+	label.alignment = TextAlign.Left;
+	label.lineGap = 4;
+	label.textWidth = -1;
+	const singleLine = string.gsub(text, "[\r\n]+", " ")[0];
+	label.text = singleLine;
+	const expandable = label.width > width - 24 || singleLine !== text;
+	let summary = singleLine;
+	if (expandable) {
+		let low = 0,
+			high = inputLength(singleLine);
+		while (low < high) {
+			const mid = math.floor((low + high + 1) / 2);
+			label.text = inputSlice(singleLine, 0, mid) + "…";
+			if (label.width <= width - 28) low = mid;
+			else high = mid - 1;
+		}
+		summary = inputSlice(singleLine, 0, low) + "…";
+	}
+	label.text = "简\n简\n简";
+	const expandedHeight = label.height;
+	label.cleanup();
+	const layout = {summary, expandable, expandedHeight};
+	// Keep recent card layouts without retaining very large source descriptions.
+	if (text.length <= 4096) {
+		if (layouts.size >= 64) layouts.clear();
+		layouts.set(text, layout);
+	}
+	return layout;
+}
 
 /** A one-line summary expands into a three-line, independently scrolling viewport. */
 export function Description(props: {
@@ -26,28 +66,7 @@ export function Description(props: {
 				root.anchor = Vec2(0, 1);
 				root.position = Vec2(props.x, props.y);
 				root.tag = props.active ? "mobile-feed-description" : "";
-				const label = Label(goTheme.font, descriptionFontSize, true)!;
-				label.alignment = TextAlign.Left;
-				label.lineGap = 4;
-				label.textWidth = -1;
-				const singleLine = string.gsub(props.text, "[\r\n]+", " ")[0];
-				label.text = singleLine;
-				const expandable = label.width > props.width - 24 || singleLine !== props.text;
-				let summary = singleLine;
-				if (expandable) {
-					let low = 0,
-						high = inputLength(singleLine);
-					while (low < high) {
-						const mid = math.floor((low + high + 1) / 2);
-						label.text = inputSlice(singleLine, 0, mid) + "…";
-						if (label.width <= props.width - 28) low = mid;
-						else high = mid - 1;
-					}
-					summary = inputSlice(singleLine, 0, low) + "…";
-				}
-				label.text = "简\n简\n简";
-				const expandedHeight = label.height;
-				label.cleanup();
+				const {summary, expandable, expandedHeight} = measureDescription(props.text, props.width);
 				let expanded = false;
 				let viewport: (ReturnType<typeof ScrollArea> & {offset: Vec2.Type}) | undefined;
 				let maxScroll = 0;
