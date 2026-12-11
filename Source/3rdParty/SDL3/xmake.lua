@@ -36,7 +36,12 @@ rule("sdl3.wayland-protocols")
 rule_end()
 
 local function add_source_includes()
-    add_includedirs("include", "include/build_config", "src", {public = true})
+    if is_plat("linux") then
+        add_includedirs(path.join(os.projectdir(), "Projects/xmake/sdl3/linux"))
+        add_includedirs("include", "src", {public = true})
+    else
+        add_includedirs("include", "include/build_config", "src", {public = true})
+    end
     for _, dir in ipairs(os.dirs(path.join(SDL_DIR, "src/**"))) do
         add_includedirs(path.relative(dir, SDL_DIR))
     end
@@ -114,6 +119,8 @@ local function add_macos_sources()
         "src/notification/cocoa/*.m",
         "src/power/macos/*.c",
         "src/process/posix/*.c",
+        "src/gpu/metal/*.m",
+        "src/gpu/vulkan/*.c",
         "src/render/gpu/*.c",
         "src/render/metal/*.m",
         "src/render/opengl/*.c",
@@ -154,6 +161,8 @@ local function add_ios_sources()
         "src/notification/cocoa/*.m",
         "src/power/uikit/*.m",
         "src/process/posix/*.c",
+        "src/gpu/metal/*.m",
+        "src/gpu/vulkan/*.c",
         "src/render/gpu/*.c",
         "src/render/metal/*.m",
         "src/render/opengl/*.c",
@@ -164,6 +173,7 @@ local function add_ios_sources()
         "src/thread/pthread/*.c",
         "src/time/unix/*.c",
         "src/timer/unix/*.c",
+        "src/tray/dummy/*.c",
         "src/video/uikit/*.m"
     )
     add_frameworks(
@@ -208,14 +218,18 @@ local function add_android_sources()
         "src/main/generic/*.c",
         "src/misc/android/*.c",
         "src/power/android/*.c",
-        "src/process/posix/*.c",
+        "src/process/dummy/*.c",
         "src/render/gpu/*.c",
         "src/render/opengles/*.c",
         "src/render/opengles2/*.c",
+        "src/render/vulkan/*.c",
+        "src/gpu/vulkan/*.c",
+        "src/notification/dummy/*.c",
         "src/sensor/android/*.c",
         "src/thread/pthread/*.c",
         "src/time/unix/*.c",
         "src/timer/unix/*.c",
+        "src/tray/dummy/*.c",
         "src/video/android/*.c"
     )
     add_defines("ANDROID", "DLL_EXPORT", "GL_GLEXT_PROTOTYPES")
@@ -229,9 +243,10 @@ local function add_windows_sources()
         "src/camera/mediafoundation/*.c",
         "src/core/windows/*.c",
         "src/core/windows/*.cpp",
+        "src/core/windows/gameinput/*.cpp",
         "src/dialog/windows/*.c",
         "src/filesystem/windows/*.c",
-        "src/gpu/d3d12/*.cpp",
+        "src/gpu/d3d12/*.c",
         "src/gpu/vulkan/*.c",
         "src/haptic/windows/*.c",
         "src/hidapi/windows/hid.c",
@@ -253,6 +268,7 @@ local function add_windows_sources()
         "src/render/opengl/*.c",
         "src/render/opengles/*.c",
         "src/render/opengles2/*.c",
+        "src/render/vulkan/*.c",
         "src/sensor/windows/*.c",
         "src/storage/steam/*.c",
         "src/thread/generic/SDL_syscond.c",
@@ -275,7 +291,6 @@ local function add_windows_sources()
 end
 
 local function add_linux_sources()
-    add_defines("HAVE_GCC_ATOMICS=1", "HAVE_LINUX_INPUT_H=1")
     add_files(
         "src/audio/alsa/*.c",
         "src/audio/pipewire/*.c",
@@ -283,7 +298,7 @@ local function add_linux_sources()
         "src/camera/v4l2/*.c",
         "src/core/linux/*.c",
         "src/core/unix/*.c",
-        "src/dialog/dummy/*.c",
+        "src/dialog/unix/*.c",
         "src/filesystem/posix/SDL_sysfsops.c",
         "src/filesystem/unix/*.c",
         "src/gpu/vulkan/*.c",
@@ -300,6 +315,7 @@ local function add_linux_sources()
         "src/render/opengl/*.c",
         "src/render/opengles/*.c",
         "src/render/opengles2/*.c",
+        "src/render/vulkan/*.c",
         "src/sensor/dummy/*.c",
         "src/storage/steam/*.c",
         "src/thread/pthread/*.c",
@@ -335,9 +351,10 @@ local function add_emscripten_sources()
         "src/main/emscripten/*.c",
         "src/misc/emscripten/*.c",
         "src/power/emscripten/*.c",
-        "src/process/posix/*.c",
+        "src/process/dummy/*.c",
         "src/render/gpu/*.c",
         "src/render/opengles2/*.c",
+        "src/notification/dummy/*.c",
         "src/sensor/emscripten/*.c",
         "src/time/unix/*.c",
         "src/timer/unix/*.c",
@@ -379,7 +396,8 @@ local function apply_common_settings()
     add_defines(
         "SDL_BUILD_MAJOR_VERSION=3",
         "SDL_BUILD_MINOR_VERSION=5",
-        "SDL_BUILD_MICRO_VERSION=0"
+        "SDL_BUILD_MICRO_VERSION=0",
+        "SDL_DISABLE_SVE2"
     )
 
     if not is_plat("android") then
