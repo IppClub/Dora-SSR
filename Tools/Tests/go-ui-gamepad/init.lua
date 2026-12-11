@@ -48,11 +48,11 @@ end
 
 -- Explore every directional edge from a reached control. Reset to the known
 -- origin before each probe so cycles and one-way edges cannot hide missing actions.
-local function cover(host, description, expected)
+local function cover(host, description, expected, directions)
 	press("leftstick")
 	local initial = assert(focus(), description .. " has no initial focus")
 	local visited, queue = {[initial] = {}}, {initial}
-	local directions = {"dpup", "dpdown", "dpleft", "dpright", "leftshoulder", "rightshoulder"}
+	directions = directions or {"dpup", "dpdown", "dpleft", "dpright", "leftshoulder", "rightshoulder"}
 	local function restore(tag)
 		local key = tag == "remix-copy" and (tag .. ":" .. assert(find(host, tag)).parent.tag) or tag
 		assert(G.selectGamepadNode(host, key) and focus() == tag, "cannot restore " .. tag)
@@ -308,7 +308,7 @@ local function testFeed()
 	local project = {id = "fixture", title = "Fixture", kind = "local", installed = true,
 		description = ("A long game description.\n"):rep(16), workDir = "/fixture", fileName = "/fixture/init"}
 	local host = feed.startMobileFeed({
-		getLocalEntries = function() return {project} end,
+		getLocalEntries = function() return {project, {id = "second", title = "Second", kind = "local", workDir = "/second"}} end,
 		getDiscoverEntries = function() return {} end,
 		onPlay = function() end,
 		onRemix = function() end,
@@ -316,6 +316,30 @@ local function testFeed()
 		onSwitchMode = function() end,
 	})
 	D.sleep(0.25)
+	press("leftstick")
+	for _, tag in ipairs({"mobile-feed-scene-toggle", "mobile-feed-settings"}) do
+		assert(G.selectGamepadNode(host, tag) and focus() == tag)
+		press("dpdown")
+		assert(focus() ~= tag and focus() ~= "mobile-feed-create" and focus() ~= "mobile-feed-settings", "Down did not leave the header")
+		assert(find(host, "mobile-feed-card-fixture"), "Down changed the selected project")
+	end
+	assert(G.selectGamepadNode(host, "mobile-feed-play"))
+	press("dpdown")
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-second") and focus() == "mobile-feed-play", "Down at the bottom did not advance and retain focus")
+	assert(G.selectGamepadNode(host, "mobile-feed-scene-toggle"))
+	press("dpup")
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-fixture") and focus() == "mobile-feed-scene-toggle", "Up at the top did not go back and retain focus")
+	record("Feed: vertical focus navigation and edge paging")
+	router():emit("Axis", 0, "righttrigger", 1)
+	router():emit("Axis", 0, "righttrigger", 0)
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-second"), "Right trigger did not advance the feed")
+	router():emit("Axis", 0, "lefttrigger", 1)
+	router():emit("Axis", 0, "lefttrigger", 0)
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-fixture"), "Left trigger did not restore the first card")
 	press("rightstick")
 	local viewport = assert(find(host, "mobile-feed-description-scroll"), "right stick did not expand the description")
 	router():emit("Axis", 0, "righty", 0.8)
@@ -325,16 +349,42 @@ local function testFeed()
 	press("rightstick")
 	assert(not find(host, "mobile-feed-description-scroll"), "right stick did not collapse the description")
 	record("Feed description: expand, scroll, collapse")
+	local settingsCard = assert(find(host, "mobile-feed-cartridge"))
 	press("back")
+	assert(find(host, "mobile-feed-cartridge") == settingsCard, "Opening settings rebuilt the cartridge")
 	cover(host, "Feed settings", {"mobile-agent-config", "mobile-feed-index-menu", "mobile-feed-import",
 		"mobile-engine-update", "mobile-ui-mode-switch"})
 	press("b")
+	assert(find(host, "mobile-feed-cartridge") == settingsCard, "Closing settings rebuilt the cartridge")
 	press("y")
 	cover(host, "Feed create", {"mobile-project-create-input", "mobile-project-create-language-typescript",
 		"mobile-project-create-language-lua", "mobile-project-create-submit", "mobile-project-create-cancel"})
 	press("b")
 	press("b")
 	host:removeFromParent(true)
+end
+
+local function testWebIDE()
+	local approved
+	local pending
+	local panel = require("Dev.Mobile.WebIDEPanel").startMobileWebIDE({
+		getState = function()
+			return {url = "http://127.0.0.1:8866", pin = "123456", expiresIn = 30, pending = pending}
+		end,
+		approve = function(sessionId)
+			approved = sessionId
+			pending.approved = true
+			return true
+		end,
+	})
+	cover(panel, "Web IDE pairing", {"mobile-web-ide-close", "mobile-web-ide-copy", "mobile-web-ide-open"})
+	assert(router().order > panel.order, "Web IDE focus ring is behind the panel")
+	pending = {sessionId = "fixture", confirmCode = "1234", expiresAt = os.time() + 60}
+	D.sleep(0.2)
+	cover(panel, "Web IDE approval", {"mobile-web-ide-close", "mobile-web-ide-approve"})("mobile-web-ide-approve")
+	assert(approved == "fixture", "A did not approve the focused connection")
+	press("b")
+	assert(not panel.parent, "B did not close Web IDE")
 end
 
 local function testRemix()
@@ -435,6 +485,8 @@ end
 
 D.thread(function()
 	D.Content:save(report, json.encode({status = "running"}))
+	local webIDEEnabled = D.App.webIDEEnabled
+	D.App.webIDEEnabled = false
 	local existing = {}
 	local previousSize = D.App.winSize
 	system:eachChild(function(node)
@@ -443,6 +495,10 @@ D.thread(function()
 		return false
 	end)
 	local ok, err = xpcall(function()
+		for _ = 1, 30 do
+			if D.HttpServer.wsConnectionCount == 0 then break end
+			D.sleep(0.1)
+		end
 		assert(D.HttpServer.wsConnectionCount == 0, "disconnect the Web IDE before testing")
 		D.App.winSize = D.Size(1000, 820)
 		D.sleep(0.25)
@@ -451,6 +507,7 @@ D.thread(function()
 		testModelSetup()
 		testModelManager()
 		testFeed()
+		testWebIDE()
 		testRemix()
 	end, debug.traceback)
 	D.App.winSize = previousSize
@@ -462,4 +519,5 @@ D.thread(function()
 	for _, node in ipairs(fixtures) do if node.parent then node:removeFromParent(true) end end
 	for node, visible in pairs(existing) do if node.parent then node.visible = visible end end
 	D.Content:save(report, json.encode({status = ok and "passed" or "failed", checks = checks, error = ok and "" or err}))
+	D.App.webIDEEnabled = webIDEEnabled
 end)

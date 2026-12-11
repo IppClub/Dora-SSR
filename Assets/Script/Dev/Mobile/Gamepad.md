@@ -6,7 +6,7 @@ requests independently.
 
 | Screen | Controls |
 | --- | --- |
-| Feed | Up/down: previous/next card; left/right: focus buttons; A: activate; X: Remix; Y: new project; LB/RB: Discover/Local; Start: game index; Back/Select: settings; press the right stick to expand/collapse a long description and tilt it to scroll; B: close open menu or return to traditional UI |
+| Feed | D-pad or left stick: focus buttons; press Up again at the top or Down again at the bottom to browse cards; LT/RT: previous/next card; A: activate; X: Remix; Y: new project; LB/RB: Discover/Local; Start: game index; Back/Select: settings; press the right stick to expand/collapse a long description and tilt it to scroll; B: close open menu or return to traditional UI |
 | Remix and dialogs | D-pad/left stick: move focus; A: activate/focus input; B: dismiss input first, then return/close; right stick up/down: scroll messages, questionnaire options, or workspace lists |
 | Play | Back/Select + Start/Menu: reveal exit; repeat while visible to exit; B: collapse; auto-hides after 3 seconds |
 
