@@ -5516,8 +5516,6 @@ namespace bgfx { namespace d3d12
 			if (0 == (m_flags & BGFX_SAMPLER_INTERNAL_SHARED))
 			{
 				s_renderD3D12->m_cmd.release(m_ptr);
-				m_ptr   = NULL;
-				m_state = D3D12_RESOURCE_STATE_COMMON;
 
 				if (NULL != m_singleMsaa)
 				{
@@ -5525,6 +5523,10 @@ namespace bgfx { namespace d3d12
 					m_singleMsaa = NULL;
 				}
 			}
+			// Shared resources are borrowed, but a recycled wrapper must not
+			// carry their pointer or tracked state into its next allocation.
+			m_ptr   = NULL;
+			m_state = D3D12_RESOURCE_STATE_COMMON;
 		}
 	}
 

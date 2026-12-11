@@ -9,6 +9,8 @@
 
 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2 的项目卸载和切换默认启用，无需环境变量。能力由匹配运行库的项目生命周期接口确认；旧实验环境开关已移除。保留基础 bridge ABI 1，增加可选的项目生命周期扩展；宿主用它确认项目清理成功，没有增加动态库。
 
+Windows D3D12 也已接入同一项目生命周期扩展；当前本地验证范围与限制见下文 Windows D3D12 小节。
+
 在 macOS Metal / Linux EGL / Windows x64 WGL / Android EGL / WebGL2 上，移除一个活动 `GodotNode` 会在宿主 GPU 读取排空、PCM 生产停止之后卸载工程。卸载完成后，可创建另一个 `GodotNode` 加载已导入的工程目录或独立 PCK。一次只允许一个活动节点；同工程重开也会清理项目状态。`restartScene` 仍是当前项目的场景重启。
 
 当前清理包括：
@@ -25,7 +27,7 @@ macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2 的项目卸�
 
 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL、WebGL2 已作为默认功能开放；下述平台与项目兼容性边界仍然适用。
 
-- 已接入 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2；Linux ARM64 Debug 已在 Ubuntu / Mesa virgl 虚拟机动态验收；此处为 4.6 基线；4.7.2 的 ARM64 Release / virgl 与 x64 Release / QEMU/llvmpipe 最小验收已通过，原生 x64 CPU/物理 GPU 及长期显存稳定性仍待验证。Windows x64 Debug WGL 已在 Parallels Windows 11 ARM VM 的 x64 普通进程通过：复用先前五次加载/边界控制证据，修复阴影采样后只复验 B→A→B 的完整画面与同步；物理 Windows GPU、Release 和长期稳定性未覆盖；Android arm64 Release EGL已在API35／SwiftShader模拟器完成五次真实项目切换，保留已知shader binary回退告警，严格缓存无告警仍未验收；WebGL2默认Release已在宿主浏览器验收，见下文；iOS 和 D3D12 尚未接入项目切换。
+- 已接入 macOS Metal、Linux EGL、Windows x64 WGL、Android EGL 和 WebGL2；Linux ARM64 Debug 已在 Ubuntu / Mesa virgl 虚拟机动态验收；此处为 4.6 基线；4.7.2 的 ARM64 Release / virgl 与 x64 Release / QEMU/llvmpipe 最小验收已通过，原生 x64 CPU/物理 GPU 及长期显存稳定性仍待验证。Windows x64 Debug WGL 已在 Parallels Windows 11 ARM VM 的 x64 普通进程通过：复用先前五次加载/边界控制证据，修复阴影采样后只复验 B→A→B 的完整画面与同步；物理 Windows GPU、Release 和长期稳定性未覆盖；Android arm64 Release EGL已在API35／SwiftShader模拟器完成五次真实项目切换，保留已知shader binary回退告警，严格缓存无告警仍未验收；WebGL2默认Release已在宿主浏览器验收，见下文；D3D12 的新增验证单列于下文，iOS 尚未接入项目切换。
 - 使用标准 SceneTree 与 GDScript。Godot C#/Mono、原生 GDExtension 不支持；Dora 原有 C# 不变。未 join 的脚本 Thread 会被拒绝。关闭时发现不支持状态，会保留暂停树用于最终退出，并拒绝再次打开项目。
 - 工程仍应释放自己创建的树外对象、线程、网络连接及外部回调。卸载补充清理本项目新增的脱树 Node，但不强制释放任意 Object、RefCounted 引用环或原生扩展全局对象，也不删除项目启动前已有节点。当前实现不保证任意第三方工程的全部全局副作用都被隔离；附加翻译域、服务器全局状态、树外引用和实际联网仍须审计。
 - 首次引擎初始化失败后需重启 Dora；已成功启动后的无主场景项目拒绝与后续有效工程恢复已验证，其他失败阶段仍须补充。
@@ -125,6 +127,22 @@ python "$DORA_TEST_REPO/Test/Godot/run_project_switch_windows.py" \
 默认一轮 `A源码(2) → B的PCK(3) → A(4) → B(2) → A(3)`，同时检查取消、失败恢复、活动实例拒绝和重复卸载通知。`--targeted-3d` 只跑 `B(3) → A(4) → B(2)`，复用先前边界证据，不代表再次执行完整五次组合。
 
 本地范围：Windows 11 ARM VM，x64 Debug 普通宿主，Parallels OpenGL 3.3 / Metal (Apple M1 Pro)。原版 Godot 4.6 也在该环境出现阴影开启时几何缺失；只对 Windows 的 Parallels GL vendor 使用手动投影后的深度比较采样，其他驱动保留 `textureProjLod`。阴影、原有滤波、正交相机与4×MSAA保持开启。原始PCK未改动，修复后9图、158/163/216共享帧、公开输入约209像素位移、非零PCM、零blit/错误/未完成读取/欠载通过；重复3D卸载对象243、资源1、节点0。证据见 `build/godot-wgl-shadow-v1/targeted-projection/verification.json`；先前五次生命周期及边界证据见 `build/godot-project-wgl-v1/acceptance/`。不扩展为物理硬件或其他平台验收。
+
+### Windows D3D12
+
+宿主在停止旧节点绘制后记录当前 API 帧，在更晚一帧的 D3D12 begin 回调中利用已有 GPU fence 排空边界关闭项目，再根据运行库状态通知 `unloadAsync`。共享纹理的原生引用跟随 `Texture2D` 包装存活；其他 Sprite 保留的旧纹理在 resize 或项目卸载后仍可显示，最后一个引用释放并经过对应帧边界后才回收。外部包装销毁也会清除 bgfx 的旧指针与状态，避免下一项目复用 handle 时沿用旧状态。
+
+专项验证入口：
+
+```sh
+python Tools/Tests/GodotD3D12ProjectSwitch/run.py \
+  --binary /path/to/Dora.exe --runtime-library /path/to/dora_godot.dll \
+  --output /path/to/fresh-output
+```
+
+Windows 11 x64 / Intel Iris Xe 上，普通 Debug 宿主配 Godot 4.7.2 运行库通过 A→B→A→B→A、2/3/4 缓冲、800×450 resize、启动前取消，以及外部保留纹理跨切换/最终卸载的像素一致性检查；最后释放外部引用后宿主原生共享资源数归零。缺失可选生命周期接口的隔离 DLL 副本会明确拒绝切换，可用 `--expect-unload-failure --hide-project-extension` 验证；该副本只模拟缺失导出，不代表旧运行库的全部行为。
+
+本地运行保留 D3D12 CPU Debug Layer，因内存限制仅在验证构建中关闭 GPU Based Validation；该设置不属于产品改动。完整 GPU Based Validation、Release、其他显卡、真实复杂项目及长期显存稳定性尚未验收。
 
 ### Android EGL
 
