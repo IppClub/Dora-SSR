@@ -96,8 +96,8 @@ def main():
             matches = [event for event in events if event["stage"] == stage]
             assert len(matches) == 1 and matches[0]["detail"]["ok"], f"missing successful {stage} callback"
         assert any(event["stage"] == "resized" for event in events), "resize was not verified"
-    log = (root / "stdout.log").read_text(errors="replace")
-    assert "Initialized at feature level" in log and "D3D12" in log, "verify actual D3D12 adapter in stdout.log"
+    log = (root / "engine.log").read_text(errors="replace")
+    assert "Initialized at feature level" in log and "D3D12" in log, "verify actual D3D12 adapter in engine.log"
     counts = [int(value) for value in re.findall(r"GodotRuntime D3D12 shared resources: live=(\d+)", log)]
     if not args.expect_unload_failure:
         assert counts and counts[-1] == 0, f"shared resources did not drain: {counts}"
