@@ -8,6 +8,7 @@
 #include "Godot/GodotBridgeD3D12.h"
 #include "Godot/GodotBridgeOutput.h"
 #include "Godot/GodotBridgeIME.h"
+#include "Godot/GodotBridgeProject.h"
 #include "Godot/GodotRenderBootQueue.h"
 #include "Basic/Application.h"
 #include "Basic/Content.h"
@@ -22,26 +23,70 @@ namespace {
 class D3D12Session;
 std::shared_ptr<D3D12Session> activeSession;
 GodotRenderBootQueue bootQueue;
+GodotRenderBootQueue retirementQueue;
+std::vector<std::pair<uint32_t, std::shared_ptr<D3D12Session>>> closingSessions;
 DoraGodotAPI api{};
 DoraGodotD3D12TargetsAPI targetsAPI{};
 DoraGodotAudioAPI audioAPI{};
 DoraGodotOutputAPI outputAPI{};
 DoraGodotIMEAPI imeAPI{};
-HMODULE library=nullptr;
-void *activeHandle=nullptr;
+DoraGodotProjectAPI projectAPI{};
+HMODULE library = nullptr;
+void* activeHandle = nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
 GodotRuntimeLog runtimeLog;
-std::vector<ID3D12Resource *> retiredResources;
+std::atomic<bool> interopStopped{false};
+std::atomic<uint32_t> liveResources{0};
 
-void encodeFrame(bgfx::RendererType::Enum,uint32_t,void *,bool,void *);
-void shutdownInterop(bgfx::RendererType::Enum,void *);
+using SharedResource = std::shared_ptr<ID3D12Resource>;
+struct SharedBinding {
+	bgfx::TextureHandle wrapper;
+	SharedResource resource;
+};
+std::vector<std::weak_ptr<SharedBinding>> sharedBindings;
+void retireResource(ID3D12Resource* resource) {
+	SharedResource retained(resource, [](ID3D12Resource* value) {
+		value->Release();
+		--liveResources;
+	});
+	if (interopStopped) return;
+	// The last Texture2D owner may disappear on either thread. Its base
+	// destructor still has to enqueue DestroyTexture on the API thread.
+	SharedApplication.invokeInLogic([retained] {
+		if (interopStopped) return;
+		const uint32_t completedFrame = SharedApplication.getFrame() + 2;
+		SharedApplication.invokeInRender([retained, completedFrame] {
+			if (!interopStopped) retirementQueue.schedule(completedFrame, [retained] { });
+		});
+	});
+}
 
-template <class T> bool loadExtension(HMODULE module,const char *name,uint32_t abi,T &result) {
-    using Getter=int (*)(uint32_t,T *);
-    auto getter=reinterpret_cast<Getter>(GetProcAddress(module,name));
-    result={};result.size=sizeof(result);
-    return getter && getter(abi,&result) && result.size>=sizeof(result) && result.abi_version==abi;
+class SharedTexture final : public Texture2D {
+public:
+	SharedTexture(bgfx::TextureHandle wrapper, const bgfx::TextureInfo& info, SharedResource resource)
+		: Texture2D(wrapper, info, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP)
+		, _binding(std::make_shared<SharedBinding>(SharedBinding{wrapper, std::move(resource)})) {
+		SharedApplication.invokeInRender([binding = std::weak_ptr<SharedBinding>(_binding)] {
+			sharedBindings.push_back(binding);
+		});
+	}
+	CREATE_FUNC_NOT_NULL(SharedTexture);
+
+private:
+	std::shared_ptr<SharedBinding> _binding;
+};
+
+void encodeFrame(bgfx::RendererType::Enum, uint32_t, void*, bool, void*);
+void shutdownInterop(bgfx::RendererType::Enum, void*);
+
+template <class T>
+bool loadExtension(HMODULE module, const char* name, uint32_t abi, T& result) {
+	using Getter = int (*)(uint32_t, T*);
+	auto getter = reinterpret_cast<Getter>(GetProcAddress(module, name));
+	result = {};
+	result.size = sizeof(result);
+	return getter && getter(abi, &result) && result.size >= sizeof(result) && result.abi_version == abi;
 }
 bool loadAPI() {
     if (api.open) return true;
@@ -69,7 +114,11 @@ bool loadAPI() {
         || !targetsAPI.bind) {
         loaderError="incompatible or incomplete Dora/Godot D3D12 ABI";return false;
     }
-    api=candidate;
+    if (GetProcAddress(library,"dora_godot_get_project_api") &&
+        (!loadExtension(library,"dora_godot_get_project_api",DORA_GODOT_PROJECT_ABI_VERSION,projectAPI) || !projectAPI.get_state)) {
+        loaderError="incompatible Dora/Godot project lifecycle extension";return false;
+    }
+    api=candidate;interopStopped=false;
     loadExtension(library,"dora_godot_get_audio_api",DORA_GODOT_AUDIO_ABI_VERSION,audioAPI);
     loadExtension(library,"dora_godot_get_output_api",DORA_GODOT_OUTPUT_ABI_VERSION,outputAPI);
     loadExtension(library,"dora_godot_get_ime_api",DORA_GODOT_IME_ABI_VERSION,imeAPI);
@@ -80,9 +129,10 @@ bool loadAPI() {
 }
 
 struct SharedSlot {
-    ID3D12Resource *resource=nullptr;
+    SharedResource resource;
     HANDLE handle=nullptr;
     bgfx::TextureHandle wrapper=BGFX_INVALID_HANDLE;
+    bool published=false;
 };
 
 class D3D12Session final : public GodotSession,public std::enable_shared_from_this<D3D12Session> {
@@ -91,7 +141,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
     std::vector<Ref<Texture2D>> _textures;
     void *_handle=nullptr;
     uint32_t _width=0,_height=0,_buffers=0,_next=0,_generation=0;
-    bool _ownsReservation=false,_ready=false,_started=false,_closeRequested=false;
+    bool _ownsReservation=false,_ready=false,_started=false;
     std::atomic<bool> _closing{false},_paused{false};
 
     void fail(std::string message) {
@@ -117,36 +167,30 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         desc.Flags=D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET|D3D12_RESOURCE_FLAG_ALLOW_SIMULTANEOUS_ACCESS;
         D3D12_CLEAR_VALUE clear{};clear.Format=desc.Format;
         for (auto &slot:slots) {
+            ID3D12Resource *resource=nullptr;
             if (FAILED(device->CreateCommittedResource(&heap,D3D12_HEAP_FLAG_SHARED,&desc,
-                    D3D12_RESOURCE_STATE_COMMON,&clear,IID_PPV_ARGS(&slot.resource)))
-                || FAILED(device->CreateSharedHandle(slot.resource,nullptr,GENERIC_ALL,nullptr,&slot.handle))) {
+                    D3D12_RESOURCE_STATE_COMMON,&clear,IID_PPV_ARGS(&resource)))) return false;
+            ++liveResources;slot.resource=SharedResource(resource,retireResource);
+            if (FAILED(device->CreateSharedHandle(resource,nullptr,GENERIC_ALL,nullptr,&slot.handle))) {
                 return false;
             }
         }
         return true;
     }
     void retireSlots(std::vector<SharedSlot> &slots) {
-        for (auto &slot:slots) {
-            if (slot.handle) CloseHandle(slot.handle);
-            if (slot.resource) retiredResources.push_back(slot.resource);
-            slot.handle=nullptr;slot.resource=nullptr;
-        }
-        slots.clear();
-    }
-    void discardSlots(std::vector<SharedSlot> &slots) {
         std::vector<bgfx::TextureHandle> wrappers;
         for (auto &slot:slots) {
             if (slot.handle) CloseHandle(slot.handle);
-            if (slot.resource) slot.resource->Release();
-            if (bgfx::isValid(slot.wrapper)) wrappers.push_back(slot.wrapper);
+            if (!slot.published && bgfx::isValid(slot.wrapper)) wrappers.push_back(slot.wrapper);
         }
-        slots.clear();
-        // A resource-frame job runs inside bgfx encoding, while its API thread
-        // can hold the resource mutex waiting for this frame. Destroy wrappers
-        // on the logic/API thread so cancellation cannot deadlock that wait.
-        SharedApplication.invokeInLogic([wrappers=std::move(wrappers)] {
+        // Published wrappers belong to Texture2D, including external aliases.
+        if (!wrappers.empty()) SharedApplication.invokeInLogic([wrappers=std::move(wrappers)] {
             for (auto wrapper:wrappers) bgfx::destroy(wrapper);
         });
+        slots.clear();
+    }
+    void discardSlots(std::vector<SharedSlot> &slots) {
+        retireSlots(slots);
     }
     void retireShared() { retireSlots(_slots); }
     bool produce(uint32_t slot,bool publishToLogic=true) {
@@ -154,7 +198,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         if (!sequence) return false;
         // The simultaneous-access texture decays to COMMON after Godot's list.
         // Re-applying the pointer resets bgfx's private state tracker.
-        if (bgfx::overrideInternal(_slots[slot].wrapper,(uintptr_t)_slots[slot].resource)!=(uintptr_t)_slots[slot].resource)
+        if (bgfx::overrideInternal(_slots[slot].wrapper,(uintptr_t)_slots[slot].resource.get())!=(uintptr_t)_slots[slot].resource.get())
             return false;
         if (!publishToLogic) return true;
         GodotWindowInputSnapshot ime{};const bool imeChanged=readWindowInput(imeAPI,_handle,ime);
@@ -174,7 +218,7 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         auto *device=reinterpret_cast<ID3D12Device *>(bgfx::getInternalData()->context);
         if (!device || !allocateShared(device,_slots,_width,_height)) { fail("Dora D3D12 shared texture allocation failed");return; }
         for (auto &slot:_slots) {
-            if (bgfx::overrideInternal(slot.wrapper,(uintptr_t)slot.resource)!=(uintptr_t)slot.resource) {
+            if (bgfx::overrideInternal(slot.wrapper,(uintptr_t)slot.resource.get())!=(uintptr_t)slot.resource.get()) {
                 fail("bgfx D3D12 shared texture override failed");return;
             }
         }
@@ -200,7 +244,9 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
             auto *target=self->node();if (!target) { self->close();return; }
             self->runtimeDiagnostic(diagnostic);
             bgfx::TextureInfo info{};bgfx::calcTextureSize(info,self->_width,self->_height,1,false,false,1,bgfx::TextureFormat::RGBA8);
-            for (auto &slot:self->_slots) self->_textures.emplace_back(Texture2D::create(slot.wrapper,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
+            for (auto &slot:self->_slots) {
+                self->_textures.emplace_back(SharedTexture::create(slot.wrapper,info,slot.resource));slot.published=true;
+            }
             self->_ready=true;self->_next=1%self->_buffers;
             target->setTexture(self->_textures[0]);target->setTextureRect({0,0,float(self->_width),float(self->_height)});
             if (hasInitialIME) self->applyWindowInput(initialIME);
@@ -252,7 +298,7 @@ public:
                     self->discardSlots(next);self->fail("resized D3D12 shared texture allocation failed");return;
                 }
                 for (auto &slot:next) {
-                    if (bgfx::overrideInternal(slot.wrapper,(uintptr_t)slot.resource)!=(uintptr_t)slot.resource) {
+                    if (bgfx::overrideInternal(slot.wrapper,(uintptr_t)slot.resource.get())!=(uintptr_t)slot.resource.get()) {
                         self->discardSlots(next);self->fail("resized bgfx D3D12 texture override failed");return;
                     }
                 }
@@ -271,7 +317,9 @@ public:
                     if (self->_closing || self->_generation!=generation) return;
                     bgfx::TextureInfo info{};bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
                     std::vector<Ref<Texture2D>> textures;textures.reserve(self->_buffers);
-                    for (auto &slot:self->_slots) textures.emplace_back(Texture2D::create(slot.wrapper,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
+                    for (auto &slot:self->_slots) {
+                        textures.emplace_back(SharedTexture::create(slot.wrapper,info,slot.resource));slot.published=true;
+                    }
                     self->_textures=std::move(textures);self->_next=1%self->_buffers;self->_ready=true;
                     if (auto *target=self->node()) {
                         target->setTexture(self->_textures[0]);self->resized(width,height);
@@ -284,30 +332,52 @@ public:
     }
     void step() override {}
     void encode(bool end) {
-        if (end) { tryClose();return; }
+        if (end) return;
         if (_ready && !_closing && _handle) {
             const uint32_t slot=_next;_next=(_next+1)%_buffers;
             if (!produce(slot)) fail(api.last_error(_handle));
         }
     }
-    void tryClose() {
-        if (!_closeRequested) return;
-        _audio.finish();
-        if (_handle && activeHandle==_handle) {
-            DoraGodotStats stats{};stats.size=sizeof(stats);api.close(_handle,&stats);
-            Info("GodotRuntime D3D12 CPU fence: buffers={}, waits={}, produced={}, completed={}, gpuErrors={}",
-                _buffers,stats.reuse_waits,stats.produced,stats.completed,stats.gpu_errors);
-            Info("GodotRuntime client closed: produced={}, completed={}, gpuErrors={}",stats.produced,stats.completed,stats.gpu_errors);
-            activeHandle=nullptr;activeSession.reset();
-        }
-        _handle=nullptr;retireShared();clientReserved=false;_closeRequested=false;
-        completeClose(false,"Project switching is not implemented in this backend");
-    }
-    void close() override {
-        if (_closing.exchange(true) || !_ownsReservation) return;
-        releaseWindowInput();_audio.stop();running(false);_textures.clear();
-        auto self=shared_from_this();SharedApplication.invokeInRender([self] { self->_closeRequested=true; });
-    }
+	void finishClose() {
+		_audio.finish();
+		if (_handle && activeHandle == _handle) {
+			DoraGodotStats stats{};
+			stats.size = sizeof(stats);
+			api.close(_handle, &stats);
+			Info("GodotRuntime D3D12 CPU fence: buffers={}, waits={}, produced={}, completed={}, gpuErrors={}",
+				_buffers, stats.reuse_waits, stats.produced, stats.completed, stats.gpu_errors);
+			Info("GodotRuntime client closed: produced={}, completed={}, gpuErrors={}", stats.produced, stats.completed, stats.gpu_errors);
+			activeHandle = nullptr;
+			activeSession.reset();
+		}
+		_handle = nullptr;
+		retireShared();
+		clientReserved = false;
+		const bool unloaded = !api.open || (projectAPI.get_state && projectAPI.get_state() == DORA_GODOT_PROJECT_UNLOADED);
+		std::string reason;
+		if (!unloaded) {
+			const char* message = api.last_error ? api.last_error(nullptr) : nullptr;
+			reason = message && *message ? message : "project unload requires a compatible runtime with the project lifecycle extension";
+		}
+		completeClose(unloaded, std::move(reason));
+	}
+	void close() override {
+		if (_closing.exchange(true) || !_ownsReservation) return;
+		releaseWindowInput();
+		_audio.stop();
+		running(false);
+		_textures.clear();
+		// App.frame is the last sealed API frame. The next begin callback
+		// strictly after the current API frame has already drained its fence.
+		const uint32_t completedFrame = SharedApplication.getFrame() + 2;
+		auto self = shared_from_this();
+		SharedApplication.invokeInRender([self, completedFrame] {
+			if (!api.open)
+				self->finishClose();
+			else
+				closingSessions.emplace_back(completedFrame, self);
+		});
+	}
     void pause(bool value) override {
         _paused=value;auto self=shared_from_this();
         SharedApplication.invokeInRender([self,value] { if (!self->_closing && self->_handle) api.set_paused(self->_handle,value); });
@@ -337,26 +407,55 @@ public:
 
 void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool end,void *) {
     if (renderer!=bgfx::RendererType::Direct3D12) return;
-    if (!end) bootQueue.drain(frame);
-    auto session=activeSession;
-    if (session) session->encode(end);
-    runtimeLog.pump();
+	if (!end) {
+		// Simultaneous-access resources decay to COMMON after submission,
+		// including frozen textures retained after their project unloads.
+		for (auto it = sharedBindings.begin(); it != sharedBindings.end();) {
+			if (auto binding = it->lock()) {
+				bgfx::overrideInternal(binding->wrapper, (uintptr_t)binding->resource.get());
+				++it;
+			} else
+				it = sharedBindings.erase(it);
+		}
+		const auto liveBefore = liveResources.load();
+		retirementQueue.drain(frame);
+		if (liveResources < liveBefore) Info("GodotRuntime D3D12 shared resources: live={}", liveResources.load());
+		std::vector<std::shared_ptr<D3D12Session>> ready;
+		for (auto it = closingSessions.begin(); it != closingSessions.end();) {
+			if (int32_t(frame - it->first) >= 0) {
+				ready.push_back(std::move(it->second));
+				it = closingSessions.erase(it);
+			} else
+				++it;
+		}
+		for (auto& closing : ready) closing->finishClose();
+		bootQueue.drain(frame);
+	}
+	auto session = activeSession;
+	if (session) session->encode(end);
+	runtimeLog.pump();
 }
-void shutdownInterop(bgfx::RendererType::Enum renderer,void *) {
-    if (renderer!=bgfx::RendererType::Direct3D12) return;
-    bootQueue.clear();bgfx::setNativeFrameCallback(nullptr,nullptr);bgfx::setNativeShutdownCallback(nullptr,nullptr);
-    if (api.shutdown) {
-        if (activeHandle) {
-            if (activeSession) activeSession->closeForShutdown();
+void shutdownInterop(bgfx::RendererType::Enum renderer, void*) {
+	if (renderer != bgfx::RendererType::Direct3D12) return;
+	interopStopped = true;
+	for (auto& closing : closingSessions) closing.second->finishClose();
+	closingSessions.clear();
+	retirementQueue.clear();
+	sharedBindings.clear();
+	bootQueue.clear();
+	bgfx::setNativeFrameCallback(nullptr, nullptr);
+	bgfx::setNativeShutdownCallback(nullptr, nullptr);
+	if (api.shutdown) {
+		if (activeHandle) {
+			if (activeSession) activeSession->closeForShutdown();
             else { DoraGodotStats stats{};stats.size=sizeof(stats);api.close(activeHandle,&stats);activeHandle=nullptr; }
-        }
-        if (activeSession) activeSession->retireForShutdown();
+		}
+		if (activeSession) activeSession->retireForShutdown();
         api.shutdown();
         runtimeLog.disconnect();
-    }
-    activeSession.reset();api={};targetsAPI={};audioAPI={};outputAPI={};imeAPI={};clientReserved=false;
-    for (auto *resource:retiredResources) resource->Release();
-    retiredResources.clear();
+	}
+	activeSession.reset();api={};targetsAPI={};audioAPI={};outputAPI={};imeAPI={};projectAPI={};clientReserved=false;
+
     if (library) FreeLibrary(library);
     library=nullptr;
 }
