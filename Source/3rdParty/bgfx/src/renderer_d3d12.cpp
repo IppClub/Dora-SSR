@@ -5516,8 +5516,6 @@ namespace bgfx { namespace d3d12
 			if (0 == (m_flags & BGFX_SAMPLER_INTERNAL_SHARED))
 			{
 				s_renderD3D12->m_cmd.release(m_ptr);
-				m_ptr   = NULL;
-				m_state = D3D12_RESOURCE_STATE_COMMON;
 
 				if (NULL != m_singleMsaa)
 				{
@@ -5525,6 +5523,10 @@ namespace bgfx { namespace d3d12
 					m_singleMsaa = NULL;
 				}
 			}
+			// Shared resources are borrowed, but a recycled wrapper must not
+			// carry their pointer or tracked state into its next allocation.
+			m_ptr   = NULL;
+			m_state = D3D12_RESOURCE_STATE_COMMON;
 		}
 	}
 
@@ -6322,16 +6324,25 @@ namespace bgfx { namespace d3d12
 
 				currentSrc = blit.m_src.to<TextureHandle>();
 
-				if (NULL != src.m_singleMsaa)
+				if (NULL == src.m_singleMsaa)
 				{
-					setResourceBarrier(m_commandList
-						, src.m_singleMsaa
-						, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
-						, D3D12_RESOURCE_STATE_COPY_SOURCE
-					);
+					state = src.setState(m_commandList, D3D12_RESOURCE_STATE_COPY_SOURCE);
 				}
+				else
+				{
+					state = D3D12_RESOURCE_STATES(UINT32_MAX);
+				}
+			}
 
-				state = src.setState(m_commandList, D3D12_RESOURCE_STATE_COPY_SOURCE);
+			// The resolved surface is restored after each copy, even when
+			// consecutive blits use the same source handle.
+			if (NULL != src.m_singleMsaa)
+			{
+				setResourceBarrier(m_commandList
+					, src.m_singleMsaa
+					, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
+					, D3D12_RESOURCE_STATE_COPY_SOURCE
+					);
 			}
 
 			if (TextureD3D12::Texture3D == src.m_type)
@@ -6652,7 +6663,9 @@ namespace bgfx { namespace d3d12
 
 					prim = s_primInfo[Topology::Count]; // Force primitive type update.
 
-					submitBlit(bs, view);
+					// Blit keys use the remapped view order, not the original view ID.
+					const ViewId blitView = ViewId((encodedKey & kSortKeyViewMask) >> kSortKeyViewBitShift);
+					submitBlit(bs, blitView);
 				}
 
 				if (isCompute)
