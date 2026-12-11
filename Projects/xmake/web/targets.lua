@@ -50,7 +50,7 @@ local function engine_flags(t, c)
     t:add("defines", c.features.model_3d and "DORA_WEB_MODEL_3D" or "DORA_WEB_NO_MODEL_3D")
     if not c.features.model_3d then t:add("defines", "DORA_NO_3D_PHYSICS") end
     t:add("includedirs", path.join(c.out, "bgfx-embedded"))
-    for _, dir in ipairs({"Source/3rdParty/SDL3/include/SDL3", "Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
+    for _, dir in ipairs({"Source/3rdParty/SDL3/include", "Source/3rdParty/SDL3/include/SDL3", "Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
         "Source/3rdParty/bx/include", "Source/3rdParty/bx/include/compat/emscripten", "Source", "Source/3rdParty",
         "Source/3rdParty/Love/src", "Source/3rdParty/Love/src/modules", "Source/3rdParty/JoltPhysics",
         "Source/3rdParty/Lua", "Source/3rdParty/LuaSocket/src", "Source/3rdParty/Zip", "Source/3rdParty/Zip/zlib",

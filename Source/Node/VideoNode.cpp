@@ -51,6 +51,15 @@ struct VideoFrame {
 	End end = End::None;
 };
 
+#ifndef SDL_VERSION_ATLEAST
+using DoraIO = SDL_RWops;
+inline auto doraIOClose(DoraIO* io) { return SDL_RWclose(io) == 0; }
+inline auto doraIOSize(DoraIO* io) { return SDL_RWsize(io); }
+inline auto doraIOSeek(DoraIO* io, int64_t offset, std::ios::seekdir whence) { return SDL_RWseek(io, offset, whence); }
+inline auto doraIORead(DoraIO* io, void* ptr, size_t size, size_t count) { return SDL_RWread(io, ptr, size, count); }
+#define DORA_SEEK_SET RW_SEEK_SET
+#endif
+
 class VideoData : public VideoDataImpl {
 public:
 	~VideoData() override {

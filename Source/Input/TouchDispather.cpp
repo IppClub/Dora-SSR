@@ -20,6 +20,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 NS_DORA_BEGIN
 
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+static bool isSyntheticMouseTouch(const SDL_Event& event) {
+	const uint32_t source = Touch::getSource();
+	return (source & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch
+		&& event.tfinger.touchID == SDL_MOUSE_TOUCHID;
+}
+#endif
+
 /* Touch */
 
 uint32_t Touch::_source =
@@ -314,7 +322,11 @@ bool NodeTouchHandler::down(const SDL_Event& event) {
 			id = INT64_MAX;
 			break;
 		case DORA_EVENT_FINGER_DOWN:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return false;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (isSyntheticMouseTouch(event)) return false;
+#else
+			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+#endif
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
 			id = DORA_FINGER_ID(event);
 			break;
@@ -367,7 +379,11 @@ bool NodeTouchHandler::up(const SDL_Event& event) {
 			id = INT64_MAX;
 			break;
 		case DORA_EVENT_FINGER_UP:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return false;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (isSyntheticMouseTouch(event)) return false;
+#else
+			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+#endif
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
 			id = DORA_FINGER_ID(event);
 			break;
@@ -414,7 +430,11 @@ bool NodeTouchHandler::move(const SDL_Event& event) {
 			touch = get(INT64_MAX);
 			break;
 		case DORA_EVENT_FINGER_MOTION:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return false;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+			if (isSyntheticMouseTouch(event)) return false;
+#else
+			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+#endif
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
 			touch = get(DORA_FINGER_ID(event));
 			break;

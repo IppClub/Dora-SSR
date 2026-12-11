@@ -31,6 +31,7 @@ local dora_includedirs = {
 
 local use_sdl3 = not has_config("sdl2")
 if use_sdl3 then
+    table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include"))
     table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include/SDL3"))
 else
     table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL2/include"))

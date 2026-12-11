@@ -140,7 +140,11 @@ namespace SoLoud
 		SDL2StaticBackendData *backend = new SDL2StaticBackendData();
 		backend->soloud = aSoloud;
 		backend->generation = ++gNextBackendGeneration;
+#if SDL_VERSION_ATLEAST(3, 0, 0)
+		backend->activeAudioSpec.format = SDL_AUDIO_F32;
+#else
 		backend->activeAudioSpec.format = AUDIO_F32;
+#endif
 		backend->activeAudioSpec.channels = aChannels;
 		backend->webBuffer = (float *)SDL_malloc(aBuffer * aChannels * sizeof(float));
 		if (!backend->webBuffer) { delete backend; return OUT_OF_MEMORY; }

@@ -2311,7 +2311,7 @@ void Application::setupSdlWindow() {
 			Error("SDL failed to create KMSDRM GL context! {}", SDL_GetError());
 			return;
 		}
-		if (SDL_GL_MakeCurrent(_sdlWindow, _sdlGLContext) != 0) {
+		if (SDL_GL_MakeCurrent(_sdlWindow, (SDL_GLContext)_sdlGLContext) != 0) {
 			Error("SDL failed to make KMSDRM GL context current! {}", SDL_GetError());
 			return;
 		}

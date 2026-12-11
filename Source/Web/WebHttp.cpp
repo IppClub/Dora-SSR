@@ -19,6 +19,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE. */
 
 #include "Const/Header.h"
+#include "Basic/SDLIOCompat.h"
 #include "Basic/AutoreleasePool.h"
 #include "Basic/Content.h"
 #include "Http/HttpServer.h"
@@ -220,9 +221,9 @@ static void finalize_fetch(emscripten_fetch_t* fetch, bool success) {
 	if (request->kind == FetchKind::Download) {
 		bool written = false;
 		if (httpSuccess && fetch->data) {
-			if (auto* output = SDL_RWFromFile(request->filePath.c_str(), "wb+")) {
-				written = SDL_RWwrite(output, fetch->data, 1, fetch->numBytes) == fetch->numBytes;
-				SDL_RWclose(output);
+			if (auto* output = doraIOFromFile(request->filePath.c_str(), "wb+")) {
+				written = doraIOWrite(output, fetch->data, 1, fetch->numBytes) == fetch->numBytes;
+				doraIOClose(output);
 			}
 		}
 		if (!httpSuccess || !written) {
