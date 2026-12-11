@@ -6324,16 +6324,25 @@ namespace bgfx { namespace d3d12
 
 				currentSrc = blit.m_src.to<TextureHandle>();
 
-				if (NULL != src.m_singleMsaa)
+				if (NULL == src.m_singleMsaa)
 				{
-					setResourceBarrier(m_commandList
-						, src.m_singleMsaa
-						, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
-						, D3D12_RESOURCE_STATE_COPY_SOURCE
-					);
+					state = src.setState(m_commandList, D3D12_RESOURCE_STATE_COPY_SOURCE);
 				}
+				else
+				{
+					state = D3D12_RESOURCE_STATES(UINT32_MAX);
+				}
+			}
 
-				state = src.setState(m_commandList, D3D12_RESOURCE_STATE_COPY_SOURCE);
+			// The resolved surface is restored after each copy, even when
+			// consecutive blits use the same source handle.
+			if (NULL != src.m_singleMsaa)
+			{
+				setResourceBarrier(m_commandList
+					, src.m_singleMsaa
+					, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE
+					, D3D12_RESOURCE_STATE_COPY_SOURCE
+					);
 			}
 
 			if (TextureD3D12::Texture3D == src.m_type)
