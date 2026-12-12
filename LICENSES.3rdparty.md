@@ -37,7 +37,7 @@ THE OPEN SOURCE SOFTWARE IN THIS PRODUCT IS DISTRIBUTED IN THE HOPE THAT IT WILL
 - [nanovg](https://github.com/memononen/nanovg): [zlib License](Source/3rdParty/nanovg/LICENSE.txt)
 - [playrho](https://github.com/louis-langholtz/PlayRho): [zlib License](Source/3rdParty/playrho/LICENSE.txt)
 - [rapidjson](https://github.com/Tencent/rapidjson): [MIT License](Source/3rdParty/rapidjson/license.txt)
-- [SDL2](https://github.com/libsdl-org/SDL/tree/SDL2): [zlib License](Source/3rdParty/SDL2/COPYING.txt)
+- [SDL3](https://github.com/libsdl-org/SDL/tree/SDL3): [zlib License](Source/3rdParty/SDL3/LICENSE.txt)
 - silly: [Apache License 2.0](Source/3rdParty/silly/LICENSE)
 - [soloud](https://github.com/jarikomppa/soloud): [zlib License](Source/3rdParty/soloud/LICENSE)
 - [spine](https://github.com/EsotericSoftware/spine-runtimes): [Spine Runtimes License](Source/3rdParty/spine/LICENSE)

@@ -106,6 +106,12 @@ jobs:
         run: python3 "$DORA_TEST_REPO/Test/Godot/test_xmake_native_variants.py" --output build/godot-native-variants-ci
       - name: Build runtime/hosts, run failure recovery, EGL matrix, cycles and ordinary-app checks
         run: python3 "$DORA_TEST_REPO/Test/Godot/tests/ci_linux.py" --jobs 2
+      - name: Dump Linux host build log
+        if: failure()
+        run: |
+          if [ -f build/godot-runtime/ci-linux/host-build.log ]; then
+            tail -n 300 build/godot-runtime/ci-linux/host-build.log
+          fi
       - name: Repeated Web vendor validation preserves source bytes
         run: >-
           python3 "$DORA_TEST_REPO/Test/Godot/tests/test_prepare_web.py"

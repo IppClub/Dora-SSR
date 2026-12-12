@@ -19,10 +19,8 @@ namespace Dora {
 
 inline const std::string& windowsGameRoot() {
 	static const auto root = [] {
-		char* path = SDL_GetBasePath();
-		std::string result = path ? path : "";
-		SDL_free(path);
-		return result;
+		const char* path = SDL_GetBasePath();
+		return path ? std::string(path) : std::string();
 	}();
 	return root;
 }

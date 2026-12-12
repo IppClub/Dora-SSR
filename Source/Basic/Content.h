@@ -8,8 +8,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #pragma once
 
+#include "SDL.h"
+
 class ZipFile;
-struct SDL_RWops;
 
 NS_DORA_BEGIN
 
@@ -81,7 +82,7 @@ public:
 	std::string loadUnsafe(String filename);
 	// Open an ordinary file resolved through Content. The caller owns the
 	// handle. ZIP and APK entries must use the packaged asset readers.
-	SDL_RWops* openReadFile(String filename);
+	SDL_IOStream* openReadFile(String filename);
 
 protected:
 	Content();

@@ -8,7 +8,6 @@ end
 local dora_includedirs = {
     rootpath("Source"),
     rootpath("Source/3rdParty"),
-    rootpath("Source/3rdParty/SDL2/include"),
     rootpath("Source/3rdParty/Lua"),
     rootpath("Source/3rdParty/soloud"),
     rootpath("Source/3rdParty/Zip"),
@@ -29,6 +28,9 @@ local dora_includedirs = {
     rootpath("Source/3rdParty/bimg/include"),
     rootpath("Source/3rdParty/bx/include")
 }
+
+table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include"))
+table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include/SDL3"))
 
 if is_plat("windows") then
     add_requires("dora-webview2 1.0.2903.40")
@@ -80,14 +82,14 @@ target("Dora")
         if has_config("dora_godot_runtime") then add_deps("godot-component", {inherit = false}) end
         add_rules("dora.godot-component")
     end
-    add_deps("dora-lua-bindings", "SDL2", "love", "theoradec", "bgfx", "shaderc-lib")
+    add_deps("dora-lua-bindings", "SDL3", "love", "theoradec", "bgfx", "shaderc-lib")
     if is_plat("macosx", "linux", "windows", "iphoneos") then
         add_deps("dora-rust-runtime", "dora-wa-runtime")
     elseif is_plat("android") then
         add_deps("dora-rust-runtime")
     end
     add_includedirs(table.unpack(dora_includedirs))
-    add_defines("WITH_SDL2_STATIC", "d_m3HasWASI", "SPDLOG_FMT_EXTERNAL")
+    add_defines("WITH_SDL3_STATIC", "WITH_SDL2_STATIC", "SDL_STATIC_LIB", "d_m3HasWASI", "SPDLOG_FMT_EXTERNAL")
     if is_plat("macosx", "linux", "windows", "iphoneos") then
         if desktop_apk_godot then
             add_files(rootpath("Source/Godot/GodotApkCrypto.cpp"))
@@ -235,7 +237,8 @@ target("Dora")
         add_frameworks(
             "AudioToolbox", "AudioUnit", "Carbon", "Cocoa", "CoreAudio",
             "CoreFoundation", "CoreHaptics", "CoreVideo", "ForceFeedback",
-            "GameController", "IOKit", "Metal", "QuartzCore", "Security", "WebKit"
+            "GameController", "IOKit", "Metal", "QuartzCore", "Security",
+            "UniformTypeIdentifiers", "WebKit"
         )
     elseif is_plat("iphoneos") then
         add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})

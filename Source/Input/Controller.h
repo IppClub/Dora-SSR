@@ -69,7 +69,7 @@ public:
 
 protected:
 	Controller();
-	void addControllerInRender(int deviceIndex);
+	void addControllerInRender(int32_t joystickId);
 	void setVirtualGamepadEnabledInRender(bool enabled);
 
 private:

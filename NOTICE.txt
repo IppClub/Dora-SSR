@@ -967,7 +967,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 --------
 
-SDL2: zlib License
+SDL3: zlib License
 
 Copyright (C) 1997-2024 Sam Lantinga <slouken@libsdl.org>
 

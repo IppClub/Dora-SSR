@@ -9,11 +9,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 #if BX_PLATFORM_WINDOWS && !defined(__MINGW32__)
 #include "Basic/Application.h"
-#include "Basic/IDEInput.h"
 #include "Basic/Content.h"
+#include "Basic/IDEInput.h"
 #include "Event/Event.h"
 #include "SDL.h"
-#include "SDL_syswm.h"
 // The engine's lean Windows headers do not expose MIDL's interface macro.
 #pragma push_macro("interface")
 #ifndef interface
@@ -76,14 +75,12 @@ void Application::setCompilerWebView(const std::string& path, bool enabled) {
 		compilerFailure("WebView2 Runtime is not installed. Install Microsoft Evergreen WebView2 Runtime or connect Web IDE.");
 		return;
 	}
-	SDL_SysWMinfo info;
-	SDL_VERSION(&info.version);
-	if (!SDL_GetWindowWMInfo(_sdlWindow, &info)) {
+	const HWND parent = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+	if (!parent) {
 		closeCompilerWebView();
 		compilerFailure("Cannot find compiler WebView2 host window");
 		return;
 	}
-	const HWND parent = info.info.win.window;
 	// Workspace paths may point at network shares. WebView2's user data stays
 	// in the local application profile independently of the current project.
 	const auto profile = (std::filesystem::u8path(SharedContent.getAppPath()) / "compiler-webview2").wstring();
@@ -496,9 +493,11 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 	if (!ideWindow) {
 		if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { ideState("failed", "Cannot initialize Web IDE on the window STA thread"); return; }
 		ideCOM = true;
-  SDL_SysWMinfo info; SDL_VERSION(&info.version);
-  if (!SDL_GetWindowWMInfo(_sdlWindow, &info)) { closeIDEWebView(); return; }
-  ideWindow = info.info.win.window;
+		ideWindow = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+		if (!ideWindow) {
+			closeIDEWebView();
+			return;
+		}
 		if (bgfx::getRendererType() == bgfx::RendererType::OpenGL) {
 			const auto style = GetWindowLongPtrW(ideWindow, GWL_STYLE);
 			// WGL must update the parent drawable even while WebView2 covers it.

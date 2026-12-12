@@ -906,7 +906,7 @@ NVGcontext* Director::markNVGDirty() {
 void Director::handleSDLEvent(const SDL_Event& event) {
 	switch (event.type) {
 		// User-requested quit
-		case SDL_QUIT:
+		case SDL_EVENT_QUIT:
 			_stoped = true;
 			Event::send("AppEvent"_slice, "Quit"s);
 			cleanup();
@@ -927,96 +927,82 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 #endif
 			break;
 		// The application is being terminated by the OS.
-		case SDL_APP_TERMINATING:
+		case SDL_EVENT_TERMINATING:
 			Event::send("AppEvent"_slice, "Quit"s);
 			break;
 		// The application is low on memory, free memory if possible.
-		case SDL_APP_LOWMEMORY:
+		case SDL_EVENT_LOW_MEMORY:
 			Event::send("AppEvent"_slice, "LowMemory"s);
 			break;
 		// The application is about to enter the background.
-		case SDL_APP_WILLENTERBACKGROUND:
+		case SDL_EVENT_WILL_ENTER_BACKGROUND:
 			_paused = true;
 			Event::send("AppEvent"_slice, "WillEnterBackground"s);
 			break;
-		case SDL_APP_DIDENTERBACKGROUND:
+		case SDL_EVENT_DID_ENTER_BACKGROUND:
 #if !BX_PLATFORM_ANDROID
 			bgfx::reset(0, 0);
 #endif
 			Event::send("AppEvent"_slice, "DidEnterBackground"s);
 			break;
-		case SDL_APP_WILLENTERFOREGROUND:
+		case SDL_EVENT_WILL_ENTER_FOREGROUND:
 			Event::send("AppEvent"_slice, "WillEnterForeground"s);
 			break;
-		case SDL_APP_DIDENTERFOREGROUND:
+		case SDL_EVENT_DID_ENTER_FOREGROUND:
 			_paused = false;
 			SharedView.reset();
 			Event::send("AppEvent"_slice, "DidEnterForeground"s);
 			Event::send("AppChange"_slice, "Size"s);
 			break;
-		case SDL_WINDOWEVENT: {
-			switch (event.window.event) {
-				case SDL_WINDOWEVENT_FOCUS_LOST:
-					Event::send("AppEvent"_slice, "WindowFocusLost"s);
-					// Cancel consumers before generated key-up callbacks can release a shot.
-					SharedKeyboard.clearStates();
-					break;
-				case SDL_WINDOWEVENT_FOCUS_GAINED:
-					Event::send("AppEvent"_slice, "WindowFocusGained"s);
-					break;
-				case SDL_WINDOWEVENT_HIDDEN:
-					Event::send("AppEvent"_slice, "WindowHidden"s);
-					SharedKeyboard.clearStates();
-					_paused = true;
-					break;
-				case SDL_WINDOWEVENT_SHOWN:
-					_paused = false;
-					Event::send("AppEvent"_slice, "WindowShown"s);
-					break;
-				case SDL_WINDOWEVENT_RESIZED:
-				case SDL_WINDOWEVENT_SIZE_CHANGED:
-					SharedView.reset();
-					Event::send("AppChange"_slice, "Size"s);
-					break;
-				case SDL_WINDOWEVENT_MOVED:
-					Event::send("AppChange"_slice, "Position"s);
-					break;
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
-				case SDL_WINDOWEVENT_LEAVE:
-					GodotNode::clearCursorHover();
-					break;
-#endif
-			}
+		case SDL_EVENT_WINDOW_FOCUS_LOST:
+			Event::send("AppEvent"_slice, "WindowFocusLost"s);
+			SharedKeyboard.clearStates();
 			break;
-		}
-		case SDL_MOUSEBUTTONDOWN:
-		case SDL_FINGERDOWN:
+		case SDL_EVENT_WINDOW_FOCUS_GAINED:
+			Event::send("AppEvent"_slice, "WindowFocusGained"s);
+			break;
+		case SDL_EVENT_WINDOW_HIDDEN:
+			Event::send("AppEvent"_slice, "WindowHidden"s);
+			SharedKeyboard.clearStates();
+			_paused = true;
+			break;
+		case SDL_EVENT_WINDOW_SHOWN:
+			_paused = false;
+			Event::send("AppEvent"_slice, "WindowShown"s);
+			break;
+		case SDL_EVENT_WINDOW_RESIZED:
+		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+			SharedView.reset();
+			Event::send("AppChange"_slice, "Size"s);
+			break;
+		case SDL_EVENT_WINDOW_MOVED:
+			Event::send("AppChange"_slice, "Position"s);
+			break;
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_FINGER_DOWN:
 			SharedKeyboard.handleEvent(event);
 			[[fallthrough]];
-		case SDL_MOUSEMOTION:
-		case SDL_MOUSEBUTTONUP:
-		case SDL_FINGERUP:
-		case SDL_FINGERMOTION:
+		case SDL_EVENT_MOUSE_MOTION:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_FINGER_UP:
+		case SDL_EVENT_FINGER_MOTION:
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 			if (GodotNode::dispatchCapturedPointer(event)) break;
 			GodotNode::trackCursorMotion(event);
 #endif
 			SharedTouchDispatcher.add(event);
 			break;
-		case SDL_MOUSEWHEEL:
+		case SDL_EVENT_MOUSE_WHEEL:
 			SharedTouchDispatcher.add(event);
 			break;
-		case SDL_MULTIGESTURE:
-			SharedTouchDispatcher.add(event);
-			break;
-		case SDL_KEYDOWN:
-			if (event.key.keysym.scancode == SDL_SCANCODE_AC_BACK && event.key.repeat == 0) {
+		case SDL_EVENT_KEY_DOWN:
+			if ((event).key.scancode == SDL_SCANCODE_AC_BACK && event.key.repeat == 0) {
 				Event::send("AppEvent"_slice, "BackButton"s);
 			}
 			[[fallthrough]];
-		case SDL_KEYUP:
-		case SDL_TEXTINPUT:
-		case SDL_TEXTEDITING:
+		case SDL_EVENT_KEY_UP:
+		case SDL_EVENT_TEXT_INPUT:
+		case SDL_EVENT_TEXT_EDITING:
 			SharedKeyboard.handleEvent(event);
 			break;
 		default:
