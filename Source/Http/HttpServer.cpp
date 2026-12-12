@@ -8,7 +8,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Const/Header.h"
 
-#include "Basic/SDLCompat.h"
 #include "Http/HttpOriginPolicy.h"
 #include "Http/HttpServer.h"
 #include "Http/HttpStaticContent.h"
@@ -1543,7 +1542,7 @@ bool HttpServer::start(int port) {
 					return 0;
 				}
 				auto file = std::move(acceptedPath->value());
-				auto stream = std::unique_ptr<DoraIO, decltype(&doraIOClose)>(doraIOFromFile(file.c_str(), "wb+"), doraIOClose);
+				auto stream = std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)>(SDL_IOFromFile(file.c_str(), "wb+"), SDL_CloseIO);
 				bool written = stream != nullptr;
 				if (written && part->bodyFile) {
 #if BX_PLATFORM_WINDOWS
@@ -1554,13 +1553,13 @@ bool HttpServer::start(int port) {
 					char buffer[65536];
 					for (size_t remaining = part->bodyLen; written && remaining;) {
 						auto bytes = std::min(remaining, sizeof(buffer));
-						written = fread(buffer, 1, bytes, part->bodyFile) == bytes && doraIOWrite(stream.get(), buffer, 1, bytes) == bytes;
+						written = fread(buffer, 1, bytes, part->bodyFile) == bytes && SDL_WriteIO(stream.get(), buffer, bytes) == bytes;
 						remaining -= bytes;
 					}
 				} else if (written)
-					written = doraIOWrite(stream.get(), part->body, 1, part->bodyLen) == part->bodyLen;
+					written = SDL_WriteIO(stream.get(), part->body, part->bodyLen) == part->bodyLen;
 				// Closing flushes buffered writes; disk-full failures can surface here.
-				if (stream) written = doraIOClose(stream.release()) && written;
+				if (stream) written = SDL_CloseIO(stream.release()) && written;
 				if (!written) {
 					SharedContent.remove(file);
 					set_response(context->response, 507, {}, {});
@@ -1844,7 +1843,7 @@ struct XrtDownloadStreamContext {
 	std::shared_ptr<HttpRequestState> request;
 	std::shared_ptr<std::function<bool(bool interrupted, uint64_t current, uint64_t total)>> progress;
 	std::shared_ptr<bool> terminalSent; // Only accessed on the logic thread.
-	DoraIO* output = nullptr;
+	SDL_IOStream* output = nullptr;
 	size_t written = 0;
 	bool writeFailed = false;
 };
@@ -1860,7 +1859,7 @@ static int on_xrt_download_stream_chunk(const char* data, size_t dataLen, size_t
 	if (!context || !data || dataLen == 0) {
 		return context && context->request && context->request->cancelling.load(std::memory_order_relaxed);
 	}
-	auto written = doraIOWrite(context->output, data, 1, dataLen);
+	auto written = SDL_WriteIO(context->output, data, dataLen);
 	if (written != dataLen) {
 		context->writeFailed = true;
 		context->request->cancelling.store(true, std::memory_order_relaxed);
@@ -2104,7 +2103,7 @@ HttpClient::RequestId HttpClient::downloadAsync(String url, String filePath, flo
 		std::optional<uint64_t> downloaded;
 		try {
 			if (!request->cancelling.load(std::memory_order_relaxed)) {
-				auto stream = std::unique_ptr<DoraIO, decltype(&doraIOClose)>(doraIOFromFile(fileStr.c_str(), "wb+"), doraIOClose);
+				auto stream = std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)>(SDL_IOFromFile(fileStr.c_str(), "wb+"), SDL_CloseIO);
 				if (stream) {
 					outputOpened = true;
 					XrtDownloadStreamContext streamContext{request, progressFunc, terminalSent, stream.get()};
@@ -2124,7 +2123,7 @@ HttpClient::RequestId HttpClient::downloadAsync(String url, String filePath, flo
 						on_xrt_download_stream_chunk,
 						&streamContext,
 						&statusCode);
-					const bool closed = doraIOClose(stream.release());
+					const bool closed = SDL_CloseIO(stream.release());
 					if (status == 0 && statusCode >= 200 && statusCode < 400 && !streamContext.writeFailed && closed) {
 						downloaded = streamContext.written;
 					} else {

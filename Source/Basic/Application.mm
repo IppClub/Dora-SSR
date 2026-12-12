@@ -82,7 +82,6 @@ NS_DORA_END
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_IOS
 
 #if BX_PLATFORM_OSX
-#include "Basic/SDLWindowNative.h"
 #include "Event/Event.h"
 #include "SDL.h"
 #import <Cocoa/Cocoa.h>
@@ -93,7 +92,7 @@ NS_DORA_BEGIN
 // native window so a repeated launch also restores a window in transition.
 void activateGuiWindowMac(SDL_Window* window) {
 	@autoreleasepool {
-		NSWindow* native = (__bridge NSWindow*)doraSDLGetCocoaWindow(window);
+		NSWindow* native = (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 		if (!native) return;
 		[NSApp unhide:nil];
 		[NSApp activateIgnoringOtherApps:YES];
@@ -537,7 +536,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
  if (!isWebIDEEnabled()) return;
  const std::string action = requestedAction == "toggle" ? (isIDEWebViewVisible() ? "hide" : "show") : requestedAction;
  if (!ideHost && (action == "attach" || action == "show" || action == "reload")) {
-	 NSWindow* hostWindow = (__bridge NSWindow*)doraSDLGetCocoaWindow(_sdlWindow);
+	 NSWindow* hostWindow = (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 	 if (!hostWindow) return;
 	 ideHost = [[DoraIDEHost alloc] initWithWindow:hostWindow];
  }
@@ -581,7 +580,7 @@ void Application::setCompilerWebView(const std::string& path, bool enabled) {
 	if (!enabled) { closeCompilerWebView(); return; }
 	if (compilerWebView) return;
 	@autoreleasepool {
-		NSWindow* hostWindow = (__bridge NSWindow*)doraSDLGetCocoaWindow(_sdlWindow);
+		NSWindow* hostWindow = (__bridge NSWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 		if (!hostWindow) {
 			compilerFailure(@"Cannot find compiler WebView host window");
 			return;
@@ -608,13 +607,8 @@ NS_DORA_END
 
 #if BX_PLATFORM_IOS
 
-#include "Basic/SDLWindowNative.h"
 #include "SDL.h"
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 #import "3rdParty/SDL3/src/video/uikit/SDL_uikitappdelegate.h"
-#else
-#import "3rdParty/SDL2/src/video/uikit/SDL_uikitappdelegate.h"
-#endif
 
 #import <AVFoundation/AVFoundation.h>
 #import <AudioToolbox/AudioServices.h>
@@ -696,7 +690,7 @@ NS_DORA_END
 
 static DoraGameDocumentPicker* gameDocumentPicker;
 static UIViewController* gamePresenter(SDL_Window* window) {
-	UIWindow* nativeWindow = (__bridge UIWindow*)doraSDLGetUIKitWindow(window);
+	UIWindow* nativeWindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
 	if (!nativeWindow) return nil;
 	UIViewController* controller = nativeWindow.rootViewController;
 	while (controller.presentedViewController) controller = controller.presentedViewController;
@@ -754,7 +748,7 @@ NS_DORA_END
 NS_DORA_BEGIN
 Rect Application::getSafeArea() {
 	@autoreleasepool {
-		UIWindow* nativeWindow = (__bridge UIWindow*)doraSDLGetUIKitWindow(_sdlWindow);
+		UIWindow* nativeWindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
 		if (!nativeWindow) {
 			return Rect{0.0f, 0.0f, s_cast<float>(_visualWidth), s_cast<float>(_visualHeight)};
 		}
@@ -813,7 +807,7 @@ bool validateIOSMetalDevice(void *native, std::string &reason) {
 }
 
 void Application::updateWindowSize() {
-	UIWindow* nativeWindow = (__bridge UIWindow*)doraSDLGetUIKitWindow(_sdlWindow);
+	UIWindow* nativeWindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
 	CALayer* layer = nativeWindow.rootViewController.view.layer;
 	CGRect frame = layer.frame;
 	for (NSUInteger i = 0; i < layer.sublayers.count; i++) {
@@ -825,25 +819,17 @@ void Application::updateWindowSize() {
 	CGFloat scale = [UIScreen mainScreen].scale;
 	_bufferWidth = _winWidth * scale;
 	_bufferHeight = _winHeight * scale;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	const SDL_DisplayMode* displayMode = SDL_GetWindowFullscreenMode(_sdlWindow);
 	if (!displayMode) displayMode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_sdlWindow));
 	if (displayMode && displayMode->refresh_rate > 0) {
 		_maxFPS = displayMode->refresh_rate;
 	}
-#else
-	SDL_DisplayMode displayMode{SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, 0};
-	SDL_GetWindowDisplayMode(_sdlWindow, &displayMode);
-	if (displayMode.refresh_rate > 0) {
-		_maxFPS = displayMode.refresh_rate;
-	}
-#endif
 	_visualWidth = _winWidth;
 	_visualHeight = _winHeight;
 }
 
 void Application::setupSdlWindow() {
-	UIWindow* nativeWindow = (__bridge UIWindow*)doraSDLGetUIKitWindow(_sdlWindow);
+	UIWindow* nativeWindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
 	CALayer* layer = nativeWindow.rootViewController.view.layer;
 	CAMetalLayer* displayLayer = [[CAMetalLayer alloc] init];
 	displayLayer.contentsScale = [UIScreen mainScreen].scale;

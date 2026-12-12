@@ -6,13 +6,6 @@
 
 #if BX_PLATFORM_ANDROID
 #include <jni.h>
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-#define DORA_ANDROID_ACTIVITY() SDL_GetAndroidActivity()
-#define DORA_ANDROID_JNI_ENV() SDL_GetAndroidJNIEnv()
-#else
-#define DORA_ANDROID_ACTIVITY() SDL_AndroidGetActivity()
-#define DORA_ANDROID_JNI_ENV() SDL_AndroidGetJNIEnv()
-#endif
 #endif
 
 extern "C" {
@@ -34,7 +27,6 @@ struct VoiceSession {
 	std::mutex mutex;
 	std::atomic_bool cancelled = false;
 	VoiceStatus status = VoiceStatus::Opening;
-	SDL_AudioDeviceID device = 0;
 	SDL_AudioStream* stream = nullptr;
 	std::string data;
 };
@@ -48,9 +40,9 @@ jlong androidUploadId(VoiceSession& session) {
 
 std::string postAndroidRemixVoice(VoiceSession& session, const std::string& authorization,
 	const std::string& contentType, const std::string& body) {
-	auto* env = static_cast<JNIEnv*>(DORA_ANDROID_JNI_ENV());
+	auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	if (!env || env->PushLocalFrame(8) < 0) return {};
-	auto activity = static_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	std::string result;
 	if (activity) {
 		auto cls = env->GetObjectClass(activity);
@@ -78,9 +70,9 @@ std::string postAndroidRemixVoice(VoiceSession& session, const std::string& auth
 }
 
 void cancelAndroidRemixVoice(VoiceSession& session) {
-	auto* env = static_cast<JNIEnv*>(DORA_ANDROID_JNI_ENV());
+	auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	if (!env || env->PushLocalFrame(2) < 0) return;
-	if (auto activity = static_cast<jobject>(DORA_ANDROID_ACTIVITY())) {
+	if (auto activity = static_cast<jobject>(SDL_GetAndroidActivity())) {
 		auto cls = env->GetObjectClass(activity);
 		if (auto cancel = env->GetStaticMethodID(cls, "cancelRemixVoiceUpload", "(J)V")) {
 			env->CallStaticVoidMethod(cls, cancel, androidUploadId(session));
@@ -96,35 +88,16 @@ SessionPtr& getSession(lua_State* L) {
 }
 
 void closeCapture(VoiceSession& session, VoiceStatus status) {
-	SDL_AudioDeviceID device;
 	SDL_AudioStream* stream;
 	{
 		std::lock_guard lock(session.mutex);
-		device = std::exchange(session.device, 0);
 		stream = std::exchange(session.stream, nullptr);
 		session.status = status;
 		session.data.clear();
 	}
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (stream) SDL_DestroyAudioStream(stream);
-#else
-	if (device != 0) SDL_CloseAudioDevice(device);
-#endif
 }
 
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-void receiveAudio(void* userdata, Uint8* stream, int size) {
-	auto& session = *static_cast<VoiceSession*>(userdata);
-	std::lock_guard lock(session.mutex);
-	if (session.status != VoiceStatus::Recording || size <= 0) return;
-	auto length = static_cast<size_t>(size);
-	if (length > maxCaptureBuffer - session.data.size()) {
-		session.status = VoiceStatus::Error;
-		return;
-	}
-	session.data.append(reinterpret_cast<const char*>(stream), length);
-}
-#else
 void receiveAudio(void* userdata, SDL_AudioStream* stream, int additional, int total) {
 	DORA_UNUSED_PARAM(total);
 	if (additional <= 0) return;
@@ -145,7 +118,6 @@ void receiveAudio(void* userdata, SDL_AudioStream* stream, int additional, int t
 	}
 	session.data.resize(offset + static_cast<size_t>(got));
 }
-#endif
 
 int startVoice(lua_State* L) {
 	auto session = std::make_shared<VoiceSession>();
@@ -154,13 +126,11 @@ int startVoice(lua_State* L) {
 	luaL_setmetatable(L, CaptureType);
 	SharedAsyncThread.run([session]() {
 		if (session->cancelled) return;
-		SDL_AudioDeviceID device = 0;
 		{
 			// SDL opens capture devices paused. On Android this can wait for a permission reply.
 			static std::mutex audioOpenMutex;
 			std::lock_guard openLock(audioOpenMutex);
 			if (session->cancelled) return;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			if (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO)) {
 				SDL_AudioSpec desired{};
 				desired.format = SDL_AUDIO_S16LE;
@@ -178,28 +148,14 @@ int startVoice(lua_State* L) {
 					SDL_DestroyAudioStream(stream);
 				}
 			}
-#else
-			if (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO) == 0) {
-				SDL_AudioSpec desired{};
-				desired.freq = sampleRate;
-				desired.format = AUDIO_S16LSB;
-				desired.channels = 1;
-				desired.samples = 512;
-				desired.callback = receiveAudio;
-				desired.userdata = session.get();
-				device = SDL_OpenAudioDevice(nullptr, 1, &desired, nullptr, 0);
-			}
-#endif
 		}
 		{
 			std::lock_guard lock(session->mutex);
 			if (!session->cancelled) {
-				session->device = device;
-				session->status = device ? VoiceStatus::Ready : VoiceStatus::Error;
+				session->status = VoiceStatus::Error;
 				return;
 			}
 		}
-		if (device) SDL_CloseAudioDevice(device);
 	});
 	return 1;
 }
@@ -212,11 +168,7 @@ int pollVoice(lua_State* L) {
 		std::lock_guard lock(session.mutex);
 		if (session.status == VoiceStatus::Ready) {
 			session.status = VoiceStatus::Recording;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			if (session.stream) SDL_ResumeAudioStreamDevice(session.stream);
-#else
-			SDL_PauseAudioDevice(session.device, 0);
-#endif
 		}
 		status = session.status;
 		if (status == VoiceStatus::Recording) {

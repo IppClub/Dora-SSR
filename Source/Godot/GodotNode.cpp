@@ -1,5 +1,4 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
-#include "Basic/SDLCompat.h"
 #include "Const/Header.h"
 #include "SDL.h"
 
@@ -127,46 +126,37 @@ struct GodotCursor {
 namespace {
 // DisplayServerEnums::CursorShape order, shared by the embedded Godot builds.
 constexpr SDL_SystemCursor systemCursors[] = {
-	DORA_SYSTEM_CURSOR_ARROW,
-	DORA_SYSTEM_CURSOR_IBEAM,
-	DORA_SYSTEM_CURSOR_HAND,
-	DORA_SYSTEM_CURSOR_CROSSHAIR,
-	DORA_SYSTEM_CURSOR_WAIT,
-	DORA_SYSTEM_CURSOR_WAITARROW,
-	DORA_SYSTEM_CURSOR_SIZEALL,
-	DORA_SYSTEM_CURSOR_HAND,
-	DORA_SYSTEM_CURSOR_NO,
-	DORA_SYSTEM_CURSOR_SIZENS,
-	DORA_SYSTEM_CURSOR_SIZEWE,
-	DORA_SYSTEM_CURSOR_SIZENESW,
-	DORA_SYSTEM_CURSOR_SIZENWSE,
-	DORA_SYSTEM_CURSOR_SIZEALL,
-	DORA_SYSTEM_CURSOR_SIZENS,
-	DORA_SYSTEM_CURSOR_SIZEWE,
-	DORA_SYSTEM_CURSOR_ARROW,
+	SDL_SYSTEM_CURSOR_DEFAULT,
+	SDL_SYSTEM_CURSOR_TEXT,
+	SDL_SYSTEM_CURSOR_POINTER,
+	SDL_SYSTEM_CURSOR_CROSSHAIR,
+	SDL_SYSTEM_CURSOR_WAIT,
+	SDL_SYSTEM_CURSOR_PROGRESS,
+	SDL_SYSTEM_CURSOR_MOVE,
+	SDL_SYSTEM_CURSOR_POINTER,
+	SDL_SYSTEM_CURSOR_NOT_ALLOWED,
+	SDL_SYSTEM_CURSOR_NS_RESIZE,
+	SDL_SYSTEM_CURSOR_EW_RESIZE,
+	SDL_SYSTEM_CURSOR_NESW_RESIZE,
+	SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+	SDL_SYSTEM_CURSOR_MOVE,
+	SDL_SYSTEM_CURSOR_NS_RESIZE,
+	SDL_SYSTEM_CURSOR_EW_RESIZE,
+	SDL_SYSTEM_CURSOR_DEFAULT,
 };
 
 SDL_Cursor* createSDLCursor(const GodotCursor& cursor) {
     if (!cursor.rgba8.empty()) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		auto* surface = SDL_CreateSurfaceFrom(cursor.width, cursor.height, SDL_PIXELFORMAT_RGBA32,
 			const_cast<uint8_t*>(cursor.rgba8.data()), cursor.width * 4);
-#else
-		auto* surface = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t*>(cursor.rgba8.data()),
-            cursor.width, cursor.height, 32, cursor.width * 4, SDL_PIXELFORMAT_RGBA32);
-#endif
 		if (surface) {
             auto* custom = SDL_CreateColorCursor(surface, cursor.hotspotX, cursor.hotspotY);
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			SDL_DestroySurface(surface);
-#else
-			SDL_FreeSurface(surface);
-#endif
 			if (custom) return custom;
         }
     }
-	const auto shape = cursor.shape < std::size(systemCursors) ? systemCursors[cursor.shape] : DORA_SYSTEM_CURSOR_ARROW;
-	return shape == DORA_SYSTEM_CURSOR_ARROW ? nullptr : SDL_CreateSystemCursor(shape);
+	const auto shape = cursor.shape < std::size(systemCursors) ? systemCursors[cursor.shape] : SDL_SYSTEM_CURSOR_DEFAULT;
+	return shape == SDL_SYSTEM_CURSOR_DEFAULT ? nullptr : SDL_CreateSystemCursor(shape);
 }
 
 void applySDLCursor(const GodotCursor* cursor) {
@@ -176,11 +166,7 @@ void applySDLCursor(const GodotCursor* cursor) {
     } else if (displayedGodotCursor && SDL_GetCursor() == displayedGodotCursor) {
         SDL_SetCursor(SDL_GetDefaultCursor());
     }
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (displayedGodotCursor) SDL_DestroyCursor(displayedGodotCursor);
-#else
-	if (displayedGodotCursor) SDL_FreeCursor(displayedGodotCursor);
-#endif
 	displayedGodotCursor = next;
 }
 
@@ -612,13 +598,8 @@ void GodotNode::sendWheel(double x, double y, const SDL_Event& event) {
             sendPointer(x, y, button, false);
         }
     };
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	scroll(event.wheel.integer_y, 4, 5);
 	scroll(event.wheel.integer_x, 7, 6);
-#else
-	scroll(event.wheel.y, 4, 5);
-	scroll(event.wheel.x, 7, 6);
-#endif
 }
 
 // Keep Dora's public Tap signals, but let Godot receive physical button edges.
@@ -646,15 +627,15 @@ public:
         Ref<GodotNode> target(_node.get());
         if (!isTargetActive()) return false;
         switch (event.type) {
-			case DORA_EVENT_MOUSE_BUTTON_DOWN:
-			case DORA_EVENT_MOUSE_BUTTON_UP:
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
 				if (event.button.which == SDL_TOUCH_MOUSEID) return false;
 				return handleTap(event, mouseTouchId(event.button.button));
-			case DORA_EVENT_FINGER_DOWN:
-			case DORA_EVENT_FINGER_UP:
-				if (DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return false;
-				return handleTap(event, DORA_FINGER_ID(event));
-			case DORA_EVENT_MOUSE_MOTION: {
+			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_FINGER_UP:
+				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
+				return handleTap(event, (event).tfinger.fingerID);
+			case SDL_EVENT_MOUSE_MOTION: {
 				if (event.motion.which == SDL_TOUCH_MOUSEID) return false;
 				const bool dragging = forwardInput(event);
 				mouseMove(event);
@@ -664,13 +645,13 @@ public:
                 }
                 return (dragging || moved) && isSwallowTouches();
 			}
-			case DORA_EVENT_FINGER_MOTION: {
-				if (DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return false;
+			case SDL_EVENT_FINGER_MOTION: {
+				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
 				const bool dragging = forwardInput(event);
-				const bool moved = isTargetActive() && moveTap(event, get(DORA_FINGER_ID(event)));
+				const bool moved = isTargetActive() && moveTap(event, get((event).tfinger.fingerID));
 				return (moved || dragging) && isSwallowTouches();
 			}
-			case DORA_EVENT_MOUSE_WHEEL: {
+			case SDL_EVENT_MOUSE_WHEEL: {
 				const bool scrolled = forwardInput(event);
 				return (wheel(event) || scrolled) && isSwallowMouseWheel();
 			}
@@ -689,7 +670,7 @@ private:
     }
 
     bool handleTap(const SDL_Event& event, int64_t id) {
-		if (event.type == DORA_EVENT_MOUSE_BUTTON_DOWN || event.type == DORA_EVENT_FINGER_DOWN) {
+		if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_FINGER_DOWN) {
 			const auto touch = filterTap(event, id);
 			if (isTargetActive() && touch->isEnabled()) {
 				forwardInput(event);
@@ -713,12 +694,12 @@ private:
 
     bool forward(const SDL_Event& event) {
         switch (event.type) {
-			case DORA_EVENT_MOUSE_BUTTON_DOWN:
-			case DORA_EVENT_MOUSE_BUTTON_UP: {
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP: {
 				const int button = godotMouseButton(event.button.button);
 				if (!button || (button == 1 && _finger)) return false;
 				const uint32_t bit = 1u << (button - 1);
-				const bool pressed = event.type == DORA_EVENT_MOUSE_BUTTON_DOWN;
+				const bool pressed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
 				const Vec2 p = position(event);
 				if (pressed == ((_buttons & bit) != 0)) return false;
 				if (pressed)
@@ -729,7 +710,7 @@ private:
                 _node->sendPointerButton(p.x, p.y, button, pressed, event.button.clicks == 2);
                 return true;
             }
-            case DORA_EVENT_MOUSE_MOTION:
+            case SDL_EVENT_MOUSE_MOTION:
                 if (_finger) return false;
                 _position = position(event);
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
@@ -741,7 +722,7 @@ private:
 #endif
                 _node->sendPointerMove(_position.x, _position.y);
                 return _buttons != 0;
-			case DORA_EVENT_MOUSE_WHEEL: {
+			case SDL_EVENT_MOUSE_WHEEL: {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
                 if (capturedMouseNode == _node.get()) {
                     _node->sendWheel(_node->_pixelWidth * 0.5, _node->_pixelHeight * 0.5, event);
@@ -750,27 +731,27 @@ private:
                 }
 #endif
                 SDL_Event pointer{};
-				pointer.type = DORA_EVENT_MOUSE_MOTION;
-				pointer.motion.x = DORA_WHEEL_MOUSE_X(event);
-				pointer.motion.y = DORA_WHEEL_MOUSE_Y(event);
+				pointer.type = SDL_EVENT_MOUSE_MOTION;
+				pointer.motion.x = (event).wheel.mouse_x;
+				pointer.motion.y = (event).wheel.mouse_y;
 				const Vec2 p = position(pointer);
 				if (!contains(p)) return false;
 				_node->sendWheel(p.x, p.y, event);
                 return true;
 			}
-			case DORA_EVENT_FINGER_DOWN:
-			case DORA_EVENT_FINGER_MOTION:
-			case DORA_EVENT_FINGER_UP: {
-				const auto finger = std::pair{DORA_FINGER_TOUCH_ID(event), DORA_FINGER_ID(event)};
+			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_FINGER_MOTION:
+			case SDL_EVENT_FINGER_UP: {
+				const auto finger = std::pair{(event).tfinger.touchID, (event).tfinger.fingerID};
 				const Vec2 p = position(event);
-				if (event.type == DORA_EVENT_FINGER_DOWN) {
+				if (event.type == SDL_EVENT_FINGER_DOWN) {
 					if (_finger || (_buttons & 1u)) return false;
 					_finger = finger;
 					_buttons |= 1u;
                     _node->sendPointer(p.x, p.y, 1, true);
 				} else {
 					if (_finger != finger) return false;
-					if (event.type == DORA_EVENT_FINGER_UP) {
+					if (event.type == SDL_EVENT_FINGER_UP) {
 						_finger.reset();
 						_buttons &= ~1u;
 						_node->sendPointer(p.x, p.y, 1, false);
@@ -883,46 +864,19 @@ void GodotNode::setMouseCaptured(bool captured) {
     }
 	SharedApplication.invokeInRender([captured] {
 		if (captured && !(
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 				SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow())
-#else
-				SDL_GetRelativeMouseMode()
-#endif
 					)) {
-#if BX_PLATFORM_WINDOWS && !SDL_VERSION_ATLEAST(3, 0, 0)
-			// Some Windows mice miss button edges on SDL's raw input path.
-			// Warp mode uses ordinary Win32 button messages. Honor explicit hints.
-			if (!SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP)) {
-				godotOwnsSDLWarpHint = SDL_SetHintWithPriority(
-                    SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1", SDL_HINT_DEFAULT);
-			}
-#endif
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			if (SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), true)) {
-#else
-			if (SDL_SetRelativeMouseMode(SDL_TRUE) == 0) {
-#endif
 				godotOwnsSDLRelativeMode = true;
 				return;
 			}
             LogError(fmt::format("GodotNode could not capture the mouse: {}", SDL_GetError()));
 		} else if (!captured && godotOwnsSDLRelativeMode) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), false);
-#else
-			SDL_SetRelativeMouseMode(SDL_FALSE);
-#endif
 			godotOwnsSDLRelativeMode = false;
 		} else {
 			return;
 		}
-#if BX_PLATFORM_WINDOWS && !SDL_VERSION_ATLEAST(3, 0, 0)
-		if (godotOwnsSDLWarpHint) {
-			const char* hint = SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
-			if (hint && std::string_view(hint) == "1") SDL_ResetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
-            godotOwnsSDLWarpHint = false;
-		}
-#endif
 	});
 #endif
 }
@@ -930,15 +884,11 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     auto *target=capturedMouseNode;
     if (!target || !target->_session) return false;
-	if ((event.type == DORA_EVENT_FINGER_DOWN || event.type == DORA_EVENT_FINGER_UP || event.type == DORA_EVENT_FINGER_MOTION)
-		&& DORA_FINGER_TOUCH_ID(event) == SDL_MOUSE_TOUCHID) return true;
-	if (event.type == DORA_EVENT_MOUSE_MOTION) {
+	if ((event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_MOTION)
+		&& (event).tfinger.touchID == SDL_MOUSE_TOUCHID) return true;
+	if (event.type == SDL_EVENT_MOUSE_MOTION) {
 		if (event.motion.which != SDL_TOUCH_MOUSEID &&
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow())
-#else
-			SDL_GetRelativeMouseMode()
-#endif
 
 			&& (event.motion.xrel || event.motion.yrel)) {
 			DoraGodotInput input{};
@@ -949,11 +899,11 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 		}
 		return true;
 	}
-	if (event.type == DORA_EVENT_MOUSE_BUTTON_DOWN || event.type == DORA_EVENT_MOUSE_BUTTON_UP) {
+	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
 		if (event.button.which == SDL_TOUCH_MOUSEID) return true;
 		const int godotButton = godotMouseButton(event.button.button);
 		if (!godotButton) return true;
-		const bool pressed = event.type == DORA_EVENT_MOUSE_BUTTON_DOWN;
+		const bool pressed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
 		const uint32_t bit = 1u << (godotButton - 1);
 		if (pressed == ((target->_capturedButtons & bit) != 0)) return true;
 		if (pressed) target->_capturedButtons|=bit;
@@ -967,7 +917,7 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 }
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 void GodotNode::trackCursorMotion(const SDL_Event& event) {
-	if (event.type != DORA_EVENT_MOUSE_MOTION || event.motion.which == SDL_TOUCH_MOUSEID) return;
+	if (event.type != SDL_EVENT_MOUSE_MOTION || event.motion.which == SDL_TOUCH_MOUSEID) return;
 	// A frame can receive several moves. Only the newest can claim the cursor,
     // and only if it reaches the Godot handler after overlays dispatch.
     cursorMotion = event.motion;

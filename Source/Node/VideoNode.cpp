@@ -14,7 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Audio/Audio.h"
 #include "Node/AudioSource.h"
 
-#include "Basic/SDLCompat.h"
+#include "SDL.h"
 
 extern "C" {
 #include "3rdParty/ogg/ogg.h"
@@ -51,14 +51,6 @@ struct VideoFrame {
 	End end = End::None;
 };
 
-#ifndef SDL_VERSION_ATLEAST
-using DoraIO = SDL_RWops;
-inline auto doraIOClose(DoraIO* io) { return SDL_RWclose(io) == 0; }
-inline auto doraIOSize(DoraIO* io) { return SDL_RWsize(io); }
-inline auto doraIOSeek(DoraIO* io, int64_t offset, std::ios::seekdir whence) { return SDL_RWseek(io, offset, whence); }
-inline auto doraIORead(DoraIO* io, void* ptr, size_t size, size_t count) { return SDL_RWread(io, ptr, size, count); }
-#define DORA_SEEK_SET RW_SEEK_SET
-#endif
 
 class VideoData : public VideoDataImpl {
 public:
@@ -69,7 +61,7 @@ public:
 	bool init(String filename) {
 		file.reset(SharedContent.openReadFile(filename));
 		if (file) {
-			fileSize = doraIOSize(file.get());
+			fileSize = SDL_GetIOSize(file.get());
 		} else {
 			auto [data, size] = SharedContent.load(filename);
 			fileData = std::move(data);
@@ -245,11 +237,11 @@ private:
 			std::memcpy(buffer, fileData.get() + offset, count);
 			return count;
 		}
-		if (filePosition != offset && doraIOSeek(file.get(), offset, DORA_SEEK_SET) != offset) {
+		if (filePosition != offset && SDL_SeekIO(file.get(), offset, SDL_IO_SEEK_SET) != offset) {
 			filePosition = -1;
 			return 0;
 		}
-		const auto read = doraIORead(file.get(), buffer, 1, count);
+		const auto read = SDL_ReadIO(file.get(), buffer, count);
 		filePosition = offset + s_cast<int64_t>(read);
 		return read;
 	}
@@ -512,7 +504,7 @@ private:
 		}
 	}
 
-	std::unique_ptr<DoraIO, decltype(&doraIOClose)> file{nullptr, doraIOClose};
+	std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> file{nullptr, SDL_CloseIO};
 	OwnArray<uint8_t> fileData;
 	int64_t fileSize = 0;
 	int64_t filePosition = -1;
