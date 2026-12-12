@@ -2739,233 +2739,231 @@ function ____exports.startMobileFeed(options) -- 111
 				elseif createOpen then -- 1697
 					closeCreate() -- 1698
 				elseif settingsOpen then -- 1698
-					closeSettings() -- 1700
-				else -- 1700
-					switchMode() -- 1701
-				end -- 1701
+					closeSettings() -- 1699
+				end -- 1699
 			end, -- 1691
-			onActivate = function(target) -- 1703
-				if target.tag == "mobile-project-create-input" then -- 1703
-					target:emit("GamepadActivate") -- 1704
-				else -- 1704
-					if createInput.isComposing() then -- 1704
-						blurCreateInput() -- 1707
-						return -- 1708
-					end -- 1708
-					blurCreateInput() -- 1710
-					dismissedCreateComposition = false -- 1711
-					target:emit("Tapped") -- 1712
-				end -- 1712
-			end, -- 1703
-			onButton = function(button) -- 1715
-				if preparing or createOpen or syncConfirmation or managementOpen or projectIndexOpen or settingsOpen then -- 1715
-					return false -- 1716
-				end -- 1716
-				repeat -- 1716
-					local ____switch271 = button -- 1716
-					local ____cond271 = ____switch271 == "leftshoulder" -- 1716
-					if ____cond271 then -- 1716
-						setTab("discover") -- 1719
-						return true -- 1720
-					end -- 1720
-					____cond271 = ____cond271 or ____switch271 == "rightshoulder" -- 1720
-					if ____cond271 then -- 1720
-						setTab("local") -- 1722
-						return true -- 1723
-					end -- 1723
-					____cond271 = ____cond271 or ____switch271 == "back" -- 1723
-					if ____cond271 then -- 1723
-						openSettings() -- 1725
-						return true -- 1726
-					end -- 1726
-					____cond271 = ____cond271 or ____switch271 == "x" -- 1726
-					if ____cond271 then -- 1726
-						commit("remix") -- 1728
-						return true -- 1729
-					end -- 1729
-					____cond271 = ____cond271 or ____switch271 == "y" -- 1729
-					if ____cond271 then -- 1729
-						local ____opt_117 = findGamepadNode(host, "mobile-feed-create") -- 1729
-						if ____opt_117 ~= nil then -- 1729
-							____opt_117:emit("Tapped") -- 1731
-						end -- 1731
-						return true -- 1732
-					end -- 1732
-					____cond271 = ____cond271 or ____switch271 == "start" -- 1732
-					if ____cond271 then -- 1732
-						openProjectIndex() -- 1734
-						return true -- 1735
-					end -- 1735
-					____cond271 = ____cond271 or ____switch271 == "rightstick" -- 1735
-					if ____cond271 then -- 1735
-						local ____opt_119 = findGamepadNode(host, "mobile-feed-description-toggle") -- 1735
-						if ____opt_119 ~= nil then -- 1735
-							____opt_119:emit("Tapped") -- 1737
-						end -- 1737
-						return true -- 1738
+			onActivate = function(target) -- 1701
+				if target.tag == "mobile-project-create-input" then -- 1701
+					target:emit("GamepadActivate") -- 1702
+				else -- 1702
+					if createInput.isComposing() then -- 1702
+						blurCreateInput() -- 1705
+						return -- 1706
+					end -- 1706
+					blurCreateInput() -- 1708
+					dismissedCreateComposition = false -- 1709
+					target:emit("Tapped") -- 1710
+				end -- 1710
+			end, -- 1701
+			onButton = function(button) -- 1713
+				if preparing or createOpen or syncConfirmation or managementOpen or projectIndexOpen or settingsOpen then -- 1713
+					return false -- 1714
+				end -- 1714
+				repeat -- 1714
+					local ____switch270 = button -- 1714
+					local ____cond270 = ____switch270 == "leftshoulder" -- 1714
+					if ____cond270 then -- 1714
+						setTab("discover") -- 1717
+						return true -- 1718
+					end -- 1718
+					____cond270 = ____cond270 or ____switch270 == "rightshoulder" -- 1718
+					if ____cond270 then -- 1718
+						setTab("local") -- 1720
+						return true -- 1721
+					end -- 1721
+					____cond270 = ____cond270 or ____switch270 == "back" -- 1721
+					if ____cond270 then -- 1721
+						openSettings() -- 1723
+						return true -- 1724
+					end -- 1724
+					____cond270 = ____cond270 or ____switch270 == "x" -- 1724
+					if ____cond270 then -- 1724
+						commit("remix") -- 1726
+						return true -- 1727
+					end -- 1727
+					____cond270 = ____cond270 or ____switch270 == "y" -- 1727
+					if ____cond270 then -- 1727
+						local ____opt_117 = findGamepadNode(host, "mobile-feed-create") -- 1727
+						if ____opt_117 ~= nil then -- 1727
+							____opt_117:emit("Tapped") -- 1729
+						end -- 1729
+						return true -- 1730
+					end -- 1730
+					____cond270 = ____cond270 or ____switch270 == "start" -- 1730
+					if ____cond270 then -- 1730
+						openProjectIndex() -- 1732
+						return true -- 1733
+					end -- 1733
+					____cond270 = ____cond270 or ____switch270 == "rightstick" -- 1733
+					if ____cond270 then -- 1733
+						local ____opt_119 = findGamepadNode(host, "mobile-feed-description-toggle") -- 1733
+						if ____opt_119 ~= nil then -- 1733
+							____opt_119:emit("Tapped") -- 1735
+						end -- 1735
+						return true -- 1736
+					end -- 1736
+					do -- 1736
+						return false -- 1738
 					end -- 1738
-					do -- 1738
-						return false -- 1740
-					end -- 1740
-				until true -- 1740
-			end -- 1715
-		} -- 1715
-	) -- 1715
-	host:onAppChange(function(setting) -- 1744
-		if setting == "Locale" then -- 1744
-			local activeEntry = current() -- 1746
-			managementOpen = false -- 1747
-			deleteConfirmation = nil -- 1748
-			deleteFailed = false -- 1749
-			zh = (string.match(App.locale, "^zh")) ~= nil -- 1750
-			____local = getLocalEntries() -- 1751
-			discover = getDiscoverEntries() -- 1752
-			local location = resolveFeedLocation(____local, discover, activeEntry) -- 1753
-			tab = location.tab -- 1754
-			index = location.index -- 1755
-			render() -- 1756
-		elseif setting == "Size" then -- 1756
-			render(true) -- 1757
-		end -- 1757
-	end) -- 1744
-	host:onAppEvent(function(event) -- 1759
-		if event == "BackButton" then -- 1759
-			if preparing then -- 1759
-				cancelPrepare() -- 1761
-			elseif deleteConfirmation and managementOpen then -- 1761
-				cancelDelete() -- 1762
-			elseif managementOpen then -- 1762
-				closeManagement() -- 1763
-			elseif syncConfirmation then -- 1763
-				dismissSyncConfirmation() -- 1764
-			elseif settingsOpen then -- 1764
-				closeSettings() -- 1766
-			elseif projectIndexOpen then -- 1766
-				projectIndexOpen = false -- 1768
-				render() -- 1769
-			elseif createOpen then -- 1769
-				closeCreate() -- 1770
-			end -- 1770
-		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 1770
-			blurCreateInput() -- 1772
-			if transitioning == "play" or transitioning == "remix" then -- 1772
-				render() -- 1773
-			end -- 1773
-		end -- 1773
-	end) -- 1759
-	host:onCleanup(function() -- 1776
-		if updatePanel ~= nil then -- 1776
-			updatePanel:removeFromParent(true) -- 1777
-		end -- 1777
-		blurCreateInput() -- 1778
-		active = false -- 1779
-		if packagePanel ~= nil then -- 1779
-			packagePanel:removeFromParent(true) -- 1780
-		end -- 1780
-		packagePanel = nil -- 1781
-	end) -- 1776
-	host:slot( -- 1783
-		"RestoreFeedEntry", -- 1783
-		function(entry) -- 1783
-			if not isActive() or HttpServer.wsConnectionCount > 0 then -- 1783
-				return -- 1784
-			end -- 1784
-			managementOpen = false -- 1785
-			deleteConfirmation = nil -- 1786
-			deleteFailed = false -- 1787
-			returnEntry = entry -- 1788
-			____local = getLocalEntries() -- 1789
-			discover = getDiscoverEntries() -- 1790
-			local location = resolveFeedLocation(____local, discover, entry) -- 1791
-			tab = location.tab -- 1792
-			index = location.index -- 1793
-			render() -- 1794
-		end -- 1783
-	) -- 1783
-	host:slot( -- 1796
-		"SuspendLocalUI", -- 1796
-		function() -- 1796
-			if packagePanel then -- 1796
-				packagePanel.visible = false -- 1797
-			end -- 1797
-			blurCreateInput() -- 1798
-			cancelGuide() -- 1799
-			transitionRevision = transitionRevision + 1 -- 1800
-			transitioning = false -- 1801
-		end -- 1796
-	) -- 1796
-	host:slot( -- 1803
-		"ResumeLocalUI", -- 1803
-		function() -- 1803
-			if packagePanel then -- 1803
-				packagePanel.visible = host.visible -- 1804
-			end -- 1804
-			leaving = false -- 1805
-			render() -- 1806
-		end -- 1803
-	) -- 1803
-	refreshDiscover = function(force) -- 1808
-		if not syncDiscover or catalogSyncing or not isActive() then -- 1808
-			return -- 1809
-		end -- 1809
-		catalogSyncing = true -- 1810
-		catalogStatus = zh and "正在同步资源目录…" or "Syncing Catalog…" -- 1811
-		discoverError = "" -- 1812
-		render() -- 1813
-		syncDiscover( -- 1814
-			function(message) -- 1814
-				if not isActive() then -- 1814
-					return -- 1815
+				until true -- 1738
+			end -- 1713
+		} -- 1713
+	) -- 1713
+	host:onAppChange(function(setting) -- 1742
+		if setting == "Locale" then -- 1742
+			local activeEntry = current() -- 1744
+			managementOpen = false -- 1745
+			deleteConfirmation = nil -- 1746
+			deleteFailed = false -- 1747
+			zh = (string.match(App.locale, "^zh")) ~= nil -- 1748
+			____local = getLocalEntries() -- 1749
+			discover = getDiscoverEntries() -- 1750
+			local location = resolveFeedLocation(____local, discover, activeEntry) -- 1751
+			tab = location.tab -- 1752
+			index = location.index -- 1753
+			render() -- 1754
+		elseif setting == "Size" then -- 1754
+			render(true) -- 1755
+		end -- 1755
+	end) -- 1742
+	host:onAppEvent(function(event) -- 1757
+		if event == "BackButton" then -- 1757
+			if preparing then -- 1757
+				cancelPrepare() -- 1759
+			elseif deleteConfirmation and managementOpen then -- 1759
+				cancelDelete() -- 1760
+			elseif managementOpen then -- 1760
+				closeManagement() -- 1761
+			elseif syncConfirmation then -- 1761
+				dismissSyncConfirmation() -- 1762
+			elseif settingsOpen then -- 1762
+				closeSettings() -- 1764
+			elseif projectIndexOpen then -- 1764
+				projectIndexOpen = false -- 1766
+				render() -- 1767
+			elseif createOpen then -- 1767
+				closeCreate() -- 1768
+			end -- 1768
+		elseif event == "WillEnterBackground" or event == "DidEnterBackground" then -- 1768
+			blurCreateInput() -- 1770
+			if transitioning == "play" or transitioning == "remix" then -- 1770
+				render() -- 1771
+			end -- 1771
+		end -- 1771
+	end) -- 1757
+	host:onCleanup(function() -- 1774
+		if updatePanel ~= nil then -- 1774
+			updatePanel:removeFromParent(true) -- 1775
+		end -- 1775
+		blurCreateInput() -- 1776
+		active = false -- 1777
+		if packagePanel ~= nil then -- 1777
+			packagePanel:removeFromParent(true) -- 1778
+		end -- 1778
+		packagePanel = nil -- 1779
+	end) -- 1774
+	host:slot( -- 1781
+		"RestoreFeedEntry", -- 1781
+		function(entry) -- 1781
+			if not isActive() or HttpServer.wsConnectionCount > 0 then -- 1781
+				return -- 1782
+			end -- 1782
+			managementOpen = false -- 1783
+			deleteConfirmation = nil -- 1784
+			deleteFailed = false -- 1785
+			returnEntry = entry -- 1786
+			____local = getLocalEntries() -- 1787
+			discover = getDiscoverEntries() -- 1788
+			local location = resolveFeedLocation(____local, discover, entry) -- 1789
+			tab = location.tab -- 1790
+			index = location.index -- 1791
+			render() -- 1792
+		end -- 1781
+	) -- 1781
+	host:slot( -- 1794
+		"SuspendLocalUI", -- 1794
+		function() -- 1794
+			if packagePanel then -- 1794
+				packagePanel.visible = false -- 1795
+			end -- 1795
+			blurCreateInput() -- 1796
+			cancelGuide() -- 1797
+			transitionRevision = transitionRevision + 1 -- 1798
+			transitioning = false -- 1799
+		end -- 1794
+	) -- 1794
+	host:slot( -- 1801
+		"ResumeLocalUI", -- 1801
+		function() -- 1801
+			if packagePanel then -- 1801
+				packagePanel.visible = host.visible -- 1802
+			end -- 1802
+			leaving = false -- 1803
+			render() -- 1804
+		end -- 1801
+	) -- 1801
+	refreshDiscover = function(force) -- 1806
+		if not syncDiscover or catalogSyncing or not isActive() then -- 1806
+			return -- 1807
+		end -- 1807
+		catalogSyncing = true -- 1808
+		catalogStatus = zh and "正在同步资源目录…" or "Syncing Catalog…" -- 1809
+		discoverError = "" -- 1810
+		render() -- 1811
+		syncDiscover( -- 1812
+			function(message) -- 1812
+				if not isActive() then -- 1812
+					return -- 1813
+				end -- 1813
+				catalogStatus = message -- 1814
+				if catalogStatusView ~= nil then -- 1814
+					catalogStatusView(message) -- 1815
 				end -- 1815
-				catalogStatus = message -- 1816
-				if catalogStatusView ~= nil then -- 1816
-					catalogStatusView(message) -- 1817
+			end, -- 1812
+			function(success, message) -- 1816
+				if not isActive() then -- 1816
+					return -- 1817
 				end -- 1817
-			end, -- 1814
-			function(success, message) -- 1818
-				if not isActive() then -- 1818
-					return -- 1819
-				end -- 1819
-				catalogSyncing = false -- 1820
-				catalogStatus = success and (zh and "目录已更新" or "Catalog updated") or (zh and "刷新失败：" or "Refresh failed: ") .. (message or (zh and "请重试" or "Try again")) -- 1821
-				local selected = force and current() or (returnEntry or rememberedEntries[tab] or current()) -- 1822
-				local previousCount = #discover -- 1823
-				local refreshed = getDiscoverEntries() -- 1824
-				if success or #refreshed > 0 then -- 1824
-					discover = refreshed -- 1825
-				end -- 1825
-				discoverError = success and "" or (message ~= nil and message ~= "" and message or (zh and "资源目录同步失败" or "Catalog sync failed")) -- 1826
-				if not force and not projectIndexOpen then -- 1826
-					tab = resolveDiscoverRefreshTab( -- 1829
-						tab, -- 1829
-						userSelectedTab, -- 1829
-						previousCount, -- 1829
-						#discover, -- 1829
-						#____local -- 1829
-					) -- 1829
-				end -- 1829
-				if selected ~= nil then -- 1829
-					local location = resolveFeedLocation(____local, discover, selected) -- 1831
-					if location.tab == tab then -- 1831
-						index = location.index -- 1832
-					end -- 1832
-				end -- 1832
-				index = normalizeFeedIndex( -- 1834
-					index, -- 1834
-					#entries() -- 1834
-				) -- 1834
-				if transitioning ~= "play" and transitioning ~= "remix" then -- 1834
-					render() -- 1836
-				end -- 1836
-			end, -- 1818
-			force -- 1837
-		) -- 1837
-	end -- 1808
-	if syncDiscover then -- 1808
-		refreshDiscover(false) -- 1839
-	else -- 1839
-		render() -- 1840
-	end -- 1840
-	return host -- 1841
+				catalogSyncing = false -- 1818
+				catalogStatus = success and (zh and "目录已更新" or "Catalog updated") or (zh and "刷新失败：" or "Refresh failed: ") .. (message or (zh and "请重试" or "Try again")) -- 1819
+				local selected = force and current() or (returnEntry or rememberedEntries[tab] or current()) -- 1820
+				local previousCount = #discover -- 1821
+				local refreshed = getDiscoverEntries() -- 1822
+				if success or #refreshed > 0 then -- 1822
+					discover = refreshed -- 1823
+				end -- 1823
+				discoverError = success and "" or (message ~= nil and message ~= "" and message or (zh and "资源目录同步失败" or "Catalog sync failed")) -- 1824
+				if not force and not projectIndexOpen then -- 1824
+					tab = resolveDiscoverRefreshTab( -- 1827
+						tab, -- 1827
+						userSelectedTab, -- 1827
+						previousCount, -- 1827
+						#discover, -- 1827
+						#____local -- 1827
+					) -- 1827
+				end -- 1827
+				if selected ~= nil then -- 1827
+					local location = resolveFeedLocation(____local, discover, selected) -- 1829
+					if location.tab == tab then -- 1829
+						index = location.index -- 1830
+					end -- 1830
+				end -- 1830
+				index = normalizeFeedIndex( -- 1832
+					index, -- 1832
+					#entries() -- 1832
+				) -- 1832
+				if transitioning ~= "play" and transitioning ~= "remix" then -- 1832
+					render() -- 1834
+				end -- 1834
+			end, -- 1816
+			force -- 1835
+		) -- 1835
+	end -- 1806
+	if syncDiscover then -- 1806
+		refreshDiscover(false) -- 1837
+	else -- 1837
+		render() -- 1838
+	end -- 1838
+	return host -- 1839
 end -- 111
 return ____exports -- 111

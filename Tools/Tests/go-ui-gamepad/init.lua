@@ -307,15 +307,18 @@ local function testFeed()
 	local feed = require("Dev.Mobile.Feed")
 	local project = {id = "fixture", title = "Fixture", kind = "local", installed = true,
 		description = ("A long game description.\n"):rep(16), workDir = "/fixture", fileName = "/fixture/init"}
+	local modeSwitches = 0
 	local host = feed.startMobileFeed({
 		getLocalEntries = function() return {project, {id = "second", title = "Second", kind = "local", workDir = "/second"}} end,
 		getDiscoverEntries = function() return {} end,
 		onPlay = function() end,
 		onRemix = function() end,
 		createProject = function() error("unexpected project creation") end,
-		onSwitchMode = function() end,
+		onSwitchMode = function() modeSwitches = modeSwitches + 1 end,
 	})
 	D.sleep(0.25)
+	press("b")
+	assert(modeSwitches == 0 and find(host, "mobile-feed-card-fixture"), "Back left the Feed")
 	press("leftstick")
 	for _, tag in ipairs({"mobile-feed-scene-toggle", "mobile-feed-settings"}) do
 		assert(G.selectGamepadNode(host, tag) and focus() == tag)
@@ -361,6 +364,12 @@ local function testFeed()
 		"mobile-project-create-language-lua", "mobile-project-create-submit", "mobile-project-create-cancel"})
 	press("b")
 	press("b")
+	assert(modeSwitches == 0, "Back switched to Classic UI")
+	press("back")
+	assert(G.selectGamepadNode(host, "mobile-ui-mode-switch"))
+	press("a")
+	assert(modeSwitches == 1, "Exit Go mode did not switch to Classic UI")
+	record("Feed: Back stays in Go mode, settings can exit it")
 	host:removeFromParent(true)
 end
 
