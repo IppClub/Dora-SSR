@@ -254,14 +254,12 @@ const setupAuth = async (): Promise<void> => {
 	const WrappedWebSocket = function (url: string | URL, protocols?: string | string[]) {
 		const socket = protocols ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
 		socket.addEventListener('close', event => {
-			if (!authRequired || event.code === 1000 || event.code === 1001) return;
-			// A transport failure is not evidence that pairing expired. The
-			// signed fetch wrapper requests pairing only on an actual HTTP 401.
-			void window.fetch(Service.addr('/info'), {
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ embedded: isNativeIDE() }),
-			}).catch(() => {});
+			if (!authRequired || event?.code === 1000 || event?.code === 1001) return;
+			void (async () => {
+				if (await refreshAuthRequired() !== true) return;
+				// Let the signed fetch validate the current session before requesting pairing.
+				await window.fetch(Service.addr('/run/status'), { method: 'POST', body: '{}' });
+			})().catch(() => {});
 		});
 		return socket;
 	} as unknown as typeof WebSocket;
