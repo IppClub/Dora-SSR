@@ -24,6 +24,7 @@ pub struct QueuedRenderItem3D {
 pub struct ViewRenderState {
 	pub view_proj: Mat4,
 	pub view_pos: Vec3,
+	pub flip_winding: bool,
 	pub frustum: Frustum,
 	pub frustum_culling: bool,
 	pub show_aabb: bool,
@@ -281,7 +282,12 @@ pub fn queue_visual(
 	true
 }
 
-pub fn set_view_state(view_id: bgfx_sys::bgfx_view_id_t, view_proj: Mat4, view_pos: Vec3) {
+pub fn set_view_state(
+	view_id: bgfx_sys::bgfx_view_id_t,
+	view_proj: Mat4,
+	view_pos: Vec3,
+	flip_winding: bool,
+) {
 	let frustum = Frustum::from_view_projection(&view_proj);
 	let mut states = view_states().lock().unwrap();
 	let frustum_culling = states
@@ -301,6 +307,7 @@ pub fn set_view_state(view_id: bgfx_sys::bgfx_view_id_t, view_proj: Mat4, view_p
 		ViewRenderState {
 			view_proj,
 			view_pos,
+			flip_winding,
 			frustum,
 			frustum_culling,
 			show_aabb,
@@ -319,6 +326,7 @@ pub fn set_view_frustum_culling(view_id: bgfx_sys::bgfx_view_id_t, enabled: bool
 			ViewRenderState {
 				view_proj: Mat4::IDENTITY,
 				view_pos: Vec3::ZERO,
+				flip_winding: false,
 				frustum: Frustum::from_view_projection(&Mat4::IDENTITY),
 				frustum_culling: enabled,
 				show_aabb: false,
@@ -338,6 +346,7 @@ pub fn set_view_show_aabb(view_id: bgfx_sys::bgfx_view_id_t, enabled: bool) {
 			ViewRenderState {
 				view_proj: Mat4::IDENTITY,
 				view_pos: Vec3::ZERO,
+				flip_winding: false,
 				frustum: Frustum::from_view_projection(&Mat4::IDENTITY),
 				frustum_culling: true,
 				show_aabb: enabled,
@@ -357,6 +366,7 @@ pub fn set_view_shadow_map_size(view_id: bgfx_sys::bgfx_view_id_t, size: u16) {
 			ViewRenderState {
 				view_proj: Mat4::IDENTITY,
 				view_pos: Vec3::ZERO,
+				flip_winding: false,
 				frustum: Frustum::from_view_projection(&Mat4::IDENTITY),
 				frustum_culling: true,
 				show_aabb: false,
@@ -389,8 +399,7 @@ pub fn render_view(view_id: bgfx_sys::bgfx_view_id_t) -> bool {
 		.filter_map(|item| collect_visual_item(item.visual, item.sort_key, &view_state, &mut stats))
 		.collect();
 	let collect_micros = collect_start.elapsed().as_micros() as u64;
-	let view_uniforms =
-		shader::prepare_view_uniforms(view_id, &view_state.view_proj, view_state.view_pos);
+	let view_uniforms = shader::prepare_view_uniforms(view_id, &view_state);
 	render_items_sorted(
 		view_id,
 		&view_uniforms,
@@ -584,8 +593,7 @@ fn render_node_internal(
 		.collect();
 	drop(visibility);
 	let collect_micros = collect_start.elapsed().as_micros() as u64;
-	let view_uniforms =
-		shader::prepare_view_uniforms(view_id, &view_state.view_proj, view_state.view_pos);
+	let view_uniforms = shader::prepare_view_uniforms(view_id, &view_state);
 	let mut result = render_items_sorted(
 		view_id,
 		&view_uniforms,
@@ -895,6 +903,7 @@ fn view_state(view_id: bgfx_sys::bgfx_view_id_t) -> ViewRenderState {
 		.unwrap_or(ViewRenderState {
 			view_proj: Mat4::IDENTITY,
 			view_pos: Vec3::ZERO,
+			flip_winding: false,
 			frustum: Frustum::from_view_projection(&Mat4::IDENTITY),
 			frustum_culling: true,
 			show_aabb: false,
@@ -1224,6 +1233,7 @@ mod tests {
 		ViewRenderState {
 			view_proj,
 			view_pos: Vec3::new(0.0, 0.0, 5.0),
+			flip_winding: false,
 			frustum: Frustum::from_view_projection(&view_proj),
 			frustum_culling: true,
 			show_aabb: false,

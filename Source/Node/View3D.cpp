@@ -24,7 +24,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #ifndef DORA_NO_RUST
 extern "C" {
-void dora_3d_set_view_state(uint16_t view_id, const float* view_proj, float eye_x, float eye_y, float eye_z);
+void dora_3d_set_view_state(uint16_t view_id, const float* view_proj, float eye_x, float eye_y, float eye_z, int32_t flip_winding);
 void dora_3d_set_view_frustum_culling(uint16_t view_id, int32_t enabled);
 void dora_3d_set_view_show_aabb(uint16_t view_id, int32_t enabled);
 void dora_3d_set_view_shadow_map_size(uint16_t view_id, uint16_t size);
@@ -304,7 +304,11 @@ void View3D::render3D(bgfx::ViewId viewId) {
 	Matrix flipX = Matrix::Indentity;
 	flipX.m[0] = -1.0f;
 	Matrix::mulMtx(viewProj, flipX, viewProj);
-	dora_3d_set_view_state(viewId, viewProj.m, eye.x, eye.y, eye.z);
+	// RenderTarget flips the projection vertically on GL to keep its texture
+	// upright when sampled. This also reverses the winding of scene triangles.
+	const auto renderer = bgfx::getRendererType();
+	const bool flipWinding = target && (renderer == bgfx::RendererType::OpenGL || renderer == bgfx::RendererType::OpenGLES);
+	dora_3d_set_view_state(viewId, viewProj.m, eye.x, eye.y, eye.z, flipWinding);
 	dora_3d_set_view_frustum_culling(viewId, SharedView.isFrustumCulling() ? 1 : 0);
 	dora_3d_set_view_show_aabb(viewId, _showAABB ? 1 : 0);
 	dora_3d_set_view_shadow_map_size(viewId, _shadowMapSize);

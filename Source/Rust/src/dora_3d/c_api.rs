@@ -94,11 +94,17 @@ pub extern "C" fn dora_3d_set_view_state(
 	eye_x: f32,
 	eye_y: f32,
 	eye_z: f32,
+	flip_winding: i32,
 ) {
 	let Some(view_proj) = read_mat4(view_proj) else {
 		return;
 	};
-	renderer3d::set_view_state(view_id, view_proj, Vec3::new(eye_x, eye_y, eye_z));
+	renderer3d::set_view_state(
+		view_id,
+		view_proj,
+		Vec3::new(eye_x, eye_y, eye_z),
+		flip_winding != 0,
+	);
 }
 
 #[no_mangle]
