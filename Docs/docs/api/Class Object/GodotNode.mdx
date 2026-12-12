@@ -4,6 +4,8 @@
 
 &emsp;&emsp;Creates a [GodotNode](/docs/api/Class/GodotNode) from a Godot project directory or exported `.pck` file.
 
+Before loading a source project, the node checks its import outputs. If supported assets need importing, Dora prepares or repairs a runnable copy in `.godot/dora-project/` without changing the source files. Watch `running` and `lastError` for the asynchronous startup result. The project directory must be writable when import is needed. Exported `.pck` files load directly.
+
 ## getUnsupportedReason
 
 ```tl

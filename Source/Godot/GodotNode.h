@@ -81,6 +81,7 @@ protected:
 	GodotNode(String projectPath, String sceneFile, int width, int height, int buffers = 3);
 
 private:
+	bool startRuntime();
 	void setupInput();
 	void sendPointerButton(double x, double y, int button, bool pressed, bool doubleClick);
 	void sendWheel(double x, double y, const SDL_Event& event);
@@ -92,7 +93,8 @@ private:
 
 	std::string _project, _scene, _lastError;
 	int _pixelWidth, _pixelHeight, _buffers;
-	bool _running = false, _paused = false;
+	bool _running = false, _paused = false, _closingRuntime = false;
+	std::shared_ptr<bool> _projectStartCancelled;
 	std::shared_ptr<GodotSession> _session;
 	std::shared_ptr<GodotUnloadState> _unload = std::make_shared<GodotUnloadState>();
 	friend class GodotSession;

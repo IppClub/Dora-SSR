@@ -8958,6 +8958,7 @@ interface GodotNodeClass {
     getUnsupportedReason(this: void): string;
     /**
      * Creates a GodotNode. Requires a matching Godot runtime in the Dora package.
+     * During startup, source projects with missing import outputs are prepared asynchronously in a writable project directory.
      * @param projectPath Project directory containing project.godot, or an exported .pck file; resolved through Dora Content.
      * @param sceneFile Scene path such as "res://main.tscn"; omitted or empty selects the project main scene.
      * @param width Output width in pixels, an integer from 1 to 8192. Default: 640.

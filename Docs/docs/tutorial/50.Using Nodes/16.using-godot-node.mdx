@@ -23,11 +23,12 @@ MyDoraGame/
     └── main.gd
 ```
 
+### Load directly with GodotNode
+
 Replace the contents of `init.lua` with the following and choose **Run**.
 
 ```lua title="init.lua"
 local Dora = require("Dora")
-local json = require("json")
 
 local reason = Dora.GodotNode.getUnsupportedReason()
 assert(reason == "", reason)
@@ -68,35 +69,51 @@ end
 
 local projectFile = Dora.Content:getFullPath("GodotGame/project.godot")
 local sourceProject = Dora.Path:getPath(projectFile)
-Dora.thread(function()
-    Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
-        if not available then
-            print("Godot import error: " .. result)
-            return
-        end
+startGame(sourceProject)
+```
 
-        local imported, decodeError = json.decode(result)
-        if not imported then
-            print("Godot import error: " .. tostring(decodeError))
-            return
-        end
-        if not imported.success then
-            print(imported.message or "Godot project import failed")
-            return
-        end
+Dora resolves `GodotGame/project.godot` through its resource search paths. When the node finds missing import outputs, it prepares or repairs a runnable copy under `.godot/dora-project/` and then starts the scene.
 
-        startGame(imported.project)
-    end, function(completed, total)
-        print(string.format("Godot import: %d/%d resources", completed, total))
-    end)
+On successful creation, `GodotNode(...)` returns the node immediately. Lua code continues to run while the project loads, and the node has no game image yet. Wait until `game.running` is `true` before forwarding input to the game. If startup fails, check `game.lastError`.
+
+The empty scene argument uses the main scene from `project.godot`. To choose another scene, pass a path such as `res://levels/demo.tscn`. The last three arguments set the output width, height and texture buffer count.
+
+If the project needs a format or custom importer that Dora does not support, import the assets in a compatible Godot editor first. GodotNode can use the completed editor cache directly.
+
+### Import first and show progress
+
+To show a loading screen or handle import errors before creating the node, keep the setup above and replace the final `startGame(sourceProject)` line with this block.
+
+```lua
+local json = require("json")
+local progress = assert(Dora.Label("sarasa-mono-sc-regular", 28))
+progress.text = "Preparing Godot assets…"
+progress:addTo(Dora.Director.ui)
+
+Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
+    if not progress.parent then return end
+    if not available then
+        progress.text = "Godot import error: " .. result
+        return
+    end
+
+    local imported, decodeError = json.decode(result)
+    if not imported or not imported.success then
+        local message = imported and imported.message or decodeError
+        progress.text = "Godot import error: " .. tostring(message or "Invalid import result")
+        return
+    end
+
+    progress:removeFromParent()
+    startGame(imported.project)
+end, function(completed, total)
+    if progress.parent then
+        progress.text = string.format("Importing Godot assets %d / %d", completed, total)
+    end
 end)
 ```
 
-Dora resolves `GodotGame/project.godot` through its resource search paths. `importProjectAsync` prepares a runnable copy under the source project's `.godot/dora-project/` and reuses a valid cache. Check both the callback's availability flag and the decoded `success` field, then pass the returned `project` directory to `GodotNode`. The top-level entry schedules the import with `Dora.thread()`. The optional progress callback prints the number of processed resources out of the total. Omit it to receive progress through the global `GodotProjectImportProgress` event. A cached import can finish without a progress update. The completion callback creates the node once the import succeeds.
-
-The empty scene argument uses the main scene from `project.godot`. To choose another scene, pass a path such as `res://levels/demo.tscn`. The last three arguments set the output width, height and texture buffer count. Wait for `game.running` before forwarding input programmatically.
-
-If the project needs a format or custom importer that Dora does not support, import the assets in a compatible Godot editor. With a valid import cache, replace the import block at the end of the example with `startGame(sourceProject)`, keeping the two lines that resolve `sourceProject`.
+The progress callback updates the on-screen label with the number of resources processed. A cache hit may complete without a progress callback. After a successful import, the prepared path is passed to the same `startGame` function. If you omit the progress callback, Dora emits the global `GodotProjectImportProgress` event instead.
 
 ## Fit GodotNode to the screen
 
