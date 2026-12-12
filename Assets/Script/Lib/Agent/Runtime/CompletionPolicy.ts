@@ -15,8 +15,11 @@ export function getAuthoredCompletionBlocker(state: AuthoredCompletionState): st
 	if (state.unbuiltEdits === true) {
 		return "authored source changes are still unbuilt; call build for the affected project before completing";
 	}
-	if (state.buildRepairPending === true || (state.hasBuilt === true && state.lastBuildSucceeded === false)) {
+	if (state.buildRepairPending === true) {
 		return "the latest project build failed; repair the reported authored-file diagnostics and complete a successful build before completing";
+	}
+	if (state.hasBuilt === true && state.lastBuildSucceeded === false) {
+		return "the latest project build did not succeed; resolve the reported build failure and retry without editing source unless the compiler reported source diagnostics";
 	}
 	return undefined;
 }

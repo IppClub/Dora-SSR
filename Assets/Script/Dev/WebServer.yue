@@ -2762,14 +2762,21 @@ compilerDefaultLib = -> Path compilerDeclarationRoot!, "Dora.d.ts"
 collectTSVirtualFiles = (sourceRoot) ->
 	files = []
 	seen = {}
+	loaded = {}
+	-- Give each slice its own budget. The first callback of a frame may
+	-- already be past 4 ms, especially on a handheld running at 30 FPS.
+	sliceStarted = App.runningTime
 	addFile = (file, moduleName = nil, virtualFile = nil) ->
-		-- The compiler gathers hundreds of files on the engine scheduler.
-		sleep! if App.elapsedTime >= 0.004
 		targetFile = virtualFile or file
 		if entry := seen[targetFile]
 			entry.moduleName = moduleName if moduleName and moduleName ~= ""
 			return
-		if content := Content\load file
+		if App.runningTime - sliceStarted >= 0.004
+			sleep!
+			sliceStarted = App.runningTime
+		if loaded[file] == nil
+			loaded[file] = Content\load(file) or false
+		if content := loaded[file]
 			entry = file: targetFile, :content
 			entry.sourcePath = file if virtualFile and Path\getExt(file) == "ts" and Path\getExt(Path\getName(file)) == "d"
 			entry.moduleName = moduleName if moduleName and moduleName ~= ""
@@ -2855,13 +2862,13 @@ probeWebIDECompiler = (isCancelled) ->
 			if res := json.decode event.msg
 				if res.name == "TranspileTSProbe" and res.id == requestId
 					responses += 1
-					ready = ready or res.success == true
+					ready = ready or (res.success == true and res.httpSnapshot == true)
 					done = ready or responses >= expectedResponses
 	emit "AppWS", "Send", json.encode name: "TranspileTSProbe", id: requestId
 	deadline = App.runningTime + 5
-	wait -> done or HttpServer.wsConnectionCount == 0 or generation ~= webIDEConnectionGeneration or App.runningTime >= deadline or (isCancelled and isCancelled!)
+	wait -> done or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
 	listener\removeFromParent!
-	ready = ready and generation == webIDEConnectionGeneration and HttpServer.wsConnectionCount > 0
+	ready = ready and HttpServer.wsConnectionCount > 0
 	webIDECompilerReady = ready if generation == webIDEConnectionGeneration
 	ready
 
@@ -2877,20 +2884,63 @@ compilerConnectionListener\gslot "AppWS", (event) ->
 
 transpileTSFileWithWebIDE = do
 	tsBuildRequestId = 0
+	webIDECompilerJobs = {}
+	snapshotIds = setmetatable {}, __mode: "k"
+	previousSnapshot = nil
+	packFiles = (files, base) ->
+		contents, contentIds, entries = {}, {}, {}
+		for entry in *files
+			{:file, :content, :moduleName, :sourcePath} = entry
+			if base and base[file] == content
+				entries[] = :file, :moduleName, :sourcePath, unchanged: true
+				continue
+			index = contentIds[content]
+			unless index
+				index = #contents + 1
+				contents[index] = content
+				contentIds[content] = index
+			entries[] = :file, :moduleName, :sourcePath, :index
+		return { :contents, :entries }
+	-- Multi-megabyte snapshots must not block IDE control messages on WebSocket.
+	HttpServer\post "/ts/compiler-job", (req): success: false, message: "TypeScript compiler job expired" ->
+		switch req when {body: {:id}}
+			if job := type(id) == "string" and webIDECompilerJobs[id]
+				return job unless req.body.packed == true
+				response = {}
+				for key, value in pairs job
+					response[key] = value unless key == "files"
+				base = nil
+				if previousSnapshot and req.body.previous == previousSnapshot.id and job.projectRoot == previousSnapshot.root
+					base = previousSnapshot
+				response.packedFiles = packFiles job.files, base and base.files
+				response.packedFiles.baseId = base and base.id
+				byPath = {}
+				for entry in *job.files
+					byPath[entry.file] = entry.content
+				previousSnapshot = id: snapshotIds[job.files], root: job.projectRoot, files: byPath
+				return response
 	(file, content, sourceRoot, files, isCancelled) ->
 		unless probeWebIDECompiler isCancelled
 			if isCancelled and isCancelled!
 				return success: false, :file, message: "build canceled", interrupted: true
-			return success: false, :file, message: "TypeScript transpiler is not ready", failureKind: "tool"
+			return success: false, :file, message: "Web IDE TypeScript compiler is not ready; reload the IDE and retry", failureKind: "tool"
 		tsBuildRequestId += 1
 		requestId = "server-build-#{tsBuildRequestId}"
+		snapshotIds[files] or= requestId
 		done = false
 		result = nil
+		phase = "receiving the source snapshot"
+		deadline = App.runningTime + 90
+		webIDECompilerJobs[requestId] = success: true, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, :luaRuntimeModules, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
+		close _ = <close>: -> webIDECompilerJobs[requestId] = nil
 		listener = Node!
 		listener\gslot "AppWS", (event) ->
 			if event.type == "Receive"
 				if res := json.decode event.msg
-					if res.name == "TranspileTS" and res.id == requestId
+					if res.id == requestId and res.name == "TranspileTSStarted" and phase == "receiving the source snapshot"
+						phase = "compiling TypeScript"
+						deadline = App.runningTime + 30
+					if not done and res.name == "TranspileTS" and res.id == requestId
 						if res.success and type(res.luaCode) == "string" and res.luaCode\match "%S"
 							luaFile = Path\replaceExt file, "lua"
 							result = if Content\save luaFile, res.luaCode
@@ -2900,15 +2950,18 @@ transpileTSFileWithWebIDE = do
 						else
 							result = success: false, :file, message: res.message or "Compiler returned no Lua output", failureKind: if res.success then "tool" else res.failureKind
 						done = true
-		emit "AppWS", "Send", json.encode name: "TranspileTS", id: requestId, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, :luaRuntimeModules, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
-		deadline = App.runningTime + 30
+		emit "AppWS", "Send", json.encode name: "TranspileTS", id: requestId, snapshotViaHttp: true, snapshotId: snapshotIds[files], :file
 		wait -> done or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
 		listener\removeFromParent!
 		unless done
 			webIDECompilerReady = false
 			if isCancelled and isCancelled!
 				return success: false, :file, message: "build canceled", interrupted: true
-			return success: false, :file, message: "TypeScript transpile timed out or Web IDE disconnected", failureKind: "tool"
+			message = if HttpServer.wsConnectionCount == 0
+				"Web IDE disconnected during TypeScript build"
+			else
+				"Web IDE TypeScript build timed out while #{phase}"
+			return success: false, :file, :message, failureKind: "tool"
 		result
 
 const compilerReadyTimeout = 15

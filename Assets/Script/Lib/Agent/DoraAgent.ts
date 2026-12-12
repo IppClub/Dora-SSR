@@ -870,6 +870,8 @@ async function executeToolActionWithGuidance(shared: AgentShared, action: AgentA
 		} else {
 			guidance.push("The last build reported authored-file diagnostics. Prefer a narrow source repair, then build again.");
 		}
+	} else if (action.tool === "build" && shared.workflow.lastBuildSucceeded === false) {
+		guidance.push("The build returned no authored-file diagnostics. Address the reported build or compiler availability problem before retrying; do not edit source based only on this failure.");
 	}
 	if (
 		action.tool === "build"

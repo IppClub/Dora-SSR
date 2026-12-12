@@ -68,9 +68,21 @@ try {
 		const message = JSON.parse(typeof data === 'string' ? data : await data.text());
 		if (message.name === 'TranspileTSProbe') {
 			probes++;
-			socket.send(JSON.stringify({ name: message.name, id: message.id, success: probeMode === 'ready' }));
+			socket.send(JSON.stringify({ name: message.name, id: message.id, success: probeMode === 'ready', httpSnapshot: true }));
 		} else if (message.name === 'TranspileTS') {
 			builds++;
+			assert.equal(message.snapshotViaHttp, true);
+			assert.equal(message.files, undefined);
+			const job = await post('/ts/compiler-job', { id: message.id });
+			assert.equal(job.success, true);
+			assert.ok(job.files.some(file => file.file === join(root, 'math.ts')));
+			const packed = await post('/ts/compiler-job', { id: message.id, packed: true });
+			assert.equal(packed.success, true);
+			const math = packed.packedFiles.entries.find(file => file.file === join(root, 'math.ts'));
+			assert.equal(packed.packedFiles.contents[math.index - 1], 'export const value = 42;\n');
+			const delta = await post('/ts/compiler-job', { id: message.id, packed: true, previous: message.snapshotId });
+			assert.equal(delta.packedFiles.baseId, message.snapshotId);
+			assert.equal(delta.packedFiles.entries.find(file => file.file === join(root, 'math.ts')).unchanged, true);
 			// Deliberately malformed success must fall back to the real WebView.
 			socket.send(JSON.stringify({ name: message.name, id: message.id, success: true, luaCode: '' }));
 		}
