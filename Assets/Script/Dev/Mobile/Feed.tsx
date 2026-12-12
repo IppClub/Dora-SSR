@@ -1696,9 +1696,7 @@ onBack: () => {
 	else if (projectIndexOpen) { projectIndexOpen = false; render(); }
 	else if (createInput.isFocused()) blurCreateInput();
 	else if (createOpen) closeCreate();
-	else if (settingsOpen) {
-		closeSettings();
-	} else switchMode();
+	else if (settingsOpen) closeSettings();
 },
 onActivate: (target) => {
 	if (target.tag === "mobile-project-create-input") target.emit("GamepadActivate");
