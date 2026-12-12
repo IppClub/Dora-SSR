@@ -530,6 +530,7 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
 }
 }
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node) { return std::make_shared<GLSession>(node); }
+bool isGodotGLClientReserved() { return clientReserved.load(); }
 std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content) {
     if(!loadAPI()) return {false,loaderError};
     DoraGodotConfig config{sizeof(config),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};

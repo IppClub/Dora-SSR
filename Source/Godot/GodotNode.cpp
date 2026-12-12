@@ -23,6 +23,7 @@
 NS_DORA_BEGIN
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
 std::shared_ptr<GodotSession> createGodotMetalSession(GodotNode *node);
+bool isGodotMetalClientReserved();
 void shutdownGodotMetalRuntime();
 std::pair<bool,std::string> callGodotMetalService(int,const std::string &,const std::string &,const std::string &);
 std::string godotMetalUnsupportedReason();
@@ -30,15 +31,18 @@ std::string godotMetalUnsupportedReason();
 #elif BX_PLATFORM_WINDOWS
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
 std::shared_ptr<GodotSession> createGodotD3D12Session(GodotNode *node);
+bool isGodotD3D12ClientReserved();
 void shutdownGodotD3D12Runtime();
 std::pair<bool,std::string> callGodotD3D12Service(int,const std::string &,const std::string &,const std::string &);
 #elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
+bool isGodotGLClientReserved();
 void shutdownGodotGLRuntime();
 std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
 #endif
 #elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
+bool isGodotGLClientReserved();
 void shutdownGodotGLRuntime();
 std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
 #endif
@@ -49,6 +53,9 @@ std::atomic<bool> runtimeShutdownRequired{false};
 std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
 uint64_t preparedGodotGeneration = 0;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+// Claim node startup before the importer has its first scheduler turn. Once
+// startup reaches the renderer, the backend owns the reservation until close.
+std::weak_ptr<bool> pendingRuntimeStart;
 struct ProjectImportRequest {
     std::string directory;
     std::function<void(bool, std::string)> callback;
@@ -308,25 +315,30 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     std::string project=projectPath.toString();
     if (!validateGodotProject(project,width,height,buffers)) return nullptr;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    if (auto pending = pendingRuntimeStart.lock(); pending && !*pending) return nullptr;
     if (auto active = activeProjectImport.lock(); active && (!active->isCancelled() || !SharedContent.isFolder(project))) {
         Error("GodotNode: a Godot project import is in progress");
         return nullptr;
     }
 #endif
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
+    if (isGodotMetalClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::Metal) {
         Error("GodotNode: Metal renderer required on Apple platforms"); return nullptr;
     }
 #elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
+    if (isGodotGLClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL && bgfx::getRendererType()!=bgfx::RendererType::OpenGLES) {
         Error("GodotNode: EGL OpenGL/OpenGLES renderer required on Linux/Android"); return nullptr;
     }
 #elif BX_PLATFORM_WINDOWS
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    if (isGodotD3D12ClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::Direct3D12) {
         Error("GodotNode: this Windows host requires the D3D12 renderer"); return nullptr;
     }
 #elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+    if (isGodotGLClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL) {
         Error("GodotNode: this Windows host requires the WGL renderer"); return nullptr;
     }
@@ -408,6 +420,7 @@ vec4 a_color0 : COLOR0;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     if (SharedContent.isFolder(_project)) {
         auto cancelled = _projectStartCancelled = std::make_shared<bool>(false);
+        pendingRuntimeStart = cancelled;
         importProject(_project, [node = WRef<GodotNode>(this), cancelled, unload = _unload](bool available, std::string reply) {
             auto* target = node.get();
             if (target) target->_projectStartCancelled.reset();
