@@ -65,6 +65,8 @@ interface MobileFeedOptions {
 		language: MobileProjectLanguage,
 	) => { success: true; entry: FeedEntry } | { success: false; error: string };
 	onSwitchMode?: (this: void) => void;
+	onShutdown?: (this: void) => void;
+	deleteProject?: (this: void, entry: FeedEntry) => boolean;
 	onOpenWebIDE?: (this: void) => void;
 	prepare: (this: void, entry: FeedEntry, repairIncomplete: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { fileName: string; workDir: string }, message?: string, repairable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
 	sync?: (this: void, entry: FeedEntry, force: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { workDir: string }, message?: string, forceable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
@@ -115,6 +117,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const prepare = options.prepare;
 	const syncDiscover = options.syncDiscover;
 	const canShare = App.platform !== PlatformType.Web;
+	const canShutdown = App.platform === PlatformType.Linux || App.platform === PlatformType.Windows || App.platform === PlatformType.macOS;
 	let zh = string.match(App.locale, "^zh")[0] !== undefined;
 	let tab: FeedTab = "local";
 	let index = 0;
@@ -131,6 +134,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let syncConfirmation: FeedEntry | undefined;
 	let syncFailure = "";
 	let managementOpen = false;
+	let deleteConfirmation: FeedEntry | undefined;
+	let deleteFailed = false;
 	let catalogSyncing = false;
 	let catalogStatus = "";
 	let catalogStatusView: ((message: string) => void) | undefined;
@@ -201,6 +206,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let settingsOverlay: Node.Type | undefined;
 	let mountSettings: (() => void) | undefined;
 	const openSettings = () => {
+		if (managementOpen) return;
 		cancelGuide();
 		settingsOverlay?.removeFromParent(true);
 		settingsOpen = true;
@@ -500,7 +506,36 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		prepareStatus = zh ? "正在中断下载…" : "Canceling download…";
 		render();
 	};
-	const closeManagement = () => { managementOpen = false; render(); };
+	const closeManagement = () => {
+		managementOpen = false;
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		render();
+	};
+	const cancelDelete = () => {
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		render();
+	};
+	const confirmDelete = () => {
+		const target = deleteConfirmation;
+		if (!target || !managementOpen || !isActive() || !host.visible || HttpServer.wsConnectionCount > 0) return;
+		if (!options.deleteProject?.(target)) {
+			deleteFailed = true;
+			render();
+			return;
+		}
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		managementOpen = false;
+		returnEntry = undefined;
+		rememberedEntries.local = undefined;
+		rememberedEntryKey = "";
+		local = getLocalEntries();
+		discover = getDiscoverEntries();
+		index = math.min(index, math.max(0, local.length - 1));
+		render();
+	};
 	const openManagement = () => {
 		const item = current();
 		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || item === undefined || item.kind !== "local"
@@ -727,14 +762,15 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const gestureHintY = bottom + 18;
 
 		const canSync = item?.kind === "local" && item.resource !== undefined && options.sync !== undefined;
-		const canManage = item?.kind === "local" && (canShare || canSync);
+		const canDelete = item?.kind === "local" && !!item.workDir && !!item.fileName && options.deleteProject !== undefined;
+		const canManage = item?.kind === "local" && (canShare || canSync || canDelete);
 		const actionHeight = 44;
 		const actionFontSize = math.floor(15 * mobileFontScale);
 		const actionGap = 6;
 		const actionWidth = math.min(106, math.floor((infoWidth - actionGap * (canManage ? 2 : 1)) / (canManage ? 3 : 2)));
 		const pages = visibleFeedPages(index, data.length, tab);
 		const headerRenderOrder = 1000;
-		const settingsActions = [
+		const settingsActions: {tag: string; icon: Parameters<typeof GoIcon>[0]["name"]; text: string; run: (this: void) => void}[] = [
 			{ tag: "mobile-agent-config", icon: "settings" as const, text: zh ? "Agent 配置" : "Agent settings", run: openAgentConfig },
 			...(options.onOpenWebIDE ? [{ tag: "mobile-web-ide", icon: "code" as const, text: "Web IDE", run: options.onOpenWebIDE }] : []),
 			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: openProjectIndex },
@@ -742,7 +778,14 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			{ tag: "mobile-engine-update", icon: "up" as const, text: updateAvailable ? (zh ? "引擎更新" : "Engine update") : (zh ? "检查更新" : "Check for updates"), run: openUpdate },
 			...(options.onSwitchMode ? [{ tag: "mobile-ui-mode-switch", icon: "exit" as const, text: zh ? "退出 Go 模式" : "Exit Go mode", run: switchMode }] : []),
 		];
-		const settingsHeight = 12 + settingsActions.length * 48;
+		const onShutdown = options.onShutdown;
+		if (canShutdown && onShutdown) settingsActions.push({
+			tag: "mobile-engine-shutdown", icon: "close", text: zh ? "关闭引擎" : "Quit engine", run: () => {
+				if (isActive() && host.visible && HttpServer.wsConnectionCount === 0) onShutdown();
+			},
+		});
+		const settingsRowHeight = math.max(26, math.min(48, math.floor((usableHeight - 76) / settingsActions.length)));
+		const settingsHeight = 12 + settingsActions.length * settingsRowHeight;
 
 
 		const feedInputBlocked = () => isMobileLLMOpen() || updatePanel !== undefined || packagePanel !== undefined ||
@@ -1231,12 +1274,14 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						</node>
 					</node>
 
-					{managementOpen && canManage && item ? (() => {
+					{managementOpen && !deleteConfirmation && canManage && item ? (() => {
 						const menuWidth = math.min(208, infoWidth);
 						const actions = [
 							...(canShare ? [{ tag: "mobile-feed-share", text: zh ? "分享作品" : "Share game", action: () => { closeManagement(); openPackage("share"); } }] : []),
 							...(canSync ? [{ tag: "mobile-feed-sync", text: zh ? "同步上游" : "Sync upstream", action: () => { managementOpen = false; synchronize(item, false); } }] : []),
 						];
+						if (canDelete) actions.push({tag: "mobile-feed-delete", text: zh ? "删除作品" : "Delete game",
+							action: () => { deleteConfirmation = item; render(); }});
 						const menuPadding = 12;
 						const actionGap = 8;
 						const menuHeight = menuPadding * 2 + actions.length * 48 + (actions.length - 1) * actionGap;
@@ -1248,7 +1293,28 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(menuWidth, menuHeight, 16)} fillColor={colors.panelRaised} borderWidth={goTheme.borderWidth / 2} borderColor={colors.border} /></draw-node>
 								{actions.map((action, i) => <OverlayActionButton key={action.tag} tag={action.tag} x={menuPadding}
 									y={menuHeight - menuPadding - 48 - i * (48 + actionGap)} width={menuWidth - menuPadding * 2}
-									text={action.text} fontSize={15} onTapped={action.action} />)}
+									text={action.text} fontSize={15} danger={action.tag === "mobile-feed-delete"} onTapped={action.action} />)}
+							</node>
+						</node>;
+					})() : undefined}
+					{deleteConfirmation && managementOpen ? (() => {
+						const panelWidth = math.min(400, usableWidth - 24);
+						const panelHeight = 166;
+						const buttonWidth = (panelWidth - 52) / 2;
+						return <node tag="mobile-feed-delete-confirmation" order={2000} renderOrder={2000} renderGroup={true}
+							width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={() => {}}>
+							<draw-node><rect-shape centerX={width / 2} centerY={height / 2} width={width} height={height} fillColor={0xd00a0a0b} /></draw-node>
+							<node x={left + (usableWidth - panelWidth) / 2} y={bottom + (usableHeight - panelHeight) / 2} anchorX={0} anchorY={0}>
+								<RoundedSurface width={panelWidth} height={panelHeight} radius={16} fillColor={goTheme.panel} renderOrder={1} />
+								<label x={20} y={128} anchorX={0} fontName={fontName} fontSize={19} color3={goTheme.text}
+									text={zh ? "删除本地作品？" : "Delete local game?"} renderOrder={2} />
+								<label x={20} y={94} anchorX={0} fontName={fontName} fontSize={14} textWidth={panelWidth - 40}
+									color3={deleteFailed ? goTheme.danger : goTheme.muted}
+									text={deleteFailed ? (zh ? "删除失败，请重试。" : "Could not delete the game. Try again.") : conciseDescription(deleteConfirmation.title, 48)} renderOrder={2} />
+								<OverlayActionButton tag="mobile-feed-delete-cancel" x={20} width={buttonWidth}
+									text={zh ? "取消" : "Cancel"} onTapped={cancelDelete} />
+								<OverlayActionButton tag="mobile-feed-delete-accept" x={32 + buttonWidth} width={buttonWidth}
+									text={zh ? "删除" : "Delete"} danger={true} onTapped={confirmDelete} />
 							</node>
 						</node>;
 					})() : undefined}
@@ -1560,15 +1626,15 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						shadow={true}
 					/>
 					{settingsActions.map((action, i) => (
-						<node tag={action.tag} x={6} y={settingsHeight - 48 * (i + 1)}
-							width={162} height={42} anchorX={0} anchorY={0}
+						<node tag={action.tag} x={6} y={settingsHeight - settingsRowHeight * (i + 1)}
+							width={162} height={settingsRowHeight - 6} anchorX={0} anchorY={0}
 							touchEnabled={true} swallowTouches={true} onMount={pressFeedback}
 							onTapped={() => {
 								closeSettings(true);
 								action.run();
 							}}>
-							<GoIcon name={action.icon} x={10} y={12} size={18} />
-							<label x={38} y={21} anchorX={0} fontName={fontName} fontSize={13}
+							<GoIcon name={action.icon} x={10} y={(settingsRowHeight - 24) / 2} size={18} />
+							<label x={38} y={(settingsRowHeight - 6) / 2} anchorX={0} fontName={fontName} fontSize={13}
 								text={action.text} color3={goTheme.text} alignment={TextAlign.Left} />
 						</node>
 					))}
@@ -1624,6 +1690,7 @@ onScroll: (amount) => {
 },
 onBack: () => {
 	if (preparing) cancelPrepare();
+	else if (deleteConfirmation && managementOpen) cancelDelete();
 	else if (managementOpen) closeManagement();
 	else if (syncConfirmation) dismissSyncConfirmation();
 	else if (projectIndexOpen) { projectIndexOpen = false; render(); }
@@ -1678,6 +1745,8 @@ onButton: (button) => {
 if (setting === "Locale") {
 	const activeEntry = current();
 	managementOpen = false;
+	deleteConfirmation = undefined;
+	deleteFailed = false;
 	zh = string.match(App.locale, "^zh")[0] !== undefined;
 	local = getLocalEntries();
 	discover = getDiscoverEntries();
@@ -1690,6 +1759,7 @@ if (setting === "Locale") {
 	host.onAppEvent((event) => {
 if (event === "BackButton") {
 	if (preparing) cancelPrepare();
+	else if (deleteConfirmation && managementOpen) cancelDelete();
 	else if (managementOpen) closeManagement();
 	else if (syncConfirmation) dismissSyncConfirmation();
 	else if (settingsOpen) {
@@ -1713,6 +1783,8 @@ packagePanel = undefined;
 	host.slot("RestoreFeedEntry", (entry: FeedEntry) => {
 if (!isActive() || HttpServer.wsConnectionCount > 0) return;
 managementOpen = false;
+deleteConfirmation = undefined;
+deleteFailed = false;
 returnEntry = entry;
 local = getLocalEntries();
 discover = getDiscoverEntries();

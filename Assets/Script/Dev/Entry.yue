@@ -1311,6 +1311,11 @@ displayWindowFlags = $WindowFlag(
 	AlwaysAutoResize
 	NoFocusOnAppearing
 )
+shutdownEngine = ->
+	allClear!
+	App.devMode = false
+	App\shutdown!
+
 -- Keyboard-focus and footer initialization state belong to this UI instance.
 footerWindow = do
 	gamepadInputWindowFlags = $WindowFlag(
@@ -1341,9 +1346,7 @@ footerWindow = do
 				-- With no project running, keep the browser runtime alive.
 				stop!
 			else
-				allClear!
-				App.devMode = false
-				App\shutdown!
+				shutdownEngine!
 		do
 			ctrl = Keyboard\isKeyPressed "LCtrl"
 			if ctrl and Keyboard\isKeyDown "Q"
@@ -1948,6 +1951,27 @@ startMobileUI = ->
 				return path
 			App\takeReceivedFile!
 		onSwitchMode: -> allEntries.mobileControl.pendingUIMode = false if HttpServer.wsConnectionCount == 0
+		onShutdown: shutdownEngine
+		deleteProject: (entry) ->
+			return false unless HttpServer.wsConnectionCount == 0 and entry.kind == "local"
+			-- Only move a current, scanned project, never a path supplied by the catalog.
+			for game in *gamesInDev
+				path = game.projectPath
+				continue unless path == entry.workDir and game.fileName == entry.fileName
+				root = Path\resolveWithin Content.writablePath, Content.writablePath
+				resolved = Path\resolveWithin path, Content.writablePath
+				return false if resolved == "" or resolved == root or not Content\isdir path
+				return false if Path\resolveWithin(resolved, Content.assetPath) ~= ""
+				trash = Path Content.writablePath, ".trash"
+				-- Never follow an existing trash directory outside the workspace.
+				target = Path trash, "#{os.time!}-#{math.random 100000, 999999}-#{Path\getFilename path}"
+				return false if Path\resolveWithin(target, Content.writablePath) == ""
+				return false unless Content\isdir(trash) or Content\mkdir trash
+				return false if Content\exist target
+				return false unless Content\move path, target
+				updateEntries!
+				return true
+			false
 		onCurrentEntryChanged: rememberMobileFeedEntry
 		getLocalEntries: (importedProjectPath) ->
 			dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath
