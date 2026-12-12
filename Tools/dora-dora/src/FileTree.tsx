@@ -370,7 +370,8 @@ export default memo(function FileTree(props: FileTreeProps) {
 	}, [multiSelectMode, batchTargetMode, visibleTreeData]);
 	const [viewport, setViewport] = useState({ height: 1, width: 0, font: "14px sans-serif" });
 	const treeViewportHeight = Math.max(1, viewport.height - 20); // Tree padding: 10px on each side.
-	const treeViewportWidth = Math.max(0, viewport.width - 20);
+	// Keep horizontal wheel support enabled when the empty tree first mounts.
+	const treeViewportWidth = Math.max(1, viewport.width - 20);
 	useEffect(() => {
 		const container = scrollContainerRef.current;
 		if (!container) return;
