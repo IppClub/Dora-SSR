@@ -97,7 +97,10 @@ export async function importRepository(repository: Repository, operation: Import
 		operation.phase = "clone";
 		const command = `clone --depth 1 --no-tags --read-timeout 5m ${commit ? "--revision " + commit + " " : ""}${quoteGitArgument(url)} ${quoteGitArgument(Path.getFilename(temporary))}`;
 		const options = {
-			timeout: false,
+			// The clone must not hang forever on "waiting for git transfer
+			// data" stalls; cap it at 30 minutes so the failure path (and the
+			// retryable re-clone below) can run.
+			timeout: 1800,
 			isCanceled: () => operation.canceled,
 			onStatus: (status: GitOperationStatus) => { operation.status = status; },
 		} as const;
