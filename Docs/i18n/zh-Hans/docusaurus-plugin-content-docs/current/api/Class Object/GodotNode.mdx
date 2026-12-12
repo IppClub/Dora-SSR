@@ -4,6 +4,8 @@
 
 &emsp;&emsp;从 Godot 项目目录或导出的 `.pck` 文件创建 [GodotNode](/docs/api/Class/GodotNode)。
 
+加载源码工程前，节点会检查资源导入产物。如果支持的资源需要导入，Dora 会在 `.godot/dora-project/` 中准备或修复可运行副本，保留原始工程文件。通过 `running` 和 `lastError` 查看异步启动结果。需要导入时，工程目录必须可写。导出的 `.pck` 会直接加载。
+
 ## getUnsupportedReason
 
 ```tl

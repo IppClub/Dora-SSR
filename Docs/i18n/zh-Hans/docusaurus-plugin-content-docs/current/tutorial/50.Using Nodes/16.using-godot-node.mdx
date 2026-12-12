@@ -23,11 +23,12 @@ MyDoraGame/
     └── main.gd
 ```
 
+### 直接用 GodotNode 加载
+
 把下面的代码写入 `init.lua`，然后点击**运行**。
 
 ```lua title="init.lua"
 local Dora = require("Dora")
-local json = require("json")
 
 local reason = Dora.GodotNode.getUnsupportedReason()
 assert(reason == "", reason)
@@ -68,35 +69,51 @@ end
 
 local projectFile = Dora.Content:getFullPath("GodotGame/project.godot")
 local sourceProject = Dora.Path:getPath(projectFile)
-Dora.thread(function()
-    Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
-        if not available then
-            print("Godot import error: " .. result)
-            return
-        end
+startGame(sourceProject)
+```
 
-        local imported, decodeError = json.decode(result)
-        if not imported then
-            print("Godot import error: " .. tostring(decodeError))
-            return
-        end
-        if not imported.success then
-            print(imported.message or "Godot project import failed")
-            return
-        end
+Dora 会通过资源搜索路径找到 `GodotGame/project.godot`。节点发现资源导入产物缺失时，会在 `.godot/dora-project/` 下准备或修复可运行副本，再启动场景。
 
-        startGame(imported.project)
-    end, function(completed, total)
-        print(string.format("Godot import: %d/%d resources", completed, total))
-    end)
+创建成功后，`GodotNode(...)` 会立即返回节点。工程加载期间，后续 Lua 代码可以继续执行，此时节点还没有游戏画面。等 `game.running` 变为 `true` 后，再把输入交给游戏。如果启动失败，查看 `game.lastError`。
+
+第二个参数为空字符串时，使用 `project.godot` 配置的主场景。要启动其他场景，可以传入 `res://levels/demo.tscn` 这样的路径。最后三个参数分别设置输出宽度、高度和纹理缓冲数量。
+
+如果工程使用 Dora 尚不支持的资源格式或自定义导入器，请先用兼容的 Godot 编辑器完成导入。GodotNode 可以直接使用完整的编辑器缓存。
+
+### 主动导入并显示进度
+
+如果要先显示加载界面，或在创建节点前处理导入错误，保留上面的代码，只把最后一行 `startGame(sourceProject)` 替换为下面这段。
+
+```lua
+local json = require("json")
+local progress = assert(Dora.Label("sarasa-mono-sc-regular", 28))
+progress.text = "正在准备 Godot 资源…"
+progress:addTo(Dora.Director.ui)
+
+Dora.GodotNode:importProjectAsync(sourceProject, function(available, result)
+    if not progress.parent then return end
+    if not available then
+        progress.text = "Godot 导入失败：" .. result
+        return
+    end
+
+    local imported, decodeError = json.decode(result)
+    if not imported or not imported.success then
+        local message = imported and imported.message or decodeError
+        progress.text = "Godot 导入失败：" .. tostring(message or "导入结果无效")
+        return
+    end
+
+    progress:removeFromParent()
+    startGame(imported.project)
+end, function(completed, total)
+    if progress.parent then
+        progress.text = string.format("正在导入 Godot 资源 %d / %d", completed, total)
+    end
 end)
 ```
 
-Dora 会通过资源搜索路径找到 `GodotGame/project.godot`。`importProjectAsync` 会在源工程的 `.godot/dora-project/` 下准备可运行的副本，并复用有效缓存。先检查回调的可用标志和 JSON 中的 `success`，再将返回的 `project` 目录传给 `GodotNode`。入口用 `Dora.thread()` 调度导入，可选的进度回调会打印已处理的资源数和资源总数。省略它时，可监听全局事件 `GodotProjectImportProgress` 获取进度。命中缓存时可能直接完成。完成回调确认导入成功后再创建节点。
-
-第二个参数为空字符串时，使用 `project.godot` 配置的主场景。要启动其他场景，可以传入 `res://levels/demo.tscn` 这样的路径。最后三个参数分别设置输出宽度、高度和纹理缓冲数量。代码主动发送输入事件前，应等待 `game.running` 变为 `true`。
-
-如果工程依赖 Dora 暂不支持的格式或自定义导入器，可以先在兼容的 Godot 编辑器中导入素材。源工程已有有效导入缓存时，保留示例中解析 `sourceProject` 的两行代码，将末尾的导入调用替换为 `startGame(sourceProject)`。
+进度回调用已处理资源数更新屏幕上的文字。命中缓存时可能不触发进度回调。导入成功后，把准备好的工程路径传给同一个 `startGame` 函数。省略进度回调时，Dora 会发送全局事件 `GodotProjectImportProgress`。
 
 ## 让 GodotNode 自适应屏幕
 

@@ -214,9 +214,11 @@ GodotWebBridge.prototype.importProject=function(project,action) {
   const g=this.godot;
   const fs=g.FS,hostFS=this.host.FS;
   const invoke=g._dora_web_import_project;
+  const prepare=action==='begin-runtime';
+  if(prepare && typeof g._dora_web_prepare_project!=='function')return JSON.stringify({success:true});
   if(typeof invoke!=='function' || !fs.filesystems.PROXYFS)
     throw new Error('Bundled Web runtime has no project import API');
-  if(action==='begin') {
+  if(action==='begin' || prepare) {
     if(this.importMount)throw new Error('A Godot project import is in progress');
     const {path:root,node}=hostFS.lookupPath(project,{follow:true});
     if(!hostFS.isDir(node.mode))throw new Error('Invalid project directory');
@@ -236,8 +238,9 @@ GodotWebBridge.prototype.importProject=function(project,action) {
   let p=0,a=0,pending=false;
   try {
     this.boundary.activate('godot');
-    p=g.stringToNewUTF8(mount.path);a=g.stringToNewUTF8(action);
-    const result=invoke(p,a);
+    p=g.stringToNewUTF8(mount.path);
+    if(!prepare)a=g.stringToNewUTF8(action);
+    const result=prepare?g._dora_web_prepare_project(p):invoke(p,a);
     if(!result)throw new Error('Godot project importer returned no result');
     const report=JSON.parse(g.UTF8ToString(result));
     pending=report.status==='pending';

@@ -8949,6 +8949,7 @@ interface GodotNodeClass {
     getUnsupportedReason(this: void): string;
     /**
      * 创建 GodotNode，Dora 运行包须包含匹配的 Godot 运行库。
+     * 启动时会异步检查源码工程的资源导入产物，缺失时在可写工程目录中准备可运行副本。
      * @param projectPath 包含 project.godot 的项目目录或导出的 .pck 文件，通过 Dora Content 解析。
      * @param sceneFile 场景路径，例如 "res://main.tscn"；省略或为空时使用项目主场景。
      * @param width 输出宽度，单位为像素，取 1–8192 的整数，默认 640。

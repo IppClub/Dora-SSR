@@ -966,35 +966,6 @@ setupEventHandlers = ->
 				return unless currentEntry and currentEntry.entryName == "RepositoryImporter"
 				allEntries.importRestoreIDE = false
 				allClear!
-				-- Import missing Godot asset caches (.godot/imported) before the
-				-- entry runs. Repositories often don't commit the caches, and
-				-- adapter projects with a plain init entry never go through the
-				-- build step, so this is their only import chance.
-				GodotNodeClass = Dora.GodotNode
-				if GodotNodeClass and "function" == type GodotNodeClass.importProjectAsync
-					workDir = Path\getPath file
-					if Content\exist Path workDir, "project.godot"
-						needPrepare = false
-						for imp in *Content\glob workDir, {"**/*.import", "!**/.*/**"}, nil, false
-							impBody = Content\load Path workDir, imp
-							if "string" == type impBody
-								source = impBody\match 'source_file%s*=%s*"res://([^"]+)"'
-								for dest in impBody\gmatch '"res://([^"]+)"'
-									if dest ~= source and not Content\exist Path workDir, dest
-										needPrepare = true
-										break
-								break if needPrepare
-						if needPrepare
-							print "Godot project caches missing, preparing: " .. workDir
-							prepDone = nil
-							okPrep, errPrep = pcall GodotNodeClass.importProjectAsync, GodotNodeClass, workDir, (available, text) ->
-								prepDone = text or (available and "ok" or "unavailable")
-							if okPrep
-								prepDeadline = App.runningTime + 1800
-								wait -> prepDone ~= nil or App.runningTime >= prepDeadline
-								print "Godot project prepare: " .. (prepDone or "timed out")
-							else
-								print "Godot project prepare failed: " .. tostring errPrep
 				enterEntryAsync entryName: Path\getName(Path\getPath(file)), fileName: Path\replaceExt(file, ""), workDir: Path\getPath(file), runKind: "project"
 		\gslot "RepositoryImportDone", ->
 			Director.systemScheduler\schedule once ->

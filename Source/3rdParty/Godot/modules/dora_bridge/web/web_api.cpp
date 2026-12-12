@@ -35,6 +35,12 @@ EMSCRIPTEN_KEEPALIVE const char *dora_web_import_project(const char *project,con
     DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
     return imports.import_asset(&config,nullptr,action);
 }
+EMSCRIPTEN_KEEPALIVE const char *dora_web_prepare_project(const char *project) {
+    DoraGodotImportAPI imports{};imports.size=sizeof(imports);
+    if(!dora_godot_get_import_api(DORA_GODOT_RUNTIME_IMPORT_ABI_VERSION,&imports) || !imports.import_asset)return nullptr;
+    DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
+    return imports.import_asset(&config,nullptr,"begin-runtime");
+}
 EMSCRIPTEN_KEEPALIVE void dora_web_log_enable(int enabled){
     DoraGodotLogAPI logs{};logs.size=sizeof(logs);
     if(dora_godot_get_log_api(DORA_GODOT_LOG_ABI_VERSION,&logs))logs.set_enabled(enabled);

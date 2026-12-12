@@ -54,10 +54,15 @@ struct ProjectImportRequest {
     std::function<void(bool, std::string)> callback;
     GodotNode::ImportProgress progress;
     uint64_t generation;
+    bool forRuntime = false;
+    std::function<bool()> cancelled;
     std::chrono::steady_clock::time_point lastProgress{};
     bool started = false;
     bool waiting = false;
     bool finished = false;
+    bool isCancelled() const {
+        return generation != preparedGodotGeneration || (cancelled && cancelled());
+    }
 };
 // The logic scheduler owns the request and its Lua callback.
 std::weak_ptr<ProjectImportRequest> activeProjectImport;
@@ -85,6 +90,18 @@ bool validateGodotProject(std::string &project, int width, int height, int buffe
         Error("GodotNode: project directory or .pck bundle was not found"); return false;
     }
     return true;
+}
+
+std::string preparedProjectPath(std::string project) {
+    if (!preparedGodotProjects.empty()) {
+        std::error_code error;
+        const auto path = std::filesystem::weakly_canonical(std::filesystem::u8path(project), error);
+        if (!error) {
+            const auto prepared = preparedGodotProjects.find(path);
+            if (prepared != preparedGodotProjects.end()) return prepared->second;
+        }
+    }
+    return project;
 }
 }
 struct GodotCursor {
@@ -200,25 +217,27 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 #endif
 }
 
-void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+namespace {
+void importProject(String directory, const std::function<void(bool, std::string)>& callback,
+    const GodotNode::ImportProgress& progress, bool forRuntime, std::function<bool()> cancelled = {}) {
     auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
-        SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration});
+        SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration, forRuntime, std::move(cancelled)});
     SharedDirector.getSystemScheduler()->schedule([request](double) {
         if (request->finished) return true;
         if (request->waiting) return false;
-        const bool cancelled = request->generation != preparedGodotGeneration;
+        const bool cancelled = request->isCancelled();
         if (cancelled && !request->started) {
             request->callback(false, "Godot project import cancelled");
             return true;
         }
         if (auto active = activeProjectImport.lock(); active && active != request) {
-            if (active->generation != preparedGodotGeneration) return false;
+            if (active->isCancelled()) return false;
             request->callback(false, "A Godot project import is in progress");
             return true;
         }
         activeProjectImport = request;
-        const char* action = cancelled ? "cancel" : request->started ? "step" : "begin";
+        const char* action = cancelled ? "cancel" : request->started ? "step" : request->forRuntime ? "begin-runtime" : "begin";
         request->started = true;
         request->waiting = true;
         callGodotService(GodotRuntimeServices::ImportProject, request->directory, "", action,
@@ -226,7 +245,7 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
                 request->waiting = false;
                 rapidjson::Document response;
                 if (available) response.Parse(reply.c_str());
-                const bool current = request->generation == preparedGodotGeneration;
+                const bool current = !request->isCancelled();
                 if (response.IsObject() && response.HasMember("status") && response["status"].IsString() &&
                     Slice(response["status"].GetString()) == "pending"_slice) {
                     const auto now = std::chrono::steady_clock::now();
@@ -255,6 +274,13 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
             });
         return false;
     });
+}
+}
+#endif
+
+void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    importProject(directory, callback, progress, false);
 #else
     DORA_UNUSED_PARAM(progress);
     callback(false, "This Dora build does not include the Web Godot runtime");
@@ -267,19 +293,13 @@ void GodotNode::clearPreparedProjects() {
 }
 
 void GodotNode::inspectRuntimeSceneAsync(String project,String options,const std::function<void(bool,std::string)> &callback) {
-    callGodotService(GodotRuntimeServices::InspectRuntimeScene,project,"",options,callback);
+    callGodotService(GodotRuntimeServices::InspectRuntimeScene,preparedProjectPath(project.toString()),"",options,callback);
 }
 void GodotNode::inspectSceneAsync(String project,String file,String options,const std::function<void(bool,std::string)> &callback) {
     callGodotService(GodotRuntimeServices::InspectScene,project,file,options,callback);
 }
 
 GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, int height, int buffers) {
-#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
-    if (!activeProjectImport.expired()) {
-        Error("GodotNode: a Godot project import is in progress");
-        return nullptr;
-    }
-#endif
     const auto unsupported=getUnsupportedReason();
     if (!unsupported.empty()) { Error("GodotNode: {}",unsupported); return nullptr; }
     // Reject invalid requests before Sprite construction creates GPU effects.
@@ -287,13 +307,12 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     // effects must not introduce a renderer singleton during failed creation.
     std::string project=projectPath.toString();
     if (!validateGodotProject(project,width,height,buffers)) return nullptr;
-    if (!preparedGodotProjects.empty()) {
-        std::error_code error;
-        const auto directory = std::filesystem::weakly_canonical(std::filesystem::u8path(project), error);
-        if (const auto prepared = preparedGodotProjects.find(directory); !error && prepared != preparedGodotProjects.end()) {
-            project = prepared->second;
-        }
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    if (auto active = activeProjectImport.lock(); active && (!active->isCancelled() || !SharedContent.isFolder(project))) {
+        Error("GodotNode: a Godot project import is in progress");
+        return nullptr;
     }
+#endif
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
     if (bgfx::getRendererType()!=bgfx::RendererType::Metal) {
         Error("GodotNode: Metal renderer required on Apple platforms"); return nullptr;
@@ -321,7 +340,25 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
 }
 GodotNode::GodotNode(String project, String scene, int width, int height, int buffers)
     : _project(project.toString()), _scene(scene.toString()), _pixelWidth(width), _pixelHeight(height), _buffers(buffers) {}
-GodotNode::~GodotNode() { setMouseCaptured(false); if (_session) _session->close(); }
+GodotNode::~GodotNode() {
+    if (_projectStartCancelled) *_projectStartCancelled = true;
+    setMouseCaptured(false);
+    if (_session) _session->close();
+}
+
+namespace {
+void finishGodotUnload(const std::shared_ptr<GodotUnloadState>& state, bool success, std::string error = {}) {
+    if (state->notified.exchange(true)) return;
+    SharedApplication.invokeInLogic([state, success, error = std::move(error)] {
+        state->completed = true;
+        state->success = success;
+        state->error = error;
+        auto callbacks = std::move(state->callbacks);
+        for (const auto& callback : callbacks) if (callback) callback(success, error);
+    });
+}
+}
+
 bool GodotNode::init() {
     bool initialized=false;
     DEFER(if (!initialized) {
@@ -332,23 +369,6 @@ bool GodotNode::init() {
     });
     if (!Sprite::init()) return false;
     if (!validateGodotProject(_project,_pixelWidth,_pixelHeight,_buffers)) return false;
-#if BX_PLATFORM_OSX || BX_PLATFORM_IOS
-    _session = createGodotMetalSession(this);
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    _session = createGodotD3D12Session(this);
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-    _session = createGodotGLSession(this);
-#else
-    Error("GodotNode: no Windows Godot bridge was compiled into this host");
-    return false;
-#endif
-#elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    _session = createGodotGLSession(this);
-#else
-    Error("GodotNode: native GPU backend is not implemented for this target yet");
-    return false;
-#endif
     // Godot transparent viewports contain premultiplied RGBA, including
     // additive pixels whose RGB can exceed alpha. Preserve that encoding and
     // apply Sprite opacity to both RGB and alpha before premultiplied blending.
@@ -384,11 +404,62 @@ vec4 a_color0 : COLOR0;
     if (effect->getPasses().empty()) return false;
     setEffect(effect);
     setBlendFunc(BlendFunc{BlendFunc::One,BlendFunc::InvSrcAlpha,BlendFunc::One,BlendFunc::InvSrcAlpha});
-    if (!_session || !_session->start(_project, _scene, _pixelWidth, _pixelHeight, _buffers)) return false;
-    runtimeShutdownRequired.store(true, std::memory_order_release);
     setSize({static_cast<float>(_pixelWidth), static_cast<float>(_pixelHeight)});
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    if (SharedContent.isFolder(_project)) {
+        auto cancelled = _projectStartCancelled = std::make_shared<bool>(false);
+        importProject(_project, [node = WRef<GodotNode>(this), cancelled, unload = _unload](bool available, std::string reply) {
+            auto* target = node.get();
+            if (target) target->_projectStartCancelled.reset();
+            if (*cancelled || !target) {
+                finishGodotUnload(unload, true);
+                return;
+            }
+            rapidjson::Document response;
+            if (available) response.Parse(reply.c_str());
+            if (!response.IsObject() || !response.HasMember("success") || response["success"] != true) {
+                target->_lastError = response.IsObject() && response.HasMember("message") && response["message"].IsString()
+                    ? response["message"].GetString() : reply;
+                LogError(fmt::format("GodotNode: {}", target->_lastError));
+                return;
+            }
+            if (response.HasMember("project") && response["project"].IsString()) {
+                target->_project = response["project"].GetString();
+            } else {
+                // An older bridge cannot probe import outputs. Preserve the explicit
+                // import result if the caller already prepared this source directory.
+                target->_project = preparedProjectPath(std::move(target->_project));
+            }
+            if (!target->startRuntime() && target->_lastError.empty()) {
+                target->_lastError = "Could not start the Godot runtime";
+                LogError(fmt::format("GodotNode: {}", target->_lastError));
+            }
+        }, {}, true, [cancelled] { return *cancelled; });
+        initialized = true;
+        return true;
+    }
+#endif
+    initialized = startRuntime();
+    return initialized;
+}
+
+bool GodotNode::startRuntime() {
+#if BX_PLATFORM_OSX || BX_PLATFORM_IOS
+    _session = createGodotMetalSession(this);
+#elif BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    _session = createGodotD3D12Session(this);
+#elif (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
+    _session = createGodotGLSession(this);
+#endif
+    if (!_session) return false;
+    if (!_session->start(_project, _scene, _pixelWidth, _pixelHeight, _buffers)) {
+        _session->close();
+        _session.reset();
+        return false;
+    }
+    runtimeShutdownRequired.store(true, std::memory_order_release);
+    if (_paused) _session->pause(true);
     setupInput(); scheduleUpdate();
-    initialized=true;
     return true;
 }
 bool GodotNode::update(double deltaTime) {
@@ -404,7 +475,15 @@ void GodotNode::onExit() {
 }
 void GodotNode::cleanup() {
     setMouseCaptured(false);
-    if (_session) { _session->close(); _session.reset(); }
+    if (_projectStartCancelled) {
+        *_projectStartCancelled = true;
+    } else if (_session) {
+        _closingRuntime = true;
+        _session->close();
+        _session.reset();
+    } else if (!_closingRuntime) {
+        finishGodotUnload(_unload, true);
+    }
     _running = false;
     Sprite::cleanup();
 }
@@ -418,13 +497,7 @@ bool GodotSession::shutdownIfRequested(const std::string& message) {
 }
 
 void GodotSession::completeClose(bool success, std::string error) {
-    auto state=_unload;
-    if (state->notified.exchange(true)) return;
-    SharedApplication.invokeInLogic([state,success,error=std::move(error)] {
-        state->completed=true; state->success=success; state->error=error;
-        auto callbacks=std::move(state->callbacks);
-        for (const auto &callback:callbacks) if (callback) callback(success,error);
-    });
+    finishGodotUnload(_unload, success, std::move(error));
 }
 void GodotNode::unloadAsync(const std::function<void(bool,std::string)> &callback) {
     if (_unload->completed) {
