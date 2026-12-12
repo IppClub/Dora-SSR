@@ -58859,6 +58859,8 @@ XXAPI xnetfuture* xrtHttpExecuteAsync(xnetengine* pEngine, const xhttprequest* p
 	xnetfuture* pFuture;
 	xnetconnectconfig tConnCfg;
 	xnetengine* pResolvedEngine;
+	uint32 iTimeoutMs, iAffinity;
+	bool bStarted;
 	// 参数校验与引擎解析
 	if ( !pReq ) { return NULL; }
 	pResolvedEngine = __xnetSyncResolveEngine(pEngine);
@@ -58932,6 +58934,11 @@ XXAPI xnetfuture* xrtHttpExecuteAsync(xnetengine* pEngine, const xhttprequest* p
 	pConn->pTx = pTx;
 	pTx->pConn = pConn;
 	pTx->pStream = pConn->pStream;
+	// Keep a reference until timeout setup finishes. The worker may complete
+	// and clean up the transaction as soon as connect or send is submitted.
+	iTimeoutMs = pTx->tReq.iTimeoutMs;
+	iAffinity = pConn->pStream->pWorker ? pConn->pStream->pWorker->iId : 0u;
+	__xhttpTxAddRef(pTx);
 	// 连接未打开时发起连接请求
 	if ( !pConn->bOpen ) {
 		xrtNetConnectConfigInit(&tConnCfg);
@@ -58947,7 +58954,8 @@ XXAPI xnetfuture* xrtHttpExecuteAsync(xnetengine* pEngine, const xhttprequest* p
 			pConn->tTlsCfg.bVerifyPeer = pTx->tReq.bVerifyPeer;
 			tConnCfg.pTlsConfig = &pConn->tTlsCfg;
 		}
-		if ( xrtNetStreamConnect(pConn->pStream, &tConnCfg) != XRT_NET_OK ) {
+		bStarted = xrtNetStreamConnect(pConn->pStream, &tConnCfg) == XRT_NET_OK;
+		if ( !bStarted ) {
 			(void)__xnetFutureResolve(pFuture, XRT_NET_ERROR, NULL);
 			xrtNetStreamDestroy(pConn->pStream);
 			pConn->pStream = NULL;
@@ -58960,16 +58968,13 @@ XXAPI xnetfuture* xrtHttpExecuteAsync(xnetengine* pEngine, const xhttprequest* p
 			}
 			XNET_FREE(pConn);
 			__xhttpTxRelease(pTx);
-			return pFuture;
 		}
-	} else if ( !__xhttpConnSendActiveTx(pConn) ) {
-		return pFuture;
+	} else {
+		bStarted = __xhttpConnSendActiveTx(pConn);
 	}
-	if ( pTx->tReq.iTimeoutMs > 0 ) {
-		__xhttpTxAddRef(pTx);
-		if ( xrtNetEnginePostDelayed(pResolvedEngine, pTx->pStream && pTx->pStream->pWorker ? pTx->pStream->pWorker->iId : 0, pTx->tReq.iTimeoutMs, __xhttpTxTimeoutTask, pTx) != XRT_NET_OK ) {
-			__xhttpTxRelease(pTx);
-		}
+	if ( !bStarted || iTimeoutMs == 0u || __xhttpAtomicLoad(&pTx->iComplete) != 0 ||
+		xrtNetEnginePostDelayed(pResolvedEngine, iAffinity, iTimeoutMs, __xhttpTxTimeoutTask, pTx) != XRT_NET_OK ) {
+		__xhttpTxRelease(pTx);
 	}
 	return pFuture;
 }
