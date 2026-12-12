@@ -1,7 +1,6 @@
 -- Reuse the vendored xmake targets in the canonical graph. Their standalone
 -- set_project/set_version calls are intentionally reset after inclusion so the
 -- root project remains the only user-facing build entry.
-includes(path.join(os.projectdir(), "Source/3rdParty/SDL2/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/SDL3/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/bgfx/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/ogg/xmake.lua"))
@@ -9,7 +8,6 @@ includes(path.join(os.projectdir(), "Source/3rdParty/theora/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/Love/xmake.lua"))
 
 local vendor_targets = {
-    "SDL2",
     "SDL3",
     "bx",
     "bimg",
@@ -45,7 +43,7 @@ for _, target_name in ipairs(vendor_targets) do
             -- silently turn a vendored .c translation unit into C++.
             add_cflags("/TC", {tools = "cl", force = true})
         end
-        if target_name == "SDL2" or target_name == "SDL3" then
+        if target_name == "SDL3" then
             -- Emscripten's EM_ASM macros require a GNU C dialect; strict
             -- -std=c* modes deliberately reject the statement-expression
             -- helpers used by SDL's browser backend.

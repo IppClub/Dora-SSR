@@ -5,25 +5,11 @@
 #include "Other/utf8.h"
 #include <jni.h>
 NS_DORA_BEGIN
-inline JNIEnv* godotAndroidJNIEnv() {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-	return static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-#else
-	return static_cast<JNIEnv*>(SDL_AndroidGetJNIEnv());
-#endif
-}
-inline jobject godotAndroidActivity() {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-	return static_cast<jobject>(SDL_GetAndroidActivity());
-#else
-	return static_cast<jobject>(SDL_AndroidGetActivity());
-#endif
-}
 inline std::string godotAndroidIntentOption(const char *name) {
-	auto* env = godotAndroidJNIEnv();
+	auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	if (!env || env->PushLocalFrame(16) < 0) return {};
 	std::string result;
-	jobject activity = godotAndroidActivity();
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (activity) {
 		jclass cls = env->GetObjectClass(activity);
 		jmethodID getIntent=env->GetMethodID(cls,"getIntent","()Landroid/content/Intent;");
@@ -49,7 +35,7 @@ inline std::string godotAndroidIntentOption(const char *name) {
 	env->PopLocalFrame(nullptr);return result;
 }
 inline int prepareGodotAndroidJava(void *,uint32_t argc,const char *const *argv) {
-	auto* env = godotAndroidJNIEnv();
+	auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	if (!env || argc < 1 || !argv || env->PushLocalFrame(int(argc) + 16) < 0) return 0;
 	auto finish = [env](int result) {
 		if (env->ExceptionCheck()) {
@@ -60,7 +46,7 @@ inline int prepareGodotAndroidJava(void *,uint32_t argc,const char *const *argv)
         env->PopLocalFrame(nullptr);
 		return result;
 	};
-	jobject activity = godotAndroidActivity();
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!activity) return finish(0);
 	jclass activityClass = env->GetObjectClass(activity);
 	jmethodID getLoader = env->GetMethodID(activityClass, "getClassLoader", "()Ljava/lang/ClassLoader;");

@@ -15,7 +15,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Event/Event.h"
 #include "Input/Keyboard.h"
 
-#include "Input/SDLGamepadCompat.h"
 #include "SDL.h"
 
 #include <sstream>
@@ -24,40 +23,50 @@ NS_DORA_BEGIN
 
 #define DORA_VIRTUAL_GAMEPAD_SUPPORTED (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX)
 
-static DoraGamepadAxis gamepadAxisFromLove(std::string_view name) {
-	if (name == "leftx") return DORA_GAMEPAD_AXIS_LEFTX;
-	if (name == "lefty") return DORA_GAMEPAD_AXIS_LEFTY;
-	if (name == "rightx") return DORA_GAMEPAD_AXIS_RIGHTX;
-	if (name == "righty") return DORA_GAMEPAD_AXIS_RIGHTY;
-	if (name == "triggerleft") return DORA_GAMEPAD_AXIS_TRIGGERLEFT;
-	if (name == "triggerright") return DORA_GAMEPAD_AXIS_TRIGGERRIGHT;
-	return DORA_GAMEPAD_AXIS_INVALID;
+static SDL_GamepadAxis gamepadAxisFromLove(std::string_view name) {
+	if (name == "leftx") return SDL_GAMEPAD_AXIS_LEFTX;
+	if (name == "lefty") return SDL_GAMEPAD_AXIS_LEFTY;
+	if (name == "rightx") return SDL_GAMEPAD_AXIS_RIGHTX;
+	if (name == "righty") return SDL_GAMEPAD_AXIS_RIGHTY;
+	if (name == "triggerleft") return SDL_GAMEPAD_AXIS_LEFT_TRIGGER;
+	if (name == "triggerright") return SDL_GAMEPAD_AXIS_RIGHT_TRIGGER;
+	return SDL_GAMEPAD_AXIS_INVALID;
 }
 
-static DoraGamepadButton gamepadButtonFromLove(std::string_view name) {
-	if (name == "a") return DORA_GAMEPAD_BUTTON_A;
-	if (name == "b") return DORA_GAMEPAD_BUTTON_B;
-	if (name == "x") return DORA_GAMEPAD_BUTTON_X;
-	if (name == "y") return DORA_GAMEPAD_BUTTON_Y;
-	if (name == "back") return DORA_GAMEPAD_BUTTON_BACK;
-	if (name == "guide") return DORA_GAMEPAD_BUTTON_GUIDE;
-	if (name == "start") return DORA_GAMEPAD_BUTTON_START;
-	if (name == "leftstick") return DORA_GAMEPAD_BUTTON_LEFTSTICK;
-	if (name == "rightstick") return DORA_GAMEPAD_BUTTON_RIGHTSTICK;
-	if (name == "leftshoulder") return DORA_GAMEPAD_BUTTON_LEFTSHOULDER;
-	if (name == "rightshoulder") return DORA_GAMEPAD_BUTTON_RIGHTSHOULDER;
-	if (name == "dpup") return DORA_GAMEPAD_BUTTON_DPAD_UP;
-	if (name == "dpdown") return DORA_GAMEPAD_BUTTON_DPAD_DOWN;
-	if (name == "dpleft") return DORA_GAMEPAD_BUTTON_DPAD_LEFT;
-	if (name == "dpright") return DORA_GAMEPAD_BUTTON_DPAD_RIGHT;
-	return DORA_GAMEPAD_BUTTON_INVALID;
+static SDL_GamepadButton gamepadButtonFromLove(std::string_view name) {
+	if (name == "a") return SDL_GAMEPAD_BUTTON_SOUTH;
+	if (name == "b") return SDL_GAMEPAD_BUTTON_EAST;
+	if (name == "x") return SDL_GAMEPAD_BUTTON_WEST;
+	if (name == "y") return SDL_GAMEPAD_BUTTON_NORTH;
+	if (name == "back") return SDL_GAMEPAD_BUTTON_BACK;
+	if (name == "guide") return SDL_GAMEPAD_BUTTON_GUIDE;
+	if (name == "start") return SDL_GAMEPAD_BUTTON_START;
+	if (name == "leftstick") return SDL_GAMEPAD_BUTTON_LEFT_STICK;
+	if (name == "rightstick") return SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+	if (name == "leftshoulder") return SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
+	if (name == "rightshoulder") return SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+	if (name == "dpup") return SDL_GAMEPAD_BUTTON_DPAD_UP;
+	if (name == "dpdown") return SDL_GAMEPAD_BUTTON_DPAD_DOWN;
+	if (name == "dpleft") return SDL_GAMEPAD_BUTTON_DPAD_LEFT;
+	if (name == "dpright") return SDL_GAMEPAD_BUTTON_DPAD_RIGHT;
+	return SDL_GAMEPAD_BUTTON_INVALID;
+}
+
+static std::string gamepadAxisName(int axis) {
+	const char* name = SDL_GetGamepadStringForAxis((SDL_GamepadAxis)axis);
+	return name ? name : "";
+}
+
+static std::string gamepadButtonName(int button) {
+	const char* name = SDL_GetGamepadStringForButton((SDL_GamepadButton)button);
+	return name ? name : "";
 }
 
 static std::string sdlGamepadInputName(std::string_view name) {
-	if (const auto axis = gamepadAxisFromLove(name); axis != DORA_GAMEPAD_AXIS_INVALID)
-		return doraGamepadStringForAxis(axis);
-	if (const auto button = gamepadButtonFromLove(name); button != DORA_GAMEPAD_BUTTON_INVALID)
-		return doraGamepadStringForButton(button);
+	if (const auto axis = gamepadAxisFromLove(name); axis != SDL_GAMEPAD_AXIS_INVALID)
+		return gamepadAxisName(axis);
+	if (const auto button = gamepadButtonFromLove(name); button != SDL_GAMEPAD_BUTTON_INVALID)
+		return gamepadButtonName(button);
 	return {};
 }
 
@@ -72,6 +81,46 @@ static int hatMaskFromLove(std::string_view name) {
 	if (name == "lu") return SDL_HAT_LEFTUP;
 	if (name == "ld") return SDL_HAT_LEFTDOWN;
 	return -1;
+}
+
+struct GamepadBind {
+	int type = -1;
+	int index = 0;
+	int hatMask = 0;
+};
+
+static GamepadBind getGamepadBind(SDL_Gamepad* gamepad, bool axisInput, int index) {
+	GamepadBind result;
+	int count = 0;
+	SDL_GamepadBinding** bindings = SDL_GetGamepadBindings(gamepad, &count);
+	if (!bindings) return result;
+	for (int i = 0; i < count; ++i) {
+		SDL_GamepadBinding* binding = bindings[i];
+		const bool match = axisInput
+			? (binding->output_type == SDL_GAMEPAD_BINDTYPE_AXIS && (int)binding->output.axis.axis == index)
+			: (binding->output_type == SDL_GAMEPAD_BINDTYPE_BUTTON && (int)binding->output.button == index);
+		if (!match) continue;
+		switch (binding->input_type) {
+			case SDL_GAMEPAD_BINDTYPE_AXIS:
+				result.type = 0;
+				result.index = binding->input.axis.axis;
+				break;
+			case SDL_GAMEPAD_BINDTYPE_BUTTON:
+				result.type = 1;
+				result.index = binding->input.button;
+				break;
+			case SDL_GAMEPAD_BINDTYPE_HAT:
+				result.type = 2;
+				result.index = binding->input.hat.hat;
+				result.hatMask = binding->input.hat.hat_mask;
+				break;
+			default:
+				break;
+		}
+		break;
+	}
+	SDL_free(bindings);
+	return result;
 }
 
 static std::string loveHatFromMask(int value) {
@@ -109,16 +158,12 @@ static bool isVirtualGamepadEnabledFromEnvironment() {
 }
 
 static int32_t gamepadInstanceIdFromDeviceIndex(int32_t index) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	return index;
-#else
-	return SDL_JoystickGetDeviceInstanceID(index);
-#endif
 }
 
 static Uint32 makeControllerButtonMask() {
 	Uint32 mask = 0;
-	for (int i = 0; i < DORA_GAMEPAD_BUTTON_COUNT; ++i) {
+	for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
 		mask |= 1u << i;
 	}
 	return mask;
@@ -126,7 +171,7 @@ static Uint32 makeControllerButtonMask() {
 
 static Uint32 makeControllerAxisMask() {
 	Uint32 mask = 0;
-	for (int i = 0; i < DORA_GAMEPAD_AXIS_COUNT; ++i) {
+	for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) {
 		mask |= 1u << i;
 	}
 	return mask;
@@ -140,9 +185,6 @@ Controller::Controller() {
 Controller::~Controller() { }
 
 bool Controller::initInRender() {
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-	SDL_SetHint(SDL_HINT_ACCELEROMETER_AS_JOYSTICK, "0");
-#endif
 	auto time = SharedApplication.getCurrentTime();
 	if (SharedContent.exist("gamecontrollerdb.txt"_slice)) {
 		int64_t size = 0;
@@ -172,7 +214,7 @@ bool Controller::initInRender() {
 						if (platform_len + 1 < SDL_arraysize(line_platform)) {
 							SDL_strlcpy(line_platform, tmp, platform_len);
 							if (SDL_strncasecmp(line_platform, platform, platform_len) == 0) {
-								if (doraAddGamepadMapping(line) < 0) {
+								if (SDL_AddGamepadMapping(line) < 0) {
 									Error("failed to load controller mapping: {}", line);
 								}
 							}
@@ -187,7 +229,6 @@ bool Controller::initInRender() {
 			});
 		}
 	}
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	int joystickCount = 0;
 	SDL_JoystickID* joystickIds = SDL_GetJoysticks(&joystickCount);
 	if (joystickIds) {
@@ -196,11 +237,6 @@ bool Controller::initInRender() {
 		}
 		SDL_free(joystickIds);
 	}
-#else
-	for (int i = 0; i < SDL_NumJoysticks(); ++i) {
-		addControllerInRender(SDL_JoystickGetDeviceInstanceID(i));
-	}
-#endif
 #if DORA_VIRTUAL_GAMEPAD_SUPPORTED
 	if (isVirtualGamepadEnabledFromEnvironment()) {
 		_virtualGamepadRequested.store(true, std::memory_order_relaxed);
@@ -234,31 +270,16 @@ void Controller::setVirtualGamepadEnabledInRender(bool enabled) {
 #if DORA_VIRTUAL_GAMEPAD_SUPPORTED
 	if (enabled == isVirtualGamepadEnabled()) return;
 	if (enabled && !_devVirtualJoystick) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_VirtualJoystickDesc desc;
 		SDL_INIT_INTERFACE(&desc);
-		desc.type = DORA_JOYSTICK_TYPE_GAMEPAD;
-		desc.naxes = DORA_GAMEPAD_AXIS_COUNT;
-		desc.nbuttons = DORA_GAMEPAD_BUTTON_COUNT;
+		desc.type = SDL_JOYSTICK_TYPE_GAMEPAD;
+		desc.naxes = SDL_GAMEPAD_AXIS_COUNT;
+		desc.nbuttons = SDL_GAMEPAD_BUTTON_COUNT;
 		desc.button_mask = makeControllerButtonMask();
 		desc.axis_mask = makeControllerAxisMask();
 		desc.name = "Dora Virtual Gamepad";
 		_devVirtualDeviceIndex = SDL_AttachVirtualJoystick(&desc);
 		if (_devVirtualDeviceIndex <= 0) _devVirtualDeviceIndex = -1;
-#elif SDL_VERSION_ATLEAST(2, 24, 0)
-		SDL_VirtualJoystickDesc desc;
-		SDL_zero(desc);
-		desc.version = SDL_VIRTUAL_JOYSTICK_DESC_VERSION;
-		desc.type = DORA_JOYSTICK_TYPE_GAMEPAD;
-		desc.naxes = DORA_GAMEPAD_AXIS_COUNT;
-		desc.nbuttons = DORA_GAMEPAD_BUTTON_COUNT;
-		desc.button_mask = makeControllerButtonMask();
-		desc.axis_mask = makeControllerAxisMask();
-		desc.name = "Dora Virtual Gamepad";
-		_devVirtualDeviceIndex = SDL_JoystickAttachVirtualEx(&desc);
-#else
-		_devVirtualDeviceIndex = SDL_JoystickAttachVirtual(DORA_JOYSTICK_TYPE_GAMEPAD, DORA_GAMEPAD_AXIS_COUNT, DORA_GAMEPAD_BUTTON_COUNT, 0);
-#endif
 		if (_devVirtualDeviceIndex >= 0) {
 			addControllerInRender(gamepadInstanceIdFromDeviceIndex(_devVirtualDeviceIndex));
 			Info("enabled Dora virtual gamepad. Keyboard mapping: Arrow keys/WASD=D-pad, J=A, K=B, U=X, I=Y/context, Tab/Ctrl=Back, Q=L1, E=R1, Enter=Start.");
@@ -269,10 +290,10 @@ void Controller::setVirtualGamepadEnabledInRender(bool enabled) {
 		}
 	}
 	if (!enabled && _devVirtualJoystick) {
-		for (int i = 0; i < DORA_GAMEPAD_BUTTON_COUNT; ++i) {
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), i, 0);
+		for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), i, 0);
 		}
-		doraJoystickUpdate();
+		SDL_UpdateJoysticks();
 	}
 	_virtualGamepadEnabled.store(enabled, std::memory_order_relaxed);
 #else
@@ -349,19 +370,19 @@ Controller::DeviceInfo Controller::getControllerInfo(int controllerId) const {
 	DeviceInfo info;
 	for (const auto& device : _deviceMap) {
 		if (device.second->id != controllerId) continue;
-		auto controller = s_cast<DoraGamepad*>(device.second->controller);
-		auto joystick = doraGetGamepadJoystick(controller);
+		auto controller = s_cast<SDL_Gamepad*>(device.second->controller);
+		auto joystick = SDL_GetGamepadJoystick(controller);
 		char guid[33] = {};
-		doraGUIDToString(doraJoystickGUID(joystick), guid, sizeof(guid));
+		SDL_GUIDToString(SDL_GetJoystickGUID(joystick), guid, sizeof(guid));
 		info.guid = guid;
-		info.instanceId = doraJoystickInstanceID(joystick);
-		info.vendorId = doraGamepadVendor(controller);
-		info.productId = doraGamepadProduct(controller);
-		info.productVersion = doraGamepadProductVersion(controller);
-		info.axisCount = doraJoystickNumAxes(joystick);
-		info.buttonCount = doraJoystickNumButtons(joystick);
-		info.hatCount = doraJoystickNumHats(joystick);
-		info.vibrationSupported = doraGamepadHasRumble(controller);
+		info.instanceId = SDL_GetJoystickID(joystick);
+		info.vendorId = SDL_GetGamepadVendor(controller);
+		info.productId = SDL_GetGamepadProduct(controller);
+		info.productVersion = SDL_GetGamepadProductVersion(controller);
+		info.axisCount = SDL_GetNumJoystickAxes(joystick);
+		info.buttonCount = SDL_GetNumJoystickButtons(joystick);
+		info.hatCount = SDL_GetNumJoystickHats(joystick);
+		info.vibrationSupported = SDL_GetBooleanProperty(SDL_GetGamepadProperties(controller), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
 		return info;
 	}
 	return info;
@@ -370,9 +391,9 @@ Controller::DeviceInfo Controller::getControllerInfo(int controllerId) const {
 float Controller::getControllerAxis(int controllerId, int axis) const {
 	for (const auto& device : _deviceMap) {
 		if (device.second->id != controllerId) continue;
-		auto joystick = doraGetGamepadJoystick(s_cast<DoraGamepad*>(device.second->controller));
-		if (axis < 0 || axis >= doraJoystickNumAxes(joystick)) return 0.0f;
-		const Sint16 value = doraJoystickAxis(joystick, axis);
+		auto joystick = SDL_GetGamepadJoystick(s_cast<SDL_Gamepad*>(device.second->controller));
+		if (axis < 0 || axis >= SDL_GetNumJoystickAxes(joystick)) return 0.0f;
+		const Sint16 value = SDL_GetJoystickAxis(joystick, axis);
 		return value < 0 ? s_cast<float>(value) / 32768.0f : s_cast<float>(value) / 32767.0f;
 	}
 	return 0.0f;
@@ -381,9 +402,9 @@ float Controller::getControllerAxis(int controllerId, int axis) const {
 int Controller::getControllerHat(int controllerId, int hat) const {
 	for (const auto& device : _deviceMap) {
 		if (device.second->id != controllerId) continue;
-		auto joystick = doraGetGamepadJoystick(s_cast<DoraGamepad*>(device.second->controller));
-		if (hat < 0 || hat >= doraJoystickNumHats(joystick)) return SDL_HAT_CENTERED;
-		return doraJoystickHat(joystick, hat);
+		auto joystick = SDL_GetGamepadJoystick(s_cast<SDL_Gamepad*>(device.second->controller));
+		if (hat < 0 || hat >= SDL_GetNumJoystickHats(joystick)) return SDL_HAT_CENTERED;
+		return SDL_GetJoystickHat(joystick, hat);
 	}
 	return SDL_HAT_CENTERED;
 }
@@ -391,9 +412,9 @@ int Controller::getControllerHat(int controllerId, int hat) const {
 bool Controller::isControllerButtonPressed(int controllerId, int button) const {
 	for (const auto& device : _deviceMap) {
 		if (device.second->id != controllerId) continue;
-		auto joystick = doraGetGamepadJoystick(s_cast<DoraGamepad*>(device.second->controller));
-		return button >= 0 && button < doraJoystickNumButtons(joystick)
-			&& doraJoystickButton(joystick, button) != 0;
+		auto joystick = SDL_GetGamepadJoystick(s_cast<SDL_Gamepad*>(device.second->controller));
+		return button >= 0 && button < SDL_GetNumJoystickButtons(joystick)
+			&& SDL_GetJoystickButton(joystick, button) != 0;
 	}
 	return false;
 }
@@ -401,15 +422,15 @@ bool Controller::isControllerButtonPressed(int controllerId, int button) const {
 bool Controller::setControllerVibration(int controllerId, float left, float right, double duration) {
 	for (const auto& device : _deviceMap) {
 		if (device.second->id != controllerId) continue;
-		auto controller = s_cast<DoraGamepad*>(device.second->controller);
-		if (!doraGamepadHasRumble(controller)) return false;
+		auto controller = s_cast<SDL_Gamepad*>(device.second->controller);
+		if (!SDL_GetBooleanProperty(SDL_GetGamepadProperties(controller), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false)) return false;
 		const Uint16 low = s_cast<Uint16>(Math::clamp(left, 0.0f, 1.0f) * 65535.0f);
 		const Uint16 high = s_cast<Uint16>(Math::clamp(right, 0.0f, 1.0f) * 65535.0f);
 		const Uint32 milliseconds = duration < 0.0
 			? std::numeric_limits<Uint32>::max()
 			: s_cast<Uint32>(Math::clamp(duration * 1000.0, 0.0,
 				s_cast<double>(std::numeric_limits<Uint32>::max())));
-		return doraGamepadRumble(controller, low, high, milliseconds);
+		return SDL_RumbleGamepad(controller, low, high, milliseconds);
 	}
 	return false;
 }
@@ -444,18 +465,18 @@ bool Controller::setGamepadMapping(std::string_view guid, std::string_view gamep
 		return false;
 	}
 
-	const DoraJoystickGUID sdlGuid = doraGUIDFromString(std::string(guid).c_str());
+	const SDL_GUID sdlGuid = SDL_StringToGUID(std::string(guid).c_str());
 	std::string mapping;
-	if (char* existing = doraGamepadMappingForGUID(sdlGuid)) {
+	if (char* existing = SDL_GetGamepadMappingForGUID(sdlGuid)) {
 		mapping = existing;
 		SDL_free(existing);
 	} else {
 		std::string name = "Controller";
 		for (const auto& [deviceId, device] : _deviceMap) {
 			(void)deviceId;
-			auto joystick = doraGetGamepadJoystick(s_cast<DoraGamepad*>(device->controller));
+			auto joystick = SDL_GetGamepadJoystick(s_cast<SDL_Gamepad*>(device->controller));
 			char currentGuid[33] = {};
-			doraGUIDToString(doraJoystickGUID(joystick), currentGuid, sizeof(currentGuid));
+			SDL_GUIDToString(SDL_GetJoystickGUID(joystick), currentGuid, sizeof(currentGuid));
 			if (guid == currentGuid) {
 				name = device->name;
 				break;
@@ -475,7 +496,7 @@ bool Controller::setGamepadMapping(std::string_view guid, std::string_view gamep
 	} else {
 		mapping += replacement;
 	}
-	if (doraAddGamepadMapping(mapping.c_str()) < 0) {
+	if (SDL_AddGamepadMapping(mapping.c_str()) < 0) {
 		error = SDL_GetError();
 		return false;
 	}
@@ -501,7 +522,7 @@ bool Controller::loadGamepadMappings(std::string_view mappings, std::string& err
 			}
 			mapping.erase(start, (end == std::string::npos ? mapping.size() : end + 1) - start);
 		}
-		if (doraAddGamepadMapping(mapping.c_str()) >= 0) {
+		if (SDL_AddGamepadMapping(mapping.c_str()) >= 0) {
 			success = true;
 			const auto comma = mapping.find(',');
 			if (comma == 32) _recentGamepadGuids.insert(mapping.substr(0, comma));
@@ -518,8 +539,8 @@ bool Controller::loadGamepadMappings(std::string_view mappings, std::string& err
 std::string Controller::saveGamepadMappings() const {
 	std::string output;
 	for (const auto& guid : _recentGamepadGuids) {
-		const DoraJoystickGUID sdlGuid = doraGUIDFromString(guid.c_str());
-		char* raw = doraGamepadMappingForGUID(sdlGuid);
+		const SDL_GUID sdlGuid = SDL_StringToGUID(guid.c_str());
+		char* raw = SDL_GetGamepadMappingForGUID(sdlGuid);
 		if (!raw) continue;
 		std::string mapping(raw);
 		SDL_free(raw);
@@ -533,8 +554,8 @@ std::string Controller::saveGamepadMappings() const {
 
 std::string Controller::getGamepadMappingString(std::string_view guid) const {
 	if (guid.size() != 32) return {};
-	const DoraJoystickGUID sdlGuid = doraGUIDFromString(std::string(guid).c_str());
-	char* raw = doraGamepadMappingForGUID(sdlGuid);
+	const SDL_GUID sdlGuid = SDL_StringToGUID(std::string(guid).c_str());
+	char* raw = SDL_GetGamepadMappingForGUID(sdlGuid);
 	if (!raw) return {};
 	std::string mapping(raw);
 	SDL_free(raw);
@@ -549,12 +570,12 @@ std::optional<Controller::GamepadMapping> Controller::getControllerGamepadMappin
 	for (const auto& [deviceId, device] : _deviceMap) {
 		(void)deviceId;
 		if (device->id != controllerId) continue;
-		auto controller = s_cast<DoraGamepad*>(device->controller);
-		DoraGamepadBind bind;
-		if (const auto axis = gamepadAxisFromLove(gamepadInput); axis != DORA_GAMEPAD_AXIS_INVALID)
-			bind = doraGetGamepadBind(controller, true, axis);
-		else if (const auto button = gamepadButtonFromLove(gamepadInput); button != DORA_GAMEPAD_BUTTON_INVALID)
-			bind = doraGetGamepadBind(controller, false, button);
+		auto controller = s_cast<SDL_Gamepad*>(device->controller);
+		GamepadBind bind;
+		if (const auto axis = gamepadAxisFromLove(gamepadInput); axis != SDL_GAMEPAD_AXIS_INVALID)
+			bind = getGamepadBind(controller, true, axis);
+		else if (const auto button = gamepadButtonFromLove(gamepadInput); button != SDL_GAMEPAD_BUTTON_INVALID)
+			bind = getGamepadBind(controller, false, button);
 		else
 			return std::nullopt;
 		GamepadMapping result;
@@ -583,7 +604,7 @@ std::string Controller::getControllerGamepadMappingString(int controllerId) cons
 	for (const auto& [deviceId, device] : _deviceMap) {
 		(void)deviceId;
 		if (device->id != controllerId) continue;
-		char* raw = doraGamepadMapping(s_cast<DoraGamepad*>(device->controller));
+		char* raw = SDL_GetGamepadMapping(s_cast<SDL_Gamepad*>(device->controller));
 		if (!raw) return {};
 		std::string mapping(raw);
 		SDL_free(raw);
@@ -634,18 +655,18 @@ void Controller::addControllerInRender(int32_t joystickId) {
 		&& joystickId == gamepadInstanceIdFromDeviceIndex(_devVirtualDeviceIndex)
 		&& _devVirtualController) return;
 #endif // DORA_VIRTUAL_GAMEPAD_SUPPORTED
-	auto controller = doraOpenGamepadById(s_cast<SDL_JoystickID>(joystickId));
+	auto controller = SDL_OpenGamepad(s_cast<SDL_JoystickID>(joystickId));
 	if (controller) {
-		const std::string controllerName = doraGetGamepadName(controller) ? doraGetGamepadName(controller) : "Dora Controller";
+		const std::string controllerName = SDL_GetGamepadName(controller) ? SDL_GetGamepadName(controller) : "Dora Controller";
 		char controllerGuidBuffer[33] = {};
-		doraGUIDToString(doraJoystickGUID(doraGetGamepadJoystick(controller)),
+		SDL_GUIDToString(SDL_GetJoystickGUID(SDL_GetGamepadJoystick(controller)),
 			controllerGuidBuffer, sizeof(controllerGuidBuffer));
 		const std::string controllerGuid = controllerGuidBuffer;
 #if DORA_VIRTUAL_GAMEPAD_SUPPORTED
 		if (_devVirtualDeviceIndex >= 0
 			&& joystickId == gamepadInstanceIdFromDeviceIndex(_devVirtualDeviceIndex)) {
 			_devVirtualController = controller;
-			_devVirtualJoystick = doraGetGamepadJoystick(controller);
+			_devVirtualJoystick = SDL_GetGamepadJoystick(controller);
 		}
 #endif // DORA_VIRTUAL_GAMEPAD_SUPPORTED
 		SharedApplication.invokeInLogic([controller, joystickId, controllerName, controllerGuid, this]() {
@@ -670,75 +691,75 @@ void Controller::addControllerInRender(int32_t joystickId) {
 void Controller::handleVirtualGamepadEventInRender(const SDL_Event& event) {
 #if DORA_VIRTUAL_GAMEPAD_SUPPORTED
 	if (!isVirtualGamepadEnabled() || !_devVirtualJoystick) return;
-	if (event.type != DORA_EVENT_KEY_DOWN && event.type != DORA_EVENT_KEY_UP) return;
-	if (event.type == DORA_EVENT_KEY_DOWN && DORA_KEY_REPEAT(event)) return;
-	auto pressed = DORA_KEY_STATE(event);
-	switch (DORA_KEY_SCANCODE(event)) {
+	if (event.type != SDL_EVENT_KEY_DOWN && event.type != SDL_EVENT_KEY_UP) return;
+	if (event.type == SDL_EVENT_KEY_DOWN && (event).key.repeat) return;
+	auto pressed = ((event).key.down ? 1 : 0);
+	switch ((event).key.scancode) {
 		case SDL_SCANCODE_LEFT:
 		case SDL_SCANCODE_A:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_DPAD_LEFT, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_DPAD_LEFT, pressed);
 			break;
 		case SDL_SCANCODE_RIGHT:
 		case SDL_SCANCODE_D:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_DPAD_RIGHT, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_DPAD_RIGHT, pressed);
 			break;
 		case SDL_SCANCODE_UP:
 		case SDL_SCANCODE_W:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_DPAD_UP, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_DPAD_UP, pressed);
 			break;
 		case SDL_SCANCODE_DOWN:
 		case SDL_SCANCODE_S:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_DPAD_DOWN, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_DPAD_DOWN, pressed);
 			break;
 		case SDL_SCANCODE_J:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_A, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_SOUTH, pressed);
 			break;
 		case SDL_SCANCODE_K:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_B, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_EAST, pressed);
 			break;
 		case SDL_SCANCODE_U:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_X, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_WEST, pressed);
 			break;
 		case SDL_SCANCODE_I:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_Y, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_NORTH, pressed);
 			break;
 		case SDL_SCANCODE_TAB:
 		case SDL_SCANCODE_LCTRL:
 		case SDL_SCANCODE_RCTRL:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_BACK, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_BACK, pressed);
 			break;
 		case SDL_SCANCODE_Q:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_LEFTSHOULDER, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, pressed);
 			break;
 		case SDL_SCANCODE_E:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_RIGHTSHOULDER, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, pressed);
 			break;
 		case SDL_SCANCODE_RETURN:
 		case SDL_SCANCODE_RETURN2:
-			doraJoystickSetVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), DORA_GAMEPAD_BUTTON_START, pressed);
+			SDL_SetJoystickVirtualButton(s_cast<SDL_Joystick*>(_devVirtualJoystick), SDL_GAMEPAD_BUTTON_START, pressed);
 			break;
 		default:
 			return;
 	}
 	// Publish each edge before another key event overwrites the virtual state.
 	// A short press can otherwise disappear entirely within one SDL event pump.
-	doraJoystickUpdate();
+	SDL_UpdateJoysticks();
 #else
 	DORA_UNUSED_PARAM(event);
 #endif // DORA_VIRTUAL_GAMEPAD_SUPPORTED
 }
 
 void Controller::handleShortcutsInRender(const SDL_Event& event) {
-	if (event.type != DORA_EVENT_GAMEPAD_BUTTON_DOWN && event.type != DORA_EVENT_GAMEPAD_BUTTON_UP) return;
-	const auto& buttonEvent = DORA_GAMEPAD_BUTTON_EVENT(event);
+	if (event.type != SDL_EVENT_GAMEPAD_BUTTON_DOWN && event.type != SDL_EVENT_GAMEPAD_BUTTON_UP) return;
+	const auto& buttonEvent = (event).gbutton;
 	uint8_t mask = 0;
-	if (buttonEvent.button == DORA_GAMEPAD_BUTTON_BACK)
+	if (buttonEvent.button == SDL_GAMEPAD_BUTTON_BACK)
 		mask = 1;
-	else if (buttonEvent.button == DORA_GAMEPAD_BUTTON_START)
+	else if (buttonEvent.button == SDL_GAMEPAD_BUTTON_START)
 		mask = 2;
 	else return;
 	const auto joystickId = s_cast<DeviceID>(buttonEvent.which);
-	const bool down = event.type == DORA_EVENT_GAMEPAD_BUTTON_DOWN;
+	const bool down = event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN;
 	// Shell shortcuts must retain their own edges even when ImGui captures
 	// ordinary controller input. Track each controller independently.
 	SharedApplication.invokeInLogic([joystickId, mask, down, this]() {
@@ -755,13 +776,13 @@ void Controller::handleShortcutsInRender(const SDL_Event& event) {
 
 void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 	switch (event.type) {
-		case DORA_EVENT_GAMEPAD_ADDED:
-			addControllerInRender(s_cast<int32_t>(DORA_GAMEPAD_ADDED_ID(event)));
+		case SDL_EVENT_GAMEPAD_ADDED:
+			addControllerInRender(s_cast<int32_t>((event).gdevice.which));
 			break;
-		case DORA_EVENT_GAMEPAD_REMOVED: {
-			auto joystickId = s_cast<DeviceID>(DORA_GAMEPAD_REMOVED_ID(event));
+		case SDL_EVENT_GAMEPAD_REMOVED: {
+			auto joystickId = s_cast<DeviceID>((event).gdevice.which);
 			if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
-				doraCloseGamepad(s_cast<DoraGamepad*>(it->second->controller));
+				SDL_CloseGamepad(s_cast<SDL_Gamepad*>(it->second->controller));
 				SharedApplication.invokeInLogic([joystickId, this]() {
 					if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
 						EventArgs<int> removed("ControllerRemoved"_slice, it->second->id);
@@ -773,10 +794,10 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			}
 			break;
 		}
-		case DORA_EVENT_GAMEPAD_AXIS_MOTION: {
-			const auto& axisEvent = DORA_GAMEPAD_AXIS_EVENT(event);
+		case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
+			const auto& axisEvent = (event).gaxis;
 			auto joystickId = s_cast<DeviceID>(axisEvent.which);
-			std::string axisName = doraGamepadStringForAxis(s_cast<DoraGamepadAxis>(axisEvent.axis));
+			std::string axisName = gamepadAxisName(axisEvent.axis);
 			float value = s_cast<float>(axisEvent.value) / SDL_JOYSTICK_AXIS_MAX;
 			SharedApplication.invokeInLogic([axisName, joystickId, value, emitEvents, this]() {
 				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
@@ -791,12 +812,12 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			});
 			break;
 		}
-		case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
-		case DORA_EVENT_GAMEPAD_BUTTON_UP: {
-			const auto& buttonEvent = DORA_GAMEPAD_BUTTON_EVENT(event);
+		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+		case SDL_EVENT_GAMEPAD_BUTTON_UP: {
+			const auto& buttonEvent = (event).gbutton;
 			auto joystickId = s_cast<DeviceID>(buttonEvent.which);
-			std::string buttonName = doraGamepadStringForButton(s_cast<DoraGamepadButton>(buttonEvent.button));
-			bool isDown = DORA_GAMEPAD_BUTTON_DOWN_STATE(event) > 0;
+			std::string buttonName = gamepadButtonName(buttonEvent.button);
+			bool isDown = ((event).gbutton.down ? 1 : 0) > 0;
 			SharedApplication.invokeInLogic([buttonName, joystickId, isDown, emitEvents, this]() {
 				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
 					if (!emitEvents) {
@@ -819,7 +840,7 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			});
 			break;
 		}
-		case DORA_EVENT_JOYSTICK_AXIS_MOTION: {
+		case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
 			auto joystickId = s_cast<DeviceID>(event.jaxis.which);
 			const int axisIndex = event.jaxis.axis;
 			const float value = event.jaxis.value < 0
@@ -835,11 +856,11 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			});
 			break;
 		}
-		case DORA_EVENT_JOYSTICK_BUTTON_DOWN:
-		case DORA_EVENT_JOYSTICK_BUTTON_UP: {
+		case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
+		case SDL_EVENT_JOYSTICK_BUTTON_UP: {
 			auto joystickId = s_cast<DeviceID>(event.jbutton.which);
 			const int buttonIndex = event.jbutton.button;
-			const bool isDown = DORA_JOYSTICK_BUTTON_DOWN_STATE(event) > 0;
+			const bool isDown = ((event).jbutton.down ? 1 : 0) > 0;
 			if (!emitEvents) break;
 			SharedApplication.invokeInLogic([joystickId, buttonIndex, isDown, this]() {
 				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
@@ -851,7 +872,7 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			});
 			break;
 		}
-		case DORA_EVENT_JOYSTICK_HAT_MOTION: {
+		case SDL_EVENT_JOYSTICK_HAT_MOTION: {
 			auto joystickId = s_cast<DeviceID>(event.jhat.which);
 			const int hatIndex = event.jhat.hat;
 			const int value = event.jhat.value;

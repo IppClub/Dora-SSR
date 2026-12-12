@@ -327,6 +327,14 @@ local function add_linux_sources()
         "src/video/x11/*.c"
     )
     local linux_triplet = is_arch("arm64", "aarch64") and "aarch64-linux-gnu" or "x86_64-linux-gnu"
+    if is_arch("arm64", "aarch64") then
+        add_includedirs("/usr/include/libdrm")
+        add_defines(
+            "SDL_VIDEO_DRIVER_KMSDRM=1",
+            'SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC="libdrm.so.2"',
+            'SDL_VIDEO_DRIVER_KMSDRM_DYNAMIC_GBM="libgbm.so.1"'
+        )
+    end
     add_includedirs(
         "/usr/include/dbus-1.0",
         "/usr/include/libdecor-0",
@@ -426,7 +434,12 @@ end
 
 target("SDL3")
     set_kind("static")
-    set_basename("SDL3")
+    if is_plat("linux") and is_arch("arm64", "aarch64") then
+        -- Keep the system libSDL3.so from shadowing this archive at link time.
+        set_basename("dora-sdl3")
+    else
+        set_basename("SDL3")
+    end
     set_default(false)
     add_rules("mode.debug", "mode.release")
     apply_common_settings()

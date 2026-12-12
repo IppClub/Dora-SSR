@@ -8,7 +8,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #pragma once
 
-#include "Basic/SDLCompat.h"
+#include "SDL.h"
 
 class ZipFile;
 
@@ -82,7 +82,7 @@ public:
 	std::string loadUnsafe(String filename);
 	// Open an ordinary file resolved through Content. The caller owns the
 	// handle. ZIP and APK entries must use the packaged asset readers.
-	DoraIO* openReadFile(String filename);
+	SDL_IOStream* openReadFile(String filename);
 
 protected:
 	Content();

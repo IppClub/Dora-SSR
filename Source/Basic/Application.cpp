@@ -28,7 +28,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Other/utf8.h"
 
-#include "Basic/SDLCompat.h"
 #include "SDL.h"
 #if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 #include "Basic/GuiInstance.h"
@@ -95,7 +94,7 @@ void activateGuiWindow(SDL_Window* window) {
 	// Restore only minimized windows; preserve maximized/fullscreen state.
 	if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
 	SDL_RaiseWindow(window);
-	HWND native = (HWND)doraSDLGetWin32Window(window);
+	HWND native = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 	if (native) {
 		// A relaunch can arrive before SDL pumps the minimize notification.
 		if (IsIconic(native)) ShowWindow(native, SW_RESTORE);
@@ -177,40 +176,32 @@ std::mutex receivedFileMutex;
 std::deque<std::string> receivedFiles;
 std::mutex openProjectMutex;
 std::deque<std::string> openProjects;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 std::deque<std::string> g_webTextEvents;
-#endif
 
 // SDL3 text events only keep their text until the next event pump. Own the
 // string while the SDL_Event travels through the logic queue.
 struct LogicSDLEvent {
 	SDL_Event event;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	std::string text;
-#endif
 };
 
 static LogicSDLEvent makeLogicSDLEvent(const SDL_Event& event) {
 	LogicSDLEvent payload{event};
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (event.type == SDL_EVENT_TEXT_INPUT) {
 		payload.text = event.text.text ? event.text.text : "";
 	} else if (event.type == SDL_EVENT_TEXT_EDITING) {
 		payload.text = event.edit.text ? event.edit.text : "";
 	}
-#endif
 	return payload;
 }
 
 static SDL_Event decodeLogicSDLEvent(LogicSDLEvent& payload) {
 	SDL_Event event = payload.event;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (event.type == SDL_EVENT_TEXT_INPUT) {
 		event.text.text = payload.text.c_str();
 	} else if (event.type == SDL_EVENT_TEXT_EDITING) {
 		event.edit.text = payload.text.c_str();
 	}
-#endif
 	return event;
 }
 #if BX_PLATFORM_EMSCRIPTEN
@@ -268,18 +259,6 @@ JNIEXPORT jstring JNICALL Java_org_ippclub_dorassr_MainActivity_nativeGetInstall
 	return jstr;
 }
 }
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-#define DORA_ANDROID_ACTIVITY() SDL_GetAndroidActivity()
-#define DORA_ANDROID_JNI_ENV() SDL_GetAndroidJNIEnv()
-#define DORA_ANDROID_SEND_MESSAGE(command, param) SDL_SendAndroidMessage((Uint32)(command), (param))
-#else
-extern "C" int Android_JNI_SendMessage(int command, int param);
-extern "C" JNIEnv* Android_JNI_GetEnv();
-#define DORA_ANDROID_ACTIVITY() SDL_AndroidGetActivity()
-#define DORA_ANDROID_JNI_ENV() Android_JNI_GetEnv()
-#define DORA_ANDROID_SEND_MESSAGE(command, param) Android_JNI_SendMessage((command), (param))
-#endif
-
 extern "C" JNIEXPORT jboolean JNICALL Java_org_ippclub_dorassr_MainActivity_nativeOpenProjectLink(JNIEnv* env, jclass, jstring value) {
 	if (!value) return JNI_FALSE;
 	const char* link = env->GetStringUTFChars(value, nullptr);
@@ -306,8 +285,8 @@ extern "C" JNIEXPORT void JNICALL Java_org_ippclub_dorassr_MainActivity_nativeRe
 }
 
 static bool androidFileAction(const char* name, const std::string& path) {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) return false;
 	jclass clazz = env->GetObjectClass(activity);
 	jmethodID method = clazz ? env->GetMethodID(clazz, name, "(Ljava/lang/String;)V") : nullptr;
@@ -325,10 +304,10 @@ static bool androidFileAction(const char* name, const std::string& path) {
 }
 
 int doraAndroidHasExportTemplate(lua_State* state) {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	bool available = false;
 	if (env) {
-		auto activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+		auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
 		if (activity) {
 			auto clazz = env->GetObjectClass(activity);
 			auto method = clazz ? env->GetMethodID(clazz, "hasGameApkTemplate", "(Z)Z") : nullptr;
@@ -348,12 +327,12 @@ int doraAndroidHasExportTemplate(lua_State* state) {
 // Internal editor integration. The Java activity owns the dialog and worker.
 int doraAndroidExportGame(lua_State* state) {
 	const char* values[] = {luaL_checkstring(state, 1), luaL_checkstring(state, 2), luaL_checkstring(state, 3)};
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
 	if (!env) {
 		lua_pushboolean(state, false);
 		return 1;
 	}
-	auto activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	bool dispatched = false;
 	if (activity) {
 		auto clazz = env->GetObjectClass(activity);
@@ -381,8 +360,8 @@ int doraAndroidExportGame(lua_State* state) {
 }
 
 static void setAndroidAppWebView(const std::string& path, bool visible) {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) return;
 	jclass clazz = env->GetObjectClass(activity);
 	jmethodID method = clazz ? env->GetMethodID(clazz, "setAppWebView", "(Ljava/lang/String;Z)V") : nullptr;
@@ -409,11 +388,7 @@ static void setAndroidAppWebView(const std::string& path, bool visible) {
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 #include "nfd/nfd.hpp"
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 #include "nfd/nfd_sdl3.h"
-#else
-#include "nfd/nfd_sdl2.h"
-#endif
 #endif // BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 
 NS_DORA_BEGIN
@@ -422,20 +397,11 @@ void notifyIDEInputFocus(bool ideFocused) {
 	SharedApplication.invokeInLogic([ideFocused]() {
 		SDL_Event event{};
 		// Cancel consumers before clearStates emits synthetic key releases.
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		event.type = SDL_EVENT_WINDOW_FOCUS_LOST;
-#else
-		event.type = SDL_WINDOWEVENT;
-		event.window.event = SDL_WINDOWEVENT_FOCUS_LOST;
-#endif
 		SharedDirector.handleSDLEvent(event);
 		SharedApplication.eventHandler(event);
 		if (!ideFocused) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 			event.type = SDL_EVENT_WINDOW_FOCUS_GAINED;
-#else
-			event.window.event = SDL_WINDOWEVENT_FOCUS_GAINED;
-#endif
 			SharedDirector.handleSDLEvent(event);
 			SharedApplication.eventHandler(event);
 		}
@@ -1080,16 +1046,10 @@ Application::Application()
 	, _platformData{} {
 	_lastTime = bx::getHPCounter() / _frequency;
 #if !BX_PLATFORM_LINUX
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	int localeCount = 0;
 	SDL_Locale** locales = SDL_GetPreferredLocales(&localeCount);
 	_locale = (locales && localeCount > 0 && locales[0]->language) ? locales[0]->language : "en";
 	SDL_free(locales);
-#else
-	auto locale = SDL_GetPreferredLocales();
-	_locale = locale ? locale->language : "en";
-	SDL_free(locale);
-#endif
 #else
 	_locale = "en"s;
 #endif
@@ -1284,11 +1244,7 @@ void Application::setFullScreen(bool var) {
 	}
 	_fullScreen = var;
 	invokeInRender([&, var]() {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_SetWindowFullscreen(_sdlWindow, var);
-#else
-		SDL_SetWindowFullscreen(_sdlWindow, var ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-#endif
 	});
 	Event::send("AppChange"_slice, "FullScreen"s);
 }
@@ -1307,11 +1263,7 @@ void Application::setAlwaysOnTop(bool var) {
 	}
 	_alwaysOnTop = var;
 	invokeInRender([&, var]() {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_SetWindowAlwaysOnTop(_sdlWindow, var);
-#else
-		SDL_SetWindowAlwaysOnTop(_sdlWindow, var ? SDL_TRUE : SDL_FALSE);
-#endif
 	});
 	Event::send("AppChange"_slice, "AlwaysOnTop"s);
 }
@@ -1356,17 +1308,9 @@ int Application::run(MainFunc mainFunc) {
 	// so a missing or blocked Gamepad API cannot prevent video startup.
 	const uint32_t initFlags = 0;
 #else
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	const uint32_t initFlags = SDL_INIT_GAMEPAD;
-#else
-	const uint32_t initFlags = SDL_INIT_GAMECONTROLLER;
 #endif
-#endif
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (!SDL_Init(initFlags)) {
-#else
-	if (SDL_Init(initFlags) != 0) {
-#endif
 #if BX_PLATFORM_EMSCRIPTEN
 		setWebRuntimeState("faulted", SDL_GetError());
 #endif
@@ -1374,11 +1318,7 @@ int Application::run(MainFunc mainFunc) {
 		return 1;
 	}
 #if BX_PLATFORM_EMSCRIPTEN
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
-#else
-	if (SDL_InitSubSystem(SDL_INIT_GAMECONTROLLER) != 0) {
-#endif
 		MAIN_THREAD_EM_ASM({ console.warn('[DoraWeb] Gamepad unavailable; continuing without controllers:', UTF8ToString($0)); }, SDL_GetError());
 		SDL_ClearError();
 	}
@@ -1396,27 +1336,15 @@ int Application::run(MainFunc mainFunc) {
 	SharedController.initInRender();
 
 	SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "1");
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-	SDL_SetHint(SDL_HINT_VIDEO_EXTERNAL_CONTEXT, "1");
-	SDL_SetHint(SDL_HINT_IME_SHOW_UI, "1");
-#endif
 	SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown");
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	Uint64 windowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE;
-#else
-	Uint32 windowFlags = SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE;
-#endif
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	windowFlags |= SDL_WINDOW_HIDDEN;
 #if BX_PLATFORM_LINUX
 	// SDL_CreateWindow initializes video lazily, but KMSDRM GL attributes
 	// must be set before that window (and its EGL surface) is created.
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
-#else
-	if (SDL_InitSubSystem(SDL_INIT_VIDEO) != 0) {
-#endif
 		Error("SDL failed to initialize video! {}", SDL_GetError());
 		return 1;
 	}
@@ -1446,14 +1374,8 @@ int Application::run(MainFunc mainFunc) {
 	_fullScreen = true;
 #endif // BX_PLATFORM
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	_sdlWindow = SDL_CreateWindow("Dora SSR", _winWidth, _winHeight, windowFlags);
 	if (_sdlWindow) SDL_SetWindowPosition(_sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-#else
-	_sdlWindow = SDL_CreateWindow("Dora SSR",
-		SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-		_winWidth, _winHeight, windowFlags);
-#endif
 	if (!_sdlWindow) {
 #if BX_PLATFORM_EMSCRIPTEN
 		setWebRuntimeState("faulted", SDL_GetError());
@@ -1464,16 +1386,12 @@ int Application::run(MainFunc mainFunc) {
 
 	// SDL starts text input during video initialization. Focused input controls
 	// enable it through their existing IME handlers.
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_StopTextInput(_sdlWindow);
-#else
-	SDL_StopTextInput();
-#endif
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
-	int displayIndex = doraSDLGetWindowDisplayIndex(_sdlWindow);
+	const SDL_DisplayID displayID = SDL_GetDisplayForWindow(_sdlWindow);
 	SDL_Rect rect;
-	if (doraSDLGetDisplayBounds(displayIndex, &rect) && (_winWidth > rect.w || _winHeight > rect.h)) {
+	if (SDL_GetDisplayBounds(displayID, &rect) && (_winWidth > rect.w || _winHeight > rect.h)) {
 		_winWidth = rect.w;
 		_winHeight = rect.h;
 		SDL_SetWindowSize(_sdlWindow, _winWidth, _winHeight);
@@ -1538,7 +1456,7 @@ int Application::run(MainFunc mainFunc) {
 #if (BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 		if (!signalQuitPosted && ShutdownWatchdog::isRequested()) {
 			SDL_Event quitEvent{};
-			quitEvent.type = DORA_EVENT_QUIT;
+			quitEvent.type = SDL_EVENT_QUIT;
 			signalQuitPosted = SDL_PushEvent(&quitEvent) > 0;
 		}
 #endif
@@ -1577,29 +1495,22 @@ int Application::run(MainFunc mainFunc) {
 		// handle SDL event in this main thread only
 		while (SDL_PollEvent(&event)) {
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
-			if (isIDEWebViewVisible() && (event.type == DORA_EVENT_KEY_DOWN || event.type == DORA_EVENT_KEY_UP || event.type == DORA_EVENT_TEXT_INPUT || event.type == DORA_EVENT_TEXT_EDITING || event.type == DORA_EVENT_MOUSE_MOTION || event.type == DORA_EVENT_MOUSE_BUTTON_DOWN || event.type == DORA_EVENT_MOUSE_BUTTON_UP || event.type == DORA_EVENT_MOUSE_WHEEL)) continue;
+			if (isIDEWebViewVisible() && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING || event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL)) continue;
 #endif
 			bool suppressKeyboardEvent = false;
 			switch (event.type) {
-				case DORA_EVENT_DROP_FILE: {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
+				case SDL_EVENT_DROP_FILE: {
 					const char* droppedFile = event.drop.data;
-#else
-					const char* droppedFile = event.drop.file;
-#endif
 					if (droppedFile) {
 						const std::string_view value(droppedFile);
 						if (value.compare(0, 9, "dora-ssr:") == 0) queueOpenProjectLink(value);
 						else
 							queueReceivedFile(droppedFile);
 					}
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-					SDL_free(event.drop.file);
-#endif
 					continue;
 				}
 
-				case DORA_EVENT_QUIT:
+				case SDL_EVENT_QUIT:
 					if (Singleton<DB>::isInitialized()) {
 						SharedDB.stop();
 					}
@@ -1613,9 +1524,9 @@ int Application::run(MainFunc mainFunc) {
 #endif
 					break;
 #if BX_PLATFORM_ANDROID
-				case DORA_EVENT_DID_ENTER_FOREGROUND: {
+				case SDL_EVENT_DID_ENTER_FOREGROUND: {
 					bgfx::PlatformData pd{};
-					void* nativeWindow = doraSDLGetAndroidWindow(_sdlWindow);
+					void* nativeWindow = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
 					if (nativeWindow) {
 						pd.nwh = nativeWindow;
 						bgfx::setPlatformData(pd);
@@ -1623,48 +1534,32 @@ int Application::run(MainFunc mainFunc) {
 					break;
 				}
 #endif // BX_PLATFORM_ANDROID
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-				case DORA_EVENT_WINDOW_RESIZED:
-				case DORA_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+				case SDL_EVENT_WINDOW_RESIZED:
+				case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 					updateWindowSize();
 					break;
-				case DORA_EVENT_WINDOW_MOVED:
+				case SDL_EVENT_WINDOW_MOVED:
 					_winPosition = Vec2{s_cast<float>(event.window.data1), s_cast<float>(event.window.data2)};
 					break;
-#else
-				case SDL_WINDOWEVENT: {
-					switch (event.window.event) {
-						case SDL_WINDOWEVENT_RESIZED:
-						case SDL_WINDOWEVENT_SIZE_CHANGED: {
-							updateWindowSize();
-							break;
-						}
-						case SDL_WINDOWEVENT_MOVED:
-							_winPosition = Vec2{s_cast<float>(event.window.data1), s_cast<float>(event.window.data2)};
-							break;
-					}
-					break;
-				}
-#endif
-				case DORA_EVENT_KEY_DOWN:
-				case DORA_EVENT_KEY_UP:
+				case SDL_EVENT_KEY_DOWN:
+				case SDL_EVENT_KEY_UP:
 					SharedController.handleVirtualGamepadEventInRender(event);
 					suppressKeyboardEvent = SharedController.isVirtualGamepadEnabled();
 					break;
-				case DORA_EVENT_TEXT_INPUT:
-				case DORA_EVENT_TEXT_EDITING:
+				case SDL_EVENT_TEXT_INPUT:
+				case SDL_EVENT_TEXT_EDITING:
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_IOS
-					if (event.type == DORA_EVENT_TEXT_EDITING) {
+					if (event.type == SDL_EVENT_TEXT_EDITING) {
 						event.edit.start = CodeCvt::utf8_count_characters(event.edit.text);
 					}
 #endif // BX_PLATFORM_ANDROID || BX_PLATFORM_IOS
 					suppressKeyboardEvent = SharedController.isVirtualGamepadEnabled();
 					break;
-				case DORA_EVENT_GAMEPAD_ADDED:
-				case DORA_EVENT_GAMEPAD_REMOVED:
-				case DORA_EVENT_GAMEPAD_AXIS_MOTION:
-				case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
-				case DORA_EVENT_GAMEPAD_BUTTON_UP: {
+				case SDL_EVENT_GAMEPAD_ADDED:
+				case SDL_EVENT_GAMEPAD_REMOVED:
+				case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+				case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+				case SDL_EVENT_GAMEPAD_BUTTON_UP: {
 					bool updateControllerState = false;
 					if (Singleton<ImGuiDora>::isInitialized() && SharedImGui.shouldCaptureControllerEvent(event, &updateControllerState)) {
 						if (updateControllerState) {
@@ -1693,7 +1588,7 @@ int Application::run(MainFunc mainFunc) {
 			switch (Switch::hash(event->getName())) {
 				case "Quit"_hash: {
 					SDL_Event ev;
-					ev.quit.type = DORA_EVENT_QUIT;
+					ev.quit.type = SDL_EVENT_QUIT;
 					SDL_PushEvent(&ev);
 					break;
 				}
@@ -1726,11 +1621,7 @@ int Application::run(MainFunc mainFunc) {
 	closeCompilerWebView();
 #endif
 	if (_sdlGLContext) {
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_GL_DestroyContext((SDL_GLContext)_sdlGLContext);
-#else
-		SDL_GL_DeleteContext(_sdlGLContext);
-#endif
 		_sdlGLContext = nullptr;
 	}
 	SDL_DestroyWindow(_sdlWindow);
@@ -1753,11 +1644,7 @@ void Application::updateDeltaTime() {
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
 void Application::updateWindowSize() {
 #if BX_PLATFORM_EMSCRIPTEN
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	SDL_GetWindowSizeInPixels(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#else
-	SDL_GL_GetDrawableSize(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#endif
 	SDL_GetWindowSize(_sdlWindow, &_winWidth, &_winHeight);
 	_visualWidth = _winWidth;
 	_visualHeight = _winHeight;
@@ -1766,43 +1653,17 @@ void Application::updateWindowSize() {
 		_fullScreen = fullscreenStatus.isFullscreen;
 	}
 	_maxFPS = 60;
-#elif BX_PLATFORM_OSX
-#if SDL_VERSION_ATLEAST(3, 0, 0)
+#else
 	SDL_GetWindowSizeInPixels(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#else
-	SDL_Metal_GetDrawableSize(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#endif
-#else
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-	SDL_GetWindowSizeInPixels(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#else
-	SDL_GL_GetDrawableSize(_sdlWindow, &_bufferWidth, &_bufferHeight);
-#endif
 #endif
 	SDL_GetWindowSize(_sdlWindow, &_winWidth, &_winHeight);
-	int displayIndex = doraSDLGetWindowDisplayIndex(_sdlWindow);
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-	const SDL_DisplayMode* displayMode = SDL_GetCurrentDisplayMode((SDL_DisplayID)displayIndex);
+	const SDL_DisplayMode* displayMode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_sdlWindow));
 	if (displayMode && displayMode->refresh_rate > 0) {
 		_maxFPS = s_cast<int>(displayMode->refresh_rate);
 	}
-#else
-	SDL_DisplayMode displayMode{SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, 0};
-	SDL_GetCurrentDisplayMode(displayIndex, &displayMode);
-	if (displayMode.refresh_rate > 0) {
-		_maxFPS = displayMode.refresh_rate;
-	}
-#endif
 #if BX_PLATFORM_WINDOWS
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	_visualWidth = _winWidth;
 	_visualHeight = _winHeight;
-#else
-	float hdpi = DEFAULT_WIN_DPI, vdpi = DEFAULT_WIN_DPI;
-	SDL_GetDisplayDPI(displayIndex, nullptr, &hdpi, &vdpi);
-	_visualWidth = MulDiv(_winWidth, DEFAULT_WIN_DPI, s_cast<int>(hdpi));
-	_visualHeight = MulDiv(_winHeight, DEFAULT_WIN_DPI, s_cast<int>(vdpi));
-#endif
 #elif BX_PLATFORM_ANDROID
 	_visualWidth = s_cast<int>(_winWidth / g_androidScreenDensity);
 	_visualHeight = s_cast<int>(_winHeight / g_androidScreenDensity);
@@ -1934,51 +1795,34 @@ void Application::runEmscriptenFrame() {
 	while (SDL_PollEvent(&event)) {
 		bool suppressKeyboardEvent = false;
 		switch (event.type) {
-			case DORA_EVENT_QUIT:
+			case SDL_EVENT_QUIT:
 				if (Singleton<DB>::isInitialized()) SharedDB.stop();
 				_renderRunning = false;
 				break;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-			case DORA_EVENT_WINDOW_RESIZED:
-			case DORA_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+			case SDL_EVENT_WINDOW_RESIZED:
+			case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
 				updateWindowSize();
 				break;
-			case DORA_EVENT_WINDOW_MOVED:
+			case SDL_EVENT_WINDOW_MOVED:
 				_winPosition = Vec2{s_cast<float>(event.window.data1), s_cast<float>(event.window.data2)};
 				break;
-			case DORA_EVENT_WINDOW_FOCUS_LOST:
+			case SDL_EVENT_WINDOW_FOCUS_LOST:
 				SharedController.releaseAllInRender();
 				break;
-#else
-			case SDL_WINDOWEVENT:
-				switch (event.window.event) {
-					case SDL_WINDOWEVENT_RESIZED:
-					case SDL_WINDOWEVENT_SIZE_CHANGED:
-						updateWindowSize();
-						break;
-					case SDL_WINDOWEVENT_MOVED:
-						_winPosition = Vec2{s_cast<float>(event.window.data1), s_cast<float>(event.window.data2)};
-						break;
-					case SDL_WINDOWEVENT_FOCUS_LOST:
-						SharedController.releaseAllInRender();
-						break;
-				}
-				break;
-#endif
-			case DORA_EVENT_KEY_DOWN:
-			case DORA_EVENT_KEY_UP:
+			case SDL_EVENT_KEY_DOWN:
+			case SDL_EVENT_KEY_UP:
 				SharedController.handleVirtualGamepadEventInRender(event);
 				suppressKeyboardEvent = SharedController.isVirtualGamepadEnabled();
 				break;
-			case DORA_EVENT_TEXT_INPUT:
-			case DORA_EVENT_TEXT_EDITING:
+			case SDL_EVENT_TEXT_INPUT:
+			case SDL_EVENT_TEXT_EDITING:
 				suppressKeyboardEvent = SharedController.isVirtualGamepadEnabled();
 				break;
-			case DORA_EVENT_GAMEPAD_ADDED:
-			case DORA_EVENT_GAMEPAD_REMOVED:
-			case DORA_EVENT_GAMEPAD_AXIS_MOTION:
-			case DORA_EVENT_GAMEPAD_BUTTON_DOWN:
-			case DORA_EVENT_GAMEPAD_BUTTON_UP: {
+			case SDL_EVENT_GAMEPAD_ADDED:
+			case SDL_EVENT_GAMEPAD_REMOVED:
+			case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+			case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+			case SDL_EVENT_GAMEPAD_BUTTON_UP: {
 				bool updateControllerState = false;
 				if (Singleton<ImGuiDora>::isInitialized()
 					&& SharedImGui.shouldCaptureControllerEvent(event, &updateControllerState)) {
@@ -1994,15 +1838,13 @@ void Application::runEmscriptenFrame() {
 		}
 		if (!suppressKeyboardEvent) _logicEvent.post("SDLEvent"_slice, makeLogicSDLEvent(event));
 	}
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	g_webTextEvents.clear();
-#endif
 
 	for (Own<QEvent> renderEvent = _renderEvent.poll(); renderEvent; renderEvent = _renderEvent.poll()) {
 		switch (Switch::hash(renderEvent->getName())) {
 			case "Quit"_hash: {
 				SDL_Event quitEvent{};
-				quitEvent.quit.type = DORA_EVENT_QUIT;
+				quitEvent.quit.type = SDL_EVENT_QUIT;
 				SDL_PushEvent(&quitEvent);
 				break;
 			}
@@ -2021,7 +1863,7 @@ void Application::runEmscriptenFrame() {
 				LogicSDLEvent payload;
 				logicEvent->get(payload);
 				SDL_Event sdlEvent = decodeLogicSDLEvent(payload);
-				if (sdlEvent.type == DORA_EVENT_QUIT) {
+				if (sdlEvent.type == SDL_EVENT_QUIT) {
 					_logicRunning = false;
 					quitHandler();
 				}
@@ -2148,7 +1990,7 @@ int Application::mainLogic(Application* app) {
 					event->get(payload);
 					SDL_Event sdlEvent = decodeLogicSDLEvent(payload);
 					switch (sdlEvent.type) {
-						case DORA_EVENT_QUIT: {
+						case SDL_EVENT_QUIT: {
 							app->_logicRunning = false;
 							app->quitHandler();
 							// Info("singleton reference tree:\n{}", Life::getRefTree());
@@ -2290,34 +2132,34 @@ void Application::setupSdlWindow() {
 	updateWindowSize();
 #else
 #if BX_PLATFORM_OSX
-	_platformData.nwh = doraSDLGetCocoaWindow(_sdlWindow);
+	_platformData.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr);
 #elif BX_PLATFORM_WINDOWS
-	_platformData.nwh = doraSDLGetWin32Window(_sdlWindow);
+	_platformData.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #elif BX_PLATFORM_ANDROID
-	_platformData.nwh = doraSDLGetAndroidWindow(_sdlWindow);
+	_platformData.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr);
 #elif BX_PLATFORM_LINUX
-	if (doraSDLIsWayland(_sdlWindow)) {
+	if ((SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr) != nullptr)) {
 		// A hidden Wayland surface has no frame callbacks. Map/configure it
 		// before bgfx's startup frames can call eglSwapBuffers; showing it
 		// after those frames would deadlock the render and logic threads.
 		SDL_ShowWindow(_sdlWindow);
 		SDL_PumpEvents();
-		_platformData.ndt = doraSDLGetWaylandDisplay(_sdlWindow);
-		_platformData.nwh = doraSDLGetWaylandSurface(_sdlWindow);
+		_platformData.ndt = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr);
+		_platformData.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr);
 		_platformData.type = bgfx::NativeWindowHandleType::Wayland;
-	} else if (doraSDLIsKMSDRM(_sdlWindow)) {
+	} else if ((SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_KMSDRM_GBM_DEVICE_POINTER, nullptr) != nullptr)) {
 		_sdlGLContext = SDL_GL_CreateContext(_sdlWindow);
 		if (!_sdlGLContext) {
 			Error("SDL failed to create KMSDRM GL context! {}", SDL_GetError());
 			return;
 		}
-		if (SDL_GL_MakeCurrent(_sdlWindow, (SDL_GLContext)_sdlGLContext) != 0) {
+		if (!SDL_GL_MakeCurrent(_sdlWindow, (SDL_GLContext)_sdlGLContext)) {
 			Error("SDL failed to make KMSDRM GL context current! {}", SDL_GetError());
 			return;
 		}
 		_platformData.context = _sdlGLContext;
 		int stencilBits = 0;
-		if (SDL_GL_GetAttribute(SDL_GL_STENCIL_SIZE, &stencilBits) != 0) {
+		if (!SDL_GL_GetAttribute(SDL_GL_STENCIL_SIZE, &stencilBits)) {
 			Warn("SDL failed to query KMSDRM stencil buffer! {}", SDL_GetError());
 		} else {
 			Println("KMSDRM stencil buffer: {} bits", stencilBits);
@@ -2327,13 +2169,12 @@ void Application::setupSdlWindow() {
 		}
 		_platformData.type = bgfx::NativeWindowHandleType::Default;
 	} else {
-		_platformData.ndt = doraSDLGetX11Display(_sdlWindow);
-		_platformData.nwh = r_cast<void*>(doraSDLGetX11Window(_sdlWindow));
+		_platformData.ndt = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr);
+		_platformData.nwh = r_cast<void*>((unsigned long)SDL_GetNumberProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0));
 		_platformData.type = bgfx::NativeWindowHandleType::Default;
 	}
 #endif // BX_PLATFORM
 #if BX_PLATFORM_WINDOWS
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	// SDL3 window sizes are already in logical points and DPI scaling is
 	// handled by SDL; only clamp against the monitor's logical size.
 	const SDL_DisplayID displayID = SDL_GetDisplayForWindow(_sdlWindow);
@@ -2346,23 +2187,6 @@ void Application::setupSdlWindow() {
 		_visualWidth = Math::clamp(_visualWidth, 0, screenWidth);
 		_visualHeight = Math::clamp(_visualHeight, 0, screenHeight);
 	}
-#else
-	int displayIndex = SDL_GetWindowDisplayIndex(_sdlWindow);
-	float hdpi = DEFAULT_WIN_DPI, vdpi = DEFAULT_WIN_DPI;
-	SDL_GetDisplayDPI(displayIndex, nullptr, &hdpi, &vdpi);
-	SDL_DisplayMode displayMode{SDL_PIXELFORMAT_UNKNOWN, 0, 0, 0, 0};
-	SDL_GetCurrentDisplayMode(displayIndex, &displayMode);
-	int screenWidth = MulDiv(displayMode.w, DEFAULT_WIN_DPI, s_cast<int>(hdpi));
-	int screenHeight = MulDiv(displayMode.h, DEFAULT_WIN_DPI, s_cast<int>(vdpi));
-	_visualWidth = Math::clamp(_visualWidth, 0, screenWidth);
-	_visualHeight = Math::clamp(_visualHeight, 0, screenHeight);
-	if (hdpi != DEFAULT_WIN_DPI || vdpi != DEFAULT_WIN_DPI) {
-		_winWidth = MulDiv(_visualWidth, s_cast<int>(hdpi), DEFAULT_WIN_DPI);
-		_winHeight = MulDiv(_visualHeight, s_cast<int>(vdpi), DEFAULT_WIN_DPI);
-		SDL_SetWindowSize(_sdlWindow, _winWidth, _winHeight);
-		SDL_SetWindowPosition(_sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
-	}
-#endif
 #endif // BX_PLATFORM_WINDOWS
 	updateWindowSize();
 #endif
@@ -2371,7 +2195,7 @@ void Application::setupSdlWindow() {
 
 void Application::openURL(String url) {
 	invokeInRender([url = url.toString()]() {
-		if (SDL_OpenURL(url.c_str()) != 0) {
+		if (!SDL_OpenURL(url.c_str())) {
 			Error("failed to open url due to: {}", SDL_GetError());
 		}
 	});
@@ -2380,7 +2204,7 @@ void Application::openURL(String url) {
 void Application::setClipboardText(String text) {
 	auto value = text.toString();
 	invokeInRender([value = std::move(value)]() {
-		if (SDL_SetClipboardText(value.c_str()) != 0) {
+		if (!SDL_SetClipboardText(value.c_str())) {
 			Error("failed to set clipboard text due to: {}", SDL_GetError());
 		}
 	});
@@ -2398,8 +2222,8 @@ std::string Application::getClipboardText() const {
 
 #if BX_PLATFORM_ANDROID
 Rect Application::getSafeArea() {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) {
 		return Rect{0.0f, 0.0f, s_cast<float>(_visualWidth), s_cast<float>(_visualHeight)};
 	}
@@ -2430,8 +2254,8 @@ Rect Application::getSafeArea() {
 }
 
 bool Application::isReducedMotion() const noexcept {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) return false;
 	jclass clazz = env->GetObjectClass(activity);
 	jmethodID method = clazz ? env->GetMethodID(clazz, "isReducedMotion", "()Z") : nullptr;
@@ -2446,8 +2270,8 @@ bool Application::isReducedMotion() const noexcept {
 }
 
 void Application::vibrate(double seconds) {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) return;
 	jclass clazz = env->GetObjectClass(activity);
 	jmethodID method = clazz ? env->GetMethodID(clazz, "vibrate", "(D)V") : nullptr;
@@ -2463,8 +2287,8 @@ void Application::vibrate(double seconds) {
 }
 
 bool Application::hasBackgroundMusic() const {
-	JNIEnv* env = DORA_ANDROID_JNI_ENV();
-	jobject activity = r_cast<jobject>(DORA_ANDROID_ACTIVITY());
+	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
 	if (!env || !activity) return false;
 	jclass clazz = env->GetObjectClass(activity);
 	jmethodID method = clazz ? env->GetMethodID(clazz, "hasBackgroundMusic", "()Z") : nullptr;
@@ -2628,19 +2452,12 @@ void Application::install(String path) {
 		return;
 	}
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	const char* basePath = SDL_GetBasePath();
-#else
-	char* basePath = SDL_GetBasePath();
-#endif
 	if (!basePath) {
 		Error("Application.install() failed to locate the running application");
 		return;
 	}
 	auto resourcesPath = fs::weakly_canonical(fs::path(basePath), error);
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-	SDL_free(basePath);
-#endif
 	auto targetApp = resourcesPath.parent_path().parent_path();
 	if (error
 		|| targetApp.extension() != ".app"
@@ -2747,7 +2564,7 @@ exit 1
 #elif BX_PLATFORM_ANDROID
 	g_androidInstallFile = path.toString();
 	const int COMMAND_INSTALL = 0x8000;
-	DORA_ANDROID_SEND_MESSAGE(COMMAND_INSTALL, 0);
+	SDL_SendAndroidMessage((Uint32)COMMAND_INSTALL, 0);
 #else
 	Error("Application.install() is not unsupported on this platform");
 #endif
@@ -2881,23 +2698,15 @@ extern "C" void dora_web_release_input() {
 
 extern "C" int dora_web_text_input(const char* text) {
 	if (!text || !*text) return 0;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	g_webTextEvents.emplace_back(text);
 	SDL_Event event{};
 	event.type = SDL_EVENT_TEXT_INPUT;
 	event.text.text = g_webTextEvents.back().c_str();
 	return SDL_PushEvent(&event) ? 1 : 0;
-#else
-	if (std::strlen(text) >= SDL_TEXTINPUTEVENT_TEXT_SIZE) return 0;
-	SDL_Event event{}; event.type = SDL_TEXTINPUT;
-	SDL_strlcpy(event.text.text, text, SDL_TEXTINPUTEVENT_TEXT_SIZE);
-	return SDL_PushEvent(&event) == 1;
-#endif
 }
 
 extern "C" int dora_web_text_editing(const char* text, int start, int length) {
 	if (!text) return 0;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 	g_webTextEvents.emplace_back(text);
 	SDL_Event event{};
 	event.type = SDL_EVENT_TEXT_EDITING;
@@ -2905,13 +2714,6 @@ extern "C" int dora_web_text_editing(const char* text, int start, int length) {
 	event.edit.start = start;
 	event.edit.length = length;
 	return SDL_PushEvent(&event) ? 1 : 0;
-#else
-	if (std::strlen(text) >= SDL_TEXTEDITINGEVENT_TEXT_SIZE) return 0;
-	SDL_Event event{}; event.type = SDL_TEXTEDITING;
-	SDL_strlcpy(event.edit.text, text, SDL_TEXTEDITINGEVENT_TEXT_SIZE);
-	event.edit.start = start; event.edit.length = length;
-	return SDL_PushEvent(&event) == 1;
-#endif
 }
 
 extern "C" void dora_web_stop() {
@@ -2991,17 +2793,10 @@ int runGuiApplication(int argc, char* argv[]) {
 	if (!projectLink.empty()) {
 #if BX_PLATFORM_WINDOWS
 		// Shell protocol activation may start in System32. Load the packaged assets beside Dora.exe.
-#if SDL_VERSION_ATLEAST(3, 0, 0)
 		const char* basePath = SDL_GetBasePath();
-#else
-		char* basePath = SDL_GetBasePath();
-#endif
 		if (!basePath) return 1;
 		std::error_code error;
 		std::filesystem::current_path(std::filesystem::u8path(basePath), error);
-#if !SDL_VERSION_ATLEAST(3, 0, 0)
-		SDL_free(basePath);
-#endif
 		if (error) return 1;
 #endif
 		Dora::Application::queueOpenProjectLink(projectLink);
@@ -3031,7 +2826,7 @@ int runGuiApplication(int argc, char* argv[]) {
 
 #endif // !DORA_AS_LIB
 
-// Entry functions needed by SDL2
+// Entry functions needed by SDL3
 #if BX_PLATFORM_OSX || BX_PLATFORM_ANDROID || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
 #ifndef DORA_AS_LIB
 int main(int argc, char* argv[]) {
@@ -3180,7 +2975,7 @@ extern "C" DORA_EXPORT int dora_run(MainFunc mainFunc) {
 std::string Dora::Application::getDeps() const noexcept {
 #ifdef DORA_WEB_MINIMAL
 	return fmt::format(
-		"- SDL2 {}.{}.{}\n"
+		"- SDL3 {}.{}.{}\n"
 		"- bgfx {}\n"
 		"- Lua {}.{}.{}\n"
 		"- PlayRho {}.{}.{}\n"
@@ -3193,7 +2988,7 @@ std::string Dora::Application::getDeps() const noexcept {
 		"- SQLiteCpp {}\n"
 		"- fmt {}\n"
 		"- spdlog {}.{}.{}",
-		SDL_MAJOR_VERSION, SDL_MINOR_VERSION, DORA_SDL_PATCHLEVEL,
+		SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION,
 		BGFX_API_VERSION,
 		LUA_VERSION_MAJOR, LUA_VERSION_MINOR, LUA_VERSION_RELEASE,
 		PLAYRHO_VERSION_MAJOR, PLAYRHO_VERSION_MINOR, PLAYRHO_VERSION_PATCH,
@@ -3207,7 +3002,7 @@ std::string Dora::Application::getDeps() const noexcept {
 		SPDLOG_VER_MAJOR, SPDLOG_VER_MINOR, SPDLOG_VER_PATCH);
 #else
 	return fmt::format(
-		"- SDL2 {}.{}.{}\n"
+		"- SDL3 {}.{}.{}\n"
 		"- bgfx {}\n"
 		"- Lua {}.{}.{}\n"
 		"- Yuescript {}\n"
@@ -3224,7 +3019,7 @@ std::string Dora::Application::getDeps() const noexcept {
 		"- fmt {}\n"
 		"- xrt {}\n"
 		"- spdlog {}.{}.{}",
-		SDL_MAJOR_VERSION, SDL_MINOR_VERSION, DORA_SDL_PATCHLEVEL,
+		SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION,
 		BGFX_API_VERSION,
 		LUA_VERSION_MAJOR, LUA_VERSION_MINOR, LUA_VERSION_RELEASE,
 		yue::version,

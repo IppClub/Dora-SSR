@@ -11,7 +11,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Application.h"
 #include "Basic/Content.h"
 #include "Basic/IDEInput.h"
-#include "Basic/SDLWindowNative.h"
 #include "Event/Event.h"
 #include "SDL.h"
 // The engine's lean Windows headers do not expose MIDL's interface macro.
@@ -76,7 +75,7 @@ void Application::setCompilerWebView(const std::string& path, bool enabled) {
 		compilerFailure("WebView2 Runtime is not installed. Install Microsoft Evergreen WebView2 Runtime or connect Web IDE.");
 		return;
 	}
-	const HWND parent = static_cast<HWND>(doraSDLGetWin32Window(_sdlWindow));
+	const HWND parent = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 	if (!parent) {
 		closeCompilerWebView();
 		compilerFailure("Cannot find compiler WebView2 host window");
@@ -494,7 +493,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 	if (!ideWindow) {
 		if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { ideState("failed", "Cannot initialize Web IDE on the window STA thread"); return; }
 		ideCOM = true;
-		ideWindow = static_cast<HWND>(doraSDLGetWin32Window(_sdlWindow));
+		ideWindow = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
 		if (!ideWindow) {
 			closeIDEWebView();
 			return;

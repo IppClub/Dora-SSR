@@ -38,7 +38,7 @@ Use the repo's binding pipeline instead of hand-editing surfaces independently:
 - Wasm/Rust/Wa/C# binding surfaces should come from the relevant `Dora.h` IDL/generator path.
 - Lua/TSTL may intentionally use manual exports, especially for Lua multi-return contracts.
 - If a generated surface disagrees with a manual Lua/TSTL surface, inspect the intended contract before changing either side.
-- For file I/O or resource APIs, prefer engine-consistent abstractions already used nearby, such as SDL RWops or `Content`, over ad hoc host APIs.
+- For file I/O or resource APIs, prefer engine-consistent abstractions already used nearby, such as `SDL_IOStream` or `Content`, over ad hoc host APIs.
 - For asset paths that may come from ZIP/APK packages, account for chunked reads; do not assume one read covers the full detection window.
 
 When documenting module rules, inspect the current resolver and diagnostics. Dora/TSTL runtime imports reject `./` and `../`; use Lua-style module names rooted from the project's init/search-path setup.
@@ -183,8 +183,8 @@ Prefer the root xmake tasks over entering third-party subdirectories manually.
 
 - Fast local desktop loop: use `xmake run`. The xmake graph manages tool packages, vendor libraries, generated bindings and runtimes, then launches with repository `Assets`; it does not forcibly terminate other Dora processes.
 - Platform app build without launching: configure with `xmake f -p <platform> -a <arch> -m debug|release`, then run `xmake build`; Android uses `xmake app-package --platform=android`. Use `xmake run` to launch and `xmake app-package` to package. Tests run through `xmake test-suite`, fetching Dora-Example latest default-branch HEAD only when explicitly requested. Native C++ tests require configuring `--dora_native_tests=y` (and `--dora_test_repo=PATH` for a local test checkout).
-- Native dependency work: configure the intended platform and build its xmake targets (`SDL2`, `bgfx`, `love`, `dora-rust-runtime`, `dora-wa-runtime`); old `build_lib_*` scripts have been removed. Use `xmake app-package` for distribution and `xmake project-gen` for ignored IDE projects under `build/ide/`.
-- Do not manually build bgfx, SDL2, Wa, or Rust runtime from their nested directories unless the wrapper script is the thing being debugged.
+- Native dependency work: configure the intended platform and build its xmake targets (`SDL3`, `bgfx`, `love`, `dora-rust-runtime`, `dora-wa-runtime`); old `build_lib_*` scripts have been removed. Use `xmake app-package` for distribution and `xmake project-gen` for ignored IDE projects under `build/ide/`.
+- Do not manually build bgfx, SDL3, Wa, or Rust runtime from their nested directories unless the wrapper script is the thing being debugged.
 
 When validating a local engine change, choose the script for the platform actually affected. Do not run expensive cross-platform builds unless the change touches shared build logic or release packaging.
 
