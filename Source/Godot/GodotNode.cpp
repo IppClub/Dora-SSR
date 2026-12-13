@@ -632,6 +632,7 @@ public:
 				if (event.button.which == SDL_TOUCH_MOUSEID) return false;
 				return handleTap(event, mouseTouchId(event.button.button));
 			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_FINGER_CANCELED:
 			case SDL_EVENT_FINGER_UP:
 				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
 				return handleTap(event, (event).tfinger.fingerID);
@@ -741,6 +742,7 @@ private:
 			}
 			case SDL_EVENT_FINGER_DOWN:
 			case SDL_EVENT_FINGER_MOTION:
+			case SDL_EVENT_FINGER_CANCELED:
 			case SDL_EVENT_FINGER_UP: {
 				const auto finger = std::pair{(event).tfinger.touchID, (event).tfinger.fingerID};
 				const Vec2 p = position(event);
@@ -751,7 +753,7 @@ private:
                     _node->sendPointer(p.x, p.y, 1, true);
 				} else {
 					if (_finger != finger) return false;
-					if (event.type == SDL_EVENT_FINGER_UP) {
+					if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
 						_finger.reset();
 						_buttons &= ~1u;
 						_node->sendPointer(p.x, p.y, 1, false);
@@ -884,7 +886,7 @@ bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     auto *target=capturedMouseNode;
     if (!target || !target->_session) return false;
-	if ((event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_MOTION)
+	if ((event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED || event.type == SDL_EVENT_FINGER_MOTION)
 		&& (event).tfinger.touchID == SDL_MOUSE_TOUCHID) return true;
 	if (event.type == SDL_EVENT_MOUSE_MOTION) {
 		if (event.motion.which != SDL_TOUCH_MOUSEID &&

@@ -984,6 +984,7 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 			[[fallthrough]];
 		case SDL_EVENT_MOUSE_MOTION:
 		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_FINGER_CANCELED:
 		case SDL_EVENT_FINGER_UP:
 		case SDL_EVENT_FINGER_MOTION:
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX

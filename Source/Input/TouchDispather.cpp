@@ -145,6 +145,7 @@ bool NodeTouchHandler::handle(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
 	switch (event.type) {
 		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_FINGER_CANCELED:
 		case SDL_EVENT_FINGER_UP:
 			return up(event) && isSwallowTouches();
 		case SDL_EVENT_MOUSE_BUTTON_DOWN:
@@ -288,6 +289,7 @@ Vec2 NodeTouchHandler::getViewPos(const SDL_Event& event) {
 			pos = winPos;
 			break;
 		}
+		case SDL_EVENT_FINGER_CANCELED:
 		case SDL_EVENT_FINGER_UP:
 		case SDL_EVENT_FINGER_DOWN:
 		case SDL_EVENT_FINGER_MOTION: {
@@ -367,6 +369,7 @@ bool NodeTouchHandler::up(const SDL_Event& event) {
 			if ((Touch::getSource() & Touch::FromMouse) == 0) return false;
 			id = INT64_MAX;
 			break;
+		case SDL_EVENT_FINGER_CANCELED:
 		case SDL_EVENT_FINGER_UP:
 			if (isSyntheticMouseTouch(event)) return false;
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
@@ -393,7 +396,7 @@ bool NodeTouchHandler::finishTap(const SDL_Event& event, int64_t id) {
 			touch->_worldLocation = _target->convertToWorldSpace(pos);
 			if (touch->_flags.isOn(Touch::Selected)) {
 				_target->emit("TapEnded"_slice, touch);
-				if (isTargetActive() && touch->isEnabled()) {
+				if (event.type != SDL_EVENT_FINGER_CANCELED && isTargetActive() && touch->isEnabled()) {
 					_target->emit("Tapped"_slice, touch);
 				}
 			}
