@@ -27,8 +27,10 @@ static bool isSyntheticMouseTouch(const SDL_Event& event) {
 
 /* Touch */
 
+// X11 can deliver mouse buttons without synthetic finger events. Accept both
+// native sources and filter SDL's synthetic counterparts in NodeTouchHandler.
 uint32_t Touch::_source =
-#if BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_EMSCRIPTEN || BX_PLATFORM_LINUX
 	Touch::FromMouseAndTouch;
 #elif BX_PLATFORM_OSX
 	Touch::FromMouse;
