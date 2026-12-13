@@ -98,7 +98,8 @@ def prepareXmakeAndroid = tasks.register('prepareXmakeAndroid', Exec) {
 }
 
 android {
-	compileSdk (godotEnabled ? 36 : 34)
+	// SDL3 references API 36 HDR methods behind runtime version checks.
+	compileSdk 36
 	buildToolsVersion = (godotEnabled ? '36.1.0' : '34.0.0')
 	defaultConfig {
 		applicationId (godotTest ? "org.ippclub.dorassr.godotprototype" : "org.ippclub.dorassr")
@@ -143,6 +144,8 @@ android {
 		}
 	}
 	sourceSets {
+		// Compile the Java bridge from the same SDL revision as libSDL3.so.
+		main.java.srcDir rootProject.file('../../../Source/3rdParty/SDL3/android-project/app/src/main/java')
 		main.assets.srcDirs = [godotAssets]
         if (godotEnabled) main.assets.srcDir godotNoticeAssets
         if (godotEnabled) {
