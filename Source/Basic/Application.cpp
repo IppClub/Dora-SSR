@@ -60,6 +60,7 @@ void activateGuiWindowMac(SDL_Window* window);
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <deque>
 #include <mutex>
 #include <cstring>
@@ -78,6 +79,12 @@ void activateGuiWindowMac(SDL_Window* window);
 #define DORA_REVISION "6"_slice
 
 namespace {
+#if BX_PLATFORM_WINDOWS
+float windowContentScale(SDL_Window* window) {
+	const float scale = SDL_GetWindowDisplayScale(window);
+	return scale > 0.0f ? scale : 1.0f;
+}
+#endif
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
 bool registerDoraUrlHandler();
 std::string getDoraUrlHandlerState();
@@ -382,7 +389,6 @@ static void setAndroidAppWebView(const std::string& path, bool visible) {
 #endif // BX_PLATFORM_ANDROID
 
 #if BX_PLATFORM_WINDOWS
-#define DEFAULT_WIN_DPI 96
 #include <shellapi.h>
 #endif // BX_PLATFORM_WINDOWS
 
@@ -1388,7 +1394,22 @@ int Application::run(MainFunc mainFunc) {
 	// enable it through their existing IME handlers.
 	SDL_StopTextInput(_sdlWindow);
 
-#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+#if BX_PLATFORM_WINDOWS
+	// Windows uses physical pixels for SDL window sizes, including App.winSize.
+	// Only the initial size comes from Dora's logical visual dimensions.
+	const float scale = windowContentScale(_sdlWindow);
+	int width = s_cast<int>(std::lround(_visualWidth * scale));
+	int height = s_cast<int>(std::lround(_visualHeight * scale));
+	SDL_Rect rect;
+	if (SDL_GetDisplayBounds(SDL_GetDisplayForWindow(_sdlWindow), &rect)) {
+		width = std::min(width, rect.w);
+		height = std::min(height, rect.h);
+	}
+	if (width != _winWidth || height != _winHeight) {
+		SDL_SetWindowSize(_sdlWindow, width, height);
+		SDL_SetWindowPosition(_sdlWindow, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED);
+	}
+#elif BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	const SDL_DisplayID displayID = SDL_GetDisplayForWindow(_sdlWindow);
 	SDL_Rect rect;
 	if (SDL_GetDisplayBounds(displayID, &rect) && (_winWidth > rect.w || _winHeight > rect.h)) {
@@ -1536,6 +1557,8 @@ int Application::run(MainFunc mainFunc) {
 #endif // BX_PLATFORM_ANDROID
 				case SDL_EVENT_WINDOW_RESIZED:
 				case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+				case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+				case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
 					updateWindowSize();
 					break;
 				case SDL_EVENT_WINDOW_MOVED:
@@ -1659,11 +1682,12 @@ void Application::updateWindowSize() {
 	SDL_GetWindowSize(_sdlWindow, &_winWidth, &_winHeight);
 	const SDL_DisplayMode* displayMode = SDL_GetCurrentDisplayMode(SDL_GetDisplayForWindow(_sdlWindow));
 	if (displayMode && displayMode->refresh_rate > 0) {
-		_maxFPS = s_cast<int>(displayMode->refresh_rate);
+		_maxFPS = s_cast<uint32_t>(std::max(1L, std::lround(displayMode->refresh_rate)));
 	}
 #if BX_PLATFORM_WINDOWS
-	_visualWidth = _winWidth;
-	_visualHeight = _winHeight;
+	const float scale = windowContentScale(_sdlWindow);
+	_visualWidth = s_cast<int>(std::max(1L, std::lround(_winWidth / scale)));
+	_visualHeight = s_cast<int>(std::max(1L, std::lround(_winHeight / scale)));
 #elif BX_PLATFORM_ANDROID
 	_visualWidth = s_cast<int>(_winWidth / g_androidScreenDensity);
 	_visualHeight = s_cast<int>(_winHeight / g_androidScreenDensity);
@@ -2174,20 +2198,6 @@ void Application::setupSdlWindow() {
 		_platformData.type = bgfx::NativeWindowHandleType::Default;
 	}
 #endif // BX_PLATFORM
-#if BX_PLATFORM_WINDOWS
-	// SDL3 window sizes are already in logical points and DPI scaling is
-	// handled by SDL; only clamp against the monitor's logical size.
-	const SDL_DisplayID displayID = SDL_GetDisplayForWindow(_sdlWindow);
-	const SDL_DisplayMode* displayMode = SDL_GetCurrentDisplayMode(displayID);
-	const float contentScale = SDL_GetDisplayContentScale(displayID);
-	const float scale = contentScale > 0.0f ? contentScale : 1.0f;
-	if (displayMode) {
-		const int screenWidth = s_cast<int>(displayMode->w / scale);
-		const int screenHeight = s_cast<int>(displayMode->h / scale);
-		_visualWidth = Math::clamp(_visualWidth, 0, screenWidth);
-		_visualHeight = Math::clamp(_visualHeight, 0, screenHeight);
-	}
-#endif // BX_PLATFORM_WINDOWS
 	updateWindowSize();
 #endif
 }
@@ -2829,6 +2839,10 @@ int runGuiApplication(int argc, char* argv[]) {
 // Entry functions needed by SDL3
 #if BX_PLATFORM_OSX || BX_PLATFORM_ANDROID || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
 #ifndef DORA_AS_LIB
+#if BX_PLATFORM_IOS || BX_PLATFORM_ANDROID
+// SDL3's separate entry header exports SDL_main on Android and runs UIKit on iOS.
+#include "SDL_main.h"
+#endif
 int main(int argc, char* argv[]) {
 #if !BX_PLATFORM_EMSCRIPTEN
 	if (Dora::isCliRequested(argc, argv)) {
@@ -2842,6 +2856,9 @@ int main(int argc, char* argv[]) {
 #endif
 	return runGuiApplication(argc, argv);
 }
+#if BX_PLATFORM_IOS || BX_PLATFORM_ANDROID
+#undef main
+#endif
 #endif // !DORA_AS_LIB
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID || BX_PLATFORM_IOS || BX_PLATFORM_LINUX || BX_PLATFORM_EMSCRIPTEN
 
