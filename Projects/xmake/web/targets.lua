@@ -35,7 +35,9 @@ local function files(t, c, list, options)
     end
 end
 local function engine_flags(t, c)
-    t:add("cxflags", "-fwasm-exceptions", {force = true})
+    -- Compile against the same SDL port as the linker. Clang resolves the
+    -- leading '=' relative to the active Emscripten sysroot for "SDL.h".
+    t:add("cxflags", "-fwasm-exceptions", "-sUSE_SDL=3", "-I=/include/SDL3", {force = true})
     t:add("defines", "BX_CONFIG_DEBUG=0", "BGFX_GL_CONFIG_TEXTURE_READ_BACK_EMULATION=1", "DORA_DEBUG=0",
         "DORA_EMSCRIPTEN", "DORA_NO_WA", "DORA_TEST=0", "DORA_WEB_MINIMAL", "DORA_WEB_TASK_AUTORELEASE_POOL",
         "WITH_SDL3_STATIC", "WITH_SDL2_STATIC", "SPDLOG_FMT_EXTERNAL", "BGFX_CONFIG_RENDERER_OPENGLES=30", "d_m3HasWASI", "SQLITE_OMIT_LOAD_EXTENSION")
@@ -50,7 +52,7 @@ local function engine_flags(t, c)
     t:add("defines", c.features.model_3d and "DORA_WEB_MODEL_3D" or "DORA_WEB_NO_MODEL_3D")
     if not c.features.model_3d then t:add("defines", "DORA_NO_3D_PHYSICS") end
     t:add("includedirs", path.join(c.out, "bgfx-embedded"))
-    for _, dir in ipairs({"Source/3rdParty/SDL3/include", "Source/3rdParty/SDL3/include/SDL3", "Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
+    for _, dir in ipairs({"Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
         "Source/3rdParty/bx/include", "Source/3rdParty/bx/include/compat/emscripten", "Source", "Source/3rdParty",
         "Source/3rdParty/Love/src", "Source/3rdParty/Love/src/modules", "Source/3rdParty/JoltPhysics",
         "Source/3rdParty/Lua", "Source/3rdParty/LuaSocket/src", "Source/3rdParty/Zip", "Source/3rdParty/Zip/zlib",
@@ -259,7 +261,6 @@ target("dora-web-player")
         end
         if c.diagnostics then t:add("ldflags", "-sASSERTIONS=1", "--profiling-funcs", {force = true}) end
         if c.experimental_main_worker then
-            t:add("deps", "dora-web-main-worker-audio")
             t:add("ldflags", "-sPROXY_TO_PTHREAD=1", "-sOFFSCREENCANVAS_SUPPORT=1", "-sOFFSCREENCANVASES_TO_PTHREAD=#canvas", {force = true})
         end
     end)

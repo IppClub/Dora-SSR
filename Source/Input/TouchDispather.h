@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Support/Geometry.h"
 #include "Support/Value.h"
+#include <map>
 
 union SDL_Event;
 
@@ -97,14 +98,17 @@ public:
 	virtual bool handle(const SDL_Event& event) override;
 
 protected:
+	// Finger IDs are scoped to a touch device. SDL reserves device 0, so
+	// use it for mouse input, keeping even full-width SDL finger IDs intact.
+	using TouchKey = std::pair<uint64_t, uint64_t>;
 	bool isTargetActive() const;
 	void clearTouches();
-	Ref<Touch> filterTap(const SDL_Event& event, int64_t id);
-	bool finishTap(const SDL_Event& event, int64_t id);
+	Ref<Touch> filterTap(const SDL_Event& event, TouchKey key);
+	bool finishTap(const SDL_Event& event, TouchKey key);
 	bool moveTap(const SDL_Event& event, Touch* touch);
-	Touch* alloc(int64_t fingerId);
-	Touch* get(int64_t fingerId);
-	void collect(int64_t fingerId);
+	Touch* alloc(TouchKey key);
+	Touch* get(TouchKey key);
+	void collect(TouchKey key);
 	Vec2 getViewPos(const SDL_Event& event);
 	Vec2 getPos(const SDL_Event& event);
 	Vec2 getPos(const Vec3& winPos);
@@ -119,7 +123,7 @@ private:
 	WRef<Node> _target;
 	Ref<Touch> _mouseMoveTouch;
 	std::stack<int> _availableTouchIds;
-	std::unordered_map<int64_t, Ref<Touch>> _touchMap;
+	std::map<TouchKey, Ref<Touch>> _touchMap;
 };
 
 class UITouchHandler : public TouchHandler {

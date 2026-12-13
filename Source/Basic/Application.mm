@@ -667,16 +667,58 @@ NS_DORA_END
 // UIKit can deliver a document before SDL_main initializes its event queue.
 // Own that delivery at the application delegate and copy the granted URL before
 // queuing it for Go, which also avoids relying on an external provider's lifetime.
-@interface DoraGameAppDelegate : SDLUIKitDelegate
-@end
-@implementation DoraGameAppDelegate
-- (BOOL)application:(UIApplication*)application openURL:(NSURL*)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id>*)options {
-	if (!url.isFileURL) return [super application:application openURL:url options:options];
+static void receiveGameDocument(NSURL* url) {
 	DoraGameDocumentPicker* receiver = [[DoraGameDocumentPicker alloc] init];
 	receiver.completion = ^(NSString* path) {
 		if (path.length) Dora::Application::queueReceivedFile(std::string(path.UTF8String));
 	};
 	[receiver copyURL:url];
+}
+
+static void receiveGameDocuments(NSSet<UIOpenURLContext*>* contexts) {
+	for (UIOpenURLContext* context in contexts) {
+		if (context.URL.isFileURL) receiveGameDocument(context.URL);
+	}
+}
+
+// SDL3 selects the scene delegate on iOS 13+, including for cold launches.
+// Both launch and live URLs pass through this selector in the vendored SDL.
+@interface SDLUIKitSceneDelegate (DoraURLHandling)
+- (void)handleURL:(NSURL*)url;
+@end
+
+@interface DoraGameSceneDelegate : SDLUIKitSceneDelegate
+@end
+@implementation DoraGameSceneDelegate
+- (UISceneConfiguration*)application:(UIApplication*)app configurationForConnectingSceneSession:(UISceneSession*)session options:(UISceneConnectionOptions*)options {
+	UISceneConfiguration* config = [super application:app configurationForConnectingSceneSession:session options:options];
+	config.delegateClass = [DoraGameSceneDelegate class];
+	return config;
+}
+- (void)scene:(UIScene*)scene willConnectToSession:(UISceneSession*)session options:(UISceneConnectionOptions*)connectionOptions {
+	receiveGameDocuments(connectionOptions.URLContexts);
+	[super scene:scene willConnectToSession:session options:connectionOptions];
+}
+- (void)scene:(UIScene*)scene openURLContexts:(NSSet<UIOpenURLContext*>*)URLContexts {
+	receiveGameDocuments(URLContexts);
+	[super scene:scene openURLContexts:URLContexts];
+}
+- (void)handleURL:(NSURL*)url {
+	// The file is already being copied. Never also deliver the provider's raw path.
+	if (!url.isFileURL) [super handleURL:url];
+}
+@end
+
+@implementation SDLUIKitSceneDelegate (DoraGameDelegate)
++ (NSString*)getSceneDelegateClassName { return NSStringFromClass([DoraGameSceneDelegate class]); }
+@end
+
+@interface DoraGameAppDelegate : SDLUIKitDelegate
+@end
+@implementation DoraGameAppDelegate
+- (BOOL)application:(UIApplication*)application openURL:(NSURL*)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id>*)options {
+	if (!url.isFileURL) return [super application:application openURL:url options:options];
+	receiveGameDocument(url);
 	return YES;
 }
 @end
@@ -809,13 +851,14 @@ bool validateIOSMetalDevice(void *native, std::string &reason) {
 void Application::updateWindowSize() {
 	UIWindow* nativeWindow = (__bridge UIWindow*)SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr);
 	CALayer* layer = nativeWindow.rootViewController.view.layer;
-	CGRect frame = layer.frame;
-	for (NSUInteger i = 0; i < layer.sublayers.count; i++) {
-		layer.sublayers[i].frame = frame;
-	}
+	// UIKit moves the root view for the IME. Its offset is already inherited
+	// by the Metal layer and must not be applied again on resize.
+	CGRect bounds = layer.bounds;
+	CAMetalLayer* displayLayer = (__bridge CAMetalLayer*)_platformData.nwh;
+	displayLayer.frame = bounds;
 	[layer layoutSublayers];
-	_winWidth = frame.size.width;
-	_winHeight = frame.size.height;
+	_winWidth = bounds.size.width;
+	_winHeight = bounds.size.height;
 	CGFloat scale = [UIScreen mainScreen].scale;
 	_bufferWidth = _winWidth * scale;
 	_bufferHeight = _winHeight * scale;
@@ -833,7 +876,7 @@ void Application::setupSdlWindow() {
 	CALayer* layer = nativeWindow.rootViewController.view.layer;
 	CAMetalLayer* displayLayer = [[CAMetalLayer alloc] init];
 	displayLayer.contentsScale = [UIScreen mainScreen].scale;
-	displayLayer.frame = layer.frame;
+	displayLayer.frame = layer.bounds;
 	[layer addSublayer:displayLayer];
 	[layer layoutSublayers];
 

@@ -14,3 +14,13 @@ The Dora tree keeps the SDL3 source subset required by the engine build. Some
 upstream files and directories are intentionally omitted, and text files may
 use normalized line endings. The Dora-specific build description is
 `xmake.lua`; engine build configuration lives under `Projects/xmake/sdl3/`.
+
+Dora modifications
+------------------
+
+- `src/video/uikit/SDL_uikitviewcontroller.m` forwards UIKit marked text and
+  selection ranges to SDL in Unicode code points. It keeps password and
+  one-time-code preedit private and preserves scalar boundaries when editing
+  non-BMP text. The hidden text field follows the input caret to anchor
+  hardware-keyboard candidates. The Android Java and native SDL sources
+  remain upstream.

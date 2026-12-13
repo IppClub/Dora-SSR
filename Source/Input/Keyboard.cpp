@@ -222,7 +222,20 @@ void Keyboard::attachIME(const KeyboardHandler& handler, bool showScreenKeyboard
 	if (_imeHandler) {
 		Event detachEvent("DetachIME"_slice);
 		_imeHandler(&detachEvent);
-	} else {
+	}
+#if BX_PLATFORM_IOS
+	// SDL3 UIKit focuses a UITextField inside StartTextInput, before SDL
+	// checks ENABLE_SCREEN_KEYBOARD. Re-evaluate when focus changes hands.
+	SharedApplication.invokeInRender([showScreenKeyboard]() {
+		auto window = SharedApplication.getSDLWindow();
+		if (showScreenKeyboard || SDL_HasKeyboard()) {
+			if (!SDL_TextInputActive(window)) SDL_StartTextInput(window);
+		} else {
+			SDL_StopTextInput(window);
+		}
+	});
+#else
+	else {
 		SharedApplication.invokeInRender([showScreenKeyboard]() {
 			if (showScreenKeyboard) {
 				SDL_StartTextInput(SharedApplication.getSDLWindow());
@@ -245,6 +258,7 @@ void Keyboard::attachIME(const KeyboardHandler& handler, bool showScreenKeyboard
 #endif
 		});
 	}
+#endif // BX_PLATFORM_IOS
 	_imeHandler = handler;
 	Event attachEvent("AttachIME"_slice);
 	_imeHandler(&attachEvent);
@@ -269,15 +283,17 @@ bool Keyboard::isIMEAttached() const {
 }
 
 void Keyboard::updateIMEPosHint(const Vec2& winPos) {
-	int offsetY =
-#if BX_PLATFORM_IOS || BX_PLATFORM_ANDROID
-		45;
-#else
-		0;
+	SDL_Rect rc = {s_cast<int>(winPos.x), s_cast<int>(winPos.y), 0, 0};
+#if BX_PLATFORM_IOS
+	// SDL3 UIKit ignores zero-height input areas. Keep the lower edge
+	// 45 points below the caret, as in the SDL2 keyboard avoidance path.
+	rc.w = 1;
+	rc.h = 45;
+#elif BX_PLATFORM_ANDROID
+	rc.y += 45;
 #endif
-	SDL_Rect rc = {s_cast<int>(winPos.x), s_cast<int>(winPos.y) + offsetY, 0, 0};
 	SharedApplication.invokeInRender([rc]() {
-		SDL_SetTextInputArea(SharedApplication.getSDLWindow(), c_cast<SDL_Rect*>(&rc), 0);
+		SDL_SetTextInputArea(SharedApplication.getSDLWindow(), &rc, 0);
 #if BX_PLATFORM_EMSCRIPTEN
 		EM_ASM({ Module['doraWebPlatform']?.setIMEPosition($0, $1); }, rc.x, rc.y);
 #endif
@@ -286,71 +302,36 @@ void Keyboard::updateIMEPosHint(const Vec2& winPos) {
 
 void Keyboard::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
-		case SDL_EVENT_KEY_DOWN: {
-			if (event.key.scancode > SDL_SCANCODE_UNKNOWN && event.key.scancode < SDL_SCANCODE_COUNT) {
-				int key = (event).key.scancode;
-				Slice name = _codeNames[key];
-				if (!name.empty()) {
-					bool oldDown = _newCodeStates[key];
-					_newCodeStates[key] = true;
-					if (!oldDown && event.key.repeat == 0) {
-						_changedKeys.push_back(SDL_SCANCODE_TO_KEYCODE(key));
-						EventArgs<Slice> keyDown("KeyDown"_slice, name);
-						handler(&keyDown);
-					} else if (event.key.repeat != 0) {
-						EventArgs<Slice> keyRepeat("KeyRepeat"_slice, name);
-						handler(&keyRepeat);
-					}
-					EventArgs<Slice> keyPressed("KeyPressed"_slice, name);
-					handler(&keyPressed);
-				}
-			}
-			if ((event).key.key != SDLK_UNKNOWN && (event).key.key < SDL_SCANCODE_COUNT) {
-				int key = (event).key.key;
-				Slice name = _keyNames[key];
-				if (!name.empty()) {
-					bool oldDown = _newKeyStates[key];
-					_newKeyStates[key] = true;
-					if (!oldDown && event.key.repeat == 0) {
-						_changedKeys.push_back((event).key.key);
-						EventArgs<Slice> keyDown("KeyDown"_slice, name);
-						handler(&keyDown);
-					} else if (event.key.repeat != 0) {
-						EventArgs<Slice> keyRepeat("KeyRepeat"_slice, name);
-						handler(&keyRepeat);
-					}
-					EventArgs<Slice> keyPressed("KeyPressed"_slice, name);
-					handler(&keyPressed);
-				}
-			}
-			break;
-		}
+		case SDL_EVENT_KEY_DOWN:
 		case SDL_EVENT_KEY_UP: {
-			if (event.key.scancode > SDL_SCANCODE_UNKNOWN && event.key.scancode < SDL_SCANCODE_COUNT) {
-				int key = (event).key.scancode;
-				Slice name = _codeNames[key];
-				if (!name.empty()) {
-					bool oldDown = _newCodeStates[key];
-					_newCodeStates[key] = false;
-					if (oldDown) {
-						_changedKeys.push_back(SDL_SCANCODE_TO_KEYCODE(key));
-						EventArgs<Slice> keyUp("KeyUp"_slice, name);
-						handler(&keyUp);
-					}
-				}
+			// A physical key can have both a named scancode and a named keycode
+			// (notably Delete). Dispatch each SDL event through one path only.
+			const auto scan = event.key.scancode;
+			const auto key = event.key.key;
+			const bool byScan = scan > SDL_SCANCODE_UNKNOWN && scan < SDL_SCANCODE_COUNT && !_codeNames[scan].empty();
+			if (!byScan && (key == SDLK_UNKNOWN || key >= SDL_SCANCODE_COUNT || _keyNames[key].empty())) break;
+			const int index = byScan ? s_cast<int>(scan) : s_cast<int>(key);
+			const Slice name = byScan ? _codeNames[index] : _keyNames[index];
+			auto& states = byScan ? _newCodeStates : _newKeyStates;
+			const bool wasDown = states[index];
+			const bool down = event.type == SDL_EVENT_KEY_DOWN;
+			if (down != wasDown) {
+				states[index] = down;
+				_changedKeys.push_back(byScan ? SDL_SCANCODE_TO_KEYCODE(index) : index);
 			}
-			if ((event).key.key != SDLK_UNKNOWN && (event).key.key < SDL_SCANCODE_COUNT) {
-				int key = (event).key.key;
-				Slice name = _keyNames[key];
-				if (!name.empty()) {
-					bool oldDown = _newKeyStates[key];
-					_newKeyStates[key] = false;
-					if (oldDown) {
-						_changedKeys.push_back((event).key.key);
-						EventArgs<Slice> keyUp("KeyUp"_slice, name);
-						handler(&keyUp);
-					}
+			if (down) {
+				if (event.key.repeat) {
+					EventArgs<Slice> keyRepeat("KeyRepeat"_slice, name);
+					handler(&keyRepeat);
+				} else if (!wasDown) {
+					EventArgs<Slice> keyDown("KeyDown"_slice, name);
+					handler(&keyDown);
 				}
+				EventArgs<Slice> keyPressed("KeyPressed"_slice, name);
+				handler(&keyPressed);
+			} else if (wasDown) {
+				EventArgs<Slice> keyUp("KeyUp"_slice, name);
+				handler(&keyUp);
 			}
 			break;
 		}
@@ -371,43 +352,32 @@ void Keyboard::handleEvent(const SDL_Event& event) {
 	}
 }
 
+std::pair<bool, bool> Keyboard::getKeyStates(String name) const {
+	// Keypad and main keyboard keys share names. Compare their combined
+	// state across frames so releasing one cannot release the other.
+	auto key = _keyMap.find(name);
+	auto code = _codeMap.find(name);
+	if (key == _keyMap.end() && code == _codeMap.end()) {
+		Warn("invalid keyboard button name for \"{}\"", name.toString());
+		return {false, false};
+	}
+	return {
+		(key != _keyMap.end() && _oldKeyStates[key->second]) || (code != _codeMap.end() && _oldCodeStates[code->second]),
+		(key != _keyMap.end() && _newKeyStates[key->second]) || (code != _codeMap.end() && _newCodeStates[code->second])};
+}
+
 bool Keyboard::isKeyDown(String name) const {
-	auto it = _keyMap.find(name);
-	if (it != _keyMap.end()) {
-		return !_oldKeyStates[it->second] && _newKeyStates[it->second];
-	}
-	it = _codeMap.find(name);
-	if (it != _codeMap.end()) {
-		return !_oldCodeStates[it->second] && _newCodeStates[it->second];
-	}
-	Warn("invalid keyboard button name for \"{}\"", name.toString());
-	return false;
+	const auto [wasDown, down] = getKeyStates(name);
+	return !wasDown && down;
 }
 
 bool Keyboard::isKeyUp(String name) const {
-	auto it = _keyMap.find(name);
-	if (it != _keyMap.end()) {
-		return _oldKeyStates[it->second] && !_newKeyStates[it->second];
-	}
-	it = _codeMap.find(name);
-	if (it != _codeMap.end()) {
-		return _oldCodeStates[it->second] && !_newCodeStates[it->second];
-	}
-	Warn("invalid keyboard button name for \"{}\"", name.toString());
-	return false;
+	const auto [wasDown, down] = getKeyStates(name);
+	return wasDown && !down;
 }
 
 bool Keyboard::isKeyPressed(String name) const {
-	auto it = _keyMap.find(name);
-	if (it != _keyMap.end()) {
-		return _newKeyStates[it->second];
-	}
-	it = _codeMap.find(name);
-	if (it != _codeMap.end()) {
-		return _newCodeStates[it->second];
-	}
-	Warn("invalid keyboard button name for \"{}\"", name.toString());
-	return false;
+	return getKeyStates(name).second;
 }
 
 NS_DORA_END

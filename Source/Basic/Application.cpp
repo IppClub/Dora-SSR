@@ -48,6 +48,8 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif
 #if BX_PLATFORM_ANDROID
 #include "SDL_system.h"
+#include <array>
+#include <atomic>
 #endif
 #include "bx/filepath.h"
 #include "bx/timer.h"
@@ -240,7 +242,21 @@ JNIEXPORT void JNICALL Java_org_ippclub_dorassr_MainActivity_nativeSetPath(JNIEn
 }
 }
 static float g_androidScreenDensity;
+// Insets can change without a window resize, including a 180-degree rotation.
+// Publish all four edges together, even before the logic thread is running.
+static std::mutex g_androidInsetsMutex;
+static std::array<int, 4> g_androidInsets{};
+static std::atomic<bool> g_androidInsetsChanged{false};
 extern "C" {
+JNIEXPORT void JNICALL Java_org_ippclub_dorassr_MainActivity_nativeSetSafeAreaInsets(JNIEnv*, jclass, jint left, jint top, jint right, jint bottom) {
+	const std::array<int, 4> insets{left, top, right, bottom};
+	std::lock_guard<std::mutex> lock(g_androidInsetsMutex);
+	if (insets == g_androidInsets) return;
+	g_androidInsets = insets;
+	g_androidInsetsChanged.store(true);
+}
+
+
 JNIEXPORT void JNICALL Java_org_ippclub_dorassr_MainActivity_nativeIDEState(JNIEnv* env, jclass, jstring state, jstring message) {
  const char* value = env->GetStringUTFChars(state, nullptr);
  const char* reason = env->GetStringUTFChars(message, nullptr);
@@ -1357,7 +1373,8 @@ int Application::run(MainFunc mainFunc) {
 		return 1;
 	}
 	const char* videoDriver = SDL_GetCurrentVideoDriver();
-	const bool useKmsdrmGL = videoDriver && std::strcmp(videoDriver, "KMSDRM") == 0;
+	// SDL3 registers "kmsdrm" in lowercase. Match SDL's case-insensitive driver selection.
+	const bool useKmsdrmGL = videoDriver && SDL_strcasecmp(videoDriver, "kmsdrm") == 0;
 	if (useKmsdrmGL) {
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
 		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 2);
@@ -1573,11 +1590,12 @@ int Application::run(MainFunc mainFunc) {
 					break;
 				case SDL_EVENT_TEXT_INPUT:
 				case SDL_EVENT_TEXT_EDITING:
-#if BX_PLATFORM_ANDROID || BX_PLATFORM_IOS
+#if BX_PLATFORM_ANDROID
+					// UIKit already reports the preedit selection in Unicode code points.
 					if (event.type == SDL_EVENT_TEXT_EDITING) {
 						event.edit.start = CodeCvt::utf8_count_characters(event.edit.text);
 					}
-#endif // BX_PLATFORM_ANDROID || BX_PLATFORM_IOS
+#endif // BX_PLATFORM_ANDROID
 					suppressKeyboardEvent = SharedController.isVirtualGamepadEnabled();
 					break;
 				case SDL_EVENT_GAMEPAD_ADDED:
@@ -2025,6 +2043,13 @@ int Application::mainLogic(Application* app) {
 						default:
 							break;
 					}
+#if BX_PLATFORM_ANDROID
+					// These events already notify size listeners using the latest insets.
+					if (sdlEvent.type == SDL_EVENT_WINDOW_RESIZED || sdlEvent.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
+						|| sdlEvent.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+						g_androidInsetsChanged.store(false);
+					}
+#endif
 					SharedDirector.handleSDLEvent(sdlEvent);
 					app->eventHandler(sdlEvent);
 					break;
@@ -2040,6 +2065,13 @@ int Application::mainLogic(Application* app) {
 			}
 		}
 
+#if BX_PLATFORM_ANDROID
+		// Coalesce UI-thread notifications. A safe-area change needs layout
+		// only, with no renderer reset or change to SDL's gesture area.
+		if (app->_logicRunning && g_androidInsetsChanged.exchange(false)) {
+			Event::send("AppChange"_slice, "Size"s);
+		}
+#endif
 		std::string projectId;
 		{
 			std::lock_guard<std::mutex> lock(openProjectMutex);
@@ -2234,28 +2266,9 @@ std::string Application::getClipboardText() const {
 
 #if BX_PLATFORM_ANDROID
 Rect Application::getSafeArea() {
-	JNIEnv* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
-	jobject activity = static_cast<jobject>(SDL_GetAndroidActivity());
-	if (!env || !activity) {
-		return Rect{0.0f, 0.0f, s_cast<float>(_visualWidth), s_cast<float>(_visualHeight)};
-	}
-	jclass clazz = env->GetObjectClass(activity);
-	jmethodID method = clazz ? env->GetMethodID(clazz, "getSafeAreaInsets", "()[F") : nullptr;
-	float insets[4]{};
-	if (method) {
-		jfloatArray values = r_cast<jfloatArray>(env->CallObjectMethod(activity, method));
-		if (values && env->GetArrayLength(values) >= 4) {
-			env->GetFloatArrayRegion(values, 0, 4, insets);
-		}
-		if (values) env->DeleteLocalRef(values);
-	}
-	if (env->ExceptionCheck()) {
-		env->ExceptionClear();
-		Error("failed to query Android safe area");
-	}
-	if (clazz) env->DeleteLocalRef(clazz);
-	env->DeleteLocalRef(activity);
-	float density = std::max(g_androidScreenDensity, 1.0f);
+	std::lock_guard<std::mutex> lock(g_androidInsetsMutex);
+	const auto& insets = g_androidInsets;
+	float density = g_androidScreenDensity > 0.0f ? g_androidScreenDensity : 1.0f;
 	float left = std::max(insets[0] / density, 0.0f);
 	float top = std::max(insets[1] / density, 0.0f);
 	float right = std::max(insets[2] / density, 0.0f);
