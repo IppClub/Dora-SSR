@@ -41,9 +41,9 @@ namespace SoLoud
 #include <math.h>
 #include <stdint.h>
 #include <string.h>
-#include <vector>
 #ifdef __EMSCRIPTEN__
 #include <emscripten.h>
+EM_JS_DEPS(dora_web_audio, "$dynCall");
 #endif
 
 namespace SoLoud
@@ -51,28 +51,43 @@ namespace SoLoud
 	struct SDL2StaticBackendData
 	{
 		SDL_AudioSpec activeAudioSpec;
-		SDL_AudioDeviceID audioDeviceID;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
+#ifdef __EMSCRIPTEN__
+		float *webBuffer;
+#elif SDL_VERSION_ATLEAST(3, 0, 0)
 		SDL_AudioStream* audioStream;
+		static constexpr int chunkFrames = 1024;
+		float samples[chunkFrames * MAX_CHANNELS];
+#else
+		SDL_AudioDeviceID audioDeviceID;
 #endif
 		SoLoud::Soloud *soloud;
 		uint64_t generation;
-#ifdef __EMSCRIPTEN__
-		float *webBuffer;
-#endif
 	};
 
 	static uint64_t gNextBackendGeneration = 0;
 
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-	void soloud_sdl2static_audiomixer(void* userdata, SDL_AudioStream* stream, int additional, int total) {
-		(void)total;
+#ifdef __EMSCRIPTEN__
+	// The JS ScriptProcessor calls this directly with interleaved floats.
+	static void soloud_web_audiomixer(void* userdata, float* output, int frames)
+	{
+		SDL2StaticBackendData* backend = (SDL2StaticBackendData*)userdata;
+		backend->soloud->mix(output, frames);
+	}
+#elif SDL_VERSION_ATLEAST(3, 0, 0)
+	static void SDLCALL soloud_sdl2static_audiomixer(void* userdata, SDL_AudioStream* stream, int additional, int)
+	{
 		SDL2StaticBackendData* backend = (SDL2StaticBackendData*)userdata;
 		if (!backend || backend->generation == 0 || !backend->soloud || additional <= 0) return;
-		std::vector<Uint8> buffer((size_t)additional, 0);
-		const int samples = additional / (backend->activeAudioSpec.channels * (int)sizeof(float));
-		backend->soloud->mix((float*)buffer.data(), samples);
-		SDL_PutAudioStreamData(stream, buffer.data(), additional);
+		// SDL may request more than the configured mix buffer when resampling.
+		// Keep each call within SoLoud's scratch space and reuse the output buffer.
+		const int frameBytes = backend->activeAudioSpec.channels * (int)sizeof(float);
+		while (additional >= frameBytes)
+		{
+			const int frames = SDL_min(additional / frameBytes, backend->chunkFrames);
+			backend->soloud->mix(backend->samples, frames);
+			if (!SDL_PutAudioStreamData(stream, backend->samples, frames * frameBytes)) break;
+			additional -= frames * frameBytes;
+		}
 	}
 #else
 	void soloud_sdl2static_audiomixer(void *userdata, Uint8 *stream, int len)
@@ -105,8 +120,7 @@ namespace SoLoud
 #ifdef __EMSCRIPTEN__
 		MAIN_THREAD_EM_ASM({ Module.doraLegacyAudio?.dispose(); });
 		SDL_free(backend->webBuffer);
-#endif
-#if SDL_VERSION_ATLEAST(3, 0, 0)
+#elif SDL_VERSION_ATLEAST(3, 0, 0)
 		if (backend->audioStream) {
 			SDL_LockAudioStream(backend->audioStream);
 			backend->generation = 0;
@@ -134,18 +148,13 @@ namespace SoLoud
 
 	result sdl2static_init(SoLoud::Soloud *aSoloud, unsigned int aFlags, unsigned int aSamplerate, unsigned int aBuffer, unsigned int aChannels)
 	{
+		if (!aChannels || aChannels > MAX_CHANNELS) return INVALID_PARAMETER;
 #ifdef __EMSCRIPTEN__
 		// Dora's Web backend owns the JS boundary: browser exceptions must become
 		// a failed optional backend, rather than unwind through SDL's device locks.
 		SDL2StaticBackendData *backend = new SDL2StaticBackendData();
 		backend->soloud = aSoloud;
 		backend->generation = ++gNextBackendGeneration;
-#if SDL_VERSION_ATLEAST(3, 0, 0)
-		backend->activeAudioSpec.format = SDL_AUDIO_F32;
-#else
-		backend->activeAudioSpec.format = AUDIO_F32;
-#endif
-		backend->activeAudioSpec.channels = aChannels;
 		backend->webBuffer = (float *)SDL_malloc(aBuffer * aChannels * sizeof(float));
 		if (!backend->webBuffer) { delete backend; return OUT_OF_MEMORY; }
 		int rate = MAIN_THREAD_EM_ASM_INT({
@@ -177,7 +186,7 @@ namespace SoLoud
 				if (!Context) throw new Error('Web Audio API is unavailable');
 				context = new Context();
 				node = context.createScriptProcessor($2, 0, $4);
-				const mix = () => { dynCall('vppi', $3, [$0, $1, $2 * $4 * 4]); };
+				const mix = () => { dynCall('vppi', $3, [$0, $1, $2]); };
 				node.onaudioprocess = event => {
 					if (disposed) return;
 					mix();
@@ -200,7 +209,7 @@ namespace SoLoud
 				return workletReady ? $5 : 0;
 			}
 			})();
-		}, backend, backend->webBuffer, aBuffer, soloud_sdl2static_audiomixer, aChannels, aSamplerate);
+		}, backend, backend->webBuffer, aBuffer, soloud_web_audiomixer, aChannels, aSamplerate);
 		if (!rate) { SDL_free(backend->webBuffer); delete backend; return UNKNOWN_ERROR; }
 		aSoloud->postinit_internal(rate, aBuffer, aFlags, aChannels);
 		aSoloud->mBackendData = backend;
@@ -268,7 +277,12 @@ namespace SoLoud
 		aSoloud->mBackendCleanupFunc = soloud_sdl2static_deinit;
 
 #if SDL_VERSION_ATLEAST(3, 0, 0)
-		SDL_ResumeAudioStreamDevice(backend->audioStream);
+		if (!SDL_ResumeAudioStreamDevice(backend->audioStream))
+		{
+			soloud_sdl2static_deinit(aSoloud);
+			aSoloud->mBackendCleanupFunc = NULL;
+			return UNKNOWN_ERROR;
+		}
 		aSoloud->mBackendString = "SDL3 (static)";
 #else
 		SDL_PauseAudioDevice(backend->audioDeviceID, 0);
