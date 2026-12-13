@@ -3,7 +3,7 @@ for _, name in ipairs({"test-suite", "test-deps"}) do
         set_category("plugin")
         set_menu {
             usage = "xmake " .. name .. " [--suite=contract|engine|ui|web|web-ide|studio|prototype|art|godot-contract|godot-build|godot-projects] [--case=NAME] [--repo=PATH] [-- ARGS]",
-            description = "Run current engine tests from Dora-Example latest default-branch HEAD (or an explicit local checkout)",
+            description = "Run current engine tests from the pinned Dora-Example ref (DORA_TEST_REF or --repo overrides)",
             options = {{nil, "suite", "kv", "contract", "Test suite"},
                 {nil, "case", "kv", nil, "Individual test filename without extension"},
                 {nil, "repo", "kv", nil, "Local Dora-Example checkout (preserves local edits)"},

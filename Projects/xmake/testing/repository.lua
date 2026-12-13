@@ -1,3 +1,5 @@
+local DEFAULT_TEST_REF = "0f2ad7a3e7a15b64066f569bfe992d12c1feb04b"
+
 function main(directory)
     import("lib.detect.find_tool")
     local git = assert(find_tool("git"), "test dependencies require Git")
@@ -20,12 +22,13 @@ function main(directory)
             assert(origin == "https://github.com/IppClub/Dora-Example.git", "unexpected managed test repository origin")
             local changes = os.iorunv(git.program, {"-C", repo, "status", "--porcelain"})
             assert(changes:trim() == "", "managed test checkout has local changes; use --repo for development")
-            -- Follow the remote default branch (currently master), not a pinned ref.
-            -- No cached fallback: failure to obtain latest HEAD fails the run.
-            os.vrunv(git.program, {"-C", repo, "fetch", "--depth=1", "origin", "HEAD"})
-            os.vrunv(git.program, {"-C", repo, "checkout", "--detach", "FETCH_HEAD"})
         end
-        -- Each run resolves latest HEAD, then uses an immutable revision path.
+        -- Follow the pinned test ref, not the remote default branch.
+        -- No cached fallback: failure to obtain the ref fails the run.
+        local ref = os.getenv("DORA_TEST_REF") or DEFAULT_TEST_REF
+        os.vrunv(git.program, {"-C", repo, "fetch", "--depth=1", "origin", ref})
+        os.vrunv(git.program, {"-C", repo, "checkout", "--detach", "FETCH_HEAD"})
+        -- Each run resolves the pinned ref, then uses an immutable revision path.
         -- Another task fetching newer tests cannot rewrite active build inputs.
         local revision = os.iorunv(git.program, {"-C", repo, "rev-parse", "HEAD"}):trim()
         local snapshot = path.join(root, "build/tests/revisions", revision)
@@ -43,8 +46,8 @@ function main(directory)
     local sha = os.iorunv(git.program, {"-C", repo, "rev-parse", "HEAD"}):trim()
     cprint("${bright}Dora-Example tests${clear}: %s (%s)", repo, sha)
     assert(os.isfile(path.join(repo, "Test/manifest.json")),
-        "Dora-Example latest HEAD does not contain the migrated test suite yet; publish it or use --repo/DORA_TEST_REPO")
+        "Dora-Example pinned test ref does not contain the migrated test suite yet; publish it or use --repo/DORA_TEST_REPO")
     assert(os.isfile(path.join(repo, "Test/suites.json")),
-        "Dora-Example tests lack CI suite metadata; publish the test migration before the engine CI changes, or use --repo for local development")
+        "Dora-Example pinned test ref lacks CI suite metadata; publish the test migration before the engine CI changes, or use --repo for local development")
     return {directory = repo, sha = sha, scripts = path.join(repo, "Test/BuildScripts"), web = path.join(repo, "Test/Web")}
 end
