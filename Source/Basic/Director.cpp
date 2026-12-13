@@ -972,9 +972,18 @@ void Director::handleSDLEvent(const SDL_Event& event) {
 			break;
 		case SDL_EVENT_WINDOW_RESIZED:
 		case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+#if BX_PLATFORM_WINDOWS
+		case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+		case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+#endif
 			SharedView.reset();
 			Event::send("AppChange"_slice, "Size"s);
 			break;
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+		case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+			GodotNode::clearCursorHover();
+			break;
+#endif
 		case SDL_EVENT_WINDOW_MOVED:
 			Event::send("AppChange"_slice, "Position"s);
 			break;
