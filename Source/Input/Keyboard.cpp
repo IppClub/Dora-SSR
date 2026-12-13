@@ -287,14 +287,14 @@ void Keyboard::updateIMEPosHint(const Vec2& winPos) {
 void Keyboard::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
 		case SDL_EVENT_KEY_DOWN: {
-			if ((event).key.scancode != SDL_SCANCODE_UNKNOWN) {
+			if (event.key.scancode > SDL_SCANCODE_UNKNOWN && event.key.scancode < SDL_SCANCODE_COUNT) {
 				int key = (event).key.scancode;
 				Slice name = _codeNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newCodeStates[key];
 					_newCodeStates[key] = true;
 					if (!oldDown && event.key.repeat == 0) {
-						_changedKeys.push_back((event).key.key);
+						_changedKeys.push_back(SDL_SCANCODE_TO_KEYCODE(key));
 						EventArgs<Slice> keyDown("KeyDown"_slice, name);
 						handler(&keyDown);
 					} else if (event.key.repeat != 0) {
@@ -326,14 +326,14 @@ void Keyboard::handleEvent(const SDL_Event& event) {
 			break;
 		}
 		case SDL_EVENT_KEY_UP: {
-			if ((event).key.scancode != SDL_SCANCODE_UNKNOWN) {
+			if (event.key.scancode > SDL_SCANCODE_UNKNOWN && event.key.scancode < SDL_SCANCODE_COUNT) {
 				int key = (event).key.scancode;
 				Slice name = _codeNames[key];
 				if (!name.empty()) {
 					bool oldDown = _newCodeStates[key];
 					_newCodeStates[key] = false;
 					if (oldDown) {
-						_changedKeys.push_back((event).key.key);
+						_changedKeys.push_back(SDL_SCANCODE_TO_KEYCODE(key));
 						EventArgs<Slice> keyUp("KeyUp"_slice, name);
 						handler(&keyUp);
 					}
