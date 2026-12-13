@@ -487,10 +487,8 @@ void NodeTouchHandler::mouseMove(const SDL_Event& event) {
 
 bool NodeTouchHandler::wheel(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
-	float x, y;
-	SDL_GetMouseState(&x, &y);
 	Size size = SharedApplication.getWinSize();
-	Vec2 ratio = {s_cast<float>(x) / size.width, 1.0f - s_cast<float>(y) / size.height};
+	Vec2 ratio = {event.wheel.mouse_x / size.width, 1.0f - event.wheel.mouse_y / size.height};
 	Vec2 winPos = ratio * SharedView.getSize();
 	Vec2 pos = getPos({winPos.x, winPos.y, 0.0f});
 	if (_target->getSize() != Size::zero && Rect(Vec2::zero, _target->getSize()).containsPoint(pos)) {
@@ -500,9 +498,14 @@ bool NodeTouchHandler::wheel(const SDL_Event& event) {
 	return false;
 }
 
-bool NodeTouchHandler::gesture(const SDL_Event& event) {
-	DORA_UNUSED_PARAM(event);
-	return false;
+bool NodeTouchHandler::gesture(const Gesture& event) {
+	Ref<Node> targetGuard(_target.get());
+	if (!isTargetActive()) return false;
+	Vec2 viewPos = event.center * SharedView.getSize();
+	Vec2 pos = getPos({viewPos.x, viewPos.y, 0.0f});
+	if (_target->getSize() != Size::zero && !Rect(Vec2::zero, _target->getSize()).containsPoint(pos)) return false;
+	_target->emit("Gesture"_slice, pos, event.numFingers, event.deltaDist, event.deltaAngle);
+	return isSwallowTouches();
 }
 
 /* UITouchHandler */
@@ -617,15 +620,50 @@ void UITouchHandler::handleEvent(const SDL_Event& event) {
 /* TouchDispatcher */
 
 void TouchDispatcher::add(const SDL_Event& event) {
-	// SDL does not guarantee that a window receives the button-up event after
-	// the pointer leaves it. Capture mouse drags at the dispatcher boundary so
-	// every NodeTouchHandler can finish its active touch and emit TapEnded.
-	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
-		SDL_CaptureMouse(true);
-	} else if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
-		SDL_CaptureMouse(false);
-	}
+	// SDL3 automatically captures mouse drags on its video thread. Windows
+	// rejects explicit SDL_CaptureMouse calls from this logic thread.
 	_events.push_back(event);
+
+	// SDL3 no longer synthesizes SDL_MULTIGESTURE. Keep gestures separate from
+	// the motion that caused them so each event can be swallowed independently.
+	if (event.type < SDL_EVENT_FINGER_FIRST || event.type > SDL_EVENT_FINGER_LAST) return;
+	const auto& finger = event.tfinger;
+	if (finger.touchID == SDL_MOUSE_TOUCHID) return;
+	Vec2 point{finger.x, finger.y};
+	if (event.type == SDL_EVENT_FINGER_DOWN) {
+		_fingers[finger.touchID][finger.fingerID] = point;
+		return;
+	}
+	auto device = _fingers.find(finger.touchID);
+	if (device == _fingers.end()) return;
+	auto& fingers = device->second;
+	if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
+		fingers.erase(finger.fingerID);
+		if (fingers.empty()) _fingers.erase(device);
+		return;
+	}
+	auto moving = fingers.find(finger.fingerID);
+	if (moving == fingers.end()) return;
+	const Vec2 previous = moving->second;
+	moving->second = point;
+	if (fingers.size() < 2) return;
+
+	// Use SDL2's normalized, top-down coordinates for the radial and angular
+	// deltas. Only the centroid sent to the node uses Dora's bottom-up Y axis.
+	Vec2 center = Vec2::zero;
+	for (const auto& entry : fingers) center += entry.second;
+	const auto count = s_cast<float>(fingers.size());
+	center /= count;
+	const Vec2 oldCenter = center - (point - previous) / count;
+	const Vec2 before = previous - oldCenter;
+	const Vec2 after = point - center;
+	const float oldRadius = before.length();
+	const float radius = after.length();
+	const float angle = oldRadius > 0 && radius > 0
+		? std::atan2(before.x * after.y - before.y * after.x, before.dot(after)) : 0.0f;
+	_events.emplace_back(TouchHandler::Gesture{
+		{center.x, 1.0f - center.y}, s_cast<uint16_t>(fingers.size()),
+		oldRadius > 0 ? radius - oldRadius : 0.0f, ktm::degrees(angle)});
 }
 
 void TouchDispatcher::add(const std::weak_ptr<TouchHandler>& handler) {
@@ -640,9 +678,12 @@ void TouchDispatcher::dispatch() {
 	if (!_events.empty() && !_handlers.empty()) {
 		for (auto it = _handlers.rbegin(); it != _handlers.rend(); ++it) {
 			auto handler = it->lock();
+			if (!handler) continue;
 			for (auto eit = _events.begin(); eit != _events.end();) {
-				auto e = std::any_cast<SDL_Event>(&(*eit));
-				if (handler && handler->handle(*e)) {
+				auto e = std::any_cast<SDL_Event>(&*eit);
+				const bool swallowed = e ? handler->handle(*e)
+				                         : handler->gesture(std::any_cast<const TouchHandler::Gesture&>(*eit));
+				if (swallowed) {
 					eit = _events.erase(eit);
 				} else {
 					++eit;
