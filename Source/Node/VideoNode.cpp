@@ -14,7 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Audio/Audio.h"
 #include "Node/AudioSource.h"
 
-#include "SDL_rwops.h"
+#include "SDL.h"
 
 extern "C" {
 #include "3rdParty/ogg/ogg.h"
@@ -51,6 +51,7 @@ struct VideoFrame {
 	End end = End::None;
 };
 
+
 class VideoData : public VideoDataImpl {
 public:
 	~VideoData() override {
@@ -60,7 +61,7 @@ public:
 	bool init(String filename) {
 		file.reset(SharedContent.openReadFile(filename));
 		if (file) {
-			fileSize = SDL_RWsize(file.get());
+			fileSize = SDL_GetIOSize(file.get());
 		} else {
 			auto [data, size] = SharedContent.load(filename);
 			fileData = std::move(data);
@@ -236,11 +237,11 @@ private:
 			std::memcpy(buffer, fileData.get() + offset, count);
 			return count;
 		}
-		if (filePosition != offset && SDL_RWseek(file.get(), offset, RW_SEEK_SET) != offset) {
+		if (filePosition != offset && SDL_SeekIO(file.get(), offset, SDL_IO_SEEK_SET) != offset) {
 			filePosition = -1;
 			return 0;
 		}
-		const auto read = SDL_RWread(file.get(), buffer, 1, count);
+		const auto read = SDL_ReadIO(file.get(), buffer, count);
 		filePosition = offset + s_cast<int64_t>(read);
 		return read;
 	}
@@ -503,7 +504,7 @@ private:
 		}
 	}
 
-	std::unique_ptr<SDL_RWops, decltype(&SDL_RWclose)> file{nullptr, SDL_RWclose};
+	std::unique_ptr<SDL_IOStream, decltype(&SDL_CloseIO)> file{nullptr, SDL_CloseIO};
 	OwnArray<uint8_t> fileData;
 	int64_t fileSize = 0;
 	int64_t filePosition = -1;

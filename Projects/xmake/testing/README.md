@@ -131,8 +131,8 @@ Tests live in Dora-Example. During development, pass its local checkout:
 xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example
 # Desktop integration: duplicate GUI processes and overlapping CLI executions.
 xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example -- --engine /absolute/path/Dora
-# Native macOS/Windows activation test; use SDL2.lib and a VS developer prompt on Windows.
-xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example -- --sdl-library /absolute/path/libSDL2.a
+# Native macOS/Windows activation test; use SDL3.lib and a VS developer prompt on Windows.
+xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example -- --sdl-library /absolute/path/libSDL3.a
 # Run Linux GUI/CLI acceptance under both SDL backends.
 SDL_VIDEODRIVER=x11 xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example -- --engine /absolute/path/Dora
 SDL_VIDEODRIVER=wayland xmake test-suite --case=test_gui_single_instance --repo=/path/to/Dora-Example -- --engine /absolute/path/Dora
