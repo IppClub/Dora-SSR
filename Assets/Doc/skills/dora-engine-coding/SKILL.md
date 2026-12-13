@@ -41,6 +41,8 @@ Dora has its own TypeScript definitions such as `Dora.d.ts`. Do not invent names
 
 Call `search_dora_doc` before using any Dora API not shown in the baseline or already in the project. Batch unfamiliar APIs into one call. Use `programmingLanguage: "ts"` and `docType: "dora-api"`. After lookup, use the exact module/export names returned.
 
+For runtime diagnostics, inspect the read-only virtual file `@dora_full_logs.txt` with `read_file path="@dora_full_logs.txt" startLine=-200`. It shows a snapshot of the current engine log and is not stored in the project.
+
 ## Module Import Rules
 
 Use Dora runtime modules, not browser packages:

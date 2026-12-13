@@ -79,20 +79,6 @@ SOFTWARE. */
 
 NS_DORA_BEGIN
 
-#define SDL_SYSTEM_CURSOR_DEFAULT SDL_SYSTEM_CURSOR_DEFAULT
-#define SDL_SYSTEM_CURSOR_TEXT SDL_SYSTEM_CURSOR_TEXT
-#define SDL_SYSTEM_CURSOR_WAIT SDL_SYSTEM_CURSOR_WAIT
-#define SDL_SYSTEM_CURSOR_CROSSHAIR SDL_SYSTEM_CURSOR_CROSSHAIR
-#define SDL_SYSTEM_CURSOR_PROGRESS SDL_SYSTEM_CURSOR_PROGRESS
-#define SDL_SYSTEM_CURSOR_NWSE_RESIZE SDL_SYSTEM_CURSOR_NWSE_RESIZE
-#define SDL_SYSTEM_CURSOR_NESW_RESIZE SDL_SYSTEM_CURSOR_NESW_RESIZE
-#define SDL_SYSTEM_CURSOR_EW_RESIZE SDL_SYSTEM_CURSOR_EW_RESIZE
-#define SDL_SYSTEM_CURSOR_NS_RESIZE SDL_SYSTEM_CURSOR_NS_RESIZE
-#define SDL_SYSTEM_CURSOR_MOVE SDL_SYSTEM_CURSOR_MOVE
-#define SDL_SYSTEM_CURSOR_NOT_ALLOWED SDL_SYSTEM_CURSOR_NOT_ALLOWED
-#define SDL_SYSTEM_CURSOR_POINTER SDL_SYSTEM_CURSOR_POINTER
-#define SDL_SCANCODE_COUNT SDL_SCANCODE_COUNT
-
 struct LoveRecordingResource
 {
 	SDL_AudioStream* stream = nullptr;
@@ -121,11 +107,16 @@ void SDLCALL loveRecordingCallback(void* userdata, SDL_AudioStream* stream, int 
 	std::size_t count = std::min<std::size_t>(available, static_cast<std::size_t>(additional));
 	if (recording->bytesPerFrame > 0)
 		count -= count % static_cast<std::size_t>(recording->bytesPerFrame);
-	if (count == 0) return;
-	const auto offset = recording->pcm.size();
-	recording->pcm.resize(offset + count);
-	const int got = SDL_GetAudioStreamData(stream, recording->pcm.data() + offset, (int)count);
-	recording->pcm.resize(offset + (got > 0 ? (std::size_t)got : 0));
+	if (count > 0) {
+		const auto offset = recording->pcm.size();
+		recording->pcm.resize(offset + count);
+		const int got = SDL_GetAudioStreamData(stream, recording->pcm.data() + offset, (int)count);
+		recording->pcm.resize(offset + (got > 0 ? (std::size_t)got : 0));
+	}
+	// SDL3 retains unread input. Drop overflow as SDL2 did, so a full Love
+	// buffer cannot grow an unbounded queue or replay old audio after getData.
+	if (recording->pcm.size() == recording->maxBytes)
+		SDL_ClearAudioStream(stream);
 }
 
 Vec2 transformLovePoint(const Vec2 &point, const Love::GraphicsBackend::Transform2D &transform,
@@ -5593,6 +5584,7 @@ Love::SystemBackend::PowerInfo LoveNode::getPowerInfo() const
 		case SDL_POWERSTATE_NO_BATTERY: info.state = Love::SystemBackend::PowerState::NoBattery; break;
 		case SDL_POWERSTATE_CHARGING: info.state = Love::SystemBackend::PowerState::Charging; break;
 		case SDL_POWERSTATE_CHARGED: info.state = Love::SystemBackend::PowerState::Charged; break;
+		case SDL_POWERSTATE_ERROR:
 		case SDL_POWERSTATE_UNKNOWN: info.state = Love::SystemBackend::PowerState::Unknown; break;
 	}
 	return info;
@@ -12559,6 +12551,26 @@ Love::AudioBackend::RecordingHandle LoveNode::startRecording(std::string_view de
 		return 0;
 	}
 
+	SDL_AudioDeviceID device = SDL_AUDIO_DEVICE_DEFAULT_RECORDING;
+	if (!deviceName.empty()) {
+		int count = 0;
+		SDL_AudioDeviceID* devices = SDL_GetAudioRecordingDevices(&count);
+		device = 0;
+		for (int index = 0; devices && index < count; ++index) {
+			const char* name = SDL_GetAudioDeviceName(devices[index]);
+			if (name && deviceName == name) {
+				device = devices[index];
+				break;
+			}
+		}
+		SDL_free(devices);
+		// A disconnected input must not silently select a different microphone.
+		if (!device) {
+			error.clear();
+			return 0;
+		}
+	}
+
 	auto recording = std::make_unique<LoveRecordingResource>();
 	recording->maxBytes = static_cast<std::size_t>(maxSamples)
 		* static_cast<std::size_t>(bytesPerFrame);
@@ -12570,8 +12582,8 @@ Love::AudioBackend::RecordingHandle LoveNode::startRecording(std::string_view de
 	desired.format = bitDepth == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16;
 	desired.channels = static_cast<Uint8>(channels);
 	SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(
-		SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &desired, nullptr, nullptr);
-	if (!stream || !SDL_SetAudioStreamPutCallback(stream, loveRecordingCallback, recording.get())) {
+		device, &desired, loveRecordingCallback, recording.get());
+	if (!stream || !SDL_ResumeAudioStreamDevice(stream)) {
 		if (stream) SDL_DestroyAudioStream(stream);
 		error.clear();
 		return 0;
@@ -12579,7 +12591,6 @@ Love::AudioBackend::RecordingHandle LoveNode::startRecording(std::string_view de
 	recording->stream = stream;
 	const auto handle = _nextAudioRecordingHandle++;
 	_audioRecordings.emplace(handle, std::move(recording));
-	SDL_ResumeAudioStreamDevice(stream);
 	error.clear();
 	return handle;
 }

@@ -18,6 +18,7 @@
      misrepresented as being the original software.
   3. This notice may not be removed or altered from any source distribution.
 */
+// Dora patch: forward UIKit preedit ranges and preserve Unicode scalar boundaries.
 #include "SDL_internal.h"
 
 #ifdef SDL_VIDEO_DRIVER_UIKIT
@@ -83,6 +84,7 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
     NSString *committedText;
     NSString *obligateForBackspace;
     BOOL isOTPMode;
+    BOOL composing;
 #endif
 }
 
@@ -295,6 +297,23 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
 @synthesize keyboardHeight;
 @synthesize textFieldFocused;
 
+// The hidden UIKit responder also anchors hardware-keyboard candidates.
+// Its parent already includes any software keyboard avoidance translation.
+- (void)setTextInputRect:(SDL_Rect)rect
+{
+    textInputRect = rect;
+    if (rect.h <= 0) {
+        textField.frame = CGRectZero;
+        return;
+    }
+    const CGFloat height = SDL_min(rect.h, 22);
+    const CGFloat x = (CGFloat)rect.x + window->text_input_cursor;
+    const CGFloat y = (CGFloat)rect.y - height;
+    textField.frame = CGRectMake(SDL_clamp(x, 0, SDL_max(0, window->w - 2)),
+                                 SDL_clamp(y, 0, SDL_max(0, window->h - height)), 2, height);
+}
+
+
 // Set ourselves up as a UITextFieldDelegate
 - (void)initKeyboard
 {
@@ -420,6 +439,9 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
 
 - (void)setTextFieldProperties:(SDL_PropertiesID) props
 {
+    isOTPMode =
+        (SDL_GetTextInputType(props) == SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN) ||
+        (SDL_GetTextInputType(props) == SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE);
     textField.secureTextEntry = NO;
 
     switch (SDL_GetTextInputType(props)) {
@@ -516,10 +538,6 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
     if (SDL_TextInputActive(window)) {
         [textField becomeFirstResponder];
     }
-
-    isOTPMode =
-        (SDL_GetTextInputType(props) == SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_HIDDEN) ||
-        (SDL_GetTextInputType(props) == SDL_TEXTINPUT_TYPE_NUMBER_PASSWORD_VISIBLE);
 }
 
 /* requests the SDL text field to become focused and accept text input.
@@ -550,6 +568,7 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
  * also hides the onscreen virtual keyboard if no hardware keyboard is attached. */
 - (bool)stopTextInput
 {
+    composing = NO;
     if (textFieldFocused) {
         textFieldFocused = NO;
         SDL_SendScreenKeyboardHidden();
@@ -593,46 +612,89 @@ static void SDLCALL SDL_HideHomeIndicatorHintChanged(void *userdata, const char 
     SDL_SendScreenKeyboardHidden();
 }
 
+// UIKit indexes NSString by UTF-16 code unit. Never split a surrogate pair
+// when converting a selection or the shared prefix of two successive values.
+static NSUInteger UIKit_TextBoundary(NSString *text, NSInteger offset)
+{
+    NSUInteger index = (NSUInteger)SDL_clamp(offset, 0, (NSInteger)text.length);
+    if (index > 0 && index < text.length && CFStringIsSurrogateHighCharacter([text characterAtIndex:index - 1])) {
+        --index;
+    }
+    return index;
+}
+
 - (void)textFieldTextDidChange:(NSNotification *)notification
 {
-    if (textField.markedTextRange == nil) {
-        if (isOTPMode && labs((NSInteger)textField.text.length - (NSInteger)committedText.length) != 1) {
+    if (!textFieldFocused || notification.object != textField) {
+        return;
+    }
+
+    UITextRange *marked = textField.markedTextRange;
+    if (marked && !isOTPMode && !textField.secureTextEntry && ![textField.textContentType isEqualToString:UITextContentTypePassword]) {
+        NSString *preedit = [textField textInRange:marked];
+        const char *utf8 = [preedit UTF8String];
+        if (utf8 && *utf8) {
+            UITextRange *selection = textField.selectedTextRange;
+            NSUInteger start = preedit.length;
+            NSUInteger end = start;
+            if (selection) {
+                start = UIKit_TextBoundary(preedit, [textField offsetFromPosition:marked.start toPosition:selection.start]);
+                end = UIKit_TextBoundary(preedit, [textField offsetFromPosition:marked.start toPosition:selection.end]);
+            }
+            // SDL editing offsets count code points, relative to the marked text.
+            int cursor = (int)([[preedit substringToIndex:start] lengthOfBytesUsingEncoding:NSUTF32LittleEndianStringEncoding] / 4);
+            int limit = (int)([[preedit substringToIndex:end] lengthOfBytesUsingEncoding:NSUTF32LittleEndianStringEncoding] / 4);
+            composing = YES;
+            SDL_SendEditingText(utf8, cursor, SDL_max(0, limit - cursor));
             return;
         }
-
-        NSUInteger compareLength = SDL_min(textField.text.length, committedText.length);
-        NSUInteger matchLength;
-
-        // Backspace over characters that are no longer in the string
-        for (matchLength = 0; matchLength < compareLength; ++matchLength) {
-            if ([committedText characterAtIndex:matchLength] != [textField.text characterAtIndex:matchLength]) {
-                break;
-            }
-        }
-        if (matchLength < committedText.length && !SDL_HasKeyboard()) {
-            size_t deleteLength = SDL_utf8strlen([[committedText substringFromIndex:matchLength] UTF8String]);
-            while (deleteLength > 0) {
-                // Send distinct down and up events for each backspace action
-                SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, true);
-                SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, false);
-                --deleteLength;
-            }
-        }
-
-        if (matchLength < textField.text.length) {
-            NSString *pendingText = [textField.text substringFromIndex:matchLength];
-            if (!SDL_HardwareKeyboardKeyPressed()) {
-                /* Go through all the characters in the string we've been sent and
-                 * convert them to key presses */
-                NSUInteger i;
-                for (i = 0; i < pendingText.length; i++) {
-                    SDL_SendKeyboardUnicodeKey(0, [pendingText characterAtIndex:i]);
-                }
-            }
-            SDL_SendKeyboardText([pendingText UTF8String]);
-        }
-        committedText = textField.text;
     }
+    if (composing) {
+        composing = NO;
+        SDL_SendEditingText("", 0, 0);
+    }
+    if (marked) {
+        return;
+    }
+
+    NSString *text = textField.text ?: @"";
+    if (isOTPMode && labs((NSInteger)text.length - (NSInteger)committedText.length) != 1) {
+        return;
+    }
+
+    NSUInteger compareLength = SDL_min(text.length, committedText.length);
+    NSUInteger matchLength;
+    for (matchLength = 0; matchLength < compareLength; ++matchLength) {
+        if ([committedText characterAtIndex:matchLength] != [text characterAtIndex:matchLength]) {
+            break;
+        }
+    }
+    matchLength = UIKit_TextBoundary(committedText, matchLength);
+    NSString *pendingText = [text substringFromIndex:matchLength];
+    const char *pending = [pendingText UTF8String];
+    if (!pending) {
+        return;
+    }
+    if (matchLength < committedText.length && !SDL_HasKeyboard()) {
+        NSUInteger deleteLength = [[committedText substringFromIndex:matchLength] lengthOfBytesUsingEncoding:NSUTF32LittleEndianStringEncoding] / 4;
+        while (deleteLength > 0) {
+            // Send distinct down and up events for each backspace action.
+            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, true);
+            SDL_SendKeyboardKey(0, SDL_GLOBAL_KEYBOARD_ID, 0, SDL_SCANCODE_BACKSPACE, false);
+            --deleteLength;
+        }
+    }
+
+    if (*pending) {
+        if (!SDL_HardwareKeyboardKeyPressed()) {
+            const char *next = pending;
+            while (*next) {
+                SDL_SendKeyboardUnicodeKey(0, SDL_StepUTF8(&next, NULL));
+            }
+        }
+        SDL_SendKeyboardText(pending);
+    }
+    committedText = text;
 }
 
 - (void)updateKeyboard

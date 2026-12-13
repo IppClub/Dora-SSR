@@ -42,6 +42,8 @@ local function add_source_includes()
     else
         add_includedirs("include", "include/build_config", "src", {public = true})
     end
+    -- The NDK includes <version>; src/hidapi/version is plain text, not a header.
+    if is_plat("android") then return end
     for _, dir in ipairs(os.dirs(path.join(SDL_DIR, "src/**"))) do
         add_includedirs(path.relative(dir, SDL_DIR))
     end

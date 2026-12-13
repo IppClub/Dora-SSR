@@ -635,7 +635,7 @@ public:
 			case SDL_EVENT_FINGER_CANCELED:
 			case SDL_EVENT_FINGER_UP:
 				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
-				return handleTap(event, (event).tfinger.fingerID);
+				return handleTap(event, {event.tfinger.touchID, event.tfinger.fingerID});
 			case SDL_EVENT_MOUSE_MOTION: {
 				if (event.motion.which == SDL_TOUCH_MOUSEID) return false;
 				const bool dragging = forwardInput(event);
@@ -649,7 +649,7 @@ public:
 			case SDL_EVENT_FINGER_MOTION: {
 				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
 				const bool dragging = forwardInput(event);
-				const bool moved = isTargetActive() && moveTap(event, get((event).tfinger.fingerID));
+				const bool moved = isTargetActive() && moveTap(event, get({event.tfinger.touchID, event.tfinger.fingerID}));
 				return (moved || dragging) && isSwallowTouches();
 			}
 			case SDL_EVENT_MOUSE_WHEEL: {
@@ -662,15 +662,15 @@ public:
     }
 
 private:
-    static int64_t mouseTouchId(uint8_t button) {
-        return INT64_MAX - button;
+    static TouchKey mouseTouchId(uint8_t button) {
+        return {0, button};
     }
 
     bool forwardInput(const SDL_Event& event) {
         return _node->_inputFocused && !_node->_paused && forward(event);
     }
 
-    bool handleTap(const SDL_Event& event, int64_t id) {
+    bool handleTap(const SDL_Event& event, TouchKey id) {
 		if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_FINGER_DOWN) {
 			const auto touch = filterTap(event, id);
 			if (isTargetActive() && touch->isEnabled()) {

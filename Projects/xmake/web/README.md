@@ -53,9 +53,9 @@ Existing `DORA_WEB_PACKAGE_DIR`, `DORA_WEB_PLAYER_PACKAGE_DIR`,
 `DORA_WEB_BUILD_ENGINE`, `DORA_WEB_LINK_PLAYER`, `DORA_WEB_BUILD_LOVE_PROBE`,
 `DORA_WEB_BUILD_LOVE_PTHREAD_PLAYER` and `DORA_WEB_LOVE_COMPLEX_PACKAGE` remain
 supported. Complex fixtures require an explicitly supplied licensed package;
-the build does not download it. The experimental main worker remains opt-in
-and requires `DORA_WEB_SDL2_PORT_SOURCE_DIR` from the active SDK. It is not a
-production-readiness claim.
+the build does not download it. Web compilation and linking use the active
+Emscripten SDL3 port. The experimental main worker remains opt-in and uses
+the same main-thread audio bridge as the Player, without an SDL2 source patch.
 
 Trusted Studio host builds require explicit, separate build/probe/player
 directories and cannot overwrite public output paths. They expose Agent

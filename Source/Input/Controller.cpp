@@ -23,6 +23,12 @@ NS_DORA_BEGIN
 
 #define DORA_VIRTUAL_GAMEPAD_SUPPORTED (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX)
 
+// SDL axes are signed 16-bit values. The negative half has one extra step.
+static constexpr float normalizeAxis(Sint16 value) {
+	return s_cast<float>(value) / (value < 0 ? -SDL_JOYSTICK_AXIS_MIN : SDL_JOYSTICK_AXIS_MAX);
+}
+static_assert(normalizeAxis(SDL_JOYSTICK_AXIS_MIN) == -1.0f && normalizeAxis(SDL_JOYSTICK_AXIS_MAX) == 1.0f);
+
 static SDL_GamepadAxis gamepadAxisFromLove(std::string_view name) {
 	if (name == "leftx") return SDL_GAMEPAD_AXIS_LEFTX;
 	if (name == "lefty") return SDL_GAMEPAD_AXIS_LEFTY;
@@ -367,7 +373,7 @@ float Controller::getControllerAxis(int controllerId, int axis) const {
 		auto joystick = SDL_GetGamepadJoystick(s_cast<SDL_Gamepad*>(device.second->controller));
 		if (axis < 0 || axis >= SDL_GetNumJoystickAxes(joystick)) return 0.0f;
 		const Sint16 value = SDL_GetJoystickAxis(joystick, axis);
-		return value < 0 ? s_cast<float>(value) / 32768.0f : s_cast<float>(value) / 32767.0f;
+		return normalizeAxis(value);
 	}
 	return 0.0f;
 }
@@ -775,7 +781,7 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			const auto& axisEvent = (event).gaxis;
 			auto joystickId = s_cast<DeviceID>(axisEvent.which);
 			std::string axisName = gamepadAxisName(axisEvent.axis);
-			float value = s_cast<float>(axisEvent.value) / SDL_JOYSTICK_AXIS_MAX;
+			const float value = normalizeAxis(axisEvent.value);
 			SharedApplication.invokeInLogic([axisName, joystickId, value, emitEvents, this]() {
 				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
 					if (!emitEvents) {
@@ -820,9 +826,7 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 		case SDL_EVENT_JOYSTICK_AXIS_MOTION: {
 			auto joystickId = s_cast<DeviceID>(event.jaxis.which);
 			const int axisIndex = event.jaxis.axis;
-			const float value = event.jaxis.value < 0
-				? s_cast<float>(event.jaxis.value) / 32768.0f
-				: s_cast<float>(event.jaxis.value) / 32767.0f;
+			const float value = normalizeAxis(event.jaxis.value);
 			if (!emitEvents) break;
 			SharedApplication.invokeInLogic([joystickId, axisIndex, value, this]() {
 				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {

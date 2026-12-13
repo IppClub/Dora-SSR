@@ -34,6 +34,7 @@ import android.os.Build;
 import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
+import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.inputmethod.InputConnection;
@@ -158,6 +159,7 @@ public class MainActivity extends DoraSDLActivity {
 
 	private static native void nativeSetPath(String path);
 	private static native void nativeSetScreenDensity(float density);
+	private static native void nativeSetSafeAreaInsets(int left, int top, int right, int bottom);
 	private static native String nativeGetInstallFile();
 	private static native void nativeIDEInputFocus(boolean ideFocused);
 	private static native void nativeIDEState(String state, String message);
@@ -201,10 +203,6 @@ public class MainActivity extends DoraSDLActivity {
 	private final Handler uiHandler = new Handler(Looper.getMainLooper());
 	private final Runnable autoHideSideMenu = this::collapseSideMenu;
 	private Vibrator vibrator;
-	private volatile float safeInsetLeft;
-	private volatile float safeInsetTop;
-	private volatile float safeInsetRight;
-	private volatile float safeInsetBottom;
 	private static final class WaSupport {
 		static final boolean AVAILABLE = load();
 
@@ -449,29 +447,57 @@ public class MainActivity extends DoraSDLActivity {
 		}
 		View decorView = getWindow().getDecorView();
 		decorView.setOnApplyWindowInsetsListener((view, windowInsets) -> {
-			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-				Insets bars = windowInsets.getInsets(
-					WindowInsets.Type.systemBars()
-						| WindowInsets.Type.displayCutout()
-						| WindowInsets.Type.mandatorySystemGestures());
-				safeInsetLeft = bars.left;
-				safeInsetTop = bars.top;
-				safeInsetRight = bars.right;
-				safeInsetBottom = bars.bottom;
-			} else {
-				safeInsetLeft = windowInsets.getSystemWindowInsetLeft();
-				safeInsetTop = windowInsets.getSystemWindowInsetTop();
-				safeInsetRight = windowInsets.getSystemWindowInsetRight();
-				safeInsetBottom = windowInsets.getSystemWindowInsetBottom();
-			}
+			updateSafeArea(view, windowInsets);
 			return windowInsets;
 		});
+		// Insets can arrive before SurfaceView has its new bounds during rotation.
+		if (mSurface != null) {
+			mSurface.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+				WindowInsets insets = decorView.getRootWindowInsets();
+				if (insets != null) updateSafeArea(decorView, insets);
+			});
+		}
 		decorView.requestApplyInsets();
 	}
 
-	@Keep
-	public float[] getSafeAreaInsets() {
-		return new float[] {safeInsetLeft, safeInsetTop, safeInsetRight, safeInsetBottom};
+	private void updateSafeArea(View decor, WindowInsets insets) {
+		if (mSurface == null || mSurface.getWidth() <= 0 || mSurface.getHeight() <= 0) return;
+		int left, top, right, bottom;
+		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+			// The pull-down gesture survives immersive mode even when the status
+			// bar is hidden. Only reserve the bottom gesture for the Home handle.
+			Insets bars = insets.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+			left = bars.left;
+			top = bars.top;
+			right = bars.right;
+			bottom = Math.max(bars.bottom, insets.getInsets(WindowInsets.Type.mandatorySystemGestures()).bottom);
+		} else {
+			left = insets.getSystemWindowInsetLeft();
+			top = insets.getSystemWindowInsetTop();
+			right = insets.getSystemWindowInsetRight();
+			// On API 28–29 the legacy bottom inset may also include the IME.
+			bottom = Math.min(insets.getSystemWindowInsetBottom(), insets.getStableInsetBottom());
+			if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+				bottom = Math.max(bottom, insets.getMandatorySystemGestureInsets().bottom);
+			}
+		}
+		DisplayCutout cutout = insets.getDisplayCutout();
+		if (cutout != null) {
+			left = Math.max(left, cutout.getSafeInsetLeft());
+			top = Math.max(top, cutout.getSafeInsetTop());
+			right = Math.max(right, cutout.getSafeInsetRight());
+			bottom = Math.max(bottom, cutout.getSafeInsetBottom());
+		}
+		// The insets already use the current window orientation. Subtract any
+		// space the system has left outside the actual SDL drawing surface.
+		int[] origin = new int[2];
+		mSurface.getLocationInWindow(origin);
+		int width = mSurface.getWidth(), height = mSurface.getHeight();
+		left = Math.max(0, left - Math.max(0, origin[0]));
+		top = Math.max(0, top - Math.max(0, origin[1]));
+		right = Math.max(0, right - Math.max(0, decor.getWidth() - origin[0] - width));
+		bottom = Math.max(0, bottom - Math.max(0, decor.getHeight() - origin[1] - height));
+		nativeSetSafeAreaInsets(left, top, right, bottom);
 	}
 
 	@Keep
