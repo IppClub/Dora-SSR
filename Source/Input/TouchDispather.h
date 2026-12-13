@@ -26,7 +26,17 @@ public:
 	virtual ~TouchHandler();
 	virtual bool handle(const SDL_Event& event) = 0;
 
+protected:
+	struct Gesture {
+		Vec2 center;
+		uint16_t numFingers;
+		float deltaDist;
+		float deltaAngle;
+	};
+	virtual bool gesture(const Gesture&) { return false; }
+
 private:
+	friend class TouchDispatcher;
 	bool _swallowTouches;
 	bool _swallowMouseWheel;
 };
@@ -103,7 +113,7 @@ protected:
 	bool move(const SDL_Event& event);
 	void mouseMove(const SDL_Event& event);
 	bool wheel(const SDL_Event& event);
-	bool gesture(const SDL_Event& event);
+	bool gesture(const Gesture& event) override;
 
 private:
 	WRef<Node> _target;
@@ -154,6 +164,7 @@ protected:
 private:
 	std::vector<std::weak_ptr<TouchHandler>> _handlers;
 	std::list<std::any> _events;
+	std::unordered_map<uint64_t, std::unordered_map<uint64_t, Vec2>> _fingers;
 	SINGLETON_REF(TouchDispatcher, Director);
 };
 
