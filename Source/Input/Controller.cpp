@@ -191,37 +191,10 @@ bool Controller::initInRender() {
 		uint8_t* buffer = SharedContent.loadUnsafe("gamecontrollerdb.txt"_slice, size);
 		OwnArray<uint8_t> data(buffer);
 		if (size > 0) {
-			const char* platform = SDL_GetPlatform();
-			auto str = std::string{r_cast<const char*>(data.get()), s_cast<size_t>(size)};
-			char *line, *line_end, *tmp, *comma, line_platform[64];
-			size_t db_size = str.size(), platform_len;
-			char* buf = &str[0];
-			line = buf;
-			auto platformStr = "platform:"sv;
-			while (line < buf + db_size) {
-				line_end = SDL_strchr(line, '\n');
-				if (line_end != nullptr) {
-					*line_end = '\0';
-				} else {
-					line_end = buf + db_size;
-				}
-				tmp = SDL_strstr(line, platformStr.data());
-				if (tmp != nullptr) {
-					tmp += platformStr.size();
-					comma = SDL_strchr(tmp, ',');
-					if (comma != nullptr) {
-						platform_len = comma - tmp + 1;
-						if (platform_len + 1 < SDL_arraysize(line_platform)) {
-							SDL_strlcpy(line_platform, tmp, platform_len);
-							if (SDL_strncasecmp(line_platform, platform, platform_len) == 0) {
-								if (SDL_AddGamepadMapping(line) < 0) {
-									Error("failed to load controller mapping: {}", line);
-								}
-							}
-						}
-					}
-				}
-				line = line_end + 1;
+			// SDL3 recognizes legacy SDL2 platform names in the bundled database.
+			auto* io = SDL_IOFromConstMem(data.get(), s_cast<size_t>(size));
+			if (!io || SDL_AddGamepadMappingsFromIO(io, true) < 0) {
+				Error("failed to load controller mappings: {}", SDL_GetError());
 			}
 			auto deltaTime = SharedApplication.getCurrentTime() - time;
 			SharedApplication.invokeInLogic([deltaTime]() {
@@ -516,7 +489,8 @@ bool Controller::loadGamepadMappings(std::string_view mappings, std::string& err
 			const auto end = mapping.find(',', valueStart);
 			const std::string_view platform(mapping.data() + valueStart,
 				(end == std::string::npos ? mapping.size() : end) - valueStart);
-			if (platform != SDL_GetPlatform()) {
+			const std::string_view current = SDL_GetPlatform();
+			if (platform != current && !(current == "macOS" && platform == "Mac OS X")) {
 				success = true;
 				continue;
 			}
@@ -621,7 +595,7 @@ void Controller::clearChanges() {
 		for (auto& button : device.second->buttonMap) {
 			button.second.oldState = button.second.newState;
 			if (button.second.newState) {
-				EventArgs<int, Slice> buttonPressed("ButtonPressed"_slice, device.first, button.first);
+				EventArgs<int, Slice> buttonPressed("ButtonPressed"_slice, device.second->id, button.first);
 				handler(&buttonPressed);
 			}
 		}
@@ -670,7 +644,11 @@ void Controller::addControllerInRender(int32_t joystickId) {
 		}
 #endif // DORA_VIRTUAL_GAMEPAD_SUPPORTED
 		SharedApplication.invokeInLogic([controller, joystickId, controllerName, controllerGuid, this]() {
-			if (_deviceMap.contains(joystickId)) return;
+			if (_deviceMap.contains(joystickId)) {
+				// SDL also sends GAMEPAD_ADDED for devices opened at startup.
+				SDL_CloseGamepad(controller);
+				return;
+			}
 			int deviceId = -1;
 			if (!_availableDeviceIds.empty()) {
 				deviceId = _availableDeviceIds.top();
@@ -781,17 +759,16 @@ void Controller::handleEventInRender(const SDL_Event& event, bool emitEvents) {
 			break;
 		case SDL_EVENT_GAMEPAD_REMOVED: {
 			auto joystickId = s_cast<DeviceID>((event).gdevice.which);
-			if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
-				SDL_CloseGamepad(s_cast<SDL_Gamepad*>(it->second->controller));
-				SharedApplication.invokeInLogic([joystickId, this]() {
-					if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
-						EventArgs<int> removed("ControllerRemoved"_slice, it->second->id);
-						handler(&removed);
-						_availableDeviceIds.push(it->second->id);
-						_deviceMap.erase(it);
-					}
-				});
-			}
+			// Process removal after any pending add on the thread owning _deviceMap.
+			SharedApplication.invokeInLogic([joystickId, this]() {
+				if (auto it = _deviceMap.find(joystickId); it != _deviceMap.end()) {
+					EventArgs<int> removed("ControllerRemoved"_slice, it->second->id);
+					handler(&removed);
+					SDL_CloseGamepad(s_cast<SDL_Gamepad*>(it->second->controller));
+					_availableDeviceIds.push(it->second->id);
+					_deviceMap.erase(it);
+				}
+			});
 			break;
 		}
 		case SDL_EVENT_GAMEPAD_AXIS_MOTION: {
