@@ -63,11 +63,6 @@
 		return pointer ? Module.UTF8ToString(pointer) : "Love project failed";
 	}
 
-	async function unlockAudio() {
-		const context = Module.SDL2?.audioContext;
-		if (context && context.state !== "running") await context.resume();
-	}
-
 	function showLauncher(message = "Choose a .dora Love project to play.") {
 		const ui = elements();
 		state.running = false;
@@ -108,7 +103,7 @@
 		if (!state.ready || state.busy || state.running) return false;
 		state.busy = true;
 		setStatus(`Starting ${project.name}…`);
-		void unlockAudio().catch(() => {});
+		void global.DoraWebPlatform.unlockAudio();
 		const entry = `/user/projects/${project.id}/main.lua`;
 		if (call("dora_web_love_player_start", "number", ["string"], [entry]) !== 1) {
 			state.busy = false;
