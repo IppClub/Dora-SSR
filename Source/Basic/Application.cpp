@@ -98,13 +98,15 @@ void activateGuiWindow(SDL_Window* window) {
 	Dora::activateGuiWindowMac(window);
 #else
 	SDL_ShowWindow(window);
-	// Restore only minimized windows; preserve maximized/fullscreen state.
-	if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) SDL_RestoreWindow(window);
-	SDL_RaiseWindow(window);
 	HWND native = (HWND)SDL_GetPointerProperty(SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
-	if (native) {
-		// A relaunch can arrive before SDL pumps the minimize notification.
-		if (IsIconic(native)) ShowWindow(native, SW_RESTORE);
+	if (!native) {
+		SDL_RaiseWindow(window);
+		return;
+	}
+	// Restore once from the live Win32 state. A second restore after the
+	// window gains focus can undo a new minimize from the user.
+	if (IsIconic(native)) ShowWindow(native, SW_RESTORE);
+	if (GetForegroundWindow() != native) {
 		SetForegroundWindow(native);
 		HWND foreground = GetForegroundWindow();
 		if (foreground && foreground != native) {
