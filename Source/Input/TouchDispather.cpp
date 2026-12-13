@@ -628,7 +628,9 @@ void TouchDispatcher::add(const SDL_Event& event) {
 	// the motion that caused them so each event can be swallowed independently.
 	if (event.type < SDL_EVENT_FINGER_FIRST || event.type > SDL_EVENT_FINGER_LAST) return;
 	const auto& finger = event.tfinger;
-	if (finger.touchID == SDL_MOUSE_TOUCHID) return;
+	// Cocoa also labels trackpad fingers as SDL_MOUSE_TOUCHID, but sends
+	// them without a window. Only skip window-bound mouse emulation.
+	if (finger.touchID == SDL_MOUSE_TOUCHID && finger.windowID != 0) return;
 	Vec2 point{finger.x, finger.y};
 	if (event.type == SDL_EVENT_FINGER_DOWN) {
 		_fingers[finger.touchID][finger.fingerID] = point;
