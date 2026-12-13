@@ -290,7 +290,9 @@ void Keyboard::updateIMEPosHint(const Vec2& winPos) {
 	rc.w = 1;
 	rc.h = 45;
 #elif BX_PLATFORM_ANDROID
-	rc.y += 45;
+	// Android's adjustPan anchor is in window pixels. Keep the same
+	// logical clearance for the caret on high-density displays.
+	rc.y += s_cast<int>(45 * SharedApplication.getDevicePixelRatio());
 #endif
 	SharedApplication.invokeInRender([rc]() {
 		SDL_SetTextInputArea(SharedApplication.getSDLWindow(), &rc, 0);
