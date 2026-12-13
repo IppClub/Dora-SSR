@@ -1,5 +1,6 @@
 package org.ippclub.dorassr;
 
+import org.libsdl.app.DoraSDLActivity;
 import org.libsdl.app.SDLActivity;
 
 import android.Manifest;
@@ -88,7 +89,7 @@ import org.json.JSONObject;
 
 import wa.Wa;
 
-public class MainActivity extends SDLActivity {
+public class MainActivity extends DoraSDLActivity {
 	private static final String TAG = "DoraWebIDE";
 	private static final String WEB_IDE_URL = "http://127.0.0.1:8866";
 	private static final long SIDE_PANEL_AUTO_HIDE_MS = 3500L;
@@ -259,6 +260,8 @@ public class MainActivity extends SDLActivity {
 			setIntent(new Intent(this, MainActivity.class));
 		}
 		super.onCreate(savedInstanceState);
+		// SDL reports loading or JNI version failures with its own dialog.
+		if (mBrokenLibraries) return;
 		vibrator = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
 		configureEdgeToEdgeWindow();
 		IntentFilter downloadFilter = new IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE);
@@ -1374,7 +1377,7 @@ public class MainActivity extends SDLActivity {
 	}
 	private void cancelKeyboard() {
 		View focused = getCurrentFocus();
-		SDLActivity.cancelTextInputComposition();
+		cancelTextInputComposition();
 		InputMethodManager input = (InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);
 		if (input != null) {
 			if (focused != null) {
