@@ -1,14 +1,14 @@
 -- Reuse the vendored xmake targets in the canonical graph. Their standalone
 -- set_project/set_version calls are intentionally reset after inclusion so the
 -- root project remains the only user-facing build entry.
-includes(path.join(os.projectdir(), "Source/3rdParty/SDL2/xmake.lua"))
+includes(path.join(os.projectdir(), "Source/3rdParty/SDL3/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/bgfx/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/ogg/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/theora/xmake.lua"))
 includes(path.join(os.projectdir(), "Source/3rdParty/Love/xmake.lua"))
 
-for _, target_name in ipairs({
-    "SDL2",
+local vendor_targets = {
+    "SDL3",
     "bx",
     "bimg",
     "bimg_decode",
@@ -26,7 +26,9 @@ for _, target_name in ipairs({
     "luasocket-objects",
     "luasocket",
     "love"
-}) do
+}
+
+for _, target_name in ipairs(vendor_targets) do
     target(target_name)
         set_default(false)
         if target_name == "ogg" or target_name == "theoradec" then
@@ -41,7 +43,7 @@ for _, target_name in ipairs({
             -- silently turn a vendored .c translation unit into C++.
             add_cflags("/TC", {tools = "cl", force = true})
         end
-        if target_name == "SDL2" then
+        if target_name == "SDL3" then
             -- Emscripten's EM_ASM macros require a GNU C dialect; strict
             -- -std=c* modes deliberately reject the statement-expression
             -- helpers used by SDL's browser backend.

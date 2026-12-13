@@ -79,9 +79,23 @@ SOFTWARE. */
 
 NS_DORA_BEGIN
 
+#define SDL_SYSTEM_CURSOR_DEFAULT SDL_SYSTEM_CURSOR_DEFAULT
+#define SDL_SYSTEM_CURSOR_TEXT SDL_SYSTEM_CURSOR_TEXT
+#define SDL_SYSTEM_CURSOR_WAIT SDL_SYSTEM_CURSOR_WAIT
+#define SDL_SYSTEM_CURSOR_CROSSHAIR SDL_SYSTEM_CURSOR_CROSSHAIR
+#define SDL_SYSTEM_CURSOR_PROGRESS SDL_SYSTEM_CURSOR_PROGRESS
+#define SDL_SYSTEM_CURSOR_NWSE_RESIZE SDL_SYSTEM_CURSOR_NWSE_RESIZE
+#define SDL_SYSTEM_CURSOR_NESW_RESIZE SDL_SYSTEM_CURSOR_NESW_RESIZE
+#define SDL_SYSTEM_CURSOR_EW_RESIZE SDL_SYSTEM_CURSOR_EW_RESIZE
+#define SDL_SYSTEM_CURSOR_NS_RESIZE SDL_SYSTEM_CURSOR_NS_RESIZE
+#define SDL_SYSTEM_CURSOR_MOVE SDL_SYSTEM_CURSOR_MOVE
+#define SDL_SYSTEM_CURSOR_NOT_ALLOWED SDL_SYSTEM_CURSOR_NOT_ALLOWED
+#define SDL_SYSTEM_CURSOR_POINTER SDL_SYSTEM_CURSOR_POINTER
+#define SDL_SCANCODE_COUNT SDL_SCANCODE_COUNT
+
 struct LoveRecordingResource
 {
-	SDL_AudioDeviceID device = 0;
+	SDL_AudioStream* stream = nullptr;
 	std::size_t maxBytes = 0;
 	int bytesPerFrame = 0;
 	mutable std::mutex mutex;
@@ -96,17 +110,22 @@ std::atomic<std::uint64_t> LoveMountSequence = 1;
 std::atomic<std::uint64_t> LoveShaderTraceSequence = 1;
 std::atomic_bool LoveShaderTraceClaimed = false;
 
-void SDLCALL loveRecordingCallback(void *userdata, Uint8 *stream, int length)
-{
-	auto *recording = static_cast<LoveRecordingResource *>(userdata);
-	if (!recording || !stream || length <= 0) return;
+void SDLCALL loveRecordingCallback(void* userdata, SDL_AudioStream* stream, int additional, int total) {
+	(void)total;
+	auto* recording = static_cast<LoveRecordingResource*>(userdata);
+	if (!recording || !stream || additional <= 0) return;
 	std::lock_guard<std::mutex> lock(recording->mutex);
 	const std::size_t available = recording->pcm.size() < recording->maxBytes
-		? recording->maxBytes - recording->pcm.size() : 0;
-	std::size_t count = std::min<std::size_t>(available, static_cast<std::size_t>(length));
+									? recording->maxBytes - recording->pcm.size()
+									: 0;
+	std::size_t count = std::min<std::size_t>(available, static_cast<std::size_t>(additional));
 	if (recording->bytesPerFrame > 0)
 		count -= count % static_cast<std::size_t>(recording->bytesPerFrame);
-	recording->pcm.insert(recording->pcm.end(), stream, stream + count);
+	if (count == 0) return;
+	const auto offset = recording->pcm.size();
+	recording->pcm.resize(offset + count);
+	const int got = SDL_GetAudioStreamData(stream, recording->pcm.data() + offset, (int)count);
+	recording->pcm.resize(offset + (got > 0 ? (std::size_t)got : 0));
 }
 
 Vec2 transformLovePoint(const Vec2 &point, const Love::GraphicsBackend::Transform2D &transform,
@@ -5186,7 +5205,7 @@ void LoveNode::clearInstanceResources()
 	for (const auto &[handle, cursor] : _mouseCursors)
 	{
 		DORA_UNUSED_PARAM(handle);
-		SDL_FreeCursor(static_cast<SDL_Cursor *>(cursor));
+		SDL_DestroyCursor(static_cast<SDL_Cursor*>(cursor));
 	}
 	_mouseCursors.clear();
 	while (!_audioRecordings.empty())
@@ -5264,7 +5283,7 @@ std::string LoveNode::getScancodeFromKey(std::string_view key) const
 	const std::string sdlName = loveKeySDLName(key);
 	const SDL_Keycode keycode = SDL_GetKeyFromName(sdlName.c_str());
 	if (keycode == SDLK_UNKNOWN) return "unknown";
-	const SDL_Scancode scancode = SDL_GetScancodeFromKey(keycode);
+	const SDL_Scancode scancode = SDL_GetScancodeFromKey(keycode, nullptr);
 	if (scancode == SDL_SCANCODE_UNKNOWN) return "unknown";
 	return normalizeLoveScancodeName(SDL_GetScancodeName(scancode));
 }
@@ -5272,8 +5291,7 @@ std::string LoveNode::getScancodeFromKey(std::string_view key) const
 std::string LoveNode::getKeyFromScancode(std::string_view scancode) const
 {
 	SDL_Scancode sdlScancode = SDL_SCANCODE_UNKNOWN;
-	for (int value = 0; value < SDL_NUM_SCANCODES; ++value)
-	{
+	for (int value = 0; value < SDL_SCANCODE_COUNT; ++value) {
 		const auto candidate = static_cast<SDL_Scancode>(value);
 		if (normalizeLoveScancodeName(SDL_GetScancodeName(candidate)) == scancode)
 		{
@@ -5282,14 +5300,14 @@ std::string LoveNode::getKeyFromScancode(std::string_view scancode) const
 		}
 	}
 	if (sdlScancode == SDL_SCANCODE_UNKNOWN) return "unknown";
-	const SDL_Keycode keycode = SDL_GetKeyFromScancode(sdlScancode);
+	const SDL_Keycode keycode = SDL_GetKeyFromScancode(sdlScancode, SDL_KMOD_NONE, false);
 	if (keycode == SDLK_UNKNOWN) return "unknown";
 	return toLoveKeyName(SDL_GetKeyName(keycode));
 }
 
 bool LoveNode::hasScreenKeyboard() const
 {
-	return SDL_HasScreenKeyboardSupport() == SDL_TRUE;
+	return SDL_HasScreenKeyboardSupport();
 }
 
 void LoveNode::setMousePosition(float x, float y)
@@ -5306,21 +5324,26 @@ void LoveNode::setMousePosition(float x, float y)
 
 void LoveNode::setMouseVisible(bool visible)
 {
-	if (FocusedLoveNode == this)
-		SDL_ShowCursor(visible ? SDL_ENABLE : SDL_DISABLE);
+	if (FocusedLoveNode == this) {
+		if (visible)
+			SDL_ShowCursor();
+		else
+			SDL_HideCursor();
+	}
 }
 
 void LoveNode::setMouseGrabbed(bool grabbed)
 {
 	if (FocusedLoveNode != this) return;
-	if (auto *window = SharedApplication.getSDLWindow())
-		SDL_SetWindowGrab(window, grabbed ? SDL_TRUE : SDL_FALSE);
+	if (auto* window = SharedApplication.getSDLWindow()) {
+		SDL_SetWindowMouseGrab(window, grabbed);
+	}
 }
 
 bool LoveNode::setMouseRelativeMode(bool relative)
 {
 	if (FocusedLoveNode != this) return true;
-	return SDL_SetRelativeMouseMode(relative ? SDL_TRUE : SDL_FALSE) == 0;
+	return SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), relative);
 }
 
 Love::MouseBackend::CursorHandle LoveNode::createImageCursor(int width, int height,
@@ -5331,21 +5354,15 @@ Love::MouseBackend::CursorHandle LoveNode::createImageCursor(int width, int heig
 		error = "invalid RGBA8 cursor image";
 		return 0;
 	}
-	Uint32 redMask, greenMask, blueMask, alphaMask;
-#if SDL_BYTEORDER == SDL_BIG_ENDIAN
-	redMask = 0xff000000; greenMask = 0x00ff0000; blueMask = 0x0000ff00; alphaMask = 0x000000ff;
-#else
-	redMask = 0x000000ff; greenMask = 0x0000ff00; blueMask = 0x00ff0000; alphaMask = 0xff000000;
-#endif
-	auto *surface = SDL_CreateRGBSurfaceFrom(const_cast<std::uint8_t *>(rgba8.data()),
-		width, height, 32, width * 4, redMask, greenMask, blueMask, alphaMask);
+	auto* surface = SDL_CreateSurfaceFrom(width, height, SDL_PIXELFORMAT_RGBA32,
+		const_cast<std::uint8_t*>(rgba8.data()), width * 4);
 	if (!surface)
 	{
 		error = SDL_GetError();
 		return 0;
 	}
 	auto *cursor = SDL_CreateColorCursor(surface, hotX, hotY);
-	SDL_FreeSurface(surface);
+	SDL_DestroySurface(surface);
 	if (!cursor)
 	{
 		error = SDL_GetError();
@@ -5361,12 +5378,18 @@ Love::MouseBackend::CursorHandle LoveNode::createSystemCursor(
 	std::string_view type, std::string &error)
 {
 	static const std::unordered_map<std::string_view, SDL_SystemCursor> SystemCursors = {
-		{"arrow", SDL_SYSTEM_CURSOR_ARROW}, {"ibeam", SDL_SYSTEM_CURSOR_IBEAM},
-		{"wait", SDL_SYSTEM_CURSOR_WAIT}, {"crosshair", SDL_SYSTEM_CURSOR_CROSSHAIR},
-		{"waitarrow", SDL_SYSTEM_CURSOR_WAITARROW}, {"sizenwse", SDL_SYSTEM_CURSOR_SIZENWSE},
-		{"sizenesw", SDL_SYSTEM_CURSOR_SIZENESW}, {"sizewe", SDL_SYSTEM_CURSOR_SIZEWE},
-		{"sizens", SDL_SYSTEM_CURSOR_SIZENS}, {"sizeall", SDL_SYSTEM_CURSOR_SIZEALL},
-		{"no", SDL_SYSTEM_CURSOR_NO}, {"hand", SDL_SYSTEM_CURSOR_HAND},
+		{"arrow", SDL_SYSTEM_CURSOR_DEFAULT},
+		{"ibeam", SDL_SYSTEM_CURSOR_TEXT},
+		{"wait", SDL_SYSTEM_CURSOR_WAIT},
+		{"crosshair", SDL_SYSTEM_CURSOR_CROSSHAIR},
+		{"waitarrow", SDL_SYSTEM_CURSOR_PROGRESS},
+		{"sizenwse", SDL_SYSTEM_CURSOR_NWSE_RESIZE},
+		{"sizenesw", SDL_SYSTEM_CURSOR_NESW_RESIZE},
+		{"sizewe", SDL_SYSTEM_CURSOR_EW_RESIZE},
+		{"sizens", SDL_SYSTEM_CURSOR_NS_RESIZE},
+		{"sizeall", SDL_SYSTEM_CURSOR_MOVE},
+		{"no", SDL_SYSTEM_CURSOR_NOT_ALLOWED},
+		{"hand", SDL_SYSTEM_CURSOR_POINTER},
 	};
 	const auto found = SystemCursors.find(type);
 	if (found == SystemCursors.end())
@@ -5392,7 +5415,7 @@ void LoveNode::releaseCursor(Love::MouseBackend::CursorHandle handle)
 	if (found == _mouseCursors.end()) return;
 	if (FocusedLoveNode == this && _runtime && _runtime->getMouseCursorRequested() == handle)
 		SDL_SetCursor(SDL_GetDefaultCursor());
-	SDL_FreeCursor(static_cast<SDL_Cursor *>(found->second));
+	SDL_DestroyCursor(static_cast<SDL_Cursor*>(found->second));
 	_mouseCursors.erase(found);
 }
 
@@ -5424,11 +5447,11 @@ void LoveNode::applyMouseSettings()
 
 void LoveNode::resetHostMouseSettings()
 {
-	SDL_SetRelativeMouseMode(SDL_FALSE);
-	if (auto *window = SharedApplication.getSDLWindow())
-		SDL_SetWindowGrab(window, SDL_FALSE);
+	SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), false);
+	if (auto* window = SharedApplication.getSDLWindow())
+		SDL_SetWindowMouseGrab(window, false);
 	SDL_SetCursor(SDL_GetDefaultCursor());
-	SDL_ShowCursor(SDL_ENABLE);
+	SDL_ShowCursor();
 }
 
 Love::JoystickBackend::DeviceInfo LoveNode::getJoystickInfo(int id) const
@@ -5522,7 +5545,7 @@ std::string LoveNode::getOS() const
 
 int LoveNode::getProcessorCount() const
 {
-	return std::max(1, SDL_GetCPUCount());
+	return std::max(1, SDL_GetNumLogicalCPUCores());
 }
 
 bool LoveNode::setClipboardText(std::string_view text, std::string &error)
@@ -5533,7 +5556,7 @@ bool LoveNode::setClipboardText(std::string_view text, std::string &error)
 		return false;
 	}
 	const std::string value(text);
-	if (SDL_SetClipboardText(value.c_str()) != 0)
+	if (!SDL_SetClipboardText(value.c_str()))
 	{
 		error = std::string("failed to set clipboard text: ") + SDL_GetError();
 		return false;
@@ -12504,14 +12527,18 @@ bool LoveNode::setSourceEffect(Love::AudioBackend::SourceHandle source, std::str
 std::vector<std::string> LoveNode::getRecordingDeviceNames() const
 {
 	std::vector<std::string> names;
-	const int count = SDL_GetNumAudioDevices(1);
-	if (count <= 0) return names;
+	int count = 0;
+	SDL_AudioDeviceID* devices = SDL_GetAudioRecordingDevices(&count);
+	if (!devices || count <= 0) {
+		SDL_free(devices);
+		return names;
+	}
 	names.reserve(static_cast<std::size_t>(count));
-	for (int index = 0; index < count; ++index)
-	{
-		if (const char *name = SDL_GetAudioDeviceName(index, 1); name && *name)
+	for (int index = 0; index < count; ++index) {
+		if (const char* name = SDL_GetAudioDeviceName(devices[index]); name && *name)
 			names.emplace_back(name);
 	}
+	SDL_free(devices);
 	return names;
 }
 
@@ -12540,26 +12567,19 @@ Love::AudioBackend::RecordingHandle LoveNode::startRecording(std::string_view de
 
 	SDL_AudioSpec desired{};
 	desired.freq = sampleRate;
-	desired.format = bitDepth == 8 ? AUDIO_U8 : AUDIO_S16SYS;
+	desired.format = bitDepth == 8 ? SDL_AUDIO_U8 : SDL_AUDIO_S16;
 	desired.channels = static_cast<Uint8>(channels);
-	desired.samples = static_cast<Uint16>(std::clamp(maxSamples, 256, 4096));
-	desired.callback = loveRecordingCallback;
-	desired.userdata = recording.get();
-	SDL_AudioSpec obtained{};
-	const std::string name(deviceName);
-	const SDL_AudioDeviceID device = SDL_OpenAudioDevice(name.empty() ? nullptr : name.c_str(),
-		1, &desired, &obtained, 0);
-	if (device == 0)
-	{
-		// Love reports device-open failure as start() == false. Permission denial,
-		// an unplugged device, and exclusive ownership all use this path.
+	SDL_AudioStream* stream = SDL_OpenAudioDeviceStream(
+		SDL_AUDIO_DEVICE_DEFAULT_RECORDING, &desired, nullptr, nullptr);
+	if (!stream || !SDL_SetAudioStreamPutCallback(stream, loveRecordingCallback, recording.get())) {
+		if (stream) SDL_DestroyAudioStream(stream);
 		error.clear();
 		return 0;
 	}
-	recording->device = device;
+	recording->stream = stream;
 	const auto handle = _nextAudioRecordingHandle++;
 	_audioRecordings.emplace(handle, std::move(recording));
-	SDL_PauseAudioDevice(device, 0);
+	SDL_ResumeAudioStreamDevice(stream);
 	error.clear();
 	return handle;
 }
@@ -12568,11 +12588,9 @@ void LoveNode::stopRecording(Love::AudioBackend::RecordingHandle recording)
 {
 	const auto found = _audioRecordings.find(recording);
 	if (found == _audioRecordings.end()) return;
-	const SDL_AudioDeviceID device = found->second->device;
-	if (device != 0)
-	{
-		SDL_PauseAudioDevice(device, 1);
-		SDL_CloseAudioDevice(device);
+	if (found->second->stream) {
+		SDL_DestroyAudioStream(found->second->stream);
+		found->second->stream = nullptr;
 	}
 	_audioRecordings.erase(found);
 }

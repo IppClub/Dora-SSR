@@ -118,7 +118,7 @@ android {
                     arguments "-DCMAKE_JOB_POOLS=dora_compile=${nativeJobs}",
                         '-DCMAKE_JOB_POOL_COMPILE=dora_compile', '-DCMAKE_JOB_POOL_LINK=dora_compile'
                 }
-				targets 'Dora', 'SDL2'
+				targets 'Dora', 'SDL3'
 			}
 		}
 		javaCompileOptions
