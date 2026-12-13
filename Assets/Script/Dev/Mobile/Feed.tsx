@@ -5,7 +5,7 @@ import { projectDisplayName } from "Dev/Mobile/ProjectPresentation";
 import { Cartridge, CartridgeSlot } from "Dev/Mobile/Cartridge";
 import { goTheme } from "Dev/Mobile/Theme";
 import { pressFeedback } from "Dev/Mobile/Motion";
-import { Color, Spawn, Scale, Angle, Opacity, Sequence } from "Dora";
+import { Color, Label, Spawn, Scale, Angle, Opacity, Sequence } from "Dora";
 import { React, reference, toNode } from "DoraX";
 import { App, AxisName, Director, Ease, HttpServer, Move, Node, PlatformType, sleep, TextAlign, thread, Vec2 } from "Dora";
 import { DoraMascot } from "Dev/Mobile/Mascot";
@@ -106,6 +106,29 @@ function formatTransferBytes(bytes: number) {
 		if (value < 1024 || unit === "TiB") return `${string.format("%.1f", value)} ${unit}`;
 	}
 	return `${math.floor(bytes)} B`;
+}
+
+// Git progress may contain multiple lines. Keep the percent and byte count
+// visible while fitting the status above the cancel button.
+function fitDownloadProgress(text: string, width: number) {
+	const singleLine = string.gsub(text, "[\r\n\t]+", " ")[0];
+	const label = Label(fontName, 12, true)!;
+	label.textWidth = -1;
+	let low = 0;
+	let high = utf8.len(singleLine)[0] ?? 0;
+	label.text = singleLine;
+	if (label.width > width) {
+		while (low < high) {
+			const mid = math.floor((low + high + 1) / 2);
+			label.text = conciseDescription(singleLine, mid);
+			if (label.width <= width) low = mid;
+			else high = mid - 1;
+		}
+		label.text = conciseDescription(singleLine, low);
+	}
+	const result = label.text;
+	label.cleanup();
+	return result;
 }
 
 export function startMobileFeed(options: MobileFeedOptions) {
@@ -749,15 +772,20 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const infoX = horizontal ? left + usableWidth * 0.52 : left + (usableWidth - infoWidth) / 2;
 		const infoTop = horizontal ? bottom + usableHeight / 2 + 38 : actionsY + infoHeight - 24;
 		const descriptionY = infoTop - 24;
-		const availableHeight = horizontal ? usableHeight - 148 : bottom + usableHeight - 66 - (infoTop + 24);
-		const coverScale = math.max(
-			0.4,
-			math.min(1.278, (horizontal ? usableWidth * 0.46 - 48 : (usableWidth - 52) * 0.9) / 236, ((availableHeight - 48) * 0.9) / 308),
-		);
+		// Landscape has a separate column for the description and actions.
+		// Center the cartridge and its index together below the fixed header.
+		const headerHeight = 76;
+		const indexSpace = 26;
+		const availableHeight = horizontal
+			? math.max(1, usableHeight - headerHeight - indexSpace)
+			: bottom + usableHeight - 66 - (infoTop + 24);
+		const coverScale = horizontal
+			? math.min(1.278, math.max(1, usableWidth * 0.48 - 48) / 236, math.max(1, availableHeight - 24) / 308)
+			: math.max(0.4, math.min(1.278, (usableWidth - 52) * 0.9 / 236, ((availableHeight - 48) * 0.9) / 308));
 		const coverWidth = 236 * coverScale,
 			coverHeight = 308 * coverScale;
 		const coverX = horizontal ? left + (usableWidth * 0.48 - coverWidth) / 2 : left + (usableWidth - coverWidth) / 2;
-		const coverY = horizontal ? bottom + (usableHeight - coverHeight) / 2 - 8 : infoTop + 24 + (availableHeight - coverHeight) / 2;
+		const coverY = (horizontal ? bottom + indexSpace : infoTop + 24) + (availableHeight - coverHeight) / 2;
 		let restCoverY = coverY + coverHeight / 2;
 		const gestureHintY = bottom + 18;
 
@@ -966,7 +994,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							height={height}
 							anchorX={0}
 							anchorY={0}
-							stencil={<RoundedStencil width={width} height={bottom + usableHeight - 76} radius={0} />}
+						stencil={<RoundedStencil width={width} height={bottom + usableHeight - headerHeight} radius={0} />}
 						>
 							<node tag={`mobile-feed-card-${item.id}`} ref={cardRef} key={`${tab}-${item.id}`}>
 								{pages.map((page) => {
@@ -1000,7 +1028,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 													tag={activePage ? "mobile-feed-index" : undefined}
 													ref={activePage ? indexRef : undefined}
 													x={coverX + coverWidth / 2 - 40}
-													y={horizontal ? coverY - 26 : infoTop + 28}
+													y={horizontal ? coverY - indexSpace : infoTop + 28}
 													width={80}
 													height={24}
 													anchorX={0}
@@ -1192,9 +1220,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<node tag="mobile-feed-header" ref={headerRef} order={headerRenderOrder}>
 						<RoundedSurface
 							x={0}
-							y={bottom + usableHeight - 76}
+							y={bottom + usableHeight - headerHeight}
 							width={width}
-							height={height - bottom - usableHeight + 76}
+							height={height - bottom - usableHeight + headerHeight}
 							radius={0}
 							fillColor={goTheme.backgroundTop}
 						/>
@@ -1377,8 +1405,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								y={height / 2 - 55}
 								fontName={fontName}
 								fontSize={12}
-								text={`${math.floor(prepareProgress * 100)}%${prepareTransferredBytes > 0 ? ` · ${formatTransferBytes(prepareTransferredBytes)}` : ""} · ${prepareStatus}`}
-								textWidth={usableWidth - 64}
+								text={fitDownloadProgress(`${math.floor(prepareProgress * 100)}%${prepareTransferredBytes > 0 ? ` · ${formatTransferBytes(prepareTransferredBytes)}` : ""} · ${prepareStatus}`, usableWidth - 64)}
+								textWidth={-1}
 								color3={goTheme.muted}
 							/>
 							<MobileButton tag="mobile-feed-download-cancel" x={width / 2 - 52} y={height / 2 - 116}

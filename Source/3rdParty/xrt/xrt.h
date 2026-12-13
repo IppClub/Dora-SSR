@@ -32953,6 +32953,7 @@ static xnet_result xrtNetPortCancelTimer(xnetport* pPort, uint64 iTimerId)
 		int hKqueue;
 		int arrWake[2];
 		__xnet_kqueue_watch* pWatches;
+		// 调用线程可在工作线程轮询时设置或取消定时器，定时器和投递队列共用 tPostedLock。
 		__xnet_kqueue_timer* pTimers;
 		__xnet_kqueue_post* pPostedHead;
 		__xnet_kqueue_post* pPostedTail;
@@ -33161,7 +33162,9 @@ static xnet_result xrtNetPortCancelTimer(xnetport* pPort, uint64 iTimerId)
 		uint32 iCount = 0;
 		uint64 iNowMs = __xnetPortKqueueNowMs();
 		__xnet_kqueue_timer** ppCur = pCtx ? &pCtx->pTimers : NULL;
-		while ( ppCur && *ppCur && iCount < iMaxEvents ) {
+		if ( !ppCur ) { return 0; }
+		pthread_mutex_lock(&pCtx->tPostedLock);
+		while ( *ppCur && iCount < iMaxEvents ) {
 			__xnet_kqueue_timer* pNode = *ppCur;
 			if ( pNode->iDueMs > iNowMs ) {
 				ppCur = &pNode->pNext;
@@ -33175,6 +33178,7 @@ static xnet_result xrtNetPortCancelTimer(xnetport* pPort, uint64 iTimerId)
 			*ppCur = pNode->pNext;
 			XNET_FREE(pNode);
 		}
+		pthread_mutex_unlock(&pCtx->tPostedLock);
 		return iCount;
 	}
 	// 内部函数：查找端口 kqueue watch
@@ -33753,8 +33757,10 @@ static xnet_result xrtNetPortCancelTimer(xnetport* pPort, uint64 iTimerId)
 		memset(pNode, 0, sizeof(__xnet_kqueue_timer));
 		pNode->iTimerId = iTimerId;
 		pNode->iDueMs = __xnetPortKqueueNowMs() + (uint64)iDelayMs;
+		pthread_mutex_lock(&pCtx->tPostedLock);
 		pNode->pNext = pCtx->pTimers;
 		pCtx->pTimers = pNode;
+		pthread_mutex_unlock(&pCtx->tPostedLock);
 		return XRT_NET_OK;
 	}
 	// 内部函数：取消端口 kqueue 定时器
@@ -33763,15 +33769,18 @@ static xnet_result xrtNetPortCancelTimer(xnetport* pPort, uint64 iTimerId)
 		__xnet_kqueue_ctx* pCtx = pPort ? (__xnet_kqueue_ctx*)pPort->pCtx : NULL;
 		__xnet_kqueue_timer** ppCur = pCtx ? &pCtx->pTimers : NULL;
 		if ( !ppCur ) { return XRT_NET_ERROR; }
+		pthread_mutex_lock(&pCtx->tPostedLock);
 		while ( *ppCur ) {
 			__xnet_kqueue_timer* pNode = *ppCur;
 			if ( pNode->iTimerId == iTimerId ) {
 				*ppCur = pNode->pNext;
+				pthread_mutex_unlock(&pCtx->tPostedLock);
 				XNET_FREE(pNode);
 				return XRT_NET_OK;
 			}
 			ppCur = &pNode->pNext;
 		}
+		pthread_mutex_unlock(&pCtx->tPostedLock);
 		return XRT_NET_ERROR;
 	}
 	static const xnetportops __g_xnetPortKqueueOps = {
