@@ -227,7 +227,7 @@ private:
 		Love::GraphicsBackend::ShaderHandle shader) const override;
 	virtual Love::GraphicsBackend::FontHandle newFont(const std::string &filename, int size, std::string &error) override;
 	virtual Love::GraphicsBackend::FontHandle newFont(std::span<const std::uint8_t> bytes,
-		int size, float dpiScale, std::string &error) override;
+		int size, float dpiScale, bool monochrome, std::string &error) override;
 	virtual Love::GraphicsBackend::FontHandle newImageFont(int width, int height,
 		std::span<const std::uint8_t> rgba8,
 		std::span<const Love::GraphicsBackend::ImageFontGlyph> glyphs, float dpiScale,
@@ -252,6 +252,9 @@ private:
 		std::span<const Love::GraphicsBackend::FontHandle> fallbacks, std::string &error) override;
 	virtual void setFontLineHeight(Love::GraphicsBackend::FontHandle font, float lineHeight) override;
 	virtual float getFontLineHeight(Love::GraphicsBackend::FontHandle font) const override;
+	virtual void setFontFilter(Love::GraphicsBackend::FontHandle font,
+		Love::GraphicsBackend::TextureFilter minFilter,
+		Love::GraphicsBackend::TextureFilter magFilter) override;
 	virtual float getFontWrap(Love::GraphicsBackend::FontHandle font, std::string_view text, float limit,
 		std::vector<std::string> &lines) const override;
 	virtual void drawText(Love::GraphicsBackend::FontHandle font, std::string_view text,
@@ -259,7 +262,7 @@ private:
 		float a, float b, float c, float d, float tx, float ty, float originX, float originY,
 		float red, float green, float blue, float alpha) override;
 	virtual bool setBlendMode(std::string_view mode, std::string_view alphaMode, std::string &error) override;
-	virtual void setScissor(bool enabled, float x, float y, float width, float height) override;
+	virtual void setScissor(std::optional<::love::Rect> rect) override;
 	virtual void setColorMask(bool red, bool green, bool blue, bool alpha) override;
 	virtual void setDepthMode(std::string_view compare, bool write) override;
 	virtual void setMeshCullMode(std::string_view mode, std::string_view winding) override;
@@ -628,7 +631,8 @@ private:
 		std::unordered_map<std::uint32_t, ImageGlyph> imageGlyphs;
 		float dpiScale = 1.0f;
 		int baseline = 0;
-		Love::GraphicsBackend::TextureFilter imageFilter = Love::GraphicsBackend::TextureFilter::Linear;
+		Love::GraphicsBackend::TextureFilter minFilter = Love::GraphicsBackend::TextureFilter::Linear;
+		Love::GraphicsBackend::TextureFilter magFilter = Love::GraphicsBackend::TextureFilter::Linear;
 		std::vector<Love::GraphicsBackend::FontHandle> fallbacks;
 		float lineHeight = 1.0f;
 	};
@@ -682,11 +686,10 @@ private:
 	Love::AudioBackend::SourceHandle _nextAudioSourceHandle = 1;
 	Love::AudioBackend::RecordingHandle _nextAudioRecordingHandle = 1;
 	Love::MouseBackend::CursorHandle _nextMouseCursorHandle = 1;
-	Color _clearColor = Color(0x000000ff);
+	Color _clearColor = Color(0xff000000);
 	std::string _blendMode = "alpha";
 	std::string _blendAlphaMode = "alphamultiply";
-	bool _scissorEnabled = false;
-	Rect _scissor;
+	std::optional<::love::Rect> _scissor;
 	bool _colorMask[4] = {true, true, true, true};
 	std::string _depthCompare = "always";
 	bool _depthWrite = false;

@@ -554,9 +554,9 @@ public:
 	}
 	virtual FontHandle newFont(const std::string &filename, int size, std::string &error) = 0;
 	virtual FontHandle newFont(std::span<const std::uint8_t> bytes, int size,
-		float dpiScale, std::string &error)
+		float dpiScale, bool monochrome, std::string &error)
 	{
-		(void)bytes; (void)dpiScale;
+		(void)bytes; (void)dpiScale; (void)monochrome;
 		return newFont({}, size, error);
 	}
 	virtual FontHandle newImageFont(int width, int height, std::span<const std::uint8_t> rgba8,
@@ -589,13 +589,14 @@ public:
 		std::string &error) = 0;
 	virtual void setFontLineHeight(FontHandle font, float lineHeight) = 0;
 	virtual float getFontLineHeight(FontHandle font) const = 0;
+	virtual void setFontFilter(FontHandle, TextureFilter, TextureFilter) { }
 	virtual float getFontWrap(FontHandle font, std::string_view text, float limit,
 		std::vector<std::string> &lines) const = 0;
 	virtual void drawText(FontHandle font, std::string_view text, float wrapLimit, std::string_view align,
 		float a, float b, float c, float d, float tx, float ty, float originX, float originY,
 		float red, float green, float blue, float alpha) = 0;
 	virtual bool setBlendMode(std::string_view mode, std::string_view alphaMode, std::string &error) = 0;
-	virtual void setScissor(bool enabled, float x, float y, float width, float height) = 0;
+	virtual void setScissor(std::optional<::love::Rect> rect) = 0;
 	virtual void setColorMask(bool red, bool green, bool blue, bool alpha) = 0;
 	virtual void setDepthMode(std::string_view compare, bool write) = 0;
 	virtual void setMeshCullMode(std::string_view mode, std::string_view winding) = 0;
@@ -1228,8 +1229,7 @@ private:
 		float pointSize = 1.0f;
 		std::string blendMode = "alpha";
 		std::string blendAlphaMode = "alphamultiply";
-		bool scissorEnabled = false;
-		float scissor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+		std::optional<::love::Rect> scissor;
 		bool colorMask[4] = {true, true, true, true};
 		std::string depthCompare = "always";
 		bool depthWrite = false;
@@ -1259,8 +1259,7 @@ private:
 	GraphicsTransform _graphicsTransform;
 	std::string _graphicsBlendMode = "alpha";
 	std::string _graphicsBlendAlphaMode = "alphamultiply";
-	bool _graphicsScissorEnabled = false;
-	float _graphicsScissor[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+	std::optional<::love::Rect> _graphicsScissor;
 	bool _graphicsColorMask[4] = {true, true, true, true};
 	std::string _graphicsDepthCompare = "always";
 	bool _graphicsDepthWrite = false;

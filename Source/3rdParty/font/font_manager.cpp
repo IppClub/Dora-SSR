@@ -101,7 +101,8 @@ public:
 	/// Initialize from  an external buffer
 	/// @remark The ownership of the buffer is external, and you must ensure it stays valid up to this object lifetime
 	/// @return true if the initialization succeed
-	bool init(const uint8_t* _buffer, uint32_t _bufferSize, uint32_t _pixelHeight, bool _sdf);
+	bool init(const uint8_t* _buffer, uint32_t _bufferSize, uint32_t _pixelHeight, bool _sdf,
+		bool _monochrome);
 
 	/// return the font descriptor of the current font
 	const stbtt_fontinfo& getSTBInfo() const;
@@ -115,6 +116,7 @@ public:
 private:
 	stbtt_fontinfo m_fontInfo;
 	FontInfo m_info;
+	bool m_monochrome = false;
 };
 
 TrueTypeFont::TrueTypeFont()
@@ -122,9 +124,10 @@ TrueTypeFont::TrueTypeFont()
 
 TrueTypeFont::~TrueTypeFont() { }
 
-bool TrueTypeFont::init(const uint8_t* _buffer, uint32_t _bufferSize, uint32_t _pixelHeight, bool _sdf) {
+bool TrueTypeFont::init(const uint8_t* _buffer, uint32_t _bufferSize, uint32_t _pixelHeight, bool _sdf,
+	bool _monochrome) {
 	AssertUnless(m_fontInfo.data == nullptr, "TrueTypeFont already initialized");
-	_pixelHeight = Math::clamp(_pixelHeight, 5U, 128U);
+	_pixelHeight = Math::clamp(_pixelHeight, _monochrome ? 1U : 5U, uint32_t(MAX_FONT_BUFFER_SIZE));
 	if (!validateFontBuffer(_buffer, _bufferSize)) {
 		Error("invalid or truncated TrueType/OpenType font data.");
 		return false;
@@ -146,6 +149,7 @@ bool TrueTypeFont::init(const uint8_t* _buffer, uint32_t _bufferSize, uint32_t _
 	m_info.descender = descent * scale;
 	m_info.lineGap = lineGap * scale;
 	m_info.pixelSize = _pixelHeight;
+	m_monochrome = _monochrome;
 
 	return true;
 }
@@ -198,7 +202,19 @@ bool TrueTypeFont::bakeGlyphAlpha(CodePoint _codePoint, GlyphInfo& _glyphInfo, u
 	_glyphInfo.height = (float)(bottom - top);
 	_glyphInfo.advance_x = (float)(advanceWidth * m_info.scale);
 	_glyphInfo.glyphIndex = stbtt_FindGlyphIndex(&m_fontInfo, _codePoint);
-	stbtt_MakeCodepointBitmap(&m_fontInfo, _outBuffer, right - left, bottom - top, right - left, m_info.scale, m_info.scale, _codePoint);
+	const int width = right - left;
+	const int height = bottom - top;
+	constexpr int bufferSize = MAX_FONT_BUFFER_SIZE + MAX_SDF_FONT_BUFFER_PADDING;
+	if (width < 0 || height < 0 || int64_t(width) * height > bufferSize * bufferSize)
+		return false;
+	if (m_info.sdf && (width + 2 * int(m_info.pixelSize * SDF_FONT_BUFFER_PADDING_RATIO))
+		* int64_t(height + 2 * int(m_info.pixelSize * SDF_FONT_BUFFER_PADDING_RATIO)) > bufferSize * bufferSize)
+		return false;
+	stbtt_MakeCodepointBitmap(&m_fontInfo, _outBuffer, width, height, width, m_info.scale, m_info.scale, _codePoint);
+	if (m_monochrome) {
+		std::transform(_outBuffer, _outBuffer + width * height, _outBuffer,
+			[](uint8_t alpha) -> uint8_t { return alpha >= 128 ? 255 : 0; });
+	}
 	if (m_info.sdf && _glyphInfo.width > 0 && _glyphInfo.height > 0) {
 		int newWidth = 0, newHeight = 0;
 		auto paddingBuff = padTexture(_outBuffer, m_info.pixelSize, s_cast<int>(_glyphInfo.width), s_cast<int>(_glyphInfo.height), newWidth, newHeight);
@@ -275,11 +291,13 @@ FontManager::CachedFile* FontManager::getCachedFile(TrueTypeHandle _handle) cons
 	return &m_cachedFiles.get()[_handle.idx];
 }
 
-FontHandle FontManager::createFontByPixelSize(TrueTypeHandle _ttfHandle, uint32_t _pixelSize, bool _sdf) {
+FontHandle FontManager::createFontByPixelSize(TrueTypeHandle _ttfHandle, uint32_t _pixelSize, bool _sdf,
+	bool _monochrome) {
 	AssertUnless(bgfx::isValid(_ttfHandle), "Invalid handle used");
 
 	auto ttf = New<TrueTypeFont>();
-	if (!ttf->init(m_cachedFiles.get()[_ttfHandle.idx].buffer.get(), m_cachedFiles.get()[_ttfHandle.idx].bufferSize, _pixelSize, _sdf)) {
+	if (!ttf->init(m_cachedFiles.get()[_ttfHandle.idx].buffer.get(), m_cachedFiles.get()[_ttfHandle.idx].bufferSize,
+		_pixelSize, _sdf, _monochrome)) {
 		FontHandle invalid = BGFX_INVALID_HANDLE;
 		return invalid;
 	}

@@ -1726,14 +1726,29 @@ void FontUserdata::setFilter(const ::love::graphics::Texture::Filter &value)
 	if ((value.min != Texture::FILTER_LINEAR && value.min != Texture::FILTER_NEAREST)
 		|| (value.mag != Texture::FILTER_LINEAR && value.mag != Texture::FILTER_NEAREST))
 		throw ::love::Exception("Invalid Font filter mode.");
-	if (value.min != value.mag)
-		throw ::love::Exception(
-			"embedded Dora Fonts require matching minification and magnification filters");
 	if (!std::isfinite(value.anisotropy) || value.anisotropy < 0.0f)
 		throw ::love::Exception("Font anisotropy must be finite and non-negative.");
+	const auto samplerFilter = [anisotropy = value.anisotropy](Texture::FilterMode mode) {
+		if (mode == Texture::FILTER_NEAREST) return GraphicsBackend::TextureFilter::Nearest;
+		return anisotropy > 1.0f ? GraphicsBackend::TextureFilter::Anisotropic
+			: GraphicsBackend::TextureFilter::Linear;
+	};
+	checkedFontBackend(*this).setFontFilter(handle, samplerFilter(value.min), samplerFilter(value.mag));
 	filter = value;
 	filter.mipmap = Texture::FILTER_NONE;
 	filter.anisotropy = std::max(1.0f, value.anisotropy);
+}
+
+static ::love::graphics::Texture::Filter initialFontFilter(GraphicsBackend::TextureFilter mode,
+	float anisotropy)
+{
+	using Texture = ::love::graphics::Texture;
+	Texture::Filter filter;
+	filter.min = filter.mag = mode == GraphicsBackend::TextureFilter::Nearest
+		? Texture::FILTER_NEAREST : Texture::FILTER_LINEAR;
+	filter.mipmap = Texture::FILTER_NONE;
+	filter.anisotropy = anisotropy;
+	return filter;
 }
 
 float FontUserdata::getAscent() const
@@ -5646,8 +5661,7 @@ end
 	_graphicsPointSize = 1.0f;
 	_graphicsBlendMode = "alpha";
 	_graphicsBlendAlphaMode = "alphamultiply";
-	_graphicsScissorEnabled = false;
-	std::fill(std::begin(_graphicsScissor), std::end(_graphicsScissor), 0.0f);
+	_graphicsScissor.reset();
 	std::fill(std::begin(_graphicsColorMask), std::end(_graphicsColorMask), true);
 	_graphicsDepthCompare = "always";
 	_graphicsDepthWrite = false;
@@ -5673,7 +5687,7 @@ end
 			close();
 			return false;
 		}
-		_graphicsBackend->setScissor(false, 0.0f, 0.0f, 0.0f, 0.0f);
+		_graphicsBackend->setScissor(std::nullopt);
 		_graphicsBackend->setColorMask(true, true, true, true);
 		_graphicsBackend->setDepthMode(_graphicsDepthCompare, _graphicsDepthWrite);
 		_graphicsBackend->setMeshCullMode(_graphicsMeshCullMode, _graphicsFrontFaceWinding);
@@ -9349,12 +9363,7 @@ DoraLoveGraphics::Stats DoraLoveGraphics::getStats() const
 		throw ::love::Exception("Love default Font creation failed: %s",
 			error.empty() ? "Dora graphics backend rejected the Font" : error.c_str());
 	auto *font = new FontUserdata(_runtime, handle);
-	font->filter.min = font->filter.mag = _runtime->_graphicsDefaultFilter
-		== GraphicsBackend::TextureFilter::Nearest
-		? ::love::graphics::Texture::FILTER_NEAREST
-		: ::love::graphics::Texture::FILTER_LINEAR;
-	font->filter.mipmap = ::love::graphics::Texture::FILTER_NONE;
-	font->filter.anisotropy = _runtime->_graphicsDefaultAnisotropy;
+	font->setFilter(initialFontFilter(_runtime->_graphicsDefaultFilter, _runtime->_graphicsDefaultAnisotropy));
 	return font;
 }
 
@@ -9372,7 +9381,7 @@ DoraLoveGraphics::Stats DoraLoveGraphics::getStats() const
 	if (rasterizer->kind == RasterizerUserdata::Kind::TrueType)
 	{
 		handle = _runtime->_graphicsBackend->newFont(rasterizer->fontBytes,
-			rasterizer->requestedSize, rasterizer->getDPIScale(), error);
+			rasterizer->requestedSize, rasterizer->getDPIScale(), rasterizer->monochrome, error);
 	}
 	else if (rasterizer->kind == RasterizerUserdata::Kind::BMFont)
 	{
@@ -9423,11 +9432,8 @@ DoraLoveGraphics::Stats DoraLoveGraphics::getStats() const
 		throw ::love::Exception("Love Font creation failed: %s",
 			error.empty() ? "Dora graphics backend rejected the Rasterizer" : error.c_str());
 	auto *font = new FontUserdata(_runtime, handle);
-	font->filter.min = font->filter.mag = filter == GraphicsBackend::TextureFilter::Nearest
-		? ::love::graphics::Texture::FILTER_NEAREST
-		: ::love::graphics::Texture::FILTER_LINEAR;
-	font->filter.mipmap = ::love::graphics::Texture::FILTER_NONE;
-	font->filter.anisotropy = _runtime->_graphicsDefaultAnisotropy;
+	font->dpiScale = rasterizer->getDPIScale();
+	font->setFilter(initialFontFilter(filter, _runtime->_graphicsDefaultAnisotropy));
 	return font;
 }
 
@@ -9746,8 +9752,7 @@ int LoveRuntime::pushGraphicsState(lua_State *state, bool saveAll)
 		saved.pointSize = runtime->_graphicsPointSize;
 		saved.blendMode = runtime->_graphicsBlendMode;
 		saved.blendAlphaMode = runtime->_graphicsBlendAlphaMode;
-		saved.scissorEnabled = runtime->_graphicsScissorEnabled;
-		std::copy(std::begin(runtime->_graphicsScissor), std::end(runtime->_graphicsScissor), saved.scissor);
+		saved.scissor = runtime->_graphicsScissor;
 		std::copy(std::begin(runtime->_graphicsColorMask), std::end(runtime->_graphicsColorMask), saved.colorMask);
 		saved.depthCompare = runtime->_graphicsDepthCompare;
 		saved.depthWrite = runtime->_graphicsDepthWrite;
@@ -9798,9 +9803,7 @@ int LoveRuntime::popGraphicsState(lua_State *state)
 	{
 		const bool blendChanged = saved.blendMode != runtime->_graphicsBlendMode
 			|| saved.blendAlphaMode != runtime->_graphicsBlendAlphaMode;
-		const bool scissorChanged = saved.scissorEnabled != runtime->_graphicsScissorEnabled
-			|| !std::equal(std::begin(saved.scissor), std::end(saved.scissor),
-				std::begin(runtime->_graphicsScissor));
+		const bool scissorChanged = saved.scissor != runtime->_graphicsScissor;
 		const bool colorMaskChanged = !std::equal(std::begin(saved.colorMask),
 			std::end(saved.colorMask), std::begin(runtime->_graphicsColorMask));
 		const bool depthChanged = saved.depthCompare != runtime->_graphicsDepthCompare
@@ -9822,8 +9825,7 @@ int LoveRuntime::popGraphicsState(lua_State *state)
 		runtime->_graphicsPointSize = saved.pointSize;
 		runtime->_graphicsBlendMode = saved.blendMode;
 		runtime->_graphicsBlendAlphaMode = saved.blendAlphaMode;
-		runtime->_graphicsScissorEnabled = saved.scissorEnabled;
-		std::copy(std::begin(saved.scissor), std::end(saved.scissor), runtime->_graphicsScissor);
+		runtime->_graphicsScissor = saved.scissor;
 		std::copy(std::begin(saved.colorMask), std::end(saved.colorMask), runtime->_graphicsColorMask);
 		runtime->_graphicsDepthCompare = saved.depthCompare;
 		runtime->_graphicsDepthWrite = saved.depthWrite;
@@ -9845,8 +9847,7 @@ int LoveRuntime::popGraphicsState(lua_State *state)
 				saved.blendMode, saved.blendAlphaMode, error))
 				return luaL_error(state, "%s", error.c_str());
 			if (scissorChanged)
-				runtime->_graphicsBackend->setScissor(saved.scissorEnabled,
-					saved.scissor[0], saved.scissor[1], saved.scissor[2], saved.scissor[3]);
+				runtime->_graphicsBackend->setScissor(saved.scissor);
 			if (colorMaskChanged)
 				runtime->_graphicsBackend->setColorMask(saved.colorMask[0], saved.colorMask[1],
 					saved.colorMask[2], saved.colorMask[3]);
@@ -9911,7 +9912,7 @@ void DoraLoveGraphics::reset(lua_State *state)
 			luaL_error(state, "%s", error.c_str());
 		if (!runtime->_graphicsBackend->setBlendMode("alpha", "alphamultiply", error))
 			luaL_error(state, "%s", error.c_str());
-		runtime->_graphicsBackend->setScissor(false, 0.0f, 0.0f, 0.0f, 0.0f);
+		runtime->_graphicsBackend->setScissor(std::nullopt);
 		runtime->_graphicsBackend->setColorMask(true, true, true, true);
 		runtime->_graphicsBackend->setDepthMode("always", false);
 		runtime->_graphicsBackend->setMeshCullMode("none", "ccw");
@@ -9955,8 +9956,7 @@ void DoraLoveGraphics::reset(lua_State *state)
 	runtime->_graphicsPointSize = 1.0f;
 	runtime->_graphicsBlendMode = "alpha";
 	runtime->_graphicsBlendAlphaMode = "alphamultiply";
-	runtime->_graphicsScissorEnabled = false;
-	std::fill(std::begin(runtime->_graphicsScissor), std::end(runtime->_graphicsScissor), 0.0f);
+	runtime->_graphicsScissor.reset();
 	std::fill(std::begin(runtime->_graphicsColorMask), std::end(runtime->_graphicsColorMask), true);
 	runtime->_graphicsDepthCompare = "always";
 	runtime->_graphicsDepthWrite = false;
@@ -11309,47 +11309,37 @@ bool DoraLoveGraphics::isWireframe() const
 
 void DoraLoveGraphics::setScissor()
 {
-	_runtime->_graphicsScissorEnabled = false;
-	std::fill(std::begin(_runtime->_graphicsScissor), std::end(_runtime->_graphicsScissor), 0.0f);
+	_runtime->_graphicsScissor.reset();
 	if (_runtime->_graphicsBackend)
-		_runtime->_graphicsBackend->setScissor(false, 0.0f, 0.0f, 0.0f, 0.0f);
+		_runtime->_graphicsBackend->setScissor(std::nullopt);
 }
 
 void DoraLoveGraphics::setScissor(::love::Rect rect)
 {
-	_runtime->_graphicsScissorEnabled = true;
-	_runtime->_graphicsScissor[0] = (float) rect.x;
-	_runtime->_graphicsScissor[1] = (float) rect.y;
-	_runtime->_graphicsScissor[2] = (float) rect.w;
-	_runtime->_graphicsScissor[3] = (float) rect.h;
+	_runtime->_graphicsScissor = rect;
 	if (_runtime->_graphicsBackend)
-		_runtime->_graphicsBackend->setScissor(true, (float) rect.x, (float) rect.y,
-			(float) rect.w, (float) rect.h);
+		_runtime->_graphicsBackend->setScissor(rect);
 }
 
 void DoraLoveGraphics::intersectScissor(::love::Rect rect)
 {
-	float left = (float) rect.x;
-	float top = (float) rect.y;
-	float right = (float) (rect.x + rect.w);
-	float bottom = (float) (rect.y + rect.h);
-	if (_runtime->_graphicsScissorEnabled)
+	if (const auto &current = _runtime->_graphicsScissor)
 	{
-		left = std::max(left, _runtime->_graphicsScissor[0]);
-		top = std::max(top, _runtime->_graphicsScissor[1]);
-		right = std::min(right, _runtime->_graphicsScissor[0] + _runtime->_graphicsScissor[2]);
-		bottom = std::min(bottom, _runtime->_graphicsScissor[1] + _runtime->_graphicsScissor[3]);
+		const int left = std::max(rect.x, current->x);
+		const int top = std::max(rect.y, current->y);
+		const auto right = std::min(std::int64_t(rect.x) + rect.w, std::int64_t(current->x) + current->w);
+		const auto bottom = std::min(std::int64_t(rect.y) + rect.h, std::int64_t(current->y) + current->h);
+		rect = {left, top, static_cast<int>(std::max<std::int64_t>(0, right - left)),
+			static_cast<int>(std::max<std::int64_t>(0, bottom - top))};
 	}
-	setScissor({(int) left, (int) top, (int) std::max(0.0f, right - left),
-		(int) std::max(0.0f, bottom - top)});
+	setScissor(rect);
 }
 
 bool DoraLoveGraphics::getScissor(::love::Rect &rect) const
 {
-	if (!_runtime->_graphicsScissorEnabled)
+	if (!_runtime->_graphicsScissor)
 		return false;
-	rect = {(int) _runtime->_graphicsScissor[0], (int) _runtime->_graphicsScissor[1],
-		(int) _runtime->_graphicsScissor[2], (int) _runtime->_graphicsScissor[3]};
+	rect = *_runtime->_graphicsScissor;
 	return true;
 }
 
@@ -12351,12 +12341,7 @@ GraphicsBackend::FontHandle LoveRuntime::ensureDefaultFont(std::string &error)
 	{
 		_currentFont = handle;
 		auto *font = new FontUserdata(this, handle);
-		font->filter.min = font->filter.mag = _graphicsDefaultFilter
-			== GraphicsBackend::TextureFilter::Nearest
-			? ::love::graphics::Texture::FILTER_NEAREST
-			: ::love::graphics::Texture::FILTER_LINEAR;
-		font->filter.mipmap = ::love::graphics::Texture::FILTER_NONE;
-		font->filter.anisotropy = _graphicsDefaultAnisotropy;
+		font->setFilter(initialFontFilter(_graphicsDefaultFilter, _graphicsDefaultAnisotropy));
 		_graphicsFontObject.set(font, ::love::Acquire::NORETAIN);
 	}
 	return handle;
