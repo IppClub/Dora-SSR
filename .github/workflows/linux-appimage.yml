@@ -158,6 +158,15 @@ jobs:
           cp "build/package/linux/$XMAKE_ARCH/release/$filename" "$GITHUB_WORKSPACE/$filename"
           echo "path=$filename" >> "$GITHUB_OUTPUT"
 
+      - name: Verify packaged desktop and console video drivers
+        run: |
+          drivers=$("./${{ steps.package.outputs.path }}" --appimage-extract-and-run --list-video-drivers)
+          required=(x11 wayland)
+          if [[ "${{ matrix.arch }}" == aarch64 ]]; then required+=(KMSDRM); fi
+          for driver in "${required[@]}"; do
+            grep -Fxqi "$driver" <<< "$drivers"
+          done
+
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
