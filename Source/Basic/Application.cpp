@@ -2888,6 +2888,14 @@ int runGuiApplication(int argc, char* argv[]) {
 #include "SDL_main.h"
 #endif
 int main(int argc, char* argv[]) {
+#if BX_PLATFORM_LINUX
+	if (argc == 2 && std::string_view(argv[1]) == "--list-video-drivers") {
+		for (int i = 0; i < SDL_GetNumVideoDrivers(); ++i) {
+			std::cout << SDL_GetVideoDriver(i) << '\n';
+		}
+		return 0;
+	}
+#endif
 #if !BX_PLATFORM_EMSCRIPTEN
 	if (Dora::isCliRequested(argc, argv)) {
 		int exitCode = Dora::runCliApplication(argc, argv);
