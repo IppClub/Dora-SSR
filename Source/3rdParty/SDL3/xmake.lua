@@ -178,12 +178,12 @@ local function add_ios_sources()
         "src/tray/dummy/*.c",
         "src/video/uikit/*.m"
     )
+    -- SDL's UTType use is macOS-only. UniformTypeIdentifiers is absent on iOS 13.
     add_frameworks(
         "AudioToolbox", "AVFoundation", "CoreAudio", "CoreFoundation",
         "CoreGraphics", "CoreHaptics", "CoreMedia", "CoreMotion",
         "CoreVideo", "Foundation", "GameController", "Metal",
-        "OpenGLES", "QuartzCore", "Security", "UIKit",
-        "UniformTypeIdentifiers", "UserNotifications"
+        "OpenGLES", "QuartzCore", "Security", "UIKit", "UserNotifications"
     )
     add_includedirs(path.join(SDL_DIR, "src/audio/coreaudio"), path.join(SDL_DIR, "src/video/uikit"))
 end

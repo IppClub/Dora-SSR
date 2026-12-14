@@ -53,6 +53,19 @@ jobs:
           xmake --version
           xmake app-package --platform=ios --appledev=${{ matrix.device }} --mode=${{ matrix.mode }}
 
+      - name: Check iOS 13 launch compatibility
+        if: matrix.device == 'device'
+        run: |
+          xcrun otool -l build/iphoneos/device/arm64/${{ matrix.mode }}/Dora.app/Dora | awk '
+            $1 == "cmd" { command = $2 }
+            command == "LC_BUILD_VERSION" && $1 == "minos" && $2 ~ /^13\.0(\.0)?$/ { minimum_ok = 1 }
+            command == "LC_LOAD_DYLIB" && $1 == "name" && $2 ~ /\/UniformTypeIdentifiers\.framework\// { strong_uti = 1 }
+            END {
+              if (!minimum_ok) print "Dora executable must target iOS 13.0" > "/dev/stderr"
+              if (strong_uti) print "UniformTypeIdentifiers must not be a required dependency on iOS 13" > "/dev/stderr"
+              exit (!minimum_ok || strong_uti)
+            }'
+
       - name: Retain failed Godot component build logs
         if: failure()
         uses: actions/upload-artifact@v4
