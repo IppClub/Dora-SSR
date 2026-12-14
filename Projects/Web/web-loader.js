@@ -285,7 +285,8 @@
 		if (storageId !== undefined && !/^[a-z0-9-]{1,80}$/.test(storageId)) throw new Error("invalid game storage ID");
 		if (storageId) {
 			fileSystem.mkdirTree(`/dora-saves/${storageId}`);
-			fileSystem.mount(module.IDBFS, {}, `/dora-saves/${storageId}`);
+			const options = module.doraStorageAutoPersist === true ? {autoPersist: true} : {};
+			fileSystem.mount(module.IDBFS, options, `/dora-saves/${storageId}`);
 			fileSystem.symlink(`/dora-saves/${storageId}`, "/user");
 		} else {
 			try { fileSystem.mkdir("/user"); } catch (error) {

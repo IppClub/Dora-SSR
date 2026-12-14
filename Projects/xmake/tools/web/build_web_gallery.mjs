@@ -55,6 +55,7 @@ const editorDefaults = new Map([
 	['cloud-cruise', {editorFile: 'FlightModel.ts', zhTitle: '云际巡航'}],
 	['strange-snake', {editorFile: 'SnakeModel.lua', zhTitle: '奇怪的贪吃蛇'}],
 	['signal-run', {editorFile: 'Relay.lua', zhTitle: '越维'}],
+	['steel-tempest', {editorFile: 'STPilots.lua', zhTitle: '钢铁风暴 · 第八个信号'}],
 ]);
 const editorEntries = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'];
 const license = execFileSync('git', ['show', `${demoCommit}:LICENSE`], {cwd: demo, encoding: 'utf8'});
