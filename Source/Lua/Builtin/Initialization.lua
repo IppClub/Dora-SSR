@@ -517,10 +517,15 @@ do
 		local count = 0
 		local total = #files
 		if total == 0 then return results end
+		-- Snapshot the input before any progress callback can run.
 		for i = 1, total do
-			local filename = files[i]
-			self:loadAsyncDetailed(filename, function(success, report)
-				results[i] = {resourcePath = filename, success = success, report = report}
+			results[i] = {resourcePath = files[i]}
+		end
+		for i = 1, total do
+			local result = results[i]
+			self:loadAsyncDetailed(result.resourcePath, function(success, report)
+				result.success = success
+				result.report = report
 				count = count + 1
 				if handler then handler(count / total) end
 			end)
