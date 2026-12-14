@@ -1764,6 +1764,10 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 		}
 		case SDL_EVENT_TEXT_EDITING: {
 			auto newText = CodeCvt::utf8_get_characters(event.edit.text);
+			// SDL3 reports -1 when the IME doesn't specify a cursor. Keep the
+			// synthetic caret inside the preedit so committing can't delete adjacent text.
+			const auto preeditLength = s_cast<int32_t>(newText.size());
+			const auto cursor = event.edit.start < 0 ? preeditLength : std::min(event.edit.start, preeditLength);
 			if (newText.size() == _textEditing.size()) {
 				bool changed = false;
 				for (size_t i = 0; i < newText.size(); i++) {
@@ -1772,7 +1776,6 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 					}
 				}
 				if (!changed) {
-					int32_t cursor = event.edit.start;
 					if (cursor > _lastCursor) {
 						sendKey(SDLK_RIGHT, cursor - _lastCursor);
 					} else if (cursor < _lastCursor) {
@@ -1824,7 +1827,6 @@ void ImGuiDora::handleEvent(const SDL_Event& event) {
 			_inputs.emplace_back(std::string(event.edit.text + start, length - start));
 			int addCount = CodeCvt::utf8_count_characters(std::string(event.edit.text + start, length - start).c_str());
 			_lastCursor += addCount;
-			int32_t cursor = event.edit.start;
 			if (cursor > _lastCursor) {
 				sendKey(SDLK_RIGHT, cursor - _lastCursor);
 			} else if (cursor < _lastCursor) {
