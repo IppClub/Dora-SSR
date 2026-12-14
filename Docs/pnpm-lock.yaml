@@ -4,6 +4,11 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  '@easyops-cn/docusaurus-search-local@0.55.2':
+    hash: ccc0b82a141d1e86075f5c5a2c4ec6f74610bae984fa823daba1b194c799f8e2
+    path: patches/@easyops-cn__docusaurus-search-local@0.55.2.patch
+
 importers:
 
   .:
@@ -25,7 +30,7 @@ importers:
         version: 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)
       '@easyops-cn/docusaurus-search-local':
         specifier: ^0.55.2
-        version: 0.55.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@docusaurus/theme-common@3.10.2(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)
+        version: 0.55.2(patch_hash=ccc0b82a141d1e86075f5c5a2c4ec6f74610bae984fa823daba1b194c799f8e2)(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@docusaurus/theme-common@3.10.2(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)
       '@mdx-js/react':
         specifier: ^3.1.1
         version: 3.1.1(@types/react@19.2.17)(react@19.2.6)
@@ -8259,7 +8264,7 @@ snapshots:
       cssesc: 3.0.0
       immediate: 3.3.0
 
-  '@easyops-cn/docusaurus-search-local@0.55.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@docusaurus/theme-common@3.10.2(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)':
+  '@easyops-cn/docusaurus-search-local@0.55.2(patch_hash=ccc0b82a141d1e86075f5c5a2c4ec6f74610bae984fa823daba1b194c799f8e2)(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@docusaurus/theme-common@3.10.2(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)':
     dependencies:
       '@docusaurus/plugin-content-docs': 3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(debug@4.4.3)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3)
       '@docusaurus/theme-common': 3.10.2(@docusaurus/plugin-content-docs@3.10.2(@docusaurus/faster@3.10.2(@docusaurus/types@3.10.2(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6))(postcss@8.5.20))(@mdx-js/react@3.1.1(@types/react@19.2.17)(react@19.2.6))(@rspack/core@1.7.12)(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)(typescript@6.0.3))(@swc/core@1.15.46)(postcss@8.5.20)(react-dom@19.2.6(react@19.2.6))(react@19.2.6)

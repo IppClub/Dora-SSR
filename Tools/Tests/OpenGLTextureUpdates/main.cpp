@@ -2,8 +2,7 @@
 #include <bgfx/bgfx.h>
 #include <bgfx/platform.h>
 #define SDL_MAIN_HANDLED
-#include <SDL.h>
-#include <SDL_syswm.h>
+#include <SDL3/SDL.h>
 #include <array>
 #include <cstdio>
 #include <stdexcept>
@@ -91,17 +90,15 @@ int main() {
 	bool initialized = false;
 	int result = 1;
 	try {
-		require(SDL_Init(SDL_INIT_VIDEO) == 0, SDL_GetError());
-		window = SDL_CreateWindow("OpenGL texture upload regression", SDL_WINDOWPOS_UNDEFINED,
-			SDL_WINDOWPOS_UNDEFINED, 32, 32, SDL_WINDOW_HIDDEN);
+		require(SDL_Init(SDL_INIT_VIDEO), SDL_GetError());
+		window = SDL_CreateWindow("OpenGL texture upload regression", 32, 32, SDL_WINDOW_HIDDEN);
 		require(window != nullptr, SDL_GetError());
-		SDL_SysWMinfo wm{};
-		SDL_VERSION(&wm.version);
-		require(SDL_GetWindowWMInfo(window, &wm) == SDL_TRUE, SDL_GetError());
 		bgfx::Init init;
 		init.type = bgfx::RendererType::OpenGL;
 #if defined(_WIN32)
-		init.platformData.nwh = wm.info.win.window;
+		init.platformData.nwh = SDL_GetPointerProperty(
+			SDL_GetWindowProperties(window), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
+		require(init.platformData.nwh != nullptr, SDL_GetError());
 #else
 #error This regression runner currently uses the Windows WGL window adapter.
 #endif

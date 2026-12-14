@@ -1,4 +1,5 @@
 export {isImeKeyEvent,preventImeSubmit} from './InputEvents';
+export {createAgentInputId} from './AgentInputId';
 import {parseAgentMessageAttachments,SharedAgentAttachmentGallery} from './AgentMessageAttachments';
 export {parseAgentMessageAttachments,replaceAgentMessageText,SharedAgentAttachmentGallery} from './AgentMessageAttachments';
 export type {AgentMessageAttachment,AgentAttachmentImageLoader} from './AgentMessageAttachments';

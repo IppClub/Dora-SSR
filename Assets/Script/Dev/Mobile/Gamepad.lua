@@ -2,18 +2,26 @@
 local D = require("Dora")
 local App, Node, Vec2, Color, DrawNode = D.App, D.Node, D.Vec2, D.Color, D.DrawNode
 local exports = {}
-local screens = {}
-local claimedFrame = -1
-local claimedButton = ""
+-- System UI hosts can outlive a reload of this module. Keep their input
+-- ownership and event deduplication in a registry shared by both generations.
+local registryKey = "dora.go.gamepad.registry"
+local registry = package.loaded[registryKey]
+if not registry then
+	registry = {screens = {}, claimedFrame = -1, claimedButton = ""}
+	package.loaded[registryKey] = registry
+end
+local screens = registry.screens
 local targets = {
 	["mobile-feed-play"] = true, ["mobile-feed-remix"] = true,
 	["mobile-feed-manage"] = true, ["mobile-feed-share"] = true,
+	["mobile-feed-delete"] = true, ["mobile-feed-delete-cancel"] = true, ["mobile-feed-delete-accept"] = true,
 	["mobile-feed-sync"] = true, ["mobile-feed-sync-cancel"] = true, ["mobile-feed-sync-force"] = true,
 	["mobile-feed-create"] = true, ["mobile-feed-settings"] = true, ["mobile-feed-index"] = true,
 	["mobile-feed-scene-toggle"] = true, ["mobile-feed-empty-index"] = true,
 	["mobile-empty-new"] = true, ["mobile-empty-import"] = true, ["mobile-feed-download-cancel"] = true,
 	["mobile-agent-config"] = true, ["mobile-feed-index-menu"] = true, ["mobile-feed-import"] = true,
 	["mobile-engine-update"] = true, ["mobile-ui-mode-switch"] = true, ["mobile-web-ide"] = true,
+	["mobile-engine-shutdown"] = true,
 	["mobile-web-ide-close"] = true, ["mobile-web-ide-copy"] = true,
 	["mobile-web-ide-open"] = true, ["mobile-web-ide-approve"] = true,
 	["mobile-package-new"] = true, ["mobile-package-pick"] = true, ["mobile-package-close"] = true,
@@ -87,12 +95,13 @@ end
 local function collect(host)
 	local result = {}
 	local sheet = exports.findGamepadNode(host, "mobile-project-create-sheet")
+		or exports.findGamepadNode(host, "mobile-feed-delete-confirmation")
 		or exports.findGamepadNode(host, "mobile-feed-sync-confirmation")
 		or exports.findGamepadNode(host, "mobile-feed-management-menu")
 		or exports.findGamepadNode(host, "mobile-feed-settings-menu")
 		or exports.findGamepadNode(host, "mobile-feed-download")
 	local function visit(node)
-		if not node.visible then return end
+		if not node.visible or node.tag == "mobile-feed-settings-closing" then return end
 		local tag = node.tag
 		if node.touchEnabled and node.width > 0 and node.height > 0 and
 			(targets[tag] or tag:match("^import%-") or tag == "repository-input" or tag:match("^mobile%-project%-index%-entry%-%d+$") or
@@ -123,18 +132,24 @@ end
 function exports.attachGamepad(host, options)
 	local control = Node()
 	control.tag = "mobile-gamepad"
-	control.order = 20000
+	control.order = math.max(20000, host.order + 1)
 	control.renderGroup = true
 	control:addTo(D.Director.systemUI)
 	local ring = DrawNode()
 	ring.renderOrder = 20000
+	ring.visible = false
 	ring:addTo(control)
 	local state = {host = host, control = control}
+	if visible(host) then
+		for _, screen in ipairs(screens) do screen.suspend() end
+	end
 	screens[#screens + 1] = state
 	local selectedTag = options.initialTag
 	local selectedByScope = {}
 	local scope = host.tag
 	local active, background = false, false
+	local focusElapsed = 0
+	local focusNode, focusOrigin, focusX, focusY, focusSize
 	local controllerId = 0
 	local axisX, axisY, scrollY, held, repeatTime = 0, 0, 0, nil, 0
 	local function ownsInput()
@@ -148,14 +163,15 @@ function exports.attachGamepad(host, options)
 	end
 	local function selection()
 		local nextScope = host.tag
-		for _, tag in ipairs({"mobile-project-create-sheet", "mobile-feed-sync-confirmation", "mobile-feed-management-menu", "mobile-feed-settings-menu", "mobile-feed-download", "mobile-llm-detail-key", "mobile-llm-detail-delete", "mobile-llm-detail", "mobile-llm-list", "remix-questionnaire"}) do
+		for _, tag in ipairs({"mobile-project-create-sheet", "mobile-feed-delete-confirmation", "mobile-feed-sync-confirmation", "mobile-feed-management-menu", "mobile-feed-settings-menu", "mobile-feed-download", "mobile-llm-detail-key", "mobile-llm-detail-delete", "mobile-llm-detail", "mobile-llm-list", "remix-questionnaire"}) do
 			local container = exports.findGamepadNode(host, tag)
 			if container and (tag ~= "mobile-llm-detail-delete" or not container.touchEnabled) then nextScope = tag; break end
 		end
 		if nextScope ~= scope then
 			selectedByScope[scope] = selectedTag
 			scope = nextScope
-			selectedTag = selectedByScope[scope] or options.initialTag
+			selectedTag = scope == "mobile-feed-delete-confirmation" and "mobile-feed-delete-cancel"
+				or selectedByScope[scope] or options.initialTag
 		end
 		local items = collect(host)
 		for _, item in ipairs(items) do if selectionKey(item) == selectedTag then return item, items end end
@@ -165,13 +181,33 @@ function exports.attachGamepad(host, options)
 		if first then selectedTag = selectionKey(first) end
 		return first, items
 	end
-	local function draw()
+	local function clearFocus()
+		if not focusNode then return end
+		focusNode = nil
 		ring:clear()
-		ring.tag = ""
-		if not active or not ownsInput() then return end
-		local item = selection()
-		if not item then return end
+		ring.visible = false
+		ring.tag = "mobile-gamepad-unfocused"
+	end
+	state.suspend = function()
+		held, axisX, axisY, scrollY = nil, 0, 0, 0
+		clearFocus()
+	end
+	local function draw(refresh)
+		if not active or not ownsInput() then clearFocus(); return end
+		local item = focusNode
+		if refresh then item = selection() end
+		if not item or not visible(item) then clearFocus(); return end
+		local origin = item:convertToWorldSpace(Vec2.zero)
+		local x = item:convertToWorldSpace(Vec2(item.width, 0))
+		local y = item:convertToWorldSpace(Vec2(0, item.height))
+		local size = Vec2(item.width, item.height)
+		if item == focusNode and origin:distanceSquared(focusOrigin) == 0
+			and x:distanceSquared(focusX) == 0 and y:distanceSquared(focusY) == 0
+			and size:distanceSquared(focusSize) == 0 then return end
+		focusNode, focusOrigin, focusX, focusY, focusSize = item, origin, x, y, size
+		ring:clear()
 		ring.tag = "mobile-gamepad-focus:" .. item.tag
+		ring.visible = true
 		local corners = {}
 		local radius = math.min(17, item.height / 2, item.width / 2)
 		for i, center in ipairs({Vec2(item.width + 3 - radius, item.height + 3 - radius),
@@ -185,7 +221,7 @@ function exports.attachGamepad(host, options)
 		end
 		ring:drawPolygon(corners, Color(0x00000000), 2, Color(0xffffcc33))
 	end
-	state.select = function(tag) selectedTag = tag; draw() end
+	state.select = function(tag) selectedTag = tag; draw(true) end
 	local function move(button)
 		local current, items = selection()
 		if not current then return end
@@ -203,6 +239,7 @@ function exports.attachGamepad(host, options)
 			end
 		end
 		if best then selectedTag = selectionKey(best) end
+		return current, best ~= nil
 	end
 	local function cycle(delta)
 		local current, items = selection()
@@ -213,15 +250,15 @@ function exports.attachGamepad(host, options)
 			end
 		end
 	end
-	local function dispatch(button)
+	local function dispatch(button, repeating)
 		if not ownsInput() then return end
 		if options.isEnabled and not options.isEnabled() then return end
 		-- A confirmation may synchronously create another screen. Never dispatch
 		-- that same native event to the newly registered screen as well.
-		if claimedFrame == App.frame and claimedButton == button then return end
-		claimedFrame, claimedButton = App.frame, button
+		if registry.claimedFrame == App.frame and registry.claimedButton == button then return end
+		registry.claimedFrame, registry.claimedButton = App.frame, button
 		if not active then active = true; if options.onActive then options.onActive() end end
-		if options.onButton and options.onButton(button, controllerId) then draw(); return end
+		if options.onButton and options.onButton(button, controllerId) then draw(true); return end
 		if button == "b" then options.onBack()
 		elseif button == "a" then
 			local target = selection()
@@ -230,10 +267,14 @@ function exports.attachGamepad(host, options)
 				elseif target.tag == "mobile-llm-key" or target.tag:match("input$") then target:emit("GamepadActivate")
 				else target:emit("Tapped") end
 			end
-		elseif button:match("^dp") then move(button)
+		elseif button:match("^dp") then
+			local current, moved = move(button)
+			if current and not moved and not repeating and options.onDirectionEdge then
+				options.onDirectionEdge(button)
+			end
 		elseif button == "leftshoulder" then cycle(-1)
 		elseif button == "rightshoulder" then cycle(1) end
-		draw()
+		draw(true)
 	end
 	control:onButtonDown(function(id, button)
 		if not ownsInput() then return end
@@ -248,6 +289,7 @@ function exports.attachGamepad(host, options)
 	control:onAxis(function(id, axis, value)
 		if not ownsInput() then return end
 		controllerId = id
+		if options.onAxis then options.onAxis(axis, value) end
 		if axis == "righty" then scrollY = math.abs(value) > 0.25 and value or 0; return end
 		if axis == "leftx" then axisX = value elseif axis == "lefty" then axisY = value else return end
 		local nextButton
@@ -263,18 +305,23 @@ function exports.attachGamepad(host, options)
 	control:schedule(function(dt)
 		if not host.parent then control:removeFromParent(true); return true end
 		if not ownsInput() then
-			held, axisX, axisY, scrollY = nil, 0, 0, 0
-			ring:clear()
+			state.suspend()
 			return false
 		end
 		if held then
 			repeatTime = repeatTime - dt
-			if repeatTime <= 0 then repeatTime = 0.13; dispatch(held) end
+			if repeatTime <= 0 then repeatTime = 0.13; dispatch(held, true) end
 		end
 		if scrollY ~= 0 and options.onScroll and (not options.isEnabled or options.isEnabled()) then
 			options.onScroll(scrollY * dt * 480)
 		end
-		draw()
+		if active then
+			-- Follow animated controls every frame, but rescan the tree only periodically.
+			focusElapsed = focusElapsed + dt
+			local refresh = not focusNode or focusElapsed >= 0.1
+			if refresh then focusElapsed = 0 end
+			draw(refresh)
+		end
 		return false
 	end)
 	control:onAppEvent(function(event)

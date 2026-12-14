@@ -16,9 +16,6 @@ Tools/dora-cs/**/*.h text eol=crlf
 Tools/dora-cs/**/*.json text eol=crlf
 Tools/dora-cs/**/*.manifest text eol=crlf
 
-# Preserve vendored SDL files byte-for-byte.
-Source/3rdParty/SDL2/** -text !eol
-
 # Provenance patches and notices are hashed as exact upstream bytes.
 Source/3rdParty/**/patches/*.patch -text !eol -whitespace
 Tools/Godot/vendor/**/*.patch -text !eol -whitespace

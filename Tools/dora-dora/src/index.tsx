@@ -15,7 +15,7 @@ import * as Service from './Service';
 import i18n from './i18n';
 import Info from './Info';
 import Path from './3rdParty/Path';
-import AuthDialog, { AuthDialogProps, AuthSession } from './AuthDialog';
+import AuthDialog, { AuthSession } from './AuthDialog';
 import { createAuthHeaders } from './AuthSignature';
 import { isNativeIDE } from './NativeIDERun';
 
@@ -40,7 +40,7 @@ const checkAuthRequired = async () => {
 	return null; // An offline engine or server error does not establish its mode.
 };
 
-const showAuthDialog = ({ origFetch, onToken }: AuthDialogProps, refreshAuthRequired: () => Promise<boolean | null>) => {
+const showAuthDialog = (refreshAuthRequired: () => Promise<boolean | null>) => {
 	const container = document.createElement('div');
 	document.body.appendChild(container);
 	const modalRoot = ReactDOM.createRoot(container);
@@ -56,13 +56,7 @@ const showAuthDialog = ({ origFetch, onToken }: AuthDialogProps, refreshAuthRequ
 			resolve(nextToken);
 		};
 
-		const handleToken = (session: AuthSession) => {
-			if (disposed) return;
-			onToken(session);
-			cleanup(session);
-		};
-
-		modalRoot.render(<AuthDialog origFetch={origFetch} onToken={handleToken} />);
+		modalRoot.render(<AuthDialog origFetch={origFetch} onToken={cleanup} />);
 		const refresh = async () => {
 			const required = await refreshAuthRequired();
 			if (disposed) return;
@@ -75,10 +69,8 @@ const showAuthDialog = ({ origFetch, onToken }: AuthDialogProps, refreshAuthRequ
 
 const setupAuth = async (): Promise<void> => {
 	let authRequired = (await checkAuthRequired()) === true;
-	const isAuthBypassUrl = (input: RequestInfo | URL) => {
-		const url = input instanceof Request ? input.url : String(input);
-		return url.includes('/auth');
-	};
+	const pinPaths = new Set(['/auth', '/auth/confirm'].map(path =>
+		new URL(Service.addr(path), window.location.href).pathname));
 	const storageKey = 'doraWebAuthSession';
 	const parseSession = (raw: string | null): AuthSession | null => {
 		if (!raw) return null;
@@ -131,14 +123,28 @@ const setupAuth = async (): Promise<void> => {
 	if (!authRequired) setSession(null);
 	let modalInFlight: Promise<AuthSession | null> | null = null;
 
+	const refreshStaticSession = async (signingSession: AuthSession) => {
+		try {
+			const url = new URL(Service.addr('/static-session'), window.location.href);
+			const body = '{}';
+			const headers = createAuthHeaders(signingSession, 'POST', url, new TextEncoder().encode(body),
+				!process.env.NODE_ENV || process.env.NODE_ENV === 'development');
+			// Use the original fetch so a stale session cannot recurse into PIN pairing.
+			await origFetch(url.href, {
+				method: 'POST',
+				headers: {'Content-Type': 'application/json', ...headers},
+				body,
+				credentials: 'same-origin',
+				cache: 'no-store',
+			});
+		} catch {
+			// Signed requests still work when the static session cannot be refreshed.
+		}
+	};
+
 	const showAuthModal = () => {
 		Service.getWebSocket()?.close();
-		return showAuthDialog({
-			origFetch,
-			onToken: (nextSession) => {
-				setSession(nextSession);
-			},
-		}, refreshAuthRequired);
+		return showAuthDialog(refreshAuthRequired);
 	};
 
 	const requestAuthToken = () => {
@@ -160,12 +166,16 @@ const setupAuth = async (): Promise<void> => {
 					return null;
 				}
 				let attempts = 0;
-				const tryAuth = (): Promise<AuthSession | null> => {
+				const tryAuth = async (): Promise<AuthSession | null> => {
 					attempts += 1;
-					return requestAuthToken().then((nextSession) => {
-						if (!authRequired || (nextSession && nextSession.sessionSecret) || attempts >= 3) return nextSession;
-						return tryAuth();
-					});
+					const nextSession = await requestAuthToken();
+					if (authRequired && nextSession) {
+						await refreshStaticSession(nextSession);
+						if (authRequired) setSession(nextSession);
+						return session;
+					}
+					if (!authRequired || attempts >= 3) return null;
+					return tryAuth();
 				};
 				return tryAuth();
 			})().finally(() => {
@@ -206,10 +216,12 @@ const setupAuth = async (): Promise<void> => {
 	};
 
 	window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+		const pathname = new URL(input instanceof Request ? input.url : input, window.location.href).pathname;
+		const bypassAuth = pinPaths.has(pathname);
 		const doFetch = async () => {
 			const request = input instanceof Request ? new Request(input, init) : new Request(input, init);
 			const headers = new Headers(request.headers);
-			if (authRequired && session && !isAuthBypassUrl(input)) {
+			if (authRequired && session && !bypassAuth) {
 				const authHeaders = await buildAuthHeaders(request);
 				if (authHeaders) {
 					Object.entries(authHeaders).forEach(([key, value]) => headers.set(key, value));
@@ -219,7 +231,7 @@ const setupAuth = async (): Promise<void> => {
 			return origFetch(next);
 		};
 
-		if (authRequired && !session && !isAuthBypassUrl(input)) {
+		if (authRequired && !session && !bypassAuth) {
 			await ensureAuth(false);
 			const res = await doFetch();
 			if (res.status === 401) {
@@ -230,7 +242,7 @@ const setupAuth = async (): Promise<void> => {
 		}
 
 		const res = await doFetch();
-		if (res.status === 401 && authRequired && !isAuthBypassUrl(input)) {
+		if (res.status === 401 && authRequired && !bypassAuth) {
 			setSession(null);
 			await ensureAuth(true);
 			return doFetch();
@@ -241,23 +253,22 @@ const setupAuth = async (): Promise<void> => {
 	const OrigWebSocket = window.WebSocket;
 	const WrappedWebSocket = function (url: string | URL, protocols?: string | string[]) {
 		const socket = protocols ? new OrigWebSocket(url, protocols) : new OrigWebSocket(url);
-		socket.addEventListener('close', () => {
+		socket.addEventListener('close', event => {
+			if (!authRequired || event?.code === 1000 || event?.code === 1001) return;
 			void (async () => {
-				if ((await refreshAuthRequired()) === true) {
-					setSession(null);
-					await ensureAuth(true);
-				}
-			})();
+				if (await refreshAuthRequired() !== true) return;
+				// Let the signed fetch validate the current session before requesting pairing.
+				await window.fetch(Service.addr('/run/status'), { method: 'POST', body: '{}' });
+			})().catch(() => {});
 		});
 		return socket;
 	} as unknown as typeof WebSocket;
 	WrappedWebSocket.prototype = OrigWebSocket.prototype;
 	window.WebSocket = WrappedWebSocket;
 
-	if (authRequired && !session) {
-		while (authRequired && !session) {
-			await ensureAuth(true);
-		}
+	if (authRequired && session) await refreshStaticSession(session);
+	while (authRequired && !session) {
+		await ensureAuth(true);
 	}
 };
 
@@ -271,6 +282,7 @@ const App = React.lazy(() => Service.info().then((res) => {
 	Info.debugging = res.debugging === true;
 	Info.webProfiler = res.webProfiler;
 	Info.drawerWidth = res.drawerWidth;
+	Info.localAccess = res.localAccess === true;
 	Info.webIDETourCompleted = res.webIDETourCompleted;
 
 	Path.setPath(Info.path);

@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import {projectFileAllowed, projectPathIsSafe} from "./project_export_policy.mjs";
+import {delivery} from "./web_delivery.mjs";
 
 const {projectFiles} = JSON.parse(fs.readFileSync(new URL("../../../../Assets/Script/Dev/ExportPolicy.json", import.meta.url), "utf8"));
 
@@ -14,6 +15,8 @@ if (eagerAssetsValue !== undefined && eagerAssetsValue !== "0" && eagerAssetsVal
 	throw new Error("DORA_WEB_EAGER_GAME_ASSETS must be 0 or 1");
 }
 const eagerAssets = eagerAssetsValue === undefined ? profile === "dora-preset" : eagerAssetsValue === "1";
+const gallery = process.env.DORA_WEB_GALLERY_PACKAGE === "1";
+const startupFile = "WebStartup.txt";
 const maxFiles = 4096;
 const maxFileSize = 64 * 1024 * 1024;
 const maxTotalSize = 256 * 1024 * 1024;
@@ -43,7 +46,9 @@ function collectFiles(directory, prefix = "", insideGodotCache = false) {
 		const sourcePath = path.join(directory, item.name);
 		if (item.isSymbolicLink()) throw new Error(`symbolic links are not supported: ${relativePath}`);
 		if (item.isDirectory()) files.push(...collectFiles(sourcePath, relativePath, godotCache));
-		else if (item.isFile() && !isPackageMetadata(relativePath)) files.push({ path: relativePath, sourcePath });
+		else if (item.isFile() && !isPackageMetadata(relativePath) && (!gallery || relativePath !== startupFile)) {
+			files.push({ path: relativePath, sourcePath });
+		}
 	}
 	return files;
 }
@@ -51,6 +56,30 @@ function collectFiles(directory, prefix = "", insideGodotCache = false) {
 const files = collectFiles(inputDir);
 if (files.length === 0 || files.length > maxFiles) throw new Error(`invalid game file count: ${files.length}`);
 if (!files.some((file) => file.path === entry)) throw new Error(`game entry is missing: ${entry}`);
+
+let startupPaths;
+if (gallery && fs.existsSync(path.join(inputDir, startupFile))) {
+	startupPaths = new Set([entry]);
+	for (const line of fs.readFileSync(path.join(inputDir, startupFile), "utf8").split(/\r?\n/)) {
+		const rule = line.trim();
+		if (!rule || rule.startsWith("#")) continue;
+		if (rule === "*") {
+			for (const file of files) startupPaths.add(file.path);
+			continue;
+		}
+		const exclude = rule.startsWith("!");
+		const pattern = exclude ? rule.slice(1) : rule;
+		if (exclude && pattern === entry) throw new Error(`${startupFile} cannot exclude the entry script`);
+		const matches = files.filter(({path: name}) => rule === "*.lua"
+			? !name.includes("/") && name.endsWith(".lua")
+			: name === pattern);
+		if (!matches.length) throw new Error(`${startupFile} refers to a missing game path: ${rule}`);
+		for (const {path: name} of matches) {
+			if (exclude) startupPaths.delete(name);
+			else startupPaths.add(name);
+		}
+	}
+}
 
 fs.mkdirSync(path.join(outputDir, "assets"), { recursive: true });
 let totalSize = 0;
@@ -63,15 +92,13 @@ const manifestFiles = files.map((file) => {
 	const extension = path.posix.extname(file.path);
 	const basename = extension ? file.path.slice(0, -extension.length) : file.path;
 	const outputPath = `assets/${basename}.${sha256.slice(0, 12)}${extension}`;
-	const destination = path.join(outputDir, ...outputPath.split("/"));
+	const packed = delivery(file.path, outputPath, data, gallery && extension.toLowerCase() === ".glb");
+	const destination = path.join(outputDir, ...packed.file.url.split("/"));
 	fs.mkdirSync(path.dirname(destination), { recursive: true });
-	fs.writeFileSync(destination, data);
+	fs.writeFileSync(destination, packed.bytes);
 	return {
-		path: file.path,
-		url: outputPath,
-		size: data.byteLength,
-		sha256,
-		startup: eagerAssets || file.path === entry
+		...packed.file,
+		startup: startupPaths ? startupPaths.has(file.path) : eagerAssets || file.path === entry
 	};
 });
 

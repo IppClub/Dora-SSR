@@ -1,8 +1,8 @@
 -- [tsx]: Visual.tsx
 local ____lualib = require("lualib_bundle") -- 1
+local Map = ____lualib.Map -- 1
+local __TS__New = ____lualib.__TS__New -- 1
 local __TS__ArrayMap = ____lualib.__TS__ArrayMap -- 1
-local __TS__ArrayPush = ____lualib.__TS__ArrayPush -- 1
-local __TS__ArraySlice = ____lualib.__TS__ArraySlice -- 1
 local ____exports = {} -- 1
 local ____Theme = require("Dev.Mobile.Theme") -- 1
 local goTheme = ____Theme.goTheme -- 1
@@ -95,408 +95,418 @@ function ____exports.RoundedSurface(props) -- 26
 	}) -- 68
 end -- 26
 function ____exports.VerticalGradient(props) -- 81
-	local function onCreate() -- 82
-		local node = Node() -- 83
-		node.anchor = Vec2.zero -- 84
-		node.size = Size(props.width, props.height) -- 85
-		node:onRender(function() -- 86
-			nvg.Save() -- 87
-			nvg.ApplyTransform(node) -- 88
-			nvg.BeginPath() -- 89
-			nvg.Rect(0, 0, props.width, props.height) -- 90
-			nvg.FillPaint(nvg.LinearGradient( -- 91
-				0, -- 91
-				props.height, -- 91
-				0, -- 91
-				0, -- 91
-				Color(props.topColor), -- 91
-				Color(props.bottomColor) -- 91
-			)) -- 91
-			nvg.Fill() -- 92
-			nvg.Restore() -- 93
-			return false -- 94
-		end) -- 86
-		return node -- 96
-	end -- 82
-	return React.createElement("custom-node", { -- 98
-		x = props.x or 0, -- 98
-		y = props.y or 0, -- 98
-		width = props.width, -- 98
-		height = props.height, -- 98
-		onCreate = onCreate -- 98
-	}) -- 98
+	if props.topColor == props.bottomColor then -- 81
+		return React.createElement( -- 83
+			"draw-node", -- 83
+			{x = props.x or 0, y = props.y or 0, anchorX = 0, anchorY = 0}, -- 83
+			React.createElement("rect-shape", { -- 83
+				centerX = props.width / 2, -- 83
+				centerY = props.height / 2, -- 83
+				width = props.width, -- 83
+				height = props.height, -- 83
+				fillColor = props.topColor -- 83
+			}) -- 83
+		) -- 83
+	end -- 83
+	local function onCreate() -- 87
+		local node = Node() -- 88
+		node.anchor = Vec2.zero -- 89
+		node.size = Size(props.width, props.height) -- 90
+		node:onRender(function() -- 91
+			nvg.Save() -- 92
+			nvg.ApplyTransform(node) -- 93
+			nvg.BeginPath() -- 94
+			nvg.Rect(0, 0, props.width, props.height) -- 95
+			nvg.FillPaint(nvg.LinearGradient( -- 96
+				0, -- 96
+				props.height, -- 96
+				0, -- 96
+				0, -- 96
+				Color(props.topColor), -- 96
+				Color(props.bottomColor) -- 96
+			)) -- 96
+			nvg.Fill() -- 97
+			nvg.Restore() -- 98
+			return false -- 99
+		end) -- 91
+		return node -- 101
+	end -- 87
+	return React.createElement("custom-node", { -- 103
+		x = props.x or 0, -- 103
+		y = props.y or 0, -- 103
+		width = props.width, -- 103
+		height = props.height, -- 103
+		onCreate = onCreate -- 103
+	}) -- 103
 end -- 81
-function ____exports.roundedRectVerts(width, height, radius, bottomRadius) -- 101
-	if bottomRadius == nil then -- 101
-		bottomRadius = radius -- 101
-	end -- 101
-	local r = math.max( -- 102
-		0, -- 102
-		math.min(radius, width / 2, height / 2) -- 102
-	) -- 102
-	local b = math.max( -- 103
-		0, -- 103
-		math.min(bottomRadius, width / 2, height / 2) -- 103
-	) -- 103
-	local verts = {} -- 104
-	local corners = {{x = width - b, y = b, r = b, start = -math.pi / 2}, {x = width - r, y = height - r, r = r, start = 0}, {x = r, y = height - r, r = r, start = math.pi / 2}, {x = b, y = b, r = b, start = math.pi}} -- 105
-	for ____, corner in ipairs(corners) do -- 111
-		do -- 111
-			local step = 0 -- 112
-			while step <= 12 do -- 112
-				local angle = corner.start + step * math.pi / 24 -- 113
-				verts[#verts + 1] = Vec2( -- 114
-					corner.x + math.cos(angle) * corner.r, -- 114
-					corner.y + math.sin(angle) * corner.r -- 114
-				) -- 114
-				step = step + 1 -- 112
-			end -- 112
-		end -- 112
-	end -- 112
-	return verts -- 117
-end -- 101
+function ____exports.roundedRectVerts(width, height, radius, bottomRadius) -- 106
+	if bottomRadius == nil then -- 106
+		bottomRadius = radius -- 106
+	end -- 106
+	local r = math.max( -- 107
+		0, -- 107
+		math.min(radius, width / 2, height / 2) -- 107
+	) -- 107
+	local b = math.max( -- 108
+		0, -- 108
+		math.min(bottomRadius, width / 2, height / 2) -- 108
+	) -- 108
+	local verts = {} -- 109
+	local corners = {{x = width - b, y = b, r = b, start = -math.pi / 2}, {x = width - r, y = height - r, r = r, start = 0}, {x = r, y = height - r, r = r, start = math.pi / 2}, {x = b, y = b, r = b, start = math.pi}} -- 110
+	for ____, corner in ipairs(corners) do -- 116
+		do -- 116
+			local step = 0 -- 117
+			while step <= 12 do -- 117
+				local angle = corner.start + step * math.pi / 24 -- 118
+				verts[#verts + 1] = Vec2( -- 119
+					corner.x + math.cos(angle) * corner.r, -- 119
+					corner.y + math.sin(angle) * corner.r -- 119
+				) -- 119
+				step = step + 1 -- 117
+			end -- 117
+		end -- 117
+	end -- 117
+	return verts -- 122
+end -- 106
 --- Stencil-only rounded path for clipping sprites and other scene nodes.
-function ____exports.RoundedStencil(props) -- 121
-	return React.createElement( -- 122
-		"draw-node", -- 122
-		nil, -- 122
-		React.createElement( -- 122
-			"polygon-shape", -- 122
-			{ -- 122
-				verts = ____exports.roundedRectVerts(props.width, props.height, props.radius), -- 122
-				fillColor = 4294967295 -- 122
-			} -- 122
-		) -- 122
-	) -- 122
-end -- 121
+function ____exports.RoundedStencil(props) -- 126
+	local ____props_0 = props -- 127
+	local width = ____props_0.width -- 127
+	local height = ____props_0.height -- 127
+	local radius = ____props_0.radius -- 127
+	local verts = radius == 0 and ({ -- 128
+		Vec2(width, 0), -- 129
+		Vec2(width, height), -- 129
+		Vec2(0, height), -- 129
+		Vec2.zero -- 129
+	}) or ____exports.roundedRectVerts(width, height, radius) -- 129
+	return React.createElement( -- 131
+		"draw-node", -- 131
+		nil, -- 131
+		React.createElement("polygon-shape", {verts = verts, fillColor = 4294967295}) -- 131
+	) -- 131
+end -- 126
+local surfaceMeshes = __TS__New(Map) -- 139
+local function buildSurfaceMesh(props) -- 141
+	local w = props.width -- 142
+	local h = props.height -- 143
+	local top = Color(props.topColor or props.fillColor or 4294967295) -- 144
+	local bottom = Color(props.bottomColor or props.fillColor or 4294967295) -- 145
+	local function shade(y) -- 146
+		local t = math.max( -- 147
+			0, -- 147
+			math.min( -- 147
+				1, -- 147
+				y / math.max(1, h) -- 147
+			) -- 147
+		) -- 147
+		return math.floor(bottom.a + (top.a - bottom.a) * t) * 16777216 + math.floor(bottom.r + (top.r - bottom.r) * t) * 65536 + math.floor(bottom.g + (top.g - bottom.g) * t) * 256 + math.floor(bottom.b + (top.b - bottom.b) * t) -- 148
+	end -- 146
+	local function faded(c) -- 155
+		return c % 16777216 -- 155
+	end -- 155
+	local function loop(inset) -- 156
+		return __TS__ArrayMap( -- 157
+			____exports.roundedRectVerts( -- 157
+				math.max(0, w - 2 * inset), -- 158
+				math.max(0, h - 2 * inset), -- 159
+				math.max(0, props.radius - inset), -- 160
+				math.max(0, (props.bottomRadius or props.radius) - inset) -- 161
+			), -- 161
+			function(____, p) return Vec2(p.x + inset, p.y + inset) end -- 162
+		) -- 162
+	end -- 156
+	local faces = {} -- 163
+	local function ring(outer, inner, outerColor, innerColor) -- 164
+		local function vertices(points, color) -- 165
+			return __TS__ArrayMap( -- 166
+				points, -- 166
+				function(____, p) return { -- 166
+					p, -- 166
+					Color(color(p.y)) -- 166
+				} end -- 166
+			) -- 166
+		end -- 165
+		local a = vertices( -- 167
+			loop(outer), -- 167
+			outerColor -- 167
+		) -- 167
+		local b = vertices( -- 168
+			loop(inner), -- 168
+			innerColor -- 168
+		) -- 168
+		do -- 168
+			local i = 0 -- 169
+			while i < #a do -- 169
+				local j = (i + 1) % #a -- 170
+				faces[#faces + 1] = {b[i + 1], a[i + 1], a[j + 1], b[j + 1]} -- 172
+				i = i + 1 -- 169
+			end -- 169
+		end -- 169
+	end -- 164
+	local edge = 0.6 -- 175
+	local inner = loop(edge) -- 176
+	local fill = {{ -- 177
+		Vec2(w / 2, h / 2), -- 177
+		Color(shade(h / 2)) -- 177
+	}} -- 177
+	for ____, p in ipairs(inner) do -- 178
+		fill[#fill + 1] = { -- 178
+			p, -- 178
+			Color(shade(p.y)) -- 178
+		} -- 178
+	end -- 178
+	fill[#fill + 1] = fill[2] -- 179
+	faces[#faces + 1] = fill -- 180
+	ring( -- 181
+		-0.2, -- 181
+		edge, -- 181
+		function(y) return faded(shade(y)) end, -- 181
+		shade -- 181
+	) -- 181
+	local border = props.borderWidth or 0 -- 182
+	local ink = props.borderColor or 4294967295 -- 183
+	if border > 0 then -- 183
+		ring( -- 185
+			-0.25, -- 185
+			0.4, -- 187
+			function() return faded(ink) end, -- 188
+			function() return ink end -- 189
+		) -- 189
+		if border > 0.8 then -- 189
+			ring( -- 192
+				0.4, -- 193
+				border - 0.4, -- 194
+				function() return ink end, -- 195
+				function() return ink end -- 196
+			) -- 196
+		end -- 196
+		ring( -- 198
+			math.max(0.4, border - 0.4), -- 199
+			border + 0.25, -- 200
+			function() return ink end, -- 201
+			function() return faded(ink) end -- 202
+		) -- 202
+	end -- 202
+	return { -- 205
+		faces = faces, -- 205
+		shadows = props.shadow and __TS__ArrayMap( -- 205
+			{ -- 205
+				5, -- 205
+				4, -- 205
+				3, -- 205
+				2, -- 205
+				1 -- 205
+			}, -- 205
+			function(____, i) return loop(-i) end -- 205
+		) or ({}) -- 205
+	} -- 205
+end -- 141
 --- Ordered surfaces with a subpixel alpha fringe instead of hard polygon strokes.
-function ____exports.SceneSurface(props) -- 130
-	local w = props.width -- 131
-	local h = props.height -- 132
-	local top = Color(props.topColor or props.fillColor or 4294967295) -- 133
-	local bottom = Color(props.bottomColor or props.fillColor or 4294967295) -- 134
-	local function shade(y) -- 135
-		local t = math.max( -- 136
-			0, -- 136
-			math.min( -- 136
-				1, -- 136
-				y / math.max(1, h) -- 136
-			) -- 136
-		) -- 136
-		return math.floor(bottom.a + (top.a - bottom.a) * t) * 16777216 + math.floor(bottom.r + (top.r - bottom.r) * t) * 65536 + math.floor(bottom.g + (top.g - bottom.g) * t) * 256 + math.floor(bottom.b + (top.b - bottom.b) * t) -- 137
-	end -- 135
-	local function faded(c, alpha) -- 144
-		return math.floor(Color(c).a * alpha) * 16777216 + c % 16777216 -- 144
-	end -- 144
-	local function loop(inset) -- 145
-		return __TS__ArrayMap( -- 146
-			____exports.roundedRectVerts( -- 146
-				math.max(0, w - 2 * inset), -- 147
-				math.max(0, h - 2 * inset), -- 148
-				math.max(0, props.radius - inset), -- 149
-				math.max(0, (props.bottomRadius or props.radius) - inset) -- 150
-			), -- 150
-			function(____, p) return Vec2(p.x + inset, p.y + inset) end -- 151
-		) -- 151
-	end -- 145
-	local triangles = {} -- 152
-	local function ring(outer, inner, outerColor, innerColor) -- 153
-		local a = loop(outer) -- 154
-		local b = loop(inner) -- 155
-		do -- 155
-			local i = 0 -- 156
-			while i < #a do -- 156
-				local j = (i + 1) % #a -- 157
-				__TS__ArrayPush( -- 158
-					triangles, -- 158
-					{ -- 159
-						a[i + 1], -- 159
-						outerColor(a[i + 1].y) -- 159
-					}, -- 159
-					{ -- 160
-						a[j + 1], -- 160
-						outerColor(a[j + 1].y) -- 160
-					}, -- 160
-					{ -- 161
-						b[i + 1], -- 161
-						innerColor(b[i + 1].y) -- 161
-					}, -- 161
-					{ -- 162
-						a[j + 1], -- 162
-						outerColor(a[j + 1].y) -- 162
-					}, -- 162
-					{ -- 163
-						b[j + 1], -- 163
-						innerColor(b[j + 1].y) -- 163
-					}, -- 163
-					{ -- 164
-						b[i + 1], -- 164
-						innerColor(b[i + 1].y) -- 164
-					} -- 164
-				) -- 164
-				i = i + 1 -- 156
-			end -- 156
-		end -- 156
-	end -- 153
-	local edge = 0.6 -- 168
-	local inner = loop(edge) -- 169
-	do -- 169
-		local i = 0 -- 170
-		while i < #inner do -- 170
-			local a = inner[i + 1] -- 171
-			local b = inner[(i + 1) % #inner + 1] -- 172
-			__TS__ArrayPush( -- 173
-				triangles, -- 173
-				{ -- 173
-					Vec2(w / 2, h / 2), -- 173
-					shade(h / 2) -- 173
-				}, -- 173
-				{ -- 173
-					a, -- 173
-					shade(a.y) -- 173
-				}, -- 173
-				{ -- 173
-					b, -- 173
-					shade(b.y) -- 173
-				} -- 173
-			) -- 173
-			i = i + 1 -- 170
-		end -- 170
-	end -- 170
-	ring( -- 175
-		-0.2, -- 175
-		edge, -- 175
-		function(y) return faded( -- 175
-			shade(y), -- 175
-			0 -- 175
-		) end, -- 175
-		shade -- 175
-	) -- 175
-	local border = props.borderWidth or 0 -- 176
-	local ink = props.borderColor or 4294967295 -- 177
-	if border > 0 then -- 177
-		ring( -- 179
-			-0.25, -- 179
-			0.4, -- 181
-			function() return faded(ink, 0) end, -- 182
-			function() return ink end -- 183
-		) -- 183
-		if border > 0.8 then -- 183
-			ring( -- 186
-				0.4, -- 187
-				border - 0.4, -- 188
-				function() return ink end, -- 189
-				function() return ink end -- 190
-			) -- 190
-		end -- 190
-		ring( -- 192
-			math.max(0.4, border - 0.4), -- 193
-			border + 0.25, -- 194
-			function() return ink end, -- 195
-			function() return faded(ink, 0) end -- 196
-		) -- 196
-	end -- 196
-	local faces = {} -- 199
-	do -- 199
-		local i = 0 -- 200
-		while i < #triangles do -- 200
-			faces[#faces + 1] = __TS__ArraySlice(triangles, i, i + 3) -- 200
-			i = i + 3 -- 200
-		end -- 200
-	end -- 200
-	return React.createElement( -- 201
-		"node", -- 201
-		{x = props.x or 0, y = props.y or 0, opacity = props.opacity or 1, renderOrder = props.renderOrder}, -- 201
-		props.shadow and __TS__ArrayMap( -- 203
-			{ -- 204
-				5, -- 204
-				4, -- 204
-				3, -- 204
-				2, -- 204
-				1 -- 204
-			}, -- 204
-			function(____, i) return React.createElement( -- 204
-				"draw-node", -- 204
-				{x = 0, y = -2}, -- 204
-				React.createElement( -- 204
-					"polygon-shape", -- 204
-					{ -- 204
-						verts = loop(-i), -- 204
-						fillColor = 37438767 -- 204
-					} -- 204
-				) -- 204
-			) end -- 204
-		) or nil, -- 204
-		React.createElement( -- 204
-			"draw-node", -- 204
-			nil, -- 204
-			__TS__ArrayMap( -- 211
-				faces, -- 211
-				function(____, face) return React.createElement("verts-shape", {verts = face}) end -- 211
-			) -- 211
-		) -- 211
-	) -- 211
-end -- 130
-local function between(a, b, t) -- 221
-	return Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) -- 222
-end -- 221
-local function drawCornerEdge(icon, insideA, outsideA, insideB, outsideB, alphaA, alphaB, halfPixel) -- 225
-	local function section(t, middle) -- 229
-		if middle == nil then -- 229
-			middle = 0.5 -- 229
-		end -- 229
-		local inside = between(insideA[1], insideB[1], t) -- 230
-		local outside = between(outsideA[1], outsideB[1], t) -- 231
-		local function colorAt(coverage) -- 232
-			return Color( -- 232
-				255, -- 232
-				255, -- 232
-				255, -- 232
-				math.floor(255 * coverage + 0.5) -- 232
-			) -- 232
-		end -- 232
-		return { -- 233
-			{inside, insideA[2]}, -- 234
-			{ -- 235
-				between(outside, inside, 0.75), -- 235
-				colorAt(0.75 + 0.75 * (middle - 0.5)) -- 235
-			}, -- 235
-			{ -- 236
-				between(outside, inside, 0.5), -- 236
-				colorAt(middle) -- 236
-			}, -- 236
-			{outside, outsideA[2]} -- 237
-		} -- 237
-	end -- 229
-	local previous = section(0, alphaA) -- 240
-	local ____end = section(1, alphaB) -- 241
-	local length = previous[3][1]:distance(____end[3][1]) -- 242
-	local function connect(next) -- 243
-		do -- 243
-			local k = 0 -- 244
-			while k < 3 do -- 244
-				icon:drawVertices({previous[k + 1], next[k + 1], next[k + 1 + 1], previous[k + 1 + 1]}) -- 245
-				k = k + 1 -- 244
-			end -- 244
-		end -- 244
-		previous = next -- 247
-	end -- 243
-	local correctedEnds = (alphaA ~= nil and 1 or 0) + (alphaB ~= nil and 1 or 0) -- 249
-	if length > halfPixel * correctedEnds then -- 249
-		local t = halfPixel / length -- 251
-		if alphaA ~= nil then -- 251
-			connect(section(t)) -- 252
-		end -- 252
-		if alphaB ~= nil then -- 252
-			connect(section(1 - t)) -- 253
-		end -- 253
-	end -- 253
-	connect(____end) -- 255
-end -- 225
-local function drawIconMesh(icon, mesh, size, halfPixel) -- 258
-	local scale = size / goIconSize -- 259
-	local solid = Color(4294967295) -- 260
-	local clear = Color(16777215) -- 261
-	local inner = {} -- 262
-	local outer = {} -- 263
-	local corners = {} -- 264
-	do -- 264
-		local k = 0 -- 265
-		while k < #mesh.corners do -- 265
-			corners[mesh.corners[k + 1]] = mesh.corners[k + 1 + 1] / 255 -- 266
-			k = k + 2 -- 265
-		end -- 265
-	end -- 265
-	do -- 265
-		local i = 0 -- 268
-		while i < #mesh.vertices do -- 268
-			local x = mesh.vertices[i + 1] * scale -- 269
-			local y = size - mesh.vertices[i + 1 + 1] * scale -- 270
-			local dx = mesh.vertices[i + 2 + 1] * halfPixel -- 271
-			local dy = -mesh.vertices[i + 3 + 1] * halfPixel -- 272
-			inner[#inner + 1] = { -- 273
-				Vec2(x - dx, y - dy), -- 273
-				solid -- 273
-			} -- 273
-			outer[#outer + 1] = { -- 274
-				Vec2(x + dx, y + dy), -- 274
-				clear -- 274
-			} -- 274
-			i = i + 4 -- 268
+function ____exports.SceneSurface(props) -- 209
+	local key = table.concat({ -- 210
+		props.width, -- 210
+		props.height, -- 210
+		props.radius, -- 210
+		props.bottomRadius or props.radius, -- 210
+		props.topColor or props.fillColor or 4294967295, -- 211
+		props.bottomColor or props.fillColor or 4294967295, -- 211
+		props.borderWidth or 0, -- 212
+		props.borderColor or 4294967295, -- 212
+		props.shadow and 1 or 0 -- 212
+	}, ":") -- 212
+	local mesh = surfaceMeshes:get(key) -- 213
+	if mesh == nil then -- 213
+		mesh = buildSurfaceMesh(props) -- 215
+		if surfaceMeshes.size >= 64 then -- 215
+			surfaceMeshes:clear() -- 217
+		end -- 217
+		surfaceMeshes:set(key, mesh) -- 218
+	end -- 218
+	local ____mesh_1 = mesh -- 220
+	local faces = ____mesh_1.faces -- 220
+	local shadows = ____mesh_1.shadows -- 220
+	return React.createElement( -- 221
+		"node", -- 221
+		{x = props.x or 0, y = props.y or 0, opacity = props.opacity or 1, renderOrder = props.renderOrder}, -- 221
+		__TS__ArrayMap( -- 223
+			shadows, -- 223
+			function(____, verts) return React.createElement( -- 223
+				"draw-node", -- 223
+				{y = -2}, -- 223
+				React.createElement("polygon-shape", {verts = verts, fillColor = 37438767}) -- 223
+			) end -- 223
+		), -- 223
+		React.createElement( -- 223
+			"draw-node", -- 223
+			{onMount = function(node) -- 223
+				for ____, face in ipairs(faces) do -- 229
+					node:drawVertices(face) -- 229
+				end -- 229
+			end} -- 228
+		) -- 228
+	) -- 228
+end -- 209
+local function between(a, b, t) -- 237
+	return Vec2(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) -- 238
+end -- 237
+local function drawCornerEdge(icon, insideA, outsideA, insideB, outsideB, alphaA, alphaB, halfPixel) -- 241
+	local function section(t, middle) -- 245
+		if middle == nil then -- 245
+			middle = 0.5 -- 245
+		end -- 245
+		local inside = between(insideA[1], insideB[1], t) -- 246
+		local outside = between(outsideA[1], outsideB[1], t) -- 247
+		local function colorAt(coverage) -- 248
+			return Color( -- 248
+				255, -- 248
+				255, -- 248
+				255, -- 248
+				math.floor(255 * coverage + 0.5) -- 248
+			) -- 248
+		end -- 248
+		return { -- 249
+			{inside, insideA[2]}, -- 250
+			{ -- 251
+				between(outside, inside, 0.75), -- 251
+				colorAt(0.75 + 0.75 * (middle - 0.5)) -- 251
+			}, -- 251
+			{ -- 252
+				between(outside, inside, 0.5), -- 252
+				colorAt(middle) -- 252
+			}, -- 252
+			{outside, outsideA[2]} -- 253
+		} -- 253
+	end -- 245
+	local previous = section(0, alphaA) -- 256
+	local ____end = section(1, alphaB) -- 257
+	local length = previous[3][1]:distance(____end[3][1]) -- 258
+	local function connect(next) -- 259
+		do -- 259
+			local k = 0 -- 260
+			while k < 3 do -- 260
+				icon:drawVertices({previous[k + 1], next[k + 1], next[k + 1 + 1], previous[k + 1 + 1]}) -- 261
+				k = k + 1 -- 260
+			end -- 260
+		end -- 260
+		previous = next -- 263
+	end -- 259
+	local correctedEnds = (alphaA ~= nil and 1 or 0) + (alphaB ~= nil and 1 or 0) -- 265
+	if length > halfPixel * correctedEnds then -- 265
+		local t = halfPixel / length -- 267
+		if alphaA ~= nil then -- 267
+			connect(section(t)) -- 268
 		end -- 268
-	end -- 268
-	icon:clear() -- 276
-	do -- 276
-		local i = 0 -- 277
-		while i < #mesh.indices do -- 277
-			icon:drawVertices({inner[mesh.indices[i + 1] + 1], inner[mesh.indices[i + 1 + 1] + 1], inner[mesh.indices[i + 2 + 1] + 1]}) -- 278
-			i = i + 3 -- 277
-		end -- 277
-	end -- 277
-	local start = 0 -- 281
-	for ____, count in ipairs(mesh.rings) do -- 282
-		local ____end = start + count -- 283
-		do -- 283
-			local i = start -- 284
-			while i < ____end do -- 284
-				local next = i + 1 == ____end and start or i + 1 -- 285
-				if corners[i] ~= nil or corners[next] ~= nil then -- 285
-					drawCornerEdge( -- 287
-						icon, -- 287
-						inner[i + 1], -- 287
-						outer[i + 1], -- 287
-						inner[next + 1], -- 287
-						outer[next + 1], -- 287
-						corners[i], -- 287
-						corners[next], -- 287
-						halfPixel -- 287
-					) -- 287
-				else -- 287
-					icon:drawVertices({inner[i + 1], inner[next + 1], outer[next + 1], outer[i + 1]}) -- 289
-				end -- 289
-				i = i + 1 -- 284
-			end -- 284
+		if alphaB ~= nil then -- 268
+			connect(section(1 - t)) -- 269
+		end -- 269
+	end -- 269
+	connect(____end) -- 271
+end -- 241
+local function drawIconMesh(icon, mesh, size, halfPixel) -- 274
+	local scale = size / goIconSize -- 275
+	local solid = Color(4294967295) -- 276
+	local clear = Color(16777215) -- 277
+	local inner = {} -- 278
+	local outer = {} -- 279
+	local corners = {} -- 280
+	do -- 280
+		local k = 0 -- 281
+		while k < #mesh.corners do -- 281
+			corners[mesh.corners[k + 1]] = mesh.corners[k + 1 + 1] / 255 -- 282
+			k = k + 2 -- 281
+		end -- 281
+	end -- 281
+	do -- 281
+		local i = 0 -- 284
+		while i < #mesh.vertices do -- 284
+			local x = mesh.vertices[i + 1] * scale -- 285
+			local y = size - mesh.vertices[i + 1 + 1] * scale -- 286
+			local dx = mesh.vertices[i + 2 + 1] * halfPixel -- 287
+			local dy = -mesh.vertices[i + 3 + 1] * halfPixel -- 288
+			inner[#inner + 1] = { -- 289
+				Vec2(x - dx, y - dy), -- 289
+				solid -- 289
+			} -- 289
+			outer[#outer + 1] = { -- 290
+				Vec2(x + dx, y + dy), -- 290
+				clear -- 290
+			} -- 290
+			i = i + 4 -- 284
 		end -- 284
-		start = ____end -- 292
-	end -- 292
-end -- 258
+	end -- 284
+	icon:clear() -- 292
+	do -- 292
+		local i = 0 -- 293
+		while i < #mesh.indices do -- 293
+			icon:drawVertices({inner[mesh.indices[i + 1] + 1], inner[mesh.indices[i + 1 + 1] + 1], inner[mesh.indices[i + 2 + 1] + 1]}) -- 294
+			i = i + 3 -- 293
+		end -- 293
+	end -- 293
+	local start = 0 -- 297
+	for ____, count in ipairs(mesh.rings) do -- 298
+		local ____end = start + count -- 299
+		do -- 299
+			local i = start -- 300
+			while i < ____end do -- 300
+				local next = i + 1 == ____end and start or i + 1 -- 301
+				if corners[i] ~= nil or corners[next] ~= nil then -- 301
+					drawCornerEdge( -- 303
+						icon, -- 303
+						inner[i + 1], -- 303
+						outer[i + 1], -- 303
+						inner[next + 1], -- 303
+						outer[next + 1], -- 303
+						corners[i], -- 303
+						corners[next], -- 303
+						halfPixel -- 303
+					) -- 303
+				else -- 303
+					icon:drawVertices({inner[i + 1], inner[next + 1], outer[next + 1], outer[i + 1]}) -- 305
+				end -- 305
+				i = i + 1 -- 300
+			end -- 300
+		end -- 300
+		start = ____end -- 308
+	end -- 308
+end -- 274
 --- Render tintable, antialiased Lucide geometry in normal scene order.
-function ____exports.createGoIcon(name, size, color) -- 297
-	if color == nil then -- 297
-		color = goTheme.buttonText -- 297
-	end -- 297
-	local icon = DrawNode() -- 298
-	icon.size = Size(size, size) -- 299
-	local tint = Color(color) -- 300
-	icon.color3 = tint:toColor3() -- 301
-	icon.opacity = tint.opacity -- 302
-	local mesh = goIconMeshes[name] -- 304
-	local lastHalfPixel = 0 -- 305
-	local beforeDraw = Node() -- 307
-	icon:addChild(beforeDraw, -1) -- 308
-	beforeDraw:onRender(function() -- 309
-		local origin = icon:convertToWorldSpace(Vec2.zero) -- 310
-		local pixelsPerUnit = origin:distance(icon:convertToWorldSpace(Vec2(1, 0))) * View.scale -- 311
-		if pixelsPerUnit > 0 then -- 311
-			local halfPixel = math.min(0.5 / pixelsPerUnit, size / goIconSize) -- 313
-			if math.abs(halfPixel - lastHalfPixel) > halfPixel * 0.1 then -- 313
-				lastHalfPixel = halfPixel -- 316
-				drawIconMesh(icon, mesh, size, halfPixel) -- 317
-			end -- 317
-		end -- 317
-		return false -- 320
-	end) -- 309
-	return icon -- 322
-end -- 297
-function ____exports.GoIcon(props) -- 325
-	local size = props.size or 20 -- 326
-	return React.createElement( -- 327
-		"custom-node", -- 327
-		{ -- 327
-			x = (props.x or 0) + size / 2, -- 327
-			y = (props.y or 0) + size / 2, -- 327
-			onCreate = function() return ____exports.createGoIcon(props.name, size, props.color) end -- 327
-		} -- 327
-	) -- 327
-end -- 325
-return ____exports -- 325
+function ____exports.createGoIcon(name, size, color) -- 313
+	if color == nil then -- 313
+		color = goTheme.buttonText -- 313
+	end -- 313
+	local icon = DrawNode() -- 314
+	icon.size = Size(size, size) -- 315
+	local tint = Color(color) -- 316
+	icon.color3 = tint:toColor3() -- 317
+	icon.opacity = tint.opacity -- 318
+	local mesh = goIconMeshes[name] -- 320
+	local lastHalfPixel = 0 -- 321
+	local beforeDraw = Node() -- 323
+	icon:addChild(beforeDraw, -1) -- 324
+	beforeDraw:onRender(function() -- 325
+		local origin = icon:convertToWorldSpace(Vec2.zero) -- 326
+		local pixelsPerUnit = origin:distance(icon:convertToWorldSpace(Vec2(1, 0))) * View.scale -- 327
+		if pixelsPerUnit > 0 then -- 327
+			local halfPixel = math.min(0.5 / pixelsPerUnit, size / goIconSize) -- 329
+			if math.abs(halfPixel - lastHalfPixel) > halfPixel * 0.1 then -- 329
+				lastHalfPixel = halfPixel -- 332
+				drawIconMesh(icon, mesh, size, halfPixel) -- 333
+			end -- 333
+		end -- 333
+		return false -- 336
+	end) -- 325
+	return icon -- 338
+end -- 313
+function ____exports.GoIcon(props) -- 341
+	local size = props.size or 20 -- 342
+	return React.createElement( -- 343
+		"custom-node", -- 343
+		{ -- 343
+			x = (props.x or 0) + size / 2, -- 343
+			y = (props.y or 0) + size / 2, -- 343
+			onCreate = function() return ____exports.createGoIcon(props.name, size, props.color) end -- 343
+		} -- 343
+	) -- 343
+end -- 341
+return ____exports -- 341

@@ -29,8 +29,12 @@ inline std::pair<bool, std::string> call(int operation, const DoraGodotConfig& c
 		const auto getter = reinterpret_cast<DoraGodotGetImportAPI>(resolve("dora_godot_get_import_api"));
 		DoraGodotImportAPI api{};
 		api.size = sizeof(api);
-		auto version = operation == ImportProject ? DORA_GODOT_STEPPED_IMPORT_ABI_VERSION : DORA_GODOT_IMPORT_ABI_VERSION;
+		const bool prepareRuntime = operation == ImportProject && content == "begin-runtime";
+		auto version = prepareRuntime ? DORA_GODOT_RUNTIME_IMPORT_ABI_VERSION :
+			(operation == ImportProject ? DORA_GODOT_STEPPED_IMPORT_ABI_VERSION : DORA_GODOT_IMPORT_ABI_VERSION);
 		bool supported = getter && getter(version, &api);
+		// Older runtime libraries still load already-runnable projects directly.
+		if (!supported && prepareRuntime) return {true, R"({"success":true})"};
 		if (!supported && getter && operation == ImportProject) {
 			version = DORA_GODOT_PROJECT_IMPORT_ABI_VERSION;
 			api = {};

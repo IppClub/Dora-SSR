@@ -5,7 +5,13 @@ import { dirname, resolve } from 'node:path';
 const require = createRequire(import.meta.url);
 const target = new URL('./dist/browser/', import.meta.url);
 await mkdir(target, { recursive: true });
-await copyFile(require.resolve('typescript'), new URL('typescript.js', target));
+// Keep the classic worker's global `ts` while reducing the browser download.
+await build({
+  entryPoints: [require.resolve('typescript')],
+  outfile: new URL('typescript.js', target).pathname,
+  minify: true,
+  legalComments: 'inline',
+});
 await copyFile(resolve(dirname(require.resolve('typescript')), '../LICENSE.txt'), new URL('LICENSE.typescript.txt', target));
 await copyFile(resolve(dirname(require.resolve('@dora-studio/tstl')), 'LICENSE'), new URL('LICENSE.tstl.txt', target));
 await copyFile(new URL('./src/worker-loader.js', import.meta.url), new URL('worker.js', target));

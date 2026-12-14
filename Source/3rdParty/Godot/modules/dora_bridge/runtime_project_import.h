@@ -61,6 +61,44 @@ inline constexpr const char *cache_version = "Dora project cache v2 " GODOT_VERS
 inline constexpr const char *inputs_name = ".dora-import-inputs";
 using ImportClock = std::chrono::steady_clock;
 
+inline bool is_model_asset(const String &ext) {
+	return ext == ".gltf" || ext == ".glb";
+}
+
+inline bool is_import_asset(const String &ext) {
+	return is_model_asset(ext) || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" ||
+			ext == ".svg" || ext == ".bmp" || ext == ".tga" || ext == ".wav" || ext == ".ogg" ||
+			ext == ".mp3" || ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2" || ext == ".fnt";
+}
+
+inline bool is_import_output(const fs::path &root, const fs::path &relative) {
+	std::error_code error;
+	const auto file = fs::canonical(root / relative, error);
+	return !error && inside(root, file) && fs::is_regular_file(file, error) &&
+			fs::file_size(file, error) > 0 && !error;
+}
+
+inline bool has_import_outputs(const fs::path &source, const ConfigFile &metadata) {
+	const String importer = metadata.get_value("remap", "importer", String());
+	if (importer == "keep" || importer == "skip") return true;
+	if (!metadata.has_section("remap") || !bool(metadata.get_value("remap", "valid", true))) return false;
+	const auto valid_output = [&](const String &path) {
+		return path.begins_with("res://") && is_import_output(source, fs::u8path(path.substr(6).utf8().get_data()));
+	};
+	bool has_remap = false;
+	for (const String &key : metadata.get_section_keys("remap")) {
+		if (key != "path" && !key.begins_with("path.")) continue;
+		if (!valid_output(metadata.get_value("remap", key))) return false;
+		has_remap = true;
+	}
+	if (!has_remap) return false;
+	const Array outputs = metadata.get_value("deps", "dest_files", Array());
+	for (int i = 0; i < outputs.size(); ++i) {
+		if (!valid_output(outputs[i])) return false;
+	}
+	return true;
+}
+
 struct ProjectImport {
 	std::string request;
 	fs::path source, prepared, staging, marker;
@@ -72,11 +110,13 @@ struct ProjectImport {
 	std::future<String> planning;
 	bool owned = false;
 	bool cached = false;
+	bool runtime_start = false;
+	bool source_ready = false;
 	bool loaded = false;
 	size_t next = 0;
 	int imported = 0;
 
-	explicit ProjectImport(std::string path) : request(std::move(path)) {}
+	explicit ProjectImport(std::string path, bool for_runtime) : request(std::move(path)), runtime_start(for_runtime) {}
 
 	~ProjectImport() {
 		if (planning.valid()) {
@@ -172,6 +212,30 @@ struct ProjectImport {
 			}
 			return true;
 		};
+		if (runtime_start) {
+			bool needs_import = false;
+			const std::set<fs::path> source_files(files.begin(), files.end());
+			for (const auto &relative : files) {
+				if (cancelled) return "Godot project import cancelled";
+				if (!imports_allowed(relative) || relative.extension() == ".import") continue;
+				auto sidecar = relative;
+				sidecar += ".import";
+				if (source_files.count(sidecar) == 0) {
+					needs_import = is_import_asset(resource_path(relative.extension()).to_lower());
+				} else {
+					Ref<ConfigFile> metadata;
+					metadata.instantiate();
+					needs_import = metadata->load(resource_path(source / sidecar)) != OK ||
+							!has_import_outputs(source, **metadata);
+				}
+				if (needs_import) break;
+			}
+			if (!needs_import) {
+				source_ready = true;
+				prepared = source;
+				return {};
+			}
+		}
 		std::sort(files.begin(), files.end());
 		String signature = "Dora project import v1\n";
 		for (const auto &relative : files) {
@@ -202,8 +266,7 @@ struct ProjectImport {
 			bool complete = line == (reusable ? digest : legacy_digest).utf8().get_data() &&
 					(reusable || ignored_import_directories.empty());
 			while (complete && std::getline(snapshot, line)) {
-				const auto file = fs::weakly_canonical(prepared / fs::u8path(line), error);
-				complete = !error && inside(prepared, file) && fs::is_regular_file(file, error);
+				complete = is_import_output(prepared, fs::u8path(line));
 			}
 			for (const auto &relative : files) {
 				if (!complete || relative.extension() == ".import") continue;
@@ -258,10 +321,8 @@ struct ProjectImport {
 			if (!imports_allowed(relative)) continue;
 
 			const String ext = resource_path(relative.extension()).to_lower();
-			const bool model = ext == ".gltf" || ext == ".glb";
-			const bool supported = model || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" ||
-					ext == ".svg" || ext == ".bmp" || ext == ".tga" || ext == ".wav" || ext == ".ogg" || ext == ".mp3" ||
-					ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2" || ext == ".fnt";
+			const bool model = is_model_asset(ext);
+			const bool supported = is_import_asset(ext);
 			auto sidecar = relative;
 			sidecar += ".import";
 			Ref<ConfigFile> metadata;
@@ -409,7 +470,8 @@ template <class Runtime, class Boot>
 inline const char *import_project(Runtime &runtime, const DoraGodotConfig *config, const char *options, Boot boot) {
 	const String input = String::utf8(config->project_path);
 	const String action = String::utf8(options ? options : "");
-	const bool sliced = action == "begin" || action == "step" || action == "cancel";
+	const bool runtime_start = action == "begin-runtime";
+	const bool sliced = runtime_start || action == "begin" || action == "step" || action == "cancel";
 	if (action == "cancel") {
 		if (project_import) {
 			project_import->cancelled = true;
@@ -430,7 +492,7 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 			return reply(input, "failed", "Stop the running Godot project or import before starting another import");
 		}
 		if (!runtime.instance && !boot(config)) return reply(input, "failed", String::utf8(runtime.error.c_str()));
-		project_import = std::make_unique<ProjectImport>(config->project_path);
+		project_import = std::make_unique<ProjectImport>(config->project_path, runtime_start);
 		if (sliced) {
 #ifndef WEB_ENABLED
 			auto *job = project_import.get();
@@ -464,7 +526,7 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 		} else {
 			error = job.prepare();
 		}
-		if (!error.is_empty() || job.cached) return finish(error);
+		if (!error.is_empty() || job.cached || job.source_ready) return finish(error);
 		job.loaded = true;
 		if (!DoraGodotProject::load(runtime.instance, reinterpret_cast<const char *>(job.staging.u8string().c_str()), "", 1, 1, runtime.error, false)) {
 			return finish(String::utf8(runtime.error.c_str()));

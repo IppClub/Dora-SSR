@@ -18,7 +18,7 @@ for name, default in pairs({engine = true, link_player = true, love_probe = fals
         set_showmenu(true)
     option_end()
 end
-for _, name in ipairs({"outdir", "builtin_font", "love_complex_package", "sdl2_port_source_dir"}) do
+for _, name in ipairs({"outdir", "builtin_font", "love_complex_package"}) do
     option("dora_web_" .. name)
         set_showmenu(true)
     option_end()

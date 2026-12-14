@@ -169,9 +169,9 @@ const build: AgentToolHandler = async (context, input) => {
 	context.workflow.buildRepairPending = false;
 	if (output.success !== true) {
 		for (let r = 0; r < rawResults.length; r++) {
-			const messages = rawResults[r].messages as Array<{ success: boolean; file: string }> | undefined;
-			for (let i = 0; i < (messages?.length ?? 0); i++) {
-				if (messages![i].success === false && messages![i].file !== "") {
+			const messages = rawResults[r].messages ?? [];
+			for (const message of messages) {
+				if (!message.success && message.file !== "" && message.failureKind !== "tool" && message.interrupted !== true) {
 					context.workflow.buildRepairPending = true;
 					break;
 				}

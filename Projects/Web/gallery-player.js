@@ -13,8 +13,25 @@
 		if (manifest.origin !== location.origin) throw new Error('Invalid game origin');
 		Module.doraManifestUrl = manifest.href;
 		Module.doraStorageId = game.id;
+		// Native Dora games write through Content.save without explicitly flushing IDBFS.
+		Module.doraStorageAutoPersist = true;
+		window.doraSetProgress(NaN, 'Loading Dora SSR runtime…');
+		const engine = await DoraWebLoader.loadRuntime(document.baseURI);
+		Module.wasmBinary = engine.wasm;
+		let preload = engine.data.buffer;
+		Module.getPreloadedPackage = () => {
+			const bytes = preload;
+			preload = null;
+			return bytes;
+		};
+		const onRuntimeInitialized = Module.onRuntimeInitialized;
+		Module.onRuntimeInitialized = () => {
+			delete Module.wasmBinary;
+			onRuntimeInitialized?.();
+		};
 		const script = document.createElement('script');
 		script.src = new URL('dora-player-runtime.js', document.baseURI).href;
+		script.onerror = () => window.doraSetState('faulted', 'Dora SSR runtime is unavailable');
 		document.body.appendChild(script);
 	} catch (error) { window.doraSetState('faulted', error.message); }
 })();

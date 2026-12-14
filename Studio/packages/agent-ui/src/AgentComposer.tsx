@@ -1,4 +1,5 @@
 import {isImeKeyEvent} from './InputEvents';
+import {createAgentInputId} from './AgentInputId';
 import React from 'react';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
@@ -95,7 +96,7 @@ function ComposerContent(props:SharedAgentComposerProps){
   },[props.attachmentScopeKey]);
   const addFiles=(files:File[])=>{
     if(sendingRef.current||!props.onUploadAttachment)return;
-    setAttachmentError('');setAttachments(current=>[...current,...files.map(file=>({id:crypto.randomUUID(),file,...(/^image\/(png|jpeg)$/.test(file.type)?{preview:URL.createObjectURL(file)}:{})}))]);
+    setAttachmentError('');setAttachments(current=>[...current,...files.map(file=>({id:createAgentInputId(),file,...(/^image\/(png|jpeg)$/.test(file.type)?{preview:URL.createObjectURL(file)}:{})}))]);
   };
   const models=props.models??[],selectedModel=models.find(item=>String(item.id)===String(props.modelId));
 	// A temporarily unavailable send action must not lock the draft. Users may
@@ -154,7 +155,7 @@ function ComposerContent(props:SharedAgentComposerProps){
       const draft=prompt,files=[...attachments],scope=props.attachmentScopeKey,generation=generationRef.current;
       const abort=new AbortController();uploadAbortRef.current=abort;
       const attemptKey=JSON.stringify([scope,draft,files.map(a=>a.id)]);
-      if(attemptRef.current?.key!==attemptKey)attemptRef.current={key:attemptKey,id:crypto.randomUUID()};
+      if(attemptRef.current?.key!==attemptKey)attemptRef.current={key:attemptKey,id:createAgentInputId()};
       const requestId=attemptRef.current.id;
       sendingRef.current=true;setUploading(true);setAttachmentError('');
       try{

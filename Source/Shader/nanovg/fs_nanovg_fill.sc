@@ -91,20 +91,20 @@ void main()
 		color *= scissor;
 		result = color * u_innerCol;
 	}
-	else if (u_type == 4.0) // SDF text
+	else if (u_type == 4.0) // SDF text from the shared R8 glyph atlas
 	{
 		vec2 texSize = vec2(textureSize(s_tex, 0));
 		vec2 texelSize = 1.0 / texSize;
 		float sdfValue = (
-			texture2D(s_tex, v_texcoord0.xy + vec2(-1, -1) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 0, -1) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 1, -1) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2(-1,  0) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 0,  0) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 1,  0) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2(-1,  1) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 0,  1) * texelSize).a +
-			texture2D(s_tex, v_texcoord0.xy + vec2( 1,  1) * texelSize).a
+			texture2D(s_tex, v_texcoord0.xy + vec2(-1, -1) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 0, -1) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 1, -1) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2(-1,  0) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 0,  0) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 1,  0) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2(-1,  1) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 0,  1) * texelSize).r +
+			texture2D(s_tex, v_texcoord0.xy + vec2( 1,  1) * texelSize).r
 		) / 9.0;
 		float softness = max(u_textSoftness, 0.001);
 		float alpha = smoothstep(u_textEdge - softness, u_textEdge + softness, sdfValue);

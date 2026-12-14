@@ -15,6 +15,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Effect/Effect.h"
 #include "Event/Event.h"
 #include "Node/EffekNode.h"
+#if BX_PLATFORM_ANDROID
+#include "SDL_video.h"
+#endif
 
 NS_DORA_BEGIN
 
@@ -29,9 +32,7 @@ View::View()
 	_flag(BGFX_RESET_HIDPI)
 	,
 #elif BX_PLATFORM_ANDROID
-	// Android replaces its native window when the app returns to the foreground.
-	// Present only after the submitted frame has applied the corresponding reset,
-	// otherwise bgfx may swap the stale EGL surface before processing that reset.
+	// SDL owns the Android surface and presents after bgfx submits the frame.
 	_flag(BGFX_RESET_VSYNC | BGFX_RESET_FLIP_AFTER_RENDER)
 	,
 #else
@@ -236,6 +237,12 @@ void View::setPresentationVSyncSuppressed(bool suppressed) {
 void View::resetRenderer() {
 	const auto bufferSize = SharedApplication.getBufferSize();
 	const auto flags = _presentationVSyncSuppressed ? (_flag & ~BGFX_RESET_VSYNC) : _flag;
+#if BX_PLATFORM_ANDROID
+	// bgfx cannot set the swap interval on an externally owned EGL surface.
+	SharedApplication.invokeInRender([interval = (flags & BGFX_RESET_VSYNC) ? 1 : 0]() {
+		if (SDL_GL_GetCurrentContext()) SDL_GL_SetSwapInterval(interval);
+	});
+#endif
 	bgfx::reset(s_cast<uint32_t>(bufferSize.width), s_cast<uint32_t>(bufferSize.height), flags);
 }
 
