@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -211,6 +212,24 @@ int w_isWireframe(lua_State *L)
 	return 1;
 }
 
+static int checkScissorComponent(lua_State *L, int index)
+{
+	const double value = std::trunc(luaL_checknumber(L, index));
+	luaL_argcheck(L, value >= std::numeric_limits<int>::min()
+		&& value <= std::numeric_limits<int>::max(), index,
+		"number is outside the integer range");
+	return static_cast<int>(value);
+}
+
+static Rect checkScissorRect(lua_State *L)
+{
+	const Rect rect{checkScissorComponent(L, 1), checkScissorComponent(L, 2),
+		checkScissorComponent(L, 3), checkScissorComponent(L, 4)};
+	if (rect.w < 0 || rect.h < 0)
+		luaL_error(L, "Can't set scissor with negative width and/or height.");
+	return rect;
+}
+
 int w_setScissor(lua_State *L)
 {
 	const int nargs = lua_gettop(L);
@@ -220,27 +239,13 @@ int w_setScissor(lua_State *L)
 		displayStateCommand(L)->setScissor();
 		return 0;
 	}
-	Rect rect;
-	rect.x = (int) luaL_checkinteger(L, 1);
-	rect.y = (int) luaL_checkinteger(L, 2);
-	rect.w = (int) luaL_checkinteger(L, 3);
-	rect.h = (int) luaL_checkinteger(L, 4);
-	if (rect.w < 0 || rect.h < 0)
-		return luaL_error(L, "Can't set scissor with negative width and/or height.");
-	displayStateCommand(L)->setScissor(rect);
+	displayStateCommand(L)->setScissor(checkScissorRect(L));
 	return 0;
 }
 
 int w_intersectScissor(lua_State *L)
 {
-	Rect rect;
-	rect.x = (int) luaL_checkinteger(L, 1);
-	rect.y = (int) luaL_checkinteger(L, 2);
-	rect.w = (int) luaL_checkinteger(L, 3);
-	rect.h = (int) luaL_checkinteger(L, 4);
-	if (rect.w < 0 || rect.h < 0)
-		return luaL_error(L, "Can't set scissor with negative width and/or height.");
-	displayStateCommand(L)->intersectScissor(rect);
+	displayStateCommand(L)->intersectScissor(checkScissorRect(L));
 	return 0;
 }
 

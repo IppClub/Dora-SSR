@@ -133,7 +133,8 @@ public:
 	CachedFile* getCachedFile(TrueTypeHandle _handle) const;
 
 	/// Return a font whose height is a fixed pixel size.
-	FontHandle createFontByPixelSize(TrueTypeHandle _handle, uint32_t _pixelSize, bool _sdf);
+	FontHandle createFontByPixelSize(TrueTypeHandle _handle, uint32_t _pixelSize, bool _sdf,
+		bool _monochrome = false);
 
 	/// destroy a font (truetype or baked)
 	void destroyFont(FontHandle _handle);

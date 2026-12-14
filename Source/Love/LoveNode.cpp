@@ -624,7 +624,7 @@ public:
 			|| _ignoreCull != ignoreCull || _wireframe != wireframe
 			|| _sdfSmooth.has_value() != sdfSmooth.has_value())
 			return false;
-		if ((_effect && !_sdfSmooth) || _wireframe) return false;
+		if ((_loveShader && !_sdfSmooth) || _wireframe) return false;
 		if (_sdfSmooth && (_sdfSmooth->x != sdfSmooth->x || _sdfSmooth->y != sdfSmooth->y))
 			return false;
 		if ((_chunks.empty() && _indices16.empty()) || _batchedVertexCount + vertices.size()
@@ -5180,11 +5180,10 @@ void LoveNode::clearInstanceResources()
 	_stencilWriteValue = 1;
 	_stencilCompare = "always";
 	_stencilTestValue = 0;
-	_clearColor = Color(0x000000ff);
+	_clearColor = Color(0xff000000);
 	_blendMode = "alpha";
 	_blendAlphaMode = "alphamultiply";
-	_scissorEnabled = false;
-	_scissor = Rect();
+	_scissor.reset();
 	std::fill(std::begin(_colorMask), std::end(_colorMask), true);
 	_depthCompare = "always";
 	_depthWrite = false;
@@ -6057,25 +6056,18 @@ LovePrimitiveCommand *LoveNode::ensurePrimitiveCommand(std::size_t requiredVerti
 
 std::optional<RendererManager::ScissorState> LoveNode::getCommandScissor() const
 {
-	std::optional<RendererManager::ScissorState> scissor;
-	if (_scissorEnabled)
-	{
-		const int targetWidth = getActiveRenderTarget()->getWidth();
-		const int targetHeight = getActivePixelHeight();
-		const int requestedX = static_cast<int>(_scissor.origin.x);
-		const int requestedY = static_cast<int>(_scissor.origin.y);
-		const int requestedWidth = static_cast<int>(_scissor.size.width);
-		const int requestedHeight = static_cast<int>(_scissor.size.height);
-		const int left = std::clamp(requestedX, 0, targetWidth);
-		const int top = std::clamp(requestedY, 0, targetHeight);
-		const int right = std::clamp(requestedX + requestedWidth, 0, targetWidth);
-		const int bottom = std::clamp(requestedY + requestedHeight, 0, targetHeight);
-		scissor = RendererManager::ScissorState{
-			static_cast<uint16_t>(left), static_cast<uint16_t>(top),
-			static_cast<uint16_t>(std::max(0, right - left)),
-			static_cast<uint16_t>(std::max(0, bottom - top))};
-	}
-	return scissor;
+	if (!_scissor)
+		return std::nullopt;
+	const int targetWidth = getActiveRenderTarget()->getWidth();
+	const int targetHeight = getActivePixelHeight();
+	const int left = std::clamp(_scissor->x, 0, targetWidth);
+	const int top = std::clamp(_scissor->y, 0, targetHeight);
+	const auto right = std::clamp<std::int64_t>(std::int64_t(_scissor->x) + _scissor->w, 0, targetWidth);
+	const auto bottom = std::clamp<std::int64_t>(std::int64_t(_scissor->y) + _scissor->h, 0, targetHeight);
+	return RendererManager::ScissorState{
+		static_cast<uint16_t>(left), static_cast<uint16_t>(top),
+		static_cast<uint16_t>(std::max<std::int64_t>(0, right - left)),
+		static_cast<uint16_t>(std::max<std::int64_t>(0, bottom - top))};
 }
 
 void LoveNode::beginCommandSegment()
@@ -6237,7 +6229,7 @@ bool LoveNode::clear(const Love::GraphicsBackend::ClearRequest &request,
 		[](bool enabled) { return enabled; });
 	const bool anyColorWrite = std::any_of(std::begin(_colorMask), std::end(_colorMask),
 		[](bool enabled) { return enabled; });
-	if (_activeCanvas == 0 && !_scissorEnabled && !targetColors.empty())
+	if (_activeCanvas == 0 && !_scissor && !targetColors.empty())
 	{
 		const auto &value = targetColors.front().color;
 		const Color color(Vec4{value.red, value.green, value.blue, value.alpha});
@@ -6258,7 +6250,7 @@ bool LoveNode::clear(const Love::GraphicsBackend::ClearRequest &request,
 	}
 
 	const bool viewColorClear = !targetColors.empty() && anyColorWrite && fullColorMask
-		&& !_scissorEnabled && (!request.colorsPerAttachment || colorTargets.size() == 1);
+		&& !_scissor && (!request.colorsPerAttachment || colorTargets.size() == 1);
 	uint16_t viewFlags = BGFX_CLEAR_NONE;
 	Color viewColor(0x00000000);
 	if (viewColorClear)
@@ -6267,8 +6259,8 @@ bool LoveNode::clear(const Love::GraphicsBackend::ClearRequest &request,
 		const auto &value = targetColors.front().color;
 		viewColor = Color(Vec4{value.red, value.green, value.blue, value.alpha});
 	}
-	if (!_scissorEnabled && request.clearDepth) viewFlags |= BGFX_CLEAR_DEPTH;
-	if (!_scissorEnabled && request.clearStencil) viewFlags |= BGFX_CLEAR_STENCIL;
+	if (!_scissor && request.clearDepth) viewFlags |= BGFX_CLEAR_DEPTH;
+	if (!_scissor && request.clearStencil) viewFlags |= BGFX_CLEAR_STENCIL;
 	if (viewFlags != BGFX_CLEAR_NONE)
 	{
 		if (_renderPasses.back().hasCommands)
@@ -6286,7 +6278,7 @@ bool LoveNode::clear(const Love::GraphicsBackend::ClearRequest &request,
 		}
 	}
 
-	const bool drawDepthStencil = _scissorEnabled
+	const bool drawDepthStencil = _scissor
 		&& (request.clearDepth || request.clearStencil);
 	std::vector<TargetColor> drawColors;
 	if (!viewColorClear && anyColorWrite)
@@ -9897,10 +9889,11 @@ Love::GraphicsBackend::FontHandle LoveNode::newFont(const std::string &filename,
 }
 
 Love::GraphicsBackend::FontHandle LoveNode::newFont(
-	std::span<const std::uint8_t> bytes, int size, float dpiScale, std::string &error)
+	std::span<const std::uint8_t> bytes, int size, float dpiScale, bool monochrome, std::string &error)
 {
+	const double pixelSize = static_cast<double>(size) * dpiScale;
 	if (bytes.empty() || bytes.size() > UINT32_MAX || size <= 0
-		|| !std::isfinite(dpiScale) || dpiScale <= 0.0f)
+		|| !std::isfinite(dpiScale) || dpiScale <= 0.0f || pixelSize > 4096.0)
 	{
 		error = "Love in-memory Font has invalid data, size, or DPI scale";
 		return 0;
@@ -9921,8 +9914,11 @@ Love::GraphicsBackend::FontHandle LoveNode::newFont(
 		error = "Dora failed to retain the Love in-memory Font data";
 		return 0;
 	}
+	const uint32_t rasterSize = monochrome
+		? static_cast<uint32_t>(std::clamp(std::round(pixelSize), 1.0, double(MAX_FONT_BUFFER_SIZE)))
+		: DORA_SDF_FONT_BASE_SIZE;
 	const auto fontHandle = SharedFontManager.createFontByPixelSize(
-		trueTypeHandle, DORA_SDF_FONT_BASE_SIZE, true);
+		trueTypeHandle, rasterSize, !monochrome, monochrome);
 	if (!bgfx::isValid(fontHandle))
 	{
 		error = "Dora/bgfx failed to create the Love in-memory Font face";
@@ -9980,7 +9976,7 @@ Love::GraphicsBackend::FontHandle LoveNode::newImageFont(int width, int height,
 	resource.size = height;
 	resource.imageTextures.emplace_back(texture);
 	resource.dpiScale = dpiScale;
-	resource.imageFilter = filter;
+	resource.minFilter = resource.magFilter = filter;
 	for (const auto &glyph : glyphs)
 	{
 		if (glyph.x < 0 || glyph.width <= 0 || glyph.x + glyph.width > width)
@@ -10011,7 +10007,7 @@ Love::GraphicsBackend::FontHandle LoveNode::newBMFont(
 	resource.size = lineHeight;
 	resource.baseline = baseline;
 	resource.dpiScale = dpiScale;
-	resource.imageFilter = filter;
+	resource.minFilter = resource.magFilter = filter;
 	resource.imageTextures.reserve(pages.size());
 	for (const auto &page : pages)
 	{
@@ -10071,6 +10067,11 @@ float LoveNode::getLoveFontScale(const FontResource &resource) const
 	if (!resource.font) return 0.0f;
 	const auto &info = resource.font->getInfo();
 	if (info.pixelSize == 0 || info.scale == 0.0f) return 0.0f;
+	if (!info.sdf)
+	{
+		const auto pixelSize = std::round(static_cast<double>(resource.size) * resource.dpiScale);
+		return static_cast<float>(pixelSize / info.pixelSize) / resource.dpiScale;
+	}
 	// LÖVE's TrueType rasterizer uses FreeType's FT_Set_Pixel_Sizes, whose
 	// requested size maps to the font's EM square. Dora's SDF atlas uses
 	// stbtt_ScaleForPixelHeight instead, so compensate for that difference
@@ -10273,6 +10274,28 @@ float LoveNode::getFontLineHeight(Love::GraphicsBackend::FontHandle font) const
 	return 1.0f;
 }
 
+void LoveNode::setFontFilter(Love::GraphicsBackend::FontHandle font,
+	Love::GraphicsBackend::TextureFilter minFilter, Love::GraphicsBackend::TextureFilter magFilter)
+{
+	if (const auto it = _fonts.find(font); it != _fonts.end())
+	{
+		it->second.minFilter = minFilter;
+		it->second.magFilter = magFilter;
+	}
+}
+
+static uint32_t fontSamplerFlags(Love::GraphicsBackend::TextureFilter minFilter,
+	Love::GraphicsBackend::TextureFilter magFilter)
+{
+	using Love::GraphicsBackend;
+	uint32_t flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+	if (minFilter == GraphicsBackend::TextureFilter::Nearest) flags |= BGFX_SAMPLER_MIN_POINT;
+	else if (minFilter == GraphicsBackend::TextureFilter::Anisotropic) flags |= BGFX_SAMPLER_MIN_ANISOTROPIC;
+	if (magFilter == GraphicsBackend::TextureFilter::Nearest) flags |= BGFX_SAMPLER_MAG_POINT;
+	else if (magFilter == GraphicsBackend::TextureFilter::Anisotropic) flags |= BGFX_SAMPLER_MAG_ANISOTROPIC;
+	return flags;
+}
+
 float LoveNode::getFontWrap(Love::GraphicsBackend::FontHandle font, std::string_view text, float limit,
 	std::vector<std::string> &lines) const
 {
@@ -10459,8 +10482,7 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 					std::vector<LoveDynamicMeshInstanceAttribute>{}, 1, std::array<Vec4, 5>{},
 					batch.resource->imageTextures[static_cast<std::size_t>(batch.page)],
 					toDoraBlendFunc(_blendMode, _blendAlphaMode),
-					meshSamplerFlags(batch.resource->imageTextures[static_cast<std::size_t>(batch.page)], batch.resource->imageFilter,
-					Love::GraphicsBackend::TextureWrap::Clamp, Love::GraphicsBackend::TextureWrap::Clamp),
+					fontSamplerFlags(it->second.minFilter, it->second.magFilter),
 					shader.effect.get(), pixelHeight, false, _wireframe);
 		recordCommand(command);
 		markRenderCommand();
@@ -10470,8 +10492,7 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 			auto *command = LoveTexturedMeshCommand::create(std::move(batch.vertices),
 				std::move(batch.indices), batch.resource->imageTextures[static_cast<std::size_t>(batch.page)],
 				toDoraBlendFunc(_blendMode, _blendAlphaMode),
-				meshSamplerFlags(batch.resource->imageTextures[static_cast<std::size_t>(batch.page)], batch.resource->imageFilter,
-					Love::GraphicsBackend::TextureWrap::Clamp, Love::GraphicsBackend::TextureWrap::Clamp),
+				fontSamplerFlags(it->second.minFilter, it->second.magFilter),
 				effect, true, _wireframe, std::nullopt, _activeShader != 0, pixelHeight);
 			recordCommand(command);
 			markRenderCommand();
@@ -10562,8 +10583,9 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 				const float uvTop = rect.getY() / textureInfo.height;
 				const float uvRight = (rect.getX() + rect.getWidth()) / textureInfo.width;
 				const float uvBottom = (rect.getY() + rect.getHeight()) / textureInfo.height;
-				const float padding = resource->font->getInfo().pixelSize
-					* SDF_FONT_BUFFER_PADDING_RATIO * scale;
+				const auto &fontInfo = resource->font->getInfo();
+				const float padding = fontInfo.sdf
+					? fontInfo.pixelSize * SDF_FONT_BUFFER_PADDING_RATIO * scale : 0.0f;
 				const float left = cursor + kerning + glyph->offset_x * scale - padding;
 				const float top = std::floor(static_cast<float>(lineIndex) * lineStep)
 					+ resource->font->getInfo().ascender * scale
@@ -10590,6 +10612,7 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 	for (auto &batch : batches)
 	{
 		bool batched = false;
+		const auto samplerFlags = fontSamplerFlags(it->second.minFilter, it->second.magFilter);
 		if (_activeShader != 0 && _shaders.at(_activeShader).usesVertexID)
 		{
 			const auto &shader = _shaders.at(_activeShader);
@@ -10610,18 +10633,18 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 				std::move(batch.indices), std::move(attributes),
 				std::vector<LoveDynamicMeshInstanceAttribute>{}, 1, std::array<Vec4, 5>{},
 				batch.texture, toDoraBlendFunc(_blendMode, _blendAlphaMode),
-				meshSamplerFlags(batch.texture, Love::GraphicsBackend::TextureFilter::Linear,
-					Love::GraphicsBackend::TextureWrap::Clamp,
-					Love::GraphicsBackend::TextureWrap::Clamp),
+				samplerFlags,
 				shader.effect.get(), pixelHeight, false, _wireframe);
 			recordCommand(command);
 		}
 		else
 		{
+			const bool sdf = batch.resource->font->getInfo().sdf;
 			SpriteEffect *effect = _activeShader == 0
-				? SharedFontCache.getSDFEffect() : _shaders.at(_activeShader).effect.get();
+				? (sdf ? SharedFontCache.getSDFEffect() : SharedFontCache.getDefaultEffect())
+				: _shaders.at(_activeShader).effect.get();
 			std::optional<Vec2> smooth;
-			if (_activeShader == 0)
+			if (_activeShader == 0 && sdf)
 			{
 				const float fontScale = getLoveFontScale(*batch.resource) * transformScale;
 				constexpr float edge = 0.684f;
@@ -10631,10 +10654,6 @@ void LoveNode::drawText(Love::GraphicsBackend::FontHandle font, std::string_view
 				smooth = Vec2{edge - softness, edge + softness};
 			}
 			const auto blend = toDoraBlendFunc(_blendMode, _blendAlphaMode);
-			const auto samplerFlags = meshSamplerFlags(batch.texture,
-				Love::GraphicsBackend::TextureFilter::Linear,
-				Love::GraphicsBackend::TextureWrap::Clamp,
-				Love::GraphicsBackend::TextureWrap::Clamp);
 			if (!_renderPasses.empty() && !_renderPasses.back().commands.empty())
 			{
 				if (auto *previous = dynamic_cast<LoveTexturedMeshCommand *>(
@@ -10677,14 +10696,11 @@ bool LoveNode::setBlendMode(std::string_view mode, std::string_view alphaMode, s
 	return true;
 }
 
-void LoveNode::setScissor(bool enabled, float x, float y, float width, float height)
+void LoveNode::setScissor(std::optional<::love::Rect> rect)
 {
-	if (_scissorEnabled == enabled && (!enabled
-		|| (_scissor.origin.x == x && _scissor.origin.y == y
-			&& _scissor.size.width == width && _scissor.size.height == height)))
+	if (_scissor == rect)
 		return;
-	_scissorEnabled = enabled;
-	_scissor.set(x, y, width, height);
+	_scissor = rect;
 	if (_graphicsFrameActive && !_renderPasses.empty())
 		beginCommandSegment();
 }
