@@ -203,48 +203,42 @@ end
 if Dora.Cache then
 	local Cache = Dora.Cache
 	local Cache_loadAsync = Cache.loadAsync
-	Cache.loadAsync = function(self, target, handler)
+	local Cache_loadAsyncDetailed = Cache.loadAsyncDetailed
+	Cache.loadAsync = function(self, target, handler, detailed)
 		local _, mainThread = coroutine.running()
 		assert(not mainThread, "Cache.loadAsync should be run in a thread")
 		local files = type(target) == "table" and target or {target}
+		local total = #files
+		local load = Cache_loadAsync
+		if detailed == true and handler then
+			load = Cache_loadAsyncDetailed
+			-- Snapshot the input before any progress callback can run.
+			local paths = {}
+			for i = 1, total do
+				paths[i] = files[i]
+			end
+			files = paths
+		end
 		local result = true
-		for i = 1, #files do
-			local done = false
-			Cache_loadAsync(self, files[i], function(success)
-				result = result and success
-				done = true
+		for i = 1, total do
+			local filename = files[i]
+			local success, report
+			load(self, filename, function(loaded, diagnostic)
+				success = loaded
+				report = diagnostic
 			end)
 			-- The single-threaded Player needs a chance to draw between imports,
 			-- including cache hits whose callbacks complete synchronously.
-			wait(function() return done end)
-			if handler then handler(i / #files) end
+			wait(function() return success ~= nil end)
+			result = result and success
+			if report then
+				handler(i / total, {index = i, resourcePath = filename, success = success, report = report})
+			elseif handler then
+				handler(i / total)
+			end
 		end
 		return result
 	end
-	Cache.loadBatchAsync = function(self, files, handler)
-		local _, mainThread = coroutine.running()
-		assert(not mainThread, "Cache.loadBatchAsync should be run in a thread")
-		local results = {}
-		local total = #files
-		-- Snapshot the input before any progress callback can run.
-		for i = 1, total do
-			results[i] = {resourcePath = files[i]}
-		end
-		for i = 1, total do
-			local result = results[i]
-			local done = false
-			self:loadAsyncDetailed(result.resourcePath, function(success, report)
-				result.success = success
-				result.report = report
-				done = true
-			end)
-			-- Keep drawing between imports, including immediate cache hits.
-			wait(function() return done end)
-			if handler then handler(i / total) end
-		end
-		return results
-	end
-
 end
 
 Dora.Node.once = function(self, work)

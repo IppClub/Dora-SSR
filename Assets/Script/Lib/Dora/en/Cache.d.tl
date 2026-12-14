@@ -7,8 +7,9 @@ local record Cache
 	model3DUsage: number
 	model3DCount: integer
 
-	-- One result per batch input, in input order. report is the unchanged version-1 JSON from loadAsyncDetailed.
+	-- A completed resource request. report is the version-1 JSON from loadAsyncDetailed.
 	record LoadResult
+		index: integer -- The 1-based position in the original input.
 		resourcePath: string
 		success: boolean
 		report: string
@@ -65,15 +66,13 @@ local record Cache
 	-- 	end
 	-- end)
 	-- @param filenames (string | {string}) The name of the file(s) to load.
-	-- @param handler (function) [optional] A callback function that is invoked when the file is loaded. The progress parameter is a number between 0 and 1.
-	-- @return (boolean) True if the files were loaded successfully, false otherwise.
-	loadAsync: function(self: Cache, filename: string | {string}, handler?: function(progress: number)): boolean
+	-- @param progress (function) [optional] Called after each completed request, including failures, with the completed fraction.
+	-- @param detailed (boolean) [optional] Supplies the completed resource as the second progress argument when true.
+	-- @return (boolean) True if all resources loaded successfully, false otherwise.
+	loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, item?: LoadResult), detailed?: boolean): boolean
 
 	-- Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only.
 	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
-
-	-- Loads a list in a coroutine and returns one result per input, including duplicates and failures. Progress counts all completed requests. An empty list returns an empty array without progress callbacks. Desktop submits concurrently; Web loads sequentially and yields between imports.
-	loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
 
 	-- Gets the Model3D or environment load state.
 	getLoadState: function(self: Cache, filename: string): LoadState

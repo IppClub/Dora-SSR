@@ -86,14 +86,30 @@ load: function(self: Cache, filename: string): boolean
 
 **描述：**
 
-&emsp;&emsp;使用异步方式将资源文件加载到缓存中。
+&emsp;&emsp;在协程中将一个或多个资源加载到缓存中，等待所有请求完成并返回布尔值。加载失败也计入进度，其余请求继续执行。
 
-&emsp;&emsp;Web 版逐个加载列表中的文件，让播放器能在两次导入之间绘制画面。单线程构建中的单次解码仍可能占用浏览器主线程。
+&emsp;&emsp;省略 `detailed` 或传入 `false` 时，可选回调只接收进度比例。将第三个参数设为 `true` 后，每个请求完成时，回调的第二个参数包含 `index`（从 1 开始的原始输入位置）、`resourcePath`（原始路径）、`success` 和 `report`（[loadAsyncDetailed](#loadasyncdetailed) 所述的版本 1 JSON 快照）。重复路径可通过 `index` 区分，单个路径的索引为 `1`。在详细模式下省略回调时，调用只返回布尔值。
+
+&emsp;&emsp;桌面版并发提交请求，所以回调顺序可能与输入顺序不同。Web 版按输入顺序逐项加载，在请求之间让出执行机会供播放器绘制，缓存命中时也会让出。单线程构建中的单次解码仍可能占用浏览器主线程。
 
 **签名：**
 ```tl
-loadAsync: function(self: Cache, filename: string | {string}, handler?: function(progress: number)): boolean
+loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, item?: LoadResult), detailed?: boolean): boolean
 ```
+
+**参数：**
+
+| 参数名 | 类型 | 描述 |
+| --- | --- | --- |
+| filename | `string` 或 `{string}` | 一个资源路径或资源路径列表。 |
+| progress | function | 可选回调，每个请求完成时调用。第一个参数为已完成请求数除以请求总数。 |
+| detailed | `boolean` | 设为 `true` 时会向 `progress` 传入逐项结果，默认为 `false`。 |
+
+**返回值：**
+
+| 返回类型 | 描述 |
+| --- | --- |
+| boolean | 所有资源加载成功时返回 true，任一资源失败时返回 false。空列表返回 true，且不调用回调。 |
 
 **用法示例：**
 ```tl
@@ -105,18 +121,21 @@ thread(function()
 end)
 ```
 
-**参数：**
+```ts
+import { Cache, thread } from "Dora";
 
-| 参数名 | 类型 | 描述 |
-| --- | --- | --- |
-| filename | string | \{string} | 要加载的资源文件的名称。 |
-| handler | function | [可选] 加载进度回调函数。progress 参数是一个介于0和1之间的数字，表示加载进度的百分比。 |
-
-**返回值：**
-
-| 返回类型 | 描述 |
-| --- | --- |
-| boolean | 如果资源文件成功加载，则返回 true，否则返回 false。 |
+thread(() => {
+    const success = Cache.loadAsync([
+        "Image/logo.png", "Image/missing.png", "Image/logo.png"
+    ], (progress, item) => {
+        print(progress);
+        if (!item.success) {
+            print(item.index, item.resourcePath, item.report);
+        }
+    }, true);
+    print(success);
+});
+```
 
 ## loadAsyncDetailed
 
@@ -143,30 +162,7 @@ end)
 
 纹理失败返回 `TEXTURE_LOAD_FAILED`，并携带底层原因：读取阶段 `read` 的 `RESOURCE_READ_FAILED`；解码阶段 `decode` 的 `IMAGE_DECODE_FAILED` 或 `IMAGE_CONVERSION_FAILED`；上传阶段 `upload` 的 `TEXTURE_UNSUPPORTED` 或 `GPU_UPLOAD_FAILED`。读取及解码描述保留 Content 或解码器可取得的具体信息。上传成功表示渲染器接受纹理创建，不代表物理 GPU 已完成操作。不支持的资源类型返回分发阶段 `dispatch` 的 `UNSUPPORTED_RESOURCE_TYPE`。其他已支持的加载器保留原有加载行为，暂返回加载阶段 `load` 的 `RESOURCE_LOAD_FAILED`，不提供更细原因。
 
-`loadAsync` 保留原有布尔返回值及进度契约。状态查询、`getLoadDiagnostics`、取消和预算接口仍适用于 Model3D；此回调报告不引入任务句柄，也不改变这些查询接口。现有更详细的 Model3D 导入诊断仍通过 `getLoadDiagnostics` 取得。
-
-## loadBatchAsync
-
-在协程中加载资源列表，按输入顺序返回每项结果。重复路径保留为不同项；单项失败后仍继续加载其余资源。每项包含 `resourcePath`（原始请求）、`success` 和 `report`（`loadAsyncDetailed` 原样返回的 version=1 JSON）。诊断字段及不同资源类型的诊断范围见该接口说明。
-
-```tl
-loadBatchAsync: function(self: Cache, filenames: {string}, handler?: function(progress: number)): {LoadResult}
-```
-
-```ts
-thread(() => {
-    const results = Cache.loadBatchAsync([
-        "Image/logo.png", "Image/missing.png", "Image/logo.png"
-    ], progress => print(progress));
-    for (const result of results) {
-        if (!result.success) {
-            print(result.resourcePath, result.report);
-        }
-    }
-});
-```
-
-此 TypeScript 示例需要从 `"Dora"` 导入 `Cache` 和 `thread`。调用等待全部请求完成后返回。进度为已完成数量除以输入总数，成功和失败均计入；它表示数量比例，不表示实际耗时或字节比例。空列表返回空数组且不调用进度回调。桌面并发提交请求；Web 逐项加载，并在每次导入（包括缓存命中）之间让出执行机会，以便绘制画面。此接口是 Lua／TypeScript 协程辅助方法；其他语言绑定继续使用单资源回调接口。
+状态查询、`getLoadDiagnostics`、取消和预算接口仍适用于 Model3D；此回调报告不引入任务句柄，也不改变这些查询接口。现有更详细的 Model3D 导入诊断仍通过 `getLoadDiagnostics` 取得。
 
 ## getLoadState
 

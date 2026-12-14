@@ -6355,8 +6355,10 @@ export const enum CacheResourceTypeSafeUnload {
 	TMX = "TMX",
 }
 
-/** 批量输入的逐项结果，按输入顺序排列。report 为 loadAsyncDetailed 原样返回的 version=1 JSON。 */
+/** 已完成的单项资源请求。report 为 loadAsyncDetailed 返回的 version=1 JSON。 */
 export interface CacheLoadResult {
+	/** 该项在原始输入中从 1 开始的位置，和完成顺序无关。 */
+	index: number;
 	resourcePath: string;
 	success: boolean;
 	report: string;
@@ -6385,11 +6387,15 @@ class Cache {
 	 */
 	load(filename: string): boolean;
 
+	/** 将 detailed 设为 true 时，进度回调会收到已完成的资源及其诊断报告。全部资源加载成功时返回 true。 */
+	loadAsync(filename: string | string[], progress: ((this: void, progress: number, item: CacheLoadResult) => void) | undefined, detailed: true): boolean;
+
 	/**
-	 * 异步将文件加载到缓存中。
-	 * @param filename 要加载的文件的名称。
-	 * @param handler [可选] 加载进度回调函数。progress 参数是一个介于0和1之间的数字，表示加载进度的百分比。
-	 * @returns 如果文件成功加载，则返回true，否则返回false。
+	 * 在协程中异步将一个或多个资源加载到缓存中。
+	 * @param filename 要加载的资源路径或路径列表。
+	 * @param progress 每项请求完成时调用，成功和失败均计入进度。detailed 为 true 时会传入第二个参数。
+	 * @param detailed 在进度回调中提供逐项诊断报告。
+	 * @returns 全部资源加载成功时返回 true，任一项失败则返回 false。
 	 * @example
 	 * thread(() => {
 	 * 	const success = Cache.loadAsync("file.png");
@@ -6398,13 +6404,10 @@ class Cache {
 	 * 	}
 	 * });
 	 */
-	loadAsync(filename: string | string[], handler?: (this: void, progress: number) => void): boolean;
+	loadAsync(filename: string | string[], progress?: (this: void, progress: number, item?: CacheLoadResult) => void, detailed?: boolean): boolean;
 
 	/** 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。 */
 	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
-
-	/** 在协程中加载列表，按输入顺序返回逐项结果，保留重复项和失败项。进度统计所有已完成请求；空列表返回空数组且不调用进度回调。桌面并发提交，Web 逐项加载并在导入间让出绘制机会。 */
-	loadBatchAsync(filenames: string[], handler?: (this: void, progress: number) => void): CacheLoadResult[];
 
 	/** 获取 Model3D 或环境资源的加载状态。 */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";

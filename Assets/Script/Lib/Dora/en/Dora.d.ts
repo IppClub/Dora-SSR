@@ -6361,8 +6361,10 @@ export const enum CacheResourceTypeSafeUnload {
 	TMX = "TMX",
 }
 
-/** One result per batch input, in input order. report is the unchanged version-1 JSON from loadAsyncDetailed. */
+/** A completed resource request. report is the version-1 JSON from loadAsyncDetailed. */
 export interface CacheLoadResult {
+	/** The 1-based position in the original input, even when requests complete out of order. */
+	index: number;
 	resourcePath: string;
 	success: boolean;
 	report: string;
@@ -6391,11 +6393,15 @@ class Cache {
 	 */
 	load(filename: string): boolean;
 
+	/** With detailed set to true, the progress callback receives the completed resource and its diagnostic report. Returns true if all resources loaded successfully. */
+	loadAsync(filename: string | string[], progress: ((this: void, progress: number, item: CacheLoadResult) => void) | undefined, detailed: true): boolean;
+
 	/**
-	 * Loads a file into the cache asynchronously.
-	 * @param filename The name of the file(s) to load.
-	 * @param handler A function to call when a resource is loaded. The progress parameter is a number between 0 and 1.
-	 * @returns True if the file was loaded successfully, false otherwise.
+	 * Loads one or more resources into the cache from a coroutine.
+	 * @param filename The resource path or paths to load.
+	 * @param progress Called after each request completes, including failures, with the completed fraction. The second argument is available when detailed is true.
+	 * @param detailed Enables per-resource diagnostic reports in the progress callback.
+	 * @returns True if all resources loaded successfully, false otherwise.
 	 * @example
 	 * thread(() => {
 	 * 	const success = Cache.loadAsync("file.png");
@@ -6404,13 +6410,10 @@ class Cache {
 	 * 	}
 	 * });
 	 */
-	loadAsync(filename: string | string[], handler?: (this: void, progress: number) => void): boolean;
+	loadAsync(filename: string | string[], progress?: (this: void, progress: number, item?: CacheLoadResult) => void, detailed?: boolean): boolean;
 
 	/** Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only. */
 	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
-
-	/** Loads a list in a coroutine and returns one result per input, including duplicates and failures. Progress counts all completed requests. An empty list returns an empty array without progress callbacks. Desktop submits concurrently; Web loads sequentially and yields between imports. */
-	loadBatchAsync(filenames: string[], handler?: (this: void, progress: number) => void): CacheLoadResult[];
 
 	/** Gets the Model3D or environment load state. */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";
