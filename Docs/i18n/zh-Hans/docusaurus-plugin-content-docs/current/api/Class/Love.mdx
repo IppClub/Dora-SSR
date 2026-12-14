@@ -58,6 +58,26 @@ update: function(deltaTime: number) | nil
 | --- | --- | --- |
 | deltaTime | number | 自上次更新以来的时间（以秒为单位）。 |
 
+## doramessage
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;Dora 在 `love.update` 前调用此回调，传入宿主 LoveNode 发送的消息。
+
+**签名：**
+```tl
+doramessage: function(topic: string, payload: string) | nil
+```
+
+**参数：**
+
+| 参数名 | 类型 | 描述 |
+| --- | --- | --- |
+| topic | string | 消息主题。 |
+| payload | string | 消息载荷。 |
+
 ## draw
 
 **类型：** 函数。

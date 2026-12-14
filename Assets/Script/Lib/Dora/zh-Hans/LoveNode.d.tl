@@ -1,6 +1,7 @@
 local Sprite = require("Sprite").Type
 
 -- Dora 场景节点，每个实例拥有并运行一个隔离的 Love Lua State。
+-- 使用 `node:emit("DoraMessage", topic, payload)` 发送消息，使用 `node:slot("LoveMessage", handler)` 接收消息。主题和载荷都是字符串。
 local record LoveNode
 	-- 继承自 `Sprite`。
 	embed Sprite

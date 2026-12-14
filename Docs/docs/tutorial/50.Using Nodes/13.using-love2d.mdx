@@ -182,6 +182,43 @@ booting a new state. An error or ordinary `love.event.quit()` stops only that
 node. `love.event.quit("restart")` performs the same full restart on the current
 LoveNode after `love.quit()` returns; returning a truthy value cancels it.
 
+## Exchange messages with Dora
+
+Use `DoraMessage` to send a message to a specific `LoveNode`. Listen for
+`LoveMessage` on that same node to receive messages from its LÖVE project.
+Each message carries a string topic and a string payload. Encode structured
+payloads as JSON text.
+
+In the Dora scene, register the listener before sending the first message.
+
+```lua
+local Dora = require("Dora")
+local game = assert(Dora.LoveNode("LoveGame"))
+
+game:slot("LoveMessage", function(topic, payload)
+	print(topic, payload)
+end)
+game:addTo(Dora.Director.entry)
+game:emit("DoraMessage", "start", "normal")
+```
+
+In `LoveGame/main.lua`, receive the message and reply.
+
+```lua
+local love = require("love")
+
+function love.doramessage(topic, payload)
+	if topic == "start" then
+		love.event.push("dora:send", "ready", payload)
+	end
+end
+```
+
+The node queues `DoraMessage` for its LÖVE event loop, which calls
+`love.doramessage` before `love.update`. Dora dispatches `LoveMessage` on its
+logic thread after the LÖVE callback returns. Restarting or closing the
+instance discards pending messages from its previous Lua state.
+
 ## Editor and language support
 
 Love definitions are opt-in and use the existing Dora compilation pipeline:

@@ -4681,6 +4681,27 @@ bool LoveNode::init()
 	_gpuBufferPool = std::make_shared<LoveGpuBufferPool>();
 	if (!loadBoot())
 		return false;
+	slot("DoraMessage"_slice, [this](Event *event) {
+		if (!_runtime) return;
+		if (event->getArgsCount() != 2)
+		{
+			Warn("DoraMessage expects a string topic and payload");
+			return;
+		}
+		if (DoraAs<LuaEventArgs>(event))
+		{
+			auto *state = SharedLuaEngine.getState();
+			if (lua_type(state, -2) != LUA_TSTRING || lua_type(state, -1) != LUA_TSTRING)
+			{
+				Warn("DoraMessage expects a string topic and payload");
+				return;
+			}
+		}
+		std::string topic;
+		std::string payload;
+		if (event->get(topic, payload))
+			_runtime->queueDoraMessage(std::move(topic), std::move(payload));
+	});
 	setupInputHandlers();
 	if (FocusedLoveNode == nullptr)
 		focusInput();
@@ -4741,6 +4762,16 @@ bool LoveNode::loadBoot()
 	_audioBus = SharedAudio.getSoLoud() ? AudioBus::create() : nullptr;
 
 	_runtime = New<Love::LoveRuntime>();
+	_runtime->setDoraMessageHandler(
+		[self = WRef<LoveNode>(this), generation = _runtimeGeneration](std::string topic, std::string payload) {
+			// A host listener can restart the project. Run it after the Love VM returns.
+			SharedApplication.invokeInLogic(
+				[self, generation, topic = std::move(topic), payload = std::move(payload)]() {
+					Ref<LoveNode> node(self.get());
+					if (node && node->_runtimeGeneration == generation && node->_runtime)
+						node->emit("LoveMessage"_slice, Slice(topic), Slice(payload));
+				});
+		});
 	_runtime->setGraphicsBackend(this);
 	_runtime->setImageBackend(this);
 	_runtime->setSoundBackend(this);

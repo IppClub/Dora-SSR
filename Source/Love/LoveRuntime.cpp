@@ -968,6 +968,9 @@ bool LoveRuntime::dispatchQueuedEvents(std::string &error)
 				argumentCount = 3;
 				break;
 			}
+			case QueuedEventType::DoraMessage:
+				argumentCount = pushQueuedEventArguments(event, callback);
+				break;
 			case QueuedEventType::Custom:
 			{
 				if (event.first == "quit")

@@ -66,6 +66,7 @@ wait: function(): any...
 
 &emsp;&emsp;将事件添加到事件队列。
 从 0.10.0 开始，您可以使用此函数传递任意数量的参数，但默认回调不会使用超过六个。
+在 Dora 中，`love.event.push("dora:send", topic, payload)` 将两个字符串发送给宿主 LoveNode 的 `LoveMessage` 事件监听器。
 
 **签名：**
 ```tl

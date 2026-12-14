@@ -8996,6 +8996,14 @@ class LoveNode extends Sprite {
 	readonly running: boolean;
 	/** Destroys the old Love state, reloads the boot file, and starts a new state. */
 	restart(): boolean;
+	/** Queues a message for this instance's `love.doramessage` callback. */
+	emit(eventName: "DoraMessage", topic: string, payload: string): void;
+	emit(eventName: string, ...args: any[]): void;
+	/** Listens for messages sent by this instance through `love.event.push("dora:send", topic, payload)`. */
+	slot(eventName: "LoveMessage", handler: (this: void, topic: string, payload: string) => void): void;
+	slot(eventName: string): Slot;
+	slot<K extends keyof NodeEventHandlerMap>(eventName: K, handler: NodeEventHandlerMap[K]): void;
+	slot(eventName: string, handler: (this: void, ...args: any[]) => void): void;
 }
 
 export namespace LoveNode {

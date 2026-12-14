@@ -8987,6 +8987,14 @@ class LoveNode extends Sprite {
 	readonly running: boolean;
 	/** 销毁旧 Love State，重新读取 boot 文件，并启动一个全新 State。 */
 	restart(): boolean;
+	/** 将消息加入队列，由当前实例的 `love.doramessage` 回调接收。 */
+	emit(eventName: "DoraMessage", topic: string, payload: string): void;
+	emit(eventName: string, ...args: any[]): void;
+	/** 监听当前实例通过 `love.event.push("dora:send", topic, payload)` 发送的消息。 */
+	slot(eventName: "LoveMessage", handler: (this: void, topic: string, payload: string) => void): void;
+	slot(eventName: string): Slot;
+	slot<K extends keyof NodeEventHandlerMap>(eventName: K, handler: NodeEventHandlerMap[K]): void;
+	slot(eventName: string, handler: (this: void, ...args: any[]) => void): void;
 }
 
 export namespace LoveNode {

@@ -4289,6 +4289,8 @@ declare global {
 		 * @returns ... — 可能会出现更多事件参数。
 		 */
 		wait(this: void): LuaMultiReturn<[string, ...unknown[]] | []>;
+		/** 在 Dora 中将消息发送给宿主 LoveNode 的 `LoveMessage` 事件监听器。 */
+		push(this: void, name: "dora:send", topic: string, payload: string): boolean;
 		/**
 		 * 将事件添加到事件队列。
 		 *
@@ -10648,6 +10650,8 @@ Note that in iOS, vertical synchronization is always enabled and cannot be chang
 		 * @param dt 自上次更新以来的时间（以秒为单位）。
 		 */
 		update?: (this: void, deltaTime: number) => void;
+		/** Dora 在 `love.update` 前调用此回调，传入宿主 LoveNode 发送的消息。 */
+		doramessage?: (this: void, topic: string, payload: string) => void;
 		/**
 		 * 用于在屏幕上绘制每一帧的回调函数。
 		 */

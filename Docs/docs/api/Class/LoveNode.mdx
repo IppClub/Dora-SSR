@@ -3,6 +3,7 @@
 **Description:**
 
 &emsp;&emsp;A Dora scene node that owns and runs one isolated Love Lua state.
+Send a message with `node:emit("DoraMessage", topic, payload)` and receive messages with `node:slot("LoveMessage", handler)`. The topic and payload are strings.
 
 **Class Object:** [LoveNode Class](/docs/api/Class%20Object/LoveNode).
 
