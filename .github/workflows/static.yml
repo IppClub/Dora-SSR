@@ -106,7 +106,7 @@ jobs:
               with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
                   assert source.read(editor_file) == (project / editor_file).read_bytes(), game['id']
                   assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
-                  if game['id'] == 'signal-run':
+                  if game['id'] in ('signal-run', 'steel-tempest'):
                       assert source.read('Image/banner.jpg') == (project / 'Image/banner.jpg').read_bytes()
                       assert source.read('LICENSE.txt') == (project / 'LICENSE.txt').read_bytes()
           PY
@@ -118,6 +118,9 @@ jobs:
           test -s Docs/build/play/games/fruit-2048/cover.jpg
           cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Demo/Returning Home/Image/banner.jpg'
           cmp Docs/build/play/games/signal-run/cover.jpg 'build/Dora-Demo/Signal Run/Image/banner.jpg'
+          cmp Docs/build/play/games/steel-tempest/cover.jpg 'build/Dora-Demo/Steel Tempest/Image/banner.jpg'
+          test -s Docs/build/zh-Hans/play/index.html
+          test ! -d Docs/build/zh-Hans/play/games
           for page in Docs/build/studio/index.html Docs/build/zh-Hans/studio/index.html; do
             grep -q '<nav [^>]*class="[^"]*navbar' "$page"
           done

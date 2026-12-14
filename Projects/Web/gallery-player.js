@@ -13,6 +13,8 @@
 		if (manifest.origin !== location.origin) throw new Error('Invalid game origin');
 		Module.doraManifestUrl = manifest.href;
 		Module.doraStorageId = game.id;
+		// Native Dora games write through Content.save without explicitly flushing IDBFS.
+		Module.doraStorageAutoPersist = true;
 		const script = document.createElement('script');
 		script.src = new URL('dora-player-runtime.js', document.baseURI).href;
 		document.body.appendChild(script);
