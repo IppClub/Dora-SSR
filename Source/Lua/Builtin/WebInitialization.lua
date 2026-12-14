@@ -226,11 +226,16 @@ if Dora.Cache then
 		assert(not mainThread, "Cache.loadBatchAsync should be run in a thread")
 		local results = {}
 		local total = #files
+		-- Snapshot the input before any progress callback can run.
 		for i = 1, total do
-			local filename = files[i]
+			results[i] = {resourcePath = files[i]}
+		end
+		for i = 1, total do
+			local result = results[i]
 			local done = false
-			self:loadAsyncDetailed(filename, function(success, report)
-				results[i] = {resourcePath = filename, success = success, report = report}
+			self:loadAsyncDetailed(result.resourcePath, function(success, report)
+				result.success = success
+				result.report = report
 				done = true
 			end)
 			-- Keep drawing between imports, including immediate cache hits.
