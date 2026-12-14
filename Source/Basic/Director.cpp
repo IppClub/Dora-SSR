@@ -30,6 +30,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Input/Controller.h"
 #include "Input/Keyboard.h"
 #include "Input/TouchDispather.h"
+#include "Input/VirtualPointer.h"
 #include "Node/Node.h"
 #include "Node/Sprite.h"
 #include "Render/RenderTarget.h"
@@ -73,7 +74,9 @@ Director::Director()
 	, _nvgDirty(false)
 	, _paused(false)
 	, _stoped(false)
-	, _nvgContext(nullptr) { }
+	, _nvgContext(nullptr) {
+	if (SDL_GetHintBoolean("DORA_VIRTUAL_POINTER", false)) _virtualPointer = New<VirtualPointer>();
+}
 
 Director::~Director() {
 	cleanup();
@@ -414,6 +417,8 @@ void Director::doLogic() {
 	_systemScheduler->update(deltaTime);
 
 	if (_paused) return;
+
+	if (_virtualPointer) _virtualPointer->update(getSystemUI(), deltaTime);
 
 	/* update game logic */
 	SharedImGui.begin();
