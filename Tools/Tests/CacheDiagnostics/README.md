@@ -11,9 +11,10 @@ Dora --asset /path/to/Dora-SSR/Assets cli run -p /path/to/Dora-SSR/Tools/Tests/C
 Read `cache-diagnostics-test/result.json` under `Content.writablePath`.
 `status: passed` confirms valid/corrupt/empty/missing images, unsupported type,
 concurrent request identity, retry snapshots, immediate cache hits and the legacy
-single/batch boolean contract. It also checks `loadBatchAsync` input ordering,
-duplicate entries, per-item read/decode failures, completion progress, empty lists,
-all-success/all-failure batches, immediate callbacks and retry snapshots. The test only writes its fixtures in that folder.
+single/batch boolean contract. It also checks per-resource progress from
+`loadAsync(files, progress, true)`, including original input indices for duplicate
+paths, read/decode failures, empty lists, single paths, immediate callbacks, input
+snapshots and retry snapshots. The test only writes its fixtures in that folder.
 It requires the repository's `Image/logo.png` and performs no network requests.
 GPU allocation exhaustion and platform-specific packaged reads require separate
 device validation.

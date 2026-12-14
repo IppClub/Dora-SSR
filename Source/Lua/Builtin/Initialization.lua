@@ -481,25 +481,33 @@ do
 
 	local Cache = Dora.Cache
 	local Cache_loadAsync = Cache.loadAsync
-	Cache.loadAsync = function(self, target, handler)
+	local Cache_loadAsyncDetailed = Cache.loadAsyncDetailed
+	Cache.loadAsync = function(self, target, handler, detailed)
 		local _, mainThread = coroutine.running()
 		assert(not mainThread, "Cache.loadAsync should be run in a thread")
-		local files
-		if type(target) == "table" then
-			files = target
-		else
-			files = {
-				target
-			}
+		local files = type(target) == "table" and target or {target}
+		local total = #files
+		local load = Cache_loadAsync
+		if detailed == true and handler then
+			if total == 0 then return true end
+			load = Cache_loadAsyncDetailed
+			-- Snapshot the input before any progress callback can run.
+			local paths = {}
+			for i = 1, total do
+				paths[i] = files[i]
+			end
+			files = paths
 		end
 		local count = 0
-		local total = #files
 		local result = true
 		for i = 1, total do
-			Cache_loadAsync(self, files[i], function(success)
-				count = count + 1
+			local filename = files[i]
+			load(self, filename, function(success, report)
 				result = result and success
-				if handler then
+				count = count + 1
+				if report then
+					handler(count / total, {index = i, resourcePath = filename, success = success, report = report})
+				elseif handler then
 					handler(count / total)
 				end
 			end)
@@ -508,30 +516,6 @@ do
 			return count == total
 		end)
 		return result
-	end
-
-	Cache.loadBatchAsync = function(self, files, handler)
-		local _, mainThread = coroutine.running()
-		assert(not mainThread, "Cache.loadBatchAsync should be run in a thread")
-		local results = {}
-		local count = 0
-		local total = #files
-		if total == 0 then return results end
-		-- Snapshot the input before any progress callback can run.
-		for i = 1, total do
-			results[i] = {resourcePath = files[i]}
-		end
-		for i = 1, total do
-			local result = results[i]
-			self:loadAsyncDetailed(result.resourcePath, function(success, report)
-				result.success = success
-				result.report = report
-				count = count + 1
-				if handler then handler(count / total) end
-			end)
-		end
-		wait(function() return count == total end)
-		return results
 	end
 
 	local RenderTarget = Dora.RenderTarget
