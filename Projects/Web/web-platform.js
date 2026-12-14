@@ -218,11 +218,27 @@ SOFTWARE. */
 		for (const [button, down] of pressedMouse) {
 			if (buttons & mouseButtonMasks[button]) continue;
 			pressedMouse.delete(button);
-			const {clientX, clientY} = position || down;
-			canvas.dispatchEvent(new MouseEvent("mouseup", {
-				button, buttons, clientX, clientY, bubbles: true, cancelable: true,
-			}));
+			const {clientX, clientY} = position || activePointers.get(down.pointerId) || down;
+			const options = {button, buttons, clientX, clientY, cancelable: true};
+			// SDL3 listens to PointerEvent, not its compatibility MouseEvent.
+			const event = module.SDL3
+				? new PointerEvent("pointerup", {...options, pointerType: "mouse", pointerId: down.pointerId})
+				: new MouseEvent("mouseup", {...options, bubbles: true});
+			Object.defineProperty(event, "doraSyntheticRelease", {value: true});
+			canvas.dispatchEvent(event);
 		}
+	}
+
+	function trackMousePointer(event) {
+		const {button, buttons, clientX, clientY, pointerId} = event;
+		const mask = mouseButtonMasks[button] || 0;
+		const down = event.type === "pointerdown" || (buttons & mask) !== 0;
+		// Chord changes arrive as pointermove. Recover a missed up before a
+		// new press and let SDL handle real releases of the changed button.
+		releaseMouseButtons(down ? buttons & ~mask : buttons | mask, event);
+		if (!mask) return;
+		if (down) pressedMouse.set(button, {clientX, clientY, pointerId});
+		else pressedMouse.delete(button);
 	}
 
 	function releaseInput(reason = "blur", notifyEngine = true) {
@@ -377,11 +393,13 @@ SOFTWARE. */
 		restoreMissingKeyCode(event);
 		pressedKeys.delete(event.code || event.key);
 	}, true);
-	// SDL listens for compatibility mouse events. Capture keeps mouseup in this
-	// document even when the pointer crosses the player iframe boundary.
+	// Capture keeps pointer-up in this document even across the iframe edge.
 	listen(canvas, "pointerdown", (event) => {
-		if (event.pointerType === "mouse" && global.document.pointerLockElement !== canvas) {
-			try { canvas.setPointerCapture(event.pointerId); } catch (_) { }
+		if (event.pointerType === "mouse") {
+			if (module.SDL3) trackMousePointer(event);
+			if (global.document.pointerLockElement !== canvas) {
+				try { canvas.setPointerCapture(event.pointerId); } catch (_) { }
+			}
 		}
 		activePointers.set(event.pointerId, {
 			pointerType: event.pointerType,
@@ -391,13 +409,20 @@ SOFTWARE. */
 		void unlockAudio();
 	}, true);
 	listen(canvas, "pointermove", (event) => {
+		if (event.pointerType === "mouse" && module.SDL3) trackMousePointer(event);
 		if (activePointers.has(event.pointerId)) activePointers.set(event.pointerId, {
 			pointerType: event.pointerType,
 			clientX: event.clientX,
 			clientY: event.clientY,
 		});
 	}, true);
+	listen(global, "pointerup", (event) => {
+		if (event.doraSyntheticRelease || event.pointerType !== "mouse" || !module.SDL3) return;
+		trackMousePointer(event);
+		activePointers.delete(event.pointerId);
+	}, true);
 	listen(canvas, "pointerup", (event) => {
+		if (event.doraSyntheticRelease) return;
 		activePointers.delete(event.pointerId);
 		if (imeWantsFocus) {
 			imeInput.focus({preventScroll: true});
@@ -407,21 +432,26 @@ SOFTWARE. */
 		}
 	}, true);
 	listen(canvas, "mousedown", (event) => {
-		if (!mouseButtonMasks[event.button]) return;
+		if (module.SDL3 || !mouseButtonMasks[event.button]) return;
 		// Recover before SDL sees the next down if a browser dropped the up.
 		releaseMouseButtons(event.buttons & ~mouseButtonMasks[event.button], event);
 		pressedMouse.set(event.button, {clientX: event.clientX, clientY: event.clientY});
 	}, true);
-	listen(global, "mouseup", (event) => pressedMouse.delete(event.button), true);
-	listen(canvas, "mousemove", (event) => releaseMouseButtons(event.buttons, event), true);
+	listen(global, "mouseup", (event) => {
+		if (!module.SDL3) pressedMouse.delete(event.button);
+	}, true);
+	listen(canvas, "mousemove", (event) => {
+		if (!module.SDL3) releaseMouseButtons(event.buttons, event);
+	}, true);
 	listen(canvas, "pointercancel", (event) => {
 		if (event.pointerType === "mouse") releaseMouseButtons(0, event);
 		activePointers.delete(event.pointerId);
 	}, true);
 	listen(canvas, "lostpointercapture", (event) => {
 		if (event.pointerType === "mouse" && global.document.pointerLockElement !== canvas &&
-			activePointers.delete(event.pointerId)) {
-			releaseMouseButtons(0, event);
+			activePointers.has(event.pointerId)) {
+			releaseMouseButtons();
+			activePointers.delete(event.pointerId);
 		}
 	}, true);
 	listen(global, "blur", () => releaseInput("blur"));
