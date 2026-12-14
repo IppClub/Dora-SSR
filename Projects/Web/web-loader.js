@@ -89,7 +89,14 @@
 		if (!response.ok) throw new Error(`asset request failed (${response.status}): ${file.path}`);
 		const transferSize = file.encodedSize ?? file.size;
 		const declaredLength = Number(response.headers.get("content-length"));
-		if (Number.isFinite(declaredLength) && declaredLength > transferSize) throw new Error(`asset is larger than declared: ${file.path}`);
+		const httpEncoding = response.headers.get("content-encoding");
+		// Fetch removes HTTP content coding before exposing the body. Its
+		// Content-Length still describes the wire representation, which can be
+		// larger than the .gz.bin payload when a CDN compresses it again.
+		if ((!httpEncoding || httpEncoding.toLowerCase() === "identity")
+			&& Number.isFinite(declaredLength) && declaredLength > transferSize) {
+			throw new Error(`asset is larger than declared: ${file.path}`);
+		}
 		let stream = response.body;
 		if (file.encoding === "gzip") {
 			if (!stream || typeof scope.DecompressionStream !== "function") throw new Error("This browser cannot decompress game resources");
@@ -107,7 +114,7 @@
 			})).pipeThrough(new scope.DecompressionStream("gzip"));
 		}
 		let data;
-		if ((onProgress || file.encoding) && stream && typeof stream.getReader === "function") {
+		if (stream && typeof stream.getReader === "function") {
 			const reader = stream.getReader();
 			data = new Uint8Array(file.size);
 			let loaded = 0;
