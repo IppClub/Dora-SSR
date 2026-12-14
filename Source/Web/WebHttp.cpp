@@ -21,6 +21,7 @@ SOFTWARE. */
 #include "Const/Header.h"
 #include "Basic/AutoreleasePool.h"
 #include "Basic/Content.h"
+#include "Basic/Application.h"
 #include "Http/HttpServer.h"
 #include "Event/Listener.h"
 
@@ -232,15 +233,20 @@ static void finalize_fetch(emscripten_fetch_t* fetch, bool success) {
 			const auto total = fetch->totalBytes ? fetch->totalBytes : fetch->numBytes;
 			(*request->progress)(false, fetch->numBytes, total);
 		}
-	} else if (!httpSuccess) {
-		if (request->callback) (*request->callback)(std::nullopt);
 	} else if (request->callback) {
-		if (request->partCallback && *request->partCallback) {
-			(*request->callback)(""_slice);
-		} else {
-			std::string body(fetch->data ? fetch->data : "", fetch->numBytes);
-			(*request->callback)(body);
+		// Fetch callbacks run outside the engine frame and its autorelease pool.
+		// Lua callbacks may create Nodes (e.g. a remotely started game), so use
+		// the same logic-queue boundary as the native HTTP implementation. Copy
+		// response bytes before releasing the Emscripten fetch allocation.
+		std::optional<std::string> body;
+		if (httpSuccess) {
+			body = request->partCallback && *request->partCallback
+				? std::string{} : std::string(fetch->data ? fetch->data : "", fetch->numBytes);
 		}
+		SharedApplication.invokeInLogic([callback = request->callback, body = std::move(body)]() {
+			if (body) (*callback)(*body);
+			else (*callback)(std::nullopt);
+		});
 	}
 
 	unregister_fetch(request);
