@@ -22,7 +22,7 @@
 
 	function validateManifest(input, manifestUrl, options) {
 		if (!input || typeof input !== "object" || Array.isArray(input)) throw new Error("manifest must be an object");
-		if (input.format !== "dora-web-game" || input.version !== 1) throw new Error("unsupported Dora Web manifest format or version");
+		if (input.format !== (options?.format ?? "dora-web-game") || input.version !== 1) throw new Error("unsupported Dora Web manifest format or version");
 		if (input.engineVersion !== "1.10.3") throw new Error(`unsupported engine version: ${input.engineVersion}`);
 		const supportedProfiles = new Set(["core", "dora-preset", "custom"]);
 		if (!supportedProfiles.has(input.profile)) {
@@ -51,13 +51,19 @@
 			if (typeof file.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(file.sha256)) {
 				throw new Error(`manifest SHA-256 is invalid: ${filePath}`);
 			}
+			if (file.encoding !== undefined && (file.encoding !== "gzip" || !Number.isSafeInteger(file.encodedSize)
+				|| file.encodedSize <= 0 || file.encodedSize >= file.size)
+				|| file.encoding === undefined && file.encodedSize !== undefined) {
+				throw new Error(`manifest encoding is invalid: ${filePath}`);
+			}
 			const url = new URL(file.url, baseUrl);
 			if ((url.protocol !== "http:" && url.protocol !== "https:") || url.username || url.password || !allowedOrigins.has(url.origin)) {
 				throw new Error(`manifest URL is not allowed: ${file.url}`);
 			}
 			const startup = file.startup === true;
 			if (startup) startupFiles++;
-			return Object.freeze({ path: filePath, url: url.href, size: file.size, sha256: file.sha256, startup });
+			const transport = file.encoding === "gzip" ? {encoding: file.encoding, encodedSize: file.encodedSize} : {};
+			return Object.freeze({ path: filePath, url: url.href, size: file.size, sha256: file.sha256, startup, ...transport });
 		});
 		if (startupFiles === 0 || startupFiles > LIMITS.startupFiles) throw new Error("manifest startup file count is invalid");
 		const entryFile = files.find((file) => file.path === entry);
@@ -78,27 +84,50 @@
 		return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 	}
 
-	async function fetchBytes(file, onProgress) {
-		const response = await scope.fetch(file.url, { credentials: "same-origin", cache: "force-cache" });
+	async function fetchBytes(file, onProgress, signal) {
+		const response = await scope.fetch(file.url, { credentials: "same-origin", cache: "force-cache", signal });
 		if (!response.ok) throw new Error(`asset request failed (${response.status}): ${file.path}`);
+		const transferSize = file.encodedSize ?? file.size;
 		const declaredLength = Number(response.headers.get("content-length"));
-		if (Number.isFinite(declaredLength) && declaredLength > file.size) throw new Error(`asset is larger than declared: ${file.path}`);
+		if (Number.isFinite(declaredLength) && declaredLength > transferSize) throw new Error(`asset is larger than declared: ${file.path}`);
+		let stream = response.body;
+		if (file.encoding === "gzip") {
+			if (!stream || typeof scope.DecompressionStream !== "function") throw new Error("This browser cannot decompress game resources");
+			let received = 0;
+			stream = stream.pipeThrough(new scope.TransformStream({
+				transform(chunk, controller) {
+					received += chunk.byteLength;
+					if (received > transferSize) throw new Error(`compressed asset is larger than declared: ${file.path}`);
+					onProgress?.(received, transferSize);
+					controller.enqueue(chunk);
+				},
+				flush() {
+					if (received !== transferSize) throw new Error(`compressed asset size mismatch: ${file.path}`);
+				}
+			})).pipeThrough(new scope.DecompressionStream("gzip"));
+		}
 		let data;
-		if (onProgress && response.body && typeof response.body.getReader === "function") {
-			const reader = response.body.getReader();
-			const chunks = [];
+		if ((onProgress || file.encoding) && stream && typeof stream.getReader === "function") {
+			const reader = stream.getReader();
+			data = new Uint8Array(file.size);
 			let loaded = 0;
-			while (true) {
-				const result = await reader.read();
-				if (result.done) break;
-				chunks.push(result.value);
-				loaded += result.value.byteLength;
-				if (loaded > file.size) throw new Error(`asset is larger than declared: ${file.path}`);
-				onProgress(loaded, file.size);
+			try {
+				while (true) {
+					const result = await reader.read();
+					if (result.done) break;
+					const next = loaded + result.value.byteLength;
+					if (next > file.size) throw new Error(`asset is larger than declared: ${file.path}`);
+					data.set(result.value, loaded);
+					loaded = next;
+					if (!file.encoding) onProgress?.(loaded, file.size);
+				}
+			} catch (error) {
+				reader.cancel().catch(() => {});
+				throw error;
+			} finally {
+				reader.releaseLock();
 			}
-			data = new Uint8Array(loaded);
-			let offset = 0;
-			for (const chunk of chunks) { data.set(chunk, offset); offset += chunk.byteLength; }
+			if (loaded !== file.size) throw new Error(`asset size mismatch: ${file.path}`);
 		} else {
 			data = new Uint8Array(await response.arrayBuffer());
 			if (onProgress) onProgress(data.byteLength, file.size);
@@ -117,7 +146,7 @@
 		if (requestedUrl.username || requestedUrl.password || !allowedOrigins.has(requestedUrl.origin)) {
 			throw new Error(`manifest origin is not allowed: ${requestedUrl.origin}`);
 		}
-		const response = await scope.fetch(requestedUrl.href, { credentials: "same-origin", cache: "no-cache" });
+		const response = await scope.fetch(requestedUrl.href, { credentials: "same-origin", cache: "no-cache", signal: options?.signal });
 		if (!response.ok) throw new Error(`manifest request failed (${response.status})`);
 		if (response.url && !allowedOrigins.has(new URL(response.url).origin)) throw new Error("manifest redirected to a disallowed origin");
 		const declaredLength = Number(response.headers.get("content-length"));
@@ -126,7 +155,16 @@
 		if (source.length > LIMITS.manifestBytes) throw new Error("manifest is too large");
 		let input;
 		try { input = JSON.parse(source); } catch (error) { throw new Error(`manifest JSON is invalid: ${error.message}`); }
-		return validateManifest(input, response.url || requestedUrl.href, { allowedOrigins: [...allowedOrigins] });
+		return validateManifest(input, response.url || requestedUrl.href, { ...options, allowedOrigins: [...allowedOrigins] });
+	}
+
+	async function loadRuntime(base, signal) {
+		const manifest = await loadManifest(new URL("runtime-assets.json", base), {format: "dora-web-runtime", signal});
+		const names = ["dora-player-runtime.wasm", "dora-player-runtime.data"];
+		const files = names.map(name => manifest.files.find(file => file.path === name));
+		if (manifest.files.length !== names.length || files.some(file => !file)) throw new Error("invalid gallery runtime assets");
+		const [wasm, data] = await Promise.all(files.map(file => fetchBytes(file, undefined, signal)));
+		return {wasm, data};
 	}
 
 	const moduleStates = new WeakMap();
@@ -194,11 +232,12 @@
 		const manifest = await loadManifest(manifestUrl, { allowedOrigins: module.doraAllowedOrigins || [] });
 		scope.performance?.mark?.("dora-manifest-ready");
 		const startupFiles = manifest.files.filter((file) => file.startup);
-		const totalBytes = startupFiles.reduce((total, file) => total + file.size, 0);
-		const loadedBytes = new Map(startupFiles.map((file) => [file.path, 0]));
+		const totalBytes = startupFiles.reduce((total, file) => total + (file.encodedSize ?? file.size), 0);
+		let totalLoaded = 0;
+		const loadedBytes = new Map(startupFiles.map(file => [file.path, 0]));
 		const reportProgress = (file, value) => {
+			totalLoaded += value - loadedBytes.get(file.path);
 			loadedBytes.set(file.path, value);
-			const totalLoaded = [...loadedBytes.values()].reduce((total, size) => total + size, 0);
 			module.doraReportProgress?.(totalLoaded, totalBytes, "Loading game resources…");
 		};
 		module.doraReportProgress?.(0, totalBytes, "Loading game resources…");
@@ -398,10 +437,11 @@
 		}
 	}
 
-	const api = Object.freeze({ LIMITS, validateManifest, loadManifest, fetchBytes, fetchPath, mountStartup, mountSnapshot, mountUserStorage });
+	const api = Object.freeze({ LIMITS, validateManifest, loadManifest, loadRuntime, fetchBytes, fetchPath, mountStartup, mountSnapshot, mountUserStorage });
 	scope.DoraWebLoader = api;
 
-	if (typeof Module !== "undefined" && typeof document !== "undefined" && !Module.doraSkipAutoMount) {
+	if (typeof Module !== "undefined" && typeof document !== "undefined"
+		&& !document.currentScript?.hasAttribute("data-dora-asset-reader") && !Module.doraSkipAutoMount) {
 		Module.preRun = Module.preRun || [];
 		Module.preRun.push(function() {
 			Module.FS = FS;

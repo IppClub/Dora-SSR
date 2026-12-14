@@ -4,6 +4,7 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
+import {delivery} from './web_delivery.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const run = (exe, args, cwd = root) => execFileSync(exe, args, {cwd, stdio: 'inherit'});
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'}).trim();
@@ -36,16 +37,26 @@ const destination = path.resolve(process.env.DORA_WEB_GALLERY_DIR || path.join(r
 const output = fs.mkdtempSync(path.join(root, 'build/web-gallery-output-'));
 let galleryPublished = false;
 process.on('exit', () => { if (!galleryPublished) fs.rmSync(output, {recursive: true, force: true}); });
-const artifacts = ['dora-player-runtime.js', 'dora-player-runtime.wasm', 'dora-player-runtime.data', 'dora-web-features.json', 'dora-audio-mixer.wasm', 'audio-worklet.js'];
+const artifacts = ['dora-player-runtime.js', 'dora-web-features.json', 'dora-audio-mixer.wasm', 'audio-worklet.js'];
+const runtimeNames = ['dora-player-runtime.wasm', 'dora-player-runtime.data'];
+const runtimeFiles = runtimeNames.map(name => delivery(name, name, fs.readFileSync(path.join(build, name)), true));
+const runtimeManifest = JSON.stringify({
+	format: 'dora-web-runtime', version: 1, engineVersion: '1.10.3', profile: 'dora-preset',
+	entry: runtimeNames[0], files: runtimeFiles.map(({file}) => ({...file, startup: true})),
+}, null, 2) + '\n';
 const shell = fs.readFileSync(path.join(root, 'Projects/Web/player-shell.html'), 'utf8')
 	.replace('<head>', `<head><script>const base = document.createElement('base'); base.href = location.pathname.endsWith('.html') ? new URL('.', location.href).href : location.origin + location.pathname.replace(/\\/$/, '') + '/'; document.head.appendChild(base);</script>`)
-	.replace('{{{ SCRIPT }}}', '<script src="gallery-player.js"></script>');
+	.replace('{{{ SCRIPT }}}', '<script src="asset-reader.js" data-dora-asset-reader></script><script src="gallery-player.js"></script>');
 const bridge = fs.readFileSync(path.join(root, 'Projects/Web/gallery-player.js'));
-const hash = crypto.createHash('sha256').update(shell).update(bridge);
+const assetReader = fs.readFileSync(path.join(root, 'Projects/Web/web-loader.js'));
+const hash = crypto.createHash('sha256').update(shell).update(bridge).update(assetReader).update(runtimeManifest);
 for (const file of artifacts) hash.update(fs.readFileSync(path.join(build, file)));
 const player = `player/${hash.digest('hex').slice(0, 16)}`;
 fs.mkdirSync(path.join(output, player), {recursive: true});
 for (const file of artifacts) fs.copyFileSync(path.join(build, file), path.join(output, player, file));
+for (const {file, bytes} of runtimeFiles) fs.writeFileSync(path.join(output, player, file.url), bytes);
+fs.writeFileSync(path.join(output, player, 'runtime-assets.json'), runtimeManifest);
+fs.writeFileSync(path.join(output, player, 'asset-reader.js'), assetReader);
 fs.writeFileSync(path.join(output, player, 'index.html'), shell);
 fs.writeFileSync(path.join(output, player, 'gallery-player.js'), bridge);
 const demoCommit = git(demo, 'rev-parse', 'HEAD');
@@ -60,6 +71,34 @@ const editorDefaults = new Map([
 const editorEntries = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'];
 const license = execFileSync('git', ['show', `${demoCommit}:LICENSE`], {cwd: demo, encoding: 'utf8'});
 const games = [];
+// The large projects can share the published game assets with the Studio import.
+// Keep the existing static ZIP entry points for the other samples.
+const sharedProjects = new Set(['ember-run', 'steel-tempest']);
+
+function writeSourceManifest(stage, source, title, manifest, sourceURL) {
+	if (git(demo, 'diff', '--name-only', 'HEAD', '--', title)) {
+		throw new Error(`The checked-out game differs from its published source: ${title}`);
+	}
+	const sourcePaths = git(demo, 'ls-tree', '-r', '-z', '--name-only', `${demoCommit}:${title}`).split('\0').filter(Boolean);
+	const tracked = new Set(sourcePaths);
+	if (manifest.files.some(file => !tracked.has(file.path))) throw new Error(`Untracked runtime assets in ${title}`);
+	const delivered = new Set(manifest.files.map(file => file.path));
+	const sourceFiles = [...manifest.files];
+	const add = (name, data) => {
+		const hash = crypto.createHash('sha256').update(data).digest('hex').slice(0, 16);
+		const resource = delivery(name, `source/${hash}.bin`, data);
+		fs.mkdirSync(path.join(stage, 'source'), {recursive: true});
+		fs.writeFileSync(path.join(stage, resource.file.url), resource.bytes);
+		sourceFiles.push({...resource.file, startup: false});
+	};
+	for (const name of sourcePaths) {
+		if (!delivered.has(name)) add(name, fs.readFileSync(path.join(source, ...name.split('/'))));
+	}
+	if (!tracked.has('LICENSE')) add('LICENSE', Buffer.from(license));
+	add('SOURCE.txt', Buffer.from(`${sourceURL}\n`));
+	fs.writeFileSync(path.join(stage, 'source-manifest.json'), JSON.stringify({...manifest, files: sourceFiles}, null, 2) + '\n');
+}
+
 for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.name.localeCompare(b.name))) {
 	if (!item.isDirectory() || item.name.startsWith('.')) continue;
 	const title = item.name;
@@ -68,12 +107,10 @@ for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.n
 	const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 	if (!id || games.some(game => game.id === id)) throw new Error(`Invalid or duplicate ID: ${title}`);
 	const stage = fs.mkdtempSync(path.join(root, 'build/gallery-game-'));
-	execFileSync(process.execPath, ['Projects/xmake/tools/web/package_web_game.mjs', source, stage], {cwd: root, stdio: 'inherit', env: {...process.env, DORA_WEB_GAME_PROFILE: 'dora-preset', DORA_WEB_EAGER_GAME_ASSETS: '1'}});
+	execFileSync(process.execPath, ['Projects/xmake/tools/web/package_web_game.mjs', source, stage], {cwd: root, stdio: 'inherit', env: {...process.env, DORA_WEB_GAME_PROFILE: 'dora-preset', DORA_WEB_EAGER_GAME_ASSETS: '1', DORA_WEB_GALLERY_PACKAGE: '1'}});
 	const manifestData = fs.readFileSync(path.join(stage, 'dora-web-manifest.json'));
 	const revision = crypto.createHash('sha256').update(manifestData).digest('hex').slice(0,16);
 	const target = `games/${id}/${revision}`;
-	fs.mkdirSync(path.join(output, target), {recursive: true});
-	fs.cpSync(stage, path.join(output, target), {recursive: true});
 	const manifest = JSON.parse(manifestData);
 	const cover = manifest.files.find(file => /(?:banner|cover)\.(?:jpg|png)$/i.test(file.path));
 	const sourceURL = `https://github.com/ippclub/Dora-Demo/tree/${demoCommit}/${encodeURIComponent(title)}`;
@@ -84,11 +121,19 @@ for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.n
 	if (!remix.editorFile) throw new Error(`Missing editable entry for ${title}`);
 	git(demo, 'cat-file', '-e', `${demoCommit}:${title}/${remix.editorFile}`);
 	const banner = path.join(source, 'Image/banner.jpg');
+	fs.mkdirSync(path.join(output, 'games', id), {recursive: true});
 	if (fs.existsSync(banner)) fs.copyFileSync(banner, path.join(output, 'games', id, 'cover.jpg'));
-	run('git', ['archive', '--format=zip', '--output', path.join(output, 'games', id, 'source.zip'),
-		`--add-virtual-file=LICENSE:${license}`, `--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
-		`${demoCommit}:${title}`], demo);
-	games.push({id, title, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix});
+	const game = {id, title, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix};
+	if (sharedProjects.has(id)) {
+		writeSourceManifest(stage, source, title, manifest, sourceURL);
+		game.sourceManifest = `${target}/source-manifest.json`;
+	} else {
+		run('git', ['archive', '--format=zip', '--output', path.join(output, 'games', id, 'source.zip'),
+			`--add-virtual-file=LICENSE:${license}`, `--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
+			`${demoCommit}:${title}`], demo);
+	}
+	fs.renameSync(stage, path.join(output, target));
+	games.push(game);
 }
 if (!games.length) throw new Error('No games found');
 fs.copyFileSync(path.join(demo, 'LICENSE'), path.join(output, 'LICENSE-Dora-Demo'));
