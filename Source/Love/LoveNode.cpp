@@ -4903,11 +4903,29 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 	constexpr std::size_t MaximumPackageFileSize = 256u * 1024u * 1024u;
 	constexpr std::size_t MaximumPackageExpandedSize = 512u * 1024u * 1024u;
 	const std::string packageFile = mainFile;
+	const std::string writable = SharedContent.getWritablePath();
 	auto archiveData = SharedContent.load(packageFile);
 	if (!archiveData.first || archiveData.second == 0)
 	{
 		error = "Dora Content failed to read package '" + packageFile + "'";
 		return false;
+	}
+	// Keep the same per-runtime identity used by uncached packages. A new
+	// source must never replace the stage of another active LoveNode.
+	const auto sequence = LovePackageSequence.fetch_add(1, std::memory_order_relaxed);
+	const auto rootName = std::to_string(sequence) + "-" + std::to_string(_runtimeGeneration);
+	const auto root = Path::concat({writable, "LovePackages"_slice, rootName});
+	const auto stamp = root + ".sha256";
+	const auto digest = SDL_GetHintBoolean("DORA_LOVE_PACKAGE_CACHE", false)
+		? loveCacheDigest(archiveData.first.get(), archiveData.second) : std::string{};
+	if (!digest.empty() && SharedContent.exist(stamp) && SharedContent.loadStr(stamp) == digest
+		&& SharedContent.exist(Path::concat({root, "main.lua"_slice})))
+	{
+		_packageRoot = root;
+		_packageRootIsCache = true;
+		mainFile = Path::concat({root, "main.lua"_slice});
+		error.clear();
+		return true;
 	}
 	ZipFile archive(std::move(archiveData));
 	if (!archive.isOK())
@@ -4960,9 +4978,16 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 		resolvedFiles.push_back(std::move(*resolved));
 	}
 
-	const auto sequence = LovePackageSequence.fetch_add(1, std::memory_order_relaxed);
-	const std::string rootName = std::to_string(sequence) + "-" + std::to_string(_runtimeGeneration);
-	_packageRoot = Path::concat({SharedContent.getWritablePath(), "LovePackages"_slice, rootName});
+	// Invalidate the marker before changing the staged tree, even when
+	// switching from cached to uncached extraction.
+	if ((SharedContent.exist(stamp) && !SharedContent.remove(stamp))
+		|| (SharedContent.exist(root) && !SharedContent.remove(root)))
+	{
+		error = "Cannot clear previous LÖVE stage: " + root;
+		return false;
+	}
+	_packageRoot = root;
+	_packageRootIsCache = false;
 	if (!SharedContent.exist(_packageRoot) && !SharedContent.createFolder(_packageRoot))
 	{
 		error = "Dora Content failed to create Love package staging root '" + _packageRoot + "'";
@@ -4994,6 +5019,9 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 			Warn("LoveNode [{}] staged a non-UTF-8 ZIP filename as {}",
 				_bootFile, file.stagedPath);
 	}
+	if (!digest.empty())
+		_packageRootIsCache = SharedContent.save(stamp,
+			reinterpret_cast<const std::uint8_t *>(digest.data()), digest.size());
 	Info("LoveNode [{}] staged package: {} files, {} bytes -> {}",
 		_bootFile, resolvedFiles.size(), expandedSize, _packageRoot);
 	mainFile = Path::concat({_packageRoot, "main.lua"_slice});
@@ -5004,8 +5032,13 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 void LoveNode::clearLovePackage()
 {
 	if (_packageRoot.empty()) return;
-	if (SharedContent.exist(_packageRoot)) SharedContent.remove(_packageRoot);
+	// A complete cache is reused by the next launch, so only delete generated
+	// stages and partial caches.
+	if (!_packageRootIsCache
+		&& SharedContent.exist(_packageRoot))
+		SharedContent.remove(_packageRoot);
 	_packageRoot.clear();
+	_packageRootIsCache = false;
 }
 
 bool LoveNode::setupSurface(int width, int height)
