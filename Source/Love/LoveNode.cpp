@@ -1684,24 +1684,27 @@ std::string maskLoveShaderInactiveStage(std::string_view source, bool vertex)
 	{
 		const std::size_t lineEnd = masked.find('\n', lineStart);
 		const std::size_t end = lineEnd == std::string::npos ? masked.size() : lineEnd;
+		static const std::regex stagePattern(R"(^\s*#\s*(?:ifdef\s+|if\s+defined\s*\(\s*)(VERTEX|PIXEL)\s*\)?\s*$)");
+		static const std::regex elsePattern(R"(^\s*#\s*else\s*$)");
+		static const std::regex endifPattern(R"(^\s*#\s*endif\s*$)");
 		const std::string line = masked.substr(lineStart, end - lineStart);
 		std::smatch match;
 		bool directive = false;
 		if (std::regex_match(line, match,
-				std::regex(R"(^\s*#\s*(?:ifdef\s+|if\s+defined\s*\(\s*)(VERTEX|PIXEL)\s*\)?\s*$)")))
+				stagePattern))
 		{
 			const bool condition = match[1].str() == "VERTEX" ? vertex : !vertex;
 			stack.push_back({active, condition});
 			active = active && condition;
 			directive = true;
 		}
-		else if (std::regex_match(line, std::regex(R"(^\s*#\s*else\s*$)")) && !stack.empty())
+		else if (std::regex_match(line, elsePattern) && !stack.empty())
 		{
 			const auto &conditional = stack.back();
 			active = conditional.parentActive && !conditional.condition;
 			directive = true;
 		}
-		else if (std::regex_match(line, std::regex(R"(^\s*#\s*endif\s*$)")) && !stack.empty())
+		else if (std::regex_match(line, endifPattern) && !stack.empty())
 		{
 			active = stack.back().parentActive;
 			stack.pop_back();
@@ -3119,10 +3122,12 @@ bool translateLoveShaderStage(std::string_view source, bool vertex,
 		return false;
 	}
 	// `texture` is a legal and very common Love effect parameter name, but it is
-	// a reserved token in the HLSL emitted by bgfx shaderc. Rename the identifier
-	// before cross-compilation while preserving texture2D and other longer names.
-	if (!vertex)
-		body = std::regex_replace(body, std::regex(R"(\btexture\b(?!\s*\())"), "loveTexture");
+	// a reserved token in the HLSL emitted by bgfx shaderc, and GLSL ES has no
+	// texture2D so bgfx's GLES output turns `texture2D(texture, uv)` into
+	// `texture(texture, uv)` -- a call through a sampler variable. Rename the
+	// identifier in BOTH stages (Love compiles the file twice, with and without
+	// VERTEX defined) while preserving texture2D and other longer names.
+	body = std::regex_replace(body, std::regex(R"(\btexture\b(?!\s*\())"), "loveTexture");
 	translated.uniforms.clear();
 	translated.attributes.clear();
 	translated.warnings.clear();
