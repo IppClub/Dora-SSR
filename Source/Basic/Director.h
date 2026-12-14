@@ -23,6 +23,7 @@ class Node3D;
 class View3D;
 class Sprite;
 class Camera;
+class VirtualPointer;
 class RenderTarget;
 class UITouchHandler;
 class Listener;
@@ -212,6 +213,8 @@ private:
 	std::stack<Own<ViewProject>> _viewProjs;
 	NVGcontext* _nvgContext;
 	Matrix _currentViewProj;
+	Own<VirtualPointer> _virtualPointer;
+
 	SINGLETON_REF(Director, EffekManager, FontManager, LuaEngine, BGFXDora, Application);
 };
 
