@@ -178,6 +178,41 @@ Content 策略。
 运行错误或普通 `love.event.quit()` 只停止当前节点。`love.event.quit("restart")`
 会在 `love.quit()` 返回后对当前 LoveNode 执行同样的完整重启；callback 返回真值可取消请求。
 
+## 与 Dora 交换消息
+
+通过 `DoraMessage` 向指定的 `LoveNode` 发送消息。在同一个节点上监听
+`LoveMessage`，即可接收其 LÖVE 项目发出的消息。消息主题和载荷都是字符串，
+结构化载荷可以编码为 JSON 文本。
+
+在 Dora 场景中编写以下代码。
+
+```lua
+local Dora = require("Dora")
+local game = assert(Dora.LoveNode("LoveGame"))
+
+game:slot("LoveMessage", function(topic, payload)
+	print(topic, payload)
+end)
+game:addTo(Dora.Director.entry)
+game:emit("DoraMessage", "start", "normal")
+```
+
+在 `LoveGame/main.lua` 中接收消息并回复。
+
+```lua
+local love = require("love")
+
+function love.doramessage(topic, payload)
+	if topic == "start" then
+		love.event.push("dora:send", "ready", payload)
+	end
+end
+```
+
+节点将 `DoraMessage` 加入该实例的 LÖVE 事件队列，并在 `love.update`
+前调用 `love.doramessage`。LÖVE 回调返回后，Dora 在逻辑线程上派发
+`LoveMessage`。实例重启或关闭时，旧 Lua 状态中尚未派发的消息会被丢弃。
+
 ## 编辑器与多语言支持
 
 Love 定义按需启用，并继续使用 Dora 现有编译流程：

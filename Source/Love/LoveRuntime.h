@@ -944,6 +944,11 @@ public:
 	bool draw(std::string &error);
 	bool stop(std::string &error);
 	bool restart(std::string &error);
+	bool queueDoraMessage(std::string topic, std::string payload);
+	void setDoraMessageHandler(std::function<void(std::string, std::string)> handler)
+	{
+		_doraMessageHandler = std::move(handler);
+	}
 	void setGraphicsBackend(GraphicsBackend *backend) noexcept { _graphicsBackend = backend; }
 	GraphicsBackend *getGraphicsBackend() const noexcept { return _graphicsBackend; }
 	::love::image::ImageData *readCanvasImageData(
@@ -1061,6 +1066,7 @@ private:
 	static int loveRun(lua_State *state);
 	static int loveGetVersion(lua_State *state);
 	static int loveHandler(lua_State *state);
+	static int eventPush(lua_State *state);
 	int pushGraphicsState(lua_State *state, bool saveAll);
 	int popGraphicsState(lua_State *state);
 	int graphicsDrawCommand(lua_State *state, ::love::graphics::Drawable *drawable,
@@ -1316,6 +1322,7 @@ private:
 		GamepadPressed,
 		GamepadReleased,
 		GamepadAxis,
+		DoraMessage,
 		Custom,
 		Quit,
 	};
@@ -1343,6 +1350,7 @@ private:
 		float pressure = 1.0f;
 	};
 	std::deque<QueuedEvent> _eventQueue;
+	std::function<void(std::string, std::string)> _doraMessageHandler;
 	std::unordered_set<std::string> _pressedKeys;
 	std::unordered_set<std::string> _pressedScancodes;
 	bool _keyRepeatEnabled = false;

@@ -68,6 +68,7 @@ wait: function(): any...
 &emsp;&emsp;Adds an event to the event queue.
 From 0.10.0 onwards, you may pass an arbitrary amount of arguments with this function, though the default
 callbacks don't ever use more than six.
+In Dora, `love.event.push("dora:send", topic, payload)` sends two strings to the hosting LoveNode's `LoveMessage` slot.
 
 **Signature:**
 ```tl

@@ -4289,6 +4289,8 @@ declare global {
 		 * @returns ... — Further event arguments may follow.
 		 */
 		wait(this: void): LuaMultiReturn<[string, ...unknown[]] | []>;
+		/** Sends a message to the hosting LoveNode's `LoveMessage` slot in Dora. */
+		push(this: void, name: "dora:send", topic: string, payload: string): boolean;
 		/**
 		 * Adds an event to the event queue.
 		 *
@@ -10648,6 +10650,8 @@ Note that in iOS, vertical synchronization is always enabled and cannot be chang
 		 * @param dt Time since the last update in seconds.
 		 */
 		update?: (this: void, deltaTime: number) => void;
+		/** Dora callback for messages sent by the hosting LoveNode before `love.update`. */
+		doramessage?: (this: void, topic: string, payload: string) => void;
 		/**
 		 * Callback function used to draw on the screen every frame.
 		 */

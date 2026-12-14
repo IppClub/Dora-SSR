@@ -6171,6 +6171,11 @@ int LoveRuntime::pushQueuedEventArguments(QueuedEvent &event, const char *&name)
 			lua_pushnumber(_state, event.x);
 			return 3;
 		}
+		case QueuedEventType::DoraMessage:
+			name = "doramessage";
+			lua_pushlstring(_state, event.first.data(), event.first.size());
+			lua_pushlstring(_state, event.second.data(), event.second.size());
+			return 2;
 		case QueuedEventType::Custom:
 		{
 			name = event.first.c_str();
@@ -6221,6 +6226,14 @@ int LoveRuntime::pollQueuedEvent(lua_State *state)
 		return argumentCount + 1;
 	}
 	return 0;
+}
+
+bool LoveRuntime::queueDoraMessage(std::string topic, std::string payload)
+{
+	if (_status != Status::Running && _status != Status::Starting)
+		return false;
+	_eventQueue.push_back({QueuedEventType::DoraMessage, std::move(topic), std::move(payload)});
+	return true;
 }
 
 void LoveRuntime::queueKeyPressed(std::string key, std::string scancode, bool repeat)
@@ -8255,6 +8268,39 @@ bool DoraLoveEvent::poll(::love::event::Message *&message)
 		lua_settop(_state, base);
 		throw;
 	}
+}
+
+int LoveRuntime::eventPush(lua_State *state)
+{
+	std::size_t nameSize = 0;
+	const char *name = lua_type(state, 1) == LUA_TSTRING
+		? lua_tolstring(state, 1, &nameSize) : nullptr;
+	if (!name || std::string_view(name, nameSize) != "dora:send")
+	{
+		const int argumentCount = lua_gettop(state);
+		lua_pushvalue(state, lua_upvalueindex(2));
+		lua_insert(state, 1);
+		lua_call(state, argumentCount, LUA_MULTRET);
+		return lua_gettop(state);
+	}
+
+	luaL_checktype(state, 2, LUA_TSTRING);
+	luaL_checktype(state, 3, LUA_TSTRING);
+	if (lua_gettop(state) != 3)
+		return luaL_error(state, "dora:send expects a topic and a payload");
+	auto *runtime = runtimeFromUpvalue(state);
+	if (!runtime->_doraMessageHandler)
+		return luaL_error(state, "dora:send requires a hosted LoveNode");
+
+	std::size_t topicSize = 0;
+	std::size_t payloadSize = 0;
+	const char *topic = lua_tolstring(state, 2, &topicSize);
+	const char *payload = lua_tolstring(state, 3, &payloadSize);
+	::love::luax_catchexcept(state, [&]() {
+		runtime->_doraMessageHandler(std::string(topic, topicSize), std::string(payload, payloadSize));
+	});
+	lua_pushboolean(state, true);
+	return 1;
 }
 
 ::love::event::Message *DoraLoveEvent::wait()
@@ -13717,8 +13763,8 @@ void LoveRuntime::registerLoveModule()
 	lua_setfield(_state, -2, "getVersion");
 
 	lua_newtable(_state);
-	static constexpr std::array<const char *, 31> HandlerNames = {
-		"directorydropped", "displayrotated", "filedropped", "focus", "gamepadaxis",
+	static constexpr std::array<const char *, 32> HandlerNames = {
+		"directorydropped", "displayrotated", "doramessage", "filedropped", "focus", "gamepadaxis",
 		"gamepadpressed", "gamepadreleased", "joystickadded", "joystickaxis",
 		"joystickhat", "joystickpressed", "joystickreleased", "joystickremoved",
 		"keypressed", "keyreleased", "lowmemory", "mousefocus", "mousemoved",
@@ -13920,6 +13966,12 @@ void LoveRuntime::registerLoveModule()
 	lua_setfield(_state, -2, "window");
 
 	::love::event::luaopen_love_event(_state);
+	// Keep regular pushes on the upstream wrapper. Reserved sends enter the
+	// host logic queue immediately so poll and clear cannot consume them.
+	lua_pushlightuserdata(_state, this);
+	lua_getfield(_state, -2, "push");
+	lua_pushcclosure(_state, eventPush, 2);
+	lua_setfield(_state, -2, "push");
 	lua_setfield(_state, -2, "event");
 
 	::love::keyboard::luaopen_love_keyboard(_state);

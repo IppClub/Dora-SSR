@@ -2433,6 +2433,7 @@ local record Event
 
 	-- 将事件添加到事件队列。
 	-- 从 0.10.0 开始，您可以使用此函数传递任意数量的参数，但默认回调不会使用超过六个。
+	-- 在 Dora 中，`love.event.push("dora:send", topic, payload)` 将两个字符串发送给宿主 LoveNode 的 `LoveMessage` 事件监听器。
 	-- @param name (string) 事件的名称。
 	-- @param args (any...) 第一个事件参数。 （默认值：无。）
 	push: function(name: string, args: any...): boolean
@@ -7982,6 +7983,11 @@ local record Love
 	-- 回调函数用于更新游戏每一帧的状态。
 	-- @param deltaTime (number) 自上次更新以来的时间（以秒为单位）。
 	update: function(deltaTime: number) | nil
+
+	-- Dora 在 `love.update` 前调用此回调，传入宿主 LoveNode 发送的消息。
+	-- @param topic (string) 消息主题。
+	-- @param payload (string) 消息载荷。
+	doramessage: function(topic: string, payload: string) | nil
 
 	-- 用于在屏幕上绘制每一帧的回调函数。
 	draw: function() | nil

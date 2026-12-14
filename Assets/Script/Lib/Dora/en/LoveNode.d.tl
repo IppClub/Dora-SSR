@@ -1,6 +1,7 @@
 local Sprite = require("Sprite").Type
 
 -- A Dora scene node that owns and runs one isolated Love Lua state.
+-- Send a message with `node:emit("DoraMessage", topic, payload)` and receive messages with `node:slot("LoveMessage", handler)`. The topic and payload are strings.
 local record LoveNode
 	-- Inherits from `Sprite`.
 	embed Sprite

@@ -61,6 +61,26 @@ update: function(deltaTime: number) | nil
 | --- | --- | --- |
 | deltaTime | number | Time since the last update in seconds. |
 
+## doramessage
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Dora callback for messages sent by the hosting LoveNode before `love.update`.
+
+**Signature:**
+```tl
+doramessage: function(topic: string, payload: string) | nil
+```
+
+**Parameters:**
+
+| Parameter | Type | Description |
+| --- | --- | --- |
+| topic | string | The message topic. |
+| payload | string | The message payload. |
+
 ## draw
 
 **Type:** Function.

@@ -2556,6 +2556,7 @@ local record Event
 	-- Adds an event to the event queue.
 	-- From 0.10.0 onwards, you may pass an arbitrary amount of arguments with this function, though the default
 	-- callbacks don't ever use more than six.
+	-- In Dora, `love.event.push("dora:send", topic, payload)` sends two strings to the hosting LoveNode's `LoveMessage` slot.
 	-- @param name (string) The name of the event.
 	-- @param args (any...) First event argument. (Default: nil.)
 	push: function(name: string, args: any...): boolean
@@ -8480,6 +8481,11 @@ local record Love
 	-- Callback function used to update the state of the game every frame.
 	-- @param deltaTime (number) Time since the last update in seconds.
 	update: function(deltaTime: number) | nil
+
+	-- Dora callback for messages sent by the hosting LoveNode before `love.update`.
+	-- @param topic (string) The message topic.
+	-- @param payload (string) The message payload.
+	doramessage: function(topic: string, payload: string) | nil
 
 	-- Callback function used to draw on the screen every frame.
 	draw: function() | nil
