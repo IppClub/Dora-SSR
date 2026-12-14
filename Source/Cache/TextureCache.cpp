@@ -14,6 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Common/Async.h"
 #include "bimg/decode.h"
 #include "bx/pixelformat.h"
+#include "bx/error.h"
 
 NS_DORA_BEGIN
 
@@ -111,8 +112,9 @@ static void releaseImage(void* _ptr, void* _userData) {
 	bimg::imageFree(imageContainer);
 }
 
-static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer* image, String filename) {
+static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer* image, String filename, LoadError* error = nullptr) {
 	if (!image) {
+		if (error) *error = makeLoadError("IMAGE_DECODE_FAILED", "decode", filename.toString(), "Image data could not be decoded");
 		return nullptr;
 	}
 	bimg::ImageContainer* dstImage = image;
@@ -120,6 +122,11 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 	if (isPNG) {
 		if (image->m_format == bimg::TextureFormat::RG8) {
 			dstImage = bimg::imageAlloc(allocator, bimg::TextureFormat::RGBA8, uint16_t(image->m_width), uint16_t(image->m_height), uint16_t(image->m_depth), image->m_numLayers, image->m_cubeMap, false);
+			if (!dstImage) {
+				bimg::imageFree(image);
+				if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", filename.toString(), "Image could not be converted to RGBA8");
+				return nullptr;
+			}
 			auto unpack = [](float* dst, const void* src) {
 				const uint8_t* _src = (const uint8_t*)src;
 				dst[0] = dst[1] = dst[2] = bx::fromUnorm(_src[0], 255.0f);
@@ -131,12 +138,34 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 				image->m_data, srcbpp, unpack,
 				image->m_width, image->m_height, image->m_depth,
 				image->m_width * (srcbpp / 8), image->m_width * (dstbpp / 8));
+			bimg::imageFree(image);
 		} else if (image->m_format != bimg::TextureFormat::RGBA8) {
 			dstImage = bimg::imageConvert(allocator, bimg::TextureFormat::RGBA8, *image, false);
 			bimg::imageFree(image);
 		}
 	}
+	if (!dstImage) {
+		if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", filename.toString(), "Image could not be converted to RGBA8");
+		return nullptr;
+	}
 	uint64_t flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+	if (dstImage->m_width == 0 || dstImage->m_height == 0
+		|| dstImage->m_width > bgfx::getCaps()->limits.maxTextureSize
+		|| dstImage->m_height > bgfx::getCaps()->limits.maxTextureSize
+		|| !bgfx::isTextureValid(0, false, dstImage->m_numLayers, s_cast<bgfx::TextureFormat::Enum>(dstImage->m_format), flags)) {
+		bimg::imageFree(dstImage);
+		if (error) *error = makeLoadError("TEXTURE_UNSUPPORTED", "upload", filename.toString(), "Texture dimensions or format are not supported by the renderer");
+		return nullptr;
+	}
+	bgfx::TextureInfo info;
+	bgfx::calcTextureSize(info,
+		s_cast<uint16_t>(dstImage->m_width),
+		s_cast<uint16_t>(dstImage->m_height),
+		s_cast<uint16_t>(dstImage->m_depth),
+		dstImage->m_cubeMap,
+		dstImage->m_numMips > 1,
+		dstImage->m_numLayers,
+		s_cast<bgfx::TextureFormat::Enum>(dstImage->m_format));
 	const bgfx::Memory* mem = bgfx::makeRef(
 		dstImage->m_data, dstImage->m_size,
 		releaseImage, dstImage);
@@ -148,15 +177,10 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 		s_cast<bgfx::TextureFormat::Enum>(dstImage->m_format),
 		flags,
 		mem);
-	bgfx::TextureInfo info;
-	bgfx::calcTextureSize(info,
-		s_cast<uint16_t>(dstImage->m_width),
-		s_cast<uint16_t>(dstImage->m_height),
-		s_cast<uint16_t>(dstImage->m_depth),
-		dstImage->m_cubeMap,
-		dstImage->m_numMips > 1,
-		dstImage->m_numLayers,
-		s_cast<bgfx::TextureFormat::Enum>(dstImage->m_format));
+	if (!bgfx::isValid(handle)) {
+		if (error) *error = makeLoadError("GPU_UPLOAD_FAILED", "upload", filename.toString(), "GPU texture creation returned an invalid handle");
+		return nullptr;
+	}
 	Texture2D* texture = Texture2D::create(handle, info, flags);
 	return texture;
 }
@@ -188,35 +212,50 @@ Texture2D* TextureCache::load(String filename) {
 }
 
 void TextureCache::loadAsync(String filename, const std::function<void(Texture2D*)>& handler) {
+	loadAsyncDetailed(filename, [handler](Texture2D* texture, LoadError) {
+		handler(texture);
+	});
+}
+
+void TextureCache::loadAsyncDetailed(String filename, const std::function<void(Texture2D*, LoadError)>& handler) {
 	std::string fullPath = SharedContent.getFullPath(filename);
 	auto it = _textures.find(fullPath);
 	if (it != _textures.end()) {
-		handler(it->second);
+		handler(it->second, {});
 		return;
 	}
 	std::string file(filename.toString());
-	SharedContent.loadAsyncUnsafe(fullPath, [this, file, handler](uint8_t* data, int64_t size) {
+	SharedContent.loadAsyncUnsafe(fullPath, [this, file, handler](uint8_t* data, int64_t size, std::string readError) {
 		if (!data) {
 			Error("failed to read file data from \"{}\".", file);
-			handler(nullptr);
+			auto cause = makeLoadError("RESOURCE_READ_FAILED", "read", file, std::move(readError));
+			handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", file, "Could not load texture", std::move(cause)));
 			return;
 		}
 		SharedAsyncThread.run(
 			[this, data, size]() {
-				bimg::ImageContainer* imageContainer = bimg::imageParse(&_allocator, data, s_cast<uint32_t>(size));
+				bx::Error parseError;
+				bimg::ImageContainer* imageContainer = bimg::imageParse(&_allocator, data, s_cast<uint32_t>(size), bimg::TextureFormat::Count, &parseError);
+				std::string message;
+				if (!parseError.isOk()) message.assign(parseError.getMessage().getCPtr(), parseError.getMessage().getLength());
 				delete[] data;
-				return Values::alloc(imageContainer);
+				return Values::alloc(imageContainer, std::move(message));
 			},
 			[this, file, handler](Own<Values> result) {
 				bimg::ImageContainer* imageContainer;
-				result->get(imageContainer);
-				if (Texture2D* texture = createTexture(&_allocator, imageContainer, file)) {
+				std::string parseMessage;
+				result->get(imageContainer, parseMessage);
+				LoadError error;
+				if (Texture2D* texture = createTexture(&_allocator, imageContainer, file, &error)) {
 					std::string fullPath = SharedContent.getFullPath(file);
 					_textures[fullPath] = texture;
-					handler(texture);
+					handler(texture, {});
 				} else {
-					Error("texture format \"{}\" is not supported for \"{}\".", Path::getExt(file), file);
-					handler(nullptr);
+					if (error->code == "IMAGE_DECODE_FAILED" && !parseMessage.empty()) {
+						error = makeLoadError(error->code, error->stage, file, std::move(parseMessage));
+					}
+					Error("failed to load texture \"{}\": {}", file, error->message);
+					handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", file, "Could not load texture", std::move(error)));
 				}
 			});
 	});
