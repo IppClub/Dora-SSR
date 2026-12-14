@@ -28,6 +28,9 @@ SOFTWARE. */
 
 #include "Basic/Application.h"
 #include "Basic/Content.h"
+#if !BX_PLATFORM_EMSCRIPTEN
+#include "Http/XrtNetwork.h"
+#endif
 #include "Basic/Director.h"
 #include "Audio/Audio.h"
 #include "Cache/FontCache.h"
@@ -4292,21 +4295,58 @@ bool buildLoveShaderVaryingDefinition(const LoveShaderVaryingMap &varyings,
 	return true;
 }
 
+static std::string loveCacheDigest(const void *data, std::size_t size)
+{
+#if !BX_PLATFORM_EMSCRIPTEN
+	char hash[65];
+	if (DoraXrtSha256Hex(data, size, hash)) return hash;
+#endif
+	return {};
+}
+
+static std::string loveShaderCachePath(ShaderStage stage, String varyingDefinition, String source)
+{
+	if (SharedContent.getWritablePath().empty()) return {};
+	const auto key = fmt::format("v1:{}:{}:{}:{}:{}{}", static_cast<int>(bgfx::getRendererType()),
+		static_cast<int>(stage), bgfx::getCaps()->supported, varyingDefinition.size(),
+		varyingDefinition.toString(), source.toString());
+	const auto digest = loveCacheDigest(key.data(), key.size());
+	if (digest.empty()) return {};
+	return Path::concat({SharedContent.getWritablePath(), "LoveShaderCache"_slice, digest + ".bin"});
+}
+
 std::string compileLoveShaderBytecode(const LoveShaderTranslation &translation, ShaderStage stage,
 	std::string_view stageName, String varyingPath, String varyingDefinition,
 	std::string &warnings, std::string &error)
 {
 	const std::string virtualSource = Path::concat({Path::getPath(varyingPath),
 		stage == ShaderStage::Vertex ? "runtime-vs.sc"_slice : "runtime-fs.sc"_slice});
-	std::string bytecode = SharedShaderCompiler.compile(translation.source, stage, false, error,
-		virtualSource, &warnings, varyingDefinition);
+	const char expectedStage = stage == ShaderStage::Vertex ? 'V' : 'F';
+	const std::string cachePath = loveShaderCachePath(stage, varyingDefinition, translation.source);
+	std::string bytecode;
+	constexpr std::size_t digestSize = 64;
+	if (!cachePath.empty() && SharedContent.exist(cachePath))
+	{
+		auto cached = SharedContent.loadUnsafe(cachePath);
+		if (cached.size() >= digestSize + 4
+			&& cached.compare(0, digestSize, loveCacheDigest(cached.data() + digestSize, cached.size() - digestSize)) == 0)
+			bytecode = cached.substr(digestSize);
+	}
+	const bool hit = !bytecode.empty();
+	if (hit)
+	{
+		error.clear();
+		warnings.clear();
+	}
+	else
+		bytecode = SharedShaderCompiler.compile(translation.source, stage, false, error,
+			virtualSource, &warnings, varyingDefinition);
 	if (!error.empty() || bytecode.empty())
 	{
 		annotateLoveShaderDiagnostic(stageName, translation, error);
 		error = "[love-shader/compiler/" + std::string(stageName) + "] " + error;
 		return {};
 	}
-	const char expectedStage = stage == ShaderStage::Vertex ? 'V' : 'F';
 	if (bytecode.size() < 4 || bytecode[0] != expectedStage
 		|| bytecode[1] != 'S' || bytecode[2] != 'H')
 	{
@@ -4338,6 +4378,15 @@ std::string compileLoveShaderBytecode(const LoveShaderTranslation &translation, 
 			error.append(bytecode, version, std::min<std::size_t>(240, bytecode.size() - version));
 			return {};
 		}
+	}
+	if (!hit && !cachePath.empty())
+	{
+		const auto folder = Path::getPath(cachePath);
+		if (!SharedContent.exist(folder)) SharedContent.createFolder(folder);
+		const auto data = loveCacheDigest(bytecode.data(), bytecode.size()) + bytecode;
+		const auto pending = cachePath + ".tmp";
+		if (SharedContent.save(pending, reinterpret_cast<const std::uint8_t *>(data.data()), data.size()))
+			SharedContent.move(pending, cachePath);
 	}
 	error.clear();
 	return bytecode;
