@@ -2,4 +2,8 @@
 
 APPDIR="$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)"
 export LD_LIBRARY_PATH="$APPDIR/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-exec "$APPDIR/usr/bin/dora-ssr" --asset "$APPDIR/usr/share/dora-ssr/Assets" "$@"
+case "${1:-}" in
+    --asset|--asset=*|--list-video-drivers) ;;
+    *) set -- --asset "$APPDIR/usr/share/dora-ssr/Assets" "$@" ;;
+esac
+exec "$APPDIR/usr/bin/dora-ssr" "$@"
