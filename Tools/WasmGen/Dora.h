@@ -4390,6 +4390,9 @@ singleton struct Cache
 	/// * `filenames` - The name of the file(s) to load. This can be a single string or a vector of strings.
 	/// * `handler` - A callback function that is invoked when the file is loaded.
 	static void loadAsync(string filename, function<void(bool success)> handler);
+	/// Loads one resource and calls handler with success and an owning version-1 JSON report.
+	/// Texture failures include stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED.
+	static void loadAsyncDetailed(string filename, function<void(bool success, string report)> handler);
 	/// Gets the Model3D or environment load state: "none", "loading", "ready", "failed", or "cancelled".
 	static string getLoadState(string filename);
 	/// Returns a version-1 JSON model diagnostic snapshot with state, paths, codes, severity, stages, texture context and messages.

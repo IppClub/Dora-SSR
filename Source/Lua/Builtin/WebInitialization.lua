@@ -221,6 +221,25 @@ if Dora.Cache then
 		end
 		return result
 	end
+	Cache.loadBatchAsync = function(self, files, handler)
+		local _, mainThread = coroutine.running()
+		assert(not mainThread, "Cache.loadBatchAsync should be run in a thread")
+		local results = {}
+		local total = #files
+		for i = 1, total do
+			local filename = files[i]
+			local done = false
+			self:loadAsyncDetailed(filename, function(success, report)
+				results[i] = {resourcePath = filename, success = success, report = report}
+				done = true
+			end)
+			-- Keep drawing between imports, including immediate cache hits.
+			wait(function() return done end)
+			if handler then handler(i / total) end
+		end
+		return results
+	end
+
 end
 
 Dora.Node.once = function(self, work)

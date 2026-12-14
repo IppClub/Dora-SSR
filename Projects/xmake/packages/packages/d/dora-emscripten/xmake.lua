@@ -43,7 +43,7 @@ package("dora-emscripten")
         local emsdk = path.join(installdir, "emsdk.py")
         os.vrunv(python.program, {emsdk, "install", version})
         os.vrunv(python.program, {emsdk, "activate", version})
-        package:addenv("EMSDK_PYTHON", python.program)
+        package:setenv("EMSDK_PYTHON", python.program)
 
         local exe = package:is_plat("windows") and ".exe" or ""
         local node_bindir = find_directory("bin", {path.join(installdir, "node", "**")})
@@ -56,7 +56,7 @@ package("dora-emscripten")
             local bundled_python = find_directory("*", path.join(installdir, "python"))
             if bundled_python then
                 bundled_python = path.relative(bundled_python, installdir)
-                package:addenv("EMSDK_PYTHON", path.join(bundled_python, "python" .. exe))
+                package:setenv("EMSDK_PYTHON", path.join(bundled_python, "python" .. exe))
             end
             local java = find_directory("*", path.join(installdir, "java"))
             if java then
@@ -66,7 +66,7 @@ package("dora-emscripten")
     end)
 
     on_test(function ()
-        local emcc = is_host("windows") and "emcc.bat" or "emcc"
+        local emcc = is_host("windows") and "emcc.exe" or "emcc"
         os.vrunv(emcc, {"--version"})
     end)
 package_end()

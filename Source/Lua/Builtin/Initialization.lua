@@ -510,6 +510,25 @@ do
 		return result
 	end
 
+	Cache.loadBatchAsync = function(self, files, handler)
+		local _, mainThread = coroutine.running()
+		assert(not mainThread, "Cache.loadBatchAsync should be run in a thread")
+		local results = {}
+		local count = 0
+		local total = #files
+		if total == 0 then return results end
+		for i = 1, total do
+			local filename = files[i]
+			self:loadAsyncDetailed(filename, function(success, report)
+				results[i] = {resourcePath = filename, success = success, report = report}
+				count = count + 1
+				if handler then handler(count / total) end
+			end)
+		end
+		wait(function() return count == total end)
+		return results
+	end
+
 	local RenderTarget = Dora.RenderTarget
 	local RenderTarget_saveAsync = RenderTarget.saveAsync
 	RenderTarget.saveAsync = function(self, filename)
