@@ -1,8 +1,7 @@
 local CLI = Dora.CLI
 local json = require("json")
 
-local defaultHost = "127.0.0.1"
-local defaultPort = 8866
+local serviceUrl = "http://127.0.0.1:8866"
 local defaultTimeout = 30
 
 local apiFiles = {
@@ -87,7 +86,7 @@ Commands:
 	rust run <target-path> [-p project]
 	rust upload <target-path> [-p project] [--run]
 
-Connection options: --host, --port, --timeout
+Local service: 127.0.0.1:8866. Connection option: --timeout
 JSON output: --json on build, buildrun, run, stop, status, log, and export
 
 Recursive builds honor .dora-no-build. An empty file or comments alone skip
@@ -142,7 +141,7 @@ Android options:
   --new-key <file.p12>      Generate and save a PKCS#12 signing key
 
 Set DORA_ANDROID_KEY_PASSWORD and choose exactly one signing key option.
-Connection options: --host (loopback only), --port, --timeout (default: 600)
+Connection option: --timeout (default: 600)
 ]]
 
 local function toolchainHelp(kind, action)
@@ -321,14 +320,6 @@ local function serverPath(path)
 	return CLI.absolute(path):gsub("\\", "/")
 end
 
-local function parseNumber(value, fallback)
-	value = tonumber(value)
-	if value == nil then
-		return fallback
-	end
-	return value
-end
-
 local function parseNumberList(value, option)
 	local result = {}
 	for part in tostring(value):gmatch("[^,]+") do
@@ -342,8 +333,6 @@ end
 
 local valueOptions = {
 	["-p"] = "project", ["--project"] = "project",
-	["--host"] = "host",
-	["--port"] = "port",
 	["--timeout"] = "timeout",
 	["-n"] = "logLines",
 	["-l"] = "language", ["--language"] = "language",
@@ -366,7 +355,6 @@ local flagOptions = {
 }
 
 local numberOptions = {
-	port = true,
 	timeout = true,
 	logLines = true,
 	startLine = true,
@@ -386,8 +374,6 @@ end
 local function parseOptionsExact(args, index, extra)
 	local configuredTimeout = tonumber(CLI.env("DORA_TIMEOUT", ""))
 	local options = {
-		host = CLI.env("DORA_HOST", defaultHost),
-		port = parseNumber(CLI.env("DORA_PORT", tostring(defaultPort)), defaultPort),
 		timeout = configuredTimeout or defaultTimeout,
 		timeoutProvided = configuredTimeout ~= nil,
 		project = CLI.absolute(CLI.env("DORA_PROJECT", CLI.cwd())),
@@ -489,20 +475,12 @@ local function typescriptRootFor(project, target, targetIsDir)
 	return projectRootFor(project, target, targetIsDir)
 end
 
-local function baseUrl(options)
-	return "http://" .. options.host .. ":" .. tostring(options.port)
-end
-
-local function isLocalHost(host)
-	return host == "127.0.0.1" or host == "localhost" or host == "::1"
-end
-
 local function tryPostJson(options, path, data, timeout)
 	local body = json.encode(data or {})
-	local res = CLI.http("POST", baseUrl(options) .. path, {["Content-Type"] = "application/json", ["Sec-Fetch-Site"] = "same-origin"}, body, timeout or options.timeout)
+	local res = CLI.http("POST", serviceUrl .. path, {["Content-Type"] = "application/json", ["Sec-Fetch-Site"] = "same-origin"}, body, timeout or options.timeout)
 	if res.netStatus ~= 0 or res.statusCode < 200 or res.statusCode >= 300 then
 		local code = (res.netStatus ~= 0) and "DORA_SERVICE_UNAVAILABLE" or "HTTP_ERROR"
-		return nil, ("Request failed: %s%s (network=%s, http=%d)"):format(baseUrl(options), path, res.netStatusName, res.statusCode), code
+		return nil, ("Request failed: %s%s (network=%s, http=%d)"):format(serviceUrl, path, res.netStatusName, res.statusCode), code
 	end
 	local ok, decoded, err = pcall(json.decode, res.body)
 	if not ok or type(decoded) ~= "table" then
@@ -788,7 +766,7 @@ local function runBuild(options)
 			if CLI.isDir(target) then
 				buildDirectory(options, project, target)
 			else
-				if isLocalHost(options.host) and not CLI.isFile(target) then
+				if not CLI.isFile(target) then
 					fail("Build file does not exist: " .. target, "INVALID_TARGET")
 				end
 				local kind = options.lang == "all" and inferBuildKind(project, target) or options.lang
@@ -926,7 +904,6 @@ local function runExport(options, format)
 	if not format then invalidArgument("Missing export format.") end
 	local web = format == "html" or format == "http"
 	if not web and format ~= "windows" and format ~= "android" then invalidArgument("Unsupported export format: " .. format) end
-	if not isLocalHost(options.host) then invalidArgument("Export requires a local Dora service") end
 	local project = ensureProject(options)
 	local signing, newKey, key
 	if format == "android" then
@@ -1305,7 +1282,7 @@ end
 
 local function runStatus(options)
 	if options.fix then invalidArgument("Use doctor --fix to repair the service.") end
-	printText(options, "Checking Dora SSR service at " .. baseUrl(options) .. "...")
+	printText(options, "Checking Dora SSR service at " .. serviceUrl .. "...")
 	local doc, err, code = tryPostJson(options, "/status", {}, math.min(options.timeout, 2))
 	if doc == nil then
 		printText(options, "Native engine: no")
@@ -1324,15 +1301,12 @@ local function runDoctor(options, diagnose)
 		printDoctorCliContext(options)
 		printDoctorProject(options)
 	end
-	print("Checking Dora SSR service at " .. baseUrl(options) .. "...")
+	print("Checking Dora SSR service at " .. serviceUrl .. "...")
 	local doc, err = tryPostJson(options, "/status", {}, math.min(options.timeout, 2))
 	local nativeStarted = false
 	if doc == nil then
 		print("Native engine: no")
 		if options.fix and diagnose then
-			if not isLocalHost(options.host) then
-				fail("doctor --fix can only start a local Dora service. Use --host 127.0.0.1 or start the native engine manually.")
-			end
 			print("Starting native Dora engine...")
 			local result = startNativeEngine()
 			if result ~= 0 then
@@ -1364,9 +1338,6 @@ local function runDoctor(options, diagnose)
 	end
 	if options.fix then
 		if not doc.webIDEConnected then
-			if not isLocalHost(options.host) then
-				fail("doctor --fix can only open Web IDE for a local Dora service. Use --host 127.0.0.1 or open the Web IDE URL manually.")
-			end
 			local fixed = postJson(options, "/doctor/fix", {openWebIDE = true, waitSeconds = 3})
 			expectSuccess(fixed, "Doctor fix failed.")
 			if nativeStarted then
@@ -1519,7 +1490,7 @@ local function uploadFile(options, file, targetPath)
 	print("Uploading .wasm file...")
 	local res = CLI.http(
 		"POST",
-		baseUrl(options) .. "/upload?path=" .. urlEncode(targetPath),
+		serviceUrl .. "/upload?path=" .. urlEncode(targetPath),
 		{["Content-Type"] = "multipart/form-data; boundary=" .. boundary, ["Sec-Fetch-Site"] = "same-origin"},
 		body,
 		options.timeout)
@@ -1621,9 +1592,6 @@ local function runNativeCommand(args, command, handler)
 	local ok, result = pcall(function()
 		options = parseOptionsExact(args, index, extra)
 		options.json = jsonOutput
-		local port = math.tointeger(options.port)
-		if not port or port < 1 or port > 65535 then invalidArgument("--port expects an integer from 1 to 65535") end
-		options.port = port
 		if not (options.timeout >= 0 and options.timeout <= 0xffffffff / 1000) then
 			invalidArgument("--timeout expects a non-negative number of seconds that fits in the HTTP timeout")
 		end

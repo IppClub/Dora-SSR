@@ -19,10 +19,18 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 NS_DORA_BEGIN
 
+static bool isSyntheticMouseTouch(const SDL_Event& event) {
+	const uint32_t source = Touch::getSource();
+	return (source & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch
+		&& event.tfinger.touchID == SDL_MOUSE_TOUCHID;
+}
+
 /* Touch */
 
+// X11 can deliver mouse buttons without synthetic finger events. Accept both
+// native sources and filter SDL's synthetic counterparts in NodeTouchHandler.
 uint32_t Touch::_source =
-#if BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_EMSCRIPTEN || BX_PLATFORM_LINUX
 	Touch::FromMouseAndTouch;
 #elif BX_PLATFORM_OSX
 	Touch::FromMouse;
@@ -138,21 +146,20 @@ bool NodeTouchHandler::handle(const SDL_Event& event) {
 	Ref<Node> targetGuard(_target.get());
 	if (!isTargetActive()) return false;
 	switch (event.type) {
-		case SDL_MOUSEBUTTONUP:
-		case SDL_FINGERUP:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_FINGER_CANCELED:
+		case SDL_EVENT_FINGER_UP:
 			return up(event) && isSwallowTouches();
-		case SDL_MOUSEBUTTONDOWN:
-		case SDL_FINGERDOWN:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_FINGER_DOWN:
 			return down(event) && isSwallowTouches();
-		case SDL_MOUSEMOTION:
+		case SDL_EVENT_MOUSE_MOTION:
 			mouseMove(event);
 			return move(event) && isSwallowTouches();
-		case SDL_FINGERMOTION:
+		case SDL_EVENT_FINGER_MOTION:
 			return move(event) && isSwallowTouches();
-		case SDL_MOUSEWHEEL:
+		case SDL_EVENT_MOUSE_WHEEL:
 			return wheel(event) && isSwallowMouseWheel();
-		case SDL_MULTIGESTURE:
-			return gesture(event) && isSwallowTouches();
 	}
 	return false;
 }
@@ -167,14 +174,14 @@ void NodeTouchHandler::clearTouches() {
 	_availableTouchIds = {};
 }
 
-Touch* NodeTouchHandler::alloc(SDL_FingerID fingerId) {
-	auto it = _touchMap.find(fingerId);
+Touch* NodeTouchHandler::alloc(TouchKey key) {
+	auto it = _touchMap.find(key);
 	if (it != _touchMap.end()) {
 		return it->second;
 	}
 	if (_availableTouchIds.empty()) {
 		Touch* touch = Touch::create(s_cast<int>(_touchMap.size()));
-		_touchMap[fingerId] = touch;
+		_touchMap[key] = touch;
 		if (_touchMap.size() == 1) {
 			touch->_flags.setOn(Touch::IsFirst);
 		}
@@ -182,7 +189,7 @@ Touch* NodeTouchHandler::alloc(SDL_FingerID fingerId) {
 	} else {
 		int touchId = _availableTouchIds.top();
 		Touch* touch = Touch::create(touchId);
-		_touchMap[fingerId] = touch;
+		_touchMap[key] = touch;
 		if (_touchMap.size() == 1) {
 			touch->_flags.setOn(Touch::IsFirst);
 		}
@@ -191,16 +198,16 @@ Touch* NodeTouchHandler::alloc(SDL_FingerID fingerId) {
 	}
 }
 
-Touch* NodeTouchHandler::get(SDL_FingerID fingerId) {
-	auto it = _touchMap.find(fingerId);
+Touch* NodeTouchHandler::get(TouchKey key) {
+	auto it = _touchMap.find(key);
 	if (it != _touchMap.end()) {
 		return it->second;
 	}
 	return nullptr;
 }
 
-void NodeTouchHandler::collect(SDL_FingerID fingerId) {
-	auto it = _touchMap.find(fingerId);
+void NodeTouchHandler::collect(TouchKey key) {
+	auto it = _touchMap.find(key);
 	if (it != _touchMap.end()) {
 		_availableTouchIds.push(it->second->_id);
 		_touchMap.erase(it);
@@ -269,24 +276,25 @@ Vec2 NodeTouchHandler::getPos(const Vec3& winPos) {
 Vec2 NodeTouchHandler::getViewPos(const SDL_Event& event) {
 	Vec2 pos{-1.0f, -1.0f};
 	switch (event.type) {
-		case SDL_MOUSEBUTTONUP:
-		case SDL_MOUSEBUTTONDOWN: {
+		case SDL_EVENT_MOUSE_BUTTON_UP:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN: {
 			Size size = SharedApplication.getWinSize();
 			Vec2 ratio = {s_cast<float>(event.button.x) / size.width, 1.0f - s_cast<float>(event.button.y) / size.height};
 			Vec2 winPos = ratio * SharedView.getSize();
 			pos = winPos;
 			break;
 		}
-		case SDL_MOUSEMOTION: {
+		case SDL_EVENT_MOUSE_MOTION: {
 			Size size = SharedApplication.getWinSize();
 			Vec2 ratio = {s_cast<float>(event.motion.x) / size.width, 1.0f - s_cast<float>(event.motion.y) / size.height};
 			Vec2 winPos = ratio * SharedView.getSize();
 			pos = winPos;
 			break;
 		}
-		case SDL_FINGERUP:
-		case SDL_FINGERDOWN:
-		case SDL_FINGERMOTION: {
+		case SDL_EVENT_FINGER_CANCELED:
+		case SDL_EVENT_FINGER_UP:
+		case SDL_EVENT_FINGER_DOWN:
+		case SDL_EVENT_FINGER_MOTION: {
 			Size size = SharedView.getSize();
 			Vec2 ratio{event.tfinger.x, 1.0f - event.tfinger.y};
 			pos = {ratio.x * size.width, ratio.y * size.height};
@@ -303,33 +311,32 @@ Vec2 NodeTouchHandler::getPos(const SDL_Event& event) {
 
 bool NodeTouchHandler::down(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
-	int64_t id = 0;
+	TouchKey key{};
 	switch (event.type) {
-		case SDL_MOUSEBUTTONDOWN:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
 			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.button.which == SDL_TOUCH_MOUSEID) return false;
 			if ((Touch::getSource() & Touch::FromMouse) == 0) return false;
-			id = INT64_MAX;
 			break;
-		case SDL_FINGERDOWN:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+		case SDL_EVENT_FINGER_DOWN:
+			if (isSyntheticMouseTouch(event)) return false;
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
-			id = event.tfinger.fingerId;
+			key = {event.tfinger.touchID, event.tfinger.fingerID};
 			break;
 		default:
 			return false;
 	}
-	const auto touch = filterTap(event, id);
+	const auto touch = filterTap(event, key);
 	if (isTargetActive() && touch->isEnabled()) {
 		_target->emit("TapBegan"_slice, touch.get());
 	}
 	return touch->isEnabled();
 }
 
-Ref<Touch> NodeTouchHandler::filterTap(const SDL_Event& event, int64_t id) {
+Ref<Touch> NodeTouchHandler::filterTap(const SDL_Event& event, TouchKey key) {
 	Vec2 viewPos = getViewPos(event);
 	Vec2 pos = getPos({viewPos.x, viewPos.y, 0.0f});
-	Ref<Touch> touch(alloc(id));
-	if (event.type == SDL_MOUSEBUTTONDOWN) {
+	Ref<Touch> touch(alloc(key));
+	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN) {
 		touch->_fromMouse = true;
 		touch->_clickCount = event.button.clicks;
 		switch (event.button.button) {
@@ -356,26 +363,26 @@ Ref<Touch> NodeTouchHandler::filterTap(const SDL_Event& event, int64_t id) {
 
 bool NodeTouchHandler::up(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
-	int64_t id = 0;
+	TouchKey key{};
 	switch (event.type) {
-		case SDL_MOUSEBUTTONUP:
+		case SDL_EVENT_MOUSE_BUTTON_UP:
 			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.button.which == SDL_TOUCH_MOUSEID) return false;
 			if ((Touch::getSource() & Touch::FromMouse) == 0) return false;
-			id = INT64_MAX;
 			break;
-		case SDL_FINGERUP:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+		case SDL_EVENT_FINGER_CANCELED:
+		case SDL_EVENT_FINGER_UP:
+			if (isSyntheticMouseTouch(event)) return false;
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
-			id = event.tfinger.fingerId;
+			key = {event.tfinger.touchID, event.tfinger.fingerID};
 			break;
 		default:
 			return false;
 	}
-	return finishTap(event, id);
+	return finishTap(event, key);
 }
 
-bool NodeTouchHandler::finishTap(const SDL_Event& event, int64_t id) {
-	Touch* touch = get(id);
+bool NodeTouchHandler::finishTap(const SDL_Event& event, TouchKey key) {
+	Touch* touch = get(key);
 	Ref<Touch> touchGuard(touch);
 	if (touch) {
 		if (touch->isEnabled()) {
@@ -389,14 +396,14 @@ bool NodeTouchHandler::finishTap(const SDL_Event& event, int64_t id) {
 			touch->_worldLocation = _target->convertToWorldSpace(pos);
 			if (touch->_flags.isOn(Touch::Selected)) {
 				_target->emit("TapEnded"_slice, touch);
-				if (isTargetActive() && touch->isEnabled()) {
+				if (event.type != SDL_EVENT_FINGER_CANCELED && isTargetActive() && touch->isEnabled()) {
 					_target->emit("Tapped"_slice, touch);
 				}
 			}
-			collect(id);
+			collect(key);
 			return true;
 		}
-		collect(id);
+		collect(key);
 	}
 	return false;
 }
@@ -405,15 +412,15 @@ bool NodeTouchHandler::move(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
 	Touch* touch = nullptr;
 	switch (event.type) {
-		case SDL_MOUSEMOTION:
+		case SDL_EVENT_MOUSE_MOTION:
 			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.motion.which == SDL_TOUCH_MOUSEID) return false;
 			if ((Touch::getSource() & Touch::FromMouse) == 0) return false;
-			touch = get(INT64_MAX);
+			touch = get({0, 0});
 			break;
-		case SDL_FINGERMOTION:
-			if ((Touch::getSource() & Touch::FromMouseAndTouch) == Touch::FromMouseAndTouch && event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
+		case SDL_EVENT_FINGER_MOTION:
+			if (isSyntheticMouseTouch(event)) return false;
 			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
-			touch = get(event.tfinger.fingerId);
+			touch = get({event.tfinger.touchID, event.tfinger.fingerID});
 			break;
 		default:
 			return false;
@@ -480,10 +487,8 @@ void NodeTouchHandler::mouseMove(const SDL_Event& event) {
 
 bool NodeTouchHandler::wheel(const SDL_Event& event) {
 	if (!isTargetActive()) return false;
-	int x, y;
-	SDL_GetMouseState(&x, &y);
 	Size size = SharedApplication.getWinSize();
-	Vec2 ratio = {s_cast<float>(x) / size.width, 1.0f - s_cast<float>(y) / size.height};
+	Vec2 ratio = {event.wheel.mouse_x / size.width, 1.0f - event.wheel.mouse_y / size.height};
 	Vec2 winPos = ratio * SharedView.getSize();
 	Vec2 pos = getPos({winPos.x, winPos.y, 0.0f});
 	if (_target->getSize() != Size::zero && Rect(Vec2::zero, _target->getSize()).containsPoint(pos)) {
@@ -493,16 +498,14 @@ bool NodeTouchHandler::wheel(const SDL_Event& event) {
 	return false;
 }
 
-bool NodeTouchHandler::gesture(const SDL_Event& event) {
+bool NodeTouchHandler::gesture(const Gesture& event) {
+	Ref<Node> targetGuard(_target.get());
 	if (!isTargetActive()) return false;
-	Vec2 ratio{event.mgesture.x, 1.0f - event.mgesture.y};
-	Vec2 pos = ratio * SharedView.getSize();
-	pos = getPos({pos.x, pos.y, 0.0f});
-	if (_target->getSize() == Size::zero || Rect(Vec2::zero, _target->getSize()).containsPoint(pos)) {
-		_target->emit("Gesture"_slice, pos, event.mgesture.numFingers, event.mgesture.dDist, ktm::degrees(event.mgesture.dTheta));
-		return true;
-	}
-	return false;
+	Vec2 viewPos = event.center * SharedView.getSize();
+	Vec2 pos = getPos({viewPos.x, viewPos.y, 0.0f});
+	if (_target->getSize() != Size::zero && !Rect(Vec2::zero, _target->getSize()).containsPoint(pos)) return false;
+	_target->emit("Gesture"_slice, pos, event.numFingers, event.deltaDist, event.deltaAngle);
+	return isSwallowTouches();
 }
 
 /* UITouchHandler */
@@ -573,10 +576,10 @@ void UITouchHandler::clear() {
 
 bool UITouchHandler::handle(const SDL_Event& event) {
 	switch (event.type) {
-		case SDL_MOUSEBUTTONDOWN:
-		case SDL_FINGERDOWN:
+		case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		case SDL_EVENT_FINGER_DOWN:
 			return _touchSwallowed;
-		case SDL_MOUSEWHEEL:
+		case SDL_EVENT_MOUSE_WHEEL:
 			return _wheelSwallowed;
 	}
 	return false;
@@ -584,23 +587,23 @@ bool UITouchHandler::handle(const SDL_Event& event) {
 
 void UITouchHandler::handleEvent(const SDL_Event& event) {
 	switch (event.type) {
-		case SDL_MOUSEWHEEL: {
+		case SDL_EVENT_MOUSE_WHEEL: {
 			_mouseWheel = Vec2{s_cast<float>(event.wheel.x), s_cast<float>(event.wheel.y)};
 			break;
 		}
-		case SDL_MOUSEBUTTONDOWN: {
+		case SDL_EVENT_MOUSE_BUTTON_DOWN: {
 			if (event.button.button == SDL_BUTTON_LEFT) _leftButtonPressed = true;
 			if (event.button.button == SDL_BUTTON_RIGHT) _rightButtonPressed = true;
 			if (event.button.button == SDL_BUTTON_MIDDLE) _middleButtonPressed = true;
 			break;
 		}
-		case SDL_MOUSEBUTTONUP: {
+		case SDL_EVENT_MOUSE_BUTTON_UP: {
 			if (event.button.button == SDL_BUTTON_LEFT) _leftButtonPressed = false;
 			if (event.button.button == SDL_BUTTON_RIGHT) _rightButtonPressed = false;
 			if (event.button.button == SDL_BUTTON_MIDDLE) _middleButtonPressed = false;
 			break;
 		}
-		case SDL_MOUSEMOTION: {
+		case SDL_EVENT_MOUSE_MOTION: {
 			Size visualSize = SharedApplication.getVisualSize();
 			Size winSize = SharedApplication.getWinSize();
 			_mouseDelta += Vec2{
@@ -617,15 +620,53 @@ void UITouchHandler::handleEvent(const SDL_Event& event) {
 /* TouchDispatcher */
 
 void TouchDispatcher::add(const SDL_Event& event) {
-	// SDL does not guarantee that a window receives the button-up event after
-	// the pointer leaves it. Capture mouse drags at the dispatcher boundary so
-	// every NodeTouchHandler can finish its active touch and emit TapEnded.
-	if (event.type == SDL_MOUSEBUTTONDOWN) {
-		SDL_CaptureMouse(SDL_TRUE);
-	} else if (event.type == SDL_MOUSEBUTTONUP) {
-		SDL_CaptureMouse(SDL_FALSE);
-	}
+	// SDL3 automatically captures mouse drags on its video thread. Windows
+	// rejects explicit SDL_CaptureMouse calls from this logic thread.
 	_events.push_back(event);
+
+	// SDL3 no longer synthesizes SDL_MULTIGESTURE. Keep gestures separate from
+	// the motion that caused them so each event can be swallowed independently.
+	// These endpoints also exist in Emscripten's SDL 3.4 port.
+	if (event.type < SDL_EVENT_FINGER_DOWN || event.type > SDL_EVENT_FINGER_CANCELED) return;
+	const auto& finger = event.tfinger;
+	// Cocoa also labels trackpad fingers as SDL_MOUSE_TOUCHID, but sends
+	// them without a window. Only skip window-bound mouse emulation.
+	if (finger.touchID == SDL_MOUSE_TOUCHID && finger.windowID != 0) return;
+	Vec2 point{finger.x, finger.y};
+	if (event.type == SDL_EVENT_FINGER_DOWN) {
+		_fingers[finger.touchID][finger.fingerID] = point;
+		return;
+	}
+	auto device = _fingers.find(finger.touchID);
+	if (device == _fingers.end()) return;
+	auto& fingers = device->second;
+	if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
+		fingers.erase(finger.fingerID);
+		if (fingers.empty()) _fingers.erase(device);
+		return;
+	}
+	auto moving = fingers.find(finger.fingerID);
+	if (moving == fingers.end()) return;
+	const Vec2 previous = moving->second;
+	moving->second = point;
+	if (fingers.size() < 2) return;
+
+	// Use SDL2's normalized, top-down coordinates for the radial and angular
+	// deltas. Only the centroid sent to the node uses Dora's bottom-up Y axis.
+	Vec2 center = Vec2::zero;
+	for (const auto& entry : fingers) center += entry.second;
+	const auto count = s_cast<float>(fingers.size());
+	center /= count;
+	const Vec2 oldCenter = center - (point - previous) / count;
+	const Vec2 before = previous - oldCenter;
+	const Vec2 after = point - center;
+	const float oldRadius = before.length();
+	const float radius = after.length();
+	const float angle = oldRadius > 0 && radius > 0
+		? std::atan2(before.x * after.y - before.y * after.x, before.dot(after)) : 0.0f;
+	_events.emplace_back(TouchHandler::Gesture{
+		{center.x, 1.0f - center.y}, s_cast<uint16_t>(fingers.size()),
+		oldRadius > 0 ? radius - oldRadius : 0.0f, ktm::degrees(angle)});
 }
 
 void TouchDispatcher::add(const std::weak_ptr<TouchHandler>& handler) {
@@ -640,9 +681,12 @@ void TouchDispatcher::dispatch() {
 	if (!_events.empty() && !_handlers.empty()) {
 		for (auto it = _handlers.rbegin(); it != _handlers.rend(); ++it) {
 			auto handler = it->lock();
+			if (!handler) continue;
 			for (auto eit = _events.begin(); eit != _events.end();) {
-				auto e = std::any_cast<SDL_Event>(&(*eit));
-				if (handler && handler->handle(*e)) {
+				auto e = std::any_cast<SDL_Event>(&*eit);
+				const bool swallowed = e ? handler->handle(*e)
+				                         : handler->gesture(std::any_cast<const TouchHandler::Gesture&>(*eit));
+				if (swallowed) {
 					eit = _events.erase(eit);
 				} else {
 					++eit;

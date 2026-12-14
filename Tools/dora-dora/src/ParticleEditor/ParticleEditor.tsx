@@ -31,7 +31,14 @@ export default memo(function ParticleEditor(props: ParticleEditorProps) {
 	const { t } = useTranslation();
 	const [loadState, setLoadState] = useState<ParticleLoadResult | null>(null);
 	const [texture, setTexture] = useState<ParticleResourceResult>({ source: "default", label: "default particle texture" });
-	const [textureResourceBasePath, setTextureResourceBasePath] = useState(resourceBasePath);
+	const [textureDirectory, setTextureDirectory] = useState<{
+		filePath: string;
+		resourceBasePath: string;
+		path: string;
+	}>();
+	const textureResourceBasePath = textureDirectory?.filePath === filePath && textureDirectory.resourceBasePath === resourceBasePath
+		? textureDirectory.path
+		: undefined;
 	const [undoStack, setUndoStack] = useState<ParticleDocument[]>([]);
 	const [redoStack, setRedoStack] = useState<ParticleDocument[]>([]);
 	const loadStateRef = useRef<ParticleLoadResult | null>(null);
@@ -44,12 +51,13 @@ export default memo(function ParticleEditor(props: ParticleEditorProps) {
 
 	useEffect(() => {
 		let cancelled = false;
+		const resolveTextureDirectory = (path: string) => {
+			if (!cancelled) setTextureDirectory({ filePath, resourceBasePath, path });
+		};
 		Service.projectRoot({ path: filePath, isDir: false }).then((response) => {
-			if (!cancelled) {
-				setTextureResourceBasePath(response.success && response.found && response.projectRoot ? response.projectRoot : resourceBasePath);
-			}
+			resolveTextureDirectory(response.success && response.found && response.projectRoot ? response.projectRoot : resourceBasePath);
 		}).catch(() => {
-			if (!cancelled) setTextureResourceBasePath(resourceBasePath);
+			resolveTextureDirectory(resourceBasePath);
 		});
 		return () => {
 			cancelled = true;
@@ -74,7 +82,7 @@ export default memo(function ParticleEditor(props: ParticleEditorProps) {
 
 	useEffect(() => {
 		const document = loadStateRef.current?.document;
-		if (!document) return;
+		if (!document || textureResourceBasePath === undefined) return;
 		let cancelled = false;
 		let objectUrl: string | undefined;
 		loadParticleTexture(
@@ -220,7 +228,7 @@ export default memo(function ParticleEditor(props: ParticleEditorProps) {
 						document={loadState.document}
 						width={width}
 						height={height - (loadState.diagnostics.some((item) => item.severity === "error") ? 92 : 0)}
-						resourceBasePath={textureResourceBasePath}
+						resourceBasePath={textureResourceBasePath ?? resourceBasePath}
 						servedResourceBasePath={resourceBasePath}
 						active={active}
 						readOnly={readOnly}

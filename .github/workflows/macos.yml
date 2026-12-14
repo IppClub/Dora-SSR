@@ -61,6 +61,11 @@ jobs:
           xmake --version
           xmake f -y -p macosx -a "$(uname -m)" -m debug
           xmake build Dora
+      - name: Test XRT kqueue timers and CLI connection failures
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          xmake test-suite --case=test_xrt_kqueue_timers
+          xmake test-suite --case=test_http_connection_failure -- --engine "build/macosx/$(uname -m)/debug/Dora"
       - name: Test incremental macOS application identity and resources
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: xmake test-suite --case=test_macos_bundle -- --bundle "build/macosx/$(uname -m)/debug/Dora.app"

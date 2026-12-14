@@ -105,9 +105,11 @@ private:
 	static constexpr int AuthTokenTTLSeconds = 12 * 60 * 60;
 	static constexpr int AuthSignatureTTLSeconds = 60;
 	std::unordered_map<std::string, std::chrono::steady_clock::time_point> _authNonces;
-	std::mutex _authNonceMutex;
-	bool isAuthorized(const Request& req);
-	bool isTokenValid(const std::string& token);
+	std::mutex _authMutex;
+	bool isAuthorized(const Request& req, std::string* staticToken = nullptr);
+	bool rememberAuthNonce(const std::string& nonce);
+	bool isStaticAuthorized(const Request& req);
+	std::string makeStaticToken(const Request& req) const;
 	bool isWebSocketAuthorized(const std::string& resource);
 	std::list<Service> _posts;
 	std::list<Service> _gets;

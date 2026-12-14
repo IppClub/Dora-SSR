@@ -9,11 +9,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 #if BX_PLATFORM_WINDOWS && !defined(__MINGW32__)
 #include "Basic/Application.h"
-#include "Basic/IDEInput.h"
 #include "Basic/Content.h"
+#include "Basic/IDEInput.h"
 #include "Event/Event.h"
 #include "SDL.h"
-#include "SDL_syswm.h"
 // The engine's lean Windows headers do not expose MIDL's interface macro.
 #pragma push_macro("interface")
 #ifndef interface
@@ -76,14 +75,12 @@ void Application::setCompilerWebView(const std::string& path, bool enabled) {
 		compilerFailure("WebView2 Runtime is not installed. Install Microsoft Evergreen WebView2 Runtime or connect Web IDE.");
 		return;
 	}
-	SDL_SysWMinfo info;
-	SDL_VERSION(&info.version);
-	if (!SDL_GetWindowWMInfo(_sdlWindow, &info)) {
+	const HWND parent = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+	if (!parent) {
 		closeCompilerWebView();
 		compilerFailure("Cannot find compiler WebView2 host window");
 		return;
 	}
-	const HWND parent = info.info.win.window;
 	// Workspace paths may point at network shares. WebView2's user data stays
 	// in the local application profile independently of the current project.
 	const auto profile = (std::filesystem::u8path(SharedContent.getAppPath()) / "compiler-webview2").wstring();
@@ -162,6 +159,7 @@ namespace {
 HWND ideWindow = nullptr, ideHandle = nullptr, ideMenu = nullptr, ideStatus = nullptr;
 WNDPROC ideOriginalProc = nullptr;
 bool ideVisible = false;
+bool ideHandleHovered = false;
 bool ideRestoreClipChildren = false;
 bool ideToggleHeld = false;
 uint64_t ideSwitchSerial = 0;
@@ -188,8 +186,8 @@ UINT ideWindowDPI(HWND window) {
 }
 const wchar_t* ideHandleText() { return ideVisible ? L"M\nE\nN\nU" : L"I\nD\nE"; }
 HFONT ideHandleFont(UINT dpi) {
- return CreateFontW(-MulDiv(8, dpi, 96),0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,
-  OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+	return CreateFontW(-MulDiv(11, dpi, 96), 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
+		OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, L"Segoe UI");
 }
 RECT ideHandleTextBounds(HDC dc) {
  RECT text{};
@@ -231,10 +229,10 @@ void ideLayout() {
  HDC dc = GetDC(ideHandle);
  HFONT handleFont = ideHandleFont(dpi);
  HGDIOBJ previousFont = SelectObject(dc, handleFont);
- const int handleHeight = ideHandleTextBounds(dc).bottom + dip(12);
+ const int handleHeight = ideHandleTextBounds(dc).bottom + dip(20);
  SelectObject(dc, previousFont); DeleteObject(handleFont); ReleaseDC(ideHandle, dc);
- SetWindowPos(ideHandle, HWND_TOP, visible.left, (visible.top + visible.bottom - handleHeight) / 2, dip(20), handleHeight, SWP_NOACTIVATE);
- SetWindowPos(ideMenu, HWND_TOP, std::min(visible.left + dip(22), std::max(visible.left, visible.right - dip(94))), (visible.top + visible.bottom - dip(24 + 46 * rows)) / 2, dip(94), dip(24 + 46 * rows), SWP_NOACTIVATE);
+ SetWindowPos(ideHandle, HWND_TOP, visible.left, (visible.top + visible.bottom - handleHeight) / 2, dip(28), handleHeight, SWP_NOACTIVATE);
+ SetWindowPos(ideMenu, HWND_TOP, std::min(visible.left + dip(30), std::max(visible.left, visible.right - dip(94))), (visible.top + visible.bottom - dip(24 + 46 * rows)) / 2, dip(94), dip(24 + 46 * rows), SWP_NOACTIVATE);
  SetWindowPos(ideStatus, HWND_TOP, dip(24), dip(12), std::max(1L, bounds.right - dip(48)), dip(32), SWP_NOACTIVATE);
  if (ideFont) DeleteObject(ideFont);
  ideFont = CreateFontW(-dip(12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
@@ -256,9 +254,12 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
   case WM_PAINT: {
    PAINTSTRUCT paint; HDC dc = BeginPaint(window, &paint);
    RECT bounds; GetClientRect(window, &bounds);
-   HBRUSH background = CreateSolidBrush(RGB(43, 43, 43));
+   HBRUSH background = CreateSolidBrush(menu			   ? RGB(43, 43, 43)
+										: ideHandleHovered ? RGB(255, 209, 106)
+														   : RGB(250, 192, 61));
    FillRect(dc, &bounds, background); DeleteObject(background);
-   SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(242, 242, 242));
+   SetBkMode(dc, TRANSPARENT);
+   SetTextColor(dc, menu ? RGB(242, 242, 242) : RGB(22, 22, 22));
    HFONT font = menu ? ideFont : ideHandleFont(dpi);
    HGDIOBJ previous = SelectObject(dc, font);
    if (!menu) {
@@ -279,6 +280,20 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
    SelectObject(dc, previous); if (!menu) DeleteObject(font);
    EndPaint(window, &paint); return 0;
   }
+  case WM_MOUSEMOVE:
+	  if (!menu && !ideHandleHovered) {
+		  ideHandleHovered = true;
+		  TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE, window, 0};
+		  TrackMouseEvent(&tracking);
+		  InvalidateRect(window, nullptr, FALSE);
+	  }
+	  return 0;
+  case WM_MOUSELEAVE:
+	  if (!menu) {
+		  ideHandleHovered = false;
+		  InvalidateRect(window, nullptr, FALSE);
+	  }
+	  return 0;
   case WM_LBUTTONUP:
    if (!menu) {
     if (!ideVisible) Dora::Singleton<Dora::Application>::shared().setIDEWebView("show");
@@ -496,9 +511,11 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 	if (!ideWindow) {
 		if (FAILED(CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED))) { ideState("failed", "Cannot initialize Web IDE on the window STA thread"); return; }
 		ideCOM = true;
-  SDL_SysWMinfo info; SDL_VERSION(&info.version);
-  if (!SDL_GetWindowWMInfo(_sdlWindow, &info)) { closeIDEWebView(); return; }
-  ideWindow = info.info.win.window;
+		ideWindow = static_cast<HWND>(SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr));
+		if (!ideWindow) {
+			closeIDEWebView();
+			return;
+		}
 		if (bgfx::getRendererType() == bgfx::RendererType::OpenGL) {
 			const auto style = GetWindowLongPtrW(ideWindow, GWL_STYLE);
 			// WGL must update the parent drawable even while WebView2 covers it.
@@ -521,7 +538,8 @@ void Application::setIDEWebView(const std::string& requestedAction) {
    ideState("failed", "Cannot create Web IDE switching controls: " + std::to_string(overlayError));
    return;
   }
-  SetLayeredWindowAttributes(ideHandle,0,61,LWA_ALPHA);
+  ideHandleHovered = false;
+  SetLayeredWindowAttributes(ideHandle, 0, 240, LWA_ALPHA);
   SetLayeredWindowAttributes(ideMenu,0,224,LWA_ALPHA);
   ideStatus = CreateWindowW(L"STATIC",L"",WS_CHILD,24,12,400,32,ideWindow,nullptr,type.hInstance,nullptr);
   ideLayout();

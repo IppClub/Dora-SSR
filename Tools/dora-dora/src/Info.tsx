@@ -16,6 +16,7 @@ interface BasicInfo {
 	debugging?: boolean;
 	webProfiler: boolean;
 	drawerWidth: number;
+	localAccess: boolean;
 	webIDETourCompleted: boolean;
 };
 

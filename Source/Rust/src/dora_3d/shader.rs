@@ -2,6 +2,7 @@ use super::light3d::DrawLights;
 use super::material::{self, MaterialType};
 use super::mesh;
 use super::profile3d;
+use super::renderer3d::ViewRenderState;
 use super::texture;
 use super::types::{mat4_to_bgfx_array, Aabb, Mat4, Vec3, Vec4};
 use super::{next_handle, Dora3DHandle};
@@ -1647,8 +1648,8 @@ fn choose_program(
 	.unwrap_or(state.programs.lambert)
 }
 
-fn apply_material_or_default(material_handle: Dora3DHandle) {
-	if material::apply(material_handle) {
+fn apply_material_or_default(material_handle: Dora3DHandle, flip_winding: bool) {
+	if material::apply(material_handle, flip_winding) {
 		return;
 	}
 	let state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
@@ -1712,6 +1713,7 @@ pub fn program_index(material_handle: Dora3DHandle) -> u16 {
 }
 
 pub struct ViewDrawUniforms {
+	flip_winding: bool,
 	camera_proj: [f32; 16],
 	uv_inversed: [f32; 4],
 	view_pos: [f32; 4],
@@ -1739,6 +1741,7 @@ impl ViewDrawUniforms {
 	) -> Self {
 		let fog = render_options.fog;
 		Self {
+			flip_winding: false,
 			camera_proj: mat4_to_bgfx_array(view_proj),
 			uv_inversed: UV_INVERSED,
 			view_pos: [view_pos.x, view_pos.y, view_pos.z, 0.0],
@@ -1793,15 +1796,15 @@ fn set_combined_view_transform(view_id: bgfx_sys::bgfx_view_id_t, camera_proj: &
 
 pub fn prepare_view_uniforms(
 	view_id: bgfx_sys::bgfx_view_id_t,
-	view_proj: &Mat4,
-	view_pos: Vec3,
+	view_state: &ViewRenderState,
 ) -> ViewDrawUniforms {
-	let uniforms = ViewDrawUniforms::new(
-		view_proj,
-		view_pos,
+	let mut uniforms = ViewDrawUniforms::new(
+		&view_state.view_proj,
+		view_state.view_pos,
 		environment_for_view(view_id),
 		render_options_for_view(view_id),
 	);
+	uniforms.flip_winding = view_state.flip_winding;
 	set_combined_view_transform(view_id, &uniforms.camera_proj);
 	uniforms
 }
@@ -1987,7 +1990,7 @@ pub fn submit_mesh(
 			apply_view_uniforms(state, view_uniforms);
 			apply_draw_uniforms(state, model_matrix, joint_matrices, lights, shadow);
 			set_default_textures(state, &view_uniforms.environment_textures);
-			apply_material_or_default(material_handle);
+			apply_material_or_default(material_handle, view_uniforms.flip_winding);
 			if let Some(shadow) = shadow {
 				bind_texture_or_skip(10, state.s_shadow_map, shadow.texture);
 			}
@@ -2049,7 +2052,7 @@ pub fn submit_shadow_mesh(
 			apply_model_uniforms(state, model_matrix, joint_matrices);
 			set_uniform(state.u_shadow_params, &view_uniforms.depth_params, 1);
 			set_default_textures(state, &view_uniforms.environment_textures);
-			material::apply(material_handle);
+			material::apply(material_handle, false);
 			material::apply_shadow_state(material_handle);
 			mesh_data.bind_vertex_buffer();
 			mesh_data.bind_index_buffer(sub_mesh.start_index, sub_mesh.index_count);
@@ -2242,7 +2245,7 @@ fn submit_debug_line_positions(
 		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
 		apply_draw_uniforms(state, &identity, None, &DrawLights::default(), None);
 		set_default_textures(state, &view_uniforms.environment_textures);
-		material::apply(material_handle);
+		material::apply(material_handle, false);
 		let draw_state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
 			| bgfx_sys::BGFX_STATE_WRITE_A as u64
 			| bgfx_sys::BGFX_STATE_DEPTH_TEST_ALWAYS as u64
@@ -2330,7 +2333,7 @@ fn submit_debug_bounds_with_layout(
 		bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
 		apply_draw_uniforms(state, &identity, None, &DrawLights::default(), None);
 		set_default_textures(state, &view_uniforms.environment_textures);
-		material::apply(material_handle);
+		material::apply(material_handle, false);
 		let draw_state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
 			| bgfx_sys::BGFX_STATE_WRITE_A as u64
 			| bgfx_sys::BGFX_STATE_DEPTH_TEST_ALWAYS as u64

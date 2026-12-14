@@ -1,3 +1,6 @@
 onlyBuiltDependencies:
   - core-js
   - core-js-pure
+
+patchedDependencies:
+  '@easyops-cn/docusaurus-search-local@0.55.2': patches/@easyops-cn__docusaurus-search-local@0.55.2.patch

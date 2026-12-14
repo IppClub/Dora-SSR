@@ -21,8 +21,11 @@
 #include "Godot/GodotRuntimeServices.h"
 
 NS_DORA_BEGIN
+
+
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
 std::shared_ptr<GodotSession> createGodotMetalSession(GodotNode *node);
+bool isGodotMetalClientReserved();
 void shutdownGodotMetalRuntime();
 std::pair<bool,std::string> callGodotMetalService(int,const std::string &,const std::string &,const std::string &);
 std::string godotMetalUnsupportedReason();
@@ -30,15 +33,18 @@ std::string godotMetalUnsupportedReason();
 #elif BX_PLATFORM_WINDOWS
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
 std::shared_ptr<GodotSession> createGodotD3D12Session(GodotNode *node);
+bool isGodotD3D12ClientReserved();
 void shutdownGodotD3D12Runtime();
 std::pair<bool,std::string> callGodotD3D12Service(int,const std::string &,const std::string &,const std::string &);
 #elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
+bool isGodotGLClientReserved();
 void shutdownGodotGLRuntime();
 std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
 #endif
 #elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
+bool isGodotGLClientReserved();
 void shutdownGodotGLRuntime();
 std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
 #endif
@@ -49,15 +55,23 @@ std::atomic<bool> runtimeShutdownRequired{false};
 std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
 uint64_t preparedGodotGeneration = 0;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+// Claim node startup before the importer has its first scheduler turn. Once
+// startup reaches the renderer, the backend owns the reservation until close.
+std::weak_ptr<bool> pendingRuntimeStart;
 struct ProjectImportRequest {
     std::string directory;
     std::function<void(bool, std::string)> callback;
     GodotNode::ImportProgress progress;
     uint64_t generation;
+    bool forRuntime = false;
+    std::function<bool()> cancelled;
     std::chrono::steady_clock::time_point lastProgress{};
     bool started = false;
     bool waiting = false;
     bool finished = false;
+    bool isCancelled() const {
+        return generation != preparedGodotGeneration || (cancelled && cancelled());
+    }
 };
 // The logic scheduler owns the request and its Lua callback.
 std::weak_ptr<ProjectImportRequest> activeProjectImport;
@@ -86,6 +100,18 @@ bool validateGodotProject(std::string &project, int width, int height, int buffe
     }
     return true;
 }
+
+std::string preparedProjectPath(std::string project) {
+    if (!preparedGodotProjects.empty()) {
+        std::error_code error;
+        const auto path = std::filesystem::weakly_canonical(std::filesystem::u8path(project), error);
+        if (!error) {
+            const auto prepared = preparedGodotProjects.find(path);
+            if (prepared != preparedGodotProjects.end()) return prepared->second;
+        }
+    }
+    return project;
+}
 }
 struct GodotCursor {
     uint32_t shape = 0;
@@ -100,26 +126,37 @@ struct GodotCursor {
 namespace {
 // DisplayServerEnums::CursorShape order, shared by the embedded Godot builds.
 constexpr SDL_SystemCursor systemCursors[] = {
-    SDL_SYSTEM_CURSOR_ARROW, SDL_SYSTEM_CURSOR_IBEAM, SDL_SYSTEM_CURSOR_HAND,
-    SDL_SYSTEM_CURSOR_CROSSHAIR, SDL_SYSTEM_CURSOR_WAIT, SDL_SYSTEM_CURSOR_WAITARROW,
-    SDL_SYSTEM_CURSOR_SIZEALL, SDL_SYSTEM_CURSOR_HAND, SDL_SYSTEM_CURSOR_NO,
-    SDL_SYSTEM_CURSOR_SIZENS, SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_SIZENESW,
-    SDL_SYSTEM_CURSOR_SIZENWSE, SDL_SYSTEM_CURSOR_SIZEALL, SDL_SYSTEM_CURSOR_SIZENS,
-    SDL_SYSTEM_CURSOR_SIZEWE, SDL_SYSTEM_CURSOR_ARROW,
+	SDL_SYSTEM_CURSOR_DEFAULT,
+	SDL_SYSTEM_CURSOR_TEXT,
+	SDL_SYSTEM_CURSOR_POINTER,
+	SDL_SYSTEM_CURSOR_CROSSHAIR,
+	SDL_SYSTEM_CURSOR_WAIT,
+	SDL_SYSTEM_CURSOR_PROGRESS,
+	SDL_SYSTEM_CURSOR_MOVE,
+	SDL_SYSTEM_CURSOR_POINTER,
+	SDL_SYSTEM_CURSOR_NOT_ALLOWED,
+	SDL_SYSTEM_CURSOR_NS_RESIZE,
+	SDL_SYSTEM_CURSOR_EW_RESIZE,
+	SDL_SYSTEM_CURSOR_NESW_RESIZE,
+	SDL_SYSTEM_CURSOR_NWSE_RESIZE,
+	SDL_SYSTEM_CURSOR_MOVE,
+	SDL_SYSTEM_CURSOR_NS_RESIZE,
+	SDL_SYSTEM_CURSOR_EW_RESIZE,
+	SDL_SYSTEM_CURSOR_DEFAULT,
 };
 
 SDL_Cursor* createSDLCursor(const GodotCursor& cursor) {
     if (!cursor.rgba8.empty()) {
-        auto* surface = SDL_CreateRGBSurfaceWithFormatFrom(const_cast<uint8_t*>(cursor.rgba8.data()),
-            cursor.width, cursor.height, 32, cursor.width * 4, SDL_PIXELFORMAT_RGBA32);
-        if (surface) {
+		auto* surface = SDL_CreateSurfaceFrom(cursor.width, cursor.height, SDL_PIXELFORMAT_RGBA32,
+			const_cast<uint8_t*>(cursor.rgba8.data()), cursor.width * 4);
+		if (surface) {
             auto* custom = SDL_CreateColorCursor(surface, cursor.hotspotX, cursor.hotspotY);
-            SDL_FreeSurface(surface);
-            if (custom) return custom;
+			SDL_DestroySurface(surface);
+			if (custom) return custom;
         }
     }
-    const auto shape = cursor.shape < std::size(systemCursors) ? systemCursors[cursor.shape] : SDL_SYSTEM_CURSOR_ARROW;
-    return shape == SDL_SYSTEM_CURSOR_ARROW ? nullptr : SDL_CreateSystemCursor(shape);
+	const auto shape = cursor.shape < std::size(systemCursors) ? systemCursors[cursor.shape] : SDL_SYSTEM_CURSOR_DEFAULT;
+	return shape == SDL_SYSTEM_CURSOR_DEFAULT ? nullptr : SDL_CreateSystemCursor(shape);
 }
 
 void applySDLCursor(const GodotCursor* cursor) {
@@ -129,8 +166,8 @@ void applySDLCursor(const GodotCursor* cursor) {
     } else if (displayedGodotCursor && SDL_GetCursor() == displayedGodotCursor) {
         SDL_SetCursor(SDL_GetDefaultCursor());
     }
-    if (displayedGodotCursor) SDL_FreeCursor(displayedGodotCursor);
-    displayedGodotCursor = next;
+	if (displayedGodotCursor) SDL_DestroyCursor(displayedGodotCursor);
+	displayedGodotCursor = next;
 }
 
 void requestHostCursor(const std::shared_ptr<const GodotCursor>& cursor) {
@@ -200,25 +237,27 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 #endif
 }
 
-void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+namespace {
+void importProject(String directory, const std::function<void(bool, std::string)>& callback,
+    const GodotNode::ImportProgress& progress, bool forRuntime, std::function<bool()> cancelled = {}) {
     auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
-        SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration});
+        SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration, forRuntime, std::move(cancelled)});
     SharedDirector.getSystemScheduler()->schedule([request](double) {
         if (request->finished) return true;
         if (request->waiting) return false;
-        const bool cancelled = request->generation != preparedGodotGeneration;
+        const bool cancelled = request->isCancelled();
         if (cancelled && !request->started) {
             request->callback(false, "Godot project import cancelled");
             return true;
         }
         if (auto active = activeProjectImport.lock(); active && active != request) {
-            if (active->generation != preparedGodotGeneration) return false;
+            if (active->isCancelled()) return false;
             request->callback(false, "A Godot project import is in progress");
             return true;
         }
         activeProjectImport = request;
-        const char* action = cancelled ? "cancel" : request->started ? "step" : "begin";
+        const char* action = cancelled ? "cancel" : request->started ? "step" : request->forRuntime ? "begin-runtime" : "begin";
         request->started = true;
         request->waiting = true;
         callGodotService(GodotRuntimeServices::ImportProject, request->directory, "", action,
@@ -226,7 +265,7 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
                 request->waiting = false;
                 rapidjson::Document response;
                 if (available) response.Parse(reply.c_str());
-                const bool current = request->generation == preparedGodotGeneration;
+                const bool current = !request->isCancelled();
                 if (response.IsObject() && response.HasMember("status") && response["status"].IsString() &&
                     Slice(response["status"].GetString()) == "pending"_slice) {
                     const auto now = std::chrono::steady_clock::now();
@@ -255,6 +294,13 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
             });
         return false;
     });
+}
+}
+#endif
+
+void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    importProject(directory, callback, progress, false);
 #else
     DORA_UNUSED_PARAM(progress);
     callback(false, "This Dora build does not include the Web Godot runtime");
@@ -267,19 +313,13 @@ void GodotNode::clearPreparedProjects() {
 }
 
 void GodotNode::inspectRuntimeSceneAsync(String project,String options,const std::function<void(bool,std::string)> &callback) {
-    callGodotService(GodotRuntimeServices::InspectRuntimeScene,project,"",options,callback);
+    callGodotService(GodotRuntimeServices::InspectRuntimeScene,preparedProjectPath(project.toString()),"",options,callback);
 }
 void GodotNode::inspectSceneAsync(String project,String file,String options,const std::function<void(bool,std::string)> &callback) {
     callGodotService(GodotRuntimeServices::InspectScene,project,file,options,callback);
 }
 
 GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, int height, int buffers) {
-#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
-    if (!activeProjectImport.expired()) {
-        Error("GodotNode: a Godot project import is in progress");
-        return nullptr;
-    }
-#endif
     const auto unsupported=getUnsupportedReason();
     if (!unsupported.empty()) { Error("GodotNode: {}",unsupported); return nullptr; }
     // Reject invalid requests before Sprite construction creates GPU effects.
@@ -287,27 +327,31 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     // effects must not introduce a renderer singleton during failed creation.
     std::string project=projectPath.toString();
     if (!validateGodotProject(project,width,height,buffers)) return nullptr;
-    if (!preparedGodotProjects.empty()) {
-        std::error_code error;
-        const auto directory = std::filesystem::weakly_canonical(std::filesystem::u8path(project), error);
-        if (const auto prepared = preparedGodotProjects.find(directory); !error && prepared != preparedGodotProjects.end()) {
-            project = prepared->second;
-        }
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    if (auto pending = pendingRuntimeStart.lock(); pending && !*pending) return nullptr;
+    if (auto active = activeProjectImport.lock(); active && (!active->isCancelled() || !SharedContent.isFolder(project))) {
+        Error("GodotNode: a Godot project import is in progress");
+        return nullptr;
     }
+#endif
 #if BX_PLATFORM_OSX || BX_PLATFORM_IOS
+    if (isGodotMetalClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::Metal) {
         Error("GodotNode: Metal renderer required on Apple platforms"); return nullptr;
     }
 #elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
+    if (isGodotGLClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL && bgfx::getRendererType()!=bgfx::RendererType::OpenGLES) {
         Error("GodotNode: EGL OpenGL/OpenGLES renderer required on Linux/Android"); return nullptr;
     }
 #elif BX_PLATFORM_WINDOWS
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    if (isGodotD3D12ClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::Direct3D12) {
         Error("GodotNode: this Windows host requires the D3D12 renderer"); return nullptr;
     }
 #elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+    if (isGodotGLClientReserved()) return nullptr;
     if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL) {
         Error("GodotNode: this Windows host requires the WGL renderer"); return nullptr;
     }
@@ -321,7 +365,25 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
 }
 GodotNode::GodotNode(String project, String scene, int width, int height, int buffers)
     : _project(project.toString()), _scene(scene.toString()), _pixelWidth(width), _pixelHeight(height), _buffers(buffers) {}
-GodotNode::~GodotNode() { setMouseCaptured(false); if (_session) _session->close(); }
+GodotNode::~GodotNode() {
+    if (_projectStartCancelled) *_projectStartCancelled = true;
+    setMouseCaptured(false);
+    if (_session) _session->close();
+}
+
+namespace {
+void finishGodotUnload(const std::shared_ptr<GodotUnloadState>& state, bool success, std::string error = {}) {
+    if (state->notified.exchange(true)) return;
+    SharedApplication.invokeInLogic([state, success, error = std::move(error)] {
+        state->completed = true;
+        state->success = success;
+        state->error = error;
+        auto callbacks = std::move(state->callbacks);
+        for (const auto& callback : callbacks) if (callback) callback(success, error);
+    });
+}
+}
+
 bool GodotNode::init() {
     bool initialized=false;
     DEFER(if (!initialized) {
@@ -332,23 +394,6 @@ bool GodotNode::init() {
     });
     if (!Sprite::init()) return false;
     if (!validateGodotProject(_project,_pixelWidth,_pixelHeight,_buffers)) return false;
-#if BX_PLATFORM_OSX || BX_PLATFORM_IOS
-    _session = createGodotMetalSession(this);
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    _session = createGodotD3D12Session(this);
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-    _session = createGodotGLSession(this);
-#else
-    Error("GodotNode: no Windows Godot bridge was compiled into this host");
-    return false;
-#endif
-#elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    _session = createGodotGLSession(this);
-#else
-    Error("GodotNode: native GPU backend is not implemented for this target yet");
-    return false;
-#endif
     // Godot transparent viewports contain premultiplied RGBA, including
     // additive pixels whose RGB can exceed alpha. Preserve that encoding and
     // apply Sprite opacity to both RGB and alpha before premultiplied blending.
@@ -384,11 +429,63 @@ vec4 a_color0 : COLOR0;
     if (effect->getPasses().empty()) return false;
     setEffect(effect);
     setBlendFunc(BlendFunc{BlendFunc::One,BlendFunc::InvSrcAlpha,BlendFunc::One,BlendFunc::InvSrcAlpha});
-    if (!_session || !_session->start(_project, _scene, _pixelWidth, _pixelHeight, _buffers)) return false;
-    runtimeShutdownRequired.store(true, std::memory_order_release);
     setSize({static_cast<float>(_pixelWidth), static_cast<float>(_pixelHeight)});
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+    if (SharedContent.isFolder(_project)) {
+        auto cancelled = _projectStartCancelled = std::make_shared<bool>(false);
+        pendingRuntimeStart = cancelled;
+        importProject(_project, [node = WRef<GodotNode>(this), cancelled, unload = _unload](bool available, std::string reply) {
+            auto* target = node.get();
+            if (target) target->_projectStartCancelled.reset();
+            if (*cancelled || !target) {
+                finishGodotUnload(unload, true);
+                return;
+            }
+            rapidjson::Document response;
+            if (available) response.Parse(reply.c_str());
+            if (!response.IsObject() || !response.HasMember("success") || response["success"] != true) {
+                target->_lastError = response.IsObject() && response.HasMember("message") && response["message"].IsString()
+                    ? response["message"].GetString() : reply;
+                LogError(fmt::format("GodotNode: {}", target->_lastError));
+                return;
+            }
+            if (response.HasMember("project") && response["project"].IsString()) {
+                target->_project = response["project"].GetString();
+            } else {
+                // An older bridge cannot probe import outputs. Preserve the explicit
+                // import result if the caller already prepared this source directory.
+                target->_project = preparedProjectPath(std::move(target->_project));
+            }
+            if (!target->startRuntime() && target->_lastError.empty()) {
+                target->_lastError = "Could not start the Godot runtime";
+                LogError(fmt::format("GodotNode: {}", target->_lastError));
+            }
+        }, {}, true, [cancelled] { return *cancelled; });
+        initialized = true;
+        return true;
+    }
+#endif
+    initialized = startRuntime();
+    return initialized;
+}
+
+bool GodotNode::startRuntime() {
+#if BX_PLATFORM_OSX || BX_PLATFORM_IOS
+    _session = createGodotMetalSession(this);
+#elif BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+    _session = createGodotD3D12Session(this);
+#elif (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
+    _session = createGodotGLSession(this);
+#endif
+    if (!_session) return false;
+    if (!_session->start(_project, _scene, _pixelWidth, _pixelHeight, _buffers)) {
+        _session->close();
+        _session.reset();
+        return false;
+    }
+    runtimeShutdownRequired.store(true, std::memory_order_release);
+    if (_paused) _session->pause(true);
     setupInput(); scheduleUpdate();
-    initialized=true;
     return true;
 }
 bool GodotNode::update(double deltaTime) {
@@ -404,7 +501,15 @@ void GodotNode::onExit() {
 }
 void GodotNode::cleanup() {
     setMouseCaptured(false);
-    if (_session) { _session->close(); _session.reset(); }
+    if (_projectStartCancelled) {
+        *_projectStartCancelled = true;
+    } else if (_session) {
+        _closingRuntime = true;
+        _session->close();
+        _session.reset();
+    } else if (!_closingRuntime) {
+        finishGodotUnload(_unload, true);
+    }
     _running = false;
     Sprite::cleanup();
 }
@@ -418,13 +523,7 @@ bool GodotSession::shutdownIfRequested(const std::string& message) {
 }
 
 void GodotSession::completeClose(bool success, std::string error) {
-    auto state=_unload;
-    if (state->notified.exchange(true)) return;
-    SharedApplication.invokeInLogic([state,success,error=std::move(error)] {
-        state->completed=true; state->success=success; state->error=error;
-        auto callbacks=std::move(state->callbacks);
-        for (const auto &callback:callbacks) if (callback) callback(success,error);
-    });
+    finishGodotUnload(_unload, success, std::move(error));
 }
 void GodotNode::unloadAsync(const std::function<void(bool,std::string)> &callback) {
     if (_unload->completed) {
@@ -499,8 +598,8 @@ void GodotNode::sendWheel(double x, double y, const SDL_Event& event) {
             sendPointer(x, y, button, false);
         }
     };
-    scroll(event.wheel.y, 4, 5);
-    scroll(event.wheel.x, 7, 6);
+	scroll(event.wheel.integer_y, 4, 5);
+	scroll(event.wheel.integer_x, 7, 6);
 }
 
 // Keep Dora's public Tap signals, but let Godot receive physical button edges.
@@ -528,60 +627,61 @@ public:
         Ref<GodotNode> target(_node.get());
         if (!isTargetActive()) return false;
         switch (event.type) {
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_MOUSEBUTTONUP:
-                if (event.button.which == SDL_TOUCH_MOUSEID) return false;
-                return handleTap(event, mouseTouchId(event.button.button));
-            case SDL_FINGERDOWN:
-            case SDL_FINGERUP:
-                if (event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
-                return handleTap(event, event.tfinger.fingerId);
-            case SDL_MOUSEMOTION: {
-                if (event.motion.which == SDL_TOUCH_MOUSEID) return false;
-                const bool dragging = forwardInput(event);
-                mouseMove(event);
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP:
+				if (event.button.which == SDL_TOUCH_MOUSEID) return false;
+				return handleTap(event, mouseTouchId(event.button.button));
+			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_FINGER_CANCELED:
+			case SDL_EVENT_FINGER_UP:
+				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
+				return handleTap(event, {event.tfinger.touchID, event.tfinger.fingerID});
+			case SDL_EVENT_MOUSE_MOTION: {
+				if (event.motion.which == SDL_TOUCH_MOUSEID) return false;
+				const bool dragging = forwardInput(event);
+				mouseMove(event);
                 bool moved = false;
                 for (uint8_t button = SDL_BUTTON_LEFT; button <= SDL_BUTTON_X2 && isTargetActive(); ++button) {
                     moved |= moveTap(event, get(mouseTouchId(button)));
                 }
                 return (dragging || moved) && isSwallowTouches();
-            }
-            case SDL_FINGERMOTION: {
-                if (event.tfinger.touchId == SDL_MOUSE_TOUCHID) return false;
-                const bool dragging = forwardInput(event);
-                const bool moved = isTargetActive() && moveTap(event, get(event.tfinger.fingerId));
-                return (moved || dragging) && isSwallowTouches();
-            }
-            case SDL_MOUSEWHEEL: {
-                const bool scrolled = forwardInput(event);
-                return (wheel(event) || scrolled) && isSwallowMouseWheel();
-            }
-            default:
-                return NodeTouchHandler::handle(event);
-        }
+			}
+			case SDL_EVENT_FINGER_MOTION: {
+				if ((event).tfinger.touchID == SDL_MOUSE_TOUCHID) return false;
+				const bool dragging = forwardInput(event);
+				const bool moved = isTargetActive() && moveTap(event, get({event.tfinger.touchID, event.tfinger.fingerID}));
+				return (moved || dragging) && isSwallowTouches();
+			}
+			case SDL_EVENT_MOUSE_WHEEL: {
+				const bool scrolled = forwardInput(event);
+				return (wheel(event) || scrolled) && isSwallowMouseWheel();
+			}
+			default:
+				return NodeTouchHandler::handle(event);
+		}
     }
 
 private:
-    static int64_t mouseTouchId(uint8_t button) {
-        return INT64_MAX - button;
+    static TouchKey mouseTouchId(uint8_t button) {
+        return {0, button};
     }
 
     bool forwardInput(const SDL_Event& event) {
         return _node->_inputFocused && !_node->_paused && forward(event);
     }
 
-    bool handleTap(const SDL_Event& event, int64_t id) {
-        if (event.type == SDL_MOUSEBUTTONDOWN || event.type == SDL_FINGERDOWN) {
-            const auto touch = filterTap(event, id);
-            if (isTargetActive() && touch->isEnabled()) {
-                forwardInput(event);
+    bool handleTap(const SDL_Event& event, TouchKey id) {
+		if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_FINGER_DOWN) {
+			const auto touch = filterTap(event, id);
+			if (isTargetActive() && touch->isEnabled()) {
+				forwardInput(event);
                 if (isTargetActive()) _node->emit("TapBegan"_slice, touch.get());
-            }
-            return touch->isEnabled() && isSwallowTouches();
-        }
-        const bool released = forwardInput(event);
-        const bool ended = isTargetActive() && finishTap(event, id);
-        return (ended || released) && isSwallowTouches();
+			}
+			return touch->isEnabled() && isSwallowTouches();
+		}
+		const bool released = forwardInput(event);
+		const bool ended = isTargetActive() && finishTap(event, id);
+		return (ended || released) && isSwallowTouches();
     }
 
     Vec2 position(const SDL_Event& event) {
@@ -595,15 +695,15 @@ private:
 
     bool forward(const SDL_Event& event) {
         switch (event.type) {
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_MOUSEBUTTONUP: {
-                const int button = godotMouseButton(event.button.button);
-                if (!button || (button == 1 && _finger)) return false;
-                const uint32_t bit = 1u << (button - 1);
-                const bool pressed = event.type == SDL_MOUSEBUTTONDOWN;
-                const Vec2 p = position(event);
-                if (pressed == ((_buttons & bit) != 0)) return false;
-                if (pressed)
+			case SDL_EVENT_MOUSE_BUTTON_DOWN:
+			case SDL_EVENT_MOUSE_BUTTON_UP: {
+				const int button = godotMouseButton(event.button.button);
+				if (!button || (button == 1 && _finger)) return false;
+				const uint32_t bit = 1u << (button - 1);
+				const bool pressed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+				const Vec2 p = position(event);
+				if (pressed == ((_buttons & bit) != 0)) return false;
+				if (pressed)
                     _buttons |= bit;
                 else
                     _buttons &= ~bit;
@@ -611,7 +711,7 @@ private:
                 _node->sendPointerButton(p.x, p.y, button, pressed, event.button.clicks == 2);
                 return true;
             }
-            case SDL_MOUSEMOTION:
+            case SDL_EVENT_MOUSE_MOTION:
                 if (_finger) return false;
                 _position = position(event);
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
@@ -623,7 +723,7 @@ private:
 #endif
                 _node->sendPointerMove(_position.x, _position.y);
                 return _buttons != 0;
-            case SDL_MOUSEWHEEL: {
+			case SDL_EVENT_MOUSE_WHEEL: {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
                 if (capturedMouseNode == _node.get()) {
                     _node->sendWheel(_node->_pixelWidth * 0.5, _node->_pixelHeight * 0.5, event);
@@ -632,40 +732,41 @@ private:
                 }
 #endif
                 SDL_Event pointer{};
-                pointer.type = SDL_MOUSEMOTION;
-                pointer.motion.x = event.wheel.mouseX;
-                pointer.motion.y = event.wheel.mouseY;
-                const Vec2 p = position(pointer);
-                if (!contains(p)) return false;
-                _node->sendWheel(p.x, p.y, event);
+				pointer.type = SDL_EVENT_MOUSE_MOTION;
+				pointer.motion.x = (event).wheel.mouse_x;
+				pointer.motion.y = (event).wheel.mouse_y;
+				const Vec2 p = position(pointer);
+				if (!contains(p)) return false;
+				_node->sendWheel(p.x, p.y, event);
                 return true;
-            }
-            case SDL_FINGERDOWN:
-            case SDL_FINGERMOTION:
-            case SDL_FINGERUP: {
-                const auto finger = std::pair{event.tfinger.touchId, event.tfinger.fingerId};
-                const Vec2 p = position(event);
-                if (event.type == SDL_FINGERDOWN) {
-                    if (_finger || (_buttons & 1u)) return false;
-                    _finger = finger;
-                    _buttons |= 1u;
+			}
+			case SDL_EVENT_FINGER_DOWN:
+			case SDL_EVENT_FINGER_MOTION:
+			case SDL_EVENT_FINGER_CANCELED:
+			case SDL_EVENT_FINGER_UP: {
+				const auto finger = std::pair{(event).tfinger.touchID, (event).tfinger.fingerID};
+				const Vec2 p = position(event);
+				if (event.type == SDL_EVENT_FINGER_DOWN) {
+					if (_finger || (_buttons & 1u)) return false;
+					_finger = finger;
+					_buttons |= 1u;
                     _node->sendPointer(p.x, p.y, 1, true);
-                } else {
-                    if (_finger != finger) return false;
-                    if (event.type == SDL_FINGERUP) {
-                        _finger.reset();
-                        _buttons &= ~1u;
-                        _node->sendPointer(p.x, p.y, 1, false);
-                    } else {
-                        _node->sendPointerMove(p.x, p.y);
-                    }
-                }
-                _position = p;
-                return true;
-            }
-            default: return false;
-        }
-    }
+				} else {
+					if (_finger != finger) return false;
+					if (event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED) {
+						_finger.reset();
+						_buttons &= ~1u;
+						_node->sendPointer(p.x, p.y, 1, false);
+					} else {
+						_node->sendPointerMove(p.x, p.y);
+					}
+				}
+				_position = p;
+				return true;
+			}
+			default: return false;
+		}
+	}
 
     WRef<GodotNode> _node;
     uint32_t _buttons = 0;
@@ -763,73 +864,63 @@ void GodotNode::setMouseCaptured(bool captured) {
         }
         _capturedButtons=0;
     }
-    SharedApplication.invokeInRender([captured] {
-        if (captured && !SDL_GetRelativeMouseMode()) {
-#if BX_PLATFORM_WINDOWS
-            // Some Windows mice miss button edges on SDL's raw input path.
-            // Warp mode uses ordinary Win32 button messages. Honor explicit hints.
-            if (!SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP)) {
-                godotOwnsSDLWarpHint = SDL_SetHintWithPriority(
-                    SDL_HINT_MOUSE_RELATIVE_MODE_WARP, "1", SDL_HINT_DEFAULT);
-            }
-#endif
-            if (SDL_SetRelativeMouseMode(SDL_TRUE) == 0) {
-                godotOwnsSDLRelativeMode = true;
-                return;
-            }
+	SharedApplication.invokeInRender([captured] {
+		if (captured && !(
+				SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow())
+					)) {
+			if (SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), true)) {
+				godotOwnsSDLRelativeMode = true;
+				return;
+			}
             LogError(fmt::format("GodotNode could not capture the mouse: {}", SDL_GetError()));
-        } else if (!captured && godotOwnsSDLRelativeMode) {
-            SDL_SetRelativeMouseMode(SDL_FALSE);
-            godotOwnsSDLRelativeMode=false;
-        } else {
-            return;
-        }
-#if BX_PLATFORM_WINDOWS
-        if (godotOwnsSDLWarpHint) {
-            const char* hint = SDL_GetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
-            if (hint && std::string_view(hint) == "1") SDL_ResetHint(SDL_HINT_MOUSE_RELATIVE_MODE_WARP);
-            godotOwnsSDLWarpHint = false;
-        }
-#endif
-    });
+		} else if (!captured && godotOwnsSDLRelativeMode) {
+			SDL_SetWindowRelativeMouseMode(SharedApplication.getSDLWindow(), false);
+			godotOwnsSDLRelativeMode = false;
+		} else {
+			return;
+		}
+	});
 #endif
 }
 bool GodotNode::dispatchCapturedPointer(const SDL_Event &event) {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     auto *target=capturedMouseNode;
     if (!target || !target->_session) return false;
-    if ((event.type==SDL_FINGERDOWN || event.type==SDL_FINGERUP || event.type==SDL_FINGERMOTION)
-        && event.tfinger.touchId==SDL_MOUSE_TOUCHID) return true;
-    if (event.type==SDL_MOUSEMOTION) {
-        if (event.motion.which!=SDL_TOUCH_MOUSEID && SDL_GetRelativeMouseMode()
-            && (event.motion.xrel || event.motion.yrel)) {
-            DoraGodotInput input{};
-            input.size=sizeof(input); input.kind=DORA_GODOT_POINTER_RELATIVE;
-            input.x=event.motion.xrel; input.y=event.motion.yrel;
+	if ((event.type == SDL_EVENT_FINGER_DOWN || event.type == SDL_EVENT_FINGER_UP || event.type == SDL_EVENT_FINGER_CANCELED || event.type == SDL_EVENT_FINGER_MOTION)
+		&& (event).tfinger.touchID == SDL_MOUSE_TOUCHID) return true;
+	if (event.type == SDL_EVENT_MOUSE_MOTION) {
+		if (event.motion.which != SDL_TOUCH_MOUSEID &&
+			SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow())
+
+			&& (event.motion.xrel || event.motion.yrel)) {
+			DoraGodotInput input{};
+			input.size = sizeof(input);
+			input.kind = DORA_GODOT_POINTER_RELATIVE;
+			input.x=event.motion.xrel; input.y=event.motion.yrel;
             godotInputModifiers(input); target->_session->input(input);
-        }
-        return true;
-    }
-    if (event.type==SDL_MOUSEBUTTONDOWN || event.type==SDL_MOUSEBUTTONUP) {
-        if (event.button.which==SDL_TOUCH_MOUSEID) return true;
-        const int godotButton = godotMouseButton(event.button.button);
-        if (!godotButton) return true;
-        const bool pressed=event.type==SDL_MOUSEBUTTONDOWN;
-        const uint32_t bit=1u<<(godotButton-1);
-        if (pressed == ((target->_capturedButtons & bit) != 0)) return true;
-        if (pressed) target->_capturedButtons|=bit;
+		}
+		return true;
+	}
+	if (event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+		if (event.button.which == SDL_TOUCH_MOUSEID) return true;
+		const int godotButton = godotMouseButton(event.button.button);
+		if (!godotButton) return true;
+		const bool pressed = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+		const uint32_t bit = 1u << (godotButton - 1);
+		if (pressed == ((target->_capturedButtons & bit) != 0)) return true;
+		if (pressed) target->_capturedButtons|=bit;
         else target->_capturedButtons&=~bit;
         target->sendPointerButton(target->_pixelWidth * 0.5, target->_pixelHeight * 0.5,
             godotButton, pressed, event.button.clicks == 2);
         return true;
-    }
+	}
 #endif
     return false;
 }
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 void GodotNode::trackCursorMotion(const SDL_Event& event) {
-    if (event.type != SDL_MOUSEMOTION || event.motion.which == SDL_TOUCH_MOUSEID) return;
-    // A frame can receive several moves. Only the newest can claim the cursor,
+	if (event.type != SDL_EVENT_MOUSE_MOTION || event.motion.which == SDL_TOUCH_MOUSEID) return;
+	// A frame can receive several moves. Only the newest can claim the cursor,
     // and only if it reaches the Godot handler after overlays dispatch.
     cursorMotion = event.motion;
     cursorMotionPending = true;

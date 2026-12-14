@@ -5,9 +5,9 @@ import { projectDisplayName } from "Dev/Mobile/ProjectPresentation";
 import { Cartridge, CartridgeSlot } from "Dev/Mobile/Cartridge";
 import { goTheme } from "Dev/Mobile/Theme";
 import { pressFeedback } from "Dev/Mobile/Motion";
-import { Color, Spawn, Scale, Angle, Opacity, Sequence } from "Dora";
+import { Color, Label, Spawn, Scale, Angle, Opacity, Sequence } from "Dora";
 import { React, reference, toNode } from "DoraX";
-import { App, Director, Ease, HttpServer, Move, Node, PlatformType, sleep, TextAlign, thread, Vec2 } from "Dora";
+import { App, AxisName, Director, Ease, HttpServer, Move, Node, PlatformType, sleep, TextAlign, thread, Vec2 } from "Dora";
 import { DoraMascot } from "Dev/Mobile/Mascot";
 import { attachGamepad, findGamepadNode } from "Dev/Mobile/Gamepad";
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
@@ -65,6 +65,8 @@ interface MobileFeedOptions {
 		language: MobileProjectLanguage,
 	) => { success: true; entry: FeedEntry } | { success: false; error: string };
 	onSwitchMode?: (this: void) => void;
+	onShutdown?: (this: void) => void;
+	deleteProject?: (this: void, entry: FeedEntry) => boolean;
 	onOpenWebIDE?: (this: void) => void;
 	prepare: (this: void, entry: FeedEntry, repairIncomplete: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { fileName: string; workDir: string }, message?: string, repairable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
 	sync?: (this: void, entry: FeedEntry, force: boolean, onProgress: (this: void, progress: number, message: string, transferredBytes?: number) => void, onDone: (this: void, success: boolean, ready?: { workDir: string }, message?: string, forceable?: boolean) => void, isCanceled: (this: void) => boolean) => void;
@@ -106,6 +108,29 @@ function formatTransferBytes(bytes: number) {
 	return `${math.floor(bytes)} B`;
 }
 
+// Git progress may contain multiple lines. Keep the percent and byte count
+// visible while fitting the status above the cancel button.
+function fitDownloadProgress(text: string, width: number) {
+	const singleLine = string.gsub(text, "[\r\n\t]+", " ")[0];
+	const label = Label(fontName, 12, true)!;
+	label.textWidth = -1;
+	let low = 0;
+	let high = utf8.len(singleLine)[0] ?? 0;
+	label.text = singleLine;
+	if (label.width > width) {
+		while (low < high) {
+			const mid = math.floor((low + high + 1) / 2);
+			label.text = conciseDescription(singleLine, mid);
+			if (label.width <= width) low = mid;
+			else high = mid - 1;
+		}
+		label.text = conciseDescription(singleLine, low);
+	}
+	const result = label.text;
+	label.cleanup();
+	return result;
+}
+
 export function startMobileFeed(options: MobileFeedOptions) {
 	const getLocalEntries = (dirtyProjectPath?: string) =>
 		options.getLocalEntries(dirtyProjectPath).map((entry) => ({ ...entry, title: projectDisplayName(entry.workDir, entry.title) }));
@@ -115,6 +140,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const prepare = options.prepare;
 	const syncDiscover = options.syncDiscover;
 	const canShare = App.platform !== PlatformType.Web;
+	const canShutdown = App.platform === PlatformType.Linux || App.platform === PlatformType.Windows || App.platform === PlatformType.macOS;
 	let zh = string.match(App.locale, "^zh")[0] !== undefined;
 	let tab: FeedTab = "local";
 	let index = 0;
@@ -131,6 +157,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let syncConfirmation: FeedEntry | undefined;
 	let syncFailure = "";
 	let managementOpen = false;
+	let deleteConfirmation: FeedEntry | undefined;
+	let deleteFailed = false;
 	let catalogSyncing = false;
 	let catalogStatus = "";
 	let catalogStatusView: ((message: string) => void) | undefined;
@@ -154,6 +182,10 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		discover: options.initialEntries?.discover,
 	};
 	let cardRef = reference<Node.Type>();
+	let neighborPages: Node.Type[] = [];
+	const showNeighbors = (visible: boolean) => {
+		for (const page of neighborPages) page.visible = visible;
+	};
 	let mouthMask = reference<Node.Type>();
 	let launchRef = reference<Node.Type>();
 	let cableRef = reference<Node.Type>();
@@ -194,15 +226,26 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	// Cleanup is posted for a later frame; detachment must invalidate callbacks now.
 	const isActive = () => active && !leaving && host.parent !== undefined;
 
-	const closeSettings = () => {
+	let settingsOverlay: Node.Type | undefined;
+	let mountSettings: (() => void) | undefined;
+	const openSettings = () => {
+		if (managementOpen) return;
+		cancelGuide();
+		settingsOverlay?.removeFromParent(true);
+		settingsOpen = true;
+		mountSettings?.();
+	};
+	const closeSettings = (immediate = false) => {
 		if (!settingsOpen) return;
 		settingsOpen = false;
 		if (gearRef.current) gearRef.current.perform(Angle(App.reducedMotion ? 0 : 0.24, gearRef.current.angle, 0, Ease.OutCubic));
 		const menu = menuRef.current;
-		if (!menu || App.reducedMotion) {
-			render();
+		const overlay = settingsOverlay;
+		if (!menu || immediate || App.reducedMotion) {
+			overlay?.removeFromParent(true);
 			return;
 		}
+		menu.tag = "mobile-feed-settings-closing";
 		menu.perform(
 			Spawn(
 				Opacity(0.16, menu.opacity, 0),
@@ -212,7 +255,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		);
 		thread(() => {
 			sleep(0.16);
-			if (isActive() && menuRef.current === menu) render();
+			if (overlay?.parent) overlay.removeFromParent(true);
 		});
 	};
 	const entries = () => (tab === "discover" ? discover : local);
@@ -358,6 +401,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		) {
 			if (
 				!settingsOpen &&
+				!gamepadUsed &&
 				entries().length > 0 &&
 				!guideShown &&
 				!App.reducedMotion &&
@@ -485,7 +529,36 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		prepareStatus = zh ? "正在中断下载…" : "Canceling download…";
 		render();
 	};
-	const closeManagement = () => { managementOpen = false; render(); };
+	const closeManagement = () => {
+		managementOpen = false;
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		render();
+	};
+	const cancelDelete = () => {
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		render();
+	};
+	const confirmDelete = () => {
+		const target = deleteConfirmation;
+		if (!target || !managementOpen || !isActive() || !host.visible || HttpServer.wsConnectionCount > 0) return;
+		if (!options.deleteProject?.(target)) {
+			deleteFailed = true;
+			render();
+			return;
+		}
+		deleteConfirmation = undefined;
+		deleteFailed = false;
+		managementOpen = false;
+		returnEntry = undefined;
+		rememberedEntries.local = undefined;
+		rememberedEntryKey = "";
+		local = getLocalEntries();
+		discover = getDiscoverEntries();
+		index = math.min(index, math.max(0, local.length - 1));
+		render();
+	};
 	const openManagement = () => {
 		const item = current();
 		if (!isActive() || !host.visible || HttpServer.wsConnectionCount > 0 || item === undefined || item.kind !== "local"
@@ -547,7 +620,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				const target = nextFeedIndex(index + (action === "next" ? 1 : -1), entries().length, tab);
 				if (target === index) {
 					const card = cardRef.current;
-					if (card) card.perform(Move(App.reducedMotion ? 0 : 0.16, card.position, Vec2.zero, Ease.OutQuad));
+					if (card) card.position = Vec2.zero;
+					showNeighbors(false);
 					return;
 				}
 				const revision = ++transitionRevision;
@@ -562,6 +636,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 				const card = cardRef.current;
 				if (duration > 0 && card) {
 					transitioning = "browse";
+					showNeighbors(true);
 					card.perform(Move(duration, card.position, Vec2(0, (action === "next" ? 1 : -1) * App.safeArea.height), Ease.OutCubic));
 					thread(() => {
 						sleep(duration);
@@ -648,7 +723,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			transitioning = false;
 		}
 		catalogStatusView = undefined;
+		settingsOverlay = undefined;
 		cardRef = reference<Node.Type>();
+		neighborPages = [];
 		mouthMask = reference<Node.Type>();
 		launchRef = reference<Node.Type>();
 		cableRef = reference<Node.Type>();
@@ -695,27 +772,33 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const infoX = horizontal ? left + usableWidth * 0.52 : left + (usableWidth - infoWidth) / 2;
 		const infoTop = horizontal ? bottom + usableHeight / 2 + 38 : actionsY + infoHeight - 24;
 		const descriptionY = infoTop - 24;
-		const availableHeight = horizontal ? usableHeight - 148 : bottom + usableHeight - 66 - (infoTop + 24);
-		const coverScale = math.max(
-			0.4,
-			math.min(1.278, (horizontal ? usableWidth * 0.46 - 48 : (usableWidth - 52) * 0.9) / 236, ((availableHeight - 48) * 0.9) / 308),
-		);
+		// Landscape has a separate column for the description and actions.
+		// Center the cartridge and its index together below the fixed header.
+		const headerHeight = 76;
+		const indexSpace = 26;
+		const availableHeight = horizontal
+			? math.max(1, usableHeight - headerHeight - indexSpace)
+			: bottom + usableHeight - 66 - (infoTop + 24);
+		const coverScale = horizontal
+			? math.min(1.278, math.max(1, usableWidth * 0.48 - 48) / 236, math.max(1, availableHeight - 24) / 308)
+			: math.max(0.4, math.min(1.278, (usableWidth - 52) * 0.9 / 236, ((availableHeight - 48) * 0.9) / 308));
 		const coverWidth = 236 * coverScale,
 			coverHeight = 308 * coverScale;
 		const coverX = horizontal ? left + (usableWidth * 0.48 - coverWidth) / 2 : left + (usableWidth - coverWidth) / 2;
-		const coverY = horizontal ? bottom + (usableHeight - coverHeight) / 2 - 8 : infoTop + 24 + (availableHeight - coverHeight) / 2;
+		const coverY = (horizontal ? bottom + indexSpace : infoTop + 24) + (availableHeight - coverHeight) / 2;
 		let restCoverY = coverY + coverHeight / 2;
 		const gestureHintY = bottom + 18;
 
 		const canSync = item?.kind === "local" && item.resource !== undefined && options.sync !== undefined;
-		const canManage = item?.kind === "local" && (canShare || canSync);
+		const canDelete = item?.kind === "local" && !!item.workDir && !!item.fileName && options.deleteProject !== undefined;
+		const canManage = item?.kind === "local" && (canShare || canSync || canDelete);
 		const actionHeight = 44;
 		const actionFontSize = math.floor(15 * mobileFontScale);
 		const actionGap = 6;
 		const actionWidth = math.min(106, math.floor((infoWidth - actionGap * (canManage ? 2 : 1)) / (canManage ? 3 : 2)));
 		const pages = visibleFeedPages(index, data.length, tab);
 		const headerRenderOrder = 1000;
-		const settingsActions = [
+		const settingsActions: {tag: string; icon: Parameters<typeof GoIcon>[0]["name"]; text: string; run: (this: void) => void}[] = [
 			{ tag: "mobile-agent-config", icon: "settings" as const, text: zh ? "Agent 配置" : "Agent settings", run: openAgentConfig },
 			...(options.onOpenWebIDE ? [{ tag: "mobile-web-ide", icon: "code" as const, text: "Web IDE", run: options.onOpenWebIDE }] : []),
 			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: openProjectIndex },
@@ -723,7 +806,14 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			{ tag: "mobile-engine-update", icon: "up" as const, text: updateAvailable ? (zh ? "引擎更新" : "Engine update") : (zh ? "检查更新" : "Check for updates"), run: openUpdate },
 			...(options.onSwitchMode ? [{ tag: "mobile-ui-mode-switch", icon: "exit" as const, text: zh ? "退出 Go 模式" : "Exit Go mode", run: switchMode }] : []),
 		];
-		const settingsHeight = 12 + settingsActions.length * 48;
+		const onShutdown = options.onShutdown;
+		if (canShutdown && onShutdown) settingsActions.push({
+			tag: "mobile-engine-shutdown", icon: "close", text: zh ? "关闭引擎" : "Quit engine", run: () => {
+				if (isActive() && host.visible && HttpServer.wsConnectionCount === 0) onShutdown();
+			},
+		});
+		const settingsRowHeight = math.max(26, math.min(48, math.floor((usableHeight - 76) / settingsActions.length)));
+		const settingsHeight = 12 + settingsActions.length * settingsRowHeight;
 
 
 		const feedInputBlocked = () => isMobileLLMOpen() || updatePanel !== undefined || packagePanel !== undefined ||
@@ -762,6 +852,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					dragSampleTime = App.runningTime;
 					if (dragAxis === "none" && math.max(math.abs(drag.x), math.abs(drag.y)) >= 12) {
 						dragAxis = math.abs(drag.x) > math.abs(drag.y) * 1.2 ? "horizontal" : "vertical";
+						if (dragAxis === "vertical") showNeighbors(true);
 						if (dragAxis === "horizontal" && infoRef.current) infoRef.current.perform(Opacity(0.16, infoRef.current.opacity, 0.45));
 					}
 					if (!preparing && !transitioning && cardRef.current) {
@@ -851,7 +942,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					}
 					if (action === "none" && cardRef.current) {
 						const card = cardRef.current;
-						card.perform(Move(App.reducedMotion ? 0 : 0.16, card.position, Vec2.zero, Ease.OutQuad));
+						showNeighbors(false);
+						if (card.y !== 0) card.perform(Move(App.reducedMotion ? 0 : 0.16, card.position, Vec2.zero, Ease.OutQuad));
 					}
 					commit(action);
 				}}
@@ -902,16 +994,21 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							height={height}
 							anchorX={0}
 							anchorY={0}
-							stencil={<RoundedStencil width={width} height={bottom + usableHeight - 76} radius={0} />}
+						stencil={<RoundedStencil width={width} height={bottom + usableHeight - headerHeight} radius={0} />}
 						>
 							<node tag={`mobile-feed-card-${item.id}`} ref={cardRef} key={`${tab}-${item.id}`}>
 								{pages.map((page) => {
 									const entry = data[page.index],
 										activePage = page.offset === 0;
+									if (!activePage) return (
+										<node y={-page.offset * usableHeight} visible={false} onMount={node => { neighborPages.push(node); }}>
+											<Cartridge entry={entry} x={coverX} y={coverY} width={coverWidth} height={coverHeight} />
+										</node>
+									);
 									const displayTitle = projectDisplayName(entry.workDir, entry.title);
 									const authorRef = reference<Node.Type>();
 									return (
-										<node y={-page.offset * usableHeight}>
+										<node>
 											<clip-node stencil={<node ref={activePage ? mouthMask : undefined}><RoundedStencil width={width} height={height} radius={0} /></node>}>
 												<node
 													tag={activePage ? "mobile-feed-cartridge" : undefined}
@@ -931,7 +1028,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 													tag={activePage ? "mobile-feed-index" : undefined}
 													ref={activePage ? indexRef : undefined}
 													x={coverX + coverWidth / 2 - 40}
-													y={horizontal ? coverY - 26 : infoTop + 28}
+													y={horizontal ? coverY - indexSpace : infoTop + 28}
 													width={80}
 													height={24}
 													anchorX={0}
@@ -1057,8 +1154,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 											(prepareStatus !== ""
 												? prepareStatus
 												: zh
-													? "↑↓ 浏览 · ←→ 选择 · A 确认 · Start 列表"
-													: "↑↓ Browse · ←→ Select · A Confirm · Start List")
+												? "方向键选择 · L2/R2 翻卡"
+												: "D-pad: Select · L2/R2: Browse")
 										}
 										textWidth={infoWidth}
 										alignment={TextAlign.Left}
@@ -1123,23 +1220,12 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<node tag="mobile-feed-header" ref={headerRef} order={headerRenderOrder}>
 						<RoundedSurface
 							x={0}
-							y={bottom + usableHeight - 76}
+							y={bottom + usableHeight - headerHeight}
 							width={width}
-							height={height - bottom - usableHeight + 76}
+							height={height - bottom - usableHeight + headerHeight}
 							radius={0}
 							fillColor={goTheme.backgroundTop}
 						/>
-						{settingsOpen ? (
-							<node
-								width={width}
-								height={height}
-								anchorX={0}
-								anchorY={0}
-								touchEnabled={true}
-								swallowTouches={true}
-								onTapped={closeSettings}
-							/>
-						) : undefined}
 						<node
 							tag="mobile-feed-scene-toggle"
 							x={left + 20}
@@ -1203,75 +1289,27 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							onTapped={() => {
 								cancelGuide();
 								if (settingsOpen) closeSettings();
-								else {
-									settingsOpen = true;
-									render();
-								}
+								else openSettings();
 							}}
 						>
 							<node
 								ref={gearRef}
 								x={18}
 								y={18}
-								onMount={(node) => {
-									if (settingsOpen && !App.reducedMotion) node.perform(Angle(0.36, 0, 65, Ease.OutCubic));
-								}}
 							>
 								<GoIcon name="settings" x={-10} y={-10} size={20} />
 							</node>
 						</node>
-						{settingsOpen ? (
-							<node
-								ref={menuRef}
-								tag="mobile-feed-settings-menu"
-								x={left + usableWidth - 20}
-								y={bottom + usableHeight - 64}
-								width={174}
-								height={settingsHeight}
-								anchorX={1}
-								anchorY={1}
-								onMount={(node) =>
-									node.perform(
-										Spawn(
-											Opacity(App.reducedMotion ? 0 : 0.2, 0, 1),
-											Scale(App.reducedMotion ? 0 : 0.29, App.reducedMotion ? 1 : 0.86, 1, Ease.OutBack),
-										),
-									)
-								}
-							>
-								<RoundedSurface
-									width={174}
-									height={settingsHeight}
-									radius={12}
-									fillColor={goTheme.panel}
-									borderWidth={goTheme.borderWidth}
-									borderColor={goTheme.border}
-									shadow={true}
-								/>
-								{settingsActions.map((action, i) => (
-									<node tag={action.tag} x={6} y={settingsHeight - 48 * (i + 1)}
-										width={162} height={42} anchorX={0} anchorY={0}
-										touchEnabled={true} swallowTouches={true} onMount={pressFeedback}
-										onTapped={() => {
-											settingsOpen = false;
-											render();
-											action.run();
-										}}>
-										<GoIcon name={action.icon} x={10} y={12} size={18} />
-										<label x={38} y={21} anchorX={0} fontName={fontName} fontSize={13}
-											text={action.text} color3={goTheme.text} alignment={TextAlign.Left} />
-									</node>
-								))}
-							</node>
-						) : undefined}
 					</node>
 
-					{managementOpen && canManage && item ? (() => {
+					{managementOpen && !deleteConfirmation && canManage && item ? (() => {
 						const menuWidth = math.min(208, infoWidth);
 						const actions = [
 							...(canShare ? [{ tag: "mobile-feed-share", text: zh ? "分享作品" : "Share game", action: () => { closeManagement(); openPackage("share"); } }] : []),
 							...(canSync ? [{ tag: "mobile-feed-sync", text: zh ? "同步上游" : "Sync upstream", action: () => { managementOpen = false; synchronize(item, false); } }] : []),
 						];
+						if (canDelete) actions.push({tag: "mobile-feed-delete", text: zh ? "删除作品" : "Delete game",
+							action: () => { deleteConfirmation = item; render(); }});
 						const menuPadding = 12;
 						const actionGap = 8;
 						const menuHeight = menuPadding * 2 + actions.length * 48 + (actions.length - 1) * actionGap;
@@ -1283,7 +1321,28 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								<draw-node renderOrder={1}><polygon-shape verts={roundedRectVerts(menuWidth, menuHeight, 16)} fillColor={colors.panelRaised} borderWidth={goTheme.borderWidth / 2} borderColor={colors.border} /></draw-node>
 								{actions.map((action, i) => <OverlayActionButton key={action.tag} tag={action.tag} x={menuPadding}
 									y={menuHeight - menuPadding - 48 - i * (48 + actionGap)} width={menuWidth - menuPadding * 2}
-									text={action.text} fontSize={15} onTapped={action.action} />)}
+									text={action.text} fontSize={15} danger={action.tag === "mobile-feed-delete"} onTapped={action.action} />)}
+							</node>
+						</node>;
+					})() : undefined}
+					{deleteConfirmation && managementOpen ? (() => {
+						const panelWidth = math.min(400, usableWidth - 24);
+						const panelHeight = 166;
+						const buttonWidth = (panelWidth - 52) / 2;
+						return <node tag="mobile-feed-delete-confirmation" order={2000} renderOrder={2000} renderGroup={true}
+							width={width} height={height} anchorX={0} anchorY={0} touchEnabled={true} swallowTouches={true} onTapped={() => {}}>
+							<draw-node><rect-shape centerX={width / 2} centerY={height / 2} width={width} height={height} fillColor={0xd00a0a0b} /></draw-node>
+							<node x={left + (usableWidth - panelWidth) / 2} y={bottom + (usableHeight - panelHeight) / 2} anchorX={0} anchorY={0}>
+								<RoundedSurface width={panelWidth} height={panelHeight} radius={16} fillColor={goTheme.panel} renderOrder={1} />
+								<label x={20} y={128} anchorX={0} fontName={fontName} fontSize={19} color3={goTheme.text}
+									text={zh ? "删除本地作品？" : "Delete local game?"} renderOrder={2} />
+								<label x={20} y={94} anchorX={0} fontName={fontName} fontSize={14} textWidth={panelWidth - 40}
+									color3={deleteFailed ? goTheme.danger : goTheme.muted}
+									text={deleteFailed ? (zh ? "删除失败，请重试。" : "Could not delete the game. Try again.") : conciseDescription(deleteConfirmation.title, 48)} renderOrder={2} />
+								<OverlayActionButton tag="mobile-feed-delete-cancel" x={20} width={buttonWidth}
+									text={zh ? "取消" : "Cancel"} onTapped={cancelDelete} />
+								<OverlayActionButton tag="mobile-feed-delete-accept" x={32 + buttonWidth} width={buttonWidth}
+									text={zh ? "删除" : "Delete"} danger={true} onTapped={confirmDelete} />
 							</node>
 						</node>;
 					})() : undefined}
@@ -1346,8 +1405,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								y={height / 2 - 55}
 								fontName={fontName}
 								fontSize={12}
-								text={`${math.floor(prepareProgress * 100)}%${prepareTransferredBytes > 0 ? ` · ${formatTransferBytes(prepareTransferredBytes)}` : ""} · ${prepareStatus}`}
-								textWidth={usableWidth - 64}
+								text={fitDownloadProgress(`${math.floor(prepareProgress * 100)}%${prepareTransferredBytes > 0 ? ` · ${formatTransferBytes(prepareTransferredBytes)}` : ""} · ${prepareStatus}`, usableWidth - 64)}
+								textWidth={-1}
 								color3={goTheme.muted}
 							/>
 							<MobileButton tag="mobile-feed-download-cancel" x={width / 2 - 52} y={height / 2 - 116}
@@ -1554,176 +1613,254 @@ export function startMobileFeed(options: MobileFeedOptions) {
 			</node>,
 		);
 		if (scene !== undefined) host.addChild(scene);
-		if (keptInput && createPanelRef.current) {
-			keptInput.position = Vec2(20, math.min(createSheetHeight, usableHeight - 64) - createInputTop - createInputHeight);
-			createPanelRef.current.addChild(keptInput);
-		}
-		createInput.refresh();
-		if (restoreFocus && !keptInput && createOpen) createInput.focus(false);
+		mountSettings = () => {
+			const header = headerRef.current;
+			if (!header) return;
+			const overlay = toNode(<node order={1}>
+				<node
+					width={width}
+					height={height}
+					anchorX={0}
+					anchorY={0}
+					touchEnabled={true}
+					swallowTouches={true}
+					onTapped={() => closeSettings()}
+				/>
+				<node
+					ref={menuRef}
+					tag="mobile-feed-settings-menu"
+					x={left + usableWidth - 20}
+					y={bottom + usableHeight - 64}
+					width={174}
+					height={settingsHeight}
+					anchorX={1}
+					anchorY={1}
+					onMount={(node) =>
+						node.perform(
+							Spawn(
+								Opacity(App.reducedMotion ? 0 : 0.2, 0, 1),
+								Scale(App.reducedMotion ? 0 : 0.29, App.reducedMotion ? 1 : 0.86, 1, Ease.OutBack),
+							),
+						)
+					}
+				>
+					<RoundedSurface
+						width={174}
+						height={settingsHeight}
+						radius={12}
+						fillColor={goTheme.panel}
+						borderWidth={goTheme.borderWidth}
+						borderColor={goTheme.border}
+						shadow={true}
+					/>
+					{settingsActions.map((action, i) => (
+						<node tag={action.tag} x={6} y={settingsHeight - settingsRowHeight * (i + 1)}
+							width={162} height={settingsRowHeight - 6} anchorX={0} anchorY={0}
+							touchEnabled={true} swallowTouches={true} onMount={pressFeedback}
+							onTapped={() => {
+								closeSettings(true);
+								action.run();
+							}}>
+							<GoIcon name={action.icon} x={10} y={(settingsRowHeight - 24) / 2} size={18} />
+							<label x={38} y={(settingsRowHeight - 6) / 2} anchorX={0} fontName={fontName} fontSize={13}
+								text={action.text} color3={goTheme.text} alignment={TextAlign.Left} />
+						</node>
+					))}
+				</node>
+	</node>);
+	if (overlay) {
+		settingsOverlay = overlay;
+		header.addChild(overlay);
+		gearRef.current?.perform(Angle(App.reducedMotion ? 0 : 0.24, gearRef.current.angle, 65, Ease.OutCubic));
+	}
+};
+if (settingsOpen) mountSettings();
+if (keptInput && createPanelRef.current) {
+	keptInput.position = Vec2(20, math.min(createSheetHeight, usableHeight - 64) - createInputTop - createInputHeight);
+	createPanelRef.current.addChild(keptInput);
+}
+createInput.refresh();
+if (restoreFocus && !keptInput && createOpen) createInput.focus(false);
 	};
 
+	const canBrowseWithGamepad = () => !preparing && !createOpen && !syncConfirmation && !managementOpen
+&& !projectIndexOpen && !settingsOpen && !transitioning;
+	let previousTrigger = false;
+	let nextTrigger = false;
 	attachGamepad(host, {
-		initialTag: "mobile-feed-play",
-		isEnabled: () => isActive() && !isMobileLLMOpen() && !updatePanel && !packagePanel && !transitioning,
-		onActive: () => {
-			gamepadUsed = true;
-			render();
-		},
-		onScroll: (amount) => {
-			if (!preparing && !createOpen && !syncConfirmation && !managementOpen && !projectIndexOpen && !settingsOpen && !transitioning) {
-				findGamepadNode(host, "mobile-feed-description")?.emit("GamepadScroll", amount);
-			}
-		},
-		onBack: () => {
-			if (preparing) cancelPrepare();
-			else if (managementOpen) closeManagement();
-			else if (syncConfirmation) dismissSyncConfirmation();
-			else if (projectIndexOpen) { projectIndexOpen = false; render(); }
-			else if (createInput.isFocused()) blurCreateInput();
-			else if (createOpen) closeCreate();
-			else if (settingsOpen) {
-				settingsOpen = false;
-				render();
-			} else switchMode();
-		},
-		onActivate: (target) => {
-			if (target.tag === "mobile-project-create-input") target.emit("GamepadActivate");
-			else {
-				if (createInput.isComposing()) {
-					blurCreateInput();
-					return;
-				}
-				blurCreateInput();
-				dismissedCreateComposition = false;
-				target.emit("Tapped");
-			}
-		},
-		onButton: (button) => {
-			if (preparing || createOpen || syncConfirmation || managementOpen || projectIndexOpen || settingsOpen) return false;
-			switch (button) {
-				case "dpup":
-					commit("previous");
-					return true;
-				case "dpdown":
-					commit("next");
-					return true;
-				case "leftshoulder":
-					setTab("discover");
-					return true;
-				case "rightshoulder":
-					setTab("local");
-					return true;
-				case "back":
-					settingsOpen = true;
-					render();
-					return true;
-				case "x":
-					commit("remix");
-					return true;
-				case "y":
-					findGamepadNode(host, "mobile-feed-create")?.emit("Tapped");
-					return true;
-				case "start":
-					openProjectIndex();
-					return true;
-				case "rightstick":
-					findGamepadNode(host, "mobile-feed-description-toggle")?.emit("Tapped");
-					return true;
-				default:
-					return false;
-			}
-		},
+initialTag: "mobile-feed-play",
+isEnabled: () => isActive() && !isMobileLLMOpen() && !updatePanel && !packagePanel && !transitioning,
+onActive: () => {
+	gamepadUsed = true;
+	cancelGuide();
+	render();
+},
+onDirectionEdge: (button) => {
+	if (!canBrowseWithGamepad()) return;
+	if (button === "dpup") commit("previous");
+	else if (button === "dpdown") commit("next");
+},
+onAxis: (axis, value) => {
+	if (axis !== AxisName.LeftTrigger && axis !== AxisName.RightTrigger) return;
+	const previous = axis === AxisName.LeftTrigger;
+	const held = previous ? previousTrigger : nextTrigger;
+	const pressed = value >= (held ? 0.35 : 0.6);
+	if (previous) previousTrigger = pressed;
+	else nextTrigger = pressed;
+	if (pressed && !held && canBrowseWithGamepad()) {
+		commit(previous ? "previous" : "next");
+	}
+},
+onScroll: (amount) => {
+	if (!preparing && !createOpen && !syncConfirmation && !managementOpen && !projectIndexOpen && !settingsOpen && !transitioning) {
+		findGamepadNode(host, "mobile-feed-description")?.emit("GamepadScroll", amount);
+	}
+},
+onBack: () => {
+	if (preparing) cancelPrepare();
+	else if (deleteConfirmation && managementOpen) cancelDelete();
+	else if (managementOpen) closeManagement();
+	else if (syncConfirmation) dismissSyncConfirmation();
+	else if (projectIndexOpen) { projectIndexOpen = false; render(); }
+	else if (createInput.isFocused()) blurCreateInput();
+	else if (createOpen) closeCreate();
+	else if (settingsOpen) closeSettings();
+},
+onActivate: (target) => {
+	if (target.tag === "mobile-project-create-input") target.emit("GamepadActivate");
+	else {
+		if (createInput.isComposing()) {
+			blurCreateInput();
+			return;
+		}
+		blurCreateInput();
+		dismissedCreateComposition = false;
+		target.emit("Tapped");
+	}
+},
+onButton: (button) => {
+	if (preparing || createOpen || syncConfirmation || managementOpen || projectIndexOpen || settingsOpen) return false;
+	switch (button) {
+		case "leftshoulder":
+			setTab("discover");
+			return true;
+		case "rightshoulder":
+			setTab("local");
+			return true;
+		case "back":
+			openSettings();
+			return true;
+		case "x":
+			commit("remix");
+			return true;
+		case "y":
+			findGamepadNode(host, "mobile-feed-create")?.emit("Tapped");
+			return true;
+		case "start":
+			openProjectIndex();
+			return true;
+		case "rightstick":
+			findGamepadNode(host, "mobile-feed-description-toggle")?.emit("Tapped");
+			return true;
+		default:
+			return false;
+	}
+},
 	});
 	host.onAppChange((setting) => {
-		if (setting === "Locale") {
-			const activeEntry = current();
-			managementOpen = false;
-			zh = string.match(App.locale, "^zh")[0] !== undefined;
-			local = getLocalEntries();
-			discover = getDiscoverEntries();
-			const location = resolveFeedLocation(local, discover, activeEntry);
-			tab = location.tab;
-			index = location.index;
-			render();
-		} else if (setting === "Size") render(true);
+if (setting === "Locale") {
+	const activeEntry = current();
+	managementOpen = false;
+	deleteConfirmation = undefined;
+	deleteFailed = false;
+	zh = string.match(App.locale, "^zh")[0] !== undefined;
+	local = getLocalEntries();
+	discover = getDiscoverEntries();
+	const location = resolveFeedLocation(local, discover, activeEntry);
+	tab = location.tab;
+	index = location.index;
+	render();
+} else if (setting === "Size") render(true);
 	});
 	host.onAppEvent((event) => {
-		if (event === "BackButton") {
-			if (preparing) cancelPrepare();
-			else if (managementOpen) closeManagement();
-			else if (syncConfirmation) dismissSyncConfirmation();
-			else if (settingsOpen) {
-				settingsOpen = false;
-				render();
-			} else if (projectIndexOpen) {
-				projectIndexOpen = false;
-				render();
-			} else if (createOpen) closeCreate();
-		} else if (event === "WillEnterBackground" || event === "DidEnterBackground") {
-			blurCreateInput();
-			if (transitioning === "play" || transitioning === "remix") render();
-		}
+if (event === "BackButton") {
+	if (preparing) cancelPrepare();
+	else if (deleteConfirmation && managementOpen) cancelDelete();
+	else if (managementOpen) closeManagement();
+	else if (syncConfirmation) dismissSyncConfirmation();
+	else if (settingsOpen) {
+		closeSettings();
+	} else if (projectIndexOpen) {
+		projectIndexOpen = false;
+		render();
+	} else if (createOpen) closeCreate();
+} else if (event === "WillEnterBackground" || event === "DidEnterBackground") {
+	blurCreateInput();
+	if (transitioning === "play" || transitioning === "remix") render();
+}
 	});
 	host.onCleanup(() => {
-		updatePanel?.removeFromParent(true);
-		blurCreateInput();
-		active = false;
-		packagePanel?.removeFromParent(true);
-		packagePanel = undefined;
+updatePanel?.removeFromParent(true);
+blurCreateInput();
+active = false;
+packagePanel?.removeFromParent(true);
+packagePanel = undefined;
 	});
 	host.slot("RestoreFeedEntry", (entry: FeedEntry) => {
-		if (!isActive() || HttpServer.wsConnectionCount > 0) return;
-		managementOpen = false;
-		returnEntry = entry;
-		local = getLocalEntries();
-		discover = getDiscoverEntries();
-		const location = resolveFeedLocation(local, discover, entry);
-		tab = location.tab;
-		index = location.index;
-		render();
+if (!isActive() || HttpServer.wsConnectionCount > 0) return;
+managementOpen = false;
+deleteConfirmation = undefined;
+deleteFailed = false;
+returnEntry = entry;
+local = getLocalEntries();
+discover = getDiscoverEntries();
+const location = resolveFeedLocation(local, discover, entry);
+tab = location.tab;
+index = location.index;
+render();
 	});
 	host.slot("SuspendLocalUI", () => {
-		if (packagePanel) packagePanel.visible = false;
-		blurCreateInput();
-		cancelGuide();
-		transitionRevision++;
-		transitioning = false;
+if (packagePanel) packagePanel.visible = false;
+blurCreateInput();
+cancelGuide();
+transitionRevision++;
+transitioning = false;
 	});
 	host.slot("ResumeLocalUI", () => {
-		if (packagePanel) packagePanel.visible = host.visible;
-		leaving = false;
-		render();
+if (packagePanel) packagePanel.visible = host.visible;
+leaving = false;
+render();
 	});
 	const refreshDiscover = (force: boolean) => {
-		if (!syncDiscover || catalogSyncing || !isActive()) return;
-		catalogSyncing = true;
-		catalogStatus = zh ? "正在同步资源目录…" : "Syncing Catalog…";
-		discoverError = "";
-		render();
-		syncDiscover(message => {
-			if (!isActive()) return;
-			catalogStatus = message;
-			catalogStatusView?.(message);
-		}, (success, message) => {
-			if (!isActive()) return;
-			catalogSyncing = false;
-			catalogStatus = success ? (zh ? "目录已更新" : "Catalog updated") : ((zh ? "刷新失败：" : "Refresh failed: ") + (message ?? (zh ? "请重试" : "Try again")));
-			const selected = force ? current() : returnEntry ?? rememberedEntries[tab] ?? current();
-			const previousCount = discover.length;
-			const refreshed = getDiscoverEntries();
-			if (success || refreshed.length > 0) discover = refreshed;
-			discoverError = success ? "" : message !== undefined && message !== "" ? message : (zh ? "资源目录同步失败" : "Catalog sync failed");
-			// A catalog refresh updates the current list; it must not navigate to
-			// Local when the old Discover entry disappeared or matches an installed copy.
-			if (!force && !projectIndexOpen) tab = resolveDiscoverRefreshTab(tab, userSelectedTab, previousCount, discover.length, local.length);
-			if (selected !== undefined) {
-				const location = resolveFeedLocation(local, discover, selected);
-				if (location.tab === tab) index = location.index;
-			}
-			index = normalizeFeedIndex(index, entries().length);
-			// Keep the inserted cartridge on screen until its launch hands off to the game or installer.
-			if (transitioning !== "play" && transitioning !== "remix") render();
-		}, force);
+if (!syncDiscover || catalogSyncing || !isActive()) return;
+catalogSyncing = true;
+catalogStatus = zh ? "正在同步资源目录…" : "Syncing Catalog…";
+discoverError = "";
+render();
+syncDiscover(message => {
+	if (!isActive()) return;
+	catalogStatus = message;
+	catalogStatusView?.(message);
+}, (success, message) => {
+	if (!isActive()) return;
+	catalogSyncing = false;
+	catalogStatus = success ? (zh ? "目录已更新" : "Catalog updated") : ((zh ? "刷新失败：" : "Refresh failed: ") + (message ?? (zh ? "请重试" : "Try again")));
+	const selected = force ? current() : returnEntry ?? rememberedEntries[tab] ?? current();
+	const previousCount = discover.length;
+	const refreshed = getDiscoverEntries();
+	if (success || refreshed.length > 0) discover = refreshed;
+	discoverError = success ? "" : message !== undefined && message !== "" ? message : (zh ? "资源目录同步失败" : "Catalog sync failed");
+	// A catalog refresh updates the current list; it must not navigate to
+	// Local when the old Discover entry disappeared or matches an installed copy.
+	if (!force && !projectIndexOpen) tab = resolveDiscoverRefreshTab(tab, userSelectedTab, previousCount, discover.length, local.length);
+	if (selected !== undefined) {
+		const location = resolveFeedLocation(local, discover, selected);
+		if (location.tab === tab) index = location.index;
+	}
+	index = normalizeFeedIndex(index, entries().length);
+	// Keep the inserted cartridge on screen until its launch hands off to the game or installer.
+	if (transitioning !== "play" && transitioning !== "remix") render();
+}, force);
 	};
 	if (syncDiscover) refreshDiscover(false);
 	else render();

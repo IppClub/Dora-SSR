@@ -38,6 +38,7 @@ protected:
 	Keyboard();
 
 private:
+	std::pair<bool, bool> getKeyStates(String name) const;
 	std::vector<int> _changedKeys;
 	std::vector<bool> _oldKeyStates;
 	std::vector<bool> _newKeyStates;

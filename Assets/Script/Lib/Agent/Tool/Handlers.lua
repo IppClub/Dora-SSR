@@ -287,17 +287,13 @@ local function build(context, input) -- 122
 			do -- 169
 				local r = 0 -- 171
 				while r < #rawResults do -- 171
-					local messages = rawResults[r + 1].messages -- 172
-					do -- 172
-						local i = 0 -- 173
-						while i < (messages and #messages or 0) do -- 173
-							if messages[i + 1].success == false and messages[i + 1].file ~= "" then -- 173
-								context.workflow.buildRepairPending = true -- 175
-								break -- 176
-							end -- 176
-							i = i + 1 -- 173
-						end -- 173
-					end -- 173
+					local messages = rawResults[r + 1].messages or ({}) -- 172
+					for ____, message in ipairs(messages) do -- 173
+						if not message.success and message.file ~= "" and message.failureKind ~= "tool" and message.interrupted ~= true then -- 173
+							context.workflow.buildRepairPending = true -- 175
+							break -- 176
+						end -- 176
+					end -- 176
 					r = r + 1 -- 171
 				end -- 171
 			end -- 171
@@ -411,8 +407,8 @@ local function executeCommand(context, input) -- 253
 			isCancelled = function() return context.cancellation:isCancelled() end, -- 264
 			onProgress = function(____, progress) return context:emitProgress(__TS__ObjectAssign({success = false}, progress)) end -- 265
 		})) -- 265
-		local ____opt_39 = output.godotImports -- 265
-		if ____opt_39 and __TS__ArraySome( -- 265
+		local ____opt_37 = output.godotImports -- 265
+		if ____opt_37 and __TS__ArraySome( -- 265
 			output.godotImports, -- 267
 			function(____, batch) return batch.importedCount > 0 end -- 267
 		) then -- 267
@@ -454,27 +450,27 @@ editFile = function(context, input) -- 294
 				context.workflow.editedPathsSinceBuild = editedPaths -- 312
 				context.workflow.editsSinceBuild = (context.workflow.editsSinceBuild or 0) + 1 -- 313
 			end -- 313
-			local ____result_checkpointed_42 = result.checkpointed -- 320
-			local ____result_reversible_43 = result.reversible -- 321
-			local ____result_binary_44 = result.binary -- 322
-			local ____temp_45 = result.checkpointed and result.checkpointId or nil -- 323
-			local ____temp_46 = result.checkpointed and result.checkpointSeq or nil -- 324
-			local ____result_checkpointed_41 -- 325
+			local ____result_checkpointed_40 = result.checkpointed -- 320
+			local ____result_reversible_41 = result.reversible -- 321
+			local ____result_binary_42 = result.binary -- 322
+			local ____temp_43 = result.checkpointed and result.checkpointId or nil -- 323
+			local ____temp_44 = result.checkpointed and result.checkpointSeq or nil -- 324
+			local ____result_checkpointed_39 -- 325
 			if result.checkpointed then -- 325
-				____result_checkpointed_41 = nil -- 325
+				____result_checkpointed_39 = nil -- 325
 			else -- 325
-				____result_checkpointed_41 = result.message -- 325
+				____result_checkpointed_39 = result.message -- 325
 			end -- 325
 			return ____awaiter_resolve(nil, {output = { -- 325
 				success = true, -- 317
 				changed = true, -- 318
 				mode = "delete", -- 319
-				checkpointed = ____result_checkpointed_42, -- 320
-				reversible = ____result_reversible_43, -- 321
-				binary = ____result_binary_44, -- 322
-				checkpointId = ____temp_45, -- 323
-				checkpointSeq = ____temp_46, -- 324
-				message = ____result_checkpointed_41, -- 325
+				checkpointed = ____result_checkpointed_40, -- 320
+				reversible = ____result_reversible_41, -- 321
+				binary = ____result_binary_42, -- 322
+				checkpointId = ____temp_43, -- 323
+				checkpointSeq = ____temp_44, -- 324
+				message = ____result_checkpointed_39, -- 325
 				files = {{path = targetFile, op = "delete"}} -- 326
 			}}) -- 326
 		end -- 326

@@ -3,6 +3,7 @@ import AndroidExportForm from './AndroidExportOptions';
 import {downloadBlob} from './Download';
 import {Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, List, ListItemButton, ListItemText, Typography} from '@mui/material';
 import {useTranslation} from 'react-i18next';
+import Info from '../Info';
 import type {ExportFormat, ProjectExportAction} from './useWebPackage';
 
 export default function ExportDialog({action}: {action: ProjectExportAction}) {
@@ -21,7 +22,7 @@ export default function ExportDialog({action}: {action: ProjectExportAction}) {
   if (action.dialog?.native?.includes('windows')) {
     choices.push({format: 'windows', primary: t('export.windows'), secondary: t('export.windowsHint')});
   }
-  if (action.dialog?.native?.includes('android')) {
+  if (action.dialog?.native?.includes('android') && (action.dialog.androidOnDevice || Info.localAccess)) {
     choices.push({format: 'android', primary: t('export.android'), secondary: t(action.dialog.androidOnDevice ? 'export.androidHint' : 'export.androidBrowserHint')});
   }
   if (action.template?.target) {

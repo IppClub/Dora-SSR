@@ -48,14 +48,14 @@ end
 
 -- Explore every directional edge from a reached control. Reset to the known
 -- origin before each probe so cycles and one-way edges cannot hide missing actions.
-local function cover(host, description, expected)
+local function cover(host, description, expected, directions, gamepad)
 	press("leftstick")
 	local initial = assert(focus(), description .. " has no initial focus")
 	local visited, queue = {[initial] = {}}, {initial}
-	local directions = {"dpup", "dpdown", "dpleft", "dpright", "leftshoulder", "rightshoulder"}
+	directions = directions or {"dpup", "dpdown", "dpleft", "dpright", "leftshoulder", "rightshoulder"}
 	local function restore(tag)
 		local key = tag == "remix-copy" and (tag .. ":" .. assert(find(host, tag)).parent.tag) or tag
-		assert(G.selectGamepadNode(host, key) and focus() == tag, "cannot restore " .. tag)
+		assert((gamepad or G).selectGamepadNode(host, key) and focus() == tag, "cannot restore " .. tag)
 	end
 	local index = 1
 	while index <= #queue do
@@ -307,15 +307,42 @@ local function testFeed()
 	local feed = require("Dev.Mobile.Feed")
 	local project = {id = "fixture", title = "Fixture", kind = "local", installed = true,
 		description = ("A long game description.\n"):rep(16), workDir = "/fixture", fileName = "/fixture/init"}
+	local modeSwitches = 0
 	local host = feed.startMobileFeed({
-		getLocalEntries = function() return {project} end,
+		getLocalEntries = function() return {project, {id = "second", title = "Second", kind = "local", workDir = "/second"}} end,
 		getDiscoverEntries = function() return {} end,
 		onPlay = function() end,
 		onRemix = function() end,
 		createProject = function() error("unexpected project creation") end,
-		onSwitchMode = function() end,
+		onSwitchMode = function() modeSwitches = modeSwitches + 1 end,
 	})
 	D.sleep(0.25)
+	press("b")
+	assert(modeSwitches == 0 and find(host, "mobile-feed-card-fixture"), "Back left the Feed")
+	press("leftstick")
+	for _, tag in ipairs({"mobile-feed-scene-toggle", "mobile-feed-settings"}) do
+		assert(G.selectGamepadNode(host, tag) and focus() == tag)
+		press("dpdown")
+		assert(focus() ~= tag and focus() ~= "mobile-feed-create" and focus() ~= "mobile-feed-settings", "Down did not leave the header")
+		assert(find(host, "mobile-feed-card-fixture"), "Down changed the selected project")
+	end
+	assert(G.selectGamepadNode(host, "mobile-feed-play"))
+	press("dpdown")
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-second") and focus() == "mobile-feed-play", "Down at the bottom did not advance and retain focus")
+	assert(G.selectGamepadNode(host, "mobile-feed-scene-toggle"))
+	press("dpup")
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-fixture") and focus() == "mobile-feed-scene-toggle", "Up at the top did not go back and retain focus")
+	record("Feed: vertical focus navigation and edge paging")
+	router():emit("Axis", 0, "righttrigger", 1)
+	router():emit("Axis", 0, "righttrigger", 0)
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-second"), "Right trigger did not advance the feed")
+	router():emit("Axis", 0, "lefttrigger", 1)
+	router():emit("Axis", 0, "lefttrigger", 0)
+	D.sleep(0.4)
+	assert(find(host, "mobile-feed-card-fixture"), "Left trigger did not restore the first card")
 	press("rightstick")
 	local viewport = assert(find(host, "mobile-feed-description-scroll"), "right stick did not expand the description")
 	router():emit("Axis", 0, "righty", 0.8)
@@ -325,16 +352,143 @@ local function testFeed()
 	press("rightstick")
 	assert(not find(host, "mobile-feed-description-scroll"), "right stick did not collapse the description")
 	record("Feed description: expand, scroll, collapse")
+	local settingsCard = assert(find(host, "mobile-feed-cartridge"))
 	press("back")
+	assert(find(host, "mobile-feed-cartridge") == settingsCard, "Opening settings rebuilt the cartridge")
 	cover(host, "Feed settings", {"mobile-agent-config", "mobile-feed-index-menu", "mobile-feed-import",
 		"mobile-engine-update", "mobile-ui-mode-switch"})
 	press("b")
+	assert(find(host, "mobile-feed-cartridge") == settingsCard, "Closing settings rebuilt the cartridge")
 	press("y")
 	cover(host, "Feed create", {"mobile-project-create-input", "mobile-project-create-language-typescript",
 		"mobile-project-create-language-lua", "mobile-project-create-submit", "mobile-project-create-cancel"})
 	press("b")
 	press("b")
+	assert(modeSwitches == 0, "Back switched to Classic UI")
+	press("back")
+	assert(G.selectGamepadNode(host, "mobile-ui-mode-switch"))
+	press("a")
+	assert(modeSwitches == 1, "Exit Go mode did not switch to Classic UI")
+	record("Feed: Back stays in Go mode, settings can exit it")
 	host:removeFromParent(true)
+end
+
+local function testFeedManagement()
+	local app = setmetatable({platform = "Linux"}, {__index = function(_, key) return D.App[key] end})
+	local feed = loadWithMocks("Dev/Mobile/Feed.lua", {
+		Dora = setmetatable({App = app}, {__index = D}),
+	})
+	local quit, deleted, fail = 0, 0, true
+	local entries = {{id = "trash-fixture", title = "Test game", kind = "local",
+		workDir = "/fixture", fileName = "/fixture/init"}}
+	local function open()
+		return feed.startMobileFeed({
+			getLocalEntries = function() return entries end, getDiscoverEntries = function() return {} end,
+			onPlay = function() end, onRemix = function() end,
+			onShutdown = function() quit = quit + 1 end,
+			deleteProject = function(entry)
+				assert(entry.id == "trash-fixture")
+				deleted = deleted + 1
+				if fail then return false end
+				entries = {}
+				return true
+			end,
+		})
+	end
+	for _, platform in ipairs({"Linux", "Windows", "macOS", "Android", "iOS", "Emscripten"}) do
+		app.platform = platform
+		local host = open()
+		D.sleep(0.05)
+		press("back")
+		local item = find(host, "mobile-engine-shutdown")
+		local desktop = platform == "Linux" or platform == "Windows" or platform == "macOS"
+		assert((item ~= nil) == desktop, platform)
+		if platform == "Linux" then
+			assert(G.selectGamepadNode(host, "mobile-engine-shutdown"))
+			press("a")
+			assert(quit == 1)
+			assert(G.selectGamepadNode(host, "mobile-feed-manage"))
+			press("a")
+			assert(G.selectGamepadNode(host, "mobile-feed-delete"))
+			press("a")
+			assert(focus() == "mobile-feed-delete-cancel", "Cancel must have initial focus")
+			press("b")
+			assert(find(host, "mobile-feed-management-menu") and not find(host, "mobile-feed-delete-confirmation"))
+			assert(focus() == "mobile-feed-delete" and deleted == 0)
+			press("a")
+			assert(focus() == "mobile-feed-delete-cancel")
+			press("dpright")
+			assert(focus() == "mobile-feed-delete-accept")
+			press("a")
+			assert(deleted == 1 and find(host, "mobile-feed-delete-confirmation"))
+			fail = false
+			press("a")
+			assert(deleted == 2 and not find(host, "mobile-feed-delete-confirmation")
+				and not find(host, "mobile-feed-card-trash-fixture"))
+		end
+		host:removeFromParent(true)
+		D.sleep(0.05)
+	end
+	record("Feed management: desktop-only shutdown and controller delete/cancel/retry")
+end
+
+local function testWebIDE()
+	local approved
+	local pending
+	local feedModule = loadWithMocks("Dev/Mobile/Gamepad.lua", {})
+	local launcher = loadWithMocks("Dev/Mobile/Feed.lua", {["Dev.Mobile.Gamepad"] = feedModule})
+	local feed = launcher.startMobileFeed({
+		getLocalEntries = function() return {{id = "web-ide-feed", title = "Fixture", kind = "local"}} end,
+		getDiscoverEntries = function() return {} end,
+		onPlay = function() end, onRemix = function() end,
+	})
+	D.sleep(0.05)
+	press("leftstick")
+	assert(feedModule.selectGamepadNode(feed, "mobile-feed-settings") and focus() == "mobile-feed-settings")
+	local feedRouter = router()
+	local frameModule = loadWithMocks("Dev/Mobile/Gamepad.lua", {})
+	assert(frameModule ~= feedModule, "Expected a separate controller module generation")
+	local webIDE = loadWithMocks("Dev/Mobile/WebIDEPanel.lua", {["Dev.Mobile.Gamepad"] = frameModule})
+	local panel = webIDE.startMobileWebIDE({
+		getState = function()
+			return {url = "http://127.0.0.1:8866", pin = "123456", expiresIn = 30, pending = pending}
+		end,
+		approve = function(sessionId)
+			approved = sessionId
+			pending.approved = true
+			return true
+		end,
+	})
+	local panelRouter = router()
+	assert(panelRouter ~= feedRouter and panelRouter.order > panel.order)
+	-- Native controller events are broadcast to the background router too.
+	local function broadcast(button)
+		for _, control in ipairs({feedRouter, panelRouter}) do
+			control:emit("ButtonDown", 0, button)
+			control:emit("ButtonUp", 0, button)
+		end
+		D.sleep(0.05)
+	end
+	broadcast("leftstick")
+	broadcast("dpdown")
+	assert(focus() and focus():match("^mobile%-web%-ide%-"), "Web IDE did not own focus")
+	local backgroundFocus
+	feedRouter:eachChild(function(child)
+		if child.visible then backgroundFocus = child.tag:match("^mobile%-gamepad%-focus:(.+)$") or backgroundFocus end
+		return false
+	end)
+	assert(not backgroundFocus, "Feed kept a second focus ring behind the Web IDE: " .. tostring(backgroundFocus))
+	cover(panel, "Web IDE pairing", {"mobile-web-ide-close", "mobile-web-ide-copy", "mobile-web-ide-open"}, nil, frameModule)
+	assert(router().order > panel.order, "Web IDE focus ring is behind the panel")
+	pending = {sessionId = "fixture", confirmCode = "1234", expiresAt = os.time() + 60}
+	D.sleep(0.2)
+	cover(panel, "Web IDE approval", {"mobile-web-ide-close", "mobile-web-ide-approve"}, nil, frameModule)("mobile-web-ide-approve")
+	assert(approved == "fixture", "A did not approve the focused connection")
+	press("b")
+	assert(not panel.parent, "B did not close Web IDE")
+	assert(focus() == "mobile-feed-settings", "Feed focus changed while the Web IDE was open")
+	record("Web IDE: exclusive focus and Feed focus restoration")
+	feed:removeFromParent(true)
 end
 
 local function testRemix()
@@ -435,6 +589,8 @@ end
 
 D.thread(function()
 	D.Content:save(report, json.encode({status = "running"}))
+	local webIDEEnabled = D.App.webIDEEnabled
+	D.App.webIDEEnabled = false
 	local existing = {}
 	local previousSize = D.App.winSize
 	system:eachChild(function(node)
@@ -443,6 +599,10 @@ D.thread(function()
 		return false
 	end)
 	local ok, err = xpcall(function()
+		for _ = 1, 30 do
+			if D.HttpServer.wsConnectionCount == 0 then break end
+			D.sleep(0.1)
+		end
 		assert(D.HttpServer.wsConnectionCount == 0, "disconnect the Web IDE before testing")
 		D.App.winSize = D.Size(1000, 820)
 		D.sleep(0.25)
@@ -451,6 +611,8 @@ D.thread(function()
 		testModelSetup()
 		testModelManager()
 		testFeed()
+		testFeedManagement()
+		testWebIDE()
 		testRemix()
 	end, debug.traceback)
 	D.App.winSize = previousSize
@@ -462,4 +624,5 @@ D.thread(function()
 	for _, node in ipairs(fixtures) do if node.parent then node:removeFromParent(true) end end
 	for node, visible in pairs(existing) do if node.parent then node.visible = visible end end
 	D.Content:save(report, json.encode({status = ok and "passed" or "failed", checks = checks, error = ok and "" or err}))
+	D.App.webIDEEnabled = webIDEEnabled
 end)

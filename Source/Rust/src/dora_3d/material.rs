@@ -1483,13 +1483,17 @@ pub fn with_material<R>(handle: Dora3DHandle, f: impl FnOnce(&MaterialData) -> R
 	materials.get(&handle).map(f)
 }
 
-pub fn apply(handle: Dora3DHandle) -> bool {
+pub fn apply(handle: Dora3DHandle, flip_winding: bool) -> bool {
 	let materials = registry().lock().unwrap();
 	let Some(material) = materials.get(&handle) else {
 		return false;
 	};
+	let mut state = material.state_flags();
+	if flip_winding {
+		state |= bgfx_sys::BGFX_STATE_FRONT_CCW;
+	}
 	unsafe {
-		bgfx_sys::bgfx_set_state(material.state_flags(), 0);
+		bgfx_sys::bgfx_set_state(state, 0);
 		for applied in &material.applied_params {
 			let uniform = applied.uniform;
 			if uniform.idx == u16::MAX {

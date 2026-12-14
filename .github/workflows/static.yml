@@ -95,6 +95,7 @@ jobs:
         run: |
           xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
           python3 - <<'PY'
+          import gzip
           import json
           from pathlib import Path
           from zipfile import ZipFile
@@ -103,12 +104,26 @@ jobs:
           for game in json.loads((gallery / 'catalog.json').read_text())['games']:
               editor_file = game['remix']['editorFile']
               project = Path('build/Dora-Demo') / game['title']
-              with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
-                  assert source.read(editor_file) == (project / editor_file).read_bytes(), game['id']
-                  assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
-                  if game['id'] == 'signal-run':
-                      assert source.read('Image/banner.jpg') == (project / 'Image/banner.jpg').read_bytes()
-                      assert source.read('LICENSE.txt') == (project / 'LICENSE.txt').read_bytes()
+              if 'sourceManifest' in game:
+                  source_manifest = gallery / game['sourceManifest']
+                  for asset in json.loads(source_manifest.read_text())['files']:
+                      data = (source_manifest.parent / asset['url']).read_bytes()
+                      if asset.get('encoding') == 'gzip':
+                          data = gzip.decompress(data)
+                      if asset['path'] == 'SOURCE.txt':
+                          assert data.decode().strip() == game['source'], game['id']
+                      else:
+                          original = project / asset['path']
+                          if asset['path'] == 'LICENSE' and not original.is_file():
+                              original = project.parent / 'LICENSE'
+                          assert data == original.read_bytes(), (game['id'], asset['path'])
+              else:
+                  with ZipFile(gallery / 'games' / game['id'] / 'source.zip') as source:
+                      assert source.read(editor_file) == (project / editor_file).read_bytes(), game['id']
+                      assert source.read('SOURCE.txt').decode().strip() == game['source'], game['id']
+                      if game['id'] == 'signal-run':
+                          assert source.read('Image/banner.jpg') == (project / 'Image/banner.jpg').read_bytes()
+                          assert source.read('LICENSE.txt') == (project / 'LICENSE.txt').read_bytes()
           PY
           for module in init FlightModel FlightArt Tests; do
             for ext in ts lua; do
@@ -118,6 +133,12 @@ jobs:
           test -s Docs/build/play/games/fruit-2048/cover.jpg
           cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Demo/Returning Home/Image/banner.jpg'
           cmp Docs/build/play/games/signal-run/cover.jpg 'build/Dora-Demo/Signal Run/Image/banner.jpg'
+          cmp Docs/build/play/games/steel-tempest/cover.jpg 'build/Dora-Demo/Steel Tempest/Image/banner.jpg'
+          test -s Docs/build/zh-Hans/play/index.html
+          test ! -d Docs/build/zh-Hans/play/games
+          test ! -d Docs/build/zh-Hans/assets/images
+          test ! -f Docs/build/zh-Hans/studio/compiler/typescript.js
+          gzip -t Docs/build/search-index.json.gz.bin Docs/build/zh-Hans/search-index.json.gz.bin
           for page in Docs/build/studio/index.html Docs/build/zh-Hans/studio/index.html; do
             grep -q '<nav [^>]*class="[^"]*navbar' "$page"
           done

@@ -213,9 +213,11 @@ window.addEventListener("pagehide", () => sendWebSocketMessage({name: "ImportIDE
 window.setInterval(() => announceImportIDE(), 15000);
 
 type WebSocketPayload = Record<string, unknown>;
+// The authentication wrapper preserves readyState but not constructor constants.
+const WEB_SOCKET_OPEN = 1;
 
 const sendWebSocketMessage = (payload: WebSocketPayload) => {
-	if (!webSocket || webSocket.readyState === WebSocket.CLOSED || webSocket.readyState === WebSocket.CLOSING) {
+	if (webSocket?.readyState !== WEB_SOCKET_OPEN) {
 		return false;
 	}
 	webSocket.send(new Blob([JSON.stringify(payload)]));
@@ -248,8 +250,53 @@ const sendTranspileTSResponse = (item: TranspileTSQueueItem, response: WebSocket
 	sendWebSocketMessage(response);
 };
 
-const handleTranspileTS = async (item: TranspileTSQueueItem) => {
+type HttpTranspileRequest = { id: string; snapshotViaHttp: true; snapshotId?: string; file?: string };
+type CompilerJob = TranspileTSQueueItem & { success: true; packedFiles?: {
+	baseId?: string;
+	contents: string[] | Record<string, never>;
+	entries: (Omit<TranspileTSVirtualFile, "content"> & { index?: number; unchanged?: boolean })[];
+} };
+let compilerSnapshot: { id: string; job: TranspileTSQueueItem } | undefined;
+
+const handleTranspileTS = async (request: TranspileTSQueueItem | HttpTranspileRequest) => {
+	let item: TranspileTSQueueItem | undefined;
 	try {
+		if ("snapshotViaHttp" in request) {
+			const cached = compilerSnapshot;
+			const source = cached && cached.id === request.snapshotId
+				? cached.job.files?.find(entry => entry.file === request.file) : undefined;
+			if (cached && source) {
+				item = { ...cached.job, file: source.file, content: source.content, id: request.id };
+			} else {
+				const response = await fetch(addr("/ts/compiler-job"), {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({ id: request.id, packed: true, previous: cached?.id }),
+					signal: AbortSignal.timeout(85000),
+				});
+				if (!response.ok) throw new Error(`TypeScript snapshot download failed (HTTP ${response.status})`);
+				const job = await response.json() as CompilerJob | { success: false; message?: string };
+				if (!job.success) throw new Error(job.message || "TypeScript compiler job is unavailable");
+				const packed = job.packedFiles;
+				if (packed) {
+					const previous = new Map(packed.baseId && packed.baseId === cached?.id
+						? cached.job.files?.map(entry => [entry.file, entry.content]) : undefined);
+					const contents = packed.contents;
+					job.files = packed.entries.map(({ index, unchanged, ...entry }) => {
+						const content = unchanged ? previous.get(entry.file)
+							: index !== undefined && Array.isArray(contents) ? contents[index - 1] : undefined;
+						if (typeof content !== "string") throw new Error("Invalid TypeScript snapshot content index");
+						return { ...entry, content };
+					});
+					delete job.packedFiles;
+				}
+				if (request.snapshotId) compilerSnapshot = { id: request.snapshotId, job };
+				item = { ...job, id: request.id };
+			}
+			sendWebSocketMessage({ name: "TranspileTSStarted", id: request.id });
+		} else {
+			item = request;
+		}
 		const { transpileTypescript, getDiagnosticMessage } = await import('./TranspileTS');
 		const { success, luaCode, diagnostics } = await transpileTypescript(
 			item.file,
@@ -269,7 +316,7 @@ const handleTranspileTS = async (item: TranspileTSQueueItem) => {
 		}
 	} catch (err) {
 		const message = err instanceof Error ? err.message : String(err);
-		sendTranspileTSResponse(item, { name: WsEvent.TranspileTS, success: false, failureKind: "tool", file: item.file, luaCode: "", message });
+		sendWebSocketMessage({ name: WsEvent.TranspileTS, id: request.id, success: false, failureKind: "tool", file: item?.file, message });
 	}
 };
 
@@ -392,7 +439,7 @@ export function openWebSocket() {
 								try {
 									const { warmupTypescriptTranspiler } = await import('./TranspileTS');
 									await warmupTypescriptTranspiler();
-									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: true });
+									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: true, httpSnapshot: true });
 								} catch (error) {
 									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: false,
 										message: error instanceof Error ? error.message : String(error) });
@@ -400,6 +447,14 @@ export function openWebSocket() {
 								break;
 							}
 							case WsEvent.TranspileTS: {
+								if (result.snapshotViaHttp === true && typeof result.id === "string") {
+									void handleTranspileTS({
+										id: result.id, snapshotViaHttp: true,
+										snapshotId: typeof result.snapshotId === "string" ? result.snapshotId : undefined,
+										file: typeof result.file === "string" ? result.file : undefined,
+									});
+									break;
+								}
 								const { file, content, projectRoot, projectScriptRoot, luaRuntimeModules, assetPath, defaultLibFileName, files } = result;
 								if (typeof file === 'string' && typeof content === 'string') {
 									void handleTranspileTS({
@@ -430,6 +485,7 @@ export function openWebSocket() {
 					}
 				};
 				socket.onopen = () => {
+					compilerSnapshot = undefined;
 					connected = true;
 					announceImportIDE(document.hasFocus());
 					eventEmitter.emit(WsOpenEvent);
@@ -751,6 +807,7 @@ export interface InfoResponse {
 	debugging?: boolean;
 	webProfiler: boolean;
 	drawerWidth: number;
+	localAccess: boolean;
 	webIDETourCompleted: boolean;
 };
 export const info = (req?: InfoRequest) => {
@@ -806,8 +863,7 @@ export interface WorkspaceResponse {
 };
 export const workspace = async (action: "choose" | "default"): Promise<WorkspaceResponse> => {
 	const embedded = isNativeIDE();
-	// The authentication WebSocket wrapper does not expose static constants.
-	if (webSocket?.readyState !== 1) return { success: false };
+	if (webSocket?.readyState !== WEB_SOCKET_OPEN) return { success: false };
 	const requestId = `${importIDEClientId}-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 	let resolveResult!: (result: WorkspaceResponse) => void;
 	const result = new Promise<WorkspaceResponse>(resolve => { resolveResult = resolve; });
