@@ -10218,14 +10218,14 @@ GraphicsBackend::Transform2D readDrawTransform(lua_State *state, int index,
 	return result;
 }
 
-GraphicsBackend::Transform2D combineDrawTransform(lua_State *state,
-	const ::love::Matrix4 &matrix, const GraphicsBackend::Transform2D &current,
-	int argumentIndex, const char *errorMessage)
+// Ignore non-finite coordinates without submitting unusable geometry.
+std::optional<GraphicsBackend::Transform2D> combineDrawTransform(lua_State *state,
+	const ::love::Matrix4 &matrix, const GraphicsBackend::Transform2D &current, int argumentIndex = 2)
 {
 	TransformMatrix local;
 	std::copy_n(matrix.getElements(), 16, local.elements);
 	for (const float value : local.elements)
-		luaL_argcheck(state, std::isfinite(value), argumentIndex, errorMessage);
+		if (!std::isfinite(value)) return std::nullopt;
 	luaL_argcheck(state, isAffine2DTransform(local), argumentIndex,
 		"embedded Dora graphics currently requires an affine 2D Transform");
 	GraphicsBackend::Transform2D result;
@@ -10235,6 +10235,8 @@ GraphicsBackend::Transform2D combineDrawTransform(lua_State *state,
 	result.d = current.b * local.elements[4] + current.d * local.elements[5];
 	result.tx = current.a * local.elements[12] + current.c * local.elements[13] + current.tx;
 	result.ty = current.b * local.elements[12] + current.d * local.elements[13] + current.ty;
+	for (const auto value : {result.a, result.b, result.c, result.d, result.tx, result.ty})
+		if (!std::isfinite(value)) return std::nullopt;
 	return result;
 }
 }
@@ -10303,13 +10305,14 @@ void DoraLoveGraphics::print(
 	if (!_runtime->_graphicsBackend->validateShaderDraw(error))
 		throw ::love::Exception("%s", error.c_str());
 	const auto transform = combineDrawTransform(_runtime->getState(), matrix,
-		_runtime->_graphicsTransform, 2, "print transform values must be finite");
+		_runtime->_graphicsTransform);
+	if (!transform) return;
 	TextEntry entry;
 	entry.fragments = textFragments(text);
 	entry.wrap = -1.0f;
 	entry.align = "left";
 	drawTextEntry(*_runtime->_graphicsBackend, font->handle, entry,
-		transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty,
+		transform->a, transform->b, transform->c, transform->d, transform->tx, transform->ty,
 		_runtime->_graphicsColor, 0, 0, 0, 1, 1, 0, 0, 0, 0);
 }
 
@@ -10326,14 +10329,15 @@ void DoraLoveGraphics::printf(
 	if (!_runtime->_graphicsBackend->validateShaderDraw(error))
 		throw ::love::Exception("%s", error.c_str());
 	const auto transform = combineDrawTransform(_runtime->getState(), matrix,
-		_runtime->_graphicsTransform, 2, "printf transform values must be finite");
+		_runtime->_graphicsTransform);
+	if (!transform) return;
 	TextEntry entry;
 	entry.fragments = textFragments(text);
 	entry.wrap = std::max(wrap, 0.0f);
 	entry.formatted = true;
 	entry.align = textAlignment(align);
 	drawTextEntry(*_runtime->_graphicsBackend, font->handle, entry,
-		transform.a, transform.b, transform.c, transform.d, transform.tx, transform.ty,
+		transform->a, transform->b, transform->c, transform->d, transform->tx, transform->ty,
 		_runtime->_graphicsColor, 0, 0, 0, 1, 1, 0, 0, 0, 0);
 }
 
@@ -10679,38 +10683,41 @@ void DoraLoveGraphics::draw(lua_State *state, ::love::graphics::Drawable *drawab
 	if (auto *mesh = dynamic_cast<MeshUserdata *>(drawable))
 	{
 		const auto transform = combineDrawTransform(state, matrix,
-			_runtime->_graphicsTransform, 2, "Mesh draw transform values must be finite");
-		_runtime->graphicsDrawCommand(state, mesh, &transform);
+			_runtime->_graphicsTransform);
+		if (!transform) return;
+		_runtime->graphicsDrawCommand(state, mesh, &*transform);
 		return;
 	}
 	if (auto *batch = dynamic_cast<SpriteBatchUserdata *>(drawable))
 	{
 		const auto transform = combineDrawTransform(state, matrix,
-			_runtime->_graphicsTransform, 2,
-			"SpriteBatch draw transform values must be finite");
-		_runtime->graphicsDrawCommand(state, batch, &transform);
+			_runtime->_graphicsTransform);
+		if (!transform) return;
+		_runtime->graphicsDrawCommand(state, batch, &*transform);
 		return;
 	}
 	if (auto *particles = dynamic_cast<ParticleSystemUserdata *>(drawable))
 	{
 		const auto transform = combineDrawTransform(state, matrix,
-			_runtime->_graphicsTransform, 2,
-			"ParticleSystem draw transform values must be finite");
-		_runtime->graphicsDrawCommand(state, particles, &transform);
+			_runtime->_graphicsTransform);
+		if (!transform) return;
+		_runtime->graphicsDrawCommand(state, particles, &*transform);
 		return;
 	}
 	if (auto *text = dynamic_cast<TextUserdata *>(drawable))
 	{
 		const auto transform = combineDrawTransform(state, matrix,
-			_runtime->_graphicsTransform, 2, "Text draw transform values must be finite");
-		_runtime->graphicsDrawCommand(state, text, &transform);
+			_runtime->_graphicsTransform);
+		if (!transform) return;
+		_runtime->graphicsDrawCommand(state, text, &*transform);
 		return;
 	}
 	if (auto *video = dynamic_cast<VideoUserdata *>(drawable))
 	{
 		const auto transform = combineDrawTransform(state, matrix,
-			_runtime->_graphicsTransform, 2, "Video draw transform values must be finite");
-		_runtime->graphicsDrawCommand(state, video, &transform);
+			_runtime->_graphicsTransform);
+		if (!transform) return;
+		_runtime->graphicsDrawCommand(state, video, &*transform);
 		return;
 	}
 	if (!image && !canvas)
@@ -10823,8 +10830,9 @@ void DoraLoveGraphics::drawInstanced(lua_State *state, ::love::graphics::Mesh *r
 	auto *mesh = dynamic_cast<MeshUserdata *>(requestedMesh);
 	if (!mesh) throw ::love::Exception("expected a Mesh");
 	const auto transform = combineDrawTransform(state, matrix,
-		_runtime->_graphicsTransform, 3, "Mesh draw transform values must be finite");
-	_runtime->graphicsDrawCommand(state, mesh, &transform, instanceCount, true);
+		_runtime->_graphicsTransform, 3);
+	if (!transform) return;
+	_runtime->graphicsDrawCommand(state, mesh, &*transform, instanceCount, true);
 }
 
 void DoraLoveGraphics::drawLayer(lua_State *state,
