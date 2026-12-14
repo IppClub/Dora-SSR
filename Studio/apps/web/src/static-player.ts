@@ -1,4 +1,5 @@
 import {RuntimeHost} from './runtime-host';
+import {loadGalleryAssetReader} from './gallery-assets';
 import type {RuntimeEvent} from '@dora-studio/contracts';
 
 async function getAsset(url:URL, signal:AbortSignal) {
@@ -13,14 +14,12 @@ let engineFiles: {script:string; wasm:Blob; data:Blob} | undefined;
 
 async function loadEngine(root:URL, signal:AbortSignal) {
   if (engineFiles) return engineFiles;
-  const load = (name:string) => getAsset(new URL(name,root),signal);
-  const [script,wasm,data] = await Promise.all([
-    load('dora-player-runtime.js').then(r=>r.text()),
-    load('dora-player-runtime.wasm').then(r=>r.blob()),
-    load('dora-player-runtime.data').then(r=>r.blob()),
+  const [script, runtime] = await Promise.all([
+    getAsset(new URL('dora-player-runtime.js', root), signal).then(r => r.text()),
+    loadGalleryAssetReader(root).then(reader => reader.loadRuntime(root, signal)),
   ]);
   signal.throwIfAborted();
-  return engineFiles = {script,wasm,data};
+  return engineFiles = {script, wasm: new Blob([runtime.wasm]), data: new Blob([runtime.data])};
 }
 
 /** Each playtest owns a fresh opaque iframe and an in-memory game filesystem. */

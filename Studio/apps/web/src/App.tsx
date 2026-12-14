@@ -25,7 +25,8 @@ import {editableResource} from './text-resource';
 import { ResourcePreview } from './ResourcePreview';
 import { SourceEditor } from './SourceEditor';
 import { exportProject } from './project-export';
-import { importStudioBackup, importDoraProject } from './project-import';
+import { importStudioBackup, importDoraProject, restoreDoraArchive } from './project-import';
+import { loadGalleryProject } from './gallery-assets';
 import { AgentPanel } from './AgentPanel';
 import { AgentSessionPanel } from './AgentSessionPanel';
 import {startWorkspaceAgent, AgentStartupFailure, isLiveWorkspaceAgent, type WorkspaceAgentBinding} from './workspace-agent';
@@ -40,7 +41,7 @@ import type {AgentQuestionnaireAnswer} from '@dora-studio/agent-ui';
 import {defaultAgentPromptOptions,type AgentPromptOptions,type AgentWorkMode} from './agent-prompt-options';
 
 const assetURL = (path: string) => `${import.meta.env.BASE_URL}${path}`;
-type GalleryGame = {id: string; title: string; sourceArchive?: string; remix?: {editorFile: string; zhTitle: string}};
+type GalleryGame = {id: string; title: string; sourceArchive?: string; sourceManifest?: string; remix?: {editorFile: string; zhTitle: string}};
 const seed = '// Dora Studio · TypeScript\nimport { Vec2 } from "Dora";\n\nexport const start = Vec2(0, 0);\n';
 declare global {
   interface Window {
@@ -153,15 +154,20 @@ export function App({agent:providedAgent,agentHostOrigin,modelGrantId:hostedGran
           const options = {signal: sampleRequest.signal};
           const catalog = await fetch(new URL('catalog.json', gallery), {...options, cache: 'no-cache'});
           if (!catalog.ok) throw new ProjectMessageError('projects.galleryImportFailed');
-          const {games}: {games: GalleryGame[]} = await catalog.json();
+          const {games, player}: {games: GalleryGame[]; player: string} = await catalog.json();
           const game = games.find(item => item.id === sampleId);
           if (!game?.remix) throw new ProjectMessageError('projects.galleryImportFailed');
           const {editorFile, zhTitle} = game.remix;
           const next = await store.openGallerySample(game.id, game.title, async () => {
+            const name = locale === 'zh' ? zhTitle : game.title;
+            if (game.sourceManifest) {
+              const files = await loadGalleryProject(new URL(player, gallery), new URL(game.sourceManifest, gallery), options.signal);
+              return restoreDoraArchive(files, name + '.zip');
+            }
             const archive = game.sourceArchive ?? `games/${encodeURIComponent(game.id)}/source.zip`;
             const response = await fetch(new URL(archive, gallery), {...options, mode: 'same-origin', cache: 'no-cache'});
             if (!response.ok) throw new ProjectMessageError('projects.galleryImportFailed');
-            const file = new File([await response.blob()], (locale === 'zh' ? zhTitle : game.title) + '.zip');
+            const file = new File([await response.blob()], name + '.zip');
             const imported = await importDoraProject(file);
             sampleRequest.signal.throwIfAborted();
             return imported;

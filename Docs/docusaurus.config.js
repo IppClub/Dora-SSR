@@ -213,6 +213,26 @@ const config = {
 
 	plugins: [
 		...(github ? [] : [giteePagesAssets]),
+		function sharedSiteImages() {
+			return {
+				name: 'shared-site-images',
+				configureWebpack() {
+					if (process.env.DORA_DOCS_SHARE_IMAGES !== '1') return {};
+					return {
+						module: {
+							rules: [{
+								test: /\.(?:ico|jpe?g|png|gif|webp|avif|svg)$/i,
+								enforce: 'post',
+								use: [{
+									loader: require.resolve('./scripts/shared-image-url.cjs'),
+									options: {baseUrl},
+								}],
+							}],
+						},
+					};
+				},
+			};
+		},
 		function waTutorialSources() {
 			return {
 				name: 'wa-tutorial-sources',

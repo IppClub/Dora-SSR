@@ -1,0 +1,72 @@
+diff --git a/dist/client/client/theme/worker.js b/dist/client/client/theme/worker.js
+index 4c84cd0997e87591080f7f2c67ac4f036d74b62b..72aa27db92e12d846074536da9bb977b580c9a16 100644
+--- a/dist/client/client/theme/worker.js
++++ b/dist/client/client/theme/worker.js
+@@ -15,7 +15,10 @@ export class SearchWorker {
+         const cacheKey = `${baseUrl}${searchContext}`;
+         let promise = cache.get(cacheKey);
+         if (!promise) {
+-            promise = legacyFetchIndexes(baseUrl, searchContext);
++            promise = legacyFetchIndexes(baseUrl, searchContext).catch((error) => {
++                cache.delete(cacheKey);
++                throw error;
++            });
+             cache.set(cacheKey, promise);
+         }
+         return promise;
+@@ -75,7 +78,14 @@ async function legacyFetchIndexes(baseUrl, searchContext) {
+     if (fullUrl.origin !== location.origin) {
+         throw new Error("Unexpected version url");
+     }
+-    const json = (await (await fetch(url)).json());
++    const response = await fetch(fullUrl);
++    if (!response.ok) {
++        throw new Error(`Search index unavailable (HTTP ${response.status})`);
++    }
++    const body = fullUrl.pathname.endsWith(".gz.bin")
++        ? new Response(response.body.pipeThrough(new DecompressionStream("gzip")))
++        : response;
++    const json = await body.json();
+     const wrappedIndexes = json.map(({ documents, index }, type) => ({
+         type: type,
+         documents,
+diff --git a/dist/server/server/utils/generate.js b/dist/server/server/utils/generate.js
+index 8181a5341984f4e8e226dbadd80eac6b0debe8fd..5739d31a6779fcc7e8c726373b7b7ffd71e05630 100644
+--- a/dist/server/server/utils/generate.js
++++ b/dist/server/server/utils/generate.js
+@@ -67,6 +67,12 @@ function generate(config, dir) {
+     }
+     constantContents.push(`export const removeDefaultStopWordFilter = ${JSON.stringify(removeDefaultStopWordFilter)};`);
+     constantContents.push(`export const language = ${JSON.stringify(language)};`);
++
++    // Serve an ordinary binary file so hosts without gzip negotiation can
++    // deliver the compact index. Development continues to use plain JSON.
++    if (process.env.NODE_ENV === "production") {
++        searchIndexFilename += ".gz.bin";
++    }
+     const searchIndexUrl = searchIndexFilename + searchIndexQuery;
+     constantContents.push(`export const searchIndexUrl = ${JSON.stringify(searchIndexUrl)};`, `export const searchResultLimits = ${JSON.stringify(searchResultLimits)};`, `export const fuzzyMatchingDistance = ${JSON.stringify(fuzzyMatchingDistance)};`);
+     fs_1.default.writeFileSync(path_1.default.join(dir, "generated-constants.js"), constantContents.join("\n"));
+diff --git a/dist/server/server/utils/postBuildFactory.js b/dist/server/server/utils/postBuildFactory.js
+index ba421371a87bb99e7d3b0b3a783e031cc2025c1e..70ab6cc40c36c23fa076153e531cce8464a10a9e 100644
+--- a/dist/server/server/utils/postBuildFactory.js
++++ b/dist/server/server/utils/postBuildFactory.js
+@@ -4,6 +4,7 @@ exports.postBuildFactory = void 0;
+ const tslib_1 = require("tslib");
+ const fs_1 = tslib_1.__importDefault(require("fs"));
+ const path_1 = tslib_1.__importDefault(require("path"));
++const { gzipSync } = require("node:zlib");
+ const util_1 = tslib_1.__importDefault(require("util"));
+ const buildIndex_1 = require("./buildIndex");
+ const debug_1 = require("./debug");
+@@ -69,7 +70,9 @@ function postBuildFactory(config, searchIndexFilename) {
+                 for (const [k, allDocs] of Array.from(docsByDirMap.entries()).sort(([a], [b]) => a.localeCompare(b))) {
+                     const searchIndex = (0, buildIndex_1.buildIndex)(allDocs, config);
+                     (0, debug_1.debugInfo)(`writing index (/${k}) to disk`);
+-                    yield writeFileAsync(path_1.default.join(versionData.outDir, searchIndexFilename.replace("{dir}", k === "" ? "" : `-${k.replace(/\//g, "-")}`)), JSON.stringify(searchIndex), { encoding: "utf8" });
++                    const target = path_1.default.join(versionData.outDir, searchIndexFilename.replace("{dir}", k === "" ? "" : `-${k.replace(/\//g, "-")}`));
++                    const json = JSON.stringify(searchIndex);
++                    yield writeFileAsync(target, target.endsWith(".gz.bin") ? gzipSync(json) : json);
+                     (0, debug_1.debugInfo)(`index (/${k}) written to disk successfully!`);
+                 }
+             }

@@ -15,23 +15,33 @@ function prepareGallery(directory) {
 	if (!existsSync(catalogPath)) return;
 	const catalog = JSON.parse(readFileSync(catalogPath, 'utf8'));
 	for (const game of catalog.games) {
-		const archive = `games/${game.id}/source.zip`;
-		game.sourceArchive = renameResource(directory, archive);
+		if (!game.sourceManifest) {
+			const archive = `games/${game.id}/source.zip`;
+			game.sourceArchive = renameResource(directory, archive);
+		}
 
 		const revision = posix.dirname(game.manifest);
 		const manifestPath = join(directory, game.manifest);
 		const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'));
-		let changed = false;
+		const moved = new Map();
 		for (const asset of manifest.files) {
 			if (!/\.(txt|zip)$/i.test(asset.url)) continue;
-			asset.url = renameResource(dirname(manifestPath), asset.url);
-			changed = true;
+			const url = renameResource(dirname(manifestPath), asset.url);
+			moved.set(asset.url, url);
+			asset.url = url;
 		}
-		if (!changed) continue;
+		if (!moved.size) continue;
 		const data = JSON.stringify(manifest, null, 2) + '\n';
 		const hash = createHash('sha256').update(data).digest('hex').slice(0, 16);
 		const target = posix.join(posix.dirname(revision), hash);
 		writeFileSync(manifestPath, data);
+		if (game.sourceManifest?.startsWith(revision + '/')) {
+			const sourcePath = join(directory, game.sourceManifest);
+			const source = JSON.parse(readFileSync(sourcePath, 'utf8'));
+			for (const asset of source.files) asset.url = moved.get(asset.url) ?? asset.url;
+			writeFileSync(sourcePath, JSON.stringify(source, null, 2) + '\n');
+			game.sourceManifest = target + game.sourceManifest.slice(revision.length);
+		}
 		renameSync(join(directory, revision), join(directory, target));
 		game.manifest = posix.join(target, posix.basename(game.manifest));
 		if (game.cover?.startsWith(revision + '/')) {

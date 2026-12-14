@@ -9,7 +9,7 @@
     "build:gitee": "pnpm run typecheck && pnpm run build:games && pnpm --dir ../Studio install --frozen-lockfile && GITEE=1 pnpm run build:studio && GITEE=1 pnpm run build && xmake test-suite -P .. --case=check_web_gallery -- Docs/build/play \"${DORA_DEMO_DIR:-build/Dora-Demo}\"",
     "docusaurus": "docusaurus",
     "start": "pnpm run update-version && docusaurus start",
-    "build": "pnpm run update-version && docusaurus build && node scripts/share-gallery.mjs",
+    "build": "pnpm run update-version && node scripts/build-site.mjs",
     "swizzle": "docusaurus swizzle",
     "deploy": "docusaurus deploy",
     "clear": "docusaurus clear",
