@@ -282,10 +282,11 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
   }
   case WM_MOUSEMOVE:
 	  if (!menu && !ideHandleHovered) {
-		  ideHandleHovered = true;
 		  TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE, window, 0};
-		  TrackMouseEvent(&tracking);
-		  InvalidateRect(window, nullptr, FALSE);
+		  if (TrackMouseEvent(&tracking)) {
+			  ideHandleHovered = true;
+			  InvalidateRect(window, nullptr, FALSE);
+		  }
 	  }
 	  return 0;
   case WM_MOUSELEAVE:
