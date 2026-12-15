@@ -2288,8 +2288,8 @@ declare global {
 			sendColor(name: string, ...values: ShaderValue[]): void;
 		}
 
-	/** @noSelf */
 	/** The primary responsibility for the love.graphics module is the drawing of lines, shapes, text, Images and other Drawable objects onto the screen. Its secondary responsibilities include loading external files (including Images and Fonts) into memory, creating specialized objects (such as ParticleSystems or Canvases) and managing screen geometry.
+	 * @noSelf
 	 */
 	interface Graphics {
 		/**
@@ -3877,8 +3877,8 @@ declare global {
 		height: number;
 	}
 
-	/** @noSelf */
 	/** Provides an interface for modifying and retrieving information about the program's window.
+	 * @noSelf
 	 */
 	interface Window {
 		/** Deprecated alias for the current window width. */
@@ -4254,8 +4254,8 @@ declare global {
 		fromPixels(this: void, x: number, y: number): LuaMultiReturn<[number, number]>;
 	}
 
-	/** @noSelf */
 	/** Manages events, like keypresses.
+	 * @noSelf
 	 */
 	interface Event {
 		/** Dora already owns the platform event pump; this synchronizes no additional OS queue. */
@@ -4385,8 +4385,8 @@ declare global {
 	type EncodeFormat = "hex" | "base64";
 	type CompressionFormat = "zlib" | "gzip" | "deflate" | "lz4";
 	type HashFunction = "md5" | "sha1" | "sha224" | "sha256" | "sha384" | "sha512";
-	/** @noSelf */
 	/** Provides functionality for creating and transforming data.
+	 * @noSelf
 	 */
 	interface DataModule {
 		/**
@@ -4860,8 +4860,8 @@ declare global {
 		 */
 		getFormat(): CompressedPixelFormat;
 	}
-	/** @noSelf */
 	/** Provides an interface to decode encoded image data.
+	 * @noSelf
 	 */
 	interface ImageModule {
 		/**
@@ -5061,8 +5061,8 @@ declare global {
 		 */
 		getFormat(): "rgba8";
 	}
-	/** @noSelf */
 	/** Allows you to work with fonts.
+	 * @noSelf
 	 */
 	interface FontModule {
 		/**
@@ -5260,8 +5260,8 @@ declare global {
 		 */
 		seek(offset: number): void;
 	}
-	/** @noSelf */
 	/** This module is responsible for decoding sound files. It can't play the sounds, see love.audio for that.
+	 * @noSelf
 	 */
 	interface SoundModule {
 		/**
@@ -5688,8 +5688,8 @@ declare global {
 		 */
 		renderSegment(start: number, end: number, accuracy?: number): number[];
 	}
-	/** @noSelf */
 	/** Provides system-independent mathematical functions.
+	 * @noSelf
 	 */
 	interface MathModule {
 		/**
@@ -6263,8 +6263,8 @@ declare global {
 		size?: number;
 		modtime?: number;
 	}
-	/** @noSelf */
 	/** Provides an interface to the user's filesystem.
+	 * @noSelf
 	 */
 	interface Filesystem {
 		/**
@@ -6639,8 +6639,8 @@ declare global {
 		getDirectoryItems(this: void, directory?: string): string[];
 	}
 
-	/** @noSelf */
 	/** Provides an interface to the user's keyboard.
+	 * @noSelf
 	 */
 	interface Keyboard {
 		/**
@@ -6782,8 +6782,8 @@ declare global {
 		 */
 		typeOf(typeName: string): boolean;
 	}
-	/** @noSelf */
 	/** Provides an interface to the user's mouse.
+	 * @noSelf
 	 */
 	interface Mouse {
 		/**
@@ -6947,8 +6947,8 @@ declare global {
 		isCursorSupported(this: void): boolean;
 	}
 	type TouchID = LuaUserdata;
-	/** @noSelf */
 	/** Provides an interface to touch-screen presses.
+	 * @noSelf
 	 */
 	interface Touch {
 		/**
@@ -7162,8 +7162,8 @@ declare global {
 		getVibration(): LuaMultiReturn<[number, number]>;
 		getConnectedIndex(): number | undefined;
 	}
-	/** @noSelf */
 	/** Provides an interface to the user's joystick.
+	 * @noSelf
 	 */
 	interface JoystickModule {
 		/**
@@ -7252,8 +7252,8 @@ declare global {
 		getGamepadMappingString(this: void, guid: string): string | undefined;
 	}
 
-	/** @noSelf */
 	/** Provides an interface to the user's clock.
+	 * @noSelf
 	 */
 	interface Timer {
 		/**
@@ -7299,8 +7299,8 @@ declare global {
 	}
 	type OS = "OS X" | "Windows" | "Linux" | "Android" | "iOS" | "UWP" | "Unknown";
 	type PowerState = "unknown" | "battery" | "nobattery" | "charging" | "charged";
-	/** @noSelf */
 	/** Provides access to information about the user's system.
+	 * @noSelf
 	 */
 	interface System {
 		/**
@@ -7516,8 +7516,8 @@ declare global {
 		 */
 		performAtomic(callback: (channel: Channel, ...args: any[]) => any, ...args: any[]): any;
 	}
-	/** @noSelf */
 	/** Allows you to work with threads.
+	 * @noSelf
 	 */
 	interface ThreadModule {
 		/**
@@ -7992,8 +7992,8 @@ declare global {
 		 */
 		isRecording(): boolean;
 	}
-	/** @noSelf */
 	/** Provides an interface to create noise with the user's speakers.
+	 * @noSelf
 	 */
 	interface Audio {
 		/**
@@ -10114,8 +10114,8 @@ declare global {
 		 */
 		getJoints(): LuaMultiReturn<[RevoluteJoint | PrismaticJoint, RevoluteJoint | PrismaticJoint]>;
 	}
-	/** @noSelf */
 	/** Can simulate 2D rigid body physics in a realistic manner. This module is based on Box2D, and this API corresponds to the Box2D API as closely as possible.
+	 * @noSelf
 	 */
 	interface Physics {
 		/**

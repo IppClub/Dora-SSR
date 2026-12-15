@@ -31,7 +31,15 @@ try {
 	await writeFile(join(root, 'init.ts'), 'import {value} from "math"; export const result = value;\n');
 	await writeFile(join(root, 'bad.ts'), 'export const bad: number = "wrong";\n');
 	await writeFile(join(root, 'view.tsx'), 'import {React} from "DoraX"; export const view = <node x={42}/>;\n');
-	await writeFile(join(root, 'love-main.ts'), 'import * as love from "love"; import {value} from "math"; love.window.setTitle(tostring(value));\n');
+	await writeFile(join(root, 'love-main.ts'), [
+		'import * as love from "love";',
+		'import {value} from "math";',
+		'love.window.setTitle(tostring(value));',
+		'const source = love.audio.newQueueableSource(8000, 16, 1, 4);',
+		'const canvas = love.graphics.newCanvas(8, 8);',
+		'love.graphics.setCanvas(canvas);',
+		'source.getFreeBufferCount();',
+	].join('\n') + '\n');
 	await writeFile(join(root, 'init.lua'), '-- [ts]: init.ts\nreturn {}\n');
 	await writeFile(join(root, 'conf.lua'), 'return {}\n');
 	const [directoryPlan, trailingSeparatorPlan, dotPlan] = await Promise.all(
@@ -52,6 +60,9 @@ try {
 	const loveLua = await readFile(join(root, 'love-main.lua'), 'utf8');
 	assert.match(loveLua, /require\(["']love["']\)/);
 	assert.match(loveLua, /require\(["']math["']\)/);
+	assert.match(loveLua, /\blove\.audio\.newQueueableSource\(/);
+	assert.match(loveLua, /\blove\.graphics\.setCanvas\(/);
+	assert.match(loveLua, /\bsource:getFreeBufferCount\(/);
 	assert.equal((await build('view.tsx')).success, true);
 	await access(join(root, 'view.lua'));
 	const diagnostic = await build('bad.ts');
