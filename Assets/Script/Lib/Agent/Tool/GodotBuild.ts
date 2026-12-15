@@ -87,7 +87,10 @@ export async function buildGodotProject(project: string, cancelled?: () => boole
 	activeProjects.add(project);
 	try {
 		if (cancelled?.() === true) return interrupted();
-		const [format] = string.match(Content.load(file) ?? '', 'config_version%s*=%s*(%d+)');
+		const main = Content.load(file);
+		if (main === undefined) return finish({ success: false, file, message: 'Cannot read Godot project file.' });
+		const [format] = string.match(main, 'config_version%s*=%s*(%d+)');
+		if (format === undefined) return finish({ success: false, file, message: 'Missing config_version in project.godot. Dora builds require Godot 4 (config_version=5).' });
 		if (format !== '5') {
 			// Repositories may contain legacy Godot 3 sub-projects that get swept
 			// into the build; skip them instead of failing the whole build (the
@@ -95,7 +98,6 @@ export async function buildGodotProject(project: string, cancelled?: () => boole
 			Log('Info', `Skipping non-Godot-4 project (config_version=${format}): ${project}`);
 			return finish({ success: true, file, message: `Skipped non-Godot-4 project (config_version=${format}).` });
 		}
-		const main = Content.load(file) ?? '';
 		if (main.split('\n').some(line => line.trim().startsWith('config/features') && line.includes('"C#"'))
 			|| Content.glob(project, ['**/*.gdextension', '!**/.*/**', '!**/node_modules/**']).length > 0)
 			return finish({ success: false, file, message: 'Dora Godot projects do not support C#/Mono or native GDExtension sidecars.' });

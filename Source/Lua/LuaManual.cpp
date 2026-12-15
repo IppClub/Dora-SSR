@@ -906,26 +906,26 @@ tolua_lerror:
 /* Cache */
 
 #ifndef DORA_WEB_NO_MODEL_3D
-int Cache_loadAsyncDiagnostic(lua_State* L) {
+int Cache_loadAsync(lua_State* L) {
 	size_t length = 0;
 	const char* path = luaL_checklstring(L, 2, &length);
 	luaL_checktype(L, 3, LUA_TFUNCTION);
+	const bool withDiagnostic = lua_toboolean(L, 4) != 0;
 	Ref<LuaHandler> handler(LuaHandler::create(tolua_ref_function(L, 3)));
-	Cache::loadAsyncWithDiagnostic(Slice{path, length}, [handler](bool success, LoadError error) {
+	Cache::loadAsyncWithDiagnostic(Slice{path, length}, [handler, withDiagnostic](bool success, LoadError error) {
 		auto L = SharedLuaEngine.getState();
 		int top = lua_gettop(L);
 		DEFER(lua_settop(L, top));
 		lua_pushboolean(L, success);
-		if (success) {
-			lua_pushnil(L);
-		} else {
+		const bool hasDiagnostic = withDiagnostic && !success;
+		if (hasDiagnostic) {
 			std::string text = fmt::format("[{}/{}] {}"sv, error->code, error->stage, error->message);
 			for (auto* cause = error->cause.get(); cause; cause = cause->cause.get()) {
 				fmt::format_to(std::back_inserter(text), " | caused by [{}/{}] {}"sv, cause->code, cause->stage, cause->message);
 			}
 			lua_pushlstring(L, text.data(), text.size());
 		}
-		LuaEngine::invoke(L, handler->get(), 2, 0);
+		LuaEngine::invoke(L, handler->get(), hasDiagnostic ? 2 : 1, 0);
 	});
 	return 0;
 }

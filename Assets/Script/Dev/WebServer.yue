@@ -2742,17 +2742,6 @@ tsSnapshotGlobs =
 	- "!**/node_modules/**"
 	- "!**/CMakeFiles/**"
 
-luaRuntimeModules = do
-	modules = {}
-	for name in pairs _compilerRuntimeModules or {}
-		modules[] = name
-	for name in *(_loveCompilerModules and _loveCompilerModules! or {})
-		modules[] = name
-	table.sort modules
-	modules
-
-HttpServer\post "/ts/runtime-modules", -> success: true, :luaRuntimeModules, assetPath: Content.assetPath
-
 compilerDeclarationRoot = ->
 	locale = if App.locale\match '^zh' then 'zh-Hans' else 'en'
 	Path Content.assetPath, "Script", "Lib", "Dora", locale
@@ -2841,7 +2830,6 @@ HttpServer\postSchedule "/ts/snapshot", (req): invalidArguments ->
 			projectRoot: snapshotRoot
 			projectScriptRoot: projectCompilerScriptRoot snapshotRoot
 			files: collectTSVirtualFiles snapshotRoot
-			:luaRuntimeModules
 			assetPath: Content.assetPath
 			defaultLibFileName: compilerDefaultLib!
 
@@ -2931,7 +2919,7 @@ transpileTSFileWithWebIDE = do
 		result = nil
 		phase = "receiving the source snapshot"
 		deadline = App.runningTime + 90
-		webIDECompilerJobs[requestId] = success: true, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, :luaRuntimeModules, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
+		webIDECompilerJobs[requestId] = success: true, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
 		close _ = <close>: -> webIDECompilerJobs[requestId] = nil
 		listener = Node!
 		listener\gslot "AppWS", (event) ->
@@ -3061,7 +3049,6 @@ transpileTSFileWithCompiler = (file, content, sourceRoot, files, isCancelled) ->
 		projectRoot: sourceRoot
 		projectScriptRoot: projectCompilerScriptRoot sourceRoot
 		:files
-		:luaRuntimeModules
 		assetPath: Content.assetPath
 		defaultLibFileName: compilerDefaultLib!
 	deadline = App.runningTime + compilerBuildTimeout

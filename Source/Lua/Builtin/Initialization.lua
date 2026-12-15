@@ -481,16 +481,14 @@ do
 
 	local Cache = Dora.Cache
 	local Cache_loadAsync = Cache.loadAsync
-	local Cache_loadAsyncDiagnostic = Cache._loadAsyncDiagnostic
 	Cache.loadAsync = function(self, target, progress)
 		local _, mainThread = coroutine.running()
 		assert(not mainThread, "Cache.loadAsync should be run in a thread")
 		local files = type(target) == "table" and target or {target}
 		local total = #files
-		local load = Cache_loadAsync
-		if progress then
+		local hasProgress = not not progress
+		if hasProgress then
 			if total == 0 then return true end
-			load = Cache_loadAsyncDiagnostic
 			-- Snapshot the input before any progress callback can run.
 			local paths = {}
 			for i = 1, total do
@@ -502,13 +500,13 @@ do
 		local result = true
 		for i = 1, total do
 			local filename = files[i]
-			load(self, filename, function(success, diagnostic)
+			Cache_loadAsync(self, filename, function(success, diagnostic)
 				result = result and success
 				count = count + 1
 				if progress then
 					progress(count / total, filename, diagnostic)
 				end
-			end)
+			end, hasProgress)
 		end
 		wait(function()
 			return count == total
@@ -1505,17 +1503,6 @@ do
 		Dora[k] = v
 	end
 	setmetatable(package.loaded, {__index = Dora})
-
-	-- Record the engine environment before a project can load its own modules.
-	local compilerModules = {}
-	for _, modules in ipairs({package.loaded, package.preload, Dora}) do
-		for name, value in pairs(modules) do
-			if type(name) == "string" and value then
-				compilerModules[name] = true
-			end
-		end
-	end
-	Dora._compilerRuntimeModules = compilerModules
 
 	local globals = {} -- available global value storage
 	_G.globals = globals

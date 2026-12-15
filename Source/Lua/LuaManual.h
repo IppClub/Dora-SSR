@@ -78,7 +78,7 @@ int Content_searchFilesAsync(lua_State* L);
 inline Content* Content_shared() { return &SharedContent; }
 
 /* Cache */
-int Cache_loadAsyncDiagnostic(lua_State* L);
+int Cache_loadAsync(lua_State* L);
 
 /* Director */
 inline Director* Director_shared() { return &SharedDirector; }
