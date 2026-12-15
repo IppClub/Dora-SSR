@@ -8,6 +8,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #pragma once
 
+#include "Cache/LoadDiagnostic.h"
+
 NS_DORA_BEGIN
 
 class Texture2D;
@@ -15,7 +17,7 @@ class Texture2D;
 struct Cache {
 	static bool load(String filename);
 	static void loadAsync(String filename, const std::function<void(bool)>& callback);
-	static void loadAsyncDetailed(String filename, const std::function<void(bool, std::string)>& callback);
+	static void loadAsyncWithDiagnostic(String filename, const std::function<void(bool, LoadError)>& callback);
 	static String getLoadState(String filename);
 	static std::string getLoadDiagnostics(String filename);
 	static bool cancelLoad(String filename);

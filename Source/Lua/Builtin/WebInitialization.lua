@@ -203,15 +203,15 @@ end
 if Dora.Cache then
 	local Cache = Dora.Cache
 	local Cache_loadAsync = Cache.loadAsync
-	local Cache_loadAsyncDetailed = Cache.loadAsyncDetailed
-	Cache.loadAsync = function(self, target, handler, detailed)
+	local Cache_loadAsyncDiagnostic = Cache._loadAsyncDiagnostic
+	Cache.loadAsync = function(self, target, progress)
 		local _, mainThread = coroutine.running()
 		assert(not mainThread, "Cache.loadAsync should be run in a thread")
 		local files = type(target) == "table" and target or {target}
 		local total = #files
 		local load = Cache_loadAsync
-		if detailed == true and handler then
-			load = Cache_loadAsyncDetailed
+		if progress then
+			load = Cache_loadAsyncDiagnostic
 			-- Snapshot the input before any progress callback can run.
 			local paths = {}
 			for i = 1, total do
@@ -222,19 +222,17 @@ if Dora.Cache then
 		local result = true
 		for i = 1, total do
 			local filename = files[i]
-			local success, report
-			load(self, filename, function(loaded, diagnostic)
+			local success, diagnostic
+			load(self, filename, function(loaded, loadDiagnostic)
 				success = loaded
-				report = diagnostic
+				diagnostic = loadDiagnostic
 			end)
 			-- The single-threaded Player needs a chance to draw between imports,
 			-- including cache hits whose callbacks complete synchronously.
 			wait(function() return success ~= nil end)
 			result = result and success
-			if report then
-				handler(i / total, {index = i, resourcePath = filename, success = success, report = report})
-			elseif handler then
-				handler(i / total)
+			if progress then
+				progress(i / total, filename, diagnostic)
 			end
 		end
 		return result
