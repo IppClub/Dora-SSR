@@ -14,15 +14,14 @@ NS_DORA_BEGIN
 struct LoadDiagnostic {
 	std::string code;
 	std::string stage;
-	std::string resourcePath;
 	std::string message;
 	std::shared_ptr<const LoadDiagnostic> cause;
 };
 
 using LoadError = std::shared_ptr<const LoadDiagnostic>;
 
-inline LoadError makeLoadError(std::string code, std::string stage, std::string path, std::string message, LoadError cause = {}) {
-	return std::make_shared<LoadDiagnostic>(LoadDiagnostic{std::move(code), std::move(stage), std::move(path), std::move(message), std::move(cause)});
+inline LoadError makeLoadError(std::string code, std::string stage, std::string message, LoadError cause = {}) {
+	return std::make_shared<LoadDiagnostic>(LoadDiagnostic{std::move(code), std::move(stage), std::move(message), std::move(cause)});
 }
 
 NS_DORA_END

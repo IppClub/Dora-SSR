@@ -903,6 +903,34 @@ tolua_lerror:
 #endif
 }
 
+/* Cache */
+
+#ifndef DORA_WEB_NO_MODEL_3D
+int Cache_loadAsyncDiagnostic(lua_State* L) {
+	size_t length = 0;
+	const char* path = luaL_checklstring(L, 2, &length);
+	luaL_checktype(L, 3, LUA_TFUNCTION);
+	Ref<LuaHandler> handler(LuaHandler::create(tolua_ref_function(L, 3)));
+	Cache::loadAsyncWithDiagnostic(Slice{path, length}, [handler](bool success, LoadError error) {
+		auto L = SharedLuaEngine.getState();
+		int top = lua_gettop(L);
+		DEFER(lua_settop(L, top));
+		lua_pushboolean(L, success);
+		if (success) {
+			lua_pushnil(L);
+		} else {
+			std::string text = fmt::format("[{}/{}] {}"sv, error->code, error->stage, error->message);
+			for (auto* cause = error->cause.get(); cause; cause = cause->cause.get()) {
+				fmt::format_to(std::back_inserter(text), " | caused by [{}/{}] {}"sv, cause->code, cause->stage, cause->message);
+			}
+			lua_pushlstring(L, text.data(), text.size());
+		}
+		LuaEngine::invoke(L, handler->get(), 2, 0);
+	});
+	return 0;
+}
+#endif
+
 /* Node */
 
 int Node_emit(lua_State* L) {

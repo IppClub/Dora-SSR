@@ -6361,15 +6361,6 @@ export const enum CacheResourceTypeSafeUnload {
 	TMX = "TMX",
 }
 
-/** A completed resource request. report is the version-1 JSON from loadAsyncDetailed. */
-export interface CacheLoadResult {
-	/** The 1-based position in the original input, even when requests complete out of order. */
-	index: number;
-	resourcePath: string;
-	success: boolean;
-	report: string;
-}
-
 /**
  * A singleton cache instance for various game resources.
  * Available in Web Player builds with Model3D support.
@@ -6393,14 +6384,10 @@ class Cache {
 	 */
 	load(filename: string): boolean;
 
-	/** With detailed set to true, the progress callback receives the completed resource and its diagnostic report. Returns true if all resources loaded successfully. */
-	loadAsync(filename: string | string[], progress: ((this: void, progress: number, item: CacheLoadResult) => void) | undefined, detailed: true): boolean;
-
 	/**
 	 * Loads one or more resources into the cache from a coroutine.
 	 * @param filename The resource path or paths to load.
-	 * @param progress Called after each request completes, including failures, with the completed fraction. The second argument is available when detailed is true.
-	 * @param detailed Enables per-resource diagnostic reports in the progress callback.
+	 * @param progress Optional callback receiving the completed fraction, the original resource path, and display text for a failure.
 	 * @returns True if all resources loaded successfully, false otherwise.
 	 * @example
 	 * thread(() => {
@@ -6410,10 +6397,7 @@ class Cache {
 	 * 	}
 	 * });
 	 */
-	loadAsync(filename: string | string[], progress?: (this: void, progress: number, item?: CacheLoadResult) => void, detailed?: boolean): boolean;
-
-	/** Loads one resource and invokes handler with success and a version-1 JSON diagnostic report. No coroutine is required. The callback may run immediately on a cache hit or unsupported type. Texture failures carry stage-specific causes; other loaders currently report RESOURCE_LOAD_FAILED. getLoadDiagnostics remains Model3D-only. */
-	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
+	loadAsync(filename: string | string[], progress?: (this: void, progress: number, resourcePath: string, diagnostic?: string) => void): boolean;
 
 	/** Gets the Model3D or environment load state. */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";

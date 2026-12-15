@@ -27,8 +27,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Cache/TextureCache.h"
 #include "Node/Label.h"
 #include "Node/Particle.h"
-#include "rapidjson/stringbuffer.h"
-#include "rapidjson/writer.h"
 
 NS_DORA_BEGIN
 
@@ -91,57 +89,18 @@ bool Cache::load(String filename) {
 	return false;
 }
 
-static void loadCacheAsync(String filename, const std::function<void(bool, LoadError)>& finish);
-
 void Cache::loadAsync(String filename, const std::function<void(bool)>& callback) {
-	loadCacheAsync(filename, [callback](bool success, LoadError) {
+	loadAsyncWithDiagnostic(filename, [callback](bool success, LoadError) {
 		callback(success);
 	});
 }
 
-static void writeLoadDiagnostic(rapidjson::Writer<rapidjson::StringBuffer>& writer, const LoadError& error) {
-	if (!error) {
-		writer.Null();
-		return;
-	}
-	writer.StartObject();
-	for (auto pair : {std::pair{"code", &error->code}, {"stage", &error->stage}, {"resourcePath", &error->resourcePath}, {"message", &error->message}}) {
-		writer.Key(pair.first);
-		writer.String(pair.second->data(), s_cast<rapidjson::SizeType>(pair.second->size()));
-	}
-	writer.Key("severity");
-	writer.String("error");
-	writer.Key("cause");
-	writeLoadDiagnostic(writer, error->cause);
-	writer.EndObject();
-}
-
-void Cache::loadAsyncDetailed(String filename, const std::function<void(bool, std::string)>& completion) {
-	std::string requestedPath = filename.toString();
-	auto finish = [completion, requestedPath](bool success, LoadError error) {
-		rapidjson::StringBuffer buffer;
-		rapidjson::Writer<rapidjson::StringBuffer> writer(buffer);
-		writer.StartObject();
-		writer.Key("version");
-		writer.Int(1);
-		writer.Key("resourcePath");
-		writer.String(requestedPath.data(), s_cast<rapidjson::SizeType>(requestedPath.size()));
-		writer.Key("state");
-		writer.String(success ? "ready" : "failed");
-		writer.Key("diagnostics");
-		writer.StartArray();
-		if (error) writeLoadDiagnostic(writer, error);
-		writer.EndArray();
-		writer.EndObject();
-		completion(success, std::string(buffer.GetString(), buffer.GetSize()));
-	};
-	loadCacheAsync(filename, finish);
-}
-
-static void loadCacheAsync(String filename, const std::function<void(bool, LoadError)>& finish) {
-	std::string requestedPath = filename.toString();
-	auto callback = [finish, requestedPath](bool success) {
-		finish(success, success ? LoadError{} : makeLoadError("RESOURCE_LOAD_FAILED", "load", requestedPath, "Resource loader returned failure without a detailed cause"));
+void Cache::loadAsyncWithDiagnostic(String filename, const std::function<void(bool, LoadError)>& finish) {
+	auto callback = [finish](bool success, LoadError error = {}) {
+		if (!success && !error) {
+			error = makeLoadError("RESOURCE_LOAD_FAILED", "load", "Resource loader returned failure without a detailed cause");
+		}
+		finish(success, std::move(error));
 	};
 	auto tokens = filename.split(":"_slice);
 	if (tokens.size() == 2) {
@@ -209,8 +168,8 @@ static void loadCacheAsync(String filename, const std::function<void(bool, LoadE
 			case "dds"_hash:
 			case "pvr"_hash:
 			case "ktx"_hash:
-				SharedTextureCache.loadAsyncDetailed(filename, [finish](Texture2D* res, LoadError error) {
-					finish(res != nullptr, std::move(error));
+				SharedTextureCache.loadAsyncWithDiagnostic(filename, [callback](Texture2D* res, LoadError error) {
+					callback(res != nullptr, std::move(error));
 				});
 				break;
 			case "svg"_hash:
@@ -238,12 +197,12 @@ static void loadCacheAsync(String filename, const std::function<void(bool, LoadE
 				break;
 			default:
 				Error("resource is not supported: \"{}\".", filename.toString());
-				finish(false, makeLoadError("UNSUPPORTED_RESOURCE_TYPE", "dispatch", requestedPath, "Resource type is not supported by Cache"));
+				callback(false, makeLoadError("UNSUPPORTED_RESOURCE_TYPE", "dispatch", "Resource type is not supported by Cache"));
 				break;
 		}
 	} else {
 		Error("resource is not supported: \"{}\".", filename.toString());
-		finish(false, makeLoadError("UNSUPPORTED_RESOURCE_TYPE", "dispatch", requestedPath, "Resource type is not supported by Cache"));
+		callback(false, makeLoadError("UNSUPPORTED_RESOURCE_TYPE", "dispatch", "Resource type is not supported by Cache"));
 	}
 }
 

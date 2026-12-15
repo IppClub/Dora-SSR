@@ -88,13 +88,13 @@ load: function(self: Cache, filename: string): boolean
 
 &emsp;&emsp;Loads one or more resources into the cache from a coroutine, waits for every request to finish, and returns a boolean. A failed request counts toward progress and the remaining requests continue.
 
-&emsp;&emsp;With `detailed` omitted or set to `false`, the optional callback receives only the progress fraction. Set the third argument to `true` to receive a second callback argument for each completed request. This item contains `index` (the 1-based position in the input), `resourcePath` (the original path), `success`, and `report` (the version-1 JSON snapshot described in [loadAsyncDetailed](#loadasyncdetailed)). Use `index` to distinguish duplicate paths. A single path has index `1`. Without a callback, detailed mode still returns only the boolean.
+&emsp;&emsp;The optional callback runs once per completed request. It receives the fraction of requests that have finished, the original `resourcePath`, and a `diagnostic` string to display on failure. On success, `diagnostic` is `nil` in Lua and `undefined` in TypeScript. Omit the callback when you only need the overall result.
 
 &emsp;&emsp;Desktop submits requests concurrently, so callbacks can arrive in a different order from the input. Web loads resources in input order and yields between requests, including cache hits, so the player can draw. An individual decode can still occupy the browser thread in a single-threaded build.
 
 **Signature:**
 ```tl
-loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, item?: LoadResult), detailed?: boolean): boolean
+loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, resourcePath: string, diagnostic?: string)): boolean
 ```
 
 **Parameters:**
@@ -102,8 +102,7 @@ loadAsync: function(self: Cache, filename: string | {string}, progress?: functio
 | Parameter | Type | Description |
 | --- | --- | --- |
 | filename | `string` or `{string}` | One resource path or a list of resource paths. |
-| progress | function | Optional callback for each completion. The first argument is the number of finished requests divided by the total. |
-| detailed | `boolean` | Set to `true` to pass the item to `progress`. The default is `false`. |
+| progress | function | Optional callback receiving the completed fraction, the original resource path, and diagnostic text on failure. |
 
 **Returns:**
 
@@ -125,44 +124,36 @@ end)
 import { Cache, thread } from "Dora";
 
 thread(() => {
-    const success = Cache.loadAsync([
-        "Image/logo.png", "Image/missing.png", "Image/logo.png"
-    ], (progress, item) => {
+    const files = ["Image/logo.png", "Image/missing.png", "Image/logo.png"];
+    const success = Cache.loadAsync(files, (progress, resourcePath, diagnostic) => {
         print(progress);
-        if (!item.success) {
-            print(item.index, item.resourcePath, item.report);
+        if (diagnostic) {
+            print(resourcePath, diagnostic);
         }
-    }, true);
+    });
     print(success);
 });
 ```
 
-## loadAsyncDetailed
+### Diagnostic messages
 
-Loads one resource and invokes `handler(success, report)` with an owning version-1 JSON report for that request. This is a callback API: unlike `loadAsync`, it does not require a coroutine and does not accept a list or progress handler. Cache hits and unsupported resource types may invoke the handler before the call returns.
+A texture failure message starts with `TEXTURE_LOAD_FAILED` and includes any available causes for the failing stage.
 
-```tl
-loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+```text
+[TEXTURE_LOAD_FAILED/load] Could not load texture | caused by [RESOURCE_READ_FAILED/read] Content could not locate a full path for the resource
 ```
 
-```lua
-Cache:loadAsyncDetailed("Image/hero.png", function(success, reportJson)
-    local json = require("json")
-    local report = assert(json.decode(reportJson))
-    for _, diagnostic in ipairs(report.diagnostics) do
-        repeat
-            print(diagnostic.code, diagnostic.stage, diagnostic.resourcePath, diagnostic.message)
-            diagnostic = diagnostic.cause
-        until not diagnostic or diagnostic == json.null
-    end
-end)
-```
+| Stage | Cause code |
+| --- | --- |
+| `read` | `RESOURCE_READ_FAILED` |
+| `decode` | `IMAGE_DECODE_FAILED` or `IMAGE_CONVERSION_FAILED` |
+| `upload` | `TEXTURE_UNSUPPORTED` or `GPU_UPLOAD_FAILED` |
 
-The report contains `version` (1), `resourcePath` (the original request), `state` (`ready` or `failed`), and `diagnostics` (empty on success). Each diagnostic has `code`, `severity` (`error`), `stage`, `resourcePath`, `message`, and `cause` (another diagnostic or JSON null). Branch on codes, not message text. A snapshot belongs to its completion; concurrent requests and retries do not overwrite previously returned reports.
+Read and decode messages include available details from Content and the decoder. A successful upload means the renderer accepted the texture creation request. GPU work can complete later.
 
-Texture failures use `TEXTURE_LOAD_FAILED` with a cause: `RESOURCE_READ_FAILED` at `read`, `IMAGE_DECODE_FAILED` or `IMAGE_CONVERSION_FAILED` at `decode`, or `TEXTURE_UNSUPPORTED` / `GPU_UPLOAD_FAILED` at `upload`. Read and decode messages retain available Content/decoder details. Upload success means the renderer accepted texture creation; it does not confirm physical GPU completion. Unsupported resource types return `UNSUPPORTED_RESOURCE_TYPE` at `dispatch`. Other supported loaders retain existing loading behavior and currently return `RESOURCE_LOAD_FAILED` at `load` without a detailed cause.
+Unsupported resource types report `UNSUPPORTED_RESOURCE_TYPE` at `dispatch`. Other supported resource loaders report `RESOURCE_LOAD_FAILED` at `load`.
 
-`getLoadState`, `getLoadDiagnostics`, cancellation and budgets remain Model3D-specific; this callback report does not add task handles or change those getters. In particular, use `getLoadDiagnostics` for the existing richer Model3D import diagnostics.
+Use [getLoadDiagnostics](#getloaddiagnostics) for Model3D import details and warnings.
 
 ## getLoadState
 

@@ -6355,15 +6355,6 @@ export const enum CacheResourceTypeSafeUnload {
 	TMX = "TMX",
 }
 
-/** 已完成的单项资源请求。report 为 loadAsyncDetailed 返回的 version=1 JSON。 */
-export interface CacheLoadResult {
-	/** 该项在原始输入中从 1 开始的位置，和完成顺序无关。 */
-	index: number;
-	resourcePath: string;
-	success: boolean;
-	report: string;
-}
-
 /**
  * 用于管理各种游戏资源缓存的单例实例。
  * 启用 Model3D 支持的 Web Player 也提供此接口。
@@ -6387,14 +6378,10 @@ class Cache {
 	 */
 	load(filename: string): boolean;
 
-	/** 将 detailed 设为 true 时，进度回调会收到已完成的资源及其诊断报告。全部资源加载成功时返回 true。 */
-	loadAsync(filename: string | string[], progress: ((this: void, progress: number, item: CacheLoadResult) => void) | undefined, detailed: true): boolean;
-
 	/**
 	 * 在协程中异步将一个或多个资源加载到缓存中。
 	 * @param filename 要加载的资源路径或路径列表。
-	 * @param progress 每项请求完成时调用，成功和失败均计入进度。detailed 为 true 时会传入第二个参数。
-	 * @param detailed 在进度回调中提供逐项诊断报告。
+	 * @param progress 可选回调，接收已完成比例、原始资源路径和加载失败时用于显示的诊断文本。
 	 * @returns 全部资源加载成功时返回 true，任一项失败则返回 false。
 	 * @example
 	 * thread(() => {
@@ -6404,10 +6391,7 @@ class Cache {
 	 * 	}
 	 * });
 	 */
-	loadAsync(filename: string | string[], progress?: (this: void, progress: number, item?: CacheLoadResult) => void, detailed?: boolean): boolean;
-
-	/** 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。 */
-	loadAsyncDetailed(filename: string, handler: (this: void, success: boolean, report: string) => void): void;
+	loadAsync(filename: string | string[], progress?: (this: void, progress: number, resourcePath: string, diagnostic?: string) => void): boolean;
 
 	/** 获取 Model3D 或环境资源的加载状态。 */
 	getLoadState(filename: string): "none" | "loading" | "ready" | "failed" | "cancelled";

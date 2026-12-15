@@ -7,14 +7,6 @@ local record Cache
 	model3DUsage: number
 	model3DCount: integer
 
-	-- 已完成的单项资源请求。report 为 loadAsyncDetailed 返回的 version=1 JSON。
-	record LoadResult
-		index: integer -- 该项在原始输入中从 1 开始的位置。
-		resourcePath: string
-		success: boolean
-		report: string
-	end
-
 	enum LoadState
 		"none"
 		"loading"
@@ -66,13 +58,9 @@ local record Cache
 	-- 	end
 	-- end)
 	-- @param filename (string | {string}) 要加载的资源文件的名称。
-	-- @param progress (function) [可选] 每项请求完成后调用，成功和失败均计入进度。
-	-- @param detailed (boolean) [可选] 为 true 时将已完成的资源作为进度回调的第二个参数。
+	-- @param progress (function) [可选] 接收已完成比例、原始资源路径和加载失败时用于显示的诊断文本。
 	-- @return (boolean) 全部资源加载成功时返回 true，任一项失败则返回 false。
-	loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, item?: LoadResult), detailed?: boolean): boolean
-
-	-- 加载单个资源，并通过回调返回成功标记和 version=1 JSON 诊断报告；无需协程。缓存命中或类型不支持时回调可能立即执行。纹理失败包含阶段和原因链，其他加载器暂返回 RESOURCE_LOAD_FAILED。getLoadDiagnostics 仍仅适用于 Model3D。
-	loadAsyncDetailed: function(self: Cache, filename: string, handler: function(success: boolean, report: string))
+	loadAsync: function(self: Cache, filename: string | {string}, progress?: function(progress: number, resourcePath: string, diagnostic?: string)): boolean
 
 	-- 获取 Model3D 或环境资源的加载状态。
 	getLoadState: function(self: Cache, filename: string): LoadState

@@ -1639,6 +1639,11 @@ LuaEngine::LuaEngine()
 	tolua_function(L, "loadExcelAsync", Content_loadExcelAsync);
 	tolua_function(L, "searchFilesAsync", Content_searchFilesAsync);
 	tolua_endmodule(L);
+#ifndef DORA_WEB_NO_MODEL_3D
+	tolua_beginmodule(L, "Cache");
+	tolua_function(L, "_loadAsyncDiagnostic", Cache_loadAsyncDiagnostic);
+	tolua_endmodule(L);
+#endif
 	tolua_beginmodule(L, "Node");
 	tolua_function(L, "gslot", Node_gslot);
 	tolua_function(L, "slot", Node_slot);
@@ -1825,6 +1830,12 @@ LuaEngine::LuaEngine()
 			tolua_function(L, "loadExcel", Content_loadExcel);
 			tolua_function(L, "loadExcelAsync", Content_loadExcelAsync);
 			tolua_function(L, "searchFilesAsync", Content_searchFilesAsync);
+		}
+		tolua_endmodule(L);
+
+		tolua_beginmodule(L, "Cache");
+		{
+			tolua_function(L, "_loadAsyncDiagnostic", Cache_loadAsyncDiagnostic);
 		}
 		tolua_endmodule(L);
 

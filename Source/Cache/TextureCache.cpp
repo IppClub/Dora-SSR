@@ -114,7 +114,7 @@ static void releaseImage(void* _ptr, void* _userData) {
 
 static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer* image, String filename, LoadError* error = nullptr) {
 	if (!image) {
-		if (error) *error = makeLoadError("IMAGE_DECODE_FAILED", "decode", filename.toString(), "Image data could not be decoded");
+		if (error) *error = makeLoadError("IMAGE_DECODE_FAILED", "decode", "Image data could not be decoded");
 		return nullptr;
 	}
 	bimg::ImageContainer* dstImage = image;
@@ -124,7 +124,7 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 			dstImage = bimg::imageAlloc(allocator, bimg::TextureFormat::RGBA8, uint16_t(image->m_width), uint16_t(image->m_height), uint16_t(image->m_depth), image->m_numLayers, image->m_cubeMap, false);
 			if (!dstImage) {
 				bimg::imageFree(image);
-				if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", filename.toString(), "Image could not be converted to RGBA8");
+				if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", "Image could not be converted to RGBA8");
 				return nullptr;
 			}
 			auto unpack = [](float* dst, const void* src) {
@@ -145,7 +145,7 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 		}
 	}
 	if (!dstImage) {
-		if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", filename.toString(), "Image could not be converted to RGBA8");
+		if (error) *error = makeLoadError("IMAGE_CONVERSION_FAILED", "decode", "Image could not be converted to RGBA8");
 		return nullptr;
 	}
 	uint64_t flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
@@ -154,7 +154,7 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 		|| dstImage->m_height > bgfx::getCaps()->limits.maxTextureSize
 		|| !bgfx::isTextureValid(0, false, dstImage->m_numLayers, s_cast<bgfx::TextureFormat::Enum>(dstImage->m_format), flags)) {
 		bimg::imageFree(dstImage);
-		if (error) *error = makeLoadError("TEXTURE_UNSUPPORTED", "upload", filename.toString(), "Texture dimensions or format are not supported by the renderer");
+		if (error) *error = makeLoadError("TEXTURE_UNSUPPORTED", "upload", "Texture dimensions or format are not supported by the renderer");
 		return nullptr;
 	}
 	bgfx::TextureInfo info;
@@ -178,7 +178,7 @@ static Texture2D* createTexture(bx::AllocatorI* allocator, bimg::ImageContainer*
 		flags,
 		mem);
 	if (!bgfx::isValid(handle)) {
-		if (error) *error = makeLoadError("GPU_UPLOAD_FAILED", "upload", filename.toString(), "GPU texture creation returned an invalid handle");
+		if (error) *error = makeLoadError("GPU_UPLOAD_FAILED", "upload", "GPU texture creation returned an invalid handle");
 		return nullptr;
 	}
 	Texture2D* texture = Texture2D::create(handle, info, flags);
@@ -212,12 +212,12 @@ Texture2D* TextureCache::load(String filename) {
 }
 
 void TextureCache::loadAsync(String filename, const std::function<void(Texture2D*)>& handler) {
-	loadAsyncDetailed(filename, [handler](Texture2D* texture, LoadError) {
+	loadAsyncWithDiagnostic(filename, [handler](Texture2D* texture, LoadError) {
 		handler(texture);
 	});
 }
 
-void TextureCache::loadAsyncDetailed(String filename, const std::function<void(Texture2D*, LoadError)>& handler) {
+void TextureCache::loadAsyncWithDiagnostic(String filename, const std::function<void(Texture2D*, LoadError)>& handler) {
 	std::string fullPath = SharedContent.getFullPath(filename);
 	auto it = _textures.find(fullPath);
 	if (it != _textures.end()) {
@@ -228,8 +228,8 @@ void TextureCache::loadAsyncDetailed(String filename, const std::function<void(T
 	SharedContent.loadAsyncUnsafe(fullPath, [this, file, handler](uint8_t* data, int64_t size, std::string readError) {
 		if (!data) {
 			Error("failed to read file data from \"{}\".", file);
-			auto cause = makeLoadError("RESOURCE_READ_FAILED", "read", file, std::move(readError));
-			handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", file, "Could not load texture", std::move(cause)));
+			auto cause = makeLoadError("RESOURCE_READ_FAILED", "read", std::move(readError));
+			handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", "Could not load texture", std::move(cause)));
 			return;
 		}
 		SharedAsyncThread.run(
@@ -252,10 +252,10 @@ void TextureCache::loadAsyncDetailed(String filename, const std::function<void(T
 					handler(texture, {});
 				} else {
 					if (error->code == "IMAGE_DECODE_FAILED" && !parseMessage.empty()) {
-						error = makeLoadError(error->code, error->stage, file, std::move(parseMessage));
+						error = makeLoadError(error->code, error->stage, std::move(parseMessage));
 					}
 					Error("failed to load texture \"{}\": {}", file, error->message);
-					handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", file, "Could not load texture", std::move(error)));
+					handler(nullptr, makeLoadError("TEXTURE_LOAD_FAILED", "load", "Could not load texture", std::move(error)));
 				}
 			});
 	});
