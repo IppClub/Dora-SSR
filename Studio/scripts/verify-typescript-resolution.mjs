@@ -28,13 +28,15 @@ const android = assetPath + '/Script/Lib/Dora/en';
 const projectRoot = '/data/user/0/org.ippclub.dorassr/files/Project';
 const nativeDeclarations = await Promise.all((await readdir(library)).filter(name => name.endsWith('.d.ts'))
   .map(async name => ({ file: `${android}/${name}`, moduleName: name.slice(0, -5), content: await readFile(new URL(name, library), 'utf8') })));
-// Fixture metadata models what the engine supplies with a snapshot.
-const nativeRuntimeModules = ['DB', 'thread', 'fixture.extension'];
-const native = (entry, files, projectScriptRoot, bundled = []) => compileSnapshot(ts, {
+const nativeModuleConfig = JSON.parse(await readFile(
+  new URL('../../Tools/dora-dora/config/compiler-runtime-modules.json', import.meta.url), 'utf8',
+));
+const nativeRuntimeModules = [...nativeModuleConfig.common, ...nativeModuleConfig.android, ...nativeModuleConfig.love];
+const native = (entry, files, projectScriptRoot, bundled = [], runtimeModules = nativeRuntimeModules) => compileSnapshot(ts, {
   projectScriptRoot,
   rootNames: [`${projectRoot}/${entry}`], projectRoot, defaultLibFileName: `${android}/Dora.d.ts`,
   files: [...nativeDeclarations, ...bundled, ...Object.entries(files).map(([name, content]) => ({ file: `${projectRoot}/${name}`, content }))],
-  options: doraCompilerOptions(ts, LuaTarget.Lua55, LuaLibImportKind.Require, nativeRuntimeModules, assetPath),
+  options: doraCompilerOptions(ts, LuaTarget.Lua55, LuaLibImportKind.Require, runtimeModules, assetPath),
 }, (program, emitHost, writeFile) => new Transpiler({ emitHost }).emit({ program, writeFile }).diagnostics);
 
 const builtins = ['love', 'ImGui', 'nvg', 'DoraX', 'InputManager', 'Platformer', 'bit32', 'socket', 'socket.http', 'socket.url', 'ssl.https', 'mime', 'ltn12'];
@@ -102,9 +104,22 @@ assert.ok(projectImplementation.output.get(projectRoot + '/Mounted.lua').content
 const suppliedAtRuntime = native('main.ts', {
   'main.ts': 'import hooks from "fixture.extension"; export const value = hooks;',
   'fixture.extension.d.ts': 'declare const hooks: number; export default hooks;',
-});
+}, undefined, [], [...nativeRuntimeModules, 'fixture.extension']);
 assert.deepEqual(suppliedAtRuntime.diagnostics, []);
 assert.ok(suppliedAtRuntime.output.get(projectRoot + '/main.lua').content.includes('require("fixture.extension")'));
+
+const exportTemplate = native('main.ts', {
+  'main.ts': 'import canExport from "dora.android_has_export_template"; export const value = canExport();',
+  'dora.android_has_export_template.d.ts': 'export default function canExport(this: void): boolean;',
+});
+assert.deepEqual(exportTemplate.diagnostics, []);
+assert.ok(exportTemplate.output.get(projectRoot + '/main.lua').content.includes('require("dora.android_has_export_template")'));
+
+const desktopOnly = native('main.ts', {
+  'main.ts': 'import process from "Process"; export const result = process;',
+  'Process.d.ts': 'declare const process: unknown; export default process;',
+});
+assert.ok(desktopOnly.diagnostics.some(d => String(d.messageText).includes("Could not resolve lua source files for require path 'Process'")));
 
 const grouped = native('main.ts', {
   'main.ts': 'import {value} from "fixture.grouped"; export const result = value;',

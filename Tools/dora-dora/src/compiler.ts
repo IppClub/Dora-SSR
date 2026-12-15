@@ -29,7 +29,6 @@ type CompilerJob = {
 	content: string;
 	projectRoot?: string;
 	projectScriptRoot?: string;
-	luaRuntimeModules?: string[];
 	assetPath?: string;
 	defaultLibFileName?: string;
 	files?: TranspileTSVirtualFile[];
@@ -65,7 +64,6 @@ const runJob = async (job: CompilerJob) => {
 			job.projectRoot,
 			job.files,
 			job.projectScriptRoot,
-			job.luaRuntimeModules,
 			job.assetPath,
 			job.defaultLibFileName,
 		);

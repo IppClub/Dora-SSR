@@ -16,6 +16,7 @@ import type { TranspileTSVirtualFile, TypeScriptSnapshot } from './Service';
 import { setMonacoRuntime } from './MonacoRuntimeAccess';
 import { createSnapshotProgram, doraCompilerOptions, normalizePath } from '@dora-studio/compiler';
 import { promoteCompilerWarnings } from './TranspileDiagnostics';
+import runtimeModules from '../config/compiler-runtime-modules.json';
 
 setMonacoRuntime({
 	monaco,
@@ -146,8 +147,19 @@ export async function warmupTypescriptTranspiler() {
 	]);
 }
 
-function getTstlOptions(ts: TsModule, tstl: TstlModule, runtimeModules: readonly string[], assetPath?: string): TstlCompilerOptions {
-	return doraCompilerOptions(ts, tstl.LuaTarget.Lua55, tstl.LuaLibImportKind.Require, runtimeModules, assetPath);
+function getTstlOptions(ts: TsModule, tstl: TstlModule, assetPath: string): TstlCompilerOptions {
+	const externalModules = [...runtimeModules.common, ...runtimeModules.love];
+	switch (Info.platform) {
+		case "Windows":
+		case "macOS":
+		case "Linux":
+			externalModules.push(...runtimeModules.desktop);
+			break;
+		case "Android":
+			externalModules.push(...runtimeModules.android);
+			break;
+	}
+	return doraCompilerOptions(ts, tstl.LuaTarget.Lua55, tstl.LuaLibImportKind.Require, externalModules, assetPath);
 }
 
 function getDeclarationOptions(ts: TsModule): CompilerOptions {
@@ -186,17 +198,16 @@ export async function transpileTypescript(
 	projectRoot?: string,
 	virtualFiles?: TranspileTSVirtualFile[],
 	projectScriptRoot?: string,
-	luaRuntimeModules?: string[],
 	assetPath?: string,
 	defaultLibFileName?: string,
 ) {
 	const ts = await loadTypescriptCompiler();
 	const tstl = await loadTstl();
 	await loadSourceMapWasm();
-	const snapshot = projectRoot && virtualFiles && luaRuntimeModules && assetPath && defaultLibFileName
-		? { projectRoot, projectScriptRoot, files: virtualFiles, luaRuntimeModules, assetPath, defaultLibFileName }
+	const snapshot = projectRoot && virtualFiles && assetPath && defaultLibFileName
+		? { projectRoot, projectScriptRoot, files: virtualFiles, assetPath, defaultLibFileName }
 		: await requestTypeScriptSnapshot(fileName);
-	const options = getTstlOptions(ts, tstl, snapshot.luaRuntimeModules, snapshot.assetPath);
+	const options = getTstlOptions(ts, tstl, snapshot.assetPath);
 	const { program, host } = createTypescriptProgram(ts, options, fileName, content, snapshot);
 	const preEmitDiagnostics = ts.getPreEmitDiagnostics(program);
 	const { createEmitOutputCollector } = await loadOutputCollector();

@@ -229,7 +229,6 @@ type TranspileTSQueueItem = {
 	content: string;
 	projectRoot?: string;
 	projectScriptRoot?: string;
-	luaRuntimeModules?: string[];
 	assetPath?: string;
 	defaultLibFileName?: string;
 	files?: TranspileTSVirtualFile[];
@@ -304,7 +303,6 @@ const handleTranspileTS = async (request: TranspileTSQueueItem | HttpTranspileRe
 			item.projectRoot,
 			item.files,
 			item.projectScriptRoot,
-			item.luaRuntimeModules,
 			item.assetPath,
 			item.defaultLibFileName,
 		);
@@ -455,14 +453,13 @@ export function openWebSocket() {
 									});
 									break;
 								}
-								const { file, content, projectRoot, projectScriptRoot, luaRuntimeModules, assetPath, defaultLibFileName, files } = result;
+								const { file, content, projectRoot, projectScriptRoot, assetPath, defaultLibFileName, files } = result;
 								if (typeof file === 'string' && typeof content === 'string') {
 									void handleTranspileTS({
 										file,
 										content,
 										projectRoot: typeof projectRoot === "string" ? projectRoot : undefined,
 										projectScriptRoot: typeof projectScriptRoot === "string" ? projectScriptRoot : undefined,
-										luaRuntimeModules: Array.isArray(luaRuntimeModules) ? luaRuntimeModules.filter((name): name is string => typeof name === "string") : undefined,
 										assetPath: typeof assetPath === "string" ? assetPath : undefined,
 										defaultLibFileName: typeof defaultLibFileName === "string" ? defaultLibFileName : undefined,
 										files: Array.isArray(files) ? files.filter((entry): entry is TranspileTSVirtualFile => {
@@ -845,7 +842,6 @@ export const engineLicenses = () =>
 export type TypeScriptSnapshot = {
 	projectRoot: string;
 	projectScriptRoot?: string;
-	luaRuntimeModules: string[];
 	assetPath: string;
 	defaultLibFileName: string;
 	files: TranspileTSVirtualFile[];
