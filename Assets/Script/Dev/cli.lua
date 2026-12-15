@@ -61,6 +61,8 @@ local function printText(options, message)
 	if not options.json then print(message) end
 end
 
+local docSearchArgs = "<pattern> [-l zh-Hans|en] [--source dora-api|dora-tutorial|love-api|tic80-api] [--lang ts|tsx|lua|yue|tl|wa] [-n limit]"
+
 local helpText = [[
 Usage: dora cli <command> [options]
 
@@ -80,7 +82,7 @@ Commands:
 	status [-p project]
 	doctor [-p project] [--fix]
 	log [-n lines]
-	doc search <pattern> [-l zh-Hans|en] [--source api|tutorial] [--lang ts|tsx|lua|yue|tl|wa] [-n limit]
+	doc search ]] .. docSearchArgs .. "\n" .. [[
 	doc read <file> [-l zh-Hans|en] [--start line] [--end line]
 	rust build [-p project]
 	rust run <target-path> [-p project]
@@ -212,9 +214,11 @@ end
 local function docHelp(action)
 	if action == "search" then
 		print([[
-Usage: dora cli doc search <pattern> [-l zh-Hans|en] [--source dora-api|dora-tutorial|love-api|tic80-api] [--lang ts|tsx|lua|yue|tl|wa] [-n limit]
+Usage: dora cli doc search ]] .. docSearchArgs .. "\n" .. [[
 
 Search one Dora, LÖVE, or TIC-80 documentation set.
+Source aliases: api for dora-api, tutorial for dora-tutorial.
+Dora tutorial searches use only the selected --lang (default: ts).
 Use | inside pattern to search alternatives.
 ]])
 	elseif action == "read" then
@@ -228,7 +232,7 @@ Read a Dora SSR doc file returned by doc search.
 Usage: dora cli doc <command> [options]
 
 Commands:
-	search <pattern> [-l zh-Hans|en] [--source dora-api|dora-tutorial|love-api|tic80-api] [--lang ts|tsx|lua|yue|tl|wa] [-n limit]
+	search ]] .. docSearchArgs .. "\n" .. [[
 	read <file> [-l zh-Hans|en] [--start line] [--end line]
 ]])
 	end
@@ -412,7 +416,7 @@ local function parseOptionsExact(args, index, extra)
 			else
 				options[key] = value
 			end
-			if key == "language" or key == "timeout" then
+			if key == "language" or key == "lang" or key == "timeout" then
 				options[key .. "Provided"] = true
 			end
 			index = index + 2
@@ -1181,6 +1185,8 @@ local function docProgrammingLanguage(options)
 end
 
 local function docType(options)
+	if options.docType == "api" then return "dora-api" end
+	if options.docType == "tutorial" then return "dora-tutorial" end
 	if options.docType == "dora-api" or options.docType == "dora-tutorial"
 		or options.docType == "love-api" or options.docType == "tic80-api" then
 		return options.docType
