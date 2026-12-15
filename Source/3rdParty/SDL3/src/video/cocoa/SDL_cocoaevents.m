@@ -125,11 +125,9 @@ static void Cocoa_DispatchEvent(NSEvent *theEvent)
 
 + (void)registerUserDefaults
 {
-    BOOL momentumScrollSupported = (BOOL)SDL_GetHintBoolean(SDL_HINT_MAC_SCROLL_MOMENTUM, false);
     BOOL pressAndHoldEnabled = (BOOL)SDL_GetHintBoolean(SDL_HINT_MAC_PRESS_AND_HOLD, true);
 
     NSDictionary *appDefaults = [[NSDictionary alloc] initWithObjectsAndKeys:
-                                                          [NSNumber numberWithBool:momentumScrollSupported], @"AppleMomentumScrollSupported",
                                                           [NSNumber numberWithBool:pressAndHoldEnabled], @"ApplePressAndHoldEnabled",
                                                           [NSNumber numberWithBool:YES], @"ApplePersistenceIgnoreState",
                                                           [NSNumber numberWithBool:NO], @"NSScreenLayoutAdjustOnWindowMove",
@@ -542,6 +540,9 @@ void Cocoa_RegisterApp(void)
 {
     @autoreleasepool {
         // This can get called more than once! Be careful what you initialize!
+
+        // Let AppKit views such as WKWebView receive momentum independently of SDL wheel events.
+        [[NSUserDefaults standardUserDefaults] registerDefaults:@{ @"AppleMomentumScrollSupported": @YES }];
 
         if (NSApp == nil) {
             // Apply defaults that must be set before NSApp initialization

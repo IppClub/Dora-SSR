@@ -925,6 +925,12 @@ void Cocoa_HandleMouseEvent(SDL_VideoDevice *_this, NSEvent *event)
 
 void Cocoa_HandleMouseWheel(SDL_Window *window, NSEvent *event)
 {
+    // Apply the SDL hint only when converting native momentum to SDL wheel events.
+    if ([event momentumPhase] != NSEventPhaseNone &&
+        !SDL_GetHintBoolean(SDL_HINT_MAC_SCROLL_MOMENTUM, false)) {
+        return;
+    }
+
     #ifdef USE_GCMOUSE_SCROLL
     // GCMouse handles scroll events directly, skip NSEvent path to avoid duplicates
     if (Cocoa_HasGCMouse()) {
