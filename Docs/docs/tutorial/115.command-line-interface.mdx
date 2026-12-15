@@ -90,6 +90,8 @@ Dora cli rust run --help
 
 The `agent` commands use the isolated Agent engine: `status` reports its state, `reload` reloads it, `preview` runs a project and captures screenshots at specified times, `command` reads a Lua or Git request from a JSON file, and `log` reads the service log. These commands return JSON on stdout. Agent runtime operations are separate from the interactive runtime controlled by ordinary `run` and `stop`.
 
+Use `--source dora-tutorial --lang lua` to search Lua tutorials. Dora tutorial searches use only the selected programming language and default to TypeScript when `--lang` is omitted. The source aliases `api` and `tutorial` select `dora-api` and `dora-tutorial`, respectively.
+
 ## JSON output and exit codes {#json-output}
 
 Use `--json` with `build`, `buildrun`, `run`, `stop`, `status`, `log`, and `export` to get one JSON object on stdout. Every response includes `success` and `command`. Successful commands exit with code **0** and include `result`. Failures exit with code **1** and include a stable `code` and a human-readable `message`. The exit codes also apply to ordinary text output.

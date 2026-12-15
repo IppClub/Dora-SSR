@@ -90,6 +90,8 @@ Dora cli rust run --help
 
 `agent` 命令用于隔离的 Agent 引擎：`status` 查看状态，`reload` 重载，`preview` 运行项目并按指定时间截图，`command` 从 JSON 文件读取 Lua 或 Git 请求，`log` 查看服务日志。这组命令在标准输出返回 JSON；其中 Agent 运行时操作与普通 `run`、`stop` 控制的交互引擎相互独立。
 
+使用 `--source dora-tutorial --lang lua` 搜索 Lua 教程。Dora 教程搜索只查找所选编程语言的教程，省略 `--lang` 时默认为 TypeScript。`api` 和 `tutorial` 分别是 `dora-api` 和 `dora-tutorial` 的别名。
+
 ## JSON 输出与退出码 {#json-output}
 
 `build`、`buildrun`、`run`、`stop`、`status`、`log` 和 `export` 支持 `--json`，在标准输出上返回一个 JSON 对象。每个响应都包含 `success` 和 `command`。成功时退出码为 **0**，并返回 `result`。失败时退出码为 **1**，并返回稳定的错误码 `code` 和供人阅读的 `message`。普通文本模式也使用相同的退出码。
