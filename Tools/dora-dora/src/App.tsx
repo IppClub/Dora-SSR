@@ -2503,13 +2503,9 @@ export default function PersistentDrawerLeft() {
 
 				const ensureResult = ensureFileNode(nextRoot, file);
 				if (ensureResult.node !== null && ensureResult.created) {
+					// Background updates should not reveal their paths in the tree.
 					nextRoot = ensureResult.root;
 					treeChanged = true;
-					const expandedDir = expandDirPath(nextRoot.key, path.dirname(file), nextExpanded);
-					if (expandedDir !== nextExpanded) {
-						nextExpanded = expandedDir;
-						expandedChanged = true;
-					}
 				}
 
 				const existingIndex = nextFiles.findIndex(f => f.key === file);
@@ -2567,7 +2563,7 @@ export default function PersistentDrawerLeft() {
 					} else {
 						const prevTabIndex = tabIndexRef.current;
 						const fallbackIndex = Math.min(prevTabIndex ?? 0, nextFiles.length - 1);
-						switchTabRef.current(fallbackIndex, nextFiles[fallbackIndex]);
+						switchTabRef.current(fallbackIndex);
 					}
 				}
 			}
