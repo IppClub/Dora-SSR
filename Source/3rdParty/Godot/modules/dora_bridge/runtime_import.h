@@ -10,7 +10,7 @@
 #include "core/io/resource_saver.h"
 #include "scene/resources/audio_stream_wav.h"
 #include "scene/resources/font.h"
-#include "scene/resources/portable_compressed_texture.h"
+#include "scene/resources/compressed_texture.h"
 Ref<ResourceImporter> dora_godot_mp3_importer();
 Ref<ResourceImporter> dora_godot_ogg_importer();
 #include "scene/resources/packed_scene.h"
@@ -47,6 +47,52 @@ inline void register_import_uid(ResourceUID::ID uid, const String &path) {
 	if (uids->has_id(uid)) uids->set_id(uid, path);
 	else uids->add_id(uid, path);
 }
+inline bool is_image_asset(const String &ext) {
+	return ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" ||
+			ext == "svg" || ext == "bmp" || ext == "tga";
+}
+
+inline Error save_imported_texture(const String &source, const String &output, bool mipmaps) {
+	Ref<Image> image;
+	image.instantiate();
+	Error error = ImageLoader::load_image(source, image);
+	if (error != OK) return error;
+	if (image->is_empty() || image->get_width() > UINT16_MAX || image->get_height() > UINT16_MAX) return ERR_INVALID_DATA;
+	if (mipmaps) {
+		error = image->generate_mipmaps();
+		if (error != OK) return error;
+	}
+
+	Ref<FileAccess> file = FileAccess::open(output, FileAccess::WRITE, &error);
+	if (file.is_null()) return error;
+	// Use the same GST2 container as Godot's texture importer so typed resource
+	// references see a CompressedTexture2D. Keep image data lossless.
+	file->store_buffer(reinterpret_cast<const uint8_t *>("GST2"), 4);
+	file->store_32(CompressedTexture2D::FORMAT_VERSION);
+	file->store_32(image->get_width());
+	file->store_32(image->get_height());
+	file->store_32(image->has_mipmaps() ? uint32_t(CompressedTexture2D::FORMAT_BIT_HAS_MIPMAPS) : 0);
+	file->store_32(uint32_t(-1)); // No mip limit.
+	for (int i = 0; i < 3; ++i) file->store_32(0); // Reserved.
+	const bool raw = image->get_format() >= Image::FORMAT_RF;
+	file->store_32(raw ? CompressedTexture2D::DATA_FORMAT_IMAGE : CompressedTexture2D::DATA_FORMAT_PNG);
+	file->store_16(image->get_width());
+	file->store_16(image->get_height());
+	file->store_32(image->get_mipmap_count());
+	file->store_32(image->get_format());
+	if (raw) return file->store_buffer(image->get_data()) ? OK : ERR_FILE_CANT_WRITE;
+	for (int level = 0; level <= image->get_mipmap_count(); ++level) {
+		const bool reuse_png = level == 0 && !mipmaps && source.get_extension().to_lower() == "png";
+		const auto png = reuse_png ? FileAccess::get_file_as_bytes(source) :
+				Image::png_packer(level == 0 ? image : image->get_image_from_mipmap(level));
+		if (png.is_empty() || !file->store_32(png.size() + (reuse_png ? 4 : 0))) return ERR_FILE_CANT_WRITE;
+		// Godot's PNG packer prepends this marker to the original PNG stream.
+		if (reuse_png && !file->store_buffer(reinterpret_cast<const uint8_t *>("PNG "), 4)) return ERR_FILE_CANT_WRITE;
+		if (!file->store_buffer(png)) return ERR_FILE_CANT_WRITE;
+	}
+	return OK;
+}
+
 inline const char *convert(const char *project, const char *file, const char *options, bool persist_uid = true) {
 	const String source = String::utf8(file ? file : "");
 	std::error_code error;
@@ -92,7 +138,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 		return reply(source, "failed", "Invalid source asset path");
 	}
 	const String ext = source.get_extension().to_lower();
-	const bool image = ext == "png" || ext == "jpg" || ext == "jpeg" || ext == "webp" || ext == "svg" || ext == "bmp" || ext == "tga";
+	const bool image = is_image_asset(ext);
 	const bool font = ext == "ttf" || ext == "otf" || ext == "woff" || ext == "woff2" || ext == "fnt";
 	Ref<ResourceImporter> importer;
 	if (ext == "mp3") {
@@ -147,7 +193,7 @@ inline const char *convert(const char *project, const char *file, const char *op
 	}
 	const String settings_hash = JSON::stringify(settings, "", true, true).sha256_text();
 	const String defaults_hash = JSON::stringify(defaults, "", true, true).sha256_text();
-	const String output = base + "." + (importer.is_valid() ? importer->get_save_extension() : String("res"));
+	const String output = base + "." + (importer.is_valid() ? importer->get_save_extension() : String(image ? "ctex" : "res"));
 	const auto output_path = std::filesystem::weakly_canonical(std::filesystem::u8path(ProjectSettings::get_singleton()->globalize_path(output).utf8().get_data()), error);
 	if (error || !inside(root, output_path)) {
 		return reply(source, "failed", "Imported resource destination escapes the project");
@@ -194,31 +240,11 @@ inline const char *convert(const char *project, const char *file, const char *op
 		Variant details;
 		imported = importer->import(uid, local, temporary, parameters, &variants, &generated, &details);
 		type = importer->get_resource_type();
+	} else if (image) {
+		imported = save_imported_texture(local, temporary + ".ctex", settings["mipmaps"]);
+		type = "CompressedTexture2D";
 	} else {
-		if (image && ext == "png" && !bool(settings["mipmaps"])) {
-			const auto png = FileAccess::get_file_as_bytes(local, &imported);
-			if (imported == OK) {
-				Ref<PortableCompressedTexture2D> texture;
-				texture.instantiate();
-				texture->set_keep_compressed_buffer(true);
-				imported = texture->create_from_png(png);
-				resource = texture;
-				type = "PortableCompressedTexture2D";
-			}
-		} else if (image) {
-			Ref<Image> pixels;
-			pixels.instantiate();
-			imported = ImageLoader::load_image(local, pixels);
-			if (imported == OK && bool(settings["mipmaps"])) imported = pixels->generate_mipmaps();
-			if (imported == OK && !pixels->is_empty()) {
-				Ref<PortableCompressedTexture2D> texture;
-				texture.instantiate();
-				texture->set_keep_compressed_buffer(true);
-				texture->create_from_image(pixels, PortableCompressedTexture2D::COMPRESSION_MODE_LOSSLESS);
-				resource = texture;
-				type = "PortableCompressedTexture2D";
-			}
-		} else if (model) {
+		if (model) {
 			Ref<GLTFDocument> document;
 			document.instantiate();
 			Ref<GLTFState> state;

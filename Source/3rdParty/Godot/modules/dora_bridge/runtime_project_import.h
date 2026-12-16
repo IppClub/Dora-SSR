@@ -1,7 +1,9 @@
 // Directory discovery and isolated project caches for the embedded importer.
 #pragma once
 
+#include "core/io/resource_format_binary.h"
 #include "core/version.h"
+#include "scene/resources/resource_format_text.h"
 
 #include <algorithm>
 #include <atomic>
@@ -57,7 +59,7 @@ struct ProjectAsset {
 	String cached_output;
 };
 
-inline constexpr const char *cache_version = "Dora project cache v2 " GODOT_VERSION_FULL_CONFIG;
+inline constexpr const char *cache_version = "Dora project cache v2 " GODOT_VERSION_FULL_CONFIG " source-uids-ctex";
 inline constexpr const char *inputs_name = ".dora-import-inputs";
 using ImportClock = std::chrono::steady_clock;
 
@@ -66,8 +68,7 @@ inline bool is_model_asset(const String &ext) {
 }
 
 inline bool is_import_asset(const String &ext) {
-	return is_model_asset(ext) || ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".webp" ||
-			ext == ".svg" || ext == ".bmp" || ext == ".tga" || ext == ".wav" || ext == ".ogg" ||
+	return is_model_asset(ext) || is_image_asset(ext.trim_prefix(".")) || ext == ".wav" || ext == ".ogg" ||
 			ext == ".mp3" || ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2" || ext == ".fnt";
 }
 
@@ -105,6 +106,7 @@ struct ProjectImport {
 	String digest;
 	std::map<fs::path, String> hashes;
 	std::vector<ProjectAsset> assets;
+	std::vector<fs::path> source_uid_files;
 	std::vector<String> outputs;
 	std::atomic<bool> cancelled{false};
 	std::future<String> planning;
@@ -145,7 +147,7 @@ struct ProjectImport {
 		const String path = metadata.get_value("remap", "path", String());
 		const String local = "res://" + resource_path(relative);
 		const String ext = local.get_extension().to_lower();
-		const String suffix = ext == "ogg" ? "oggvorbisstr" : ext == "mp3" ? "mp3str" : "res";
+		const String suffix = is_image_asset(ext) ? "ctex" : ext == "ogg" ? "oggvorbisstr" : ext == "mp3" ? "mp3str" : "res";
 		const String expected = "res://.godot/imported/" + local.get_file() + "-" + local.md5_text() + "." + suffix;
 		if (path != expected || ResourceUID::get_singleton()->text_to_id(metadata.get_value("remap", "uid", String())) ==
 				ResourceUID::INVALID_ID) return {};
@@ -212,11 +214,24 @@ struct ProjectImport {
 			}
 			return true;
 		};
+		std::sort(files.begin(), files.end());
+		const std::set<fs::path> source_files(files.begin(), files.end());
+		for (const auto &relative : files) {
+			if (!imports_allowed(relative)) continue;
+			const String ext = resource_path(relative.extension()).to_lower();
+			if (ext == ".uid" && source_files.count(fs::path(relative).replace_extension()) != 0) {
+				source_uid_files.push_back(relative);
+			} else if (ext == ".tscn" || ext == ".tres" || ext == ".scn" || ext == ".res") {
+				source_uid_files.push_back(relative);
+			}
+		}
 		if (runtime_start) {
-			bool needs_import = false;
-			const std::set<fs::path> source_files(files.begin(), files.end());
+			bool needs_import = !source_uid_files.empty() &&
+					!fs::is_regular_file(fs::symlink_status(cache / "uid_cache.bin", error));
+			error.clear();
 			for (const auto &relative : files) {
 				if (cancelled) return "Godot project import cancelled";
+				if (needs_import) break;
 				if (!imports_allowed(relative) || relative.extension() == ".import") continue;
 				auto sidecar = relative;
 				sidecar += ".import";
@@ -228,7 +243,6 @@ struct ProjectImport {
 					needs_import = metadata->load(resource_path(source / sidecar)) != OK ||
 							!has_import_outputs(source, **metadata);
 				}
-				if (needs_import) break;
 			}
 			if (!needs_import) {
 				source_ready = true;
@@ -236,7 +250,6 @@ struct ProjectImport {
 				return {};
 			}
 		}
-		std::sort(files.begin(), files.end());
 		String signature = "Dora project import v1\n";
 		for (const auto &relative : files) {
 			if (cancelled) return "Godot project import cancelled";
@@ -258,13 +271,12 @@ struct ProjectImport {
 			reusable = version == cache_version;
 			owned = version.rfind("Dora project cache v2 ", 0) == 0 || version == "Dora project cache v1";
 		}
-		if (owned) {
+		if (reusable) {
 			std::ifstream snapshot(marker);
 			std::string line;
 			std::getline(snapshot, line);
 			std::getline(snapshot, line);
-			bool complete = line == (reusable ? digest : legacy_digest).utf8().get_data() &&
-					(reusable || ignored_import_directories.empty());
+			bool complete = line == digest.utf8().get_data();
 			while (complete && std::getline(snapshot, line)) {
 				complete = is_import_output(prepared, fs::u8path(line));
 			}
@@ -419,6 +431,30 @@ struct ProjectImport {
 		return {};
 	}
 
+	void register_source_uids() const {
+		Ref<ResourceFormatLoaderBinary> binary_loader;
+		binary_loader.instantiate();
+		auto *uids = ResourceUID::get_singleton();
+		for (const auto &relative : source_uid_files) {
+			String path = "res://" + resource_path(relative);
+			const String ext = path.get_extension().to_lower();
+			ResourceUID::ID uid;
+			if (ext == "uid") {
+				uid = uids->text_to_id(FileAccess::get_file_as_string(path).strip_edges());
+				path = path.get_basename();
+			} else if (ext == "tscn" || ext == "tres") {
+				uid = ResourceFormatLoaderText::singleton->get_resource_uid(path);
+			} else {
+				uid = binary_loader->get_resource_uid(path);
+			}
+			if (uid != ResourceUID::INVALID_ID && !uids->has_id(uid)) uids->add_id(uid, path);
+		}
+	}
+
+	bool needs_uid_cache() const {
+		return !assets.empty() || !source_uid_files.empty();
+	}
+
 	String publish() const {
 		std::ofstream inputs(staging / inputs_name);
 		for (const auto &[path, hash] : hashes) {
@@ -429,7 +465,7 @@ struct ProjectImport {
 
 		std::ofstream snapshot(staging / marker.filename());
 		snapshot << cache_version << "\n" << digest.utf8().get_data() << "\n";
-		if (!assets.empty()) snapshot << ".godot/uid_cache.bin\n";
+		if (needs_uid_cache()) snapshot << ".godot/uid_cache.bin\n";
 		snapshot << inputs_name << "\n";
 		for (const auto &output : outputs) snapshot << output.utf8().get_data() << "\n";
 		snapshot.close();
@@ -531,6 +567,7 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 		if (!DoraGodotProject::load(runtime.instance, reinterpret_cast<const char *>(job.staging.u8string().c_str()), "", 1, 1, runtime.error, false)) {
 			return finish(String::utf8(runtime.error.c_str()));
 		}
+		job.register_source_uids();
 		if (sliced) return job.progress();
 	}
 	const auto deadline = ImportClock::now() + std::chrono::milliseconds(6);
@@ -539,7 +576,7 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 		if (!error.is_empty()) return finish(error);
 		if (sliced && ImportClock::now() >= deadline) return job.progress();
 	}
-	if (!job.assets.empty() && ResourceUID::get_singleton()->save_to_cache() != OK) return finish("Cannot persist imported resource UID cache");
+	if (job.needs_uid_cache() && ResourceUID::get_singleton()->save_to_cache() != OK) return finish("Cannot persist imported resource UID cache");
 	DoraGodotProject::unload(runtime.instance);
 	job.loaded = false;
 	return finish(job.publish());
