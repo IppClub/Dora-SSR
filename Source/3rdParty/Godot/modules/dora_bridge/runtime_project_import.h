@@ -353,13 +353,13 @@ struct ProjectImport {
 				continue;
 			}
 			if (!supported) {
-				// Editor-only import formats (CSV translations, editor reference data,
-				// ...) have no runtime conversion in Dora. Skip them with a warning
-				// instead of failing the whole project import: games that need the
-				// imported data at runtime ship pre-built products next to the source
-				// (e.g. *.translation files), and Godot logs any resource that ends up
-				// missing when the project runs.
-				if (has_metadata) skipped_formats.push_back(resource_path(relative));
+				if (!has_metadata) continue;
+				// CSV translation sources can be skipped when the project ships
+				// the generated translations as standalone resources.
+				if (ext != ".csv" || importer != "csv_translation") {
+					return "This Godot import format is not supported by Dora" ": " + resource_path(relative);
+				}
+				skipped_formats.push_back(resource_path(relative));
 				continue;
 			}
 			Dictionary settings;
@@ -417,7 +417,7 @@ struct ProjectImport {
 				}
 				listing += path;
 			}
-			WARN_PRINT(vformat("Dora Godot import skipped %d editor-only file(s): %s",
+			WARN_PRINT(vformat("Dora Godot import skipped %d CSV translation source file(s): %s",
 					static_cast<int64_t>(skipped_formats.size()), listing));
 		}
 		result = JSON::stringify(value).utf8().get_data();
