@@ -1,0 +1,62 @@
+# 原生设备 I/O
+
+原生平台中，以下对象可以通过 `Dora` 访问，也可单独导入。Web 构建未提供这些模块。请先检查模块是否存在，再检查能否打开设备。运动传感器使用 `MotionSensor`，物理感应器继续使用 `Sensor`。
+
+```lua
+local Dora = require("Dora")
+if not Dora.Capture then return end
+assert(Dora.Capture == require("Capture"))
+local camera, reason = Dora.Capture.openVideo("back")
+if not camera then print(reason); return end
+Dora.threadLoop(function()
+  local pixels, width, height = camera:read()
+  if not pixels then
+    if width == "opening" or width == "running" then return false end
+    camera:close()
+    print(width)
+    return true
+  end
+  camera:close()
+  Dora.Codec.decodeQR(pixels, width, height, function(text) print(text) end)
+  return true
+end)
+```
+
+```ts
+import { Capture, MotionSensor, Texture2D, Codec, Crypto } from "Dora";
+```
+
+| 模块 | 使用方式 |
+| --- | --- |
+| `Dora.Crypto` | `hmacSha256(key, bytes)` 接受二进制字符串，返回 64 位小写十六进制摘要。 |
+| `Dora.Capture` | `audioDevices()` 枚举输入设备。`openAudio(rate?, channels?, name?)` 异步打开，默认 48 kHz、单声道、系统默认设备。支持请求 8000～192000 Hz、一或两个声道。设备无法提供指定格式时报告错误。每帧调用 `session:read()`，首个返回值区分 opening、recording、error 和 closed；第二个值在录音时为小端有符号 PCM16，在错误时为说明。立体声交错排列。超过两秒未消费会报告溢出。使用 `session:close()` 释放。 |
+| `Dora.Codec` | `decodeImage(pngBytes, callback)` 在工作线程解码，在逻辑线程交付 Texture2D 或 nil。单帧上限 8 MiB，每边不超过 4096 像素，总计不超过 4194304 像素。实时预览一次只提交一帧解码。 |
+| `Dora.Texture2D` | 用 `fromRgba(rgba, w, h)` 创建可更新纹理。仅这类纹理支持 `texture:update(rgba)`，需传入相同尺寸、逐行紧排的 RGBA8 数据。失败时返回 false。 |
+| `Dora.Codec` | `encodeJpeg(rgba, w, h, callback?)` 将 RGBA8 数据编码为 JPEG。 |
+| `Dora.MotionSensor` | `open("accelerometer" 或 "gyroscope")` 返回传感器或 nil 和原因。`session:read()` 返回 x、y、z 和 SDL 的微秒时间戳；设备未提供时间戳时可能为零。单位分别为 m/s²、rad/s。使用 `session:close()` 释放。 |
+| `Dora.Codec` | `decodeQR(pixels, w, h, callback?)` 从灰度或 RGBA 像素读取首个有效二维码。 |
+| `Dora.Capture` | 用 `videoDevices()` 枚举设备。用 `openVideo(selector?)` 选择设备 ID、front、back 或 default（优先后置）。失败时返回 nil 和原因。`session:read()` 返回 RGBA、宽、高、微秒时间戳，或 nil 和状态。opening 和 running 可继续轮询。结束或出错时调用 `session:close()`。 |
+
+波形直接读取本地 PCM。发送入队与对端收到是两个不同状态，对端录音或回执可以验证实际送达。
+
+扫码和 JPEG 编码可直接返回结果，传入回调时在工作线程执行。失败返回 nil。像素按行紧密排列，单边最多 2048 像素，总计最多 2097152 像素。
+
+## 原生 Dora 的 C# 与 Rust 绑定
+
+使用配套的 Windows C# 宿主，或在原生 Dora 中运行 Rust WASM 模块。两端都提供上面的模块。包括二维码内容在内的二进制数据，在 C# 中用 `byte[]`，在 Rust 中用字节切片或 `Vec<u8>`。在逻辑线程创建、轮询和释放会话。打开失败时 C# 抛出 `InvalidOperationException`，Rust 返回 `Result`。
+
+```csharp
+// 跨帧保留 mic，每帧读取一次，退出场景时释放。
+using var mic = Dora.Capture.OpenAudio();
+byte[]? pcm = mic.Read();
+if (mic.Error is string error) throw new System.InvalidOperationException(error);
+```
+
+```rust
+fn poll(mic: &mut dora_ssr::AudioSession) -> Result<Option<Vec<u8>>, String> {
+    mic.read()
+}
+// 用 Capture::open_audio(48000, 1, None) 打开，句柄离开作用域时自动关闭。
+```
+
+C# 使用 `Codec.DecodeImageAsync`、`Codec.EncodeJpegAsync` 和 `Codec.DecodeQRAsync`，Rust 使用对应的蛇形命名方法。跨帧保留任务，等 `IsCompleted` 或 `is_completed()` 为真后再读 `Result` 或 `result()`。已完成任务返回 null 或 None 表示没有结果。释放任务会丢弃结果，后台计算可能继续执行。等待时请让逻辑线程继续运行。
