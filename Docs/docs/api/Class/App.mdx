@@ -557,3 +557,19 @@ It is not working and acts as a dummy function for platform Android and iOS to f
 ```tl
 shutdown: function(self: App)
 ```
+
+## App.systemTheme
+
+```ts
+readonly systemTheme: "dark" | "light" | "unknown";
+```
+
+Current system appearance. Use the game default for unknown.
+
+## App.deviceFormFactor
+
+```ts
+readonly deviceFormFactor: "desktop" | "laptop" | "phone" | "tablet" | "console" | "handheld" | "watch" | "tv" | "headset" | "car" | "unknown";
+```
+
+Platform estimate of device type. Some platforms report desktop for handhelds. Check input availability separately.

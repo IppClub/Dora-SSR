@@ -625,6 +625,11 @@ export const enum PlatformType {
  * An interface representing an application singleton instance.
  */
 interface App {
+	/** Current system appearance. Use the game default for unknown. */
+	readonly systemTheme: "dark" | "light" | "unknown";
+	/** Platform estimate of device type. Some platforms report desktop for handhelds. Check input availability separately. */
+	readonly deviceFormFactor: "desktop" | "laptop" | "phone" | "tablet" | "console" | "handheld" | "watch" | "tv" | "headset" | "car" | "unknown";
+
 	/** The current passed frame number. */
 	readonly frame: number;
 
@@ -2515,6 +2520,9 @@ export const enum KeyName {
  * An interface for handling keyboard inputs.
  */
 interface Keyboard {
+	/** Whether SDL reports a keyboard. Updated on hotplug. A false value does not rule out synthesized events. */
+	readonly connected: boolean;
+
 	/**
 	 * Check whether a key is pressed down in the current frame.
 	 * @param name The name of the key to check.
@@ -2550,6 +2558,9 @@ export {keyboard as Keyboard};
  * An interface for handling mouse inputs.
  */
 interface Mouse {
+	/** Whether SDL reports a mouse. Updated on hotplug. A false value does not rule out synthesized events. */
+	readonly connected: boolean;
+
 	/**
 	 * The position of the mouse in the visible window's logical coordinate system, with the origin at the top-left.
 	 * For a 2D scene, map it to `View.size`, apply the inverse Camera2D transform, and then call `node.convertToNodeSpace()`.
@@ -2637,6 +2648,17 @@ export const enum ButtonName {
  * An interface for handling game controller inputs.
  */
 interface Controller {
+	/** Controller name, or an empty string when missing. */
+	getName(controllerId: number): string;
+	/** Reported face button label (A, B, X, Y, cross, circle, square or triangle). An empty string means no label. Keep the original input binding. */
+	getButtonLabel(controllerId: number, name: ButtonName): string;
+	/** Transport reported by the gamepad. Missing or unreported devices return unknown. */
+	getConnectionState(controllerId: number): "wired" | "wireless" | "unknown";
+	/** Gamepad battery percentage (0–100). Returns -1 if unavailable. */
+	getBatteryPercent(controllerId: number): number;
+	/** Set motor strengths from 0 to 1 for a duration in seconds. Set both to zero to stop. Returns false when unavailable. */
+	vibrate(controllerId: number, left: number, right: number, duration: number): boolean;
+
 	/**
 	 * Whether keyboard input is exclusively routed to a virtual gamepad.
 	 * When enabled on desktop platforms, regular key and text input events are suppressed.

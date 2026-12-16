@@ -20,6 +20,7 @@ typedef Acf::Delegate<void(Event*)> KeyboardHandler;
 
 class Keyboard : public NonCopyable {
 public:
+	bool isConnected() const;
 	virtual ~Keyboard();
 	bool init();
 	void attachIME(const KeyboardHandler& handler, bool showScreenKeyboard = true);

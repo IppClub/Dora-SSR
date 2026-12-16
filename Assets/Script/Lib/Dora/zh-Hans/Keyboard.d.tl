@@ -4,6 +4,9 @@ local Vec2 = require("Vec2").Type
 local record Keyboard
 	userdata
 
+	-- SDL 是否检测到键盘。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。
+	const connected: boolean
+
 	-- 键盘按键名称的枚举。
 	enum KeyName
 		"Return"

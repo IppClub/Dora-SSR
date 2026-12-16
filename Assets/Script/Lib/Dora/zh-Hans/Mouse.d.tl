@@ -4,6 +4,9 @@ local type Vec2 = require("Vec2Type")
 local record Mouse
 	userdata
 
+	-- SDL 是否检测到鼠标。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。
+	const connected: boolean
+
 	-- 鼠标在可视窗口逻辑坐标系中的位置，原点位于左上角。
 	-- 在 2D 场景中，应先将其映射到 `View.size`，应用 Camera2D 的逆变换，再调用 `node:convertToNodeSpace()`。
 	-- 摄像机缩放需要做除法而不是乘法。对于节点 3D 变换或自定义投影，请改用 `node:onMouseMove()` 并读取 `touch.location`。
