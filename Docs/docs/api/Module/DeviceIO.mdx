@@ -1,0 +1,62 @@
+# Native device I/O
+
+Native builds expose these objects through Dora and individual Lua imports. Web builds omit them. Check module availability before opening devices. Use MotionSensor for hardware motion and Sensor for physics.
+
+```lua
+local Dora = require("Dora")
+if not Dora.Capture then return end
+assert(Dora.Capture == require("Capture"))
+local camera, reason = Dora.Capture.openVideo("back")
+if not camera then print(reason); return end
+Dora.threadLoop(function()
+  local pixels, width, height = camera:read()
+  if not pixels then
+    if width == "opening" or width == "running" then return false end
+    camera:close()
+    print(width)
+    return true
+  end
+  camera:close()
+  Dora.Codec.decodeQR(pixels, width, height, function(text) print(text) end)
+  return true
+end)
+```
+
+```ts
+import { Capture, MotionSensor, Texture2D, Codec, Crypto } from "Dora";
+```
+
+| Module | Contract |
+| --- | --- |
+| `Dora.Crypto` | `hmacSha256(key, bytes)` accepts binary strings and returns 64 lowercase hexadecimal characters. |
+| `Dora.Capture` | `audioDevices()` lists capture names. `openAudio(rate?, channels?, name?)` opens asynchronously, defaulting to 48000 Hz, mono and the system default device. Supported requests are 8000–192000 Hz and one or two channels. The backend must supply the requested format. Poll `session:read()` each frame for a state and optional binary signed little-endian PCM16, interleaved by channel. Opening, recording, error and closed are distinct states. On error the second result contains diagnostic text. Over two seconds of unread data reports an overrun. Call `session:close()` before reopening. |
+| `Dora.Codec` | `decodeImage(pngBytes, callback)` decodes on a worker and delivers a Texture2D or nil on the logic thread. Limit each PNG to 8 MiB, 4096 pixels per side and 4194304 pixels total. Keep at most one decode pending for live preview. |
+| `Dora.Texture2D` | Create a mutable texture with `fromRgba(rgba, w, h)`. Only these textures support `texture:update(rgba)`. Pass a full, tightly packed RGBA8 frame of the same size. Failure returns false. |
+| `Dora.Codec` | `encodeJpeg(rgba, w, h, callback?)` encodes RGBA8 pixels as JPEG. |
+| `Dora.MotionSensor` | `open("accelerometer" or "gyroscope")` returns a sensor handle or nil and a reason. `session:read()` returns x, y, z and SDL's sensor timestamp in microseconds (possibly zero). Units are m/s² or rad/s. `session:close()` releases it. |
+| `Dora.Codec` | `decodeQR(pixels, w, h, callback?)` reads the first valid QR payload from grayscale or RGBA pixels. |
+| `Dora.Capture` | `videoDevices()` lists devices. `openVideo(selector?)` accepts an ID, front, back or default (prefers back). Failure returns nil and a reason. `session:read()` returns RGBA bytes, width, height and timestamp in microseconds, or nil and status. Poll again on opening or running. Call `session:close()` on completion or error. |
+
+A local microphone waveform can be drawn from each returned PCM chunk before attempting a network write. A successful write indicates local queuing. A receiver-side acknowledgement or recording verifies delivery.
+
+QR decoding and JPEG encoding return the result directly or run on a worker when given a callback. Failure produces nil. Supply tightly packed rows with up to 2048 pixels per side and 2097152 pixels total.
+
+## C# and Rust on native Dora
+
+Use the matching Windows C# host or run a Rust WASM module inside native Dora. Both expose the services above. Use `byte[]` in C# and byte slices or `Vec<u8>` in Rust for binary data, including QR payloads. Create, poll and release sessions on the logic thread. C# throws `InvalidOperationException` on open failure. Rust returns `Result`.
+
+```csharp
+// Keep mic across frames. Dispose it when the scene closes.
+using var mic = Dora.Capture.OpenAudio();
+byte[]? pcm = mic.Read();
+if (mic.Error is string error) throw new System.InvalidOperationException(error);
+```
+
+```rust
+fn poll(mic: &mut dora_ssr::AudioSession) -> Result<Option<Vec<u8>>, String> {
+    mic.read()
+}
+// Open with Capture::open_audio(48000, 1, None). Drop the handle to close.
+```
+
+Use `Codec.DecodeImageAsync`, `Codec.EncodeJpegAsync` and `Codec.DecodeQRAsync` in C# or their snake_case equivalents in Rust. Keep the job across frames. Check `IsCompleted` / `is_completed()` before reading `Result` / `result()`. A completed job with null or None has no output. Dispose or drop the job to discard its result. The worker may still finish. Avoid blocking the logic thread while waiting.
