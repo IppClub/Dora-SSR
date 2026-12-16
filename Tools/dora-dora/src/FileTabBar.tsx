@@ -99,8 +99,8 @@ export const StyledTab = styled((props: StyledTabProps) => {
 				{...newProps}
 				data-file-key={tooltip}
 				label={
-					<Box component="span" sx={{ display: 'flex', alignItems: 'center', minWidth: 0 }}>
-						<Box component="span" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+					<Box component="span" sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%' }}>
+						<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
 							{label}
 						</Box>
 						<Box
@@ -165,6 +165,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		marginRight: theme.spacing(1),
 		minHeight: compact ? 40 : 48,
 		minWidth: 0,
+		maxWidth: `min(240px, calc(100% - ${theme.spacing(1)}))`,
 		paddingLeft: theme.spacing(compact ? 1 : 1.5),
 		paddingRight: theme.spacing(compact ? 0.5 : 1),
 		color,
