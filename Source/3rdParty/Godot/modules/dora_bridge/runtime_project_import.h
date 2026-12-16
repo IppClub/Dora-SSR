@@ -108,6 +108,7 @@ struct ProjectImport {
 	std::vector<ProjectAsset> assets;
 	std::vector<fs::path> source_uid_files;
 	std::vector<String> outputs;
+	std::vector<String> skipped_formats;
 	std::atomic<bool> cancelled{false};
 	std::future<String> planning;
 	bool owned = false;
@@ -352,7 +353,13 @@ struct ProjectImport {
 				continue;
 			}
 			if (!supported) {
-				if (has_metadata) return "This Godot import format is not supported by Dora" ": " + resource_path(relative);
+				if (!has_metadata) continue;
+				// CSV translation sources can be skipped when the project ships
+				// the generated translations as standalone resources.
+				if (ext != ".csv" || importer != "csv_translation") {
+					return "This Godot import format is not supported by Dora" ": " + resource_path(relative);
+				}
+				skipped_formats.push_back(resource_path(relative));
 				continue;
 			}
 			Dictionary settings;
@@ -397,6 +404,22 @@ struct ProjectImport {
 		value["imported"] = imported;
 		value["reused"] = int64_t(next) - imported;
 		value["cached"] = cached;
+		Array skipped;
+		for (const String &path : skipped_formats) skipped.push_back(path);
+		value["skippedFormats"] = skipped;
+		if (!skipped_formats.empty()) {
+			String listing;
+			for (const String &path : skipped_formats) {
+				if (!listing.is_empty()) listing += ", ";
+				if (listing.length() > 400) {
+					listing += "...";
+					break;
+				}
+				listing += path;
+			}
+			WARN_PRINT(vformat("Dora Godot import skipped %d CSV translation source file(s): %s",
+					static_cast<int64_t>(skipped_formats.size()), listing));
+		}
 		result = JSON::stringify(value).utf8().get_data();
 		return result.c_str();
 	}
