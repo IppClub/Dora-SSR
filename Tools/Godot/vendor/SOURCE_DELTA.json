@@ -529,7 +529,7 @@
       "path": "modules/dora_bridge/runtime_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "535ae05ce977d15e195f27d5eedb8101b31c7c1c24dbd95e7be097ccc1534065",
+      "canonical_sha256": "48529d2dbaf3803c9c2e28ddf7b9b213e4640dc784fb6ff67a447637d18f78b3",
       "upstream_canonical_sha256": null
     },
     {
@@ -571,7 +571,7 @@
       "path": "modules/dora_bridge/runtime_project_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "81d6232c2a583dd2aaf86f9219dafaa47451bdb3b4529403d1095b63847500e5",
+      "canonical_sha256": "4e24aa188ce0f263c9045b3484559a0f5668d700128a995ff4bdff044e0f25f1",
       "upstream_canonical_sha256": null
     },
     {
