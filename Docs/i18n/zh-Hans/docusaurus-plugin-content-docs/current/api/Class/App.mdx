@@ -559,3 +559,19 @@ estimateTokens: function(self: App, text: string, asciiTokensPerChar?: number --
 ```tl
 shutdown: function(self: App)
 ```
+
+## App.systemTheme
+
+```ts
+readonly systemTheme: "dark" | "light" | "unknown";
+```
+
+当前系统主题。返回 dark、light 或 unknown，未知时沿用游戏默认主题。
+
+## App.deviceFormFactor
+
+```ts
+readonly deviceFormFactor: "desktop" | "laptop" | "phone" | "tablet" | "console" | "handheld" | "watch" | "tv" | "headset" | "car" | "unknown";
+```
+
+系统估计的设备形态。部分平台会将掌机报告为 desktop，请单独判断输入设备。

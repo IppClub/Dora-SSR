@@ -155,3 +155,43 @@ getAxis: function(self: Controller, controllerId: integer, name: AxisName): numb
 | 返回类型 | 描述 |
 | --- | --- |
 | number | 轴的值范围从-1.0到1.0。 |
+
+## Controller.getName
+
+```ts
+getName(controllerId: number): string;
+```
+
+手柄名称，未连接时返回空字符串。
+
+## Controller.getButtonLabel
+
+```ts
+getButtonLabel(controllerId: number, name: ButtonName): string;
+```
+
+读取面键标识（A、B、X、Y、cross、circle、square、triangle）。没有标识时返回空字符串。仅用于提示，保持原有按键绑定。
+
+## Controller.getConnectionState
+
+```ts
+getConnectionState(controllerId: number): "wired" | "wireless" | "unknown";
+```
+
+手柄连接方式。返回 wired、wireless 或 unknown。设备缺失或未提供信息时返回 unknown。
+
+## Controller.getBatteryPercent
+
+```ts
+getBatteryPercent(controllerId: number): number;
+```
+
+手柄自身的电池电量（0–100），无法获取时返回 -1。
+
+## Controller.vibrate
+
+```ts
+vibrate(controllerId: number, left: number, right: number, duration: number): boolean;
+```
+
+设置左右马达强度（0 到 1），时长单位为秒。两个强度均设为零可停止，不支持时返回 false。

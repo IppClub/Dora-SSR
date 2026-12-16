@@ -57,6 +57,17 @@ local record Controller
 	-- @param name (AxisName) The name of the controller axis to check.
 	-- @return (number) The axis value ranging from -1.0 to 1.0.
 	getAxis: function(self: Controller, controllerId: integer, name: AxisName): number
+	-- Controller name, or an empty string when missing.
+	getName: function(self: Controller, controllerId: integer): string
+	-- Reported face button label (A, B, X, Y, cross, circle, square or triangle). An empty string means no label. Keep the original input binding.
+	getButtonLabel: function(self: Controller, controllerId: integer, name: ButtonName): string
+	-- Transport reported by the gamepad. Missing or unreported devices return unknown.
+	getConnectionState: function(self: Controller, controllerId: integer): string
+	-- Gamepad battery percentage (0–100). Returns -1 if unavailable.
+	getBatteryPercent: function(self: Controller, controllerId: integer): integer
+	-- Set motor strengths from 0 to 1 for a duration in seconds. Set both to zero to stop. Returns false when unavailable.
+	vibrate: function(self: Controller, controllerId: integer, left: number, right: number, duration: number): boolean
+
 end
 
 local controller: Controller
