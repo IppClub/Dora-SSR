@@ -35,6 +35,8 @@
 	</array>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Capture camera frames when you enable the camera in Dora.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Dora uses the microphone when you dictate in Remix or when a Love2D project starts audio recording.</string>
 	<key>UILaunchStoryboardName</key>

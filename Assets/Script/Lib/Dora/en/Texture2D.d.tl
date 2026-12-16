@@ -5,6 +5,7 @@ local record Texture2D
 
 	-- Inherits from `Object`.
 	embed Object
+	update: function(self: Texture2D, rgba: string): boolean
 
 	-- The width of the texture, in pixels.
 	const width: integer
@@ -16,6 +17,7 @@ end
 -- A record represents Texture2D class object.
 local record Texture2DClass
 	type Type = Texture2D
+	fromRgba: function(rgba: string, width: integer, height: integer): Texture2D | nil
 
 	-- Creates a texture object from the given file.
 	-- @param filename (string) The file name of the texture.

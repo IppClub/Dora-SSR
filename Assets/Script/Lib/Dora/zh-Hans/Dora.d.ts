@@ -6198,6 +6198,7 @@ export {groupClass as Group};
  * 继承自 `Object`。
  */
 class Texture2D extends Object {
+	update(rgba: string): boolean;
 	private constructor();
 
 	/** 纹理的宽度，以像素为单位。 */
@@ -6212,6 +6213,7 @@ export namespace Texture2D {
 }
 
 interface Texture2DClass {
+	fromRgba(this: void, rgba: string, width: number, height: number): Texture2D.Type | undefined;
 	/**
 	 * 从指定的文件名创建新的纹理。
 	 * @param filename 要加载的纹理文件的文件名。
@@ -9838,6 +9840,42 @@ export {git as Git};
  * @returns 新的`Color`对象。
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
+
+export namespace Crypto {
+	export function hmacSha256(this: void, key: string, bytes: string): string;
+}
+
+export namespace Capture {
+	export interface AudioSession {
+		read(): LuaMultiReturn<["opening" | "recording" | "error" | "closed", string?]>;
+		close(): void;
+	}
+	export function audioDevices(this: void): string[];
+	export function openAudio(this: void, sampleRate?: number, channels?: 1 | 2, name?: string): AudioSession;
+	export interface Device { id: number; name: string; position: "front" | "back" | "unknown" }
+	export function videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
+	export interface VideoSession {
+		read(): LuaMultiReturn<[string, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
+}
+
+export namespace MotionSensor {
+	export interface Session {
+		read(): LuaMultiReturn<[number, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
+}
+
+export namespace Codec {
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number): string | undefined;
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number, done: (this: void, jpeg: string | undefined) => void): void;
+	export function decodeImage(this: void, png: string, done: (this: void, texture: Texture2D.Type | undefined) => void): void;
+	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
+	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
+}
 
 } // module "Dora"
 
