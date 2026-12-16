@@ -6095,8 +6095,13 @@ std::optional<RendererManager::ScissorState> LoveNode::getCommandScissor() const
 	const int top = std::clamp(_scissor->y, 0, targetHeight);
 	const auto right = std::clamp<std::int64_t>(std::int64_t(_scissor->x) + _scissor->w, 0, targetWidth);
 	const auto bottom = std::clamp<std::int64_t>(std::int64_t(_scissor->y) + _scissor->h, 0, targetHeight);
+	// Match the Y-flipped RenderTarget projection on OpenGL and OpenGLES.
+	const auto renderer = bgfx::getCaps()->rendererType;
+	const bool flipY = renderer == bgfx::RendererType::OpenGL
+		|| renderer == bgfx::RendererType::OpenGLES;
+	const auto scissorY = flipY ? targetHeight - bottom : top;
 	return RendererManager::ScissorState{
-		static_cast<uint16_t>(left), static_cast<uint16_t>(top),
+		static_cast<uint16_t>(left), static_cast<uint16_t>(scissorY),
 		static_cast<uint16_t>(std::max<std::int64_t>(0, right - left)),
 		static_cast<uint16_t>(std::max<std::int64_t>(0, bottom - top))};
 }
