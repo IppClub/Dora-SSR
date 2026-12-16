@@ -3910,6 +3910,11 @@ vec4 loveInstanceAttribute(vec4 vertexValue, float selector,
 			+ customVaryingStreams + "\n" + std::string(common)
 			+ varyingTexCoordMacro + pixelCommon + mainSamplerDeclaration + declarations
 			+ constructorHelpers
+			// shaderc evaluates user conditionals before the GLSL compiler supplies
+			// its built-ins. ES 3.0 and later guarantee highp fragment floats.
+			+ "#if BGFX_SHADER_LANGUAGE_GLSL >= 300 && !defined(GL_FRAGMENT_PRECISION_HIGH)\n"
+			  "#define GL_FRAGMENT_PRECISION_HIGH 1\n"
+			  "#endif\n"
 			+ "#define PIXEL 1\n#line 1\n" + body
 			+ (custom
 				? "\n#line 100000\n" + customMain
