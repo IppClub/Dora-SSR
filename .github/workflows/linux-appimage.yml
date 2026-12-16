@@ -167,6 +167,13 @@ jobs:
             grep -Fxqi "$driver" <<< "$drivers"
           done
 
+      - name: Exercise native device capture in the packaged AppImage
+        env:
+          SDL_AUDIODRIVER: dummy
+        run: |
+          app="$GITHUB_WORKSPACE/${{ steps.package.outputs.path }}"
+          DORA_CLI_SCRIPT="$GITHUB_WORKSPACE/Tools/Tests/device-io/capture.lua" timeout 60 "$app" --appimage-extract-and-run cli
+
       - name: Upload AppImage artifact
         uses: actions/upload-artifact@v4
         with:
