@@ -1,0 +1,20 @@
+-- Open as a native Dora project with a graphics context.
+local D = require("Dora")
+for _, name in ipairs({"Capture", "MotionSensor", "Codec", "Crypto"}) do
+	assert(D[name] and D[name] == require(name), "inconsistent import for " .. name)
+end
+assert(D.Sensor and D.Sensor ~= D.MotionSensor)
+assert(D.Camera and not D.TcpStream)
+assert(type(D.Capture.openAudio) == "function")
+assert(type(D.MotionSensor.open) == "function")
+assert(type(D.Capture.videoDevices) == "function")
+assert(not D.Capture.openVideo(0))
+assert(not D.Codec.decodeQR(string.rep("\255", 64 * 64), 64, 64))
+local rgba = string.rep("\255", 16 * 16 * 4)
+assert(D.Codec.encodeJpeg(rgba, 16, 16))
+local texture = assert(D.Texture2D.fromRgba(rgba, 16, 16))
+assert(texture.width == 16 and texture.height == 16)
+assert(not texture:update("short"))
+assert(texture:update(string.rep("\0", #rgba)))
+assert(#D.Crypto.hmacSha256("key", "payload") == 64)
+print("Dora device APIs OK")

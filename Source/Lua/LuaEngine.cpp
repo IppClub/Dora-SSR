@@ -22,8 +22,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Lua/LuaFromXml.h"
 #include "Lua/LuaHandler.h"
 #include "Lua/LuaManual.h"
+#include "Cache/TextureCache.h"
 #if !BX_PLATFORM_EMSCRIPTEN
+#include "Cache/QrImage.h"
+#include "Cache/JpegEncoder.h"
 #include "Lua/LuaRemixVoice.h"
+namespace Dora { int luaopen_dora_motion(lua_State* L); }
 #endif
 #include "Node/Node.h"
 #include "Support/Value.h"
@@ -400,6 +404,107 @@ static int dora_new_game_id(lua_State* L) {
 	}
 }
 
+#endif
+
+static void checkPixels(lua_State* L, size_t size, bool allowGray = false) {
+	auto w = luaL_checkinteger(L, 2), h = luaL_checkinteger(L, 3);
+	luaL_argcheck(L, w > 0 && w <= 2048, 2, "invalid width");
+	luaL_argcheck(L, h > 0 && h <= 2048 && w * h <= 2097152, 3, "invalid height");
+	auto count = static_cast<size_t>(w * h);
+	luaL_argcheck(L, size == count * 4 || (allowGray && size == count), 1, "invalid pixel buffer length");
+}
+
+static int fromRgba(lua_State* L) {
+	size_t size;
+	const char* bytes = luaL_checklstring(L, 1, &size);
+	checkPixels(L, size);
+	auto w = static_cast<uint16_t>(lua_tointeger(L, 2)), h = static_cast<uint16_t>(lua_tointeger(L, 3));
+	if (auto texture = Texture2D::fromRgba(bytes, size, w, h)) tolua_pushobject(L, texture);
+	else lua_pushnil(L);
+	return 1;
+}
+
+static int updateRgba(lua_State* L) {
+	tolua_Error err;
+	luaL_argcheck(L, tolua_isusertype(L, 1, "Texture2D"_slice, 0, &err), 1, "expected Texture2D");
+	auto self = r_cast<Texture2D*>(tolua_tousertype(L, 1, nullptr));
+	size_t size;
+	auto data = luaL_checklstring(L, 2, &size);
+	lua_pushboolean(L, self && self->update(data, size));
+	return 1;
+}
+
+#if !BX_PLATFORM_EMSCRIPTEN
+static int decodePng(lua_State* L) {
+	size_t size;
+	const auto bytes = luaL_checklstring(L, 1, &size);
+	luaL_argcheck(L, size <= (8u << 20), 1, "PNG exceeds 8 MiB");
+	luaL_checktype(L, 2, LUA_TFUNCTION);
+	Ref<LuaHandler> handler(LuaHandler::create(tolua_ref_function(L, 2)));
+	SharedTextureCache.decodeAsync(std::string(bytes, size), [handler](Texture2D* texture) {
+		auto state = SharedLuaEngine.getState();
+		if (texture) tolua_pushobject(state, texture);
+		else lua_pushnil(state);
+		SharedLuaEngine.executeFunction(handler->get(), 1);
+	});
+	return 0;
+}
+
+using PixelOperation = std::string (*)(const std::string&, int, int);
+
+static void pushBytes(lua_State* L, const std::string& data) {
+	if (data.empty()) lua_pushnil(L);
+	else lua_pushlstring(L, data.data(), data.size());
+}
+
+static int processPixels(lua_State* L, PixelOperation operation, bool allowGray) {
+	size_t size;
+	const char* bytes = luaL_checklstring(L, 1, &size);
+	checkPixels(L, size, allowGray);
+	int w = static_cast<int>(lua_tointeger(L, 2)), h = static_cast<int>(lua_tointeger(L, 3));
+	if (lua_isnoneornil(L, 4)) {
+		pushBytes(L, operation(std::string(bytes, size), w, h));
+		return 1;
+	}
+	luaL_checktype(L, 4, LUA_TFUNCTION);
+	Ref<LuaHandler> handler(LuaHandler::create(tolua_ref_function(L, 4)));
+	SharedAsyncThread.run([data = std::string(bytes, size), w, h, operation] {
+		return Values::alloc(operation(data, w, h));
+	}, [handler](Own<Values> result) {
+		std::string payload;
+		result->get(payload);
+		pushBytes(SharedLuaEngine.getState(), payload);
+		SharedLuaEngine.executeFunction(handler->get(), 1);
+	});
+	return 0;
+}
+
+static int luaopen_dora_codec(lua_State* L) {
+	const luaL_Reg functions[] = {
+		{"decodeImage", decodePng},
+		{"decodeQR", [](lua_State* L) { return processPixels(L, decodeQr, true); }},
+		{"encodeJpeg", [](lua_State* L) { return processPixels(L, encodeJpeg, false); }},
+		{nullptr, nullptr}};
+	luaL_newlib(L, functions);
+	return 1;
+}
+
+static int hmacSha256(lua_State* L) {
+	size_t keySize, dataSize;
+	const char* key = luaL_checklstring(L, 1, &keySize);
+	const char* data = luaL_checklstring(L, 2, &dataSize);
+	char digest[65];
+	if (!DoraXrtHmacSha256Hex(key, keySize, data, dataSize, digest))
+		return luaL_error(L, "HMAC-SHA256 failed");
+	lua_pushlstring(L, digest, 64);
+	return 1;
+}
+
+static int luaopen_dora_crypto(lua_State* L) {
+	const luaL_Reg functions[] = {{"hmacSha256", hmacSha256}, {nullptr, nullptr}};
+	luaL_newlib(L, functions);
+	return 1;
+}
 #endif
 
 static int dora_open_bit32(lua_State* L) {
@@ -1431,6 +1536,10 @@ LuaEngine::LuaEngine()
 	LuaEngine::insertLuaLoader(dora_web_loader, 2);
 	tolua_LuaBindingWeb_open(L);
 	tolua_beginmodule(L, nullptr);
+	tolua_beginmodule(L, "Texture2D");
+	tolua_function(L, "fromRgba", fromRgba);
+	tolua_function(L, "update", updateRgba);
+	tolua_endmodule(L);
 #ifdef DORA_WEB_MUSIC
 	tolua_beginmodule(L, "Audio");
 	tolua_function(L, "renderMusicAsync", dora_audio_render_music_async);
@@ -1624,6 +1733,11 @@ LuaEngine::LuaEngine()
 		tolua_function(L, "ubox", dora_ubox);
 		tolua_function(L, "emit", dora_emit);
 		tolua_function(L, "yarncompile", dora_yarn_compile);
+
+		tolua_beginmodule(L, "Texture2D");
+		tolua_function(L, "fromRgba", fromRgba);
+		tolua_function(L, "update", updateRgba);
+		tolua_endmodule(L);
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 		tolua_module(L, "Process", 0);

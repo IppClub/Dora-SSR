@@ -6203,6 +6203,7 @@ export {groupClass as Group};
  * Inherits from `Object`.
  */
 class Texture2D extends Object {
+	update(rgba: string): boolean;
 	private constructor();
 
 	/** The width of the texture, in pixels. */
@@ -6217,6 +6218,7 @@ export namespace Texture2D {
 }
 
 interface Texture2DClass {
+	fromRgba(this: void, rgba: string, width: number, height: number): Texture2D.Type | undefined;
 	/**
 	 * Creates a new texture from the specified image file.
 	 * @param filename The filename of the image file to load.
@@ -9852,6 +9854,42 @@ export {git as Git};
  * @returns The new `Color` object.
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
+
+export namespace Crypto {
+	export function hmacSha256(this: void, key: string, bytes: string): string;
+}
+
+export namespace Capture {
+	export interface AudioSession {
+		read(): LuaMultiReturn<["opening" | "recording" | "error" | "closed", string?]>;
+		close(): void;
+	}
+	export function audioDevices(this: void): string[];
+	export function openAudio(this: void, sampleRate?: number, channels?: 1 | 2, name?: string): AudioSession;
+	export interface Device { id: number; name: string; position: "front" | "back" | "unknown" }
+	export function videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
+	export interface VideoSession {
+		read(): LuaMultiReturn<[string, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
+}
+
+export namespace MotionSensor {
+	export interface Session {
+		read(): LuaMultiReturn<[number, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
+}
+
+export namespace Codec {
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number): string | undefined;
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number, done: (this: void, jpeg: string | undefined) => void): void;
+	export function decodeImage(this: void, png: string, done: (this: void, texture: Texture2D.Type | undefined) => void): void;
+	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
+	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
+}
 
 } // module "Dora"
 
