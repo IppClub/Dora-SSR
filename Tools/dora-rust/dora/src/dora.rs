@@ -94,6 +94,8 @@ pub use grabber::Grabber;
 mod node;
 pub use node::{INode, Node};
 mod texture_2d;
+mod device_io;
+pub use device_io::*;
 pub use texture_2d::Texture2D;
 mod sprite;
 pub use sprite::{ISprite, Sprite};
