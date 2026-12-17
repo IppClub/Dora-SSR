@@ -340,16 +340,18 @@ struct ProjectImport {
 			if (staged_hash() != hashes.at(relative)) {
 				// A mismatch either means the source really changed mid-import, or
 				// (on very large trees) reading the fresh copy failed transiently -
-				// the failing file differs between runs in that case. Only a
-				// genuine source change aborts the import; otherwise re-copy once
-				// and continue with a warning when verification stays unclear.
+				// the failing file differs between runs in that case. Check the
+				// source before retrying the copy. After a successful retry,
+				// warn if the staged hash still cannot be confirmed.
 				if (FileAccess::get_sha256(resource_path(source / relative)) != hashes.at(relative)) {
 					return "Source file changed during Godot import: " + resource_path(relative);
 				}
 				fs::remove(destination, error);
 				error.clear();
-				if (!fs::copy_file(source / relative, destination, error) ||
-						FileAccess::get_sha256(resource_path(destination)) != hashes.at(relative)) {
+				if (!fs::copy_file(source / relative, destination, error)) {
+					return "Cannot copy project file" ": " + resource_path(relative);
+				}
+				if (staged_hash() != hashes.at(relative)) {
 					WARN_PRINT(vformat("Could not verify copied Godot project file: %s", resource_path(relative)));
 				}
 				error.clear();
