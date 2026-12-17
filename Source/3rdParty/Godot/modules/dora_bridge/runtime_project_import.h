@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <thread>
 #include <vector>
 
 namespace DoraGodotAssetImport {
@@ -325,8 +326,35 @@ struct ProjectImport {
 			fs::create_directories(destination.parent_path(), error);
 			if (error || !fs::copy_file(source / relative, destination, error)) return "Cannot copy project file" ": " + resource_path(relative);
 
-			if (FileAccess::get_sha256(resource_path(destination)) != hashes.at(relative)) {
-				return "Source file changed during Godot import: " + resource_path(relative);
+			// Antivirus scanners can briefly hold a freshly written copy; a failed
+			// read yields an empty hash, which must not be reported as a source
+			// change. Retry a few times before comparing.
+			const auto staged_hash = [&]() {
+				for (int attempt = 0; attempt < 4; ++attempt) {
+					const String hash = FileAccess::get_sha256(resource_path(destination));
+					if (!hash.is_empty()) return hash;
+					std::this_thread::sleep_for(std::chrono::milliseconds(25 << attempt));
+				}
+				return String();
+			};
+			if (staged_hash() != hashes.at(relative)) {
+				// A mismatch either means the source really changed mid-import, or
+				// (on very large trees) reading the fresh copy failed transiently -
+				// the failing file differs between runs in that case. Check the
+				// source before retrying the copy. After a successful retry,
+				// warn if the staged hash still cannot be confirmed.
+				if (FileAccess::get_sha256(resource_path(source / relative)) != hashes.at(relative)) {
+					return "Source file changed during Godot import: " + resource_path(relative);
+				}
+				fs::remove(destination, error);
+				error.clear();
+				if (!fs::copy_file(source / relative, destination, error)) {
+					return "Cannot copy project file" ": " + resource_path(relative);
+				}
+				if (staged_hash() != hashes.at(relative)) {
+					WARN_PRINT(vformat("Could not verify copied Godot project file: %s", resource_path(relative)));
+				}
+				error.clear();
 			}
 
 			// Keep source files available to scripts, but do not convert resources

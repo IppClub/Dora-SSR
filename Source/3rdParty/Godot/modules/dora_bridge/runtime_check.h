@@ -24,11 +24,26 @@ inline const char *finish(bool success,const Array &info) {
 inline const char *failure(const char *file,const std::string &message) {
     Array info;diagnostic(info,"tool",String::utf8(file?file:""),1,0,String::utf8(message.c_str()));return finish(false,info);
 }
+// Export templates never compile editor-only classes, so repositories may keep
+// editor tool scripts (e.g. batch importers under tools/) in-tree next to the
+// game. The analyzer reports their bases as missing; those diagnostics describe
+// editor tooling, not the exported game, and must not fail the check.
+inline bool editor_only_class(const String &name) {
+    return name.begins_with("Editor") || name == "ScriptEditor" || name == "ScriptEditorBase";
+}
+inline bool editor_only_diagnostic(const String &message) {
+    if(message.begins_with("Could not find base class \"") && message.ends_with("\"."))
+        return editor_only_class(message.get_slice("\"",1));
+    if(message.begins_with("Unknown Godot resource/node type: "))
+        return editor_only_class(message.trim_prefix("Unknown Godot resource/node type: ").trim_suffix("."));
+    return false;
+}
 inline void script(const String &file,const String &source,Array &info) {
     List<ScriptLanguage::ScriptError> errors;
     const bool valid=GDScriptLanguage::get_singleton()->validate(source,ProjectSettings::get_singleton()->localize_path(file),nullptr,&errors);
     if(!valid && errors.is_empty()) diagnostic(info,"syntax",file,1,0,"Godot could not validate this GDScript");
     for (const auto &error:errors) {
+        if(editor_only_diagnostic(error.message)) continue;
         diagnostic(info,"syntax",ProjectSettings::get_singleton()->globalize_path(error.path),error.line,error.column,error.message);
     }
 }
@@ -41,7 +56,7 @@ inline void text_resource(const String &file,const String &source,Array &info) {
     if(error!=OK) { diagnostic(info,"syntax",file,loader.get_error_line(),0,loader.get_error_text());return; }
     for (const StringName &type:classes) {
         if(type==StringName()) continue;
-        if(!ClassDB::class_exists(type) && !ScriptServer::is_global_class(type))
+        if(!ClassDB::class_exists(type) && !ScriptServer::is_global_class(type) && !editor_only_class(String(type)))
             diagnostic(info,"syntax",file,1,0,"Unknown Godot resource/node type: "+String(type));
     }
     memory->seek(0);
