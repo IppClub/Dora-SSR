@@ -11,6 +11,7 @@
 #include "core/input/input_map.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access_pack.h"
+#include "core/io/resource_format_binary.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/io/resource_uid.h"
@@ -28,6 +29,7 @@
 
 #include "main/main.h"
 #include "scene/main/scene_tree.h"
+#include "scene/resources/resource_format_text.h"
 #include "scene/theme/theme_db.h"
 #include "servers/audio/audio_server.h"
 #include <functional>
@@ -56,6 +58,38 @@ inline void source_classes(const String &directory,int depth=0) {
     }
 }
 
+inline void register_source_uids() {
+    auto *uids=ResourceUID::get_singleton();
+    Ref<ResourceFormatLoaderBinary> binary_loader;
+    binary_loader.instantiate();
+    auto scan=[&](auto &&self,const String &directory)->void {
+        Ref<DirAccess> dir=DirAccess::open(directory);
+        if(dir.is_null()) return;
+        for(const String &name:dir->get_files()) {
+            const String path=directory.path_join(name);
+            const String ext=path.get_extension().to_lower();
+            if(ext=="uid") {
+                const String target=path.get_basename();
+                if(!FileAccess::exists(target)) continue;
+                const auto uid=uids->text_to_id(FileAccess::get_file_as_string(path).strip_edges());
+                if(uid!=ResourceUID::INVALID_ID && !uids->has_id(uid)) uids->add_id(uid,target);
+                continue;
+            }
+            ResourceUID::ID uid=ResourceUID::INVALID_ID;
+            if(ext=="tscn" || ext=="tres") uid=ResourceFormatLoaderText::singleton->get_resource_uid(path);
+            else if(ext=="scn" || ext=="res") uid=binary_loader->get_resource_uid(path);
+            if(uid!=ResourceUID::INVALID_ID && !uids->has_id(uid)) uids->add_id(uid,path);
+        }
+        for(const String &name:dir->get_directories()) {
+            if(name.begins_with(".") || name=="node_modules" || dir->is_link(name)) continue;
+            const String child=directory.path_join(name);
+            if(FileAccess::exists(child.path_join(".gdignore"))) continue;
+            self(self,child);
+        }
+    };
+    scan(scan,"res://");
+}
+
 // A project can allocate Nodes without ever parenting them (e.g. object
 // pools). SceneTree::finalize cannot own those Nodes. Keep the pre-project
 // identities so teardown never treats process-owned Nodes as project garbage.
@@ -76,6 +110,8 @@ inline bool start(GodotInstance *instance, const std::function<void(const char *
     // Main::start creates the project SceneTree/autoloads/script instances.
     if (Main::setup2()!=OK) return false;
     if (trace) trace("initialize Godot servers");
+    if(!FileAccess::exists("res://.godot/uid_cache.bin")) register_source_uids();
+    ProjectSettings::get_singleton()->fix_autoload_paths();
     source_classes("res://");
     begin_node_boundary();
     if (trace) trace("register project classes");
@@ -235,6 +271,7 @@ inline bool load(GodotInstance *instance, const char *path, const char *scene, i
     OS::get_singleton()->ensure_user_data_dir();
     OS::get_singleton()->set_exit_code(0);
     ResourceUID::get_singleton()->load_from_cache(true);
+    if(!FileAccess::exists("res://.godot/uid_cache.bin")) register_source_uids();
     settings->fix_autoload_paths();
     InputMap::get_singleton()->load_from_project_settings();
     auto *engine = Engine::get_singleton();
