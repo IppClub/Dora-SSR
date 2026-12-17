@@ -226,9 +226,7 @@ struct ProjectImport {
 			}
 		}
 		if (runtime_start) {
-			bool needs_import = !source_uid_files.empty() &&
-					!fs::is_regular_file(fs::symlink_status(cache / "uid_cache.bin", error));
-			error.clear();
+			bool needs_import = false;
 			for (const auto &relative : files) {
 				if (cancelled) return "Godot project import cancelled";
 				if (needs_import) break;
