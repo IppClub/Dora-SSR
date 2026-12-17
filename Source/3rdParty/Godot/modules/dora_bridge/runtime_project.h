@@ -51,7 +51,9 @@ inline void source_classes(const String &directory,int depth=0) {
         if(!type.is_empty()) ScriptServer::add_global_class(type,base,"GDScript",path,abstract,tool);
     }
     for(const String &name:dir->get_directories()) {
-        if(name.begins_with(".") || name=="node_modules" || name=="build" || name=="dist" || dir->is_link(name)) continue;
+        // Games may own source directories named "build" or "dist" (e.g. gui/build);
+        // class registration is read-only metadata, so scan every real directory.
+        if(name.begins_with(".") || name=="node_modules" || dir->is_link(name)) continue;
         source_classes(directory.path_join(name),depth+1);
     }
 }
