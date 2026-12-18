@@ -39,24 +39,51 @@ const native = (entry, files, projectScriptRoot, bundled = [], runtimeModules = 
   options: doraCompilerOptions(ts, LuaTarget.Lua55, LuaLibImportKind.Require, runtimeModules, assetPath),
 }, (program, emitHost, writeFile) => new Transpiler({ emitHost }).emit({ program, writeFile }).diagnostics);
 
-const sharedApi = `import { Texture2D, Controller } from "Dora";
+const sharedApi = `import { App, Controller, Keyboard, Mouse, Texture2D } from "Dora";
 export const ids: number[] = Controller.getIds();
-export const texture = Texture2D.fromRgba("", 1, 1);`;
+export const theme: "dark" | "light" | "unknown" = App.systemTheme;
+export const formFactor: string = App.deviceFormFactor;
+export const keyboard: boolean = Keyboard.connected;
+export const mouse: boolean = Mouse.connected;
+export const updated: boolean | undefined = Texture2D.fromRgba("", 1, 1)?.update("");`;
 const devices = ['Capture', 'Codec', 'Crypto', 'MotionSensor'];
-const deviceApi = `import { ${devices.join(', ')} } from "Dora";
-const audio: Capture.AudioSession = Capture.openAudio();
+const deviceImports = `import { ${devices.join(', ')} } from "Dora";`;
+const deviceApi = deviceImports + `
+const audio: Capture.AudioSession = Capture.openAudio(48000, 1);
+const [phase, pcm] = audio.read();
 audio.close();
-const [video] = Capture.openVideo();
-video?.close();
-export const jpeg = Codec.encodeJpeg("", 1, 1);
-export const hash = Crypto.hmacSha256("", "");
-const [motion] = MotionSensor.open("gyroscope");
-motion?.close();`;
+export const inputs: string[] = Capture.audioDevices();
+const [cameras, listError] = Capture.videoDevices();
+const [video, videoError] = Capture.openVideo("back");
+if (video) {
+  const [rgba, width, height, videoTimestamp] = video.read();
+  checkVideo(rgba, width, height, videoTimestamp);
+  video.close();
+}
+export const jpeg: string | undefined = Codec.encodeJpeg("", 1, 1);
+export const qr: string | undefined = Codec.decodeQR("", 1, 1);
+Codec.encodeJpeg("", 1, 1, bytes => checkBytes(bytes));
+Codec.decodeQR("", 1, 1, text => checkBytes(text));
+Codec.decodeImage("", texture => texture?.update(""));
+export const hash: string = Crypto.hmacSha256("", "");
+const [motion, motionError] = MotionSensor.open("gyroscope");
+if (motion) {
+  const [x, y, z, motionTimestamp] = motion.read();
+  checkMotion(x, y, z, motionTimestamp);
+  motion.close();
+}
+declare function checkVideo(this: void, rgba: string | undefined, width: number | string, height: number | undefined, timestamp: number | undefined): void;
+declare function checkMotion(this: void, x: number | undefined, y: number | string, z: number | undefined, timestamp: number | undefined): void;
+declare function checkBytes(this: void, bytes: string | undefined): void;`;
 for (const declarations of [nativeDeclarations, await loadNative('zh-Hans')]) {
   const result = native('main.ts', { 'main.ts': sharedApi + deviceApi }, undefined, [], nativeRuntimeModules, declarations);
-  assert.deepEqual(result.diagnostics, []);
+  assert.deepEqual(result.diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText, '\n')), []);
   const lua = result.output.get(projectRoot + '/main.lua').content;
-  assert.match(lua, /Capture\.openAudio\(\)/);
+  assert.match(lua, /Capture\.openAudio\(48000, 1\)/);
+  assert.match(lua, /local phase, pcm = audio:read\(\)/);
+  assert.match(lua, /local cameras, listError = Capture\.videoDevices\(\)/);
+  assert.match(lua, /local rgba, width, height, videoTimestamp = video:read\(\)/);
+  assert.match(lua, /local x, y, z, motionTimestamp = motion:read\(\)/);
   assert.match(lua, /Controller:getIds\(\)/);
 }
 
@@ -195,7 +222,7 @@ for (const declarations of [studioRequest.declarations, zhResources]) {
   });
   const shared = await compileWeb(sharedApi);
   assert.equal(shared.type, 'compiled', JSON.stringify(shared.diagnostics));
-  const unavailable = await compileWeb(deviceApi);
+  const unavailable = await compileWeb(deviceImports + `export const modules = { ${devices.join(', ')} };`);
   assert.equal(unavailable.type, 'compileFailed');
   for (const name of devices) {
     assert.ok(unavailable.diagnostics.some(d => d.code === '2305' && d.message.includes(name)), name);
