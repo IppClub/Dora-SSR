@@ -37,8 +37,12 @@
 	</array>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
+	<!-- Keep in sync with macos_minver in Projects/xmake/engine.lua.
+	     xmake's info_plist rule resolves $(MACOSX_DEPLOYMENT_TARGET) from the
+	     Xcode SDK instead of the target deployment target, which makes the
+	     bundle require the SDK version (e.g. 26.5). -->
 	<key>LSMinimumSystemVersion</key>
-	<string>$(MACOSX_DEPLOYMENT_TARGET)</string>
+	<string>12.0</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>Copyright © 2025年 Dora SSR. All rights reserved.</string>
 	<key>NSMicrophoneUsageDescription</key>

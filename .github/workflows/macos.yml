@@ -61,6 +61,19 @@ jobs:
           xmake --version
           xmake f -y -p macosx -a "$(uname -m)" -m debug
           xmake build Dora
+      - name: Check macOS 12 launch compatibility
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        run: |
+          app="build/macosx/$(uname -m)/debug/Dora.app"
+          plist_min=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist")
+          binary_min=$(xcrun otool -l "$app/Contents/MacOS/Dora" | awk '
+            $1 == "cmd" && $2 == "LC_BUILD_VERSION" { build_version = 1 }
+            build_version && $1 == "minos" { print $2; exit }
+          ')
+          if [ "$plist_min" != "12.0" ] || [ "$binary_min" != "12.0" ]; then
+            echo "::error::Dora.app must target macOS 12.0 (Info.plist: $plist_min, Mach-O: $binary_min)"
+            exit 1
+          fi
       - name: Test XRT kqueue timers and CLI connection failures
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: |
