@@ -808,8 +808,8 @@ int __Content_getAttr(lua_State* L, Content* self, String filename) {
 	return 1;
 }
 
-int __Director_findProjectEntry(lua_State* L, Director* self, String path, bool recursive) {
-	const auto entry = self->findProjectEntry(path, recursive);
+int __Director_findProjectEntry(lua_State* L, Director* self, String path, bool recursive, bool includeSource) {
+	const auto entry = self->findProjectEntry(path, recursive, includeSource);
 	if (!entry) {
 		lua_pushnil(L);
 		return 1;

@@ -446,7 +446,7 @@ function ____exports.startMobileRemix(options) -- 164
 		return detail.success and (detail.session.status == "RUNNING" or detail.session.status == "WAITING_USER" or detail.session.currentTaskStatus == "RUNNING" or detail.session.currentTaskStatus == "WAITING_USER" or detail.session.currentTaskFinalizing == true or detail.pendingQuestionnaire ~= nil) -- 355
 	end -- 354
 	local function needsEntryBuild() -- 362
-		return options.entry.needsBuild == true and options.entry.fileName ~= nil and not Content:exist(options.entry.fileName .. ".lua") -- 363
+		return options.entry.needsBuild == true and (options.entry.workDir == nil or Director:findProjectEntry(options.entry.workDir) == nil) -- 363
 	end -- 362
 	local function hasPreview() -- 364
 		local entry = options.entry.fileName -- 365

@@ -361,7 +361,7 @@ allEntries.projectEntry = (root, project, noPreview) ->
 allEntries.scanDir = (path, dir, noPreview = false) ->
 	return {} if dir\match("^%.") or dir\lower! == "node_modules"
 	root = Path path, dir
-	if project := Director\findProjectEntry root, false
+	if project := Director\findProjectEntry root, false, true
 		return {allEntries.projectEntry root, project, noPreview}
 	-- A workspace folder can contain multiple projects. Discover the roots
 	-- without following symlinked subdirectories or scanning a game's assets twice.
@@ -381,7 +381,7 @@ allEntries.scanDir = (path, dir, noPreview = false) ->
 			relative = Path\getRelative candidate, entry.projectPath
 			break true if relative ~= "" and relative ~= ".." and relative\sub(1, 3) not in ["../", "..\\"] and not Content\isAbsolutePath relative
 		continue if insideProject
-		if project := Director\findProjectEntry candidate, false
+		if project := Director\findProjectEntry candidate, false, true
 			entries[] = allEntries.projectEntry candidate, project, noPreview
 	entries
 
@@ -981,11 +981,11 @@ setupEventHandlers = ->
 		\gslot "RepositoryImportRun", (file, root) ->
 			Director.systemScheduler\schedule once ->
 				return unless currentEntry and currentEntry.entryName == "RepositoryImporter"
+				project = Director\findProjectEntry(root or file)
+				return Log "Warn", "No runnable project entry was found. Build the project before running." unless project
 				allEntries.importRestoreIDE = false
 				allClear!
-				project = Director\findProjectEntry(root or file)
-				return unless project
-				enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, needsBuild: project.needsBuild, runKind: "project"
+				enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
 		\gslot "RepositoryImportDone", ->
 			Director.systemScheduler\schedule once ->
 				stop!
@@ -996,7 +996,7 @@ setupEventHandlers = ->
 			Director.systemScheduler\schedule once ->
 				stop!
 				updateEntries!
-				project = Director\findProjectEntry(root or file)
+				project = Director\findProjectEntry(root or file, true, true)
 				allEntries.importFocusedFile = project and project.file or file
 				allEntries.importReveal = true
 
@@ -1026,21 +1026,21 @@ export enterEntryAsync = (entry) ->
 	App.idled = false
 	emit Profiler.EventName, "ClearLoader"
 	currentEntry = entry
-	fileName: file, :workDir = entry
+	fileName: file, :workDir, projectKind: kind = entry
 	sleep!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	success, failure = try
 		workDir ??= entry.projectPath or Path\getPath file
+		if entry.needsBuild
+			project = assert Director\findProjectEntry(workDir), "Build the project before starting it."
+			file, workDir, kind = project.file, project.root, project.kind
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
-		if entry.projectKind and (entry.projectKind ~= "dora" or Path\getExt(file) == "wasm")
+		if kind and (kind ~= "dora" or Path\getExt(file) == "wasm")
 			ok, message = Director\runProjectGame file
 			error message or "Could not start the project." unless ok
 		else
-			if entry.needsBuild
-				file = Path\replaceExt file, "lua"
-				error "Build the TypeScript entry before starting the project." unless Content\exist file
-			result = if entry.projectKind and Path\getExt(file) == "yue"
+			result = if kind and Path\getExt(file) == "yue"
 				dofile file
 			else
 				require file
@@ -1917,7 +1917,7 @@ startMobileUI = ->
 		feedHost = trackMobileHost mobileFeed.startMobileFeed feedOptions
 	startMobilePlay = (entry, resumeRemix = false) ->
 		return if HttpServer.wsConnectionCount > 0
-		if entry.needsBuild and not Content\exist(Path\replaceExt(entry.fileName, "lua"))
+		if entry.needsBuild and not Director\findProjectEntry(entry.launchDir or entry.workDir)
 			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing."
 			if resumeRemix and remixHost and remixHost.parent
 				remixHost.visible = true

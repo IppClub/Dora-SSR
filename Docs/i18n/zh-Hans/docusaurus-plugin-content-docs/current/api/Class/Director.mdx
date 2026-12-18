@@ -225,11 +225,15 @@ cleanup: function(self: Director)
 
 ## findProjectEntry
 
-`Director:findProjectEntry(path, recursive)` 使用引擎原生启动的检测规则。可传入项目目录或具体入口文件。目录默认递归检测，传入 `false` 时只检查该目录及其 `Script` 中的入口文件。
+`Director:findProjectEntry(path, recursive, includeSource)` 默认使用引擎原生启动规则。可传入项目目录或具体入口文件。将 `recursive` 设为 `false` 时只检查该目录及其 `Script` 中的入口文件。
 
-结果中的 `file` 和 `root` 是入口和项目根目录的绝对路径，`kind` 为 `dora`、`tic80`、`love` 或 `godot`，`needsBuild` 表示 TypeScript 入口尚未编译。找不到入口时返回 `nil`。
+结果中的 `file` 和 `root` 是入口和项目根目录的绝对路径，`kind` 为 `dora`、`tic80`、`love` 或 `godot`，`needsBuild` 表示返回的是需要编译的源码入口。找不到入口时返回 `nil`。
 
-目录检测依次选择 Dora 的 `init`、`init.tic` / `init.love` / `init.pck`、扫描到的第一个受支持游戏包、LÖVE 的 `main.lua` 和 Godot 的 `project.godot`。
+开发环境可将 `includeSource` 设为 `true`，以识别含有 `init.ts`、`init.tsx`、`init.vs`、`init.bl` 或 `wa.mod` 的工程。TypeScript、可视化脚本和 Blockly 工程使用生成的运行脚本。Wa 工程可通过编译得到的 `init.wasm` 启动，也可以直接选择 Wasm 文件运行。
+
+目录检测从指定目录开始，按目录遍历顺序选择第一个含有符合条件的 Dora 入口的目录。同一目录内，运行入口的优先级依次为 `init.lua`、`init.yue`、`init.tl`、`init.wasm` 和 `init.xml`。
+
+运行时的目录检测依次选择 Dora 入口、`init.tic` / `init.love` / `init.pck`、扫描到的第一个受支持游戏包、LÖVE 的 `main.lua` 和 Godot 的 `project.godot`。多个目录都有 `init` 游戏包时，先按遍历顺序选目录，再按上述包类型顺序选择。
 
 ## runProjectGame
 

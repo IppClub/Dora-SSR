@@ -58,7 +58,7 @@ public:
 		ProjectKind kind = ProjectKind::Dora;
 		bool needsBuild = false;
 	};
-	std::optional<ProjectEntry> findProjectEntry(String path, bool recursive = true);
+	std::optional<ProjectEntry> findProjectEntry(String path, bool recursive = true, bool includeSource = false);
 	bool runProjectGame(String file, std::string& error);
 	bool init();
 	void doLogic();

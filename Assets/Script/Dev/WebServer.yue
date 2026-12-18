@@ -98,7 +98,7 @@ getProjectDirFromFile = (file) ->
 		current = Path\getPath current
 		break if current == ""
 		dir = Path parent, current
-		if Director\findProjectEntry dir, false
+		if Director\findProjectEntry dir, false, true
 			return dir
 	until false
 	nil
@@ -124,15 +124,15 @@ getProjectSourceRoot = (projectRoot) ->
 	projectRoot
 
 isProjectRootDir = (dir) ->
-	dir and dir ~= "" and Content\isdir(dir) and Director\findProjectEntry(dir, false) ~= nil
+	dir and dir ~= "" and Content\isdir(dir) and Director\findProjectEntry(dir, false, true) ~= nil
 
 getProjectRootFromPath = (target, isDir = false) ->
 	return nil, "invalid path" unless target and target ~= "" and Content\isAbsolutePath(target)
 	if isDir
 		return target if target == Content.writablePath
 		if Content\isdir target
-			return target if Director\findProjectEntry target, false
-			if entry := Director\findProjectEntry target
+			return target if Director\findProjectEntry target, false, true
+			if entry := Director\findProjectEntry target, true, true
 				return entry.root
 		return getProjectDirFromFile Path(target, "__dora_project_root_search__.lua"), "current directory does not belong to any project"
 	return getProjectDirFromFile target, "current file does not belong to any project"
@@ -2382,9 +2382,9 @@ HttpServer\postSchedule "/run", (req): success: false ->
 				projectRoot
 			else
 				getProjectDirFromFile file
+			-- Project runs use the runtime entry even when the directory was found through its sources.
 			project = if foreignFile and asProj == false then explicitEntry else Director\findProjectEntry(workDir or file)
-			return success: false, err: "No supported project entry was found." unless project
-			return success: false, err: "Build the TypeScript entry before starting the project." if project.needsBuild
+			return success: false, code: "NO_PROJECT_ENTRY", err: "No supported project entry was found." unless project
 			Entry.allClear!
 			runId = Entry.getCurrentEntryStatus!.runId + 1
 			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: workDir or project.root, projectKind: project.kind, runKind: "project"
@@ -2399,10 +2399,10 @@ HttpServer\postSchedule "/run", (req): success: false ->
 				if Content\exist Path(parent, "wa.mod")
 					workDir = parent
 		Entry.allClear!
-		file = Path\replaceExt file, ""
+		file = if explicitEntry?.kind == "dora" then explicitEntry.file else Path\replaceExt file, ""
 		entry =
 			entryName: Path\getName file
-			fileName: file
+			fileName: file, projectKind: explicitEntry?.kind
 			runKind: "file"
 		if workDir
 			entry.workDir = workDir
@@ -3419,7 +3419,7 @@ nativeExportFormats = (root, cli) ->
 	{"windows", "android"}
 
 nativeExportInfo = (projectRoot) ->
-	project = Director\findProjectEntry projectRoot, false
+	project = Director\findProjectEntry projectRoot, false, true
 	formats = nativeExportFormats projectRoot if project and project.kind == "dora"
 	legacy = if formats
 		switch App.platform
@@ -3447,7 +3447,7 @@ exportGame = (req, signing, job) ->
 			return success: false, message: "Use the local APK signing endpoint"
 		zh = App.locale\match "^zh"
 		project = Director\findProjectEntry path, false
-		entry = if project and project.kind == "dora" and not project.needsBuild then Path\replaceExt project.file, ""
+		entry = if project and project.kind == "dora" then Path\replaceExt project.file, ""
 		unless entry
 			return success: false, message: zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first"
 		local template

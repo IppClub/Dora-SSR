@@ -48,7 +48,7 @@ function ____exports.parseRepository(input) -- 7
 	} -- 23
 end -- 7
 function ____exports.findEntry(root) -- 26
-	local ____opt_0 = Director:findProjectEntry(root) -- 26
+	local ____opt_0 = Director:findProjectEntry(root, true, true) -- 26
 	return ____opt_0 and ____opt_0.file -- 27
 end -- 26
 function ____exports.importRepository(repository, operation) -- 41

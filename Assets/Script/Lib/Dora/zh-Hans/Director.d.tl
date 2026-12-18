@@ -19,7 +19,7 @@ local record Director
 	end
 
 	-- 查找项目目录首选入口，或识别显式指定的入口文件。
-	findProjectEntry: function(self: Director, path: string, recursive?: boolean): ProjectEntry | nil
+	findProjectEntry: function(self: Director, path: string, recursive?: boolean, includeSource?: boolean): ProjectEntry | nil
 
 	-- 使用原生启动界面加载内嵌引擎游戏或 Dora Wasm 入口。
 	runProjectGame: function(self: Director, file: string): boolean, string | nil

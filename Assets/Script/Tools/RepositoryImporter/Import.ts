@@ -24,7 +24,7 @@ export function parseRepository(input: string): Repository | undefined {
 }
 
 export function findEntry(root: string): string | undefined {
-	return Director.findProjectEntry(root)?.file;
+	return Director.findProjectEntry(root, true, true)?.file;
 }
 
 export interface ImportedProject {root: string; entry: string; existing: boolean;}

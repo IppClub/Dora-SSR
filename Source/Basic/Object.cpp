@@ -87,6 +87,8 @@ void Object::release() {
 		if (_weak) {
 			_weak->target = nullptr;
 			_weak->release();
+			// A derived destructor may call cleanup() again.
+			_weak = nullptr;
 		}
 		delete this;
 	}

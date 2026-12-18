@@ -360,7 +360,7 @@ export function startMobileRemix(options: RemixOptions) {
 			detail.session.currentTaskFinalizing === true ||
 			detail.pendingQuestionnaire !== undefined);
 	const needsEntryBuild = () =>
-		options.entry.needsBuild === true && options.entry.fileName !== undefined && !Content.exist(options.entry.fileName + ".lua");
+		options.entry.needsBuild === true && (options.entry.workDir === undefined || Director.findProjectEntry(options.entry.workDir) === undefined);
 	const hasPreview = () => {
 		const entry = options.entry.fileName;
 		if (entry === undefined || needsEntryBuild() || Object.keys(workspaceState.failedBuilds).length > 0) return false;

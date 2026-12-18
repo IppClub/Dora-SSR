@@ -49,8 +49,9 @@ local once <const> = once -- 11
 local emit <const> = emit -- 11
 local HttpClient <const> = HttpClient -- 11
 local Profiler <const> = Profiler -- 11
-local error <const> = error -- 11
+local assert <const> = assert -- 11
 local xpcall <const> = xpcall -- 11
+local error <const> = error -- 11
 local dofile <const> = dofile -- 11
 local debug <const> = debug -- 11
 local AlignNode <const> = AlignNode -- 11
@@ -577,7 +578,7 @@ allEntries.scanDir = function(path, dir, noPreview) -- 361
 	end -- 362
 	local root = Path(path, dir) -- 363
 	do -- 364
-		local project = Director:findProjectEntry(root, false) -- 364
+		local project = Director:findProjectEntry(root, false, true) -- 364
 		if project then -- 364
 			return { -- 365
 				allEntries.projectEntry(root, project, noPreview) -- 365
@@ -614,7 +615,7 @@ allEntries.scanDir = function(path, dir, noPreview) -- 361
 		if insideProject then -- 383
 			goto _continue_0 -- 383
 		end -- 383
-		local project = Director:findProjectEntry(candidate, false) -- 384
+		local project = Director:findProjectEntry(candidate, false, true) -- 384
 		if project then -- 384
 			entries[#entries + 1] = allEntries.projectEntry(candidate, project, noPreview) -- 385
 		end -- 384
@@ -1693,19 +1694,18 @@ setupEventHandlers = function() -- 917
 			if not (currentEntry and currentEntry.entryName == "RepositoryImporter") then -- 983
 				return -- 983
 			end -- 983
-			allEntries.importRestoreIDE = false -- 984
-			allClear() -- 985
-			local project = Director:findProjectEntry(root or file) -- 986
-			if not project then -- 987
-				return -- 987
-			end -- 987
+			local project = Director:findProjectEntry(root or file) -- 984
+			if not project then -- 985
+				return Log("Warn", "No runnable project entry was found. Build the project before running.") -- 985
+			end -- 985
+			allEntries.importRestoreIDE = false -- 986
+			allClear() -- 987
 			return enterEntryAsync({ -- 988
 				entryName = Path:getName(project.root), -- 988
 				fileName = project.file, -- 988
 				workDir = project.root, -- 988
 				projectRoot = project.root, -- 988
 				projectKind = project.kind, -- 988
-				needsBuild = project.needsBuild, -- 988
 				runKind = "project" -- 988
 			}) -- 988
 		end)) -- 982
@@ -1723,7 +1723,7 @@ setupEventHandlers = function() -- 917
 		return Director.systemScheduler:schedule(once(function() -- 996
 			stop() -- 997
 			updateEntries() -- 998
-			local project = Director:findProjectEntry(root or file) -- 999
+			local project = Director:findProjectEntry(root or file, true, true) -- 999
 			allEntries.importFocusedFile = project and project.file or file -- 1000
 			allEntries.importReveal = true -- 1001
 		end)) -- 996
@@ -1775,7 +1775,7 @@ enterEntryAsync = function(entry) -- 1022
 	App.idled = false -- 1026
 	emit(Profiler.EventName, "ClearLoader") -- 1027
 	currentEntry = entry -- 1028
-	local file, workDir = entry.fileName, entry.workDir -- 1029
+	local file, workDir, kind = entry.fileName, entry.workDir, entry.projectKind -- 1029
 	sleep() -- 1030
 	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1031
 		return false, "superseded" -- 1031
@@ -1784,25 +1784,23 @@ enterEntryAsync = function(entry) -- 1022
 		if workDir == nil then -- 1033
 			workDir = entry.projectPath or Path:getPath(file) -- 1033
 		end -- 1033
-		local _list_0 = GetProjectSearchPaths(workDir) -- 1034
-		for _index_0 = 1, #_list_0 do -- 1034
-			local directory = _list_0[_index_0] -- 1034
-			Content:insertSearchPath(1, directory) -- 1035
+		if entry.needsBuild then -- 1034
+			local project = assert(Director:findProjectEntry(workDir), "Build the project before starting it.") -- 1035
+			file, workDir, kind = project.file, project.root, project.kind -- 1036
 		end -- 1034
-		if entry.projectKind and (entry.projectKind ~= "dora" or Path:getExt(file) == "wasm") then -- 1036
-			local ok, message = Director:runProjectGame(file) -- 1037
-			if not ok then -- 1038
-				error(message or "Could not start the project.") -- 1038
-			end -- 1038
-		else -- 1040
-			if entry.needsBuild then -- 1040
-				file = Path:replaceExt(file, "lua") -- 1041
-				if not Content:exist(file) then -- 1042
-					error("Build the TypeScript entry before starting the project.") -- 1042
-				end -- 1042
-			end -- 1040
+		local _list_0 = GetProjectSearchPaths(workDir) -- 1037
+		for _index_0 = 1, #_list_0 do -- 1037
+			local directory = _list_0[_index_0] -- 1037
+			Content:insertSearchPath(1, directory) -- 1038
+		end -- 1037
+		if kind and (kind ~= "dora" or Path:getExt(file) == "wasm") then -- 1039
+			local ok, message = Director:runProjectGame(file) -- 1040
+			if not ok then -- 1041
+				error(message or "Could not start the project.") -- 1041
+			end -- 1041
+		else -- 1043
 			local result -- 1043
-			if entry.projectKind and Path:getExt(file) == "yue" then -- 1043
+			if kind and Path:getExt(file) == "yue" then -- 1043
 				result = dofile(file) -- 1044
 			else -- 1046
 				result = require(file) -- 1046
@@ -1810,7 +1808,7 @@ enterEntryAsync = function(entry) -- 1022
 			if "function" == type(result) then -- 1047
 				result(entry.argument) -- 1047
 			end -- 1047
-		end -- 1036
+		end -- 1039
 		return nil -- 1048
 	end, function(msg) -- 1048
 		return debug.traceback(msg) -- 1050
@@ -3175,7 +3173,7 @@ startMobileUI = function() -- 1867
 		if HttpServer.wsConnectionCount > 0 then -- 1919
 			return -- 1919
 		end -- 1919
-		if entry.needsBuild and not Content:exist(Path:replaceExt(entry.fileName, "lua")) then -- 1920
+		if entry.needsBuild and not Director:findProjectEntry(entry.launchDir or entry.workDir) then -- 1920
 			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing." -- 1921
 			if resumeRemix and remixHost and remixHost.parent then -- 1922
 				remixHost.visible = true -- 1923
