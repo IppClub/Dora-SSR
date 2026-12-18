@@ -32,10 +32,12 @@ local SkewX = require("SkewX")
 local Event = require("Event")
 local Rect = require("Rect")
 local Ease = require("Ease")
+-- @native-device-io
 local Capture = require("Capture")
 local MotionSensor = require("MotionSensor")
 local Crypto = require("Crypto")
 local Codec = require("Codec")
+-- @end-native-device-io
 local Controller = require("Controller")
 local Keyboard = require("Keyboard")
 local Mouse = require("Mouse")
@@ -149,11 +151,6 @@ local classmethod: function(...: any): any
 local property: function(...: any): any
 
 -- 包含所有 Dora SSR 内置功能的一个全局变量。
-global type CaptureAPI = Capture.API
-global type MotionSensorAPI = MotionSensor.API
-global type CodecAPI = Codec.API
-global type CryptoAPI = Crypto.API
-
 global Dora = {
 	Class = Class,
 	classmethod = classmethod,
@@ -193,10 +190,12 @@ global Dora = {
 	Event = Event,
 	Rect = Rect,
 	Ease = Ease,
-	Capture = (Capture as CaptureAPI | nil),
-	MotionSensor = (MotionSensor as MotionSensorAPI | nil),
-	Crypto = (Crypto as CryptoAPI | nil),
-	Codec = (Codec as CodecAPI | nil),
+	-- @native-device-io
+	Capture = Capture,
+	MotionSensor = MotionSensor,
+	Crypto = Crypto,
+	Codec = Codec,
+	-- @end-native-device-io
 	Controller = Controller,
 	Keyboard = Keyboard,
 	Mouse = Mouse,

@@ -14,7 +14,7 @@ import Info from './Info';
 import * as Service from './Service';
 import type { TranspileTSVirtualFile, TypeScriptSnapshot } from './Service';
 import { setMonacoRuntime } from './MonacoRuntimeAccess';
-import { createSnapshotProgram, doraCompilerOptions, normalizePath } from '@dora-studio/compiler';
+import { createSnapshotProgram, doraCompilerOptions, normalizePath, webDoraDeclaration } from '@dora-studio/compiler';
 import { promoteCompilerWarnings } from './TranspileDiagnostics';
 import runtimeModules from '../config/compiler-runtime-modules.json';
 
@@ -187,6 +187,11 @@ function createTypescriptProgram(
 ) {
 	const fileName = normalizePath(file);
 	const files = new Map(snapshot.files.map(entry => [normalizePath(entry.file), entry]));
+	if (Info.platform === "Web") {
+		const path = normalizePath(snapshot.defaultLibFileName);
+		const lib = files.get(path);
+		if (lib) files.set(path, { ...lib, content: webDoraDeclaration(lib.content) });
+	}
 	files.set(fileName, { ...files.get(fileName), file: fileName, content });
 	return createSnapshotProgram(ts, {
 		...snapshot, rootNames: [fileName], files: [...files.values()], options,

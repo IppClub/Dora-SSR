@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
-import { readStudioCompilerResources } from './compiler-resources.mjs';
+import { readDeclarations, readStudioCompilerResources } from './compiler-resources.mjs';
 
 const studio = fileURLToPath(new URL('../', import.meta.url));
 const { outputFiles } = await build({
@@ -22,38 +22,42 @@ const require = createRequire(new URL('../packages/tstl/package.json', import.me
 new Function('module', 'exports', 'require', 'self', outputFiles[0].text)(module, module.exports, require, {});
 const { compile, COMPILER_VERSION, compileSnapshot, doraCompilerOptions, Transpiler, LuaTarget, LuaLibImportKind } = module.exports;
 const ts = require('typescript');
-const library = new URL('../../Assets/Script/Lib/Dora/en/', import.meta.url);
 const assetPath = '/data/app/~~install-id/base.apk/assets';
 const android = assetPath + '/Script/Lib/Dora/en';
 const projectRoot = '/data/user/0/org.ippclub.dorassr/files/Project';
-const nativeDeclarations = await Promise.all((await readdir(library)).filter(name => name.endsWith('.d.ts'))
-  .map(async name => ({ file: `${android}/${name}`, moduleName: name.slice(0, -5), content: await readFile(new URL(name, library), 'utf8') })));
+const loadNative = async language => (await readDeclarations('native', language, 'ts'))
+  .map(({ path, text }) => ({ file: `${android}/${path}`, moduleName: path.slice(0, -5), content: text }));
+const nativeDeclarations = await loadNative('en');
 const nativeModuleConfig = JSON.parse(await readFile(
   new URL('../../Tools/dora-dora/config/compiler-runtime-modules.json', import.meta.url), 'utf8',
 ));
 const nativeRuntimeModules = [...nativeModuleConfig.common, ...nativeModuleConfig.native, ...nativeModuleConfig.android, ...nativeModuleConfig.love];
-const native = (entry, files, projectScriptRoot, bundled = [], runtimeModules = nativeRuntimeModules) => compileSnapshot(ts, {
+const native = (entry, files, projectScriptRoot, bundled = [], runtimeModules = nativeRuntimeModules, declarations = nativeDeclarations) => compileSnapshot(ts, {
   projectScriptRoot,
   rootNames: [`${projectRoot}/${entry}`], projectRoot, defaultLibFileName: `${android}/Dora.d.ts`,
-  files: [...nativeDeclarations, ...bundled, ...Object.entries(files).map(([name, content]) => ({ file: `${projectRoot}/${name}`, content }))],
+  files: [...declarations, ...bundled, ...Object.entries(files).map(([name, content]) => ({ file: `${projectRoot}/${name}`, content }))],
   options: doraCompilerOptions(ts, LuaTarget.Lua55, LuaLibImportKind.Require, runtimeModules, assetPath),
 }, (program, emitHost, writeFile) => new Transpiler({ emitHost }).emit({ program, writeFile }).diagnostics);
 
-const deviceApi = native('main.ts', {
-  'main.ts': `import { Capture, Codec, Crypto, MotionSensor, Texture2D, Controller } from "Dora";
+const sharedApi = `import { Texture2D, Controller } from "Dora";
 export const ids: number[] = Controller.getIds();
-export const texture = Texture2D.fromRgba("", 1, 1);
-if (Capture) { const [video] = Capture.openVideo(); video?.close(); }
-export const jpeg = Codec?.encodeJpeg("", 1, 1);
-export const hash = Crypto?.hmacSha256("", "");
-if (MotionSensor) { const [motion] = MotionSensor.open("gyroscope"); motion?.close(); }`,
-});
-assert.deepEqual(deviceApi.diagnostics, []);
-const unguardedDeviceApi = native('main.ts', {
-  'main.ts': 'import { Capture, Codec, Crypto, MotionSensor } from "Dora"; Capture.openAudio(); Codec.decodeImage("", () => {}); Crypto.hmacSha256("", ""); MotionSensor.open("gyroscope");',
-});
-for (const module of ['Capture', 'Codec', 'Crypto', 'MotionSensor']) {
-  assert.ok(unguardedDeviceApi.diagnostics.some(d => d.code === 18048 && String(d.messageText).includes(module)), module);
+export const texture = Texture2D.fromRgba("", 1, 1);`;
+const devices = ['Capture', 'Codec', 'Crypto', 'MotionSensor'];
+const deviceApi = `import { ${devices.join(', ')} } from "Dora";
+const audio: Capture.AudioSession = Capture.openAudio();
+audio.close();
+const [video] = Capture.openVideo();
+video?.close();
+export const jpeg = Codec.encodeJpeg("", 1, 1);
+export const hash = Crypto.hmacSha256("", "");
+const [motion] = MotionSensor.open("gyroscope");
+motion?.close();`;
+for (const declarations of [nativeDeclarations, await loadNative('zh-Hans')]) {
+  const result = native('main.ts', { 'main.ts': sharedApi + deviceApi }, undefined, [], nativeRuntimeModules, declarations);
+  assert.deepEqual(result.diagnostics, []);
+  const lua = result.output.get(projectRoot + '/main.lua').content;
+  assert.match(lua, /Capture\.openAudio\(\)/);
+  assert.match(lua, /Controller:getIds\(\)/);
 }
 
 const builtins = ['love', 'ImGui', 'nvg', 'DoraX', 'InputManager', 'Platformer', 'bit32', 'socket', 'socket.http', 'socket.url', 'ssl.https', 'mime', 'ltn12'];
@@ -182,6 +186,21 @@ const studioRequest = {
     files: Object.entries(studioSources).map(([path, text]) => ({ path, kind: 'text', text })),
   },
 };
+const localized = await readDeclarations('web', 'zh-Hans', 'ts');
+const zhResources = studioRequest.declarations.map(file => localized.find(d => d.path === file.path) ?? file);
+for (const declarations of [studioRequest.declarations, zhResources]) {
+  const compileWeb = text => compile({
+    ...studioRequest, declarations,
+    snapshot: { ...studioRequest.snapshot, files: [{ path: 'main.ts', kind: 'text', text }] },
+  });
+  const shared = await compileWeb(sharedApi);
+  assert.equal(shared.type, 'compiled', JSON.stringify(shared.diagnostics));
+  const unavailable = await compileWeb(deviceApi);
+  assert.equal(unavailable.type, 'compileFailed');
+  for (const name of devices) {
+    assert.ok(unavailable.diagnostics.some(d => d.code === '2305' && d.message.includes(name)), name);
+  }
+}
 const reply = await compile(studioRequest);
 assert.equal(reply.type, 'compiled', JSON.stringify(reply.diagnostics));
 assert.deepEqual(reply.diagnostics, []);
