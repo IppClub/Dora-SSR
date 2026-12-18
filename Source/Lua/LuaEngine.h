@@ -72,7 +72,7 @@ public:
 	void removePeer(Object* object);
 
 	bool executeString(const std::string& codes);
-	bool executeScriptFile(String filename);
+	bool executeProjectScript(String filename);
 	bool executeModule(String module);
 	bool executeFunction(int handler, int paramCount = 0);
 

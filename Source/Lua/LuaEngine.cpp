@@ -2633,13 +2633,16 @@ bool LuaEngine::executeString(const std::string& codes) {
 	return LuaEngine::execute(L, 0);
 }
 
-bool LuaEngine::executeScriptFile(String filename) {
+bool LuaEngine::executeProjectScript(String filename) {
 	int top = lua_gettop(L);
 	DEFER(lua_settop(L, top));
-	lua_getglobal(L, "dofile"); // file, dofile
+	// The Yue-aware dofile uses the exact file instead of module search order.
+	lua_getglobal(L, Path::getExt(filename) == "yue" ? "dofile" : "require");
 	lua_pushlstring(L, filename.c_str(), filename.size());
-	int result = LuaEngine::call(L, 1, 0); // dofile(file)
-	return result != 0;
+	if (!LuaEngine::call(L, 1, 1)) return false;
+	if (!lua_isfunction(L, -1)) return true;
+	lua_pushnil(L);
+	return LuaEngine::call(L, 1, 0);
 }
 
 bool LuaEngine::executeModule(String module) {

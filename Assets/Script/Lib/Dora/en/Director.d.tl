@@ -19,7 +19,7 @@ local record Director
 	end
 
 	-- Finds the preferred entry for a project directory or recognizes an explicit entry file.
-	findProjectEntry: function(self: Director, path: string, recursive?: boolean): ProjectEntry | nil
+	findProjectEntry: function(self: Director, path: string, recursive?: boolean, includeSource?: boolean): ProjectEntry | nil
 
 	-- Starts an embedded game or a Dora Wasm entry with native startup presentation.
 	runProjectGame: function(self: Director, file: string): boolean, string | nil

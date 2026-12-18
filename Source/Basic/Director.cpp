@@ -283,36 +283,54 @@ struct StartupStatus {
 	int total = 0;
 };
 
+enum class ProjectTier {
+	DoraInit,
+	WaSource,
+	NamedPackage,
+	Package,
+	LoveProject,
+	GodotProject
+};
+
 struct ProjectCandidate {
 	ProjectKind kind;
-	int priority;
+	ProjectTier tier;
+	size_t priority = 0;
 	bool needsBuild = false;
 };
 
-std::optional<ProjectCandidate> classifyProjectFile(const std::string& file) {
+std::optional<ProjectCandidate> classifyProjectFile(const std::string& file, bool includeSource) {
 	const auto extension = Path::getExt(file);
 	const bool namedInit = Slice{Path::getName(file)}.toLower() == "init";
-	constexpr std::array scriptExtensions{"lua"sv, "yue"sv, "tl"sv, "wasm"sv, "xml"sv, "ts"sv, "tsx"sv};
+	constexpr std::array scriptExtensions{"lua"sv, "yue"sv, "tl"sv, "wasm"sv, "xml"sv};
+	constexpr std::array sourceExtensions{"ts"sv, "tsx"sv, "vs"sv, "bl"sv};
 	constexpr std::array packageExtensions{"tic"sv, "love"sv, "pck"sv};
 	constexpr std::array packageKinds{ProjectKind::TIC80, ProjectKind::Love, ProjectKind::Godot};
-	const auto packagePriority = static_cast<int>(scriptExtensions.size());
-	const auto fallbackPriority = packagePriority + static_cast<int>(packageKinds.size());
 	if (namedInit) {
 		for (size_t i = 0; i < scriptExtensions.size(); ++i) {
 			if (extension == scriptExtensions[i]) {
-				return ProjectCandidate{ProjectKind::Dora, static_cast<int>(i), extension == "ts" || extension == "tsx"};
+				return ProjectCandidate{ProjectKind::Dora, ProjectTier::DoraInit, i};
+			}
+		}
+		if (includeSource) {
+			for (size_t i = 0; i < sourceExtensions.size(); ++i) {
+				if (extension == sourceExtensions[i]) {
+					return ProjectCandidate{ProjectKind::Dora, ProjectTier::DoraInit, scriptExtensions.size() + i, true};
+				}
 			}
 		}
 	}
+	if (includeSource && file == "wa.mod") return ProjectCandidate{ProjectKind::Dora, ProjectTier::WaSource, 0, true};
 	for (size_t i = 0; i < packageExtensions.size(); ++i) {
 		if (extension == packageExtensions[i]) {
-			return ProjectCandidate{packageKinds[i], namedInit ? packagePriority + static_cast<int>(i) : fallbackPriority};
+			if (namedInit) return ProjectCandidate{packageKinds[i], ProjectTier::NamedPackage, i};
+			return ProjectCandidate{packageKinds[i], ProjectTier::Package};
 		}
 	}
 #if !defined(DORA_WEB_NO_LOVE)
-	if (file == "main.lua") return ProjectCandidate{ProjectKind::Love, fallbackPriority + 1};
+	if (file == "main.lua") return ProjectCandidate{ProjectKind::Love, ProjectTier::LoveProject};
 #endif
-	if (file == "project.godot") return ProjectCandidate{ProjectKind::Godot, fallbackPriority + 2};
+	if (file == "project.godot") return ProjectCandidate{ProjectKind::Godot, ProjectTier::GodotProject};
 	return std::nullopt;
 }
 
@@ -418,20 +436,17 @@ void fitProjectKind(Node* game) {
 
 } // namespace
 
-std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bool recursive) {
+std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bool recursive, bool includeSource) {
 	if (path.empty() || !SharedContent.exist(path)) return std::nullopt;
 	const auto fullPath = SharedContent.getFullPath(path);
 	if (!SharedContent.isFolder(fullPath)) {
-		const auto candidate = classifyProjectFile(Path::getFilename(fullPath));
+		if (Path::getExt(fullPath) == "wasm") return ProjectEntry{fullPath, Path::getPath(fullPath), ProjectKind::Dora};
+		const auto candidate = classifyProjectFile(Path::getFilename(fullPath), includeSource);
 		if (!candidate) return std::nullopt;
 		return ProjectEntry{fullPath, Path::getPath(fullPath), candidate->kind, candidate->needsBuild};
 	}
 
 	const auto scriptDir = Path::concat({fullPath, "Script"_slice});
-	const auto bundledEntry = Path::concat({scriptDir, "init.lua"_slice});
-	if (SharedContent.exist(bundledEntry) && !SharedContent.isFolder(bundledEntry)) {
-		return ProjectEntry{bundledEntry, fullPath, ProjectKind::Dora};
-	}
 	auto files = recursive ? SharedContent.getAllFiles(fullPath) : SharedContent.getFiles(fullPath);
 	if (!recursive && SharedContent.isFolder(scriptDir)) {
 		for (const auto& name : SharedContent.getFiles(scriptDir)) {
@@ -439,19 +454,37 @@ std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bo
 		}
 	}
 	std::optional<ProjectEntry> result;
-	int priority = std::numeric_limits<int>::max();
-	bool inScriptDir = false;
+	ProjectTier tier = ProjectTier::GodotProject;
+	size_t priority = 0;
+	size_t projectOrder = 0;
+	std::unordered_map<std::string, size_t> directoryOrder;
 	for (const auto& relative : files) {
 		if (!isProjectSearchPath(relative)) continue;
-		const auto candidate = classifyProjectFile(Path::getFilename(relative));
-		if (!candidate) continue;
-		const bool preferScript = candidate->kind == ProjectKind::Dora && Path::getPath(relative) == "Script";
-		if (candidate->priority > priority || (candidate->priority == priority && (!preferScript || inScriptDir))) continue;
+		// The file listing can visit a subdirectory before returning its parent's files.
+		// Record parent directories first so entry selection follows directory order.
+		const auto directory = std::filesystem::path(relative).parent_path();
+		std::filesystem::path visited;
+		size_t order = 0;
+		for (const auto& part : directory) {
+			visited /= part;
+			order = directoryOrder.try_emplace(visited.string(), directoryOrder.size() + 1).first->second;
+		}
+		const auto candidate = classifyProjectFile(Path::getFilename(relative), includeSource);
+		if (!candidate || candidate->tier > tier) continue;
+		if (result && candidate->tier == tier) {
+			const bool namedEntry = tier == ProjectTier::DoraInit || tier == ProjectTier::NamedPackage;
+			if (namedEntry && order != projectOrder) {
+				if (order > projectOrder) continue;
+			} else if (candidate->priority >= priority) {
+				continue;
+			}
+		}
 		const auto file = Path::concat({fullPath, relative});
-		result = ProjectEntry{file, preferScript ? fullPath : Path::getPath(file), candidate->kind, candidate->needsBuild};
+		result = ProjectEntry{file, candidate->kind == ProjectKind::Dora && directory == "Script" ? fullPath : Path::getPath(file), candidate->kind, candidate->needsBuild};
+		tier = candidate->tier;
 		priority = candidate->priority;
-		inScriptDir = preferScript;
-		if (priority == 0 && inScriptDir) break;
+		projectOrder = order;
+		if (tier == ProjectTier::DoraInit && priority == 0 && order == 0) break;
 	}
 	return result;
 }
@@ -523,24 +556,19 @@ bool Director::startProjectEntry(const ProjectEntry& entry, bool standalone, std
 	constexpr auto logDetails = "Check the Dora log for details."_slice;
 	switch (entry.kind) {
 		case ProjectKind::Dora: {
-			if (entry.needsBuild) {
-				startupError = "Build the TypeScript entry before starting the project.";
-				break;
+			if (standalone) {
+				SharedContent.insertSearchPath(0, entry.root);
+				const auto scriptDir = Path::concat({entry.root, "Script"_slice});
+				if (SharedContent.isFolder(scriptDir)) SharedContent.insertSearchPath(0, scriptDir);
 			}
-			// Use the Yue-aware dofile so an explicit Yue entry goes to the
-			// correct compiler instead of the generic module loader.
-			const auto extension = Path::getExt(entry.path);
 #ifndef DORA_WEB_MINIMAL
-			if (extension == "wasm") {
+			if (Path::getExt(entry.path) == "wasm") {
 				if (SharedWasmRuntime.executeMainFile(entry.path)) return true;
 				startupError = "Unable to load or start the WebAssembly entry. Check the Dora log for details.";
 				break;
 			}
 #endif
-			const bool started = extension == "yue"
-				? SharedLuaEngine.executeScriptFile(entry.path)
-				: SharedLuaEngine.executeModule(entry.path);
-			if (started) return true;
+			if (SharedLuaEngine.executeProjectScript(entry.path)) return true;
 			break;
 		}
 #if !BX_PLATFORM_EMSCRIPTEN
@@ -576,6 +604,7 @@ bool Director::startProjectEntry(const ProjectEntry& entry, bool standalone, std
 		if (startupError.empty()) startupError = logDetails.toString();
 		Error("Failed to start game: {}", entry.path);
 		if (error) *error = startupError;
+		if (!standalone) return false;
 	}
 
 	auto* status = Node::create(false);

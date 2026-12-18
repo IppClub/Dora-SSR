@@ -225,11 +225,15 @@ cleanup: function(self: Director)
 
 ## findProjectEntry
 
-`Director:findProjectEntry(path, recursive)` finds the same entry used by native startup. Pass a project directory or an explicit entry file. Directory discovery is recursive by default. Pass `false` to inspect only the directory and its `Script` entry files.
+`Director:findProjectEntry(path, recursive, includeSource)` uses the native startup rules by default. Pass a project directory or an explicit entry file. Set `recursive` to `false` to inspect only the directory and its `Script` entry files.
 
-The result contains `file` and `root` as absolute paths, `kind` as `dora`, `tic80`, `love`, or `godot`, and `needsBuild` for an uncompiled TypeScript entry. The result is `nil` when discovery finds no entry.
+The result contains `file` and `root` as absolute paths, `kind` as `dora`, `tic80`, `love`, or `godot`, and `needsBuild` to flag a source entry that requires compilation. The result is `nil` when discovery finds no entry.
 
-Directory discovery prefers a Dora `init` entry, then an `init.tic`, `init.love`, or `init.pck` package, then the first supported game package it encounters, then `main.lua` for LÖVE, and then `project.godot`.
+Pass `true` for `includeSource` to identify development projects with `init.ts`, `init.tsx`, `init.vs`, `init.bl`, or a Wa module identified by `wa.mod`. TypeScript, Visual Script, and Blockly projects use their generated runtime scripts. Wa can launch from a compiled `init.wasm` during directory discovery, or from a directly selected Wasm file.
+
+Directory discovery uses the first folder with an eligible Dora entry in traversal order, starting with the requested directory. Within a folder, runtime entry priority is `init.lua`, `init.yue`, `init.tl`, `init.wasm`, and `init.xml`.
+
+Runtime directory discovery prefers a Dora entry, then an `init.tic`, `init.love`, or `init.pck` package, then the first supported game package it encounters, then `main.lua` for LÖVE, and then `project.godot`. When multiple named packages exist, folder order determines which folder to use, and the package order above applies within that folder.
 
 ## runProjectGame
 

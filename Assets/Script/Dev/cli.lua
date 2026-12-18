@@ -793,10 +793,10 @@ end
 local findLatestWasm
 local runLocalFile
 
-local function runProject(options)
+local function runProject(options, buildWaFirst)
 	local project = ensureProject(options)
 	local asProject = options.entry == "init.lua"
-	if asProject and isWaProject(project) then
+	local function runWaProject()
 		if options.buildResult then
 			local ok, err = attemptBuild(options, project, buildWa, project)
 			if not ok then error(err, 0) end
@@ -805,12 +805,16 @@ local function runProject(options)
 		end
 		return runLocalFile(options, findLatestWasm("wa", project, options.json))
 	end
+	if buildWaFirst then return runWaProject() end
 	local runFile = asProject and project or resolve(project, options.entry)
 	local doc = postJson(options, "/run", {
 		file = runFile:gsub("\\", "/"),
 		asProj = asProject,
 		projectRoot = project:gsub("\\", "/"),
 	}, options.timeoutProvided and options.timeout or 120)
+	if asProject and doc.code == "NO_PROJECT_ENTRY" and isWaProject(project) then
+		return runWaProject()
+	end
 	expectSuccess(doc, "Failed to run project at " .. project .. ".", "RUN_FAILED")
 	local target = doc.target or options.entry
 	printText(options, "Start running " .. tostring(target) .. "...")
@@ -819,10 +823,9 @@ end
 
 local function runBuildRun(options)
 	local project = ensureProject(options)
-	if not (options.entry == "init.lua" and #options.files == 0 and options.lang == "all" and isWaProject(project)) then
-		runBuild(options)
-	end
-	return {build = options.buildResult, run = runProject(options)}
+	local buildWaFirst = options.entry == "init.lua" and #options.files == 0 and options.lang == "all" and isWaProject(project)
+	if not buildWaFirst then runBuild(options) end
+	return {build = options.buildResult, run = runProject(options, buildWaFirst)}
 end
 
 local function stopProject(options)

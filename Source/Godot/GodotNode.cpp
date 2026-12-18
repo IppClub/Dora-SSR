@@ -341,7 +341,7 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     if (!validateGodotProject(project,width,height,buffers)) return nullptr;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     if (auto pending = pendingRuntimeStart.lock(); pending && !*pending) return nullptr;
-    if (auto active = activeProjectImport.lock(); active && (!active->isCancelled() || !SharedContent.isFolder(project))) {
+    if (auto active = activeProjectImport.lock(); active && !active->isCancelled()) {
         Error("GodotNode: a Godot project import is in progress");
         return nullptr;
     }
@@ -474,6 +474,27 @@ vec4 a_color0 : COLOR0;
                 LogError(fmt::format("GodotNode: {}", target->_lastError));
             }
         }, {}, true, [cancelled] { return *cancelled; });
+        initialized = true;
+        return true;
+    }
+    if (!activeProjectImport.expired()) {
+        // A cancelled source import still owns the runtime until its callback settles.
+        auto cancelled = _projectStartCancelled = std::make_shared<bool>(false);
+        pendingRuntimeStart = cancelled;
+        SharedDirector.getSystemScheduler()->schedule([node = WRef<GodotNode>(this), cancelled, unload = _unload](double) {
+            auto* target = node.get();
+            if (*cancelled || !target) {
+                finishGodotUnload(unload, true);
+                return true;
+            }
+            if (!activeProjectImport.expired()) return false;
+            target->_projectStartCancelled.reset();
+            if (!target->startRuntime() && target->_lastError.empty()) {
+                target->_lastError = "Could not start the Godot runtime";
+                LogError(fmt::format("GodotNode: {}", target->_lastError));
+            }
+            return true;
+        });
         initialized = true;
         return true;
     }

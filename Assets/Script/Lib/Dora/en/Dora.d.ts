@@ -5235,8 +5235,8 @@ export {db as DB};
 class Director {
 	private constructor();
 
-	/** Finds the preferred project entry or identifies an explicit entry file. */
-	findProjectEntry(path: string, recursive?: boolean): { file: string; root: string; kind: "dora" | "tic80" | "love" | "godot"; needsBuild: boolean } | undefined;
+	/** Finds a runnable project entry. Pass includeSource to also detect development project sources. */
+	findProjectEntry(path: string, recursive?: boolean, includeSource?: boolean): { file: string; root: string; kind: "dora" | "tic80" | "love" | "godot"; needsBuild: boolean } | undefined;
 
 	/** Starts an embedded game or a Dora Wasm entry with native startup presentation. */
 	runProjectGame(file: string): LuaMultiReturn<[boolean, string?]>;
