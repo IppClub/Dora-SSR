@@ -779,6 +779,7 @@ export const assetBatch = (operation: AssetBatchOperation, sources: string[], ta
 export interface EntryLaunchInfo {
 	name: string;
 	file: string;
+	projectRoot?: string;
 	kind: "game" | "tool";
 	asProj: boolean;
 };

@@ -805,11 +805,11 @@ local function runProject(options)
 		end
 		return runLocalFile(options, findLatestWasm("wa", project, options.json))
 	end
-	local runFile = asProject and pathJoin(project, "__dora_project_root_search__.lua") or resolve(project, options.entry)
+	local runFile = asProject and project or resolve(project, options.entry)
 	local doc = postJson(options, "/run", {
 		file = runFile:gsub("\\", "/"),
 		asProj = asProject,
-		projectRoot = projectRootFor(project, runFile, false):gsub("\\", "/"),
+		projectRoot = project:gsub("\\", "/"),
 	}, options.timeoutProvided and options.timeout or 120)
 	expectSuccess(doc, "Failed to run project at " .. project .. ".", "RUN_FAILED")
 	local target = doc.target or options.entry

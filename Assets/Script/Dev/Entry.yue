@@ -303,74 +303,86 @@ getFileEntries = (path, recursive = true, excludeFiles = nil) ->
 
 local allEntries = {dirty: {}, hasDirty: false, runId: 0}
 
+allEntries.projectEntry = (root, project, noPreview) ->
+	project = Director\findProjectEntry(root) or project
+	projectPath = root
+	fileName, workDir = project.file, project.root
+	repoFile = Path projectPath, ".dora", "repo.json"
+	repo = nil
+	if Content\exist repoFile
+		if str := Content\load repoFile
+			repo = json.decode str
+	entryName = Path\getName root
+	examples = []
+	tests = []
+	examplePath = Path workDir, "Example"
+	if Content\exist examplePath
+		for {entryName: name, fileName: ePath} in *getFileEntries examplePath
+			entry = {
+				entryName: name
+				fileName: Path examplePath, ePath
+				:workDir
+			}
+			examples[] = entry
+	testPath = Path workDir, "Test"
+	if Content\exist testPath
+		for {entryName: name, fileName: tPath} in *getFileEntries testPath
+			entry = {
+				entryName: name
+				fileName: Path testPath, tPath
+				:workDir
+			}
+			tests[] = entry
+	entry = :entryName, :fileName, :projectPath, :workDir, :examples, :tests, :repo, projectKind: project.kind, needsBuild: project.needsBuild
+	bannerFile = repeat
+		break nil if noPreview
+		break nil unless config.showPreview
+		f = Path projectPath, ".dora", "banner.jpg"
+		break f if Content\exist f
+		f = Path projectPath, ".dora", "banner.png"
+		break f if Content\exist f
+		f = Path projectPath, "Image", "banner.jpg"
+		break f if Content\exist f
+		f = Path projectPath, "Image", "banner.png"
+		break f if Content\exist f
+		f = Path Content.assetPath, "Image", "banner.jpg"
+		break f if Content\exist f
+	until true
+	if bannerFile
+		-- Publish the path with the first scan so Mobile Feed can render it immediately.
+		-- The async texture remains an optimization for the traditional preview UI.
+		entry.bannerFile = bannerFile
+		thread ->
+			if Cache\loadAsync bannerFile
+				if bannerTex := Texture2D bannerFile
+					entry.bannerTex = bannerTex
+	entry
+
 allEntries.scanDir = (path, dir, noPreview = false) ->
+	return {} if dir\match("^%.") or dir\lower! == "node_modules"
+	root = Path path, dir
+	if project := Director\findProjectEntry root, false
+		return {allEntries.projectEntry root, project, noPreview}
+	-- A workspace folder can contain multiple projects. Discover the roots
+	-- without following symlinked subdirectories or scanning a game's assets twice.
+	dirs = Set {}
+	candidates = []
+	for file in *Content\getAllFiles root
+		relative = Path\getPath file
+		while relative ~= "" and not dirs[relative]
+			dirs[relative] = true
+			if not relative\match("^%.") and not relative\match("[/\\]%.") and not "/#{relative\lower!\gsub('\\', '/')}/"\find("/node_modules/", 1, true)
+				candidates[] = Path root, relative
+			relative = Path\getPath relative
+	table.sort candidates
 	entries = []
-	unless dir\match "^%."
-		root = Path path, dir
-		imported = Content\exist Path(root, ".git", "dora-import-repository")
-		exts = ["lua", "xml", yueext, "tl", "wasm"]
-		if imported
-			exts[] = "ts"
-			exts[] = "tsx"
-		for file in *getAllFiles root, exts
-			if "init" == Path\getName(file)\lower!
-				fileName = Path\replaceExt file, ""
-				fileName = Path path, dir, fileName
-				projectPath = Path\getPath fileName
-				repoFile = Path projectPath, ".dora", "repo.json"
-				repo = nil
-				if Content\exist repoFile
-					if str := Content\load repoFile
-						repo = json.decode str
-				entryName = Path\getName projectPath
-				entryAdded = for {entryName: ename, fileName: efile} in *entries
-					break true if entryName == ename and efile == fileName
-				continue if entryAdded
-				examples = []
-				tests = []
-				examplePath = Path path, dir, Path\getPath(file), "Example"
-				if Content\exist examplePath
-					for {entryName: name, fileName: ePath} in *getFileEntries examplePath
-						entry = {
-							entryName: name
-							fileName: Path path, dir, Path\getPath(file), ePath
-							workDir: projectPath
-						}
-						examples[] = entry
-				testPath = Path path, dir, Path\getPath(file), "Test"
-				if Content\exist testPath
-					for {entryName: name, fileName: tPath} in *getFileEntries testPath
-						entry = {
-							entryName: name
-							fileName: Path path, dir, Path\getPath(file), tPath
-							workDir: projectPath
-						}
-						tests[] = entry
-				entry = :entryName, :fileName, :projectPath, :examples, :tests, :repo
-				entry.needsBuild = imported and Path\getExt(file) in ["ts", "tsx"] and not Content\exist(fileName .. ".lua")
-				bannerFile = repeat
-					break nil if noPreview
-					break nil unless config.showPreview
-					f = Path projectPath, ".dora", "banner.jpg"
-					break f if Content\exist f
-					f = Path projectPath, ".dora", "banner.png"
-					break f if Content\exist f
-					f = Path projectPath, "Image", "banner.jpg"
-					break f if Content\exist f
-					f = Path projectPath, "Image", "banner.png"
-					break f if Content\exist f
-					f = Path Content.assetPath, "Image", "banner.jpg"
-					break f if Content\exist f
-				until true
-				if bannerFile
-					-- Publish the path with the first scan so Mobile Feed can render it immediately.
-					-- The async texture remains an optimization for the traditional preview UI.
-					entry.bannerFile = bannerFile
-					thread ->
-						if Cache\loadAsync bannerFile
-							if bannerTex := Texture2D bannerFile
-								entry.bannerTex = bannerTex
-				entries[] = entry
+	for candidate in *candidates
+		insideProject = for entry in *entries
+			relative = Path\getRelative candidate, entry.projectPath
+			break true if relative ~= "" and relative ~= ".." and relative\sub(1, 3) not in ["../", "..\\"] and not Content\isAbsolutePath relative
+		continue if insideProject
+		if project := Director\findProjectEntry candidate, false
+			entries[] = allEntries.projectEntry candidate, project, noPreview
 	entries
 
 export getProjectEntries = (path, noPreview = false) ->
@@ -448,10 +460,12 @@ export getLaunchEntries = (refresh = false) ->
 	updateEntries! if refresh
 	toInfo = (entry, kind) ->
 		file = entry.fileName
+		projectRoot = entry.projectPath
 		asProj = not entry.builtin
 		{
 			name: getEntryTitle entry
 			:file
+			:projectRoot
 			:kind
 			:asProj
 		}
@@ -476,7 +490,9 @@ export getMobileFeedEntries = (refresh = false, dirtyProjectPath = nil) ->
 			title: getEntryTitle entry
 			description: entry.repo?.description?[useChinese and "zh" or "en"] or (useChinese and "本地 Dora 游戏作品" or "Local Dora game")
 			fileName: entry.fileName
-			workDir: Path\getPath entry.fileName
+			workDir: entry.projectPath
+			launchDir: entry.workDir
+			projectKind: entry.projectKind
 			bannerFile: entry.bannerFile
 			needsBuild: entry.needsBuild
 			kind: "local"
@@ -499,8 +515,9 @@ doCompile = (minify) ->
 			""
 		],
 	]
-	for :fileName in *gamesInDev
-		gamePath = Path\getPath Path\getRelative fileName, writablePath
+	for {:projectPath, :projectKind} in *gamesInDev
+		continue unless projectKind == "dora"
+		gamePath = Path\getRelative projectPath, writablePath
 		buildPaths[] =
 			* Path writablePath, gamePath
 			* Path writablePath, ".build", gamePath
@@ -961,23 +978,26 @@ setupEventHandlers = ->
 					argument: repository
 				}
 		\gslot "RepositoryImported", -> updateEntries!
-		\gslot "RepositoryImportRun", (file) ->
+		\gslot "RepositoryImportRun", (file, root) ->
 			Director.systemScheduler\schedule once ->
 				return unless currentEntry and currentEntry.entryName == "RepositoryImporter"
 				allEntries.importRestoreIDE = false
 				allClear!
-				enterEntryAsync entryName: Path\getName(Path\getPath(file)), fileName: Path\replaceExt(file, ""), workDir: Path\getPath(file), runKind: "project"
+				project = Director\findProjectEntry(root or file)
+				return unless project
+				enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, needsBuild: project.needsBuild, runKind: "project"
 		\gslot "RepositoryImportDone", ->
 			Director.systemScheduler\schedule once ->
 				stop!
 				if allEntries.importRestoreIDE
 					allEntries.importRestoreIDE = false
 					emit "AppWebView", "/ide/show", true
-		\gslot "RepositoryImportReveal", (file) ->
+		\gslot "RepositoryImportReveal", (file, root) ->
 			Director.systemScheduler\schedule once ->
 				stop!
 				updateEntries!
-				allEntries.importFocusedFile = Path\replaceExt file, ""
+				project = Director\findProjectEntry(root or file)
+				allEntries.importFocusedFile = project and project.file or file
 				allEntries.importReveal = true
 
 
@@ -1013,8 +1033,18 @@ export enterEntryAsync = (entry) ->
 		workDir ??= entry.projectPath or Path\getPath file
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
-		result = require file
-		result entry.argument if "function" == type result
+		if entry.projectKind and (entry.projectKind ~= "dora" or Path\getExt(file) == "wasm")
+			ok, message = Director\runProjectGame file
+			error message or "Could not start the project." unless ok
+		else
+			if entry.needsBuild
+				file = Path\replaceExt file, "lua"
+				error "Build the TypeScript entry before starting the project." unless Content\exist file
+			result = if entry.projectKind and Path\getExt(file) == "yue"
+				dofile file
+			else
+				require file
+			result entry.argument if "function" == type result
 		nil
 	catch msg
 		debug.traceback msg
@@ -1887,7 +1917,7 @@ startMobileUI = ->
 		feedHost = trackMobileHost mobileFeed.startMobileFeed feedOptions
 	startMobilePlay = (entry, resumeRemix = false) ->
 		return if HttpServer.wsConnectionCount > 0
-		if entry.needsBuild and not Content\exist(entry.fileName .. ".lua")
+		if entry.needsBuild and not Content\exist(Path\replaceExt(entry.fileName, "lua"))
 			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing."
 			if resumeRemix and remixHost and remixHost.parent
 				remixHost.visible = true
@@ -1930,7 +1960,10 @@ startMobileUI = ->
 			-- enterEntryAsync yields once before constructing the game. Keep the
 			-- complete Feed visible through that boundary, then hide it only when
 			-- the replacement scene is ready to render as a whole.
-			launchEntry = lifecycle.resolveMobileLaunchEntry entry
+			launchEntry = if entry.projectKind
+				{fileName: entry.fileName, workDir: entry.launchDir, projectKind: entry.projectKind, needsBuild: entry.needsBuild}
+			else
+				lifecycle.resolveMobileLaunchEntry entry
 			runId = allEntries.runId + 1
 			success, err = enterEntryAsync launchEntry
 			return unless playActive

@@ -11,6 +11,20 @@ local View3D = require("View3D").Type
 local record Director
 	userdata
 
+	record ProjectEntry
+		file: string
+		root: string
+		kind: string
+		needsBuild: boolean
+	end
+
+	-- Finds the preferred entry for a project directory or recognizes an explicit entry file.
+	findProjectEntry: function(self: Director, path: string, recursive?: boolean): ProjectEntry | nil
+
+	-- Starts an embedded game or a Dora Wasm entry with native startup presentation.
+	runProjectGame: function(self: Director, file: string): boolean, string | nil
+
+
 	-- The background color for the game world.
 	clearColor: Color
 

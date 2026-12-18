@@ -2855,6 +2855,10 @@ export default function PersistentDrawerLeft() {
 			return;
 		}
 		switch (ext) {
+			case ".tic":
+			case ".love":
+			case ".pck":
+			case ".godot":
 			case ".lua":
 			case ".yue":
 			case ".tl":
@@ -2927,7 +2931,7 @@ export default function PersistentDrawerLeft() {
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
 		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
-		Service.run({ file: entry.file, asProj: entry.asProj }).then((res) => {
+		Service.run({ file: entry.projectRoot ?? entry.file, asProj: entry.asProj }).then((res) => {
 			if (res.success) {
 				addAlert(t("alert.run", { title: res.target ?? entry.name }), "success");
 			} else {
@@ -2946,7 +2950,7 @@ export default function PersistentDrawerLeft() {
 	}, [addAlert, t]);
 
 	const onOpenEntryWorkDir = useCallback(async (entry: Service.EntryLaunchInfo) => {
-		const workDir = path.dirname(entry.file);
+		const workDir = entry.projectRoot ?? path.dirname(entry.file);
 		if (await openAgentSessionTab(workDir, true, { silentWhenNotFound: true })) {
 			return;
 		}
@@ -5354,7 +5358,7 @@ export default function PersistentDrawerLeft() {
 				} else {
 					const entries = await Service.entryList(true);
 					if (!entries.success) throw new Error("Could not find imported projects");
-					const projects = [...new Set(entries.games.filter(entry => entry.asProj && isPathWithin(entry.file, message.root)).map(entry => path.dirname(entry.file)))];
+					const projects = [...new Set(entries.games.filter(entry => entry.asProj && isPathWithin(entry.file, message.root)).map(entry => entry.projectRoot ?? path.dirname(entry.file)))];
 					if (projects.length === 1) await openProjectWorkspaceTab(projects[0], "git", undefined, message.root);
 					else if (projects.length > 1) {
 						await openProjectWorkspaceTab(message.root, "git");
