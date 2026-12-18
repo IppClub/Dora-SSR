@@ -1,6 +1,7 @@
 -- 用于处理游戏控制器（游戏手柄）的单例类。
 local record Controller
 	userdata
+	getIds: function(self: Controller): {integer}
 
 	-- 键盘输入是否专用于模拟虚拟手柄。
 	-- 在桌面平台启用后，普通按键与文本输入事件会被屏蔽。

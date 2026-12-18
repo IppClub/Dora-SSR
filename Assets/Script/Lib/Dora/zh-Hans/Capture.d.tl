@@ -1,4 +1,5 @@
 local record CaptureClass
+	type API = CaptureClass
 	record AudioSession
 		userdata
 		read: function(self: AudioSession): string, string | nil

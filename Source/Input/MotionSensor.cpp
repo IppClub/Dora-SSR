@@ -4,8 +4,8 @@
 namespace Dora {
 std::unique_ptr<MotionSensor> MotionSensor::open(Kind kind, std::string& error) {
 	error.clear();
-	if (!SDL_WasInit(SDL_INIT_SENSOR) && !SDL_InitSubSystem(SDL_INIT_SENSOR)) {
-		error = SDL_GetError();
+	if (!SDL_WasInit(SDL_INIT_SENSOR)) {
+		error = "sensor subsystem unavailable";
 		return nullptr;
 	}
 	int count = 0;
@@ -31,7 +31,6 @@ MotionSensor::~MotionSensor() {
 }
 
 bool MotionSensor::read(float (&xyz)[3], std::string& error) {
-	SDL_UpdateSensors();
 	if (SDL_GetSensorData(_sensor, xyz, 3)) return true;
 	error = SDL_GetError();
 	return false;

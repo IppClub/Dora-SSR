@@ -149,6 +149,11 @@ local classmethod: function(...: any): any
 local property: function(...: any): any
 
 -- 包含所有 Dora SSR 内置功能的一个全局变量。
+global type CaptureAPI = Capture.API
+global type MotionSensorAPI = MotionSensor.API
+global type CodecAPI = Codec.API
+global type CryptoAPI = Crypto.API
+
 global Dora = {
 	Class = Class,
 	classmethod = classmethod,
@@ -188,10 +193,10 @@ global Dora = {
 	Event = Event,
 	Rect = Rect,
 	Ease = Ease,
-	Capture = Capture,
-	MotionSensor = MotionSensor,
-	Crypto = Crypto,
-	Codec = Codec,
+	Capture = (Capture as CaptureAPI | nil),
+	MotionSensor = (MotionSensor as MotionSensorAPI | nil),
+	Crypto = (Crypto as CryptoAPI | nil),
+	Codec = (Codec as CodecAPI | nil),
 	Controller = Controller,
 	Keyboard = Keyboard,
 	Mouse = Mouse,

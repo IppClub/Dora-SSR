@@ -10,46 +10,57 @@ NS_DORA_BEGIN
 class VirtualPointer {
 public:
 	void update(Node* layer, double deltaTime) {
-		const auto size = SharedApplication.getBufferSize();
-		if (size.width <= 0 || size.height <= 0) return;
-		if (!_pointerReady || !_pointerNode->getParent()) {
+		const auto size = SharedApplication.getWinSize();
+		const auto buffer = SharedApplication.getBufferSize();
+		if (size.width <= 0 || size.height <= 0 || buffer.width <= 0 || buffer.height <= 0) return;
+		const auto ids = SharedController.getControllerIds();
+		const bool connected = !ids.empty();
+		if (!connected && !_connected) return;
+		const bool initialized = !_pointerNode || !_pointerNode->getParent();
+		if (initialized) {
 			_pointerPos = Vec2{size.width * 0.5f, size.height * 0.5f};
 			_pointerNode = Node::create();
 			auto draw = DrawNode::create();
 			_pointerNode->addChild(draw);
 			_pointerNode->addTo(layer, 100000);
 			_pointerDraw = draw;
-			_pointerReady = true;
-			SDL_HideCursor();
 		}
-
-		const auto ids = SharedController.getControllerIds();
-		const int controllerId = ids.empty() ? 0 : ids.front();
+		const bool justConnected = connected && !_connected;
+		if (_connected != connected) {
+			_connected = connected;
+			_pointerNode->setVisible(connected);
+			SharedApplication.invokeInRender([connected] {
+				if (connected) SDL_HideCursor();
+				else if (!SDL_GetWindowRelativeMouseMode(SharedApplication.getSDLWindow())) SDL_ShowCursor();
+			});
+		} else if (initialized) {
+			_pointerNode->setVisible(connected);
+		}
+		const int controllerId = connected ? static_cast<int>(ids.front()) : -1;
 
 		float ax = SharedController.getAxis(controllerId, _horizontal);
 		float ay = SharedController.getAxis(controllerId, _vertical);
 		if (std::abs(ax) < 0.12f) ax = 0.0f;
 		if (std::abs(ay) < 0.12f) ay = 0.0f;
 
-		bool moved = false;
-		if (ax != 0.0f || ay != 0.0f) {
-			const float step = 520.0f * s_cast<float>(deltaTime);
-			_pointerPos.x = std::max(0.0f, std::min(size.width - 1.0f, _pointerPos.x + ax * step));
-			_pointerPos.y = std::max(0.0f, std::min(size.height - 1.0f, _pointerPos.y + ay * step));
-			moved = true;
-		}
-
+		const auto previous = _pointerPos;
+		const float step = 520.0f * s_cast<float>(deltaTime);
+		_pointerPos.x = std::clamp(_pointerPos.x + ax * step, 0.0f, size.width - 1.0f);
+		_pointerPos.y = std::clamp(_pointerPos.y + ay * step, 0.0f, size.height - 1.0f);
+		const auto delta = _pointerPos - previous;
 		// Use held state to preserve drags across frames.
 		const bool left = SharedController.isButtonPressed(controllerId, _primary);
 		const bool right = SharedController.isButtonPressed(controllerId, _secondary);
 
-		if (moved) {
+		if (connected && (initialized || justConnected || delta != Vec2::zero)) {
 			SDL_Event event{};
 			event.type = SDL_EVENT_MOUSE_MOTION;
 			event.motion.which = 0;
-			event.motion.x = s_cast<Sint32>(_pointerPos.x);
-			event.motion.y = s_cast<Sint32>(_pointerPos.y);
-			event.motion.state = (left ? SDL_BUTTON_LMASK : 0) | (right ? SDL_BUTTON_RMASK : 0);
+			event.motion.x = _pointerPos.x;
+			event.motion.y = _pointerPos.y;
+			event.motion.xrel = delta.x;
+			event.motion.yrel = delta.y;
+			event.motion.state = (_pointerLeft ? SDL_BUTTON_LMASK : 0) | (_pointerRight ? SDL_BUTTON_RMASK : 0);
 			SDL_PushEvent(&event);
 		}
 
@@ -60,8 +71,8 @@ public:
 			event.button.button = button;
 			event.button.down = down;
 			event.button.clicks = 1;
-			event.button.x = s_cast<Sint32>(_pointerPos.x);
-			event.button.y = s_cast<Sint32>(_pointerPos.y);
+			event.button.x = _pointerPos.x;
+			event.button.y = _pointerPos.y;
 			SDL_PushEvent(&event);
 		};
 		if (left != _pointerLeft) {
@@ -73,10 +84,11 @@ public:
 			_pointerRight = right;
 		}
 
+		if (!connected) return;
 		auto* draw = _pointerDraw.get();
 		draw->clear();
-		const float cx = _pointerPos.x - size.width * 0.5f;
-		const float cy = size.height * 0.5f - _pointerPos.y;
+		const float cx = (_pointerPos.x / size.width - 0.5f) * buffer.width;
+		const float cy = (0.5f - _pointerPos.y / size.height) * buffer.height;
 		const Vec2 verts[] = {
 			{cx, cy},
 			{cx, cy - 15.0f},
@@ -87,7 +99,6 @@ public:
 			{cx + 11.0f, cy - 10.0f},
 		};
 		draw->drawPolygon(verts, 7, Color(0xFFFFFFFFu), 1.0f, Color(0xFF101014u));
-		SDL_HideCursor();
 	}
 
 private:
@@ -102,7 +113,7 @@ private:
 	Ref<Node> _pointerNode;
 	Ref<DrawNode> _pointerDraw;
 	Vec2 _pointerPos;
-	bool _pointerReady = false;
+	bool _connected = false;
 	bool _pointerLeft = false;
 	bool _pointerRight = false;
 };

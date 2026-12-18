@@ -8,6 +8,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern "C" {
 using namespace Dora;
+DORA_EXPORT int32_t mouse_is_connected() {
+	return Mouse::isConnected() ? 1 : 0;
+}
 DORA_EXPORT int64_t mouse_get_position() {
 	return Vec2_Retain(Mouse::getPosition());
 }
@@ -35,6 +38,7 @@ DORA_EXPORT int64_t mouse_get_wheel() {
 } // extern "C"
 
 static void linkMouse(wasm3::module3& mod) {
+	mod.link_optional("*", "mouse_is_connected", mouse_is_connected);
 	mod.link_optional("*", "mouse_get_position", mouse_get_position);
 	mod.link_optional("*", "mouse_get_delta", mouse_get_delta);
 	mod.link_optional("*", "mouse_is_relative_mode", mouse_is_relative_mode);

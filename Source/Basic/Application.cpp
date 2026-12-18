@@ -442,6 +442,15 @@ namespace fs = std::filesystem;
 
 #define DORA_CLI_SUPPORTED (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX)
 
+#if !BX_PLATFORM_EMSCRIPTEN
+void initDeviceIO() {
+	// Optional devices must not prevent the engine from starting.
+	SDL_InitSubSystem(SDL_INIT_AUDIO);
+	SDL_InitSubSystem(SDL_INIT_SENSOR);
+	SDL_InitSubSystem(SDL_INIT_CAMERA);
+}
+#endif
+
 bool isCliRequested(int argc, char* argv[]) {
 	for (int i = 1; i < argc; i++) {
 		if (!argv[i]) continue;
@@ -911,6 +920,7 @@ int runCliApplication(int argc, char* argv[]) {
 		std::cerr << "Dora CLI script cli.lua not found. Set DORA_CLI_SCRIPT or run from a Dora asset root.\n";
 		return 1;
 	}
+	initDeviceIO();
 	CliLuaState state{luaL_newstate()};
 	if (!state.L) {
 		std::cerr << "Failed to create Lua state for Dora CLI.\n";
@@ -1427,6 +1437,9 @@ int Application::run(MainFunc mainFunc) {
 		return 1;
 	}
 
+#if !BX_PLATFORM_EMSCRIPTEN
+	initDeviceIO();
+#endif
 	updateInputEnvironment();
 	// The bundled SDL 3.5 snapshot includes the 3.6 form factor API.
 	// Emscripten uses its own SDL port, which may predate it.

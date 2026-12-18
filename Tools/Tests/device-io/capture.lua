@@ -14,6 +14,24 @@ repeat
  socket.sleep(0.02)
 until false
 h:close(); h:close(); assert(h:read()=="closed")
+-- Start and then stop polling until the bounded session overruns.
+local stalled = audio.openAudio(48000, 1)
+local deadline = socket.gettime() + 4
+repeat
+ local phase, bytes = stalled:read()
+ assert(phase ~= "error", bytes)
+ if phase == "recording" then break end
+ assert(socket.gettime() < deadline, phase)
+ socket.sleep(0.02)
+until false
+socket.sleep(2.5)
+local phase, reason = stalled:read()
+assert(phase == "error" and reason == "capture buffer overrun", reason)
+local nextPhase, nextReason = stalled:read()
+assert(nextPhase == phase and nextReason == reason)
+stalled:close()
+assert(stalled:read() == "closed")
+print("capture overrun stays observable until close")
 local motion=require("MotionSensor")
 local sensor,reason=motion.open("accelerometer")
 assert(sensor or reason); if sensor then sensor:close() end

@@ -16,6 +16,10 @@ namespace Dora
 	internal static partial class Native
 	{
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t application_get_system_theme();
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t application_get_device_form_factor();
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t application_get_frame();
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int64_t application_get_buffer_size();
@@ -107,6 +111,14 @@ namespace Dora
 	/// </summary>
 	public static partial class App
 	{
+		public static string SystemTheme
+		{
+			get => Bridge.ToString(Native.application_get_system_theme());
+		}
+		public static string DeviceFormFactor
+		{
+			get => Bridge.ToString(Native.application_get_device_form_factor());
+		}
 		/// <summary>
 		/// The current passed frame number.
 		/// </summary>

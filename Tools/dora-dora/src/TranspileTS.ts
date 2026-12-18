@@ -149,6 +149,7 @@ export async function warmupTypescriptTranspiler() {
 
 function getTstlOptions(ts: TsModule, tstl: TstlModule, assetPath: string): TstlCompilerOptions {
 	const externalModules = [...runtimeModules.common, ...runtimeModules.love];
+	if (Info.platform !== "Web") externalModules.push(...runtimeModules.native);
 	switch (Info.platform) {
 		case "Windows":
 		case "macOS":

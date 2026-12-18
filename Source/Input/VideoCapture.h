@@ -1,10 +1,12 @@
 #pragma once
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 struct SDL_Camera;
+union SDL_Event;
 namespace Dora {
 class VideoCapture {
 public:
@@ -26,7 +28,10 @@ public:
 	VideoCapture& operator=(const VideoCapture&) = delete;
 	bool read(Frame& frame, std::string& status);
 private:
-	explicit VideoCapture(SDL_Camera* camera) : _camera(camera) { }
-	SDL_Camera* _camera;
+	explicit VideoCapture(uint32_t id) : _id(id) { }
+	static bool watchCamera(void* context, SDL_Event* event);
+	uint32_t _id;
+	SDL_Camera* _camera = nullptr;
+	std::atomic_bool _disconnected{false};
 };
 }
