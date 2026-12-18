@@ -104,8 +104,12 @@ public:
 };
 
 void OS_Android::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	ERR_FAIL_NULL(godot_java);
 	godot_java->alert(p_alert, p_title);
+#endif
 }
 
 void OS_Android::initialize_core() {

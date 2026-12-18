@@ -101,6 +101,9 @@
 #endif
 
 void OS_LinuxBSD::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	const char *message_programs[] = { "zenity", "kdialog", "Xdialog", "xmessage" };
 
 	String path = get_environment("PATH");
@@ -164,6 +167,7 @@ void OS_LinuxBSD::alert(const String &p_alert, const String &p_title) {
 	} else {
 		print_line(p_alert);
 	}
+#endif
 }
 
 void OS_LinuxBSD::initialize() {

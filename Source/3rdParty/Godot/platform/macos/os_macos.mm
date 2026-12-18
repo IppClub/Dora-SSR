@@ -39,6 +39,8 @@
 #import "display_server_macos_embedded.h"
 #endif
 
+#include "modules/modules_enabled.gen.h"
+
 #include "core/config/engine.h"
 #include "core/crypto/crypto_core.h"
 #include "core/input/input.h"
@@ -356,6 +358,9 @@ String OS_MacOS::get_version_alias() const {
 }
 
 void OS_MacOS::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	NSAlert *window = [[NSAlert alloc] init];
 	NSString *ns_title = [NSString stringWithUTF8String:p_title.utf8().get_data()];
 	NSString *ns_alert = [NSString stringWithUTF8String:p_alert.utf8().get_data()];
@@ -372,6 +377,7 @@ void OS_MacOS::alert(const String &p_alert, const String &p_title) {
 	if (key_window) {
 		[key_window makeKeyAndOrderFront:nil];
 	}
+#endif
 }
 
 _FORCE_INLINE_ String OS_MacOS::get_framework_executable(const String &p_path) {

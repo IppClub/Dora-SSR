@@ -35,6 +35,8 @@
 #include "windows_terminal_logger.h"
 #include "windows_utils.h"
 
+#include "modules/modules_enabled.gen.h"
+
 #include "core/config/engine.h"
 #include "core/debugger/engine_debugger.h"
 #include "core/debugger/script_debugger.h"
@@ -245,7 +247,11 @@ BOOL WINAPI HandlerRoutine(_In_ DWORD dwCtrlType) {
 }
 
 void OS_Windows::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	MessageBoxW(nullptr, (LPCWSTR)(p_alert.utf16().get_data()), (LPCWSTR)(p_title.utf16().get_data()), MB_OK | MB_ICONEXCLAMATION | MB_TASKMODAL);
+#endif
 }
 
 void OS_Windows::initialize_debugging() {

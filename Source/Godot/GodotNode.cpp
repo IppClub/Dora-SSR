@@ -20,6 +20,18 @@
 #include "rapidjson/document.h"
 #include "Godot/GodotRuntimeServices.h"
 
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS
+std::string GodotRuntimeServices::defaultLibraryPath(const char* filename) {
+    // The asset directory can be a foreign project passed to --asset.
+    if (const auto* base = SDL_GetBasePath()) {
+        auto bundled = Dora::Path::concat({base, filename});
+        std::error_code error;
+        if (std::filesystem::is_regular_file(std::filesystem::u8path(bundled), error)) return bundled;
+    }
+    return Dora::Path::concat({SharedContent.getAssetPath(), filename});
+}
+#endif
+
 NS_DORA_BEGIN
 
 
@@ -446,6 +458,7 @@ vec4 a_color0 : COLOR0;
             if (!response.IsObject() || !response.HasMember("success") || response["success"] != true) {
                 target->_lastError = response.IsObject() && response.HasMember("message") && response["message"].IsString()
                     ? response["message"].GetString() : reply;
+                if (target->_lastError.empty()) target->_lastError = "Could not import the Godot project";
                 LogError(fmt::format("GodotNode: {}", target->_lastError));
                 return;
             }

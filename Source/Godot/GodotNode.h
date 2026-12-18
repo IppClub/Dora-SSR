@@ -97,6 +97,7 @@ private:
 	std::shared_ptr<bool> _projectStartCancelled;
 	std::shared_ptr<GodotSession> _session;
 	std::shared_ptr<GodotUnloadState> _unload = std::make_shared<GodotUnloadState>();
+	friend class Director;
 	friend class GodotSession;
 	friend class GodotNodeTouchHandler;
 	DORA_TYPE_OVERRIDE(GodotNode);
