@@ -335,7 +335,7 @@ std::optional<ProjectCandidate> classifyProjectFile(const std::string& file, boo
 }
 
 bool isProjectSearchPath(const std::string& relative) {
-	for (const auto& component : std::filesystem::path(relative).parent_path()) {
+	for (const auto& component : std::filesystem::path(relative)) {
 		const auto name = component.string();
 		if (name.starts_with('.') || Slice{name}.toLower() == "node_modules") return false;
 	}
@@ -440,10 +440,14 @@ std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bo
 	if (path.empty() || !SharedContent.exist(path)) return std::nullopt;
 	const auto fullPath = SharedContent.getFullPath(path);
 	if (!SharedContent.isFolder(fullPath)) {
-		if (Path::getExt(fullPath) == "wasm") return ProjectEntry{fullPath, Path::getPath(fullPath), ProjectKind::Dora};
 		const auto candidate = classifyProjectFile(Path::getFilename(fullPath), includeSource);
-		if (!candidate) return std::nullopt;
-		return ProjectEntry{fullPath, Path::getPath(fullPath), candidate->kind, candidate->needsBuild};
+		auto root = Path::getPath(fullPath);
+		if (!candidate) {
+			if (Path::getExt(fullPath) == "wasm") return ProjectEntry{fullPath, root, ProjectKind::Dora};
+			return std::nullopt;
+		}
+		if (candidate->tier == ProjectTier::DoraInit && Path::getFilename(root) == "Script") root = Path::getPath(root);
+		return ProjectEntry{fullPath, root, candidate->kind, candidate->needsBuild};
 	}
 
 	const auto scriptDir = Path::concat({fullPath, "Script"_slice});
@@ -457,6 +461,7 @@ std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bo
 	ProjectTier tier = ProjectTier::GodotProject;
 	size_t priority = 0;
 	size_t projectOrder = 0;
+	bool resultInScriptDir = false;
 	std::unordered_map<std::string, size_t> directoryOrder;
 	for (const auto& relative : files) {
 		if (!isProjectSearchPath(relative)) continue;
@@ -471,20 +476,26 @@ std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bo
 		}
 		const auto candidate = classifyProjectFile(Path::getFilename(relative), includeSource);
 		if (!candidate || candidate->tier > tier) continue;
+		const bool inScriptDir = candidate->tier == ProjectTier::DoraInit && directory.filename() == "Script";
+		const auto projectDirectory = inScriptDir ? directory.parent_path() : directory;
+		if (inScriptDir) {
+			order = projectDirectory.empty() ? 0 : directoryOrder.at(projectDirectory.string());
+		}
 		if (result && candidate->tier == tier) {
 			const bool namedEntry = tier == ProjectTier::DoraInit || tier == ProjectTier::NamedPackage;
 			if (namedEntry && order != projectOrder) {
 				if (order > projectOrder) continue;
-			} else if (candidate->priority >= priority) {
+			} else if (candidate->priority > priority || (candidate->priority == priority && (!resultInScriptDir || inScriptDir))) {
 				continue;
 			}
 		}
 		const auto file = Path::concat({fullPath, relative});
-		result = ProjectEntry{file, candidate->kind == ProjectKind::Dora && directory == "Script" ? fullPath : Path::getPath(file), candidate->kind, candidate->needsBuild};
+		result = ProjectEntry{file, projectDirectory.empty() ? fullPath : Path::concat({fullPath, projectDirectory.string()}), candidate->kind, candidate->needsBuild};
 		tier = candidate->tier;
 		priority = candidate->priority;
 		projectOrder = order;
-		if (tier == ProjectTier::DoraInit && priority == 0 && order == 0) break;
+		resultInScriptDir = inScriptDir;
+		if (tier == ProjectTier::DoraInit && priority == 0 && order == 0 && !inScriptDir) break;
 	}
 	return result;
 }

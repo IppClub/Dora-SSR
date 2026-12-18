@@ -981,7 +981,11 @@ setupEventHandlers = ->
 		\gslot "RepositoryImportRun", (file, root) ->
 			Director.systemScheduler\schedule once ->
 				return unless currentEntry and currentEntry.entryName == "RepositoryImporter"
-				project = Director\findProjectEntry(root or file)
+				project = Director\findProjectEntry(file, false, true) if file
+				project or= Director\findProjectEntry(root, true, true) if root
+				if project and project.needsBuild
+					project = Director\findProjectEntry project.root, false
+					project = nil if project?.kind ~= "dora"
 				return Log "Warn", "No runnable project entry was found. Build the project before running." unless project
 				allEntries.importRestoreIDE = false
 				allClear!
