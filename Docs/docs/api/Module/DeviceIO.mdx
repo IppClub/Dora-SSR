@@ -25,13 +25,17 @@ end)
 ```ts
 import { Capture } from "Dora";
 
-if (Capture) {
-  const [camera] = Capture.openVideo("default");
-  camera?.close();
-}
+const [camera] = Capture.openVideo("default");
+camera?.close();
 ```
 
-In Teal, check a local variable read from `Dora.Capture` with `if capture is CaptureAPI then`.
+```tl
+local capture = Dora.Capture
+local audio: capture.AudioSession = capture.openAudio()
+audio:close()
+```
+
+Native TypeScript and Teal projects can call these four modules directly. Web declarations omit them. Both targets support writable textures and `Controller.getIds()`.
 
 | Module | Contract |
 | --- | --- |

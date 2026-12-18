@@ -8,6 +8,7 @@
     "build": "node scripts/build-production.mjs",
     "build:agent-host": "node scripts/build-agent-host.mjs",
     "build:server": "go build -trimpath -o build/bin/dora-studio-server ./cmd/studio-server",
+    "test:declarations": "node scripts/verify-device-teal.mjs && node scripts/verify-typescript-resolution.mjs",
     "test:server": "go test -race ./...",
     "server": "go run ./cmd/studio-server",
     "invite:bootstrap": "go run ./cmd/issue-bootstrap-invite"

@@ -25,13 +25,17 @@ end)
 ```ts
 import { Capture } from "Dora";
 
-if (Capture) {
-  const [camera] = Capture.openVideo("default");
-  camera?.close();
-}
+const [camera] = Capture.openVideo("default");
+camera?.close();
 ```
 
-Teal 中可用 `if capture is CaptureAPI then` 检查从 `Dora.Capture` 读取的局部变量。
+```tl
+local capture = Dora.Capture
+local audio: capture.AudioSession = capture.openAudio()
+audio:close()
+```
+
+原生 TypeScript 和 Teal 项目可以直接调用这四个模块。Web 声明不包含它们。两个平台都支持可写纹理和手柄 ID 枚举。
 
 | 模块 | 使用方式 |
 | --- | --- |
