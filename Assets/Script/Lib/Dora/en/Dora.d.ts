@@ -2648,6 +2648,8 @@ export const enum ButtonName {
  * An interface for handling game controller inputs.
  */
 interface Controller {
+	/** IDs of the currently connected gamepads, in ascending order. */
+	getIds(): number[];
 	/** Controller name, or an empty string when missing. */
 	getName(controllerId: number): string;
 	/** Reported face button label (A, B, X, Y, cross, circle, square or triangle). An empty string means no label. Keep the original input binding. */
@@ -9855,6 +9857,7 @@ export {git as Git};
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
 
+// @native-device-io
 export namespace Crypto {
 	export function hmacSha256(this: void, key: string, bytes: string): string;
 }
@@ -9890,6 +9893,7 @@ export namespace Codec {
 	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
 	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
 }
+// @end-native-device-io
 
 } // module "Dora"
 

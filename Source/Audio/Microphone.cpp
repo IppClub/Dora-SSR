@@ -20,16 +20,34 @@ void Microphone::close() {
 	if (previous) SDL_DestroyAudioStream(previous);
 }
 
+void Microphone::stopAfterError() {
+	SDL_AudioStream* previous;
+	{
+		std::lock_guard lock(mutex);
+		previous = std::exchange(stream, nullptr);
+	}
+	if (previous) SDL_DestroyAudioStream(previous);
+}
+
 void Microphone::receiveAudio(void* userdata, SDL_AudioStream* stream, int additional, int total) {
 	DORA_UNUSED_PARAM(total);
 	if (additional <= 0) return;
 	auto& session = *static_cast<Microphone*>(userdata);
 	std::lock_guard lock(session.mutex);
-	if (session.status != State::Recording) return;
+	if (session.status != State::Recording) {
+		SDL_ClearAudioStream(stream);
+		return;
+	}
 	const auto length = static_cast<size_t>(additional);
 	if (length > session.capacity - session.data.size()) {
 		session.error = "capture buffer overrun";
 		session.status = State::Error;
+		session.data.clear();
+		SDL_ClearAudioStream(stream);
+		// SDL invokes this callback with the stream locked. Destroy it after the callback returns.
+		SharedAsyncThread.run([weak = session.weak_from_this()] {
+			if (auto self = weak.lock()) self->stopAfterError();
+		});
 		return;
 	}
 	const auto offset = session.data.size();
@@ -54,7 +72,7 @@ std::shared_ptr<Microphone> Microphone::open(int rate, int channels, std::string
 			static std::mutex audioOpenMutex;
 			std::lock_guard openLock(audioOpenMutex);
 			if (session->cancelled) return;
-			if (SDL_WasInit(SDL_INIT_AUDIO) || SDL_InitSubSystem(SDL_INIT_AUDIO)) {
+			if (SDL_WasInit(SDL_INIT_AUDIO)) {
 				SDL_AudioSpec desired{};
 				desired.format = SDL_AUDIO_S16LE;
 				desired.channels = channels;
@@ -85,6 +103,8 @@ std::shared_ptr<Microphone> Microphone::open(int rate, int channels, std::string
 					}
 				}
 				if (stream) SDL_DestroyAudioStream(stream);
+			} else {
+				SDL_SetError("audio subsystem unavailable");
 			}
 		}
 		{
@@ -125,8 +145,8 @@ Microphone::State Microphone::read(std::string& bytes) {
 
 std::vector<std::string> Microphone::devices(std::string& error) {
 	error.clear();
-	if (!SDL_WasInit(SDL_INIT_AUDIO) && !SDL_InitSubSystem(SDL_INIT_AUDIO)) {
-		error = SDL_GetError();
+	if (!SDL_WasInit(SDL_INIT_AUDIO)) {
+		error = "audio subsystem unavailable";
 		return {};
 	}
 	int count = 0;

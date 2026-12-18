@@ -16,6 +16,8 @@ namespace Dora
 	internal static partial class Native
 	{
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t keyboard_is_connected();
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t keyboard__is_key_down(int64_t name);
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t keyboard__is_key_up(int64_t name);
@@ -33,6 +35,10 @@ namespace Dora
 	/// </summary>
 	public static partial class Keyboard
 	{
+		public static bool IsConnected
+		{
+			get => Native.keyboard_is_connected() != 0;
+		}
 		/// <summary>
 		/// Checks whether a key is currently pressed.
 		/// </summary>

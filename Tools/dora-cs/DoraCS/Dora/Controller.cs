@@ -16,6 +16,18 @@ namespace Dora
 	internal static partial class Native
 	{
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t controller_get_ids();
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t controller_get_name(int32_t controllerId);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t controller_get_button_label(int32_t controllerId, int64_t name);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t controller_get_connection_state(int32_t controllerId);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t controller_get_battery_percent(int32_t controllerId);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t controller_vibrate(int32_t controllerId, float left, float right, double duration);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern void controller_set_virtual_gamepad_enabled(int32_t val);
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t controller_is_virtual_gamepad_enabled();
@@ -37,6 +49,30 @@ namespace Dora
 	/// </summary>
 	public static partial class Controller
 	{
+		public static int[] GetIds()
+		{
+			return Bridge.ToI32Array(Native.controller_get_ids());
+		}
+		public static string GetName(int controllerId)
+		{
+			return Bridge.ToString(Native.controller_get_name(controllerId));
+		}
+		public static string GetButtonLabel(int controllerId, string name)
+		{
+			return Bridge.ToString(Native.controller_get_button_label(controllerId, Bridge.FromString(name)));
+		}
+		public static string GetConnectionState(int controllerId)
+		{
+			return Bridge.ToString(Native.controller_get_connection_state(controllerId));
+		}
+		public static int GetBatteryPercent(int controllerId)
+		{
+			return Native.controller_get_battery_percent(controllerId);
+		}
+		public static bool Vibrate(int controllerId, float left, float right, double duration)
+		{
+			return Native.controller_vibrate(controllerId, left, right, duration) != 0;
+		}
 		/// <summary>
 		/// Whether keyboard input is exclusively routed to a virtual gamepad.
 		/// When enabled on desktop platforms, regular key and text input events are suppressed.

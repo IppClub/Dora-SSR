@@ -23,19 +23,30 @@ end)
 ```
 
 ```ts
-import { Capture, MotionSensor, Texture2D, Codec, Crypto } from "Dora";
+import { Capture } from "Dora";
+
+const [camera] = Capture.openVideo("default");
+camera?.close();
 ```
+
+```tl
+local capture = Dora.Capture
+local audio: capture.AudioSession = capture.openAudio()
+audio:close()
+```
+
+原生 TypeScript 和 Teal 项目可以直接调用这四个模块。Web 声明不包含它们。两个平台都支持可写纹理和手柄 ID 枚举。
 
 | 模块 | 使用方式 |
 | --- | --- |
 | `Dora.Crypto` | `hmacSha256(key, bytes)` 接受二进制字符串，返回 64 位小写十六进制摘要。 |
-| `Dora.Capture` | `audioDevices()` 枚举输入设备。`openAudio(rate?, channels?, name?)` 异步打开，默认 48 kHz、单声道、系统默认设备。支持请求 8000～192000 Hz、一或两个声道。设备无法提供指定格式时报告错误。每帧调用 `session:read()`，首个返回值区分 opening、recording、error 和 closed；第二个值在录音时为小端有符号 PCM16，在错误时为说明。立体声交错排列。超过两秒未消费会报告溢出。使用 `session:close()` 释放。 |
+| `Dora.Capture` | `audioDevices()` 枚举输入设备。`openAudio(rate?, channels?, name?)` 异步打开，默认 48 kHz、单声道、系统默认设备。支持请求 8000～192000 Hz、一或两个声道。设备无法提供指定格式时报告错误。每帧调用 `session:read()`，首个返回值区分 opening、recording、error 和 closed；第二个值在录音时为小端有符号 PCM16，在错误时为说明。立体声交错排列。超过两秒未读取时会停止采集并报告溢出。使用 `session:close()` 释放。 |
 | `Dora.Codec` | `decodeImage(pngBytes, callback)` 在工作线程解码，在逻辑线程交付 Texture2D 或 nil。单帧上限 8 MiB，每边不超过 4096 像素，总计不超过 4194304 像素。实时预览一次只提交一帧解码。 |
 | `Dora.Texture2D` | 用 `fromRgba(rgba, w, h)` 创建可更新纹理。仅这类纹理支持 `texture:update(rgba)`，需传入相同尺寸、逐行紧排的 RGBA8 数据。失败时返回 false。 |
 | `Dora.Codec` | `encodeJpeg(rgba, w, h, callback?)` 将 RGBA8 数据编码为 JPEG。 |
-| `Dora.MotionSensor` | `open("accelerometer" 或 "gyroscope")` 返回传感器或 nil 和原因。`session:read()` 返回 x、y、z 和 SDL 的微秒时间戳；设备未提供时间戳时可能为零。单位分别为 m/s²、rad/s。使用 `session:close()` 释放。 |
+| `Dora.MotionSensor` | `open("accelerometer" 或 "gyroscope")` 返回传感器或 nil 和原因。`session:read()` 返回 x、y、z 和以微秒为单位的时间戳字段。该字段目前总是零。单位分别为 m/s²、rad/s。使用 `session:close()` 释放。 |
 | `Dora.Codec` | `decodeQR(pixels, w, h, callback?)` 从灰度或 RGBA 像素读取首个有效二维码。 |
-| `Dora.Capture` | 用 `videoDevices()` 枚举设备。用 `openVideo(selector?)` 选择设备 ID、front、back 或 default（优先后置）。失败时返回 nil 和原因。`session:read()` 返回 RGBA、宽、高、微秒时间戳，或 nil 和状态。opening 和 running 可继续轮询。结束或出错时调用 `session:close()`。 |
+| `Dora.Capture` | 用 `videoDevices()` 枚举设备。用 `openVideo(selector?)` 选择设备 ID、front、back 或 default（优先后置）。失败时返回 nil 和原因。`session:read()` 返回 RGBA、宽、高、微秒时间戳，或 nil 和状态。opening 和 running 可继续轮询。相机断连时返回 `camera disconnected`。结束或出错时调用 `session:close()`。 |
 
 波形直接读取本地 PCM。发送入队与对端收到是两个不同状态，对端录音或回执可以验证实际送达。
 
@@ -60,3 +71,5 @@ fn poll(mic: &mut dora_ssr::AudioSession) -> Result<Option<Vec<u8>>, String> {
 ```
 
 C# 使用 `Codec.DecodeImageAsync`、`Codec.EncodeJpegAsync` 和 `Codec.DecodeQRAsync`，Rust 使用对应的蛇形命名方法。跨帧保留任务，等 `IsCompleted` 或 `is_completed()` 为真后再读 `Result` 或 `result()`。已完成任务返回 null 或 None 表示没有结果。释放任务会丢弃结果，后台计算可能继续执行。等待时请让逻辑线程继续运行。
+
+Rust 和 C# 也支持读取系统主题、设备类型、键鼠连接状态和手柄信息，并控制手柄振动。在 Rust 中用 `Controller::get_ids()` 枚举已连接手柄的编号，在 C# 中用 `Controller.GetIds()`。

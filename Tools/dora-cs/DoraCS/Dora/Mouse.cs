@@ -16,6 +16,8 @@ namespace Dora
 	internal static partial class Native
 	{
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t mouse_is_connected();
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int64_t mouse_get_position();
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int64_t mouse_get_delta();
@@ -41,6 +43,10 @@ namespace Dora
 	/// </summary>
 	public static partial class Mouse
 	{
+		public static bool IsConnected()
+		{
+			return Native.mouse_is_connected() != 0;
+		}
 		/// <summary>
 		/// The position of the mouse in the visible window.
 		/// You can use `Mouse::get_position() * App::get_device_pixel_ratio()` to get the coordinate in the game world.

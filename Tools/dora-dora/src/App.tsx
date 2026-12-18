@@ -18,6 +18,7 @@ import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
 import FileTree, { TreeDataType, TreeMenuEvent } from "./FileTree";
 import FileTabBar, { TabMenuEvent, TabStatus } from './FileTabBar';
 import Info from './Info';
+import { webDoraDeclaration } from '@dora-studio/compiler';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import { AlertColor, Button, Collapse, DialogActions, DialogContent, DialogContentText, InputAdornment, TextField, Container, Link, Typography, Checkbox, FormControlLabel, Tooltip, Stack, MenuItem } from '@mui/material';
@@ -703,7 +704,7 @@ const initializeMonacoDeclarations = () => {
 			monacoTypescript.typescriptDefaults.addExtraLib(lua.content, toTypeScriptFileName(lua.fullPath));
 		}
 		if (dora.success) {
-			monacoTypescript.typescriptDefaults.addExtraLib(dora.content, toTypeScriptFileName(dora.fullPath));
+			monacoTypescript.typescriptDefaults.addExtraLib(Info.platform === "Web" ? webDoraDeclaration(dora.content) : dora.content, toTypeScriptFileName(dora.fullPath));
 		}
 	}).catch(() => {
 		// Declaration loading must not prevent the editor itself from mounting.
