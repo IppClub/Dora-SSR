@@ -914,7 +914,8 @@ PackedFloat64Array GLTFDocument::_decode_accessor_as_float64s(const Ref<GLTFStat
 PackedInt32Array GLTFDocument::_decode_accessor_as_int32s(const Ref<GLTFState> p_gltf_state, GLTFAccessorIndex p_accessor_index, const PackedInt32Array &p_packed_vertex_ids) {
 	ERR_FAIL_INDEX_V(p_accessor_index, p_gltf_state->accessors.size(), PackedInt32Array());
 	Ref<GLTFAccessor> accessor = p_gltf_state->accessors[p_accessor_index];
-	PackedInt32Array numbers = accessor->decode_as_int32s(p_gltf_state);
+	const auto *decoded = decoded_mesh_indices.getptr(p_accessor_index);
+	PackedInt32Array numbers = decoded ? *decoded : accessor->decode_as_int32s(p_gltf_state);
 	if (p_packed_vertex_ids.is_empty()) {
 		return numbers;
 	}
@@ -934,7 +935,8 @@ PackedVector2Array GLTFDocument::_decode_accessor_as_vec2(const Ref<GLTFState> p
 PackedVector3Array GLTFDocument::_decode_accessor_as_vec3(const Ref<GLTFState> p_gltf_state, GLTFAccessorIndex p_accessor_index, const PackedInt32Array &p_packed_vertex_ids) {
 	ERR_FAIL_INDEX_V(p_accessor_index, p_gltf_state->accessors.size(), PackedVector3Array());
 	Ref<GLTFAccessor> accessor = p_gltf_state->accessors[p_accessor_index];
-	PackedVector3Array vectors = accessor->decode_as_vector3s(p_gltf_state);
+	const auto *decoded = decoded_mesh_vectors.getptr(p_accessor_index);
+	PackedVector3Array vectors = decoded ? *decoded : accessor->decode_as_vector3s(p_gltf_state);
 	if (p_packed_vertex_ids.is_empty()) {
 		return vectors;
 	}
@@ -6673,7 +6675,7 @@ void GLTFDocument::_convert_animation(Ref<GLTFState> p_state, AnimationPlayer *p
 	}
 }
 
-Error GLTFDocument::_parse(Ref<GLTFState> p_state, const String &p_path, Ref<FileAccess> p_file) {
+Error GLTFDocument::_parse(Ref<GLTFState> p_state, const String &p_path, Ref<FileAccess> p_file, bool p_defer_meshes) {
 	Error err;
 	if (p_file.is_null()) {
 		return FAILED;
@@ -6713,7 +6715,7 @@ Error GLTFDocument::_parse(Ref<GLTFState> p_state, const String &p_path, Ref<Fil
 		}
 	}
 
-	err = _parse_gltf_state(p_state, p_path);
+	err = p_defer_meshes ? _parse_before_meshes(p_state, p_path) : _parse_gltf_state(p_state, p_path);
 	ERR_FAIL_COND_V(err != OK, err);
 
 	return OK;
@@ -7104,6 +7106,11 @@ Error GLTFDocument::_parse_asset_header(Ref<GLTFState> p_state) {
 }
 
 Error GLTFDocument::_parse_gltf_state(Ref<GLTFState> p_state, const String &p_search_path) {
+	const Error err = _parse_before_meshes(p_state, p_search_path);
+	return err == OK ? _parse_from_meshes(p_state) : err;
+}
+
+Error GLTFDocument::_parse_before_meshes(Ref<GLTFState> p_state, const String &p_search_path) {
 	Error err;
 
 	/* PARSE BUFFERS */
@@ -7168,9 +7175,14 @@ Error GLTFDocument::_parse_gltf_state(Ref<GLTFState> p_state, const String &p_se
 	/* ASSIGN SCENE NODE NAMES */
 	// This must be run AFTER determining skeletons, and BEFORE parsing animations.
 	_assign_node_names(p_state);
+	return OK;
+}
 
+Error GLTFDocument::_parse_from_meshes(Ref<GLTFState> p_state) {
 	/* PARSE MESHES (we have enough info now) */
-	err = _parse_meshes(p_state);
+	Error err = _parse_meshes(p_state);
+	decoded_mesh_indices.clear();
+	decoded_mesh_vectors.clear();
 	ERR_FAIL_COND_V(err != OK, ERR_PARSE_ERROR);
 
 	/* PARSE LIGHTS */
@@ -7334,6 +7346,10 @@ Error GLTFDocument::append_from_buffer(const PackedByteArray &p_bytes, const Str
 }
 
 Error GLTFDocument::append_from_file(const String &p_path, Ref<GLTFState> p_state, uint32_t p_flags, const String &p_base_path) {
+	return _append_from_file(p_path, p_state, p_flags, p_base_path, false);
+}
+
+Error GLTFDocument::_append_from_file(const String &p_path, Ref<GLTFState> p_state, uint32_t p_flags, const String &p_base_path, bool p_defer_meshes) {
 	ERR_FAIL_COND_V(p_state.is_null(), ERR_INVALID_PARAMETER);
 	// TODO Add missing texture and missing .bin file paths to r_missing_deps 2021-09-10 fire
 	p_state->set_filename(p_path.get_file().get_basename());
@@ -7351,14 +7367,73 @@ Error GLTFDocument::append_from_file(const String &p_path, Ref<GLTFState> p_stat
 		base_path = p_path.get_base_dir();
 	}
 	p_state->set_base_path(base_path);
-	err = _parse(p_state, base_path, file);
+	err = _parse(p_state, base_path, file, p_defer_meshes);
 	ERR_FAIL_COND_V(err != OK, err);
+	return p_defer_meshes ? OK : _post_parse(p_state);
+}
+
+Error GLTFDocument::_post_parse(Ref<GLTFState> p_state) {
 	for (Ref<GLTFDocumentExtension> ext : document_extensions) {
 		ERR_CONTINUE(ext.is_null());
-		err = ext->import_post_parse(p_state);
+		const Error err = ext->import_post_parse(p_state);
 		ERR_FAIL_COND_V(err != OK, err);
 	}
 	return OK;
+}
+
+Error GLTFDocument::begin_file_mesh_decode(const String &p_path, Ref<GLTFState> p_state, Vector<MeshDecode> &r_jobs) {
+	const Error err = _append_from_file(p_path, p_state, 0, String(), true);
+	if (err != OK) return err;
+	constexpr uint64_t max_prefetched_bytes = 64 * 1024 * 1024;
+	constexpr uint64_t min_elements = 1024;
+	uint64_t remaining = max_prefetched_bytes;
+	HashSet<GLTFAccessorIndex> seen_indices, seen_vectors;
+	const auto enqueue = [&](const Variant &value, bool indices) {
+		const int64_t accessor = value;
+		if (value.get_type() != Variant::INT && value.get_type() != Variant::FLOAT) return;
+		if (accessor < 0 || accessor >= p_state->accessors.size()) return;
+		auto &seen = indices ? seen_indices : seen_vectors;
+		if (seen.has(accessor)) return;
+		const auto &source = p_state->accessors[accessor];
+		const uint64_t count = source->get_count();
+		const uint64_t element_bytes = indices ? sizeof(int32_t) : sizeof(Vector3);
+		if (count < min_elements || count > remaining / element_bytes) return;
+		seen.insert(accessor);
+		remaining -= count * element_bytes;
+		r_jobs.push_back({ GLTFAccessorIndex(accessor), indices, Variant() });
+	};
+	const Array meshes = p_state->json.get("meshes", Array());
+	for (const Dictionary mesh : meshes) {
+		const Array primitives = mesh.get("primitives", Array());
+		for (const Dictionary primitive : primitives) {
+			const Dictionary attributes = primitive.get("attributes", Dictionary());
+			enqueue(attributes.get("POSITION", Variant()), false);
+			enqueue(attributes.get("NORMAL", Variant()), false);
+			enqueue(primitive.get("indices", Variant()), true);
+		}
+	}
+	return OK;
+}
+
+void GLTFDocument::decode_mesh_accessor(const Ref<GLTFState> &p_state, MeshDecode &r_job) {
+	const auto &accessor = p_state->accessors[r_job.accessor];
+	if (r_job.indices) {
+		r_job.values = accessor->decode_as_int32s(p_state);
+	} else {
+		r_job.values = accessor->decode_as_vector3s(p_state);
+	}
+}
+
+Error GLTFDocument::finish_file_mesh_decode(Ref<GLTFState> p_state, const Vector<MeshDecode> &p_jobs) {
+	for (const auto &job : p_jobs) {
+		if (job.indices) {
+			decoded_mesh_indices.insert(job.accessor, job.values);
+		} else {
+			decoded_mesh_vectors.insert(job.accessor, job.values);
+		}
+	}
+	const Error err = _parse_from_meshes(p_state);
+	return err == OK ? _post_parse(p_state) : err;
 }
 
 Error GLTFDocument::_parse_gltf_extensions(Ref<GLTFState> p_state) {

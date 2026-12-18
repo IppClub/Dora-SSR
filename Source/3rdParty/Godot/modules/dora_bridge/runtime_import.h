@@ -8,6 +8,7 @@
 #include "core/io/json.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_saver.h"
+#include "drivers/png/image_loader_png.h"
 #include "scene/resources/audio_stream_wav.h"
 #include "scene/resources/font.h"
 #include "scene/resources/compressed_texture.h"
@@ -52,17 +53,14 @@ inline bool is_image_asset(const String &ext) {
 			ext == "svg" || ext == "bmp" || ext == "tga";
 }
 
-inline Error save_imported_texture(const String &source, const String &output, bool mipmaps) {
-	Ref<Image> image;
-	image.instantiate();
-	Error error = ImageLoader::load_image(source, image);
-	if (error != OK) return error;
+inline Error encode_imported_texture(const Ref<Image> &image, const String &source, const String &output, bool mipmaps) {
 	if (image->is_empty() || image->get_width() > UINT16_MAX || image->get_height() > UINT16_MAX) return ERR_INVALID_DATA;
 	if (mipmaps) {
-		error = image->generate_mipmaps();
+		const Error error = image->generate_mipmaps();
 		if (error != OK) return error;
 	}
 
+	Error error;
 	Ref<FileAccess> file = FileAccess::open(output, FileAccess::WRITE, &error);
 	if (file.is_null()) return error;
 	// Use the same GST2 container as Godot's texture importer so typed resource
@@ -84,7 +82,7 @@ inline Error save_imported_texture(const String &source, const String &output, b
 	for (int level = 0; level <= image->get_mipmap_count(); ++level) {
 		const bool reuse_png = level == 0 && !mipmaps && source.get_extension().to_lower() == "png";
 		const auto png = reuse_png ? FileAccess::get_file_as_bytes(source) :
-				Image::png_packer(level == 0 ? image : image->get_image_from_mipmap(level));
+				ImageLoaderPNG::lossless_pack_png_fast(level == 0 ? image : image->get_image_from_mipmap(level));
 		if (png.is_empty() || !file->store_32(png.size() + (reuse_png ? 4 : 0))) return ERR_FILE_CANT_WRITE;
 		// Godot's PNG packer prepends this marker to the original PNG stream.
 		if (reuse_png && !file->store_buffer(reinterpret_cast<const uint8_t *>("PNG "), 4)) return ERR_FILE_CANT_WRITE;
@@ -93,7 +91,14 @@ inline Error save_imported_texture(const String &source, const String &output, b
 	return OK;
 }
 
-inline const char *convert(const char *project, const char *file, const char *options, bool persist_uid = true) {
+struct PreparedModel {
+	Ref<GLTFDocument> document;
+	Ref<GLTFState> state;
+	Vector<GLTFDocument::MeshDecode> decoded;
+};
+
+inline const char *convert(const char *project, const char *file, const char *options, bool persist_uid = true,
+		const String &encoded_texture = String(), const PreparedModel *prepared_model = nullptr) {
 	const String source = String::utf8(file ? file : "");
 	std::error_code error;
 	const auto root = std::filesystem::canonical(std::filesystem::u8path(project), error);
@@ -241,16 +246,31 @@ inline const char *convert(const char *project, const char *file, const char *op
 		imported = importer->import(uid, local, temporary, parameters, &variants, &generated, &details);
 		type = importer->get_resource_type();
 	} else if (image) {
-		imported = save_imported_texture(local, temporary + ".ctex", settings["mipmaps"]);
+		if (encoded_texture.is_empty()) {
+			Ref<Image> pixels;
+			pixels.instantiate();
+			imported = ImageLoader::load_image(local, pixels);
+			if (imported == OK) {
+				imported = encode_imported_texture(pixels, local, temporary + ".ctex", settings["mipmaps"]);
+			}
+		} else {
+			imported = DirAccess::rename_absolute(encoded_texture, temporary + ".ctex");
+		}
 		type = "CompressedTexture2D";
 	} else {
 		if (model) {
 			Ref<GLTFDocument> document;
-			document.instantiate();
 			Ref<GLTFState> state;
-			state.instantiate();
-			state->set_handle_binary_image(GLTFState::HANDLE_BINARY_EMBED_AS_UNCOMPRESSED);
-			imported = document->append_from_file(local, state);
+			if (prepared_model) {
+				document = prepared_model->document;
+				state = prepared_model->state;
+				imported = document->finish_file_mesh_decode(state, prepared_model->decoded);
+			} else {
+				document.instantiate();
+				state.instantiate();
+				state->set_handle_binary_image(GLTFState::HANDLE_BINARY_EMBED_AS_UNCOMPRESSED);
+				imported = document->append_from_file(local, state);
+			}
 			if (imported == OK) {
 				Node *scene = document->generate_scene(state);
 				if (scene) {

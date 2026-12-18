@@ -6,8 +6,10 @@
 #include "scene/resources/resource_format_text.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <deque>
 #include <fstream>
 #include <future>
 #include <iomanip>
@@ -102,6 +104,13 @@ inline bool has_import_outputs(const fs::path &source, const ConfigFile &metadat
 }
 
 struct ProjectImport {
+	struct TextureEncoding {
+		size_t asset;
+		String output;
+		Error decode_error;
+		std::future<Error> encoding;
+	};
+
 	std::string request;
 	fs::path source, prepared, staging, marker;
 	String digest;
@@ -112,6 +121,11 @@ struct ProjectImport {
 	std::vector<String> skipped_formats;
 	std::atomic<bool> cancelled{false};
 	std::future<String> planning;
+	std::deque<TextureEncoding> textures;
+	std::unique_ptr<PreparedModel> model;
+	std::array<std::future<void>, 2> mesh_workers;
+	size_t texture_scan = 0;
+	String conversion_error;
 	bool owned = false;
 	bool cached = false;
 	bool runtime_start = false;
@@ -127,10 +141,92 @@ struct ProjectImport {
 			cancelled = true;
 			planning.wait();
 		}
+		wait_for_workers();
 		if (!staging.empty()) {
 			std::error_code error;
 			fs::remove_all(staging, error);
 		}
+	}
+
+	void wait_for_workers() const {
+		for (const auto &texture : textures) {
+			if (texture.encoding.valid()) texture.encoding.wait();
+		}
+		for (const auto &worker : mesh_workers) {
+			if (worker.valid()) worker.wait();
+		}
+	}
+
+	static bool texture_ready(const TextureEncoding &texture) {
+		return !texture.encoding.valid() || texture.encoding.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+	}
+
+	bool mesh_ready() const {
+		return std::all_of(mesh_workers.begin(), mesh_workers.end(), [](const auto &worker) {
+			return !worker.valid() || worker.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+		});
+	}
+
+	bool workers_ready() const {
+		return std::all_of(textures.begin(), textures.end(), texture_ready) && mesh_ready();
+	}
+
+	String queue_mesh_decode() {
+#ifndef WEB_ENABLED
+		const auto &asset = assets[next];
+		if (model || !asset.model || resource_path(asset.relative.extension()).to_lower() != ".glb") return {};
+		// Models are last. All preceding texture jobs have been collected before
+		// starting mesh workers, so both phases share the same concurrency limit.
+		model = std::make_unique<PreparedModel>();
+		model->document.instantiate();
+		model->state.instantiate();
+		model->state->set_handle_binary_image(GLTFState::HANDLE_BINARY_EMBED_AS_UNCOMPRESSED);
+		const String path = "res://" + resource_path(asset.relative);
+		const Error error = model->document->begin_file_mesh_decode(path, model->state, model->decoded);
+		if (error != OK) return vformat("Godot model preparation failed (%d): %s", error, path);
+		const int64_t count = model->decoded.size();
+		if (count == 0) return {};
+		auto *jobs = model->decoded.ptrw();
+		const int64_t lanes = std::min<int64_t>(mesh_workers.size(), count);
+		for (int64_t lane = 0; lane < lanes; ++lane) {
+			mesh_workers[lane] = std::async(std::launch::async, [state = model->state, jobs, count, lane, lanes] {
+				for (int64_t i = lane; i < count; i += lanes) {
+					GLTFDocument::decode_mesh_accessor(state, jobs[i]);
+				}
+			});
+		}
+#endif
+		return {};
+	}
+
+	void queue_texture() {
+#ifndef WEB_ENABLED
+		// Limit in-flight images (including completed jobs) to bound memory and
+		// keep the cache publisher from falling behind the encoders.
+		constexpr size_t max_queued_textures = 2;
+		if (textures.size() >= max_queued_textures) return;
+		texture_scan = std::max(texture_scan, next);
+		while (texture_scan < assets.size()) {
+			const size_t index = texture_scan++;
+			const auto &asset = assets[index];
+			if (!asset.cached_output.is_empty() || !is_image_asset(resource_path(asset.relative.extension()).trim_prefix(".").to_lower())) continue;
+			const String source_path = resource_path(staging / asset.relative);
+			const String output = resource_path(staging / ".godot") + "/dora-encoding-" + itos(int64_t(index)) + ".ctex";
+			Ref<Image> pixels;
+			pixels.instantiate();
+			const Error error = ImageLoader::load_image(source_path, pixels);
+			auto &job = textures.emplace_back(TextureEncoding{ index, output, error, {} });
+			if (error == OK) {
+				const bool mipmaps = asset.settings.get("mipmaps", false);
+				// The worker owns the decoded image and only accesses absolute paths.
+				// Godot resource metadata and UIDs are published on the import thread.
+				job.encoding = std::async(std::launch::async, [pixels, source_path, output, mipmaps] {
+					return encode_imported_texture(pixels, source_path, output, mipmaps);
+				});
+			}
+			return;
+		}
+#endif
 	}
 
 	bool load_cached_metadata(const fs::path &sidecar, ConfigFile &metadata) const {
@@ -470,7 +566,20 @@ struct ProjectImport {
 		Dictionary options;
 		options["settings"] = asset.settings;
 		const auto encoded = JSON::stringify(options).utf8();
-		const char *converted = convert(staging.u8string().c_str(), destination.utf8().get_data(), encoded.get_data(), false);
+		String encoded_texture;
+		if (!textures.empty() && textures.front().asset == next) {
+			auto &texture = textures.front();
+			const Error error = texture.encoding.valid() ? texture.encoding.get() : texture.decode_error;
+			if (error != OK) return vformat("Godot texture encoding failed (%d): %s", error, destination);
+			encoded_texture = texture.output;
+			textures.pop_front();
+		}
+		for (auto &worker : mesh_workers) {
+			if (worker.valid()) worker.get();
+		}
+		const char *converted = convert(staging.u8string().c_str(), destination.utf8().get_data(), encoded.get_data(), false, encoded_texture, model.get());
+		model.reset();
+		if (!encoded_texture.is_empty()) DirAccess::remove_absolute(encoded_texture);
 		const Dictionary response = JSON::parse_string(String::utf8(converted));
 		if (!bool(response["success"])) return response["message"];
 		if (String(response["status"]) == "imported") ++imported;
@@ -547,6 +656,7 @@ inline std::unique_ptr<ProjectImport> project_import;
 template <class Runtime>
 inline void cancel_project_import(Runtime &runtime) {
 	if (!project_import) return;
+	project_import->wait_for_workers();
 	if (project_import->loaded) DoraGodotProject::unload(runtime.instance);
 	project_import.reset();
 }
@@ -560,9 +670,10 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 	if (action == "cancel") {
 		if (project_import) {
 			project_import->cancelled = true;
-			if (project_import->planning.valid() &&
-					project_import->planning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
-				// The planner owns its data until the worker returns.
+			if ((project_import->planning.valid() &&
+						project_import->planning.wait_for(std::chrono::seconds(0)) != std::future_status::ready) ||
+					!project_import->workers_ready()) {
+				// Keep staging and the runtime alive until their workers return.
 				Dictionary value;
 				value["status"] = "pending";
 				result = JSON::stringify(value).utf8().get_data();
@@ -598,6 +709,10 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 		cancel_project_import(runtime);
 		return response;
 	};
+	if (!job.conversion_error.is_empty()) {
+		if (!job.workers_ready()) return job.progress();
+		return finish(job.conversion_error);
+	}
 	if (!job.loaded) {
 		String error;
 		if (job.planning.valid()) {
@@ -621,8 +736,20 @@ inline const char *import_project(Runtime &runtime, const DoraGodotConfig *confi
 	}
 	const auto deadline = ImportClock::now() + std::chrono::milliseconds(6);
 	while (job.next < job.assets.size()) {
+		if (sliced) {
+			job.queue_texture();
+			const String model_error = job.queue_mesh_decode();
+			if (!model_error.is_empty()) return finish(model_error);
+			if (!job.mesh_ready()) return job.progress();
+			if (!job.textures.empty() && job.textures.front().asset == job.next &&
+					!ProjectImport::texture_ready(job.textures.front())) return job.progress();
+		}
 		const auto error = job.convert_next();
-		if (!error.is_empty()) return finish(error);
+		if (!error.is_empty()) {
+			job.conversion_error = error;
+			if (!job.workers_ready()) return job.progress();
+			return finish(error);
+		}
 		if (sliced && ImportClock::now() >= deadline) return job.progress();
 	}
 	if (job.needs_uid_cache() && ResourceUID::get_singleton()->save_to_cache() != OK) return finish("Cannot persist imported resource UID cache");
