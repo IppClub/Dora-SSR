@@ -288,6 +288,20 @@ static std::vector<std::string> web_ide_hosts() {
 	return hosts;
 }
 
+// The listener can start before DHCP completes. Refresh per worker so that
+// loading a page with many assets does not enumerate interfaces per request.
+static const std::vector<std::string>& current_web_ide_hosts() {
+	using Clock = std::chrono::steady_clock;
+	static thread_local std::vector<std::string> hosts;
+	static thread_local Clock::time_point refresh;
+	const auto now = Clock::now();
+	if (hosts.empty() || now >= refresh) {
+		hosts = web_ide_hosts();
+		refresh = now + std::chrono::seconds(1);
+	}
+	return hosts;
+}
+
 static HttpPolicy::Access web_request_access(const DoraXrtHttpHeaderView* headers, size_t count,
 	unsigned listenerPort, unsigned pagePort, const std::vector<std::string>& hosts, bool loopbackPeer = false) {
 	std::string_view host;
@@ -362,7 +376,7 @@ public:
 		events.onAuthorize = [](void* owner, DoraXrtWebSocketConnection* connection, const char* target, const DoraXrtHttpHeaderView* headers, size_t count) -> int {
 			auto self = r_cast<WebSocketServer*>(owner);
 			if (!self->_owner) return 403;
-			auto access = web_request_access(headers, count, self->_port, self->_owner->_httpPort, self->_owner->_webAllowedHosts, DoraXrtWebSocketIsLoopback(connection));
+			auto access = web_request_access(headers, count, self->_port, self->_owner->_httpPort, current_web_ide_hosts(), DoraXrtWebSocketIsLoopback(connection));
 			if (access == HttpPolicy::Access::Denied) return 403;
 			if (access == HttpPolicy::Access::Local) return 0;
 			return self->_owner->isWebSocketAuthorized(target ? target : "/"s) ? 0 : 401;
@@ -1229,7 +1243,6 @@ static RangeParseResult parse_byte_range(const HttpServer::Request& request, siz
 bool HttpServer::start(int port) {
 	if (_server) return false;
 	_httpPort = port;
-	_webAllowedHosts = web_ide_hosts();
 	DoraXrtHttpServerEvents events{};
 	// Scheduled routes may wait for further HTTP requests (compiler startup,
 	// polling and results). Keep that wait off XRT's network worker.
@@ -1253,7 +1266,7 @@ bool HttpServer::start(int port) {
 		if (std::none_of(self->_files.begin(), self->_files.end(), [&](const auto& route) { return route_matches(route.pattern, path); })) return 0;
 		auto contentType = DoraXrtHttpServerRequestHeader(nativeRequest, "Content-Type");
 		if (!contentType || !starts_with_ignore_ascii_case(contentType, "multipart/form-data"sv)) return 400;
-		auto access = web_request_access(nativeRequest->headers, nativeRequest->headerCount, self->_httpPort, self->_httpPort, self->_webAllowedHosts, nativeRequest->loopbackPeer);
+		auto access = web_request_access(nativeRequest->headers, nativeRequest->headerCount, self->_httpPort, self->_httpPort, current_web_ide_hosts(), nativeRequest->loopbackPeer);
 		if (access == HttpPolicy::Access::Denied) return 403;
 		auto request = make_request(nativeRequest, access);
 		auto origin = find_header(request, "Origin"_slice);
@@ -1265,7 +1278,7 @@ bool HttpServer::start(int port) {
 	events.onRequest = [](void* owner, const DoraXrtHttpServerRequest* nativeRequest, DoraXrtHttpServerResponse* nativeResponse) -> int {
 		auto self = r_cast<HttpServer*>(owner);
 		const auto requestGeneration = self->_generation.load(std::memory_order_acquire);
-		auto access = web_request_access(nativeRequest->headers, nativeRequest->headerCount, self->_httpPort, self->_httpPort, self->_webAllowedHosts, nativeRequest->loopbackPeer);
+		auto access = web_request_access(nativeRequest->headers, nativeRequest->headerCount, self->_httpPort, self->_httpPort, current_web_ide_hosts(), nativeRequest->loopbackPeer);
 		if (access == HttpPolicy::Access::Denied) {
 			set_response(nativeResponse, 403, R"({"success":false,"message":"request host or origin is not allowed"})"s, "application/json"s);
 			return true;

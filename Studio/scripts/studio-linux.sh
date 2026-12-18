@@ -88,6 +88,7 @@ install_package() {
 		trap 'rm -rf -- "$stage"' RETURN
 		cp -a "$PACKAGE_ROOT/bin" "$PACKAGE_ROOT/web" "$PACKAGE_ROOT/agent-support" "$PACKAGE_ROOT/agent-engine" "$PACKAGE_ROOT/runtime" "$PACKAGE_ROOT/deployment" "$PACKAGE_ROOT/manifest.env" "$stage/"
 		chmod 0755 "$stage/bin/dora-studio-server"
+		chmod 0755 "$stage"
 		mv "$stage" "$release"
 		trap - RETURN
 	elif ! cmp -s "$PACKAGE_ROOT/manifest.env" "$release/manifest.env"; then

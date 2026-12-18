@@ -2040,6 +2040,7 @@ DORA_EXPORT float math_tan(float v) { return std::tan(v); }
 #include "Dora/WorkBookWasm.hpp"
 #include "Dora/WorkSheetWasm.hpp"
 #include "Dora/nvgWasm.hpp"
+#include "Wasm/DeviceIO.hpp"
 
 NS_DORA_BEGIN
 
@@ -2158,6 +2159,7 @@ static void linkAutoModule(wasm3::module3& mod) {
 }
 
 static void linkDoraModule(wasm3::module3& mod) {
+	linkDeviceIO(mod);
 	linkAutoModule(mod);
 
 	mod.link_optional("*", "str_new", str_new);
@@ -2705,6 +2707,7 @@ void WasmRuntime::clear() {
 }
 
 void WasmInstance::clear() {
+	DeviceIO::clear(this);
 	_callFunc = nullptr;
 	_derefFunc = nullptr;
 	_runtime = nullptr;

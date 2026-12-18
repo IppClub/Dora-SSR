@@ -38,6 +38,8 @@ public:
 	PROPERTY_READONLY(uint64_t, Flags);
 	PROPERTY_READONLY_CLASS(uint64_t, StorageSize);
 	PROPERTY_READONLY_CLASS(uint32_t, Count);
+	static Texture2D* fromRgba(const char* bytes, size_t size, uint16_t width, uint16_t height);
+	bool update(const char* bytes, size_t size);
 	virtual ~Texture2D();
 	CREATE_FUNC_NOT_NULL(Texture2D);
 
@@ -46,6 +48,7 @@ protected:
 	bgfx::TextureHandle _handle;
 
 private:
+	bool _mutableRgba = false;
 	uint64_t _flags;
 	bgfx::TextureInfo _info;
 	static uint64_t _storageSize;
@@ -61,6 +64,7 @@ public:
 	Texture2D* get(String filename);
 	/** @brief support format .jpg .png .dds .pvr .ktx */
 	Texture2D* load(String filename);
+	void decodeAsync(std::string bytes, const std::function<void(Texture2D*)>& handler);
 	void loadAsync(String filename, const std::function<void(Texture2D*)>& handler);
 	void loadAsyncWithDiagnostic(String filename, const std::function<void(Texture2D*, LoadError)>& handler);
 	bool unload(Texture2D* texture);

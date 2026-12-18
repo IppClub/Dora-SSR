@@ -216,3 +216,11 @@ updateIMEPosHint: function(self: Keyboard, winPos: Vec2)
 | Parameter | Type | Description |
 | --- | --- | --- |
 | winPos | Vec2 | The position of the keyboard window. |
+
+## Keyboard.connected
+
+```ts
+readonly connected: boolean;
+```
+
+Whether SDL reports a keyboard. Updated on hotplug. A false value does not rule out synthesized events.

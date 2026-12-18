@@ -4,6 +4,9 @@ local type Vec2 = require("Vec2Type")
 local record Mouse
 	userdata
 
+	-- Whether SDL reports a mouse. Updated on hotplug. A false value does not rule out synthesized events.
+	const connected: boolean
+
 	-- The position of the mouse in the visible window's logical coordinate system, with the origin at the top-left.
 	-- For a 2D scene, map it to `View.size`, apply the inverse Camera2D transform, and then call `node:convertToNodeSpace()`.
 	-- Camera zoom must be divided rather than multiplied. For 3D node transforms or custom projections, use `node:onMouseMove()` and read `touch.location` instead.

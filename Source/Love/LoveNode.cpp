@@ -28,6 +28,9 @@ SOFTWARE. */
 
 #include "Basic/Application.h"
 #include "Basic/Content.h"
+#if !BX_PLATFORM_EMSCRIPTEN
+#include "Http/XrtNetwork.h"
+#endif
 #include "Basic/Director.h"
 #include "Audio/Audio.h"
 #include "Cache/FontCache.h"
@@ -1684,24 +1687,27 @@ std::string maskLoveShaderInactiveStage(std::string_view source, bool vertex)
 	{
 		const std::size_t lineEnd = masked.find('\n', lineStart);
 		const std::size_t end = lineEnd == std::string::npos ? masked.size() : lineEnd;
+		static const std::regex stagePattern(R"(^\s*#\s*(?:ifdef\s+|if\s+defined\s*\(\s*)(VERTEX|PIXEL)\s*\)?\s*$)");
+		static const std::regex elsePattern(R"(^\s*#\s*else\s*$)");
+		static const std::regex endifPattern(R"(^\s*#\s*endif\s*$)");
 		const std::string line = masked.substr(lineStart, end - lineStart);
 		std::smatch match;
 		bool directive = false;
 		if (std::regex_match(line, match,
-				std::regex(R"(^\s*#\s*(?:ifdef\s+|if\s+defined\s*\(\s*)(VERTEX|PIXEL)\s*\)?\s*$)")))
+				stagePattern))
 		{
 			const bool condition = match[1].str() == "VERTEX" ? vertex : !vertex;
 			stack.push_back({active, condition});
 			active = active && condition;
 			directive = true;
 		}
-		else if (std::regex_match(line, std::regex(R"(^\s*#\s*else\s*$)")) && !stack.empty())
+		else if (std::regex_match(line, elsePattern) && !stack.empty())
 		{
 			const auto &conditional = stack.back();
 			active = conditional.parentActive && !conditional.condition;
 			directive = true;
 		}
-		else if (std::regex_match(line, std::regex(R"(^\s*#\s*endif\s*$)")) && !stack.empty())
+		else if (std::regex_match(line, endifPattern) && !stack.empty())
 		{
 			active = stack.back().parentActive;
 			stack.pop_back();
@@ -3119,10 +3125,12 @@ bool translateLoveShaderStage(std::string_view source, bool vertex,
 		return false;
 	}
 	// `texture` is a legal and very common Love effect parameter name, but it is
-	// a reserved token in the HLSL emitted by bgfx shaderc. Rename the identifier
-	// before cross-compilation while preserving texture2D and other longer names.
-	if (!vertex)
-		body = std::regex_replace(body, std::regex(R"(\btexture\b(?!\s*\())"), "loveTexture");
+	// a reserved token in the HLSL emitted by bgfx shaderc, and GLSL ES has no
+	// texture2D so bgfx's GLES output turns `texture2D(texture, uv)` into
+	// `texture(texture, uv)` -- a call through a sampler variable. Rename the
+	// identifier in BOTH stages (Love compiles the file twice, with and without
+	// VERTEX defined) while preserving texture2D and other longer names.
+	body = std::regex_replace(body, std::regex(R"(\btexture\b(?!\s*\())"), "loveTexture");
 	translated.uniforms.clear();
 	translated.attributes.clear();
 	translated.warnings.clear();
@@ -3902,6 +3910,11 @@ vec4 loveInstanceAttribute(vec4 vertexValue, float selector,
 			+ customVaryingStreams + "\n" + std::string(common)
 			+ varyingTexCoordMacro + pixelCommon + mainSamplerDeclaration + declarations
 			+ constructorHelpers
+			// shaderc evaluates user conditionals before the GLSL compiler supplies
+			// its built-ins. ES 3.0 and later guarantee highp fragment floats.
+			+ "#if BGFX_SHADER_LANGUAGE_GLSL >= 300 && !defined(GL_FRAGMENT_PRECISION_HIGH)\n"
+			  "#define GL_FRAGMENT_PRECISION_HIGH 1\n"
+			  "#endif\n"
 			+ "#define PIXEL 1\n#line 1\n" + body
 			+ (custom
 				? "\n#line 100000\n" + customMain
@@ -4287,21 +4300,58 @@ bool buildLoveShaderVaryingDefinition(const LoveShaderVaryingMap &varyings,
 	return true;
 }
 
+static std::string loveCacheDigest(const void *data, std::size_t size)
+{
+#if !BX_PLATFORM_EMSCRIPTEN
+	char hash[65];
+	if (DoraXrtSha256Hex(data, size, hash)) return hash;
+#endif
+	return {};
+}
+
+static std::string loveShaderCachePath(ShaderStage stage, String varyingDefinition, String source)
+{
+	if (SharedContent.getWritablePath().empty()) return {};
+	const auto key = fmt::format("v1:{}:{}:{}:{}:{}{}", static_cast<int>(bgfx::getRendererType()),
+		static_cast<int>(stage), bgfx::getCaps()->supported, varyingDefinition.size(),
+		varyingDefinition.toString(), source.toString());
+	const auto digest = loveCacheDigest(key.data(), key.size());
+	if (digest.empty()) return {};
+	return Path::concat({SharedContent.getWritablePath(), "LoveShaderCache"_slice, digest + ".bin"});
+}
+
 std::string compileLoveShaderBytecode(const LoveShaderTranslation &translation, ShaderStage stage,
 	std::string_view stageName, String varyingPath, String varyingDefinition,
 	std::string &warnings, std::string &error)
 {
 	const std::string virtualSource = Path::concat({Path::getPath(varyingPath),
 		stage == ShaderStage::Vertex ? "runtime-vs.sc"_slice : "runtime-fs.sc"_slice});
-	std::string bytecode = SharedShaderCompiler.compile(translation.source, stage, false, error,
-		virtualSource, &warnings, varyingDefinition);
+	const char expectedStage = stage == ShaderStage::Vertex ? 'V' : 'F';
+	const std::string cachePath = loveShaderCachePath(stage, varyingDefinition, translation.source);
+	std::string bytecode;
+	constexpr std::size_t digestSize = 64;
+	if (!cachePath.empty() && SharedContent.exist(cachePath))
+	{
+		auto cached = SharedContent.loadUnsafe(cachePath);
+		if (cached.size() >= digestSize + 4
+			&& cached.compare(0, digestSize, loveCacheDigest(cached.data() + digestSize, cached.size() - digestSize)) == 0)
+			bytecode = cached.substr(digestSize);
+	}
+	const bool hit = !bytecode.empty();
+	if (hit)
+	{
+		error.clear();
+		warnings.clear();
+	}
+	else
+		bytecode = SharedShaderCompiler.compile(translation.source, stage, false, error,
+			virtualSource, &warnings, varyingDefinition);
 	if (!error.empty() || bytecode.empty())
 	{
 		annotateLoveShaderDiagnostic(stageName, translation, error);
 		error = "[love-shader/compiler/" + std::string(stageName) + "] " + error;
 		return {};
 	}
-	const char expectedStage = stage == ShaderStage::Vertex ? 'V' : 'F';
 	if (bytecode.size() < 4 || bytecode[0] != expectedStage
 		|| bytecode[1] != 'S' || bytecode[2] != 'H')
 	{
@@ -4333,6 +4383,15 @@ std::string compileLoveShaderBytecode(const LoveShaderTranslation &translation, 
 			error.append(bytecode, version, std::min<std::size_t>(240, bytecode.size() - version));
 			return {};
 		}
+	}
+	if (!hit && !cachePath.empty())
+	{
+		const auto folder = Path::getPath(cachePath);
+		if (!SharedContent.exist(folder)) SharedContent.createFolder(folder);
+		const auto data = loveCacheDigest(bytecode.data(), bytecode.size()) + bytecode;
+		const auto pending = cachePath + ".tmp";
+		if (SharedContent.save(pending, reinterpret_cast<const std::uint8_t *>(data.data()), data.size()))
+			SharedContent.move(pending, cachePath);
 	}
 	error.clear();
 	return bytecode;
@@ -4849,11 +4908,29 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 	constexpr std::size_t MaximumPackageFileSize = 256u * 1024u * 1024u;
 	constexpr std::size_t MaximumPackageExpandedSize = 512u * 1024u * 1024u;
 	const std::string packageFile = mainFile;
+	const std::string writable = SharedContent.getWritablePath();
 	auto archiveData = SharedContent.load(packageFile);
 	if (!archiveData.first || archiveData.second == 0)
 	{
 		error = "Dora Content failed to read package '" + packageFile + "'";
 		return false;
+	}
+	// Keep the same per-runtime identity used by uncached packages. A new
+	// source must never replace the stage of another active LoveNode.
+	const auto sequence = LovePackageSequence.fetch_add(1, std::memory_order_relaxed);
+	const auto rootName = std::to_string(sequence) + "-" + std::to_string(_runtimeGeneration);
+	const auto root = Path::concat({writable, "LovePackages"_slice, rootName});
+	const auto stamp = root + ".sha256";
+	const auto digest = SDL_GetHintBoolean("DORA_LOVE_PACKAGE_CACHE", false)
+		? loveCacheDigest(archiveData.first.get(), archiveData.second) : std::string{};
+	if (!digest.empty() && SharedContent.exist(stamp) && SharedContent.loadStr(stamp) == digest
+		&& SharedContent.exist(Path::concat({root, "main.lua"_slice})))
+	{
+		_packageRoot = root;
+		_packageRootIsCache = true;
+		mainFile = Path::concat({root, "main.lua"_slice});
+		error.clear();
+		return true;
 	}
 	ZipFile archive(std::move(archiveData));
 	if (!archive.isOK())
@@ -4906,9 +4983,16 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 		resolvedFiles.push_back(std::move(*resolved));
 	}
 
-	const auto sequence = LovePackageSequence.fetch_add(1, std::memory_order_relaxed);
-	const std::string rootName = std::to_string(sequence) + "-" + std::to_string(_runtimeGeneration);
-	_packageRoot = Path::concat({SharedContent.getWritablePath(), "LovePackages"_slice, rootName});
+	// Invalidate the marker before changing the staged tree, even when
+	// switching from cached to uncached extraction.
+	if ((SharedContent.exist(stamp) && !SharedContent.remove(stamp))
+		|| (SharedContent.exist(root) && !SharedContent.remove(root)))
+	{
+		error = "Cannot clear previous LÖVE stage: " + root;
+		return false;
+	}
+	_packageRoot = root;
+	_packageRootIsCache = false;
 	if (!SharedContent.exist(_packageRoot) && !SharedContent.createFolder(_packageRoot))
 	{
 		error = "Dora Content failed to create Love package staging root '" + _packageRoot + "'";
@@ -4940,6 +5024,9 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 			Warn("LoveNode [{}] staged a non-UTF-8 ZIP filename as {}",
 				_bootFile, file.stagedPath);
 	}
+	if (!digest.empty())
+		_packageRootIsCache = SharedContent.save(stamp,
+			reinterpret_cast<const std::uint8_t *>(digest.data()), digest.size());
 	Info("LoveNode [{}] staged package: {} files, {} bytes -> {}",
 		_bootFile, resolvedFiles.size(), expandedSize, _packageRoot);
 	mainFile = Path::concat({_packageRoot, "main.lua"_slice});
@@ -4950,8 +5037,13 @@ bool LoveNode::extractLovePackage(std::string &mainFile, std::string &error)
 void LoveNode::clearLovePackage()
 {
 	if (_packageRoot.empty()) return;
-	if (SharedContent.exist(_packageRoot)) SharedContent.remove(_packageRoot);
+	// A complete cache is reused by the next launch, so only delete generated
+	// stages and partial caches.
+	if (!_packageRootIsCache
+		&& SharedContent.exist(_packageRoot))
+		SharedContent.remove(_packageRoot);
 	_packageRoot.clear();
+	_packageRootIsCache = false;
 }
 
 bool LoveNode::setupSurface(int width, int height)

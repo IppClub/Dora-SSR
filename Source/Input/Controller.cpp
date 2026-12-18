@@ -338,6 +338,52 @@ std::vector<int> Controller::getControllerIds() const {
 	return ids;
 }
 
+String Controller::getButtonLabel(int controllerId, String name) const {
+	auto button = SDL_GetGamepadButtonFromString(name.toString().c_str());
+	if (button == SDL_GAMEPAD_BUTTON_INVALID) return Slice::Empty;
+	for (const auto& device : _deviceMap) {
+		if (device.second->id != controllerId) continue;
+		auto gamepad = s_cast<SDL_Gamepad*>(device.second->controller);
+		switch (SDL_GetGamepadButtonLabel(gamepad, button)) {
+			case SDL_GAMEPAD_BUTTON_LABEL_A: return "A"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_B: return "B"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_X: return "X"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_Y: return "Y"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_CROSS: return "cross"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_CIRCLE: return "circle"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_SQUARE: return "square"_slice;
+			case SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE: return "triangle"_slice;
+			default: return Slice::Empty;
+		}
+	}
+	return Slice::Empty;
+}
+
+String Controller::getConnectionState(int controllerId) const {
+	for (const auto& device : _deviceMap) {
+		if (device.second->id != controllerId) continue;
+		auto gamepad = s_cast<SDL_Gamepad*>(device.second->controller);
+		switch (SDL_GetGamepadConnectionState(gamepad)) {
+			case SDL_JOYSTICK_CONNECTION_WIRED: return "wired"_slice;
+			case SDL_JOYSTICK_CONNECTION_WIRELESS: return "wireless"_slice;
+			default: return "unknown"_slice;
+		}
+	}
+	return "unknown"_slice;
+}
+
+int Controller::getBatteryPercent(int controllerId) const {
+	for (const auto& device : _deviceMap) {
+		if (device.second->id != controllerId) continue;
+		int percent = -1;
+		auto gamepad = s_cast<SDL_Gamepad*>(device.second->controller);
+		auto state = SDL_GetGamepadPowerInfo(gamepad, &percent);
+		if (state <= SDL_POWERSTATE_UNKNOWN || state == SDL_POWERSTATE_NO_BATTERY) return -1;
+		return percent >= 0 && percent <= 100 ? percent : -1;
+	}
+	return -1;
+}
+
 String Controller::getControllerName(int controllerId) const {
 	for (const auto& device : _deviceMap) {
 		if (device.second->id == controllerId) return device.second->name;

@@ -39,6 +39,10 @@ class Application : public NonCopyable {
 public:
 	virtual ~Application() { }
 	PROPERTY_READONLY(uint32_t, Frame);
+	PROPERTY_READONLY(const Slice, SystemTheme);
+	PROPERTY_READONLY(const Slice, DeviceFormFactor);
+	bool hasKeyboard() const { return _hasKeyboard.load(); }
+	bool hasMouse() const { return _hasMouse.load(); }
 	PROPERTY_READONLY(Size, BufferSize);
 	PROPERTY_READONLY(Size, VisualSize);
 	PROPERTY_READONLY_CALL(Rect, SafeArea);
@@ -130,6 +134,7 @@ protected:
 	Application();
 	void updateDeltaTime();
 	void updateWindowSize();
+	void updateInputEnvironment();
 	void makeTimeNow();
 	void setupSdlWindow();
 #if BX_PLATFORM_EMSCRIPTEN
@@ -174,6 +179,10 @@ private:
 	double _renderTime;
 	Vec2 _winPosition;
 	std::string _locale;
+	std::atomic<bool> _hasKeyboard{false};
+	std::atomic<bool> _hasMouse{false};
+	std::atomic<int> _systemTheme{0};
+	Slice _formFactor = "unknown"_slice;
 	std::string _orientation;
 #if !BX_PLATFORM_EMSCRIPTEN
 	bx::Thread _logicThread;

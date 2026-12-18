@@ -18,6 +18,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 NS_DORA_BEGIN
 
+bool Mouse::isConnected() {
+	return SharedApplication.hasMouse();
+}
+
 Vec2 Mouse::getPosition() {
 	return SharedDirector.getUITouchHandler()->getMousePos();
 }

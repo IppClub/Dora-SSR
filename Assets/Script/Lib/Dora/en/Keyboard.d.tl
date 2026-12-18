@@ -4,6 +4,9 @@ local Vec2 = require("Vec2").Type
 local record Keyboard
 	userdata
 
+	-- Whether SDL reports a keyboard. Updated on hotplug. A false value does not rule out synthesized events.
+	const connected: boolean
+
 	-- Enumeration for defining the keys.
 	enum KeyName
 		"Return"

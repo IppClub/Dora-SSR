@@ -115,3 +115,11 @@ const middleButtonPressed: boolean
 ```tl
 const wheel: Vec2
 ```
+
+## Mouse.connected
+
+```ts
+readonly connected: boolean;
+```
+
+SDL 是否检测到鼠标。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。
