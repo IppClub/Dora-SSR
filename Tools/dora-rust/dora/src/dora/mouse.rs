@@ -7,6 +7,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 extern "C" {
+	fn mouse_is_connected() -> i32;
 	fn mouse_get_position() -> i64;
 	fn mouse_get_delta() -> i64;
 	fn mouse_is_relative_mode() -> i32;
@@ -19,6 +20,9 @@ extern "C" {
 /// An interface for handling mouse inputs.
 pub struct Mouse { }
 impl Mouse {
+	pub fn is_connected() -> bool {
+		unsafe { return mouse_is_connected() != 0; }
+	}
 	/// The position of the mouse in the visible window.
 	/// You can use `Mouse::get_position() * App::get_device_pixel_ratio()` to get the coordinate in the game world.
 	/// Then use `node.convertToNodeSpace()` to convert the world coordinate to the local coordinate of the node.

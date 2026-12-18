@@ -31,13 +31,30 @@ const nativeDeclarations = await Promise.all((await readdir(library)).filter(nam
 const nativeModuleConfig = JSON.parse(await readFile(
   new URL('../../Tools/dora-dora/config/compiler-runtime-modules.json', import.meta.url), 'utf8',
 ));
-const nativeRuntimeModules = [...nativeModuleConfig.common, ...nativeModuleConfig.android, ...nativeModuleConfig.love];
+const nativeRuntimeModules = [...nativeModuleConfig.common, ...nativeModuleConfig.native, ...nativeModuleConfig.android, ...nativeModuleConfig.love];
 const native = (entry, files, projectScriptRoot, bundled = [], runtimeModules = nativeRuntimeModules) => compileSnapshot(ts, {
   projectScriptRoot,
   rootNames: [`${projectRoot}/${entry}`], projectRoot, defaultLibFileName: `${android}/Dora.d.ts`,
   files: [...nativeDeclarations, ...bundled, ...Object.entries(files).map(([name, content]) => ({ file: `${projectRoot}/${name}`, content }))],
   options: doraCompilerOptions(ts, LuaTarget.Lua55, LuaLibImportKind.Require, runtimeModules, assetPath),
 }, (program, emitHost, writeFile) => new Transpiler({ emitHost }).emit({ program, writeFile }).diagnostics);
+
+const deviceApi = native('main.ts', {
+  'main.ts': `import { Capture, Codec, Crypto, MotionSensor, Texture2D, Controller } from "Dora";
+export const ids: number[] = Controller.getIds();
+export const texture = Texture2D.fromRgba("", 1, 1);
+if (Capture) { const [video] = Capture.openVideo(); video?.close(); }
+export const jpeg = Codec?.encodeJpeg("", 1, 1);
+export const hash = Crypto?.hmacSha256("", "");
+if (MotionSensor) { const [motion] = MotionSensor.open("gyroscope"); motion?.close(); }`,
+});
+assert.deepEqual(deviceApi.diagnostics, []);
+const unguardedDeviceApi = native('main.ts', {
+  'main.ts': 'import { Capture, Codec, Crypto, MotionSensor } from "Dora"; Capture.openAudio(); Codec.decodeImage("", () => {}); Crypto.hmacSha256("", ""); MotionSensor.open("gyroscope");',
+});
+for (const module of ['Capture', 'Codec', 'Crypto', 'MotionSensor']) {
+  assert.ok(unguardedDeviceApi.diagnostics.some(d => d.code === 18048 && String(d.messageText).includes(module)), module);
+}
 
 const builtins = ['love', 'ImGui', 'nvg', 'DoraX', 'InputManager', 'Platformer', 'bit32', 'socket', 'socket.http', 'socket.url', 'ssl.https', 'mime', 'ltn12'];
 const builtinSource = builtins.map((name, i) => `import * as module${i} from "${name}"; export const value${i} = module${i};`).join('\n');

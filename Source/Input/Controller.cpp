@@ -328,8 +328,8 @@ float Controller::getAxis(int controllerId, String name) const {
 	return 0.0f;
 }
 
-std::vector<int> Controller::getControllerIds() const {
-	std::vector<int> ids;
+std::vector<uint32_t> Controller::getControllerIds() const {
+	std::vector<uint32_t> ids;
 	ids.reserve(_deviceMap.size());
 	for (const auto& device : _deviceMap) {
 		ids.push_back(device.second->id);

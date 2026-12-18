@@ -4,8 +4,8 @@
 namespace Dora {
 std::vector<VideoCapture::Device> VideoCapture::devices(std::string& error) {
 	error.clear();
-	if (!SDL_WasInit(SDL_INIT_CAMERA) && !SDL_InitSubSystem(SDL_INIT_CAMERA)) {
-		error = SDL_GetError();
+	if (!SDL_WasInit(SDL_INIT_CAMERA)) {
+		error = "camera subsystem unavailable";
 		return {};
 	}
 	int count = 0;
@@ -43,7 +43,12 @@ std::unique_ptr<VideoCapture> VideoCapture::open(uint32_t id, std::string& error
 		error = "invalid camera ID";
 		return nullptr;
 	}
-	if (!SDL_WasInit(SDL_INIT_CAMERA) && !SDL_InitSubSystem(SDL_INIT_CAMERA)) {
+	if (!SDL_WasInit(SDL_INIT_CAMERA)) {
+		error = "camera subsystem unavailable";
+		return nullptr;
+	}
+	auto session = std::unique_ptr<VideoCapture>(new VideoCapture(id));
+	if (!SDL_AddEventWatch(watchCamera, session.get())) {
 		error = SDL_GetError();
 		return nullptr;
 	}
@@ -54,19 +59,31 @@ std::unique_ptr<VideoCapture> VideoCapture::open(uint32_t id, std::string& error
 	spec.height = 480;
 	spec.framerate_numerator = 30;
 	spec.framerate_denominator = 1;
-	auto camera = SDL_OpenCamera(id, &spec);
-	if (!camera) {
+	session->_camera = SDL_OpenCamera(id, &spec);
+	if (!session->_camera) {
 		error = SDL_GetError();
 		return nullptr;
 	}
-	return std::unique_ptr<VideoCapture>(new VideoCapture(camera));
+	return session;
 }
 
 VideoCapture::~VideoCapture() {
-	SDL_CloseCamera(_camera);
+	SDL_RemoveEventWatch(watchCamera, this);
+	if (_camera) SDL_CloseCamera(_camera);
+}
+
+bool VideoCapture::watchCamera(void* context, SDL_Event* event) {
+	auto& session = *static_cast<VideoCapture*>(context);
+	if (event->type == SDL_EVENT_CAMERA_DEVICE_REMOVED && event->cdevice.which == session._id)
+		session._disconnected = true;
+	return true;
 }
 
 bool VideoCapture::read(Frame& result, std::string& status) {
+	if (_disconnected) {
+		status = "camera disconnected";
+		return false;
+	}
 	status.clear();
 	switch (SDL_GetCameraPermissionState(_camera)) {
 		case SDL_CAMERA_PERMISSION_STATE_PENDING: status = "opening"; return false;

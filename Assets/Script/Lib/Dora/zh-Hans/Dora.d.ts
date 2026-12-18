@@ -2643,6 +2643,8 @@ export const enum ButtonName {
  * 用于处理游戏控制器输入的单例类接口。
  */
 interface Controller {
+	/** 当前连接的手柄编号，按升序排列。 */
+	getIds(): number[];
 	/** 手柄名称，未连接时返回空字符串。 */
 	getName(controllerId: number): string;
 	/** 读取面键标识（A、B、X、Y、cross、circle、square、triangle）。没有标识时返回空字符串。仅用于提示，保持原有按键绑定。 */
@@ -9841,24 +9843,29 @@ export {git as Git};
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
 
-export namespace Crypto {
-	export function hmacSha256(this: void, key: string, bytes: string): string;
+export interface CryptoAPI {
+	hmacSha256(this: void, key: string, bytes: string): string;
 }
+
+/** 仅原生版提供。Web 版中为 undefined。 */
+export const Crypto: CryptoAPI | undefined;
 
 export namespace Capture {
 	export interface AudioSession {
 		read(): LuaMultiReturn<["opening" | "recording" | "error" | "closed", string?]>;
 		close(): void;
 	}
-	export function audioDevices(this: void): string[];
-	export function openAudio(this: void, sampleRate?: number, channels?: 1 | 2, name?: string): AudioSession;
 	export interface Device { id: number; name: string; position: "front" | "back" | "unknown" }
-	export function videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
 	export interface VideoSession {
 		read(): LuaMultiReturn<[string, number, number, number]> | LuaMultiReturn<[undefined, string]>;
 		close(): void;
 	}
-	export function openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
+	export interface API {
+		audioDevices(this: void): string[];
+		openAudio(this: void, sampleRate?: number, channels?: 1 | 2, name?: string): AudioSession;
+		videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
+		openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
+	}
 }
 
 export namespace MotionSensor {
@@ -9866,16 +9873,27 @@ export namespace MotionSensor {
 		read(): LuaMultiReturn<[number, number, number, number]> | LuaMultiReturn<[undefined, string]>;
 		close(): void;
 	}
-	export function open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
+	export interface API {
+		open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
+	}
 }
 
-export namespace Codec {
-	export function encodeJpeg(this: void, rgba: string, width: number, height: number): string | undefined;
-	export function encodeJpeg(this: void, rgba: string, width: number, height: number, done: (this: void, jpeg: string | undefined) => void): void;
-	export function decodeImage(this: void, png: string, done: (this: void, texture: Texture2D.Type | undefined) => void): void;
-	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
-	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
+/** 仅原生版提供。Web 版中为 undefined。 */
+export const Capture: Capture.API | undefined;
+
+/** 仅原生版提供。Web 版中为 undefined。 */
+export const MotionSensor: MotionSensor.API | undefined;
+
+export interface CodecAPI {
+	encodeJpeg(this: void, rgba: string, width: number, height: number): string | undefined;
+	encodeJpeg(this: void, rgba: string, width: number, height: number, done: (this: void, jpeg: string | undefined) => void): void;
+	decodeImage(this: void, png: string, done: (this: void, texture: Texture2D.Type | undefined) => void): void;
+	decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
+	decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
 }
+
+/** 仅原生版提供。Web 版中为 undefined。 */
+export const Codec: CodecAPI | undefined;
 
 } // module "Dora"
 

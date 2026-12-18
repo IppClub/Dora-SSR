@@ -6,6 +6,12 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#wa:import dora application_get_system_theme
+func application_get_system_theme() => i64
+
+#wa:import dora application_get_device_form_factor
+func application_get_device_form_factor() => i64
+
 #wa:import dora application_get_frame
 func application_get_frame() => i32
 
@@ -132,6 +138,13 @@ func application_shutdown()
 type _App :struct{}
 
 global App = _App{}
+
+func _App.GetSystemTheme() => string {
+	return FromDoraString(application_get_system_theme())
+}
+func _App.GetDeviceFormFactor() => string {
+	return FromDoraString(application_get_device_form_factor())
+}
 
 /// Gets the current passed frame number.
 func _App.GetFrame() => i32 {

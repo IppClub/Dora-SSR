@@ -23,17 +23,14 @@
     "Camera2D",
     "Camera3D",
     "CameraOtho",
-    "Capture",
     "CharacterController3D",
     "Class",
     "ClipNode",
-    "Codec",
     "Color",
     "Color3",
     "Constraint3D",
     "Content",
     "Controller",
-    "Crypto",
     "DB",
     "Delay",
     "Dictionary",
@@ -72,7 +69,6 @@
     "Menu",
     "Model",
     "Model3D",
-    "MotionSensor",
     "MotorJoint",
     "Mouse",
     "Move",
@@ -210,6 +206,7 @@
     "yarncompile",
     "yue"
   ],
+  "native": ["Capture", "Codec", "Crypto", "MotionSensor"],
   "desktop": [
     "Process"
   ],

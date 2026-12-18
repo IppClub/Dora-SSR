@@ -7,6 +7,8 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 extern "C" {
+	fn application_get_system_theme() -> i64;
+	fn application_get_device_form_factor() -> i64;
 	fn application_get_frame() -> i32;
 	fn application_get_buffer_size() -> i64;
 	fn application_get_visual_size() -> i64;
@@ -52,6 +54,12 @@ extern "C" {
 /// A struct representing an application.
 pub struct App { }
 impl App {
+	pub fn get_system_theme() -> String {
+		return unsafe { crate::dora::to_string(application_get_system_theme()) };
+	}
+	pub fn get_device_form_factor() -> String {
+		return unsafe { crate::dora::to_string(application_get_device_form_factor()) };
+	}
 	/// Gets the current passed frame number.
 	pub fn get_frame() -> i32 {
 		return unsafe { application_get_frame() };
