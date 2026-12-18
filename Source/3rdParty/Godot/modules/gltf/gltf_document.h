@@ -234,6 +234,17 @@ public:
 	virtual Error append_from_buffer(const PackedByteArray &p_bytes, const String &p_base_path, Ref<GLTFState> p_state, uint32_t p_flags = 0);
 	virtual Error append_from_scene(Node *p_node, Ref<GLTFState> p_state, uint32_t p_flags = 0);
 
+	struct MeshDecode {
+		GLTFAccessorIndex accessor;
+		bool indices;
+		Variant values;
+	};
+
+	// Native embedded import pauses here while read-only decoding runs off the render thread.
+	Error begin_file_mesh_decode(const String &p_path, Ref<GLTFState> p_state, Vector<MeshDecode> &r_jobs);
+	static void decode_mesh_accessor(const Ref<GLTFState> &p_state, MeshDecode &r_job);
+	Error finish_file_mesh_decode(Ref<GLTFState> p_state, const Vector<MeshDecode> &p_jobs);
+
 	virtual Node *generate_scene(Ref<GLTFState> p_state, float p_bake_fps = 30.0f, bool p_trimming = false, bool p_remove_immutable_tracks = true);
 	virtual PackedByteArray generate_buffer(Ref<GLTFState> p_state);
 	virtual Error write_to_filesystem(Ref<GLTFState> p_state, const String &p_path);
@@ -300,7 +311,13 @@ public:
 	void _convert_animation(Ref<GLTFState> p_state, AnimationPlayer *p_animation_player, const String &p_animation_track_name);
 
 	Error _serialize(Ref<GLTFState> p_state);
-	Error _parse(Ref<GLTFState> p_state, const String &p_path, Ref<FileAccess> p_file);
+	HashMap<GLTFAccessorIndex, PackedInt32Array> decoded_mesh_indices;
+	HashMap<GLTFAccessorIndex, PackedVector3Array> decoded_mesh_vectors;
+	Error _parse(Ref<GLTFState> p_state, const String &p_path, Ref<FileAccess> p_file, bool p_defer_meshes = false);
+	Error _parse_before_meshes(Ref<GLTFState> p_state, const String &p_search_path);
+	Error _parse_from_meshes(Ref<GLTFState> p_state);
+	Error _append_from_file(const String &p_path, Ref<GLTFState> p_state, uint32_t p_flags, const String &p_base_path, bool p_defer_meshes);
+	Error _post_parse(Ref<GLTFState> p_state);
 };
 
 VARIANT_ENUM_CAST(GLTFDocument::RootNodeMode);
