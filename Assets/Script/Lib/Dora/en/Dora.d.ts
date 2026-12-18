@@ -9872,7 +9872,7 @@ export namespace Capture {
 	export interface Device { id: number; name: string; position: "front" | "back" | "unknown" }
 	export function videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
 	export interface VideoSession {
-		read(): LuaMultiReturn<[string, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		read(): LuaMultiReturn<[string, number, number, number] | [undefined, string, undefined?, undefined?]>;
 		close(): void;
 	}
 	export function openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
@@ -9880,7 +9880,7 @@ export namespace Capture {
 
 export namespace MotionSensor {
 	export interface Session {
-		read(): LuaMultiReturn<[number, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		read(): LuaMultiReturn<[number, number, number, number] | [undefined, string, undefined?, undefined?]>;
 		close(): void;
 	}
 	export function open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
