@@ -7,6 +7,12 @@ assert(type(D.Keyboard.connected) == "boolean")
 assert(type(D.Mouse.connected) == "boolean")
 
 local pad = D.Controller
+local ids = pad:getIds()
+assert(type(ids) == "table")
+for i, id in ipairs(ids) do
+	assert(math.type(id) == "integer" and id >= 0)
+	assert(i == 1 or ids[i - 1] < id)
+end
 local absent = -1
 assert(pad:getName(absent) == "")
 assert(pad:getButtonLabel(absent, "a") == "")

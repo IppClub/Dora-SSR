@@ -6,6 +6,24 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#wa:import dora controller_get_ids
+func controller_get_ids() => i64
+
+#wa:import dora controller_get_name
+func controller_get_name(controller_id: i32) => i64
+
+#wa:import dora controller_get_button_label
+func controller_get_button_label(controller_id: i32, name: i64) => i64
+
+#wa:import dora controller_get_connection_state
+func controller_get_connection_state(controller_id: i32) => i64
+
+#wa:import dora controller_get_battery_percent
+func controller_get_battery_percent(controller_id: i32) => i32
+
+#wa:import dora controller_vibrate
+func controller_vibrate(controller_id: i32, left: f32, right: f32, duration: f64) => i32
+
 #wa:import dora controller_set_virtual_gamepad_enabled
 func controller_set_virtual_gamepad_enabled(val: i32)
 
@@ -28,17 +46,36 @@ type _Controller :struct{}
 
 global Controller = _Controller{}
 
-// Whether keyboard input is exclusively routed to a virtual gamepad.
-// When enabled on desktop platforms, regular key and text input events are suppressed.
+func _Controller.GetIds() => *[]i32 {
+	return FromDoraI32Buf(controller_get_ids())
+}
+func _Controller.GetName(controller_id: i32) => string {
+	return FromDoraString(controller_get_name(controller_id))
+}
+func _Controller.GetButtonLabel(controller_id: i32, name: string) => string {
+	return FromDoraString(controller_get_button_label(controller_id, ToDoraString(name)))
+}
+func _Controller.GetConnectionState(controller_id: i32) => string {
+	return FromDoraString(controller_get_connection_state(controller_id))
+}
+func _Controller.GetBatteryPercent(controller_id: i32) => i32 {
+	return controller_get_battery_percent(controller_id)
+}
+func _Controller.Vibrate(controller_id: i32, left: f32, right: f32, duration: f64) => bool {
+	return controller_vibrate(controller_id, left, right, duration) != 0
+}
+
+/// Sets Whether keyboard input is exclusively routed to a virtual gamepad.
+/// When enabled on desktop platforms, regular key and text input events are suppressed.
 func _Controller.SetVirtualGamepadEnabled(val: bool) {
 	controller_set_virtual_gamepad_enabled(ToDoraBool(val))
 }
-// Whether keyboard input is exclusively routed to a virtual gamepad.
-// When enabled on desktop platforms, regular key and text input events are suppressed.
+
+/// Gets Whether keyboard input is exclusively routed to a virtual gamepad.
+/// When enabled on desktop platforms, regular key and text input events are suppressed.
 func _Controller.IsVirtualGamepadEnabled() => bool {
 	return controller_is_virtual_gamepad_enabled() != 0
 }
-
 func _Controller._IsButtonDown(controller_id: i32, name: string) => bool {
 	return controller__is_button_down(controller_id, ToDoraString(name)) != 0
 }

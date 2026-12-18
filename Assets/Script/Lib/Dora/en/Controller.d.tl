@@ -1,6 +1,7 @@
 -- An interface for handling game controller inputs.
 local record Controller
 	userdata
+	getIds: function(self: Controller): {integer}
 
 	-- Whether keyboard input is exclusively routed to a virtual gamepad.
 	-- When enabled on desktop platforms, regular key and text input events are suppressed.

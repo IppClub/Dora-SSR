@@ -156,6 +156,14 @@ getAxis: function(self: Controller, controllerId: integer, name: AxisName): numb
 | --- | --- |
 | number | The axis value ranging from -1.0 to 1.0. |
 
+## Controller.getIds
+
+```ts
+getIds(): number[];
+```
+
+IDs of currently connected gamepads, sorted in ascending order. Pass these IDs to the other controller methods.
+
 ## Controller.getName
 
 ```ts

@@ -2,7 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import { transform } from 'esbuild';
 import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { runtimeModulesResource, studioCompilerResourcesPath } from '../packages/compiler/dist/index.js';
+import { webDoraDeclaration, runtimeModulesResource, studioCompilerResourcesPath } from '../packages/compiler/dist/index.js';
 
 export { studioCompilerResourcesPath };
 
@@ -64,11 +64,25 @@ async function readEmbeddedModules(modules, providers, socketScripts, engineLua)
   }
 }
 
+const { native } = JSON.parse(await readText('Tools/dora-dora/config/compiler-runtime-modules.json'));
+const nativeTeal = new Set(native.map(name => name + '.d.tl'));
+
+export async function readDeclarations(target, language, extension) {
+  const directory = new URL(`Assets/Script/Lib/Dora/${language}/`, root);
+  const names = await readdir(directory, { recursive: extension === 'tl' });
+  const paths = names.map(name => name.split(sep).join('/')).filter(path =>
+    path.endsWith('.d.' + extension) && !(target === 'web' && nativeTeal.has(path)));
+  return Promise.all(paths.sort().map(async path => {
+    const source = await readFile(new URL(path, directory), 'utf8');
+    const text = target === 'web' && path === 'Dora.d.' + extension ? webDoraDeclaration(source) : source;
+    return { path, kind: 'text', text };
+  }));
+}
+
 export async function readStudioCompilerResources() {
   const library = 'Assets/Script/Lib/';
-  const types = library + 'Dora/en/';
-  const [names, player, featuresJson, featuresTemplate, bindingCode, webInit, loveRegistration, providers, socketScripts, engineLua, lualib] = await Promise.all([
-    readdir(new URL(types, root)),
+  const [declarations, player, featuresJson, featuresTemplate, bindingCode, webInit, loveRegistration, providers, socketScripts, engineLua, lualib] = await Promise.all([
+    readDeclarations('web', 'en', 'ts'),
     readFile(new URL('dora-player-runtime.js', runtimeRoot), 'utf8'),
     readFile(new URL('dora-web-features.json', runtimeRoot), 'utf8'),
     readText('Projects/Web/web-features.json.in'),
@@ -80,9 +94,6 @@ export async function readStudioCompilerResources() {
     readText('Source/Lua/LuaEngine.cpp'),
     readText(library + 'lualib_bundle.lua'),
   ]);
-  const declarations = await Promise.all(names.filter(path => path.endsWith('.d.ts')).sort().map(async path => ({
-    path, kind: 'text', text: await readText(types + path),
-  })));
   const features = JSON.parse(featuresJson);
   const modules = readBindings(bindingCode, features, featuresTemplate);
   for (const [, name, expression] of webInit.matchAll(/^Dora\.(\w+) = ([^\r\n]+)/gm)) {

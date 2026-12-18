@@ -8,6 +8,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern "C" {
 using namespace Dora;
+DORA_EXPORT int64_t application_get_system_theme() {
+	return Str_Retain(SharedApplication.getSystemTheme());
+}
+DORA_EXPORT int64_t application_get_device_form_factor() {
+	return Str_Retain(SharedApplication.getDeviceFormFactor());
+}
 DORA_EXPORT int32_t application_get_frame() {
 	return s_cast<int32_t>(SharedApplication.getFrame());
 }
@@ -134,6 +140,8 @@ DORA_EXPORT void application_shutdown() {
 } // extern "C"
 
 static void linkApplication(wasm3::module3& mod) {
+	mod.link_optional("*", "application_get_system_theme", application_get_system_theme);
+	mod.link_optional("*", "application_get_device_form_factor", application_get_device_form_factor);
 	mod.link_optional("*", "application_get_frame", application_get_frame);
 	mod.link_optional("*", "application_get_buffer_size", application_get_buffer_size);
 	mod.link_optional("*", "application_get_visual_size", application_get_visual_size);

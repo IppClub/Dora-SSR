@@ -2643,6 +2643,8 @@ export const enum ButtonName {
  * 用于处理游戏控制器输入的单例类接口。
  */
 interface Controller {
+	/** 当前连接的手柄编号，按升序排列。 */
+	getIds(): number[];
 	/** 手柄名称，未连接时返回空字符串。 */
 	getName(controllerId: number): string;
 	/** 读取面键标识（A、B、X、Y、cross、circle、square、triangle）。没有标识时返回空字符串。仅用于提示，保持原有按键绑定。 */
@@ -9841,6 +9843,7 @@ export {git as Git};
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
 
+// @native-device-io
 export namespace Crypto {
 	export function hmacSha256(this: void, key: string, bytes: string): string;
 }
@@ -9876,6 +9879,7 @@ export namespace Codec {
 	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
 	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
 }
+// @end-native-device-io
 
 } // module "Dora"
 

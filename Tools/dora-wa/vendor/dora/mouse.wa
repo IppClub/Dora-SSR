@@ -6,6 +6,9 @@ The above copyright notice and this permission notice shall be included in all c
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
+#wa:import dora mouse_is_connected
+func mouse_is_connected() => i32
+
 #wa:import dora mouse_get_position
 func mouse_get_position() => i64
 
@@ -34,6 +37,9 @@ type _Mouse :struct{}
 
 global Mouse = _Mouse{}
 
+func _Mouse.IsConnected() => bool {
+	return mouse_is_connected() != 0
+}
 func _Mouse.GetPosition() => Vec2 {
 	return Vec2FromValue(mouse_get_position())
 }

@@ -23,6 +23,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Lua/LuaHandler.h"
 #include "Lua/LuaManual.h"
 #include "Cache/TextureCache.h"
+#include "Input/Controller.h"
 #if !BX_PLATFORM_EMSCRIPTEN
 #include "Cache/QrImage.h"
 #include "Cache/JpegEncoder.h"
@@ -421,6 +422,17 @@ static int fromRgba(lua_State* L) {
 	auto w = static_cast<uint16_t>(lua_tointeger(L, 2)), h = static_cast<uint16_t>(lua_tointeger(L, 3));
 	if (auto texture = Texture2D::fromRgba(bytes, size, w, h)) tolua_pushobject(L, texture);
 	else lua_pushnil(L);
+	return 1;
+}
+
+static int getControllerIds(lua_State* L) {
+	auto ids = SharedController.getControllerIds();
+	lua_createtable(L, s_cast<int>(ids.size()), 0);
+	lua_Integer index = 1;
+	for (auto id : ids) {
+		lua_pushinteger(L, id);
+		lua_rawseti(L, -2, index++);
+	}
 	return 1;
 }
 
@@ -1536,6 +1548,10 @@ LuaEngine::LuaEngine()
 	LuaEngine::insertLuaLoader(dora_web_loader, 2);
 	tolua_LuaBindingWeb_open(L);
 	tolua_beginmodule(L, nullptr);
+	tolua_beginmodule(L, "Controller");
+	tolua_function(L, "getIds", getControllerIds);
+	tolua_endmodule(L);
+
 	tolua_beginmodule(L, "Texture2D");
 	tolua_function(L, "fromRgba", fromRgba);
 	tolua_function(L, "update", updateRgba);
@@ -1733,6 +1749,10 @@ LuaEngine::LuaEngine()
 		tolua_function(L, "ubox", dora_ubox);
 		tolua_function(L, "emit", dora_emit);
 		tolua_function(L, "yarncompile", dora_yarn_compile);
+
+		tolua_beginmodule(L, "Controller");
+		tolua_function(L, "getIds", getControllerIds);
+		tolua_endmodule(L);
 
 		tolua_beginmodule(L, "Texture2D");
 		tolua_function(L, "fromRgba", fromRgba);

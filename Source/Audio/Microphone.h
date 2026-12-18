@@ -6,7 +6,7 @@
 #include <vector>
 struct SDL_AudioStream;
 namespace Dora {
-class Microphone {
+class Microphone : public std::enable_shared_from_this<Microphone> {
 public:
 	enum class State { Opening, Ready, Recording, Error, Closed };
 	static std::vector<std::string> devices(std::string& error);
@@ -17,6 +17,7 @@ public:
 
 private:
 	static void receiveAudio(void* userdata, SDL_AudioStream* stream, int additional, int total);
+	void stopAfterError();
 	std::mutex mutex;
 	std::atomic_bool cancelled = false;
 	State status = State::Opening;

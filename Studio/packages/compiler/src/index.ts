@@ -1,5 +1,10 @@
 import type * as TS from "typescript";
 
+/** Strip native device declarations from the engine's Dora.d.ts or Dora.d.tl only. */
+export function webDoraDeclaration(source: string): string {
+  return source.replace(/^[ \t]*(?:\/\/|--) @native-device-io\r?\n[\s\S]*?^[ \t]*(?:\/\/|--) @end-native-device-io\r?\n/gm, "");
+}
+
 export interface VirtualFile {
   readonly file: string;
   readonly content: string;

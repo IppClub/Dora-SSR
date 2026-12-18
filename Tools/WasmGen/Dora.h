@@ -208,6 +208,8 @@ value struct Rect
 /// A struct representing an application.
 singleton class Application @ App
 {
+	readonly common string systemTheme @ system_theme;
+	readonly common string deviceFormFactor @ device_form_factor;
 	/// the current passed frame number.
 	readonly common uint32_t frame;
 	/// the size of the main frame buffer texture used for rendering.
@@ -4920,6 +4922,7 @@ object class TIC80Node : public ISprite
 /// An interface for handling keyboard inputs.
 singleton class Keyboard
 {
+	readonly boolean bool connected;
 	/// Checks whether a key is currently pressed.
 	///
 	/// # Arguments
@@ -4960,6 +4963,7 @@ singleton class Keyboard
 
 /// An interface for handling mouse inputs.
 singleton class Mouse {
+	static bool isConnected();
 	/// The position of the mouse in the visible window.
 	/// You can use `Mouse::get_position() * App::get_device_pixel_ratio()` to get the coordinate in the game world.
 	/// Then use `node.convertToNodeSpace()` to convert the world coordinate to the local coordinate of the node.
@@ -4989,6 +4993,12 @@ singleton class Mouse {
 /// An interface for handling game controller inputs.
 singleton class Controller
 {
+	VecUint32 getControllerIds @ get_ids();
+	string getControllerName @ get_name(int controllerId);
+	string getButtonLabel @ get_button_label(int controllerId, string name);
+	string getConnectionState @ get_connection_state(int controllerId);
+	int getBatteryPercent @ get_battery_percent(int controllerId);
+	bool setControllerVibration @ vibrate(int controllerId, float left, float right, double duration);
 	/// Whether keyboard input is exclusively routed to a virtual gamepad.
 	/// When enabled on desktop platforms, regular key and text input events are suppressed.
 	boolean bool virtualGamepadEnabled @ virtual_gamepad_enabled;

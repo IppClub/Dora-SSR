@@ -32,10 +32,12 @@ local SkewX = require("SkewX")
 local Event = require("Event")
 local Rect = require("Rect")
 local Ease = require("Ease")
+-- @native-device-io
 local Capture = require("Capture")
 local MotionSensor = require("MotionSensor")
 local Crypto = require("Crypto")
 local Codec = require("Codec")
+-- @end-native-device-io
 local Controller = require("Controller")
 local Keyboard = require("Keyboard")
 local Mouse = require("Mouse")
@@ -188,10 +190,12 @@ global Dora = {
 	Event = Event,
 	Rect = Rect,
 	Ease = Ease,
+	-- @native-device-io
 	Capture = Capture,
 	MotionSensor = MotionSensor,
 	Crypto = Crypto,
 	Codec = Codec,
+	-- @end-native-device-io
 	Controller = Controller,
 	Keyboard = Keyboard,
 	Mouse = Mouse,

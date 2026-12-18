@@ -7,6 +7,12 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 extern "C" {
+	fn controller_get_ids() -> i64;
+	fn controller_get_name(controller_id: i32) -> i64;
+	fn controller_get_button_label(controller_id: i32, name: i64) -> i64;
+	fn controller_get_connection_state(controller_id: i32) -> i64;
+	fn controller_get_battery_percent(controller_id: i32) -> i32;
+	fn controller_vibrate(controller_id: i32, left: f32, right: f32, duration: f64) -> i32;
 	fn controller_set_virtual_gamepad_enabled(val: i32);
 	fn controller_is_virtual_gamepad_enabled() -> i32;
 	fn controller__is_button_down(controller_id: i32, name: i64) -> i32;
@@ -17,12 +23,30 @@ extern "C" {
 /// An interface for handling game controller inputs.
 pub struct Controller { }
 impl Controller {
-	/// Whether keyboard input is exclusively routed to a virtual gamepad.
+	pub fn get_ids() -> Vec<i32> {
+		unsafe { return crate::dora::Vector::to_num(controller_get_ids()); }
+	}
+	pub fn get_name(controller_id: i32) -> String {
+		unsafe { return crate::dora::to_string(controller_get_name(controller_id)); }
+	}
+	pub fn get_button_label(controller_id: i32, name: &str) -> String {
+		unsafe { return crate::dora::to_string(controller_get_button_label(controller_id, crate::dora::from_string(name))); }
+	}
+	pub fn get_connection_state(controller_id: i32) -> String {
+		unsafe { return crate::dora::to_string(controller_get_connection_state(controller_id)); }
+	}
+	pub fn get_battery_percent(controller_id: i32) -> i32 {
+		unsafe { return controller_get_battery_percent(controller_id); }
+	}
+	pub fn vibrate(controller_id: i32, left: f32, right: f32, duration: f64) -> bool {
+		unsafe { return controller_vibrate(controller_id, left, right, duration) != 0; }
+	}
+	/// Sets Whether keyboard input is exclusively routed to a virtual gamepad.
 	/// When enabled on desktop platforms, regular key and text input events are suppressed.
 	pub fn set_virtual_gamepad_enabled(val: bool) {
 		unsafe { controller_set_virtual_gamepad_enabled(if val { 1 } else { 0 }) };
 	}
-	/// Whether keyboard input is exclusively routed to a virtual gamepad.
+	/// Gets Whether keyboard input is exclusively routed to a virtual gamepad.
 	/// When enabled on desktop platforms, regular key and text input events are suppressed.
 	pub fn is_virtual_gamepad_enabled() -> bool {
 		return unsafe { controller_is_virtual_gamepad_enabled() != 0 };

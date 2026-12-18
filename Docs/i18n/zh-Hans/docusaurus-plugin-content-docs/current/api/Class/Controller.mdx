@@ -156,6 +156,14 @@ getAxis: function(self: Controller, controllerId: integer, name: AxisName): numb
 | --- | --- |
 | number | 轴的值范围从-1.0到1.0。 |
 
+## Controller.getIds
+
+```ts
+getIds(): number[];
+```
+
+返回当前已连接的手柄编号，按升序排列。调用其他手柄方法时使用这些编号。
+
 ## Controller.getName
 
 ```ts
