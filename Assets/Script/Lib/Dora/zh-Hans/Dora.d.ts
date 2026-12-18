@@ -5228,6 +5228,12 @@ export {db as DB};
 class Director {
 	private constructor();
 
+	/** 查找优先级最高的项目入口，或识别显式指定的入口文件。 */
+	findProjectEntry(path: string, recursive?: boolean): { file: string; root: string; kind: "dora" | "tic80" | "love" | "godot"; needsBuild: boolean } | undefined;
+
+	/** 使用原生启动界面加载内嵌引擎游戏或 Dora Wasm 入口。 */
+	runProjectGame(file: string): LuaMultiReturn<[boolean, string?]>;
+
 	/**
 	 * 游戏世界的背景颜色。
 	 */

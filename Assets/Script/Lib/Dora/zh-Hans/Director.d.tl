@@ -11,6 +11,20 @@ local View3D = require("View3D").Type
 local record Director
 	userdata
 
+	record ProjectEntry
+		file: string
+		root: string
+		kind: string
+		needsBuild: boolean
+	end
+
+	-- 查找项目目录首选入口，或识别显式指定的入口文件。
+	findProjectEntry: function(self: Director, path: string, recursive?: boolean): ProjectEntry | nil
+
+	-- 使用原生启动界面加载内嵌引擎游戏或 Dora Wasm 入口。
+	runProjectGame: function(self: Director, file: string): boolean, string | nil
+
+
 	-- 用于设置游戏窗体的背景颜色。
 	clearColor: Color
 

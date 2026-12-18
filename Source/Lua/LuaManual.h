@@ -81,6 +81,13 @@ inline Content* Content_shared() { return &SharedContent; }
 int Cache_loadAsync(lua_State* L);
 
 /* Director */
+int __Director_findProjectEntry(lua_State* L, Director* self, String path, bool recursive);
+#define Director_findProjectEntry(self, path, recursive) \
+	return __Director_findProjectEntry(tolua_S, self, path, recursive)
+int __Director_runProjectGame(lua_State* L, Director* self, String file);
+#define Director_runProjectGame(self, file) \
+	return __Director_runProjectGame(tolua_S, self, file)
+
 inline Director* Director_shared() { return &SharedDirector; }
 
 /* View */

@@ -222,3 +222,15 @@ clearCamera: function(self: Director)
 ```tl
 cleanup: function(self: Director)
 ```
+
+## findProjectEntry
+
+`Director:findProjectEntry(path, recursive)` 使用引擎原生启动的检测规则。可传入项目目录或具体入口文件。目录默认递归检测，传入 `false` 时只检查该目录及其 `Script` 中的入口文件。
+
+结果中的 `file` 和 `root` 是入口和项目根目录的绝对路径，`kind` 为 `dora`、`tic80`、`love` 或 `godot`，`needsBuild` 表示 TypeScript 入口尚未编译。找不到入口时返回 `nil`。
+
+目录检测依次选择 Dora 的 `init`、`init.tic` / `init.love` / `init.pck`、扫描到的第一个受支持游戏包、LÖVE 的 `main.lua` 和 Godot 的 `project.godot`。
+
+## runProjectGame
+
+`Director:runProjectGame(file)` 启动已识别的 TIC-80、LÖVE、Godot 或 Dora Wasm 入口。内嵌引擎使用原生启动界面和等比黑边适配。返回值表示启动请求是否成功，失败时同时返回原因。Godot 可能会异步完成启动。

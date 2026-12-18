@@ -222,3 +222,15 @@ clearCamera: function(self: Director)
 ```tl
 cleanup: function(self: Director)
 ```
+
+## findProjectEntry
+
+`Director:findProjectEntry(path, recursive)` finds the same entry used by native startup. Pass a project directory or an explicit entry file. Directory discovery is recursive by default. Pass `false` to inspect only the directory and its `Script` entry files.
+
+The result contains `file` and `root` as absolute paths, `kind` as `dora`, `tic80`, `love`, or `godot`, and `needsBuild` for an uncompiled TypeScript entry. The result is `nil` when discovery finds no entry.
+
+Directory discovery prefers a Dora `init` entry, then an `init.tic`, `init.love`, or `init.pck` package, then the first supported game package it encounters, then `main.lua` for LÖVE, and then `project.godot`.
+
+## runProjectGame
+
+`Director:runProjectGame(file)` starts an identified TIC-80, LÖVE, Godot, or Dora Wasm entry. Embedded engines use the native startup presentation and letterboxing. The method returns whether the initial launch request succeeded and an error message on failure. Godot may finish launching asynchronously.

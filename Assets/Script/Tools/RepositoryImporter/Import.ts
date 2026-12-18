@@ -1,5 +1,5 @@
 // @preview-file off
-import { Content, Path } from "Dora";
+import { Content, Director, Path } from "Dora";
 import { runGit, quoteGitArgument, GitOperationStatus } from "Tools/ResourceDownloader/Git";
 
 interface Repository {url: string; host: string; owner: string; repo: string; commit?: string;}
@@ -24,33 +24,7 @@ export function parseRepository(input: string): Repository | undefined {
 }
 
 export function findEntry(root: string): string | undefined {
-	const priority: Record<string, number> = {ts: 1, tsx: 2, yue: 3, tl: 4, lua: 5, xml: 6, wasm: 7};
-	let best: string | undefined, bestDepth = math.huge, bestPriority = math.huge;
-	let godotConfig: string | undefined;
-	let godotDepth = math.huge, ambiguousGodot = false;
-	for (const item of Content.getAllFiles(root)) {
-		const [file] = string.gsub(item, "\\", "/");
-		if (file.startsWith(".") || string.find(file, "/%.")[0] !== undefined || string.find(`/${file.toLowerCase()}`, "/node_modules/", 1, true)[0] !== undefined) continue;
-		const [, depth] = string.gsub(file, "/", "");
-		if (Path.getFilename(file) === "project.godot") {
-			if (depth < godotDepth) {
-				godotConfig = file;
-				godotDepth = depth;
-				ambiguousGodot = false;
-			} else if (depth === godotDepth) {
-				ambiguousGodot = true;
-			}
-			continue;
-		}
-		const [ext] = string.match(file.toLowerCase(), "init%.(%w+)$");
-		if (ext === undefined || Path.getName(file).toLowerCase() !== "init" || priority[ext] === undefined) continue;
-		if (depth < bestDepth || (depth === bestDepth && (priority[ext] < bestPriority || (priority[ext] === bestPriority && (best === undefined || file < best))))) {
-			best = file; bestDepth = depth; bestPriority = priority[ext];
-		}
-	}
-	const entry = best ?? godotConfig;
-	if (entry === undefined) return;
-	return best === undefined && ambiguousGodot ? root : Path(root, entry);
+	return Director.findProjectEntry(root)?.file;
 }
 
 export interface ImportedProject {root: string; entry: string; existing: boolean;}
@@ -88,7 +62,7 @@ export async function importRepository(repository: Repository, operation: Import
 			}
 		}
 		const entry = findEntry(root);
-		if (!entry) throw new Error("The local project has no Dora init entry or project.godot.");
+		if (!entry) throw new Error("The local project has no supported project entry.");
 		return {root, entry, existing: true};
 	}
 	let temporary: string;
@@ -123,7 +97,7 @@ export async function importRepository(repository: Repository, operation: Import
 		if (!verified.success) throw new Error(verified.message ?? "Project verification failed");
 		if (commit && verified.status?.data?.commit !== commit) throw new Error("The downloaded project does not match the requested commit.");
 		const entry = findEntry(temporary);
-		if (!entry) throw new Error("The repository has no Dora init entry or project.godot.");
+		if (!entry) throw new Error("The repository has no supported project entry.");
 		if (!Content.save(Path(temporary, ".git", "dora-import-repository"), url)) throw new Error("Could not record the repository.");
 		// Both paths are siblings on the workspace filesystem. Never merge into an
 		// existing destination, including one created while the clone was running.

@@ -51,6 +51,15 @@ public:
 	PROPERTY_READONLY(Scheduler*, PostScheduler);
 	PROPERTY_READONLY_CALL(const Matrix&, ViewProjection);
 	PROPERTY_BOOL(ProfilerSending);
+	enum class ProjectKind { Dora, TIC80, Love, Godot };
+	struct ProjectEntry {
+		std::string path;
+		std::string root;
+		ProjectKind kind = ProjectKind::Dora;
+		bool needsBuild = false;
+	};
+	std::optional<ProjectEntry> findProjectEntry(String path, bool recursive = true);
+	bool runProjectGame(String file, std::string& error);
 	bool init();
 	void doLogic();
 	void doRender();
@@ -92,6 +101,9 @@ public:
 
 	void addToWaitingList(Node* node);
 	void removeFromWaitingList(Node* node);
+
+private:
+	bool startProjectEntry(const ProjectEntry& entry, bool standalone, std::string* error = nullptr);
 
 protected:
 	Director();

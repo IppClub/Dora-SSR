@@ -808,6 +808,36 @@ int __Content_getAttr(lua_State* L, Content* self, String filename) {
 	return 1;
 }
 
+int __Director_findProjectEntry(lua_State* L, Director* self, String path, bool recursive) {
+	const auto entry = self->findProjectEntry(path, recursive);
+	if (!entry) {
+		lua_pushnil(L);
+		return 1;
+	}
+	constexpr std::array kinds{"dora", "tic80", "love", "godot"};
+	lua_createtable(L, 0, 4);
+	lua_pushlstring(L, entry->path.data(), entry->path.size());
+	lua_setfield(L, -2, "file");
+	lua_pushlstring(L, entry->root.data(), entry->root.size());
+	lua_setfield(L, -2, "root");
+	lua_pushstring(L, kinds[static_cast<size_t>(entry->kind)]);
+	lua_setfield(L, -2, "kind");
+	lua_pushboolean(L, entry->needsBuild);
+	lua_setfield(L, -2, "needsBuild");
+	return 1;
+}
+
+int __Director_runProjectGame(lua_State* L, Director* self, String file) {
+	std::string error;
+	lua_pushboolean(L, self->runProjectGame(file, error));
+	if (error.empty()) {
+		lua_pushnil(L);
+	} else {
+		lua_pushlstring(L, error.data(), error.size());
+	}
+	return 2;
+}
+
 int Content_searchFilesAsync(lua_State* L) {
 #ifndef TOLUA_RELEASE
 	tolua_Error tolua_err;
