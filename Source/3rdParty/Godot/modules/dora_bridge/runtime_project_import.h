@@ -477,8 +477,9 @@ struct ProjectImport {
 			if (!supported) {
 				if (!has_metadata) continue;
 				// CSV translation sources can be skipped when the project ships
-				// the generated translations as standalone resources.
-				if (ext != ".csv" || importer != "csv_translation") {
+				// standalone translations. Blender authoring files can coexist with
+				// exported GLB assets, and importing them would require Blender.
+				if (!(ext == ".csv" && importer == "csv_translation") && !(ext == ".blend" && importer == "scene")) {
 					return "This Godot import format is not supported by Dora" ": " + resource_path(relative);
 				}
 				skipped_formats.push_back(resource_path(relative));
@@ -539,7 +540,7 @@ struct ProjectImport {
 				}
 				listing += path;
 			}
-			WARN_PRINT(vformat("Dora Godot import skipped %d CSV translation source file(s): %s",
+			WARN_PRINT(vformat("Dora Godot import skipped %d unsupported source file(s): %s",
 					static_cast<int64_t>(skipped_formats.size()), listing));
 		}
 		result = JSON::stringify(value).utf8().get_data();

@@ -98,8 +98,11 @@ getProjectDirFromFile = (file) ->
 		current = Path\getPath current
 		break if current == ""
 		dir = Path parent, current
-		if Director\findProjectEntry dir, false, true
-			return dir
+		if entry := Director\findProjectEntry dir, false, true
+			if entry.kind == "dora" and Path\getFilename(dir) == "Script"
+				projectDir = Path\getPath dir
+				return projectDir if Director\findProjectEntry(projectDir, false, true)?.kind == "dora"
+			return entry.root
 	until false
 	nil
 
@@ -2373,36 +2376,39 @@ HttpServer\postSchedule "/run", (req): success: false ->
 		import "Script.Dev.Entry"
 		local workDir
 		explicitEntry = Director\findProjectEntry file, false unless isDir
-		foreignFile = explicitEntry and explicitEntry.kind ~= "dora" and Path\getExt(file) ~= "lua"
-		if asProj or (isDir and asProj == nil) or foreignFile
+		doraEntry = explicitEntry if explicitEntry?.kind == "dora"
+		explicitGame = explicitEntry and explicitEntry.kind ~= "dora"
+		if explicitGame and Path\getExt(file) == "lua"
+			-- A main.lua next to a Dora init can also be an ordinary Lua script.
+			project = Director\findProjectEntry explicitEntry.root, false
+			explicitGame = project and project.file == explicitEntry.file
+		if asProj or (isDir and asProj == nil) or explicitGame
 			projectRoot = req.body.projectRoot
 			workDir = if isDir
 				file
+			elseif explicitGame and asProj ~= true
+				explicitEntry.root
 			elseif projectRoot and projectRoot ~= "" and Content\exist(projectRoot) and Content\isdir(projectRoot)
 				projectRoot
 			else
 				getProjectDirFromFile file
 			-- Project runs use the runtime entry even when the directory was found through its sources.
-			project = if foreignFile and asProj == false then explicitEntry else Director\findProjectEntry(workDir or file)
+			project = if explicitGame and asProj ~= true then explicitEntry else Director\findProjectEntry(workDir or file)
 			return success: false, code: "NO_PROJECT_ENTRY", err: "No supported project entry was found." unless project
 			Entry.allClear!
 			runId = Entry.getCurrentEntryStatus!.runId + 1
-			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: workDir or project.root, projectKind: project.kind, runKind: "project"
+			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
 			if success and not err and (req.body.waitForFrame == true or project.kind == "godot")
 				import "Script.Dev.RunTransition" as RunTransition
 				success, err = RunTransition.waitForFrameAsync Entry, runId, project.kind == "godot"
-			return :success, target: Path\getName(workDir or project.root), :err
+			return :success, target: Path\getName(project.root), :err
 		else
-			workDir = getProjectDirFromFile file
-			if not workDir and Path\getExt(file) == "wasm"
-				parent = Path\getPath file
-				if Content\exist Path(parent, "wa.mod")
-					workDir = parent
+			workDir = getProjectDirFromFile(file) or doraEntry?.root
 		Entry.allClear!
-		file = if explicitEntry?.kind == "dora" then explicitEntry.file else Path\replaceExt file, ""
+		file = if doraEntry then doraEntry.file else Path\replaceExt file, ""
 		entry =
 			entryName: Path\getName file
-			fileName: file, projectKind: explicitEntry?.kind
+			fileName: file, projectKind: doraEntry?.kind
 			runKind: "file"
 		if workDir
 			entry.workDir = workDir
