@@ -22,6 +22,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 NS_DORA_BEGIN
 
+bool Keyboard::isConnected() const {
+	return SharedApplication.hasKeyboard();
+}
+
 #if BX_PLATFORM_EMSCRIPTEN
 static void setWebIMEActive(bool active, bool focus) {
 	EM_ASM({ Module['doraWebPlatform']?.setIMEActive(!!$0, !!$1); }, active, focus);

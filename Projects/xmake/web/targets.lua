@@ -113,7 +113,7 @@ target("dora-web-engine")
         local sources = api.import("Projects.xmake.manifests.engine", {rootdir = c.root, anonymous = true})().sources
         local excluded = { ["Source/Lua/LuaFromXml.cpp"] = not c.studio_agent_host,
             ["Source/Basic/GamePackage.cpp"] = true, ["Source/Basic/AndroidGamePackage.cpp"] = true,
-            ["Source/Lua/LuaBinding.cpp"] = true, ["Source/Lua/LuaRemixVoice.cpp"] = true, ["Source/Lua/LuaCode.cpp"] = true,
+            ["Source/Lua/LuaBinding.cpp"] = true, ["Source/Lua/LuaRemixVoice.cpp"] = true, ["Source/Input/VideoCapture.cpp"] = true, ["Source/Input/MotionSensor.cpp"] = true, ["Source/Audio/Microphone.cpp"] = true, ["Source/Lua/LuaDeviceCapture.cpp"] = true, ["Source/Cache/JpegEncoder.cpp"] = true, ["Source/Cache/QrImage.cpp"] = true, ["Source/3rdParty/quirc/decode.c"] = true, ["Source/3rdParty/quirc/identify.c"] = true, ["Source/3rdParty/quirc/quirc.c"] = true, ["Source/3rdParty/quirc/version_db.c"] = true, ["Source/Lua/LuaCode.cpp"] = true,
             ["Source/Lua/TealCompiler.cpp"] = true, ["Source/Lua/LuaManual.cpp"] = true,
             ["Source/Wasm/WasmRuntime.cpp"] = true }
         for _, s in ipairs(sources) do

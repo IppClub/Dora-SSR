@@ -21,6 +21,27 @@ NS_DORA_BEGIN
 uint64_t Texture2D::_storageSize = 0;
 uint32_t Texture2D::_count = 0;
 
+Texture2D* Texture2D::fromRgba(const char* bytes, size_t size, uint16_t w, uint16_t h) {
+	if (!bytes || !w || !h || size > UINT32_MAX || size != static_cast<uint64_t>(w) * h * 4) return nullptr;
+	constexpr auto format = bgfx::TextureFormat::RGBA8;
+	constexpr uint64_t flags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
+	bgfx::TextureInfo info;
+	bgfx::calcTextureSize(info, w, h, 1, false, false, 1, format);
+	// Passing initial data to bgfx would make this texture immutable.
+	auto handle = bgfx::createTexture2D(w, h, false, 1, format, flags);
+	if (!bgfx::isValid(handle)) return nullptr;
+	auto texture = Texture2D::create(handle, info, flags);
+	texture->_mutableRgba = true;
+	texture->update(bytes, size);
+	return texture;
+}
+
+bool Texture2D::update(const char* bytes, size_t size) {
+	if (!_mutableRgba || !bytes || size != _info.storageSize) return false;
+	bgfx::updateTexture2D(_handle, 0, 0, 0, 0, _info.width, _info.height, bgfx::copy(bytes, _info.storageSize));
+	return true;
+}
+
 Texture2D::Texture2D(bgfx::TextureHandle handle, const bgfx::TextureInfo& info, uint64_t flags)
 	: _handle(handle)
 	, _info(info)
@@ -209,6 +230,29 @@ Texture2D* TextureCache::load(String filename) {
 		return nullptr;
 	}
 	return update(filename, data.first.get(), data.second);
+}
+
+// Decode a network PNG off the logic thread. Enforce dimensions before decoding.
+void TextureCache::decodeAsync(std::string bytes, const std::function<void(Texture2D*)>& handler) {
+	SharedAsyncThread.run([this, bytes = std::move(bytes)] {
+		bimg::ImageContainer* image = nullptr;
+		if (bytes.size() >= 33 && bytes.size() <= (8u << 20)
+			&& std::memcmp(bytes.data(), "\x89PNG\r\n\x1a\n\0\0\0\rIHDR", 16) == 0) {
+			auto dimension = [&](size_t offset) {
+				uint32_t n = 0;
+				for (size_t i = offset; i < offset + 4; ++i) n = (n << 8) | static_cast<uint8_t>(bytes[i]);
+				return n;
+			};
+			auto width = dimension(16), height = dimension(20);
+			if (width && height && width <= 4096 && height <= 4096 && width * height <= 4194304)
+				image = bimg::imageParse(&_allocator, bytes.data(), static_cast<uint32_t>(bytes.size()));
+		}
+		return Values::alloc(image);
+	}, [this, handler](Own<Values> result) {
+		bimg::ImageContainer* image;
+		result->get(image);
+		handler(createTexture(&_allocator, image, "memory.png"_slice));
+	});
 }
 
 void TextureCache::loadAsync(String filename, const std::function<void(Texture2D*)>& handler) {

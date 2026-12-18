@@ -46,6 +46,9 @@ public:
 	bool isVirtualGamepadEnabled() const;
 	void setVirtualGamepadEnabled(bool enabled);
 	std::vector<int> getControllerIds() const;
+	String getButtonLabel(int controllerId, String name) const;
+	String getConnectionState(int controllerId) const;
+	int getBatteryPercent(int controllerId) const;
 	String getControllerName(int controllerId) const;
 	DeviceInfo getControllerInfo(int controllerId) const;
 	float getControllerAxis(int controllerId, int axis) const;

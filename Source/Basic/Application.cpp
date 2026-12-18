@@ -1427,6 +1427,25 @@ int Application::run(MainFunc mainFunc) {
 		return 1;
 	}
 
+	updateInputEnvironment();
+	// The bundled SDL 3.5 snapshot includes the 3.6 form factor API.
+	// Emscripten uses its own SDL port, which may predate it.
+#if SDL_VERSION_ATLEAST(3, 6, 0) || (!BX_PLATFORM_EMSCRIPTEN && SDL_VERSION_ATLEAST(3, 5, 0))
+	switch (SDL_GetDeviceFormFactor()) {
+		case SDL_FORMFACTOR_DESKTOP: _formFactor = "desktop"_slice; break;
+		case SDL_FORMFACTOR_LAPTOP: _formFactor = "laptop"_slice; break;
+		case SDL_FORMFACTOR_PHONE: _formFactor = "phone"_slice; break;
+		case SDL_FORMFACTOR_TABLET: _formFactor = "tablet"_slice; break;
+		case SDL_FORMFACTOR_CONSOLE: _formFactor = "console"_slice; break;
+		case SDL_FORMFACTOR_HANDHELD: _formFactor = "handheld"_slice; break;
+		case SDL_FORMFACTOR_WATCH: _formFactor = "watch"_slice; break;
+		case SDL_FORMFACTOR_TV: _formFactor = "tv"_slice; break;
+		case SDL_FORMFACTOR_HEADSET: _formFactor = "headset"_slice; break;
+		case SDL_FORMFACTOR_CAR: _formFactor = "car"_slice; break;
+		default: _formFactor = "unknown"_slice; break;
+	}
+#endif
+
 	// SDL starts text input during video initialization. Focused input controls
 	// enable it through their existing IME handlers.
 	SDL_StopTextInput(_sdlWindow);
@@ -1568,6 +1587,9 @@ int Application::run(MainFunc mainFunc) {
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 			if (isIDEWebViewVisible() && (event.type == SDL_EVENT_KEY_DOWN || event.type == SDL_EVENT_KEY_UP || event.type == SDL_EVENT_TEXT_INPUT || event.type == SDL_EVENT_TEXT_EDITING || event.type == SDL_EVENT_MOUSE_MOTION || event.type == SDL_EVENT_MOUSE_BUTTON_DOWN || event.type == SDL_EVENT_MOUSE_BUTTON_UP || event.type == SDL_EVENT_MOUSE_WHEEL)) continue;
 #endif
+			if (event.type == SDL_EVENT_SYSTEM_THEME_CHANGED || event.type == SDL_EVENT_KEYBOARD_ADDED
+				|| event.type == SDL_EVENT_KEYBOARD_REMOVED || event.type == SDL_EVENT_MOUSE_ADDED
+				|| event.type == SDL_EVENT_MOUSE_REMOVED) updateInputEnvironment();
 			bool suppressKeyboardEvent = false;
 			switch (event.type) {
 				case SDL_EVENT_DROP_FILE: {
@@ -1866,6 +1888,9 @@ void Application::runEmscriptenFrame() {
 
 	SDL_Event event;
 	while (SDL_PollEvent(&event)) {
+		if (event.type == SDL_EVENT_SYSTEM_THEME_CHANGED || event.type == SDL_EVENT_KEYBOARD_ADDED
+			|| event.type == SDL_EVENT_KEYBOARD_REMOVED || event.type == SDL_EVENT_MOUSE_ADDED
+			|| event.type == SDL_EVENT_MOUSE_REMOVED) updateInputEnvironment();
 		bool suppressKeyboardEvent = false;
 		switch (event.type) {
 			case SDL_EVENT_QUIT:
@@ -2176,6 +2201,25 @@ int Application::mainLogic(bx::Thread* thread, void* userData) {
 	}
 }
 #endif
+
+void Application::updateInputEnvironment() {
+	// SDL requires the video thread for these queries. Scripts read the snapshot.
+	_hasKeyboard = SDL_HasKeyboard();
+	_hasMouse = SDL_HasMouse();
+	_systemTheme = SDL_GetSystemTheme();
+}
+
+const Slice Application::getSystemTheme() const noexcept {
+	switch (_systemTheme.load()) {
+		case SDL_SYSTEM_THEME_LIGHT: return "light"_slice;
+		case SDL_SYSTEM_THEME_DARK: return "dark"_slice;
+		default: return "unknown"_slice;
+	}
+}
+
+const Slice Application::getDeviceFormFactor() const noexcept {
+	return _formFactor;
+}
 
 const Slice Application::getPlatform() const noexcept {
 #if defined(DORA_EMSCRIPTEN) || BX_PLATFORM_EMSCRIPTEN
@@ -2888,6 +2932,14 @@ int runGuiApplication(int argc, char* argv[]) {
 #include "SDL_main.h"
 #endif
 int main(int argc, char* argv[]) {
+#if BX_PLATFORM_LINUX
+	if (argc == 2 && std::string_view(argv[1]) == "--list-video-drivers") {
+		for (int i = 0; i < SDL_GetNumVideoDrivers(); ++i) {
+			std::cout << SDL_GetVideoDriver(i) << '\n';
+		}
+		return 0;
+	}
+#endif
 #if !BX_PLATFORM_EMSCRIPTEN
 	if (Dora::isCliRequested(argc, argv)) {
 		int exitCode = Dora::runCliApplication(argc, argv);

@@ -480,6 +480,7 @@ private:
 	std::string _sourceRoot;
 	std::string _lastError;
 	std::string _packageRoot;
+	bool _packageRootIsCache = false;
 	std::unordered_set<std::string> _mountedArchiveRoots;
 	Own<Love::LoveRuntime> _runtime;
 	Ref<RenderTarget> _renderTarget;

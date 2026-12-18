@@ -216,3 +216,11 @@ updateIMEPosHint: function(self: Keyboard, winPos: Vec2)
 | 参数名 | 类型 | 描述 |
 | --- | --- | --- |
 | winPos | Vec2 | 弹出输入法窗口的位置。 |
+
+## Keyboard.connected
+
+```ts
+readonly connected: boolean;
+```
+
+SDL 是否检测到键盘。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。

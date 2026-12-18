@@ -7,6 +7,11 @@ local Dictionary = require("Dictionary").Type
 local record App
 	userdata
 
+	-- Current system appearance. Use the game default for unknown.
+	const systemTheme: string
+	-- Platform estimate of device type. Some platforms report desktop for handhelds. Check input availability separately.
+	const deviceFormFactor: string
+
 	-- The current passed frame number.
 	const frame: integer
 

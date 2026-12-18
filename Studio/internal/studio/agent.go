@@ -34,9 +34,10 @@ type AgentFile struct {
 	Bytes []byte
 }
 type AgentSnapshot struct {
-	Config   AgentConfig
-	Manifest map[string]any
-	Files    []AgentFile
+	Config     AgentConfig
+	Manifest   map[string]any
+	Files      []AgentFile
+	fileByPath map[string][]byte
 }
 type launchEntry struct {
 	Snapshot         AgentSnapshot
@@ -184,7 +185,10 @@ func (a *AgentService) get(id string) (AgentSnapshot, bool) {
 	if !ok {
 		return AgentSnapshot{}, false
 	}
-	return cloneSnapshot(e.Snapshot), true
+	// Launch snapshots are immutable after insertion. Returning the stored
+	// snapshot avoids copying every Agent/doc file for each individual asset
+	// request during the Web runtime's startup mount.
+	return e.Snapshot, true
 }
 func cloneSnapshot(s AgentSnapshot) AgentSnapshot {
 	b, _ := json.Marshal(s.Config)
@@ -194,10 +198,15 @@ func cloneSnapshot(s AgentSnapshot) AgentSnapshot {
 	var m map[string]any
 	json.Unmarshal(mraw, &m)
 	files := make([]AgentFile, len(s.Files))
+	fileByPath := make(map[string][]byte, len(s.Files))
 	for i, f := range s.Files {
-		files[i] = AgentFile{Path: f.Path, Bytes: append([]byte{}, f.Bytes...)}
+		data := append([]byte{}, f.Bytes...)
+		files[i] = AgentFile{Path: f.Path, Bytes: data}
+		if _, exists := fileByPath[f.Path]; !exists {
+			fileByPath[f.Path] = data
+		}
 	}
-	return AgentSnapshot{Config: c, Manifest: m, Files: files}
+	return AgentSnapshot{Config: c, Manifest: m, Files: files, fileByPath: fileByPath}
 }
 
 func (a *AgentService) put(s AgentSnapshot) (string, time.Time, error) {
@@ -457,11 +466,9 @@ func (a *AgentService) HostHandler() http.Handler {
 			a.writeBytes(w, r, "application/json", mustJSON(snap.Manifest))
 		case strings.HasPrefix(resource, "host-files/"):
 			name := strings.TrimPrefix(resource, "host-files/")
-			for _, f := range snap.Files {
-				if f.Path == name {
-					a.writeBytes(w, r, "application/octet-stream", f.Bytes)
-					return
-				}
+			if data, exists := snap.fileByPath[name]; exists {
+				a.writeBytes(w, r, "application/octet-stream", data)
+				return
 			}
 			empty(w, 404)
 		default:

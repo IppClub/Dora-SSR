@@ -7,6 +7,11 @@ local Dictionary = require("Dictionary").Type
 local record App
 	userdata
 
+	-- 当前系统主题。返回 dark、light 或 unknown，未知时沿用游戏默认主题。
+	const systemTheme: string
+	-- 系统估计的设备形态。部分平台会将掌机报告为 desktop，请单独判断输入设备。
+	const deviceFormFactor: string
+
 	-- 引擎运行到当前时间经过的帧数。
 	const frame: integer
 

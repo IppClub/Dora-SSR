@@ -155,3 +155,43 @@ getAxis: function(self: Controller, controllerId: integer, name: AxisName): numb
 | Return Type | Description |
 | --- | --- |
 | number | The axis value ranging from -1.0 to 1.0. |
+
+## Controller.getName
+
+```ts
+getName(controllerId: number): string;
+```
+
+Controller name, or an empty string when missing.
+
+## Controller.getButtonLabel
+
+```ts
+getButtonLabel(controllerId: number, name: ButtonName): string;
+```
+
+Reported face button label (A, B, X, Y, cross, circle, square or triangle). An empty string means no label. Keep the original input binding.
+
+## Controller.getConnectionState
+
+```ts
+getConnectionState(controllerId: number): "wired" | "wireless" | "unknown";
+```
+
+Transport reported by the gamepad. Missing or unreported devices return unknown.
+
+## Controller.getBatteryPercent
+
+```ts
+getBatteryPercent(controllerId: number): number;
+```
+
+Gamepad battery percentage (0–100). Returns -1 if unavailable.
+
+## Controller.vibrate
+
+```ts
+vibrate(controllerId: number, left: number, right: number, duration: number): boolean;
+```
+
+Set motor strengths from 0 to 1 for a duration in seconds. Set both to zero to stop. Returns false when unavailable.

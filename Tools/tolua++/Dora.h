@@ -152,6 +152,8 @@ class Application
 	tolua_readonly tolua_property__common float devicePixelRatio;
 	tolua_readonly tolua_property__bool bool reducedMotion;
 	tolua_readonly tolua_property__common String platform;
+	tolua_readonly tolua_property__common String systemTheme;
+	tolua_readonly tolua_property__common String deviceFormFactor;
 	tolua_readonly tolua_property__common String version;
 	tolua_readonly tolua_property__common string executablePath;
 	tolua_readonly tolua_property__common String deps;
@@ -1652,6 +1654,7 @@ class Menu : public Node
 
 class Keyboard
 {
+	tolua_readonly tolua_property__bool bool connected;
 	bool isKeyDown(String name);
 	bool isKeyUp(String name);
 	bool isKeyPressed(String name);
@@ -1661,6 +1664,7 @@ class Keyboard
 
 class Mouse
 {
+	static tolua_readonly tolua_property__bool bool connected;
 	static tolua_readonly tolua_property__common Vec2 position;
 	static tolua_readonly tolua_property__common Vec2 delta;
 	static tolua_property__bool bool relativeMode;
@@ -1677,6 +1681,11 @@ class Controller
 	bool isButtonUp(int controllerId, String name);
 	bool isButtonPressed(int controllerId, String name);
 	float getAxis(int controllerId, String name);
+	String getButtonLabel(int controllerId, String name);
+	String getConnectionState(int controllerId);
+	int getBatteryPercent(int controllerId);
+	String getControllerName @ getName(int controllerId);
+	bool setControllerVibration @ vibrate(int controllerId, float left, float right, double duration);
 	static tolua_outside Controller* Controller_shared @ create();
 };
 

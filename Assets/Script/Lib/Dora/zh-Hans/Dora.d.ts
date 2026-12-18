@@ -625,6 +625,11 @@ export const enum PlatformType {
  * 管理应用程序信息的单例类。
  */
 interface App {
+	/** 当前系统主题。返回 dark、light 或 unknown，未知时沿用游戏默认主题。 */
+	readonly systemTheme: "dark" | "light" | "unknown";
+	/** 系统估计的设备形态。部分平台会将掌机报告为 desktop，请单独判断输入设备。 */
+	readonly deviceFormFactor: "desktop" | "laptop" | "phone" | "tablet" | "console" | "handheld" | "watch" | "tv" | "headset" | "car" | "unknown";
+
 	/** 引擎运行到当前时间经过的帧数。 */
 	readonly frame: number;
 
@@ -2510,6 +2515,9 @@ export const enum KeyName {
  * 用于处理键盘输入的单例类接口。
  */
 interface Keyboard {
+	/** SDL 是否检测到键盘。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。 */
+	readonly connected: boolean;
+
 	/**
 	 * 检查在当前帧中是否按下了键。
 	 * @param name 要检查的键的名称。
@@ -2545,6 +2553,9 @@ export {keyboard as Keyboard};
  * 用于处理鼠标输入的单例类接口。
  */
 interface Mouse {
+	/** SDL 是否检测到鼠标。支持热插拔更新。返回 false 时仍可能收到模拟输入事件。 */
+	readonly connected: boolean;
+
 	/**
 	 * 鼠标在可视窗口逻辑坐标系中的位置，原点位于左上角。
 	 * 在 2D 场景中，应先将其映射到 `View.size`，应用 Camera2D 的逆变换，再调用 `node.convertToNodeSpace()`。
@@ -2632,6 +2643,17 @@ export const enum ButtonName {
  * 用于处理游戏控制器输入的单例类接口。
  */
 interface Controller {
+	/** 手柄名称，未连接时返回空字符串。 */
+	getName(controllerId: number): string;
+	/** 读取面键标识（A、B、X、Y、cross、circle、square、triangle）。没有标识时返回空字符串。仅用于提示，保持原有按键绑定。 */
+	getButtonLabel(controllerId: number, name: ButtonName): string;
+	/** 手柄连接方式。返回 wired、wireless 或 unknown。设备缺失或未提供信息时返回 unknown。 */
+	getConnectionState(controllerId: number): "wired" | "wireless" | "unknown";
+	/** 手柄自身的电池电量（0–100），无法获取时返回 -1。 */
+	getBatteryPercent(controllerId: number): number;
+	/** 设置左右马达强度（0 到 1），时长单位为秒。两个强度均设为零可停止，不支持时返回 false。 */
+	vibrate(controllerId: number, left: number, right: number, duration: number): boolean;
+
 	/**
 	 * 键盘输入是否专用于模拟虚拟手柄。
 	 * 在桌面平台启用后，普通按键与文本输入事件会被屏蔽。
@@ -6176,6 +6198,7 @@ export {groupClass as Group};
  * 继承自 `Object`。
  */
 class Texture2D extends Object {
+	update(rgba: string): boolean;
 	private constructor();
 
 	/** 纹理的宽度，以像素为单位。 */
@@ -6190,6 +6213,7 @@ export namespace Texture2D {
 }
 
 interface Texture2DClass {
+	fromRgba(this: void, rgba: string, width: number, height: number): Texture2D.Type | undefined;
 	/**
 	 * 从指定的文件名创建新的纹理。
 	 * @param filename 要加载的纹理文件的文件名。
@@ -9816,6 +9840,42 @@ export {git as Git};
  * @returns 新的`Color`对象。
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
+
+export namespace Crypto {
+	export function hmacSha256(this: void, key: string, bytes: string): string;
+}
+
+export namespace Capture {
+	export interface AudioSession {
+		read(): LuaMultiReturn<["opening" | "recording" | "error" | "closed", string?]>;
+		close(): void;
+	}
+	export function audioDevices(this: void): string[];
+	export function openAudio(this: void, sampleRate?: number, channels?: 1 | 2, name?: string): AudioSession;
+	export interface Device { id: number; name: string; position: "front" | "back" | "unknown" }
+	export function videoDevices(this: void): LuaMultiReturn<[Device[]] | [undefined, string]>;
+	export interface VideoSession {
+		read(): LuaMultiReturn<[string, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function openVideo(this: void, selector?: "default" | "front" | "back" | number): LuaMultiReturn<[VideoSession | undefined, string?]>;
+}
+
+export namespace MotionSensor {
+	export interface Session {
+		read(): LuaMultiReturn<[number, number, number, number]> | LuaMultiReturn<[undefined, string]>;
+		close(): void;
+	}
+	export function open(this: void, kind: "accelerometer" | "gyroscope"): LuaMultiReturn<[Session | undefined, string?]>;
+}
+
+export namespace Codec {
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number): string | undefined;
+	export function encodeJpeg(this: void, rgba: string, width: number, height: number, done: (this: void, jpeg: string | undefined) => void): void;
+	export function decodeImage(this: void, png: string, done: (this: void, texture: Texture2D.Type | undefined) => void): void;
+	export function decodeQR(this: void, pixels: string, width: number, height: number): string | undefined;
+	export function decodeQR(this: void, pixels: string, width: number, height: number, done: (this: void, payload: string | undefined) => void): void;
+}
 
 } // module "Dora"
 

@@ -22,6 +22,11 @@ local tostring <const> = tostring
 local select <const> = select
 local pairs <const>, ipairs <const> = pairs, ipairs
 
+-- Native modules have already been registered. Web builds omit these entries.
+for _, name in ipairs({"Capture", "MotionSensor", "Codec", "Crypto"}) do
+	if package.loaded[name] then Dora[name] = package.loaded[name] end
+end
+
 -- prepare singletons
 do
 	Dora.App = Dora.Application()
