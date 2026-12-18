@@ -33,7 +33,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "93fb2f8a59512f2ad9872de33c982e2abc5fdbce566adf9215aea73f63b77807",
+  "delta_patch_sha256": "fe9c236d12d8765deb66c8f4dba30f424b7395838af07cffd9f3a9b84ecd21e3",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -76,6 +76,13 @@
       "mode": "100644",
       "canonical_sha256": "0a3947a7b3a84fdb98d1d3d0cceeaba688cb996893cd1d61860c85b43adcd17c",
       "upstream_canonical_sha256": "89a5cd9e908c65ae420f656ef35e6272585037cb68103a3d81a950a50ae8982c"
+    },
+    {
+      "path": "core/os/os.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "bd9deffd00b4a6d8fae17b23e1b95c66c3935cbe0340be384c57411891a7e2db",
+      "upstream_canonical_sha256": "9c5dab86487ea5dfa7391336510aec451717891f312cfec89aeb0a8b75a898f1"
     },
     {
       "path": "core/variant/variant_parser.cpp",
@@ -209,6 +216,34 @@
       "mode": "100644",
       "canonical_sha256": "269f35f1fbfefb75cd348cfb3c29e7c8b991e4c7faf59fe1bd0b053e3299060a",
       "upstream_canonical_sha256": "3e1332160b0baacbbcb8499e13441564c71336730441aff9d22a39765c35b393"
+    },
+    {
+      "path": "drivers/png/image_loader_png.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "f8770bf5c823003e47857e74987d842930b5da1c34759b7b7521f070489d2653",
+      "upstream_canonical_sha256": "85556bd59923ff1ee0edd36f4336882d6e2c6e41a2f45b3adddde6569c437a4b"
+    },
+    {
+      "path": "drivers/png/image_loader_png.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "68463fee26b6f55202ffcaa3b599f2a296d020982bc1a1c0afad42e34fa9b2da",
+      "upstream_canonical_sha256": "04b4e31781370021065b9ac07bc20965511968a8b14a08d7eae2b31a2c5a4f19"
+    },
+    {
+      "path": "drivers/png/png_driver_common.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "8e448a59154ff7140e91bc364c33880ce5790331013745843114d29c997c5b4f",
+      "upstream_canonical_sha256": "56d694fa1c46093eefc99ed80fe454ce3a3ad1d2a44a4ab1f55665382cbe2c11"
+    },
+    {
+      "path": "drivers/png/png_driver_common.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "c4ee23219433fdd1d1e3a2f7166ac452ab7319573c507e3d0629a6c5ef1df960",
+      "upstream_canonical_sha256": "1d6b9eda76ab2511bbeed84a931bd8a9297ed68f56cec0d6caf62e5492291d1b"
     },
     {
       "path": "main/main.cpp",
@@ -529,7 +564,7 @@
       "path": "modules/dora_bridge/runtime_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "48529d2dbaf3803c9c2e28ddf7b9b213e4640dc784fb6ff67a447637d18f78b3",
+      "canonical_sha256": "880a70f3bb8f00cabb6f4f40c93d252dc843be0f443e99cef12ac7d92af861d4",
       "upstream_canonical_sha256": null
     },
     {
@@ -564,14 +599,14 @@
       "path": "modules/dora_bridge/runtime_project.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e43273af590bbc601054e691756bef0d21cd797c54312289b2149b6fcd877c51",
+      "canonical_sha256": "ec0c2716c88722377e8625d62f7bb08c40adf8ba266cbb493ec7c1d92b4688ae",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/runtime_project_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "631925e54c7a421e82084e93937b355a08ff5ed169739c77f056953e1feca0df",
+      "canonical_sha256": "5a59badf670b13ac0f3a7ae68306c86de6ec6244c37e4f968f5543d9eecf18f6",
       "upstream_canonical_sha256": null
     },
     {
@@ -645,6 +680,20 @@
       "upstream_canonical_sha256": "d4b0e2df5fbbdc7860966c5cb573e411a050005b0475426eccc6851fe3d4df32"
     },
     {
+      "path": "modules/gltf/gltf_document.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "166fd8cf39f5462835dd4564d5c849ffecc1c888df63062caedbb0ef52f80474",
+      "upstream_canonical_sha256": "f4ee7d0d1ed1608ee70e5129bbec3a7f6ff7d68644d0318457bda10ae92d132d"
+    },
+    {
+      "path": "modules/gltf/gltf_document.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "57ba85af05c8fe63fff1d6c4513ef9cf93e5bf2515a3e0f80030b7a8b007fd06",
+      "upstream_canonical_sha256": "6876a7ce0b247a355aea7948af26107df87da1b61049bb5f6a610ae3ed6d40fe"
+    },
+    {
       "path": "modules/mbedtls/crypto_mbedtls.cpp",
       "status": "modified",
       "mode": "100644",
@@ -697,7 +746,7 @@
       "path": "platform/android/os_android.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "f406f727589fdc83fd77a547512017e3ab20084f74fffe1487183a22bc3c9899",
+      "canonical_sha256": "95bd9d9d749829d06fb97da5553a8c5cb188aec56a6e0bca30a0f3e2ba20d258",
       "upstream_canonical_sha256": "0ffa68f056c5ec2f91f2a965cbfdc4e876f8628dbdf1125ec63fa86240129b55"
     },
     {
@@ -715,6 +764,13 @@
       "upstream_canonical_sha256": "a518dd327ca0ce446c2ba88c2e134d2d6300b8ef62bd09e5f096533b43d6f606"
     },
     {
+      "path": "platform/linuxbsd/os_linuxbsd.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "986446ee3d7b3f0095f8aeda45e456e3a07680758c03559a951044412748946f",
+      "upstream_canonical_sha256": "6ac5165fd309b2b890e84e135b87b01477206e36279bee6e7a08e7e4921407bf"
+    },
+    {
       "path": "platform/macos/display_server_macos.mm",
       "status": "modified",
       "mode": "100644",
@@ -727,6 +783,13 @@
       "mode": "100644",
       "canonical_sha256": "e819e7d8f5f139a8f29b511d5c593c29ed4f2015bae44745e2c009119fb6b829",
       "upstream_canonical_sha256": "c88b7977d2fd37d0371f738a895d57aa6901f13950502785093c7631479cc467"
+    },
+    {
+      "path": "platform/macos/os_macos.mm",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "9d1a61a3bf91456c1678091c79a735b7d9209d32e39d112220124ae4f9a8a3a1",
+      "upstream_canonical_sha256": "51d517e34bff5417fc250d6bf0e19a4e978fce0ecd94517e0c947fe47bfcf3d8"
     },
     {
       "path": "platform/web/SCsub",
@@ -757,6 +820,13 @@
       "upstream_canonical_sha256": "211dfb5520e9dd1381e3c379b4d9486420a02d9f3f72c40b912e3b2a5e7daaa9"
     },
     {
+      "path": "platform/web/os_web.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "732863a7b352de9916e22efdc191f336f2ee89c2a03f79968abe5c474256b092",
+      "upstream_canonical_sha256": "1062be51a6dd115d613701b3d36840542a5b5d0fa3f6b1ecadff6e1557f9ee29"
+    },
+    {
       "path": "platform/windows/SCsub",
       "status": "modified",
       "mode": "100644",
@@ -769,6 +839,13 @@
       "mode": "100644",
       "canonical_sha256": "c917f86c915aa67df5da4ba5251e81fe9c30a6992ca37a00f98658b0e0266294",
       "upstream_canonical_sha256": "8ed62d77314a17b10685070817da438495e8a408b2d0e8f2902acf986c39378e"
+    },
+    {
+      "path": "platform/windows/os_windows.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "f952dd0066513b9e014b281c2afe53966450b1f7e0186e425d3bc91e8a65ac79",
+      "upstream_canonical_sha256": "cc6cdd8db3232ceee474ad3bc55fedb207d55be8e6d350fdbf04101101d11dd7"
     },
     {
       "path": "scene/main/scene_tree.cpp",

@@ -30,6 +30,8 @@
 
 #include "os.h"
 
+#include "modules/modules_enabled.gen.h"
+
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -151,7 +153,11 @@ void OS::printerr(const char *p_format, ...) {
 }
 
 void OS::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	ERR_PRINT(p_title + ": " + p_alert);
+#else
 	fprintf(stderr, "%s: %s\n", p_title.utf8().get_data(), p_alert.utf8().get_data());
+#endif
 }
 
 void OS::set_low_processor_usage_mode(bool p_enabled) {

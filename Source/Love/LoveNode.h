@@ -80,6 +80,8 @@ protected:
 	explicit LoveNode(String bootFile);
 
 private:
+	friend class Director;
+	static LoveNode* createWithError(String bootFile, std::string& error);
 	bool restartInstance(bool manageUpdateSchedule);
 	bool loadBoot();
 	bool extractLovePackage(std::string &mainFile, std::string &error);

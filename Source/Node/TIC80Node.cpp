@@ -126,7 +126,11 @@ static void dora_tic_trace(const char* text, u8) {
 	Info("[TIC-80] {}", text);
 }
 
+// The TIC-80 callback runs synchronously and does not carry the node pointer.
+static thread_local std::string* tickingCartError = nullptr;
+
 static void dora_tic_error(const char* info) {
+	if (tickingCartError) *tickingCartError = info;
 	Error("[TIC-80] {}", info);
 }
 
@@ -394,19 +398,13 @@ bool TIC80Node::init() {
 	_scheduler->scheduleFixed([this](double) {
 		if (!_tic80) return true;
 		auto tic = s_cast<TIC80*>(_tic80.get());
-		{
-			std::lock_guard<std::mutex> lock(tic->audioMutex);
-			auto core = r_cast<tic_core*>(tic->tic);
-			if (!core->state.initialized) {
-				tic80_tick(tic->tic, tic->input, counter, freq);
-				if (!core->state.initialized) {
-					return true;
-				}
-			} else {
-				tic80_tick(tic->tic, tic->input, counter, freq);
-			}
-		}
-		return false;
+		std::lock_guard<std::mutex> lock(tic->audioMutex);
+		auto* previous = std::exchange(tickingCartError, &_lastError);
+		DEFER(tickingCartError = previous);
+		const auto* core = r_cast<tic_core*>(tic->tic);
+		const bool initializing = !core->state.initialized;
+		tic80_tick(tic->tic, tic->input, counter, freq);
+		return initializing && !core->state.initialized;
 	});
 
 	scheduleUpdate();

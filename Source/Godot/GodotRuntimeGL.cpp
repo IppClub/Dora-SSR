@@ -70,7 +70,7 @@ bool loadAPI() {
         if (!copied || copied>=length) { loaderError="cannot read DORA_GODOT_LIBRARY consistently"; return false; }
         nativePath.resize(copied);
     } else if (GetLastError()==ERROR_ENVVAR_NOT_FOUND) {
-        const auto utf16=CodeCvt::utf8to16(Path::concat({SharedContent.getAssetPath(),"dora_godot.dll"_slice}));
+        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath("dora_godot.dll"));
         nativePath.assign(utf16.begin(),utf16.end());
     } else { loaderError="DORA_GODOT_LIBRARY is empty or unreadable"; return false; }
     auto module=LoadLibraryW(nativePath.c_str());
@@ -91,7 +91,7 @@ bool loadAPI() {
 #if BX_PLATFORM_ANDROID
     std::string path=configured?configured:"libgodot_android.so";
 #else
-    std::string path=configured?configured:Path::concat({SharedContent.getAssetPath(),"libdora_godot.so"_slice});
+    std::string path=configured?configured:GodotRuntimeServices::defaultLibraryPath("libdora_godot.so");
 #endif
     library=dlopen(path.c_str(),RTLD_NOW|RTLD_LOCAL);
     if (!library) { loaderError=dlerror(); return false; }

@@ -49,11 +49,13 @@ private:
 
 	std::string _cartFile;
 	std::string _codeFile;
+	std::string _lastError;
 	Own<TIC80Impl> _tic80;
 	uint32_t _audioHandle;
 	Ref<Scheduler> _scheduler;
 	StringMap<int> _keyMap;
 
+	friend class Director;
 	DORA_TYPE_OVERRIDE(TIC80Node);
 };
 

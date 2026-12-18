@@ -26,13 +26,20 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 #include "Godot/GodotNode.h"
 #endif
+#include "imgui/imgui.h"
 #include "Http/HttpServer.h"
 #include "Input/Controller.h"
 #include "Input/Keyboard.h"
 #include "Input/TouchDispather.h"
 #include "Input/VirtualPointer.h"
+#if !defined(DORA_WEB_NO_LOVE)
+#include "Love/LoveNode.h"
+#endif
 #include "Node/Node.h"
 #include "Node/Sprite.h"
+#if !BX_PLATFORM_EMSCRIPTEN
+#include "Node/TIC80Node.h"
+#endif
 #include "Render/RenderTarget.h"
 #include "Node/Node3D.h"
 #include "Node/View3D.h"
@@ -47,6 +54,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "bx/timer.h"
 
 #include "SDL.h"
+
+#include <charconv>
+#include <cmath>
 
 #include "rapidjson/stringbuffer.h"
 #include "rapidjson/writer.h"
@@ -261,6 +271,173 @@ static bool registerTouchHandler(Node* target) {
 	return false;
 }
 
+namespace {
+
+enum class StartupGame { None, TIC80, Love, Godot };
+
+struct StartupStatus {
+	std::string failure;
+	int imported = 0;
+	int total = 0;
+};
+
+struct StartupEntry {
+	std::string path;
+	StartupGame game = StartupGame::None;
+};
+
+// Legacy Dora Wasm entries remain launchable alongside source entries.
+constexpr std::array startupScriptExtensions{"lua"sv, "yue"sv, "tl"sv, "wasm"sv};
+
+StartupEntry findStartupEntry(String assetPath) {
+	const auto scriptPath = Path::concat({assetPath, "Script"_slice});
+	std::array<std::string, startupScriptExtensions.size()> scripts;
+	for (size_t i = 0; i < startupScriptExtensions.size(); ++i) {
+		auto file = Path::concat({scriptPath, fmt::format("init.{}", startupScriptExtensions[i])});
+		if (SharedContent.exist(file) && !SharedContent.isFolder(file)) {
+			if (i == 0) return {std::move(file)};
+			scripts[i] = std::move(file);
+		}
+	}
+	std::array<StartupEntry, 3> namedPackages;
+	StartupEntry firstPackage;
+#if !defined(DORA_WEB_NO_LOVE)
+	std::string loveSource;
+#endif
+	std::string godotSource;
+	SharedContent.visitDir(assetPath, [&](String name, String directory) {
+		const auto filename = name.toString();
+		const auto extension = Path::getExt(filename);
+		const bool namedInit = Slice{Path::getName(filename)}.toLower() == "init";
+		for (size_t i = 0; namedInit && i < startupScriptExtensions.size(); ++i) {
+			if (extension == startupScriptExtensions[i]) {
+				if (scripts[i].empty()) scripts[i] = Path::concat({directory, name});
+				return i == 0;
+			}
+		}
+		constexpr std::array packageExtensions{"tic"sv, "love"sv, "pck"sv};
+		constexpr std::array packageKinds{StartupGame::TIC80, StartupGame::Love, StartupGame::Godot};
+		for (size_t i = 0; i < packageExtensions.size(); ++i) {
+			if (extension != packageExtensions[i]) continue;
+			if (namedInit && namedPackages[i].path.empty()) {
+				namedPackages[i] = {Path::concat({directory, name}), packageKinds[i]};
+			}
+			if (firstPackage.path.empty()) firstPackage = {Path::concat({directory, name}), packageKinds[i]};
+			return false;
+		}
+#if !defined(DORA_WEB_NO_LOVE)
+		if (name == "main.lua"_slice && loveSource.empty()) loveSource = Path::concat({directory, name});
+#endif
+		if (name == "project.godot"_slice && godotSource.empty()) godotSource = directory.toString();
+		return false;
+	});
+	for (auto& script : scripts) {
+		if (!script.empty()) return {std::move(script)};
+	}
+	for (auto& package : namedPackages) {
+		if (!package.path.empty()) return std::move(package);
+	}
+	if (!firstPackage.path.empty()) return firstPackage;
+#if !defined(DORA_WEB_NO_LOVE)
+	if (!loveSource.empty()) return {std::move(loveSource), StartupGame::Love};
+#endif
+	return {std::move(godotSource), StartupGame::Godot};
+}
+
+const char* startupFailureTitle(StartupGame game) {
+	switch (game) {
+		case StartupGame::TIC80: return "TIC-80 could not start";
+		case StartupGame::Love: return "LÖVE could not start";
+		case StartupGame::Godot: return "Godot could not start";
+		default: return "Dora project could not start";
+	}
+}
+
+void drawStartupStatus(const std::string& project, const char* title, String detail,
+	bool failed, float progress = -1.0f) {
+	const auto* viewport = ImGui::GetMainViewport();
+	ImGui::SetNextWindowPos(viewport->GetWorkCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+	const auto width = std::clamp(viewport->WorkSize.x - 24.0f, 80.0f, 440.0f);
+	ImGui::SetNextWindowSize({width, 0.0f});
+	ImGui::SetNextWindowSizeConstraints({width, 0.0f}, {width, std::max(48.0f, viewport->WorkSize.y - 24.0f)});
+	auto flags = ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove
+		| ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize;
+	if (!failed) flags |= ImGuiWindowFlags_NoInputs;
+	if (ImGui::Begin("##DoraStartupStatus", nullptr, flags)) {
+		ImGui::TextWrapped("%s", project.c_str());
+		ImGui::TextUnformatted(title);
+		if (failed) {
+			ImGui::TextWrapped("%s", detail.c_str().get());
+		} else {
+			const auto fraction = progress < 0 ? -static_cast<float>(ImGui::GetTime()) : progress;
+			ImGui::ProgressBar(fraction, {-1.0f, 0.0f}, detail.c_str().get());
+		}
+	}
+	ImGui::End();
+}
+
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+std::pair<int, int> godotDesignSize(String path) {
+	// Project settings expose the design aspect for source projects.
+	if (!SharedContent.isFolder(path)) return {16, 9};
+	auto [data, size] = SharedContent.load(Path::concat({path, "project.godot"_slice}));
+	int width = 1152, height = 648;
+	if (!data) return {width, height};
+	auto trim = [](std::string_view line) {
+		const auto first = line.find_first_not_of(" \t\r");
+		if (first == line.npos) return std::string_view{};
+		return line.substr(first, line.find_last_not_of(" \t\r") - first + 1);
+	};
+	std::string_view config(reinterpret_cast<const char*>(data.get()), size);
+	bool display = false;
+	while (!config.empty()) {
+		const auto end = config.find('\n');
+		const auto line = trim(config.substr(0, end));
+		config.remove_prefix(end == config.npos ? config.size() : end + 1);
+		if (line.starts_with('[')) display = line == "[display]";
+		if (!display) continue;
+		const auto separator = line.find('=');
+		if (separator == line.npos) continue;
+		const auto key = trim(line.substr(0, separator));
+		const auto value = trim(line.substr(separator + 1));
+		if (value.empty()) continue;
+		int pixels = 0;
+		const auto parsed = std::from_chars(value.data(), value.data() + value.size(), pixels);
+		if (parsed.ec != std::errc{} || parsed.ptr != value.data() + value.size() || pixels < 1 || pixels > 8192) continue;
+		if (key == "window/size/viewport_width") width = pixels;
+		if (key == "window/size/viewport_height") height = pixels;
+	}
+	return {width, height};
+}
+
+GodotNode* createGodotStartupGame(String path) {
+	const auto [designWidth, designHeight] = godotDesignSize(path);
+	auto buffer = SharedApplication.getBufferSize();
+	if (buffer.width <= 0 || buffer.height <= 0) buffer = SharedApplication.getVisualSize();
+	const auto limit = std::min(8192.0f, static_cast<float>(bgfx::getCaps()->limits.maxTextureSize));
+	const auto scale = std::min(std::min(buffer.width, limit) / designWidth,
+		std::min(buffer.height, limit) / designHeight);
+	const auto width = std::max(1, static_cast<int>(std::lround(designWidth * scale)));
+	const auto height = std::max(1, static_cast<int>(std::lround(designHeight * scale)));
+	Info("Godot startup viewport: {}x{}", width, height);
+	return GodotNode::create(path, Slice::Empty, width, height);
+}
+#endif
+
+void fitStartupGame(Node* game) {
+	const auto surface = game->getSize();
+	const auto buffer = SharedApplication.getBufferSize();
+	if (surface.width > 0 && surface.height > 0 && buffer.width > 0 && buffer.height > 0) {
+		const auto scale = std::min(buffer.width / surface.width, buffer.height / surface.height);
+		if (game->getScaleX() != scale || game->getScaleY() != scale) {
+			game->setScaleX(scale);
+			game->setScaleY(scale);
+		}
+	}
+}
+
+} // namespace
+
 bool Director::init() {
 	_profilerInfo.init();
 	SharedView.reset();
@@ -281,7 +458,6 @@ bool Director::init() {
 		return false;
 	}
 #endif
-	bool entryFound = false;
 #if BX_PLATFORM_EMSCRIPTEN
 	// The manifest is owned by the page even when main runs on a pthread.
 	const auto entryPointer = MAIN_THREAD_EM_ASM_PTR({
@@ -304,31 +480,134 @@ bool Director::init() {
 		return SharedLuaEngine.executeModule(Path::concat({"/game"_slice, entry}));
 	}
 #endif
-	const auto scriptPath = Path::concat({SharedContent.getAssetPath(), "Script"_slice});
-	for (const auto& entry : {"init.lua"_slice, "init.yue"_slice, "init.tl"_slice, "init.wasm"_slice}) {
-		auto file = Path::concat({scriptPath, entry});
-		if (SharedContent.exist(file)) {
-			SharedLuaEngine.executeModule(file);
-			entryFound = true;
+	const auto entry = findStartupEntry(SharedContent.getAssetPath());
+	if (entry.path.empty()) {
+		Info("Dora SSR started without a project entry.");
+		return true;
+	}
+
+	if (entry.game != StartupGame::None) Info("Starting game: {}", entry.path);
+	Node* game = nullptr;
+	std::string startupError;
+	constexpr auto logDetails = "Check the Dora log for details."_slice;
+	switch (entry.game) {
+		case StartupGame::None: {
+			// Use the Yue-aware dofile so an explicit Yue entry goes to the
+			// correct compiler instead of the generic module loader.
+			const auto extension = Path::getExt(entry.path);
+#ifndef DORA_WEB_MINIMAL
+			if (extension == "wasm") {
+				if (SharedWasmRuntime.executeMainFile(entry.path)) return true;
+				startupError = "Unable to load or start the WebAssembly entry. Check the Dora log for details.";
+				break;
+			}
+#endif
+			const bool started = extension == "yue"
+				? SharedLuaEngine.executeScriptFile(entry.path)
+				: SharedLuaEngine.executeModule(entry.path);
+			if (started) return true;
 			break;
 		}
+#if !BX_PLATFORM_EMSCRIPTEN
+		case StartupGame::TIC80:
+			game = TIC80Node::create(entry.path);
+			break;
+#endif
+#if !defined(DORA_WEB_NO_LOVE)
+		case StartupGame::Love:
+			game = LoveNode::createWithError(entry.path, startupError);
+			break;
+#endif
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+		case StartupGame::Godot:
+			game = createGodotStartupGame(entry.path);
+			if (!game) startupError = GodotNode::getUnsupportedReason();
+			break;
+#endif
+		default:
+			startupError = "This Dora build does not include the runtime for this game format.";
+			break;
 	}
-	if (!entryFound) {
-		entryFound = SharedContent.visitDir(SharedContent.getAssetPath(), [](String file, String path) {
-		switch (Switch::hash(file.toLower())) {
-				case "init.yue"_hash:
-				case "init.tl"_hash:
-				case "init.lua"_hash:
-				case "init.wasm"_hash:
-					SharedLuaEngine.executeModule(Path::concat({path, Path::getName(file.toString())}));
-					return true;
-		}
-		return false;
+	setClearColor(Color{0xff000000});
+	if (game) {
+		game->setAnchor({0.5f, 0.5f});
+		fitStartupGame(game);
+		getUI()->addChild(game);
+		game->schedule([game](double) {
+			fitStartupGame(game);
+			return false;
+		});
+	} else {
+		if (startupError.empty()) startupError = logDetails.toString();
+		Error("Failed to start game: {}", entry.path);
+	}
+
+	auto* status = Node::create(false);
+	getUI()->addChild(status);
+	const auto state = std::make_shared<StartupStatus>(StartupStatus{std::move(startupError)});
+	if (game && entry.game == StartupGame::Godot) {
+		status->gslot("GodotProjectImportProgress"_slice, [state](Event* event) {
+			event->get(state->imported, state->total);
+		});
+	} else if (!game && entry.game == StartupGame::None) {
+		status->gslot("ScriptError"_slice, [state](Event* event) {
+			std::string message;
+			if (event->get(message) && !message.empty()) state->failure = std::move(message);
 		});
 	}
-	if (!entryFound) {
-		Info("Dora SSR started without script entry.");
-	}
+	const auto project = Path::getFilename(entry.path);
+	status->schedule([status, state, project, kind = entry.game, game = WRef<Node>(game)](double) {
+		if (!state->failure.empty()) {
+			drawStartupStatus(project, startupFailureTitle(kind), state->failure, true);
+			return false;
+		}
+		auto* node = game.get();
+		if (!node) {
+			status->removeFromParent();
+			return true;
+		}
+		Slice error;
+		switch (kind) {
+#if !BX_PLATFORM_EMSCRIPTEN
+			case StartupGame::TIC80:
+				error = static_cast<TIC80Node*>(node)->_lastError;
+				break;
+#endif
+#if !defined(DORA_WEB_NO_LOVE)
+			case StartupGame::Love: {
+				auto* love = static_cast<LoveNode*>(node);
+				if (!love->isRunning()) error = love->getLastError();
+				break;
+			}
+#endif
+#if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
+			case StartupGame::Godot: {
+				auto* godot = static_cast<GodotNode*>(node);
+				if (godot->isRunning()) {
+					status->removeFromParent();
+					return true;
+				}
+				error = godot->getLastError();
+				if (!error.empty()) break;
+				const int total = state->total;
+				if (godot->_projectStartCancelled && total > 0) {
+					const auto count = std::clamp(state->imported, 0, total);
+					const auto label = fmt::format("{} / {} resources", count, total);
+					drawStartupStatus(project, "Importing Godot project", label, false,
+						static_cast<float>(count) / total);
+				} else {
+					drawStartupStatus(project,
+						godot->_projectStartCancelled ? "Preparing Godot project" : "Starting Godot",
+						""_slice, false);
+				}
+				break;
+			}
+#endif
+			default: break;
+		}
+		if (!error.empty()) drawStartupStatus(project, startupFailureTitle(kind), error, true);
+		return false;
+	});
 	return true;
 }
 

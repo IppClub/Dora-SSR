@@ -102,7 +102,7 @@ bool loadAPI() {
         if (!copied || copied>=length) { loaderError="cannot read DORA_GODOT_LIBRARY consistently";return false; }
         path.resize(copied);
     } else if (GetLastError()==ERROR_ENVVAR_NOT_FOUND) {
-        const auto utf16=CodeCvt::utf8to16(Path::concat({SharedContent.getAssetPath(),"dora_godot.dll"_slice}));
+        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath("dora_godot.dll"));
         path.assign(utf16.begin(),utf16.end());
     } else { loaderError="DORA_GODOT_LIBRARY is empty or unreadable";return false; }
     library=LoadLibraryW(path.c_str());

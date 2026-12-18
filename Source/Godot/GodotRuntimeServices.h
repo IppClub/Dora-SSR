@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 namespace GodotRuntimeServices {
+std::string defaultLibraryPath(const char* filename);
 enum Operation { Check = 0,
 	Import = 1,
 	InspectScene = 2, InspectRuntimeScene = 3, ImportProject = 4 };

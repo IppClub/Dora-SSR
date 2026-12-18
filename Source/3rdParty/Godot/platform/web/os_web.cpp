@@ -36,6 +36,8 @@
 #include "ip_web.h"
 #include "net_socket_web.h"
 
+#include "modules/modules_enabled.gen.h"
+
 #include "core/io/file_access.h"
 #include "core/os/main_loop.h"
 #include "core/os/os.h"
@@ -48,7 +50,11 @@
 #include <emscripten.h>
 
 void OS_Web::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	godot_js_display_alert(p_alert.utf8().get_data());
+#endif
 }
 
 // Lifecycle

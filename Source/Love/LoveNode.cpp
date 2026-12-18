@@ -4840,25 +4840,25 @@ bool LoveNode::loadBoot()
 	_runtime->setMouseBackend(this);
 	_runtime->setJoystickBackend(this);
 	_runtime->setSystemBackend(this);
-	std::string defaultFont = Path::concat({SharedContent.getAssetPath(),
-		"Font/sarasa-mono-sc-regular.ttf"_slice});
+	auto builtinAsset = [](String file) {
+		auto path = Path::concat({SharedContent.getAssetPath(), file});
+		if (SharedContent.exist(path)) return path;
 #if defined(DORA_EMSCRIPTEN)
-	if (!SharedContent.exist(defaultFont))
-		defaultFont = "/builtin/Font/sarasa-mono-sc-regular.ttf";
+		return Path::concat({"/builtin"_slice, file});
+#else
+		if (const auto* base = SDL_GetBasePath()) return Path::concat({base, file});
+		return path;
 #endif
+	};
+	const auto defaultFont = builtinAsset("Font/sarasa-mono-sc-regular.ttf"_slice);
 	if (SharedContent.exist(defaultFont))
 		_runtime->setDefaultFontData(SharedContent.loadStr(defaultFont));
 	if (!_runtime->open(error))
 		return reportError("open", error);
-	std::string lualibBundle = Path::concat({SharedContent.getAssetPath(),
-		"Script/Lib/lualib_bundle.lua"_slice});
-#if defined(DORA_EMSCRIPTEN)
-	if (!SharedContent.exist(lualibBundle))
-		lualibBundle = "/builtin/Script/Lib/lualib_bundle.lua";
-#endif
-	if (!SharedContent.exist(lualibBundle)
-		|| !_runtime->setPreloadModule("lualib_bundle", SharedContent.loadStr(lualibBundle), error))
-		return reportError("lualib_bundle", error.empty() ? "built-in module is missing" : error);
+	const auto lualibBundle = builtinAsset("Script/Lib/lualib_bundle.lua"_slice);
+	if (SharedContent.exist(lualibBundle)
+		&& !_runtime->setPreloadModule("lualib_bundle", SharedContent.loadStr(lualibBundle), error))
+		return reportError("lualib_bundle", error);
 	for (const int controllerId : SharedController.getControllerIds())
 		_runtime->addJoystick(controllerId, SharedController.getControllerName(controllerId).toString());
 	if (!_runtime->setSourceRoot(_sourceRoot, error))
@@ -6042,8 +6042,7 @@ bool LoveNode::isRunning() const noexcept
 	return _runtime && _runtime->getStatus() == Love::LoveRuntime::Status::Running;
 }
 
-#if defined(DORA_WEB_LOVE_PROBE)
-LoveNode *LoveNode::createProbe(String bootFile, std::string &error)
+LoveNode *LoveNode::createWithError(String bootFile, std::string &error)
 {
 	auto *node = new LoveNode(bootFile);
 	if (node->init())
@@ -6060,6 +6059,12 @@ LoveNode *LoveNode::createProbe(String bootFile, std::string &error)
 	node->cleanup();
 	if (node->getRefCount() == 0) delete node;
 	return nullptr;
+}
+
+#if defined(DORA_WEB_LOVE_PROBE)
+LoveNode *LoveNode::createProbe(String bootFile, std::string &error)
+{
+	return createWithError(bootFile, error);
 }
 
 bool LoveNode::hasProbeGraphicsResources() const noexcept

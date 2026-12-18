@@ -60,7 +60,7 @@ bool loadAPI() {
     const auto frameworks=NSBundle.mainBundle.privateFrameworksPath;
     std::string path=configured?configured:Path::concat({frameworks.UTF8String,"DoraGodot.framework/DoraGodot"_slice});
 #else
-    std::string path = configured ? configured : Path::concat({SharedContent.getAssetPath(), "libdora_godot.dylib"_slice});
+    std::string path = configured ? configured : GodotRuntimeServices::defaultLibraryPath("libdora_godot.dylib");
 #endif
     library = dlopen(path.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_FIRST);
     if (!library) { loaderError = dlerror(); return false; }
