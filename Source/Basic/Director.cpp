@@ -18,6 +18,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Content.h"
 #include "Basic/Scheduler.h"
 #include "Cache/FontCache.h"
+#include "Common/PathPolicy.h"
 #include "Effect/Effect.h"
 #include "Entity/Entity.h"
 #include "Event/Event.h"
@@ -57,7 +58,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include <charconv>
 #include <cmath>
-#include <filesystem>
 
 #include "rapidjson/stringbuffer.h"
 #include "rapidjson/writer.h"
@@ -334,8 +334,8 @@ std::optional<ProjectCandidate> classifyProjectFile(const std::string& file, boo
 	return std::nullopt;
 }
 
-bool isProjectSearchPath(const std::string& relative) {
-	for (const auto& component : std::filesystem::path(relative)) {
+bool isProjectSearchPath(const PathPolicy::fs::path& relative) {
+	for (const auto& component : relative) {
 		const auto name = component.string();
 		if (name.starts_with('.') || Slice{name}.toLower() == "node_modules") return false;
 	}
@@ -464,11 +464,13 @@ std::optional<Director::ProjectEntry> Director::findProjectEntry(String path, bo
 	bool resultInScriptDir = false;
 	std::unordered_map<std::string, size_t> directoryOrder;
 	for (const auto& relative : files) {
-		if (!isProjectSearchPath(relative)) continue;
+		// Content returns UTF-8 paths even when Windows uses a legacy code page.
+		const PathPolicy::fs::path relativePath(relative);
+		if (!isProjectSearchPath(relativePath)) continue;
 		// The file listing can visit a subdirectory before returning its parent's files.
 		// Record parent directories first so entry selection follows directory order.
-		const auto directory = std::filesystem::path(relative).parent_path();
-		std::filesystem::path visited;
+		const auto directory = relativePath.parent_path();
+		PathPolicy::fs::path visited;
 		size_t order = 0;
 		for (const auto& part : directory) {
 			visited /= part;
