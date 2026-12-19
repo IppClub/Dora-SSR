@@ -142,9 +142,7 @@ unless config.webIDETourCompleted?
 
 showEntry = true
 
-isDesktop = false
-if App.platform in ["Linux", "Windows", "macOS"]
-	isDesktop = true
+if isDesktop
 	if config.fullScreen
 		App.fullScreen = true
 	elseif config.winWidth? and config.winHeight?
@@ -229,7 +227,7 @@ export.getEngineDev = ->
 export.connectWebIDE = (embedded = false) ->
 	unless config.webIDEConnected
 		config.webIDEConnected = true
-		if not embedded and App.platform in ["Windows", "Linux", "macOS"]
+		if not embedded and isDesktop
 			ratio = App.winSize.width / App.visualSize.width
 			App.winSize = Size 640 * ratio, 480 * ratio
 
@@ -379,7 +377,8 @@ allEntries.scanDir = (path, dir, noPreview = false) ->
 	for candidate in *candidates
 		insideProject = for entry in *entries
 			relative = Path\getRelative candidate, entry.projectPath
-			break true if relative ~= "" and relative ~= ".." and relative\sub(1, 3) not in ["../", "..\\"] and not Content\isAbsolutePath relative
+			prefix = relative\sub 1, 3
+			break true if relative ~= "" and relative ~= ".." and prefix ~= "../" and prefix ~= "..\\" and not Content\isAbsolutePath relative
 		continue if insideProject
 		if project := Director\findProjectEntry candidate, false, true
 			entries[] = allEntries.projectEntry candidate, project, noPreview
@@ -936,7 +935,7 @@ setupEventHandlers = ->
 				updateLocale!
 				teal.clear true
 			when "FullScreen", "Size", "Position"
-				if App.platform in ["Linux", "Windows", "macOS"]
+				if isDesktop
 					switch settingName
 						when "FullScreen" then config.fullScreen = App.fullScreen
 						when "Position" then x: config.winX, y: config.winY = App.winPosition
@@ -985,7 +984,7 @@ setupEventHandlers = ->
 				project or= Director\findProjectEntry(root, true, true) if root
 				if project and project.needsBuild
 					project = Director\findProjectEntry project.root, false
-					project = nil if project?.kind ~= "dora"
+					project = nil unless project and project.kind == "dora"
 				return Log "Warn", "No runnable project entry was found. Build the project before running." unless project
 				allEntries.importRestoreIDE = false
 				allClear!
