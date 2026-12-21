@@ -7,6 +7,7 @@ import type { EntryLaunchInfo } from './Service';
 import logo from './logo.svg';
 import Info from './Info';
 import { isNativeIDE } from './NativeIDERun';
+import HomeNavigation from './HomeNavigation';
 
 interface ProjectHomeProps {
 	projects: EntryLaunchInfo[];
@@ -68,19 +69,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 	const buttonStyle = { color: '#bbc0c7', textTransform: 'none', borderRadius: 2, px: 2 };
 	const canOpenExternalProject = Info.localAccess && ['Windows', 'macOS', 'Linux'].includes(Info.platform) && isNativeIDE();
 	return <Box sx={{ width: '100%', height: '100%', overflow: 'auto', bgcolor: '#121416', color: '#f0f1f3' }}>
-		<Box component="header" sx={{ borderBottom: '1px solid #292d32', px: { xs: 2, md: 5 } }}>
-			<Stack direction="row" alignItems="center" flexWrap="wrap" sx={{ maxWidth: 1280, minHeight: 76, mx: 'auto', gap: { xs: 1, md: 5 }, py: 1 }}>
-				<Stack direction="row" alignItems="center" spacing={1.5} sx={{ mr: { xs: 0, md: 2 } }}>
-					<img src={logo} alt="Dora SSR" width={112} height={36} />
-				</Stack>
-				<Stack component="nav" aria-label={t('home.navigation')} direction="row" flexWrap="wrap" spacing={0.5}>
-					<Button aria-current="page" sx={{ ...buttonStyle, color: '#fac03d', bgcolor: '#fac03d12' }}>{t('menu.projects')}</Button>
-					{props.communityAvailable && <Button onClick={props.onCommunity} sx={buttonStyle}>{t('home.community')}</Button>}
-					<Button onClick={props.onTools} sx={buttonStyle}>{t('menu.tools')}</Button>
-					<Button onClick={props.onSettings} sx={buttonStyle}>{t('home.settings')}</Button>
-				</Stack>
-			</Stack>
-		</Box>
+		<HomeNavigation active="projects" communityAvailable={props.communityAvailable} onTools={props.onTools} onCommunity={props.onCommunity} onSettings={props.onSettings} />
 		<Box component="main" aria-label={t('menu.projects')} sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 2, md: 5 }, py: { xs: 3, md: 6 } }}>
 			<Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2} sx={{ mb: 4 }}>
 				<Box>

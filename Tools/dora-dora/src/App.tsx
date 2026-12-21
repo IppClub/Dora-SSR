@@ -28,7 +28,7 @@ import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
 import { uploadFile } from './UploadFile';
 import { EditorDebounce } from './EditorDebounce';
-import { AppBar, DrawerHeader, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
+import { AppBar, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
 import { Color } from './Theme';
 import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
@@ -50,6 +50,7 @@ import { TbSwitchVertical } from "react-icons/tb";
 import SearchIcon from '@mui/icons-material/Search';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import BottomLog from './BottomLog';
+import EditorPanels, { type WorkspacePanel } from './EditorPanels';
 import Modal from '@mui/material/Modal';
 import { EditorTheme, setInferDefinitionCommand } from './EditorRuntimeState';
 import CodeIcon from '@mui/icons-material/Code';
@@ -60,6 +61,7 @@ import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
+import HomeTools from './HomeTools';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -752,6 +754,8 @@ export default function PersistentDrawerLeft() {
 	const [expandedKeys, setExpandedKeys] = useState<string[]>([]);
 	const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 	const [treeScrollRequest, setTreeScrollRequest] = useState(0);
+	const [viewRoot, setViewRoot] = useState<string | null>(null);
+	const [fileViewRoot, setFileViewRoot] = useState<string | null>(null);
 	const [selectedNode, setSelectedNode] = useState<TreeDataType | null>(null);
 	const [audioPreview, setAudioPreview] = useState<AudioPreviewState | null>(null);
 	const [multiSelectMode, setMultiSelectMode] = useState(false);
@@ -817,6 +821,7 @@ export default function PersistentDrawerLeft() {
 	const [toolEntries, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [homeOpen, setHomeOpen] = useState(() => !new URLSearchParams(window.location.search).has('file'));
+	const [homePage, setHomePage] = useState<'projects' | 'tools'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
@@ -842,8 +847,15 @@ export default function PersistentDrawerLeft() {
 	const drawerToggleLabel = narrowLayout
 		? t(drawerOpen ? "action.closeResourcePanel" : "action.openResourcePanel")
 		: t(drawerOpen ? "action.enterEditorFullscreen" : "action.exitEditorFullscreen");
-	const editorWidth = winSize.width - (drawerOpen && !narrowLayout ? drawerWidth : 0);
-	const editorHeight = winSize.height - appBarHeight - statusBarHeight;
+	const [maximizedPanel, setMaximizedPanel] = useState<WorkspacePanel | null>(null);
+	const [editorSize, setEditorSize] = useState({width: 800, height: 600});
+	const onEditorResize = useCallback((size: {width: number; height: number}) => {
+		if (size.width <= 0 || size.height <= 0) return;
+		setEditorSize(old => old.width === size.width && old.height === size.height ? old : size);
+	}, []);
+	const contentWidth = winSize.width - (drawerOpen && !narrowLayout ? drawerWidth : 0);
+	const editorWidth = editorSize.width;
+	const editorHeight = editorSize.height;
 	const showFullLogo = drawerWidth > 235;
 	const onSplitterResizeEnd = useCallback((sizes: number[]) => {
 		setIsResizing(false);
@@ -1349,6 +1361,17 @@ export default function PersistentDrawerLeft() {
 	writablePath = treeData.at(0)?.key ?? "";
 	assetPath = treeData.at(0)?.children?.at(0)?.key ?? "";
 
+	// Preserve the canonical tree: only presentation and operation defaults are scoped.
+	const canonicalRoot = treeData.at(0);
+	const scopeRoot = canonicalRoot && viewRoot ? findTreeNode(canonicalRoot, viewRoot) : canonicalRoot;
+	const scopePath = scopeRoot?.key ?? viewRoot ?? writablePath;
+	const scopePathRef = useRef(scopePath);
+	scopePathRef.current = scopePath;
+	const displayTree = scopeRoot ? [scopeRoot.key === writablePath
+		? { ...scopeRoot, children: scopeRoot.children?.filter(node => !node.builtin) }
+		: scopeRoot] : [];
+	const defaultTarget = selectedNode && isChildFolder(selectedNode.key, scopePath) ? selectedNode : scopeRoot;
+
 	const getWorkspaceDisplayPath = (targetPath: string, trailingSep = false) => {
 		const builtin = assetPath !== "" && isChildFolder(targetPath, assetPath);
 		const basePath = builtin ? assetPath : writablePath;
@@ -1416,6 +1439,7 @@ export default function PersistentDrawerLeft() {
 	}, [checkFileReadonly, setModified, editorDebounce]);
 
 	const handleDrawerOpen = () => {
+		if (maximizedPanel === "files") setMaximizedPanel(null);
 		setDrawerOpen(open => !open);
 	};
 
@@ -2965,6 +2989,11 @@ export default function PersistentDrawerLeft() {
 	// Navigation reuses the real file workspace without starting a game or Agent.
 	const enterFileWorkspace = useCallback(async (directory: string) => {
 		setHomeOpen(false);
+		setViewRoot(directory);
+		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
+		setCheckedKeys([]);
+		setSelectedKeys([directory]);
+		setSelectedNode(null);
 		setDrawerOpen(true);
 		setLeftDockTab('explorer');
 		await revealTreeNode(directory);
@@ -2972,9 +3001,10 @@ export default function PersistentDrawerLeft() {
 		const node = root ? findTreeNode(root, directory) : null;
 		if (node) {
 			await loadTreeNode(node);
+			setSelectedNode(node);
 			setExpandedKeys(keys => appendExpandedKey(keys, directory));
 		}
-		openFileInTab(directory, path.basename(directory), true);
+		if (!isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
 	}, [loadTreeNode, openFileInTab, revealTreeNode]);
 
 	const saveFileInTab = useCallback((file: EditingFile, preview: boolean) => {
@@ -4996,13 +5026,13 @@ export default function PersistentDrawerLeft() {
 			switch (event.key) {
 				case 'N': case 'n': {
 					if (!event.shiftKey) break;
-					if (selectedNode === null) {
+					if (defaultTarget == null) {
 						addAlert(t("alert.newNoTarget"), "info");
 						break;
-					} else if (checkFileReadonly(selectedNode.key, true)) {
+					} else if (checkFileReadonly(defaultTarget.key, true)) {
 						break;
 					}
-					setOpenNewFile(selectedNode);
+					setOpenNewFile(defaultTarget);
 					break;
 				}
 				case 'D': case 'd': {
@@ -5090,9 +5120,8 @@ export default function PersistentDrawerLeft() {
 		if (rootNode === undefined || writablePath === "") {
 			return Promise.resolve(null);
 		}
-		const currentWritablePath = writablePath;
-		const currentAssetPath = assetPath;
-		const key = `${currentWritablePath}\0${currentAssetPath}`;
+		const currentWritablePath = scopePath;
+		const key = `${currentWritablePath}\0`;
 		if (hasFileSearchIndex(key)) {
 			return Promise.resolve(getFileSearchIndexSize());
 		}
@@ -5116,42 +5145,17 @@ export default function PersistentDrawerLeft() {
 						await new Promise<void>(resolve => window.setTimeout(resolve, 0));
 					}
 				}
-				const { engineDev } = Info;
-				const toolPath = path.join(assetPath, "Script", "Tools");
-				const visitBuiltin = (node: TreeDataType) => {
-					if (!node.dir) {
-						const isToolFile = isChildFolder(node.key, toolPath) && path.dirname(node.key) === toolPath;
-						if (engineDev || isToolFile) {
-							entries.push({
-								rootId: 1,
-								relativePath: path.relative(currentAssetPath, node.key),
-							});
-						}
-					}
-					for (const child of node.children ?? []) {
-						visitBuiltin(child);
-					}
-				};
-				const builtinRoot = rootNode.children?.find(node => node.builtin);
-				if (builtinRoot !== undefined) {
-					visitBuiltin(builtinRoot);
-				}
-				if (fileSearchInvalidationEpochRef.current !== epoch) return null;
+				if (fileSearchInvalidationEpochRef.current !== epoch || scopePathRef.current !== currentWritablePath) return null;
 				const snapshot: FileSearchSnapshot = {
 					key,
 					roots: [
 						{
 							id: 0,
-							kind: "workspace",
+							kind: isChildFolder(currentWritablePath, assetPath) ? "builtin" : "workspace",
 							absolutePath: currentWritablePath,
-							label: rootNode.title,
+							label: path.basename(currentWritablePath),
 						},
-						{
-							id: 1,
-							kind: "builtin",
-							absolutePath: currentAssetPath,
-							label: builtinRoot?.title ?? t("tree.builtin"),
-						},
+
 					],
 					entries,
 				};
@@ -5171,7 +5175,7 @@ export default function PersistentDrawerLeft() {
 			});
 		}
 		return request.promise;
-	}, [t]);
+	}, [scopePath]);
 
 	useEffect(() => {
 		if (!openFilter) return;
@@ -5180,7 +5184,7 @@ export default function PersistentDrawerLeft() {
 			setOpenFilter(false);
 			return;
 		}
-		const key = `${writablePath}\0${assetPath}`;
+		const key = `${scopePath}\0`;
 		if (hasFileSearchIndex(key)) {
 			setFilterOptionCount(getFileSearchIndexSize());
 			setFilterOptionsLoading(false);
@@ -5201,7 +5205,7 @@ export default function PersistentDrawerLeft() {
 		return () => {
 			cancelled = true;
 		};
-	}, [ensureFileSearchIndex, openFilter]);
+	}, [ensureFileSearchIndex, openFilter, scopePath]);
 
 	const spineLoadFailed = useCallback((message: string) => {
 		addAlert(message, 'error');
@@ -5709,7 +5713,7 @@ export default function PersistentDrawerLeft() {
 				onReturnToAgent={finishFirstProjectTourAtAgent}
 				onClose={interruptFirstProjectTour}
 			/>
-			{homeOpen && <ProjectHome
+			{homeOpen && homePage === 'projects' && <ProjectHome
 				key={writablePath}
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
@@ -5721,7 +5725,17 @@ export default function PersistentDrawerLeft() {
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				onNewProject={() => { setHomeOpen(false); setFileInfo({ title: 'file.newFolder', node: treeData.at(0), name: '', ext: '', project: true, projectType: 'TypeScript' }); }}
 				onReload={() => void loadEntries(true)}
-				onTools={() => { setHomeOpen(false); setDrawerOpen(true); setLeftDockTab('tools'); setEntryView('tool'); void loadEntries(); }}
+				onTools={() => { setHomePage('tools'); void loadEntries(); }}
+				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
+				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
+			/>}
+			{homeOpen && homePage === 'tools' && <HomeTools
+				entries={toolEntries}
+				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
+				onProjects={() => setHomePage('projects')}
+				onTools={() => { setHomePage('tools'); void loadEntries(); }}
+				onLaunch={onLaunchToolEntry}
+				onReload={() => void loadEntries(true)}
 				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
 				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
 			/>}
@@ -5855,10 +5869,10 @@ export default function PersistentDrawerLeft() {
 				>
 					<Splitter.Panel
 						className="dora-resource-panel"
-						size={drawerOpen ? effectiveDrawerWidth : 0}
-						min={drawerOpen ? (narrowLayout ? effectiveDrawerWidth : 170) : 0}
-						max={narrowLayout ? effectiveDrawerWidth : "50%"}
-						resizable={drawerOpen && !narrowLayout}
+						size={maximizedPanel === 'files' ? '100%' : maximizedPanel ? 0 : drawerOpen ? effectiveDrawerWidth : 0}
+						min={0}
+						max={maximizedPanel === "files" ? "100%" : narrowLayout ? effectiveDrawerWidth : "50%"}
+						resizable={drawerOpen && !narrowLayout && !maximizedPanel}
 						destroyOnHidden={false}
 						style={{
 							overflow: 'hidden',
@@ -5877,7 +5891,7 @@ export default function PersistentDrawerLeft() {
 					<div style={{
 						display: 'flex',
 						flexDirection: 'column',
-						width: narrowLayout ? '100%' : drawerWidth,
+						width: '100%',
 						height: '100%'
 					}}>
 						<div style={{
@@ -5989,12 +6003,18 @@ export default function PersistentDrawerLeft() {
 								) : null}
 							</Stack>
 						</div>
-						<div style={{ flex: 1, minHeight: 0, padding: 0 }} hidden={leftDockTab !== "explorer"}>
+						<div style={{ flex: 1, minHeight: 0, padding: 0, display: leftDockTab === "explorer" ? "flex" : "none", flexDirection: "column" }}>
+							<Stack direction="row" sx={{ px: 1, py: 0.5, flexWrap: 'wrap', borderBottom: `1px solid ${Color.Line}` }}>
+								<Button size="small" aria-label={maximizedPanel === 'files' ? t('shell.restore') : t('shell.maximize', {panel:t('shell.files')})} onClick={() => setMaximizedPanel(maximizedPanel === 'files' ? null : 'files')}>{maximizedPanel === 'files' ? t('shell.restore') : '⛶'}</Button>
+								<Button size="small" onClick={() => void enterFileWorkspace(fileViewRoot ?? writablePath)}>{t('shell.files')}</Button>
+								<Button size="small" onClick={() => void enterFileWorkspace(assetPath)}>{t('shell.builtin')}</Button>
+							</Stack>
+							<div style={{ flex: 1, minHeight: 0 }}>
 							<FileTree
 								selectedKeys={selectedKeys}
 								checkedKeys={checkedKeys}
 								expandedKeys={expandedKeys}
-								treeData={treeData}
+								treeData={displayTree}
 								firstProjectTourWorkspaceRightClickOnly={
 									firstProjectTourOpen && firstProjectTourCurrent === FirstProjectTourStep.Workspace
 								}
@@ -6022,11 +6042,12 @@ export default function PersistentDrawerLeft() {
 								loadData={loadTreeNode}
 								onDrop={onDrop}
 							/>
+							</div>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, padding: 0 }} hidden={leftDockTab !== "search"}>
 							<FileSearchPanel
 								open={leftDockTab === "search"}
-								searchPath={writablePath}
+								searchPath={scopePath}
 								onOpenFile={onSearchOpenFile}
 							/>
 						</div>
@@ -6144,7 +6165,7 @@ export default function PersistentDrawerLeft() {
 					</Splitter.Panel>
 					<Splitter.Panel
 						className="dora-content-panel"
-						min={narrowLayout ? 0 : 320}
+						min={0}
 						style={{
 							overflow: 'hidden',
 							...(narrowLayout ? {
@@ -6155,6 +6176,17 @@ export default function PersistentDrawerLeft() {
 						}}
 					>
 					<Box sx={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
+				<EditorPanels
+					top={appBarHeight} bottom={statusBarHeight}
+					filesOpen={drawerOpen} onFilesToggle={handleDrawerOpen}
+					logOpen={openBottomLog} onLogToggle={() => setOpenBottomLog(value => !value)}
+					maximized={maximizedPanel} onMaximize={setMaximizedPanel} onEditorResize={onEditorResize}
+					log={height => <BottomLog active={openBottomLog} height={height} onFixLog={onFixLog} />}
+					preview={activeLayoutFile && /\.(png|jpg|jpeg|webp|bmp)$/i.test(activeLayoutFile.key) ? <TextureSeamChecker
+						height={editorHeight}
+						src={appendCacheKey(Service.addr('/' + toUrlPath(path.relative(isChildFolder(activeLayoutFile.key, assetPath) ? assetPath : writablePath, activeLayoutFile.key), path)), activeLayoutFile.previewVersion)}
+					/> : undefined}
+				>
 				<>{
 					files.map((file, index) => {
 						const active = tabIndex === index;
@@ -6165,7 +6197,7 @@ export default function PersistentDrawerLeft() {
 								hidden={!active}
 								drawerWidth={0}
 							>
-								<DrawerHeader sx={{ minHeight: compactAgentLayout && active ? appBarHeight : 48 }} />
+
 								<ProjectWorkspacePanel
 									active={active}
 									compact={compactViewportLayout && active}
@@ -6253,7 +6285,7 @@ export default function PersistentDrawerLeft() {
 							hidden={!active}
 							drawerWidth={0}
 						>
-							<DrawerHeader />
+
 							{bodyLua ?
 								<Suspense fallback={<div />}>
 									<BodyEditor
@@ -6553,7 +6585,7 @@ export default function PersistentDrawerLeft() {
 									return (
 										<MacScrollbar skin='dark' style={{ height: editorHeight }}>
 											<Container maxWidth="lg">
-												<DrawerHeader />
+
 												<Suspense fallback={<div />}>
 													<SpinePlayer
 														skelFile={skelFile}
@@ -6713,12 +6745,12 @@ export default function PersistentDrawerLeft() {
 				</>
 				{files.length > 0 ? null :
 					<KeyboardShortcuts
-						left={drawerOpen && !narrowLayout ? drawerWidth : 0}
-						top={48}
-						bottom={statusBarHeight}
+						left={0}
+						top={0}
+						bottom={0}
 						onGoToFile={() => setOpenFilter(true)}
 						onNewFile={() => {
-							const target = selectedNode ?? treeData.at(0);
+							const target = defaultTarget;
 							if (target !== undefined) setOpenNewFile(target);
 						}}
 						onOpenProjects={() => {
@@ -6728,6 +6760,7 @@ export default function PersistentDrawerLeft() {
 						}}
 					/>
 				}
+				</EditorPanels>
 				{audioPreview !== null ? (
 					<AudioPreviewCard
 						title={audioPreview.title}
@@ -6743,15 +6776,12 @@ export default function PersistentDrawerLeft() {
 						onClose={() => setAudioPreview(null)}
 					/>
 				) : null}
-				<div style={{ position: 'fixed', left: winSize.width - editorWidth, bottom: statusBarHeight, width: editorWidth, zIndex: 998, transition: 'all 0.2s' }} hidden={!openBottomLog}>
-					<BottomLog active={openBottomLog} height={editorHeight * 0.3} onFixLog={onFixLog} />
-				</div>
 				{compactAgentLayout ? null : <>
 					<Box sx={{
 						position: 'fixed',
-						left: winSize.width - editorWidth,
+						left: winSize.width - contentWidth,
 						bottom: 0,
-						width: editorWidth,
+						width: contentWidth,
 						height: statusBarHeight,
 						zIndex: 999,
 						display: 'flex',
