@@ -687,7 +687,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 				skin='dark'
 				style={{
 					color: Color.Primary,
-					fontSize: '14px',
+					fontSize: '13px',
 					width: '100%',
 					height: '100%',
 				}}
@@ -904,16 +904,17 @@ export default memo(function FileTree(props: FileTreeProps) {
 						colorPrimary: Color.Theme,
 						colorBgContainer: "transparent",
 						colorText: Color.Primary,
-						paddingXS: 4,
+						paddingXS: 2,
+						fontSize: 13,
 					},
 					components: {
 							Tree: {
-								titleHeight: 28,
+								titleHeight: 26,
 								indentSize: 18,
 								nodeHoverBg: Color.SurfaceHover,
 								nodeHoverColor: Color.TextPrimary,
 								nodeSelectedBg: Color.ThemeMuted,
-								nodeSelectedColor: Color.Theme,
+								nodeSelectedColor: Color.TextPrimary,
 							},
 					},
 				}}

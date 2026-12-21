@@ -14,6 +14,7 @@ import Box from '@mui/material/Box';
 import { StyledMenu, StyledMenuItem } from './Menu';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
+import { LuFileCode, LuFolder } from "react-icons/lu";
 import { IoIosClose } from "react-icons/io";
 import {
 	AiOutlineClose,
@@ -29,6 +30,7 @@ import { Tooltip } from '@mui/material';
 export type TabStatus = "normal" | "warning" | "error";
 
 interface TabItem {
+	folder?: boolean;
 	key: string;
 	title: string;
 	contentModified: string | null;
@@ -47,7 +49,7 @@ export interface FileTabBarProps {
 interface StyledTabsProps {
 	children?: React.ReactNode;
 	value: number | false;
-	scrollButtons?: boolean;
+	scrollButtons?: boolean | 'auto';
 	onChange?: (event: React.SyntheticEvent, newValue: number) => void;
 	compact?: boolean;
 }
@@ -68,6 +70,7 @@ export const StyledTabs = styled((props: StyledTabsProps) => {
 	margin: 0,
 	minHeight: compact ? 40 : 48,
 	'& .MuiTabs-indicator': {
+		top: 0,
 		display: 'flex',
 		justifyContent: 'center',
 		backgroundColor: 'transparent',
@@ -79,7 +82,7 @@ export const StyledTabs = styled((props: StyledTabsProps) => {
 }));
 
 interface StyledTabProps {
-	label: string;
+	label: React.ReactNode;
 	tooltip: string;
 	status: TabStatus;
 	onContextMenu: (event: React.MouseEvent) => void;
@@ -99,7 +102,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 				data-file-key={tooltip}
 				label={
 					<Box component="span" sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%' }}>
-						<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+						<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', gap: 1, alignItems: 'center' }}>
 							{label}
 						</Box>
 						<Box
@@ -137,7 +140,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 								},
 							}}
 						>
-							<IoIosClose />
+							<IoIosClose size={20} />
 						</Box>
 					</Box>
 				}
@@ -146,7 +149,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 	);
 })(({ theme, status, compact }) => {
 	let color = '#bbc0c7';
-	let selectedColor = Color.Theme;
+	let selectedColor = '#edf0f5';
 	switch (status) {
 		case "error":
 			color = "rgba(233, 133, 116, 0.7)";
@@ -171,7 +174,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		color,
 		'&.Mui-selected': {
 			color: selectedColor,
-			backgroundColor: '#1b1e22',
+			backgroundColor: '#151619',
 		},
 		'&.Mui-focusVisible': {
 			backgroundColor: 'rgba(250, 192, 61, 0.14)',
@@ -216,19 +219,19 @@ export default memo(function FileTabBar(props: FileTabBarProps) {
 		<Box width={'100%'}>
 			<StyledTabs
 				value={value}
-				scrollButtons={items.length > 0}
+				scrollButtons="auto"
 				onChange={handleChange}
 				aria-label="styled tabs"
 				compact={compact}
 			>
 				{
-					items.map((item, index) =>
+					items.map(item =>
 						<StyledTab
 							onContextMenu={onContextMenu}
 							onTabClose={onTabClose}
 							key={item.key}
 							tooltip={item.key}
-							label={(index < 9 ? index + 1 + '.' : '') + (item.contentModified !== null ? '*' + item.title : item.title)}
+							label={<>{item.folder ? <LuFolder /> : <LuFileCode />}<span style={{overflow: 'hidden', textOverflow: 'ellipsis'}}>{item.contentModified !== null ? '*' + item.title : item.title}</span></>}
 							status={item.status}
 							compact={compact}
 						/>
