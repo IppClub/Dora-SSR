@@ -5831,6 +5831,15 @@ export default function PersistentDrawerLeft() {
 						<Button onClick={() => setHomeOpen(true)} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
 							{t('menu.projects')}
 						</Button>
+						<Button
+							onClick={() => {
+								const target = currentFile ?? { key: fileViewRoot ?? writablePath, folder: true };
+								void openAgentSessionTab(target.key, target.folder);
+							}}
+							sx={{ color: Color.Theme, flexShrink: 0 }}
+						>
+							{t('agent.workspaceAgent')}
+						</Button>
 						<Tooltip title={drawerToggleLabel}>
 							<IconButton
 								color="inherit"
