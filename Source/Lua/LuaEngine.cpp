@@ -61,6 +61,8 @@ int doraAndroidHasExportTemplate(lua_State* state);
 
 NS_DORA_BEGIN
 
+int RenderBatch_load(lua_State* L);
+
 int LuaEngine::_callFromLua = 0;
 
 static void pushYue(lua_State* L, String name) {
@@ -1757,6 +1759,11 @@ LuaEngine::LuaEngine()
 		tolua_beginmodule(L, "Texture2D");
 		tolua_function(L, "fromRgba", fromRgba);
 		tolua_function(L, "update", updateRgba);
+		tolua_endmodule(L);
+
+		tolua_module(L, "RenderBatch", 0);
+		tolua_beginmodule(L, "RenderBatch");
+		tolua_function(L, "load", RenderBatch_load);
 		tolua_endmodule(L);
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX

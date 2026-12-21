@@ -1,0 +1,56 @@
+# RenderBatch
+
+`Dora.RenderBatch` submits precompiled drawing commands to bgfx. Each batch renders into a reusable [Texture2D](../Class/Texture2D.mdx) that you can display with a [Sprite](../Class/Sprite.mdx).
+
+## Load a batch
+
+`Dora.RenderBatch.load(filename, shaderPrefix)` returns a batch on success or `nil` and an error message on failure. Provide a trusted batch file and the matching precompiled shader programs for each rendering backend you intend to support.
+
+Dora appends the active backend's program filename to `shaderPrefix`. For example, the prefix `Native/Programs/` selects `Native/Programs/Metal.bin` on Metal. The other filenames are `Vulkan.bin`, `OpenGL.bin`, `OpenGLES.bin`, `Direct3D11.bin` and `Direct3D12.bin`. Include the trailing slash when the prefix names a directory.
+
+## Batch methods
+
+| Method | Return values and behavior |
+| --- | --- |
+| `batch:info()` | Returns the entry count and the output texture's width and height in pixels. |
+| `batch:prepare(count?)` | Prepares up to count GPU programs (default 8) and returns progress from 0 to 1. Optional. The first submission prepares any remaining programs. |
+| `batch:submit(index, x?, y?)` | Submits the entry at an integer index from `0` through `count - 1`. Returns the output texture and the draw call count. Optional translations `x` and `y` default to zero. The batch shaders define their units. |
+| `batch:close()` | Releases batch resources. Call this when you no longer need the batch. |
+
+Submit each batch at most once per logic frame. Each submission updates the same texture, so create the sprite once. If the index and translation have not changed, the sprite can keep showing the previous result.
+
+## Play a sequence once
+
+The script chooses the playback rate. This example uses a batch authored at 30 frames per second. To synchronize with a soundtrack, you can use [AudioSource.currentTime](../Class/AudioSource.mdx#currenttime) for elapsed time.
+
+```lua
+local D = require("Dora")
+local batch, reason = D.RenderBatch.load("Native/Opening.batch", "Native/Programs/")
+assert(batch, reason)
+
+local count, width, height = batch:info()
+local root = D.Node()
+D.Director.ui:addChild(root)
+root:slot("Cleanup", function() batch:close() end)
+
+local start
+local fps = 30
+local previous = -1
+local sprite
+root:schedule(function()
+  if batch:prepare() < 1 then return false end
+  start = start or D.App.runningTime
+  local elapsed = D.App.runningTime - start
+  local index = math.min(count - 1, math.floor(elapsed * fps))
+  if index ~= previous then
+    local texture, draws = batch:submit(index)
+    if not sprite then
+      sprite = D.Sprite(texture)
+      root:addChild(sprite)
+    end
+    previous = index
+  end
+  return index == count - 1
+end)
+return root
+```

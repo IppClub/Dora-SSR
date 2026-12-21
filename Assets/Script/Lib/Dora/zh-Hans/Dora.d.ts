@@ -6233,6 +6233,26 @@ interface Texture2DClass {
 const texture2DClass: Texture2DClass;
 export {texture2DClass as Texture2D};
 
+/** 将预编译的绘制批次提交给 bgfx，渲染到可复用的纹理。 */
+export namespace RenderBatch {
+	export interface Type {
+		/** 返回条目数，以及纹理的像素宽度和高度。 */
+		info(): LuaMultiReturn<[number, number, number]>;
+		/** 分批创建 GPU 程序，每次最多处理 count 个，默认 8 个。返回 0 到 1 的进度。可选，首次提交会自动创建剩余程序。 */
+		prepare(count?: number): number;
+		/** 按从 0 开始的索引提交条目，返回复用的纹理和绘制调用次数。可选的 x、y 平移量由批次着色器解释，默认为 0。每个批次在每个逻辑帧内最多提交一次。 */
+		submit(index: number, x?: number, y?: number): LuaMultiReturn<[Texture2D.Type, number]>;
+		/** 释放批次资源。 */
+		close(): void;
+	}
+	/**
+	 * 成功时返回批次，失败时返回 undefined 和错误信息。
+	 * @param filename 可信批次文件的路径，例如 "Native/Opening.batch"。
+	 * @param shaderPrefix 程序包路径前缀，例如 "Native/Programs/"。Dora 根据当前后端追加 Metal.bin、Vulkan.bin、OpenGL.bin、OpenGLES.bin、Direct3D11.bin 或 Direct3D12.bin。
+	 */
+	export function load(this: void, filename: string, shaderPrefix: string): LuaMultiReturn<[Type] | [undefined, string]>;
+}
+
 /**
  * 用于将纹理渲染为图元网格的类，每个图元都可以定位、着色，并可以操作其UV坐标。
  */

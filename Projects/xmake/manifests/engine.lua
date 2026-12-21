@@ -51,6 +51,7 @@ function main()
     "Source/Lua/LuaFromXml.cpp",
     "Source/Lua/LuaBinding.cpp",
     "Source/Lua/LuaManual.cpp",
+    "Source/Lua/LuaRenderBatch.cpp",
     "Source/Lua/LuaCode.cpp",
     "Source/Lua/LuaHandler.cpp",
     "Source/Lua/TealCompiler.cpp",

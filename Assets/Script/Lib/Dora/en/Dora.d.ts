@@ -6238,6 +6238,26 @@ interface Texture2DClass {
 const texture2DClass: Texture2DClass;
 export {texture2DClass as Texture2D};
 
+/** Submits a precompiled batch of draws to bgfx and renders into a reusable texture. */
+export namespace RenderBatch {
+	export interface Type {
+		/** Returns the number of entries, texture width and texture height in pixels. */
+		info(): LuaMultiReturn<[number, number, number]>;
+		/** Prepares up to count GPU programs (default 8) and returns progress from 0 to 1. Optional. The first submission prepares any remaining programs. */
+		prepare(count?: number): number;
+		/** Submits a zero-based entry and returns the shared texture and draw count. Optional x and y offsets default to zero. The batch shaders define their units. Submit at most once per logic frame per batch. */
+		submit(index: number, x?: number, y?: number): LuaMultiReturn<[Texture2D.Type, number]>;
+		/** Releases the batch resources. */
+		close(): void;
+	}
+	/**
+	 * Returns a batch on success, or undefined and an error message on failure.
+	 * @param filename Path to a trusted batch file, for example "Native/Opening.batch".
+	 * @param shaderPrefix Path prefix such as "Native/Programs/". Dora appends Metal.bin, Vulkan.bin, OpenGL.bin, OpenGLES.bin, Direct3D11.bin or Direct3D12.bin for the active backend.
+	 */
+	export function load(this: void, filename: string, shaderPrefix: string): LuaMultiReturn<[Type] | [undefined, string]>;
+}
+
 /**
  * A class used to render a texture as a grid of sprites, where each sprite can be positioned,
  * colored, and have its UV coordinates manipulated.
