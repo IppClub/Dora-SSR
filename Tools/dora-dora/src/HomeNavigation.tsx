@@ -1,6 +1,6 @@
 import { Box, Button, Stack } from '@mui/material';
 import { useTranslation } from 'react-i18next';
-import logo from './dora-mark.png';
+import logo from './logo.svg';
 import { isNativeIDE } from './NativeIDERun';
 import './Home.css';
 
@@ -18,7 +18,7 @@ export default function HomeNavigation(props: HomeNavigationProps) {
 	return <Box component="header" className="home-header">
 		<Stack direction="row" alignItems="center" flexWrap="wrap" className="home-width">
 			<Stack direction="row" alignItems="center" className="home-brand">
-				<img src={logo} alt="" width={36} height={37} />
+				<img src={logo} alt="" width={36} height={36} style={{objectFit: 'cover', objectPosition: 'left'}} />
 				<span>Dora</span> SSR
 			</Stack>
 			<Stack component="nav" aria-label={t('home.navigation')} direction="row" flexWrap="wrap">
