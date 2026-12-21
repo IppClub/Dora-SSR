@@ -5734,6 +5734,9 @@ export default function PersistentDrawerLeft() {
 				key={writablePath}
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
+				workspaceChanging={workspaceChanging}
+				workspaceError={workspaceChangeError}
+				onOpenExternalProject={() => void changeWorkspace('choose')}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
 				onRunProject={async entry => {
@@ -5775,6 +5778,15 @@ export default function PersistentDrawerLeft() {
 					}}>
 						<Button onClick={() => setHomeOpen(true)} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
 							{t('menu.projects')}
+						</Button>
+						<Button
+							onClick={() => {
+								const target = currentFile ?? { key: fileViewRoot ?? writablePath, folder: true };
+								void openAgentSessionTab(target.key, target.folder);
+							}}
+							sx={{ color: Color.Theme, flexShrink: 0 }}
+						>
+							{t('agent.workspaceAgent')}
 						</Button>
 						<Tooltip title={drawerToggleLabel}>
 							<IconButton
