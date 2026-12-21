@@ -15,6 +15,16 @@ i18n
 		resources: {
 			en: {
 				translation: {
+					home: {
+						navigation: "Main navigation",
+						community: "Community",
+						settings: "Settings",
+						description: "Build something new, or pick up a project in your working directory.",
+						currentDirectory: "Current working directory",
+						enterWorkspace: "Enter Working Directory",
+						newProject: "New Project",
+						back: "Back to Projects",
+					},
 					settings: {
 						engineConfig: "Engine Configuration",
 						general: "General",
@@ -1448,6 +1458,16 @@ i18n
 			},
 			zh: {
 				translation: {
+					home: {
+						navigation: "主导航",
+						community: "社区",
+						settings: "设置",
+						description: "开始新的创作，或继续开发当前工作目录中的项目。",
+						currentDirectory: "当前工作目录",
+						enterWorkspace: "进入工作目录",
+						newProject: "新建项目",
+						back: "返回项目首页",
+					},
 					settings: {
 						engineConfig: "引擎配置",
 						general: "常规",
