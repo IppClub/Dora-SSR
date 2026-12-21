@@ -10,7 +10,7 @@ import { styled, ThemeProvider } from '@mui/material/styles';
 import MuiAppBar, { AppBarProps as MuiAppBarProps } from '@mui/material/AppBar';
 import Stack from '@mui/system/Stack';
 import { Box, Divider, IconButton, Tooltip } from '@mui/material';
-import { BsFillFileEarmarkPlayFill, BsFillPlayFill, BsFillStopFill, BsSearch, BsTerminal, BsGear, BsQuestionCircle } from 'react-icons/bs';
+import { BsFillFileEarmarkPlayFill, BsFillPlayFill, BsFillStopFill, BsSearch, BsGear, BsQuestionCircle } from 'react-icons/bs';
 import { GoChecklist } from "react-icons/go";
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -173,7 +173,6 @@ export const PlayControl = memo((prop: PlayControlProp) => {
 		{ mode: "Run", icon: <BsFillPlayFill style={iconStyle} />, name: t("menu.run"), shortcut: "Mod+R" },
 		{ mode: "Stop", icon: <BsFillStopFill style={iconStyle} />, name: t("menu.stop"), shortcut: "Mod+Q" },
 		{ mode: "Run This", icon: <BsFillFileEarmarkPlayFill style={iconStyle} />, name: t("menu.runThis"), shortcut: "Mod+Shift+R" },
-		{ mode: "View Log", icon: <BsTerminal style={iconStyle} />, name: t("menu.viewLog"), shortcut: "Mod+." },
 		{ mode: "Go to File", icon: <BsSearch style={iconStyle} />, name: t("menu.goToFile"), shortcut: "Mod+P" },
 		{ mode: "Engine Config", icon: <BsGear style={iconStyle} />, name: t("settings.engineConfig") },
 		{ mode: "First Project Tour", icon: <BsQuestionCircle style={iconStyle} />, name: t("menu.firstProjectTour") },
@@ -183,7 +182,7 @@ export const PlayControl = memo((prop: PlayControlProp) => {
 		if (action.mode === "First Project Tour" && prop.showFirstProjectTour === false) {
 			continue;
 		}
-		if (action.mode === "View Log" && prop.buildProjectAction !== undefined) {
+		if (action.mode === "Go to File" && prop.buildProjectAction !== undefined) {
 			actionItems.push(
 				<Tooltip key="Build Project" title={`${t("menu.buildProject")} Mod+B`}>
 					<span>
@@ -199,7 +198,7 @@ export const PlayControl = memo((prop: PlayControlProp) => {
 				</Tooltip>
 			);
 		}
-		if (action.mode === "View Log" && prop.packageAction) {
+		if (action.mode === "Go to File" && prop.packageAction) {
 			actionItems.push(<PackageButton key="Package" action={prop.packageAction} sx={buttonSx} />);
 		}
 		actionItems.push(
