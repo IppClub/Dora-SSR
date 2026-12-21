@@ -447,10 +447,7 @@ RenderTarget::ReadPixelsResult RenderTarget::readPixelsSync(std::vector<uint8_t>
 	pixels.resize(readInfo.storageSize);
 	const uint32_t readyFrame = bgfx::readTexture(textureHandle, pixels.data(),
 		needsStaging ? 0 : mip);
-	auto [order, count] = SharedView.getOrders();
-	if (count > 0)
-		bgfx::setViewOrder(0, count, order);
-	SharedView.clear();
+	SharedView.finishFrame();
 
 	uint32_t submittedFrame = 0;
 	int remainingFrames = 16;

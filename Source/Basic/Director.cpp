@@ -1099,11 +1099,6 @@ void Director::doRender() {
 			});
 		}
 
-		/* remap view orders */
-		auto [remap, num] = SharedView.getOrders();
-		bgfx::setViewOrder(0, num, remap);
-		SharedView.clear();
-
 		if (_uiTouchHandler) {
 			_uiTouchHandler->clear();
 		}
