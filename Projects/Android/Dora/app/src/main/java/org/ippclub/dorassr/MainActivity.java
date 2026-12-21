@@ -43,6 +43,7 @@ import android.util.TypedValue;
 import android.view.DisplayCutout;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.inputmethod.InputConnection;
 import android.view.inputmethod.InputMethodManager;
 import android.view.inputmethod.EditorInfo;
@@ -187,6 +188,7 @@ public class MainActivity extends DoraSDLActivity {
 	private boolean ideToggleHeld = false;
 	private boolean ideEnabled = false;
 	private boolean sideMenuExpanded = false;
+	private float ideHandleRatio = 0.5f;
 	private ValueCallback<Uri[]> fileChooserCallback;
 	private final Map<String, String> pendingBlobFileNames = new HashMap<>();
 	private final Map<Long, String> pendingDownloadNames = new HashMap<>();
@@ -788,7 +790,7 @@ public class MainActivity extends DoraSDLActivity {
 		sideMenu.setVisibility(View.INVISIBLE);
 		sideMenu.setPadding(dp(5), dp(5), dp(5), dp(5));
 		GradientDrawable menuBg = new GradientDrawable();
-		menuBg.setColor(0xf7232323);
+		menuBg.setColor(0xff232323);
 		menuBg.setStroke(dp(1), 0xff424242);
 		menuBg.setCornerRadius(dp(8));
 		sideMenu.setBackground(menuBg);
@@ -823,9 +825,24 @@ public class MainActivity extends DoraSDLActivity {
 		RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(dp(26), dp(44));
 		buttonParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
 		buttonParams.addRule(RelativeLayout.CENTER_VERTICAL);
+		View.OnLayoutChangeListener positionControls = (v, l, t, r, b, oldL, oldT, oldR, oldB) -> layoutIdeControls(root);
+		sideHandleButton.addOnLayoutChangeListener(positionControls);
+		sideMenu.addOnLayoutChangeListener(positionControls);
 		root.addView(sideHandleButton, buttonParams);
 		root.addView(sideMenu, menuParams);
 		updateSideControls();
+	}
+
+	private void layoutIdeControls(ViewGroup root) {
+		if (sideHandleButton == null || sideMenu == null) return;
+		final int top = root.getPaddingTop();
+		final int bottom = root.getHeight() - root.getPaddingBottom();
+		final int travel = Math.max(0, bottom - top - sideHandleButton.getHeight());
+		final int handleTop = top + Math.round(travel * ideHandleRatio);
+		sideHandleButton.setTranslationY(handleTop - sideHandleButton.getTop());
+		final int centeredTop = handleTop + (sideHandleButton.getHeight() - sideMenu.getHeight()) / 2;
+		final int menuTop = Math.max(top, Math.min(centeredTop, bottom - sideMenu.getHeight()));
+		sideMenu.setTranslationY(menuTop - sideMenu.getTop());
 	}
 
 	private void configureIdeWebView() {
@@ -1211,6 +1228,8 @@ public class MainActivity extends DoraSDLActivity {
 	// The 16 dp face leaves a 26 × 44 dp native touch and keyboard target.
 	private final class IdeHandleButton extends Button {
 		private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+		private float pressX, pressY, pressTop;
+		private boolean dragging;
 
 		IdeHandleButton() {
 			super(MainActivity.this);
@@ -1227,6 +1246,45 @@ public class MainActivity extends DoraSDLActivity {
 		protected void drawableStateChanged() {
 			super.drawableStateChanged();
 			invalidate();
+		}
+
+		@Override
+		public boolean onTouchEvent(MotionEvent event) {
+			switch (event.getActionMasked()) {
+				case MotionEvent.ACTION_DOWN:
+					pressX = event.getRawX();
+					pressY = event.getRawY();
+					pressTop = getY();
+					dragging = false;
+					return super.onTouchEvent(event);
+				case MotionEvent.ACTION_MOVE:
+				case MotionEvent.ACTION_UP:
+					final float dy = event.getRawY() - pressY;
+					if (!dragging && Math.hypot(event.getRawX() - pressX, dy) > dp(5)) {
+						dragging = true;
+						MotionEvent cancel = MotionEvent.obtain(event);
+						cancel.setAction(MotionEvent.ACTION_CANCEL);
+						super.onTouchEvent(cancel);
+						cancel.recycle();
+					}
+					if (!dragging) return super.onTouchEvent(event);
+					ViewGroup root = (ViewGroup) getParent();
+					if (root != null) {
+						final int travel = root.getHeight() - root.getPaddingTop() - root.getPaddingBottom() - getHeight();
+						if (travel > 0) {
+							ideHandleRatio = Math.max(0f, Math.min(1f, (pressTop + dy - root.getPaddingTop()) / travel));
+							layoutIdeControls(root);
+						}
+					}
+					setPressed(event.getActionMasked() == MotionEvent.ACTION_MOVE);
+					return true;
+				case MotionEvent.ACTION_CANCEL:
+					dragging = false;
+					setPressed(false);
+					return super.onTouchEvent(event);
+				default:
+					return super.onTouchEvent(event);
+			}
 		}
 
 		@Override

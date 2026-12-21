@@ -142,9 +142,33 @@ static void ideState(NSString* state, NSString* message = @"") {
 }
 
 // This marker lets SDL leave embedded browser/control events to Cocoa.
+static constexpr CGFloat ideMenuWidth = 122;
+static constexpr CGFloat ideMenuInset = 5;
+static constexpr CGFloat ideMenuRowHeight = 32;
+static constexpr CGFloat ideMenuRowGap = 2;
+static constexpr CGFloat ideMenuHeight = 2 * ideMenuInset + 3 * ideMenuRowHeight + 2 * ideMenuRowGap;
+
 @interface DoraIDEOverlay : NSView
+@property(weak) NSView* handle;
+@property(weak) NSView* menuControl;
+@property CGFloat handleRatio;
+- (void)layoutControls;
 @end
 @implementation DoraIDEOverlay
+- (void)layout {
+ [super layout];
+ [self layoutControls];
+}
+- (void)layoutControls {
+ const NSRect bounds = self.bounds;
+ const CGFloat handleHeight = 44;
+ const CGFloat travel = MAX(0, NSHeight(bounds) - handleHeight);
+ const CGFloat y = NSMinY(bounds) + round(travel * _handleRatio);
+ _handle.frame = NSMakeRect(NSMinX(bounds), y, 26, handleHeight);
+ const CGFloat menuY = std::clamp(y + (handleHeight - ideMenuHeight) / 2,
+  NSMinY(bounds), MAX(NSMinY(bounds), NSMaxY(bounds) - ideMenuHeight));
+ _menuControl.frame = NSMakeRect(NSMinX(bounds) + 20, menuY, ideMenuWidth, ideMenuHeight);
+}
 - (NSView*)hitTest:(NSPoint)point {
  NSView* hit = [super hitTest:point];
  return hit == self ? nil : hit;
@@ -158,9 +182,49 @@ static NSColor* ideAccentColor() {
 @interface DoraIDEHandle : NSButton
 @property(strong) NSTrackingArea* hoverArea;
 @property(nonatomic) BOOL pointerInside;
+- (void)cancelPress;
 @end
 
-@implementation DoraIDEHandle
+@implementation DoraIDEHandle {
+ NSPoint _pressPoint;
+ CGFloat _pressOriginY;
+ BOOL _trackingPress;
+ BOOL _dragging;
+}
+- (void)mouseDown:(NSEvent*)event {
+ if (!self.enabled) return;
+ _pressPoint = event.locationInWindow;
+ _pressOriginY = NSMinY(self.frame);
+ _trackingPress = YES;
+ _dragging = NO;
+ [self highlight:YES];
+}
+- (void)mouseDragged:(NSEvent*)event {
+ if (!_trackingPress) return;
+ const NSPoint point = event.locationInWindow;
+ const CGFloat deltaY = point.y - _pressPoint.y;
+ if (!_dragging && hypot(point.x - _pressPoint.x, deltaY) <= 5) return;
+ _dragging = YES;
+ DoraIDEOverlay* overlay = (DoraIDEOverlay*)self.superview;
+ const CGFloat travel = NSHeight(overlay.bounds) - NSHeight(self.frame);
+ if (travel > 0) {
+  overlay.handleRatio = std::clamp((_pressOriginY - NSMinY(overlay.bounds) + deltaY) / travel, 0.0, 1.0);
+  [overlay layoutControls];
+ }
+}
+- (void)mouseUp:(NSEvent*)event {
+ if (!_trackingPress) return;
+ [self mouseDragged:event];
+ const NSPoint point = [self convertPoint:event.locationInWindow fromView:nil];
+ const BOOL click = !_dragging && NSMouseInRect(point, self.bounds, self.isFlipped);
+ [self cancelPress];
+ if (click) [self sendAction:self.action to:self.target];
+}
+- (void)cancelPress {
+ _trackingPress = NO;
+ _dragging = NO;
+ [self highlight:NO];
+}
 - (void)updateTrackingAreas {
  [super updateTrackingAreas];
  if (_hoverArea) [self removeTrackingArea:_hoverArea];
@@ -255,7 +319,7 @@ static NSString* ideEditingShortcutScript() {
 @property(weak) NSWindow* window;
 @property(strong) WKWebView* view;
 @property(strong) DoraIDEOverlay* overlay;
-@property(strong) NSStackView* menu;
+@property(strong) NSView* menu;
 @property(strong) DoraIDEHandle* handle;
 @property(strong) NSButton* switchButton;
 @property(strong) NSButton* stopButton;
@@ -283,13 +347,16 @@ static NSString* ideEditingShortcutScript() {
  button.identifier = @"DoraNativeUI";
  button.layer.backgroundColor = NSColor.clearColor.CGColor;
  button.layer.cornerRadius = 6;
- button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSForegroundColorAttributeName:NSColor.whiteColor, NSFontAttributeName:[NSFont systemFontOfSize:12]}];
- [button.heightAnchor constraintEqualToConstant:32].active = YES;
+ [self setTitle:title forButton:button];
  return button;
 }
 - (void)setTitle:(NSString*)title forButton:(NSButton*)button {
  button.title = title;
- button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSForegroundColorAttributeName:button == _switchButton ? ideAccentColor() : NSColor.whiteColor, NSFontAttributeName:[NSFont systemFontOfSize:12]}];
+ NSMutableParagraphStyle* paragraph = [[NSMutableParagraphStyle alloc] init];
+ paragraph.alignment = NSTextAlignmentCenter;
+ button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{
+  NSForegroundColorAttributeName:button == _switchButton ? ideAccentColor() : NSColor.whiteColor,
+  NSFontAttributeName:[NSFont systemFontOfSize:12], NSParagraphStyleAttributeName:paragraph}];
 }
 - (instancetype)initWithWindow:(NSWindow*)window {
  self = [super init];
@@ -298,11 +365,10 @@ static NSString* ideEditingShortcutScript() {
  NSView* root = window.contentView;
  _overlay = [[DoraIDEOverlay alloc] initWithFrame:root.bounds];
  _overlay.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
- _menu = [NSStackView stackViewWithViews:@[]];
- _menu.orientation = NSUserInterfaceLayoutOrientationVertical;
- _menu.spacing = 2; _menu.edgeInsets = NSEdgeInsetsMake(5, 5, 5, 5);
+ _overlay.handleRatio = 0.5;
+ _menu = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, ideMenuWidth, ideMenuHeight)];
  _menu.wantsLayer = YES;
- _menu.layer.backgroundColor = [NSColor colorWithWhite:0.14 alpha:0.97].CGColor;
+ _menu.layer.backgroundColor = [NSColor colorWithWhite:35.0/255.0 alpha:1].CGColor;
  _menu.layer.borderColor = [NSColor colorWithWhite:0.26 alpha:1].CGColor;
  _menu.layer.borderWidth = 1;
  _menu.layer.cornerRadius = 8;
@@ -311,20 +377,20 @@ static NSString* ideEditingShortcutScript() {
  BOOL zh = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
  _stopButton = [self button:zh ? @"关闭 IDE" : @"Close IDE" action:@selector(stop)];
  _reloadButton = [self button:zh ? @"重载 IDE" : @"Reload IDE" action:@selector(reload)];
+ CGFloat rowY = ideMenuHeight - ideMenuInset - ideMenuRowHeight;
  for (NSButton* button in @[_switchButton, _reloadButton, _stopButton]) {
-  [_menu addArrangedSubview:button];
-  [button.widthAnchor constraintEqualToAnchor:_menu.widthAnchor constant:-10].active = YES;
+  button.frame = NSMakeRect(ideMenuInset, rowY, ideMenuWidth - 2 * ideMenuInset, ideMenuRowHeight);
+  [_menu addSubview:button];
+  rowY -= ideMenuRowHeight + ideMenuRowGap;
  }
  _handle = [[DoraIDEHandle alloc] initWithFrame:NSZeroRect];
  _handle.target = self; _handle.action = @selector(toggleMenu);
  _handle.bordered = NO; _handle.identifier = @"DoraNativeUI";
- for (NSView* view in @[_handle, _menu]) { view.translatesAutoresizingMaskIntoConstraints = NO; [_overlay addSubview:view]; }
- [NSLayoutConstraint activateConstraints:@[
-  [_handle.leadingAnchor constraintEqualToAnchor:_overlay.leadingAnchor],
-  [_handle.centerYAnchor constraintEqualToAnchor:_overlay.centerYAnchor],
-  [_handle.widthAnchor constraintEqualToConstant:26], [_handle.heightAnchor constraintEqualToConstant:44],
-  [_menu.leadingAnchor constraintEqualToAnchor:_handle.trailingAnchor constant:-6],
-  [_menu.centerYAnchor constraintEqualToAnchor:_overlay.centerYAnchor], [_menu.widthAnchor constraintEqualToConstant:122]]];
+ _overlay.handle = _handle;
+ _overlay.menuControl = _menu;
+ [_overlay addSubview:_handle];
+ [_overlay addSubview:_menu];
+ [_overlay layoutControls];
  [root addSubview:_overlay];
  [self updateControls];
 	// SDL supplies application/window menus, but no Edit menu. Use the Cocoa
@@ -388,7 +454,11 @@ static NSString* ideEditingShortcutScript() {
   handler:^NSEvent*(NSEvent* event) { return consumeKey(event) ? nil : event; }];
  return self;
 }
-- (void)windowResigned:(NSNotification*)notification { _toggleKeyHeld = NO; _handle.pointerInside = NO; }
+- (void)windowResigned:(NSNotification*)notification {
+ _toggleKeyHeld = NO;
+ _handle.pointerInside = NO;
+ [_handle cancelPress];
+}
 - (void)updateControls {
  BOOL zh = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
  [self setTitle:zh ? @"返回引擎" : @"Return to Engine" forButton:_switchButton];
