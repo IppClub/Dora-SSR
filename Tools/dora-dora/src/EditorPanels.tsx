@@ -13,6 +13,8 @@ interface Props {
  onFilesToggle: () => void;
  logOpen: boolean;
  onLogToggle: () => void;
+ onStop: () => void;
+ onFullLog: () => void;
  maximized: WorkspacePanel | null;
  onMaximize: (panel: WorkspacePanel | null) => void;
  onEditorResize: (size: {width: number; height: number}) => void;
@@ -48,7 +50,7 @@ export default function EditorPanels(props: Props) {
  const logVisible = show('log', props.logOpen);
  const closePanel = (panel: WorkspacePanel, close: () => void) => { close(); if (props.maximized === panel) props.onMaximize(null); };
  const maximize = (panel: WorkspacePanel) => <Button size="small" aria-label={t('shell.maximize',{panel:t(`shell.${panel}`)})} onClick={() => props.onMaximize(panel)}>⛶</Button>;
- const header = (panel: WorkspacePanel, close: () => void) => <Stack direction="row" alignItems="center" sx={{height:30, flexShrink:0,borderBottom:`1px solid ${Color.Line}`,pl:1}}><span style={{flex:1,fontSize:12}}>{t(`shell.${panel}`)}</span>{maximize(panel)}<Button size="small" aria-label={t('shell.collapse',{panel:t(`shell.${panel}`)})} onClick={() => closePanel(panel, close)}>−</Button></Stack>;
+ const header = (panel: WorkspacePanel, close: () => void) => <Stack direction="row" alignItems="center" sx={{height:30, flexShrink:0,borderBottom:`1px solid ${Color.Line}`,pl:1}}><span style={{flex:1,fontSize:12}}>{t(`shell.${panel}`)}</span>{panel === "log" && <><Button size="small" onClick={props.onFullLog}>{t("menu.viewLog")}</Button><Button size="small" onClick={props.onStop}>{t("menu.stop")}</Button></>}{maximize(panel)}<Button size="small" aria-label={t('shell.collapse',{panel:t(`shell.${panel}`)})} onClick={() => closePanel(panel, close)}>−</Button></Stack>;
  return <div aria-hidden={props.maximized === 'files'} style={{position:'absolute',top:props.top,bottom:props.bottom,left:0,right:0,display:'flex',flexDirection:'column',background:'#121416'}}>
   <Stack direction="row" sx={{height:32,flexShrink:0,borderBottom:`1px solid ${Color.Line}`,overflowX:'auto'}}>
    <Button size="small" aria-pressed={props.filesOpen} onClick={props.onFilesToggle}>{t('shell.files')}</Button>

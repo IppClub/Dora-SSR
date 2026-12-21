@@ -2844,14 +2844,18 @@ export default function PersistentDrawerLeft() {
 		};
 	}, []);
 
-	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", noLog?: boolean, bottomLog?: boolean) => {
+	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", noLog?: boolean, bottomLog?: boolean, projectPath?: string) => {
+		if (isProjectBuilding) { addAlert(t("alert.waitForJob"), "info"); return; }
 		if (isEditorActioning) {
 			return;
 		}
 		let key: string | null = null;
 		let title: string | null = null;
 		let dir = false;
-		if (tabIndex !== null) {
+		const scopedProject = mode === "Run" && viewRoot && gameEntries.some(entry => path.dirname(entry.file) === viewRoot) ? viewRoot : undefined;
+		const explicitProject = projectPath ?? scopedProject;
+		if (explicitProject) { key = explicitProject; title = path.basename(explicitProject); dir = true; }
+		else if (tabIndex !== null) {
 			const file = files.at(tabIndex);
 			if (file !== undefined) {
 				key = file.key;
@@ -2932,32 +2936,39 @@ export default function PersistentDrawerLeft() {
 						return;
 					}
 				}
-				setOpenBottomLog(bottomLog ?? false);
-				Service.run({ file: key, asProj }).then((res) => {
-					if (res.success) {
-						addAlert(t("alert.run", { title: res.target ?? title }), "success");
-						if (!noLog) setOpenLog({
-							title: res.target ?? title ?? "Running",
-							stopOnClose: true
-						});
-					} else {
-						addAlert(t("alert.runFailed", { title: res.target ?? title }), "error");
-					}
-					if (!noLog && res.err !== undefined) {
-						setPopupInfo({
-							title: res.target ?? title ?? "",
-							msg: res.err,
-							raw: true
-						});
-					}
-				}).catch(() => {
-					addAlert(t("alert.runFailed", { title }), "error");
-				})
+				const runTarget = key;
+				const launch = () => {
+					setOpenBottomLog(bottomLog ?? !noLog);
+					Service.run({ file: runTarget, asProj }).then((res) => {
+						if (res.success) {
+							addAlert(t("alert.run", { title: res.target ?? title }), "success");
+						} else {
+							addAlert(t("alert.runFailed", { title: res.target ?? title }), "error");
+						}
+						if (!noLog && res.err !== undefined) {
+							setPopupInfo({
+								title: res.target ?? title ?? "",
+								msg: res.err,
+								raw: true
+							});
+						}
+					}).catch(() => {
+						addAlert(t("alert.runFailed", { title }), "error");
+					});
+				};
+				const status = await Service.runStatus();
+				if (!status.success) { addAlert(status.message ?? t("agent.runStatusFailed"), "error"); return; }
+				const sameTarget = status.running && (asProj
+					? status.kind === "project" && status.projectRoot === rootRes.projectRoot
+					: status.kind === "file" && status.fileName === runTarget.slice(0, runTarget.length - path.extname(runTarget).length));
+				if (status.running && !sameTarget) {
+					setPopupInfo({title: t("shell.replaceRun"), msg: t("shell.replaceRunMessage", {title: status.entryName ?? status.fileName ?? status.projectRoot}), cancelable: true, confirmed: launch});
+				} else launch();
 				return;
 			}
 		}
 		addAlert(t("alert.runFailed", { title }), "info");
-	}, [addAlert, files, getRunningAgentSessionForProject, tabIndex, t, selectedNode, isEditorActioning]);
+	}, [addAlert, files, getRunningAgentSessionForProject, tabIndex, t, selectedNode, isEditorActioning, isProjectBuilding, viewRoot, gameEntries]);
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
 		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
@@ -4845,7 +4856,6 @@ export default function PersistentDrawerLeft() {
 						}, 100);
 					}
 					setFiles([...files]);
-					return;
 				}
 			}
 		}
@@ -5729,6 +5739,10 @@ export default function PersistentDrawerLeft() {
 				onOpenExternalProject={() => void changeWorkspace('choose')}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
+				onRunProject={async entry => {
+					if (isSaving) { addAlert(t("alert.waitForJob"), "info"); return; }
+					if (await saveAllTabs()) void onPlayControlRun("Run", false, true, path.dirname(entry.file));
+				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				onNewProject={() => setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' })}
 				onReload={() => void loadEntries(true)}
@@ -6196,6 +6210,7 @@ export default function PersistentDrawerLeft() {
 					top={appBarHeight} bottom={statusBarHeight}
 					filesOpen={drawerOpen} onFilesToggle={handleDrawerOpen}
 					logOpen={openBottomLog} onLogToggle={() => setOpenBottomLog(value => !value)}
+					onStop={onStopRunning} onFullLog={() => setOpenLog({title: t("menu.viewLog"), stopOnClose: false})}
 					maximized={maximizedPanel} onMaximize={setMaximizedPanel} onEditorResize={onEditorResize}
 					log={height => <BottomLog active={openBottomLog} height={height} onFixLog={onFixLog} />}
 					preview={activeLayoutFile && /\.(png|jpg|jpeg|webp|bmp)$/i.test(activeLayoutFile.key) ? <TextureSeamChecker
