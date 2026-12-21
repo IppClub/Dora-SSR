@@ -12,6 +12,7 @@ interface ProjectHomeProps {
 	workspaceReady: boolean;
 	communityAvailable: boolean;
 	onOpenProject: (entry: EntryLaunchInfo) => void;
+	onRunProject: (entry: EntryLaunchInfo) => void;
 	onEnterWorkspace: () => void;
 	onNewProject: () => void;
 	onReload: () => void;
@@ -105,7 +106,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 						<img src={logo} alt="" width={160} height={56} />
 					</Box>
 					<Box sx={{ p: 2.5 }}><Typography noWrap sx={{ fontWeight: 600, fontSize: 16 }}>{project.name}</Typography>{record.opened[project.file] > 0 && <Typography sx={{ color: '#969da7', fontSize: 12, mt: 1 }}>{openedLabel(project)}</Typography>}</Box>
-				</ButtonBase></Box>)}
+				</ButtonBase><Button aria-label={t("shell.runNamed", {title: project.name})} onClick={() => props.onRunProject(project)} sx={buttonStyle}>{t("menu.run")}</Button></Box>)}
 			</Box>}
 		</Box>
 	</Box>;
