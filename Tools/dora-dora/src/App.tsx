@@ -1446,12 +1446,15 @@ export default function PersistentDrawerLeft() {
 		setDrawerOpen(open => !open);
 	};
 
-	const changeWorkspace = async (action: "choose" | "default") => {
+	const changeWorkspace = async (action: "choose" | "default", enterAfterReload = false) => {
 		setWorkspaceChanging(true);
 		setWorkspaceChangeError(null);
 		try {
 			const result = await Service.workspace(action);
-			if (result.success) workspaceRefreshPending.current = true;
+			if (result.success) {
+				workspaceRefreshPending.current = true;
+				if (enterAfterReload) history.replaceState({ ...history.state, enterWorkspace: true }, "");
+			}
 			if (!result.success && !result.cancelled) {
 				setWorkspaceChangeError(result.code === "WEB_IDE_CONNECTED" ? "settings.webIDEConnected"
 					: result.code === "INVALID_WORKSPACE" ? "settings.invalidWorkspace" : "settings.changeFailed");
@@ -2848,7 +2851,18 @@ export default function PersistentDrawerLeft() {
 		};
 	}, []);
 
-	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", noLog?: boolean, bottomLog?: boolean, projectPath?: string) => {
+	const confirmRun = useCallback(async (file: string, projectRoot: string | undefined, asProj: boolean, launch: () => void) => {
+		const status = await Service.runStatus();
+		if (!status.success) { addAlert(status.message ?? t("agent.runStatusFailed"), "error"); return; }
+		const sameTarget = status.running && (asProj
+			? status.kind === "project" && status.projectRoot === projectRoot
+			: status.kind === "file" && status.fileName === file.slice(0, file.length - path.extname(file).length));
+		if (status.running && !sameTarget) {
+			setPopupInfo({title: t("shell.replaceRun"), msg: t("shell.replaceRunMessage", {title: status.entryName ?? status.fileName ?? status.projectRoot}), cancelable: true, confirmed: launch});
+		} else launch();
+	}, [addAlert, t]);
+
+	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", { noLog, bottomLog, projectPath }: { noLog?: boolean; bottomLog?: boolean; projectPath?: string }) => {
 		if (isProjectBuilding) { addAlert(t("alert.waitForJob"), "info"); return; }
 		if (isEditorActioning) {
 			return;
@@ -2960,23 +2974,16 @@ export default function PersistentDrawerLeft() {
 						addAlert(t("alert.runFailed", { title }), "error");
 					});
 				};
-				const status = await Service.runStatus();
-				if (!status.success) { addAlert(status.message ?? t("agent.runStatusFailed"), "error"); return; }
-				const sameTarget = status.running && (asProj
-					? status.kind === "project" && status.projectRoot === rootRes.projectRoot
-					: status.kind === "file" && status.fileName === runTarget.slice(0, runTarget.length - path.extname(runTarget).length));
-				if (status.running && !sameTarget) {
-					setPopupInfo({title: t("shell.replaceRun"), msg: t("shell.replaceRunMessage", {title: status.entryName ?? status.fileName ?? status.projectRoot}), cancelable: true, confirmed: launch});
-				} else launch();
+				await confirmRun(runTarget, rootRes.projectRoot, asProj, launch);
 				return;
 			}
 		}
 		addAlert(t("alert.runFailed", { title }), "info");
-	}, [addAlert, files, getRunningAgentSessionForProject, tabIndex, t, selectedNode, isEditorActioning, isProjectBuilding, viewRoot, gameEntries]);
+	}, [addAlert, files, getRunningAgentSessionForProject, tabIndex, t, selectedNode, isEditorActioning, isProjectBuilding, viewRoot, gameEntries, confirmRun]);
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
 		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
-		Service.run({ file: entry.file, asProj: entry.asProj }).then((res) => {
+		const launch = () => Service.run({ file: entry.file, asProj: entry.asProj }).then((res) => {
 			if (res.success) {
 				addAlert(t("alert.run", { title: res.target ?? entry.name }), "success");
 			} else {
@@ -2992,7 +2999,8 @@ export default function PersistentDrawerLeft() {
 		}).catch(() => {
 			addAlert(t("alert.runFailed", { title: entry.name }), "error");
 		});
-	}, [addAlert, t]);
+		void confirmRun(entry.file, path.dirname(entry.file), entry.asProj, launch);
+	}, [addAlert, t, confirmRun]);
 
 	const onOpenEntryWorkDir = useCallback(async (entry: Service.EntryLaunchInfo) => {
 		const workDir = path.dirname(entry.file);
@@ -3022,6 +3030,14 @@ export default function PersistentDrawerLeft() {
 		}
 		if (!isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
 	}, [loadTreeNode, openFileInTab, revealTreeNode]);
+
+	// The native chooser can reload this page or reconnect the current one.
+	useEffect(() => {
+		const root = treeData.at(0);
+		if (!root || workspaceRefreshPending.current || !history.state?.enterWorkspace) return;
+		history.replaceState({ ...history.state, enterWorkspace: false }, "");
+		void enterFileWorkspace(root.key);
+	}, [treeData, enterFileWorkspace]);
 
 	const saveFileInTab = useCallback((file: EditingFile, preview: boolean) => {
 		return new Promise<EditingFile[]>((resolve, reject) => {
@@ -3087,7 +3103,7 @@ export default function PersistentDrawerLeft() {
 											Service.clearLog();
 										}
 										const bottomLog = line.search(/\bnolog\b/) < 0;
-										onPlayControlRun("Run This", true, bottomLog);
+										onPlayControlRun("Run This", { noLog: true, bottomLog });
 									} else {
 										index = contentModified.search(/@preview-project on\b/);
 										if (preview && index >= 0) {
@@ -3100,7 +3116,7 @@ export default function PersistentDrawerLeft() {
 												Service.clearLog();
 											}
 											const bottomLog = line.search(/\bnolog\b/) < 0;
-											onPlayControlRun("Run", true, bottomLog);
+											onPlayControlRun("Run", { noLog: true, bottomLog });
 										}
 									}
 									break;
@@ -4929,7 +4945,7 @@ export default function PersistentDrawerLeft() {
 			}
 			switch (mode) {
 				case "Run": case "Run This": {
-					onPlayControlRun(mode, noLog);
+					onPlayControlRun(mode, { noLog });
 					if (
 						mode === "Run"
 						&& firstProjectTourOpen
@@ -5147,15 +5163,15 @@ export default function PersistentDrawerLeft() {
 		if (rootNode === undefined || writablePath === "") {
 			return Promise.resolve(null);
 		}
-		const currentWritablePath = scopePath;
-		const key = `${currentWritablePath}\0`;
+		const searchRoot = scopePath;
+		const key = `${searchRoot}\0`;
 		if (hasFileSearchIndex(key)) {
 			return Promise.resolve(getFileSearchIndexSize());
 		}
 		const epoch = fileSearchInvalidationEpochRef.current;
 		let request = filterOptionsRequestRef.current;
 		if (request === null || request.key !== key || request.epoch !== epoch) {
-			const promise: Promise<number | null> = Service.assetFiles(currentWritablePath).then(async (res) => {
+			const promise: Promise<number | null> = Service.assetFiles(searchRoot).then(async (res) => {
 				if (!res.success) return null;
 				const entries: FileSearchEntry[] = [];
 				const chunkSize = 2000;
@@ -5165,22 +5181,22 @@ export default function PersistentDrawerLeft() {
 						const file = res.files[i];
 						entries.push({
 							rootId: 0,
-							relativePath: path.relative(currentWritablePath, file),
+							relativePath: path.relative(searchRoot, file),
 						});
 					}
 					if (end < res.files.length) {
 						await new Promise<void>(resolve => window.setTimeout(resolve, 0));
 					}
 				}
-				if (fileSearchInvalidationEpochRef.current !== epoch || scopePathRef.current !== currentWritablePath) return null;
+				if (fileSearchInvalidationEpochRef.current !== epoch || scopePathRef.current !== searchRoot) return null;
 				const snapshot: FileSearchSnapshot = {
 					key,
 					roots: [
 						{
 							id: 0,
-							kind: isChildFolder(currentWritablePath, assetPath) ? "builtin" : "workspace",
-							absolutePath: currentWritablePath,
-							label: path.basename(currentWritablePath),
+							kind: isChildFolder(searchRoot, assetPath) ? "builtin" : "workspace",
+							absolutePath: searchRoot,
+							label: path.basename(searchRoot),
 						},
 
 					],
@@ -5429,6 +5445,14 @@ export default function PersistentDrawerLeft() {
 	const onGitOpenProject = useCallback((projectPath: string) => {
 		void openProjectWorkspaceTab(projectPath, "git").catch(error => addAlert(String(error), "error"));
 	}, [addAlert, openProjectWorkspaceTab]);
+
+	const downloader = toolEntries.find(entry => entry.name === 'ResourceDownloader');
+	const homeNavigation = {
+		communityAvailable: !!downloader,
+		onCommunity: () => { if (downloader) onLaunchToolEntry(downloader); },
+		onTools: () => { setHomePage('tools'); void loadEntries(); },
+		onSettings: () => { setEngineConfigTab('general'); setOpenEngineConfig(true); },
+	};
 
 	return (
 		<Entry>
@@ -5761,29 +5785,23 @@ export default function PersistentDrawerLeft() {
 				workspaceReady={writablePath !== ''}
 				workspaceChanging={workspaceChanging}
 				workspaceError={workspaceChangeError}
-				onOpenExternalProject={() => void changeWorkspace('choose')}
-				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
+				onOpenExternalProject={() => void changeWorkspace('choose', true)}
+				{...homeNavigation}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
 				onRunProject={async entry => {
 					if (isSaving) { addAlert(t("alert.waitForJob"), "info"); return; }
-					if (await saveAllTabs()) void onPlayControlRun("Run", false, true, path.dirname(entry.file));
+					if (await saveAllTabs()) void onPlayControlRun("Run", { bottomLog: true, projectPath: path.dirname(entry.file) });
 				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				onNewProject={() => { setProjectCreationStarted(false); setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' }); }}
 				onReload={() => void loadEntries(true)}
-				onTools={() => { setHomePage('tools'); void loadEntries(); }}
-				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
-				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
 			/>}
 			{homeOpen && homePage === 'tools' && <HomeTools
 				entries={toolEntries}
-				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
+				{...homeNavigation}
 				onProjects={() => setHomePage('projects')}
-				onTools={() => { setHomePage('tools'); void loadEntries(); }}
 				onLaunch={onLaunchToolEntry}
 				onReload={() => void loadEntries(true)}
-				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
-				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
 			/>}
 			<Box sx={{ display: homeOpen ? "none" : "flex", width: '100%', height: '100%' }}>
 				<CssBaseline />
@@ -5801,7 +5819,7 @@ export default function PersistentDrawerLeft() {
 						height: appBarHeight,
 						pl: 2.2
 					}}>
-						<Button onClick={() => setHomeOpen(true)} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
+						<Button onClick={() => { setHomePage('projects'); setHomeOpen(true); }} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
 							{t('menu.projects')}
 						</Button>
 						<Button

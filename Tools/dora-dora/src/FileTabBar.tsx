@@ -73,7 +73,6 @@ export const StyledTabs = styled((props: StyledTabsProps) => {
 		backgroundColor: 'transparent',
 	},
 	'& .MuiTabs-indicatorSpan': {
-		maxWidth: 40,
 		width: '100%',
 		backgroundColor: Color.Theme,
 	},
@@ -146,8 +145,8 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		</Tooltip>
 	);
 })(({ theme, status, compact }) => {
-	let color = Color.Secondary;
-	let selectedColor = Color.Primary;
+	let color = '#bbc0c7';
+	let selectedColor = Color.Theme;
 	switch (status) {
 		case "error":
 			color = "rgba(233, 133, 116, 0.7)";
@@ -161,8 +160,9 @@ export const StyledTab = styled((props: StyledTabProps) => {
 	return {
 		textTransform: 'none',
 		fontWeight: theme.typography.fontWeightRegular,
-		fontSize: theme.typography.pxToRem(15),
-		marginRight: theme.spacing(1),
+		fontSize: theme.typography.pxToRem(14),
+		borderRight: '1px solid #2d3239',
+		'&:hover': { backgroundColor: Color.SurfaceHover },
 		minHeight: compact ? 40 : 48,
 		minWidth: 0,
 		maxWidth: `min(240px, calc(100% - ${theme.spacing(1)}))`,
@@ -171,6 +171,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		color,
 		'&.Mui-selected': {
 			color: selectedColor,
+			backgroundColor: '#1b1e22',
 		},
 		'&.Mui-focusVisible': {
 			backgroundColor: 'rgba(250, 192, 61, 0.14)',
