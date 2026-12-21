@@ -272,7 +272,9 @@ const setupAuth = async (): Promise<void> => {
 	}
 };
 
-const App = React.lazy(() => Service.info().then((res) => {
+const App = React.lazy(() => import('./App'));
+
+const configureEngine = (res: Service.InfoResponse) => {
 	const { locale } = res;
 	Info.locale = locale;
 	Info.platform = res.platform;
@@ -294,14 +296,26 @@ const App = React.lazy(() => Service.info().then((res) => {
 		return "en";
 	};
 	i18n.changeLanguage(locale.match(/^zh/) ? "zh" : "en");
-	return import('./App');
-}).catch(() => import('./App')));
+};
 
 const root = ReactDOM.createRoot(
 	document.getElementById('root') as HTMLElement
 );
 const bootstrap = async () => {
 	await setupAuth();
+	const info = await Service.info().catch(() => null);
+	if (!info?.locale || !info.platform) {
+		await i18n.changeLanguage(navigator.language.startsWith('zh') ? 'zh' : 'en');
+		root.render(
+			<main style={{height: '100vh', display: 'grid', placeContent: 'center', justifyItems: 'center', background: '#161616', color: '#eee'}}>
+				<p role="alert">{i18n.t('alert.engineUnavailable')}</p>
+				<button type="button" style={{padding: '8px 18px', background: '#ffce63', border: 0, borderRadius: 6, cursor: 'pointer'}}
+					onClick={() => window.location.reload()}>{i18n.t('alert.retryConnection')}</button>
+			</main>
+		);
+		return;
+	}
+	configureEngine(info);
 	root.render(<App />);
 
 	// If you want to start measuring performance in your app, pass a function

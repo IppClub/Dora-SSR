@@ -342,6 +342,8 @@ i18n
 					},
 					alert: {
 						disconnected: "Dora SSR engine is disconnected",
+						engineUnavailable: "Unable to connect to Dora SSR. Check that the engine is running.",
+						retryConnection: "Reconnect",
 						reconnecting: "Reconnecting...",
 						assetLoad: "failed to load assets",
 						platform: "Dora SSR is running on {{platform}}",
@@ -1816,6 +1818,8 @@ i18n
 					},
 					alert: {
 						disconnected: "Dora SSR 引擎已断开连接",
+						engineUnavailable: "无法连接 Dora SSR，请确认引擎已启动。",
+						retryConnection: "重新连接",
 						reconnecting: "正在重新连接...",
 						assetLoad: "资源加载失败",
 						platform: "Dora SSR 正运行于 {{platform}} 平台",
