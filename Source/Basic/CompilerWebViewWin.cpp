@@ -23,6 +23,11 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <wrl.h>
 #include <shellapi.h>
 #include <imm.h>
+// Older Windows SDK headers reference unqualified min and max with NOMINMAX.
+namespace Gdiplus {
+using std::max;
+using std::min;
+}
 #include <gdiplus.h>
 #include <shobjidl.h>
 #pragma pop_macro("interface")
@@ -162,6 +167,11 @@ HWND ideBrowserHost = nullptr;
 WNDPROC ideOriginalProc = nullptr;
 bool ideVisible = false;
 bool ideHandleHovered = false, ideHandlePressed = false;
+bool ideHandleDragging = false;
+POINT ideHandlePressPoint{};
+int ideHandlePressTop = 0;
+double ideHandleRatio = 0.5;
+RECT ideControlArea{};
 bool ideRestoreClipChildren = false;
 bool ideToggleHeld = false;
 uint64_t ideSwitchSerial = 0;
@@ -238,7 +248,7 @@ void ideDrawOverlay(HWND window, bool menu, UINT dpi) {
   if (menu) {
    GraphicsPath panel;
    ideRoundedRect(panel, 0.5f, 0.5f, ideMenuWidth - 1, ideMenuHeight - 1, 8);
-   const SolidBrush background(Color(247, 35, 35, 35));
+   const SolidBrush background(Color(255, 35, 35, 35));
    const Pen border(Color(255, 66, 66, 66));
    graphics.FillPath(&background, &panel);
    graphics.DrawPath(&border, &panel);
@@ -301,6 +311,34 @@ void ideState(const std::string& state, const std::string& message = {}) {
 		Error("Web IDE: {}", message);
 	}
 }
+void idePositionControls(UINT dpi, bool moving) {
+ const auto dip = [dpi](int value) { return MulDiv(value, dpi, 96); };
+ const auto& area = ideControlArea;
+ const int handleHeight = dip(ideHandleHeight), menuHeight = dip(ideMenuHeight);
+ const int travel = std::max<int>(0, area.bottom - area.top - handleHeight);
+ const int handleTop = area.top + static_cast<int>(std::lround(travel * ideHandleRatio));
+ const int menuTop = std::clamp<int>(handleTop + (handleHeight - menuHeight) / 2,
+  area.top, std::max<int>(area.top, area.bottom - menuHeight));
+ const int menuWidth = dip(ideMenuWidth);
+ const int menuX = std::clamp<int>(area.left + dip(ideMenuOffset), area.left,
+  std::max<int>(area.left, area.right - menuWidth));
+ const UINT flags = SWP_NOACTIVATE | (moving ? SWP_NOSIZE | SWP_NOZORDER : 0);
+ SetWindowPos(ideHandle, HWND_TOP, area.left, handleTop, dip(ideHandleWidth), handleHeight, flags);
+ SetWindowPos(ideMenu, HWND_TOP, menuX, menuTop, menuWidth, menuHeight, flags);
+}
+
+void ideDragHandle(POINT point, UINT dpi) {
+ const int dx = point.x - ideHandlePressPoint.x;
+ const int dy = point.y - ideHandlePressPoint.y;
+ if (!ideHandleDragging && std::hypot(dx, dy) <= MulDiv(5, dpi, 96)) return;
+ ideHandleDragging = true;
+ const int travel = ideControlArea.bottom - ideControlArea.top - MulDiv(ideHandleHeight, dpi, 96);
+ if (travel > 0) {
+  ideHandleRatio = std::clamp(double(ideHandlePressTop - ideControlArea.top + dy) / travel, 0.0, 1.0);
+  idePositionControls(dpi, true);
+ }
+}
+
 void ideLayout() {
  if (!ideWindow) return;
  const UINT dpi = ideWindowDPI(ideWindow);
@@ -322,14 +360,8 @@ void ideLayout() {
    visible = clipped;
   }
  }
- const int centerY = (visible.top + visible.bottom) / 2;
- const int menuWidth = dip(ideMenuWidth);
- const int menuX = std::clamp<int>(visible.left + dip(ideMenuOffset), visible.left,
-  std::max<int>(visible.left, visible.right - menuWidth));
- SetWindowPos(ideHandle, HWND_TOP, visible.left, centerY - dip(ideHandleHeight) / 2,
-  dip(ideHandleWidth), dip(ideHandleHeight), SWP_NOACTIVATE);
- SetWindowPos(ideMenu, HWND_TOP, menuX, centerY - dip(ideMenuHeight) / 2,
-  menuWidth, dip(ideMenuHeight), SWP_NOACTIVATE);
+ ideControlArea = visible;
+ idePositionControls(dpi, false);
  const bool zh = ideUsesChinese();
  SetWindowTextW(ideHandle, ideVisible ? (zh ? L"IDE 菜单" : L"IDE Menu") : (zh ? L"打开 Web IDE" : L"Open Web IDE"));
  SetWindowPos(ideStatus, HWND_TOP, dip(24), dip(12), std::max(1L, bounds.right - dip(48)), dip(32), SWP_NOACTIVATE);
@@ -346,11 +378,15 @@ void ideCollapseMenu() {
  if (ideVisible && ideController) ideController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
  else if (ideWindow) SetFocus(ideWindow);
 }
-void ideResetHandleHover() {
+void ideResetHandleHover(bool cancelPress = true) {
  if (!ideHandle || (!ideHandleHovered && !ideHandlePressed)) return;
  TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_CANCEL | TME_LEAVE, ideHandle, 0};
  TrackMouseEvent(&tracking);
- ideHandleHovered = ideHandlePressed = false;
+ ideHandleHovered = false;
+ if (cancelPress) {
+  ideHandlePressed = ideHandleDragging = false;
+  if (GetCapture() == ideHandle) ReleaseCapture();
+ }
  ideDrawOverlay(ideHandle, false, ideWindowDPI(ideHandle));
 }
 LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
@@ -359,6 +395,11 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
  const auto dip = [dpi](int value) { return MulDiv(value, dpi, 96); };
  switch (message) {
   case WM_MOUSEMOVE:
+   if (!menu && ideHandlePressed && GetCapture() == window) {
+    POINT point{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+    ClientToScreen(window, &point);
+    ideDragHandle(point, dpi);
+   }
    if (!menu && !ideHandleHovered) {
     TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE, window, 0};
     if (TrackMouseEvent(&tracking)) {
@@ -368,20 +409,38 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
    }
    return 0;
   case WM_MOUSELEAVE:
-   if (!menu) ideResetHandleHover();
+   if (!menu) ideResetHandleHover(false);
    return 0;
   case WM_LBUTTONDOWN:
    if (!menu) {
+    ideHandlePressPoint = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+    ClientToScreen(window, &ideHandlePressPoint);
+    POINT top{};
+    MapWindowPoints(window, ideWindow, &top, 1);
+    ideHandlePressTop = top.y;
+    ideHandleDragging = false;
     ideHandlePressed = true;
+    SetCapture(window);
     ideDrawOverlay(window, false, dpi);
    }
    return 0;
   case WM_LBUTTONUP:
    if (!menu) {
+    if (!ideHandlePressed) return 0;
+    POINT point{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
+    RECT bounds{};
+    GetClientRect(window, &bounds);
+    const bool inside = PtInRect(&bounds, point);
+    ClientToScreen(window, &point);
+    ideDragHandle(point, dpi);
+    const bool click = inside && !ideHandleDragging;
     ideHandlePressed = false;
-    if (!ideVisible) Dora::Singleton<Dora::Application>::shared().setIDEWebView("show");
-    else if (IsWindowVisible(ideMenu)) ideCollapseMenu();
-    else { ideLayout(); ShowWindow(ideMenu, SW_SHOWNOACTIVATE); SetTimer(ideWindow, ideMenuTimer, 3500, nullptr); }
+    if (GetCapture() == window) ReleaseCapture();
+    if (click) {
+     if (!ideVisible) Dora::Singleton<Dora::Application>::shared().setIDEWebView("show");
+     else if (IsWindowVisible(ideMenu)) ideCollapseMenu();
+     else { ideLayout(); ShowWindow(ideMenu, SW_SHOWNOACTIVATE); SetTimer(ideWindow, ideMenuTimer, 3500, nullptr); }
+    }
     ideDrawOverlay(window, false, dpi);
    } else {
     const int x = static_cast<short>(LOWORD(lParam));
@@ -398,6 +457,9 @@ LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM
     }
     ideCollapseMenu();
    }
+   return 0;
+  case WM_CAPTURECHANGED:
+   if (!menu && ideHandlePressed) ideResetHandleHover();
    return 0;
  }
  return DefWindowProcW(window, message, wParam, lParam);
