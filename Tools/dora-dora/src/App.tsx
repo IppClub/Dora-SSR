@@ -5712,6 +5712,7 @@ export default function PersistentDrawerLeft() {
 				onClose={interruptFirstProjectTour}
 			/>
 			{homeOpen && homePage === 'projects' && <ProjectHome
+				key={writablePath}
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
