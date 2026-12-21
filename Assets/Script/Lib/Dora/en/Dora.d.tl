@@ -38,6 +38,7 @@ local MotionSensor = require("MotionSensor")
 local Crypto = require("Crypto")
 local Codec = require("Codec")
 -- @end-native-device-io
+local RenderBatch = require("RenderBatch")
 local Controller = require("Controller")
 local Keyboard = require("Keyboard")
 local Mouse = require("Mouse")
@@ -196,6 +197,7 @@ global Dora = {
 	Crypto = Crypto,
 	Codec = Codec,
 	-- @end-native-device-io
+	RenderBatch = RenderBatch,
 	Controller = Controller,
 	Keyboard = Keyboard,
 	Mouse = Mouse,
