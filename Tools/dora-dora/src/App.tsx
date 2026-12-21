@@ -783,6 +783,7 @@ export default function PersistentDrawerLeft() {
 			name: string,
 			ext: string,
 			project?: boolean,
+			homeProject?: boolean,
 			projectType?: FolderProjectType,
 			godotFileType?: GodotFileType,
 		} | null>(null);
@@ -4268,6 +4269,11 @@ export default function PersistentDrawerLeft() {
 						updateCachedFileSearch(newFile, true);
 					}
 					await refreshTreeDirectory(dir, true);
+					if (initFile !== null && fileInfo.homeProject) {
+						await enterFileWorkspace(newFile);
+						callbacks?.onCreated?.(initFile);
+						return;
+					}
 					if (initFile !== null && await openAgentSessionTab(newFile, true)) {
 						callbacks?.onCreated?.(initFile);
 						return;
@@ -5533,14 +5539,15 @@ export default function PersistentDrawerLeft() {
 				}}
 			>
 				<DialogTitle id="filename-dialog-title">
-					{t(fileInfo?.title ?? "")}
+					{t(fileInfo?.homeProject ? "home.newProject" : fileInfo?.title ?? "")}
 				</DialogTitle>
 				<DialogContent>
 					<Box display="flex" flexDirection="column" gap={2}>
+						{fileInfo?.homeProject && <DialogContentText>{t("home.templateDescription")}</DialogContentText>}
 						<TextField
 							autoFocus
 							autoComplete="off"
-							label={(
+							label={fileInfo?.homeProject ? t("home.projectName") : (
 								fileInfo?.title === "file.new" ?
 									t("file.enterFile") : undefined
 							) ?? (
@@ -5603,7 +5610,7 @@ export default function PersistentDrawerLeft() {
 						}
 						{fileInfo?.title === "file.newFolder" ?
 							<>
-								<FormControlLabel
+								{!fileInfo.homeProject && <FormControlLabel
 									data-first-project-checkbox="true"
 									style={{ marginLeft: 5 }}
 									label={t("file.project")}
@@ -5623,7 +5630,7 @@ export default function PersistentDrawerLeft() {
 											}}
 										/>
 									}
-								/>
+								/>}
 								{fileInfo.project ?
 									<TextField
 										select
@@ -5671,7 +5678,7 @@ export default function PersistentDrawerLeft() {
 							}
 						}}
 					>
-						{t("action.ok")}
+						{t(fileInfo?.homeProject ? "home.createProject" : "action.ok")}
 					</Button>
 					<Button onClick={handleFilenameCancel}>
 						{t("action.cancel")}
@@ -5717,10 +5724,13 @@ export default function PersistentDrawerLeft() {
 				key={writablePath}
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
+				workspaceChanging={workspaceChanging}
+				workspaceError={workspaceChangeError}
+				onOpenExternalProject={() => void changeWorkspace('choose')}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
-				onNewProject={() => { setHomeOpen(false); setFileInfo({ title: 'file.newFolder', node: treeData.at(0), name: '', ext: '', project: true, projectType: 'TypeScript' }); }}
+				onNewProject={() => setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' })}
 				onReload={() => void loadEntries(true)}
 				onTools={() => { setHomePage('tools'); void loadEntries(); }}
 				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
