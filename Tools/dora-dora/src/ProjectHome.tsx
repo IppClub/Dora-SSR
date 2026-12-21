@@ -7,23 +7,19 @@ import type { EntryLaunchInfo } from './Service';
 import logo from './logo.svg';
 import Info from './Info';
 import { isNativeIDE } from './NativeIDERun';
-import HomeNavigation from './HomeNavigation';
+import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
 
-interface ProjectHomeProps {
+interface ProjectHomeProps extends Omit<HomeNavigationProps, 'active'> {
 	projects: EntryLaunchInfo[];
 	workspaceReady: boolean;
 	workspaceChanging: boolean;
 	workspaceError: string | null;
 	onOpenExternalProject: () => void;
-	communityAvailable: boolean;
 	onOpenProject: (entry: EntryLaunchInfo) => void;
 	onRunProject: (entry: EntryLaunchInfo) => void;
 	onEnterWorkspace: () => void;
 	onNewProject: () => void;
 	onReload: () => void;
-	onTools: () => void;
-	onCommunity: () => void;
-	onSettings: () => void;
 }
 
 type ProjectSort = 'recent' | 'name' | 'name-desc';
