@@ -5,11 +5,16 @@ import Add from '@mui/icons-material/Add';
 import { useTranslation } from 'react-i18next';
 import type { EntryLaunchInfo } from './Service';
 import logo from './logo.svg';
+import Info from './Info';
+import { isNativeIDE } from './NativeIDERun';
 import HomeNavigation from './HomeNavigation';
 
 interface ProjectHomeProps {
 	projects: EntryLaunchInfo[];
 	workspaceReady: boolean;
+	workspaceChanging: boolean;
+	workspaceError: string | null;
+	onOpenExternalProject: () => void;
 	communityAvailable: boolean;
 	onOpenProject: (entry: EntryLaunchInfo) => void;
 	onEnterWorkspace: () => void;
@@ -62,6 +67,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 		time: new Date(record.opened[project.file]).toLocaleString(i18n.language),
 	});
 	const buttonStyle = { color: '#bbc0c7', textTransform: 'none', borderRadius: 2, px: 2 };
+	const canOpenExternalProject = Info.localAccess && ['Windows', 'macOS', 'Linux'].includes(Info.platform) && isNativeIDE();
 	return <Box sx={{ width: '100%', height: '100%', overflow: 'auto', bgcolor: '#121416', color: '#f0f1f3' }}>
 		<HomeNavigation active="projects" communityAvailable={props.communityAvailable} onTools={props.onTools} onCommunity={props.onCommunity} onSettings={props.onSettings} />
 		<Box component="main" aria-label={t('menu.projects')} sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 2, md: 5 }, py: { xs: 3, md: 6 } }}>
@@ -71,10 +77,12 @@ export default function ProjectHome(props: ProjectHomeProps) {
 					<Typography sx={{ color: '#969da7', mt: 1, fontSize: 14 }}>{t('home.description')}</Typography>
 				</Box>
 				<Stack direction="row" gap={1} flexWrap="wrap">
+					{canOpenExternalProject && <Button variant="outlined" startIcon={<FolderOpen />} disabled={props.workspaceChanging} onClick={props.onOpenExternalProject} sx={{ ...buttonStyle, borderColor: '#3a4048', color: '#e1e4e8' }}>{t('home.openExternalProject')}</Button>}
 					<Button variant="outlined" startIcon={<FolderOpen />} disabled={!props.workspaceReady} onClick={props.onEnterWorkspace} sx={{ ...buttonStyle, borderColor: '#3a4048', color: '#e1e4e8' }}>{t('home.enterWorkspace')}</Button>
 					<Button variant="contained" startIcon={<Add />} disabled={!props.workspaceReady} onClick={props.onNewProject} sx={{ ...buttonStyle, bgcolor: '#fac03d', color: '#17191c', fontWeight: 700, '&:hover': { bgcolor: '#ffd365' } }}>{t('home.newProject')}</Button>
 				</Stack>
 			</Stack>
+			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
 			{resume && <Stack component="section" aria-label={t('home.continueDevelopment')} direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={3} sx={{ mb: 5, p: { xs: 3, md: 4 }, border: '1px solid #fac03d40', borderRadius: 3, bgcolor: '#202018', backgroundImage: 'radial-gradient(ellipse at 100% 50%, #fac03d10, transparent 75%)' }}>
 				<Box sx={{ flex: 1, minWidth: 0 }}>
 					<Typography sx={{ color: '#fac03d', fontSize: 13, mb: 1 }}>{t('home.continueDevelopment')}</Typography>

@@ -5790,6 +5790,9 @@ export default function PersistentDrawerLeft() {
 				key={writablePath}
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
+				workspaceChanging={workspaceChanging}
+				workspaceError={workspaceChangeError}
+				onOpenExternalProject={() => void changeWorkspace('choose')}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
