@@ -36,6 +36,9 @@ i18n
 						enterWorkspace: "Enter Working Directory",
 						openExternalProject: "Open External Project",
 						newProject: "New Project",
+						projectName: "Project name",
+						createProject: "Create Project",
+						templateDescription: "Choose a template to create in your current working directory. No AI setup is needed.",
 						back: "Back to Projects",
 					},
 					settings: {
@@ -1485,6 +1488,9 @@ i18n
 						enterWorkspace: "进入工作目录",
 						openExternalProject: "打开外部项目",
 						newProject: "新建项目",
+						projectName: "项目名称",
+						createProject: "创建项目",
+						templateDescription: "选择模板，在当前工作目录中创建项目。无需配置 AI。",
 						back: "返回项目首页",
 					},
 					settings: {
