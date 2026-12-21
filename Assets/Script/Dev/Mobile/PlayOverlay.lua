@@ -249,9 +249,9 @@ function ____exports.startMobilePlayOverlay(options) -- 38
 					width = handleWidth + 5, -- 128
 					height = controlHeight - 12, -- 128
 					radius = 5, -- 128
-					fillColor = 3223594020, -- 128
+					fillColor = 2568361494, -- 128
 					borderWidth = goTheme.borderWidth, -- 128
-					borderColor = goTheme.buttonBorder -- 128
+					borderColor = 2353086785 -- 128
 				}), -- 128
 				React.createElement(GoIcon, { -- 128
 					name = "back", -- 128

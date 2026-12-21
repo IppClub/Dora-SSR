@@ -128,7 +128,7 @@ export function startMobilePlayOverlay(options: PlayOverlayOptions) {
 					{gamepadExit ? <label x={controlWidth / 2} y={10} fontName={fontName} fontSize={10} text="Back + Start" color3={goTheme.muted} /> : undefined}
 				</node> : <node x={collapsedTouchWidth - handleWidth} y={6}>
 					<RoundedSurface width={handleWidth + 5} height={controlHeight - 12} radius={5}
-						fillColor={0xc0242424} borderWidth={goTheme.borderWidth} borderColor={goTheme.buttonBorder} />
+						fillColor={0x99161616} borderWidth={goTheme.borderWidth} borderColor={0x8c414141} />
 					<GoIcon name="back" x={(handleWidth - handleIconSize) / 2} y={11} size={handleIconSize} color={goTheme.brand} />
 				</node>}
 			</node>

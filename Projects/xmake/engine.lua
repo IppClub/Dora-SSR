@@ -394,7 +394,7 @@ target("Dora")
             add_syslinks("synchronization")
         end
         add_syslinks(
-            "advapi32", "bcrypt", "crypt32", "dbghelp", "gdi32", "imm32",
+            "advapi32", "bcrypt", "crypt32", "dbghelp", "gdi32", "gdiplus", "imm32",
             "iphlpapi", "ntdll", "ole32", "psapi", "setupapi", "shell32",
             "user32", "userenv", "version", "winmm", "ws2_32"
         )

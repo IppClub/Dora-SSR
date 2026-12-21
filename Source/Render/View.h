@@ -33,7 +33,8 @@ public:
 	PROPERTY_READONLY_BOOL(PostProcessNeeded);
 	PROPERTY_READONLY_EXCEPT(bgfx::ViewId, Id);
 	PROPERTY_READONLY_CREF_EXCEPT(std::string, Name);
-	void clear();
+	// Submit view ordering and recycle IDs before advancing the bgfx frame.
+	void finishFrame();
 	void reset();
 	// Preserve the requested VSync setting while a native IDE covers the surface.
 	void setPresentationVSyncSuppressed(bool suppressed);
@@ -57,7 +58,6 @@ public:
 		popInsertionMode();
 	}
 
-	std::pair<bgfx::ViewId*, uint16_t> getOrders();
 	bool isIdle() const noexcept;
 	bool hasActiveView() const noexcept;
 

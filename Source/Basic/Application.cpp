@@ -25,6 +25,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Input/Controller.h"
 #include "Lua/BuiltinModules.h"
 #include "Lua/ToLua/tolua++.h"
+#include "Render/View.h"
 
 #include "Other/utf8.h"
 
@@ -1338,6 +1339,11 @@ int Application::run(MainFunc mainFunc) {
 	_mainFunc = mainFunc;
 	Application::setSeed(s_cast<uint32_t>(std::time(nullptr)));
 
+#if BX_PLATFORM_OSX
+	// SDL suppresses Cocoa button events when GCMouse is registered. Trackpads
+	// and remote input can deliver clicks only through Cocoa in that state.
+	SDL_SetHint(SDL_HINT_MAC_USE_GCMOUSE, "0");
+#endif
 #if BX_PLATFORM_EMSCRIPTEN
 	// Gamepad support is optional in embedded WebViews. Initialize SDL first
 	// so a missing or blocked Gamepad API cannot prevent video startup.
@@ -1532,6 +1538,7 @@ int Application::run(MainFunc mainFunc) {
 		SDL_Quit();
 		return 1;
 	}
+	SharedView.finishFrame();
 	_frame = bgfx::frame();
 	setWebRuntimeState("running");
 	makeTimeNow();
@@ -1997,6 +2004,7 @@ void Application::runEmscriptenFrame() {
 		SharedDirector.doRender();
 		_cpuTime = getElapsedTime() - started;
 		_renderTime = _cpuTime - _logicTime;
+		SharedView.finishFrame();
 		_frame = bgfx::frame();
 		updateDeltaTime();
 		makeTimeNow();
@@ -2070,6 +2078,7 @@ int Application::mainLogic(Application* app) {
 		}
 	}
 
+	SharedView.finishFrame();
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS || BX_PLATFORM_LINUX
 	for (int i = 0; i < 3; i++) {
 		app->_frame = bgfx::frame();
@@ -2160,6 +2169,7 @@ int Application::mainLogic(Application* app) {
 
 		// advance to next frame. rendering thread will be kicked to
 		// process submitted rendering primitives.
+		SharedView.finishFrame();
 		app->_frame = bgfx::frame();
 
 		double targetDeltaTime = 1.0 / app->_targetFPS;

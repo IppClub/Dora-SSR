@@ -13,10 +13,15 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.media.AudioManager;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
@@ -31,6 +36,7 @@ import android.provider.OpenableColumns;
 import android.database.Cursor;
 import android.provider.Settings;
 import android.os.Build;
+import android.text.TextUtils;
 import android.util.Base64;
 import android.util.Log;
 import android.util.TypedValue;
@@ -164,11 +170,8 @@ public class MainActivity extends DoraSDLActivity {
 	private static native void nativeIDEInputFocus(boolean ideFocused);
 	private static native void nativeIDEState(String state, String message);
 	private static native void nativeSetMainActivityClass(Class<?> cls);
-	private Button sideHandleButton;
+	private IdeHandleButton sideHandleButton;
 	private LinearLayout sideMenu;
-	private Button switchModeButton;
-	private Button stopIdeButton;
-	private Button reloadButton;
 	private FrameLayout ideContainer;
 	private WebView ideWebView;
 	private PermissionRequest pendingIdeMicrophoneRequest;
@@ -740,7 +743,6 @@ public class MainActivity extends DoraSDLActivity {
 			}
 			ideContainer = null; ideWebView = null; ideStatusView = null;
 			sideHandleButton = null; sideMenu = null;
-			switchModeButton = null; stopIdeButton = null; reloadButton = null;
 			ideLoaded = false; sideMenuExpanded = false;
 			nativeIDEState("stopped", "");
 			if (ideEnabled) installIdeSwitcher();
@@ -783,83 +785,45 @@ public class MainActivity extends DoraSDLActivity {
 
 		sideMenu = new LinearLayout(this);
 		sideMenu.setOrientation(LinearLayout.VERTICAL);
-		sideMenu.setGravity(Gravity.CENTER_VERTICAL);
 		sideMenu.setVisibility(View.INVISIBLE);
-		sideMenu.setPadding(dp(8), dp(8), dp(8), dp(8));
-		sideMenu.setAlpha(0.0f);
+		sideMenu.setPadding(dp(5), dp(5), dp(5), dp(5));
 		GradientDrawable menuBg = new GradientDrawable();
-		menuBg.setColor(getColor(R.color.ide_panel));
-		menuBg.setStroke(dp(1), getColor(R.color.ide_divider));
-		menuBg.setCornerRadii(new float[] {
-			0, 0, dp(18), dp(18), dp(18), dp(18), 0, 0
-		});
+		menuBg.setColor(0xf7232323);
+		menuBg.setStroke(dp(1), 0xff424242);
+		menuBg.setCornerRadius(dp(8));
 		sideMenu.setBackground(menuBg);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-			sideMenu.setElevation(dp(18));
-		}
 		RelativeLayout.LayoutParams menuParams = new RelativeLayout.LayoutParams(
-			dp(94),
-			RelativeLayout.LayoutParams.WRAP_CONTENT);
+			dp(122), RelativeLayout.LayoutParams.WRAP_CONTENT);
+		menuParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
 		menuParams.addRule(RelativeLayout.CENTER_VERTICAL);
+		menuParams.leftMargin = dp(20);
 
-		switchModeButton = makeOverlayButton("IDE");
-		switchModeButton.setOnClickListener(v -> {
-			toggleIde();
-		});
+		Button switchModeButton = makeOverlayButton(gameText("返回引擎", "Return to Engine"), true);
+		switchModeButton.setOnClickListener(v -> toggleIde());
 		sideMenu.addView(switchModeButton);
 
-		stopIdeButton = makeOverlayButton("Close");
-		stopIdeButton.setOnClickListener(v -> {
-			stopIdeSession();
-			collapseSideMenu();
-		});
-
-		reloadButton = makeOverlayButton("Reload");
+		Button reloadButton = makeOverlayButton(gameText("重载 IDE", "Reload IDE"), false);
 		reloadButton.setOnClickListener(v -> {
 			reloadIde();
 			collapseSideMenu();
 		});
-		sideMenu.addView(reloadButton);
-		sideMenu.addView(stopIdeButton);
+		Button stopIdeButton = makeOverlayButton(gameText("关闭 IDE", "Close IDE"), false);
+		stopIdeButton.setOnClickListener(v -> {
+			stopIdeSession();
+			collapseSideMenu();
+		});
+		for (Button button : new Button[] {reloadButton, stopIdeButton}) {
+			LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) button.getLayoutParams();
+			params.topMargin = dp(2);
+			sideMenu.addView(button);
+		}
 
-		sideHandleButton = new Button(this);
-		sideHandleButton.setId(View.generateViewId());
-		sideHandleButton.setAllCaps(false);
-		sideHandleButton.setText("I\nD\nE");
-		sideHandleButton.setTextColor(getColor(R.color.ide_text));
-		sideHandleButton.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
-		sideHandleButton.setPadding(dp(1), dp(10), dp(1), dp(10));
-		sideHandleButton.setAlpha(0.24f);
-		sideHandleButton.setGravity(Gravity.CENTER);
-		sideHandleButton.setMinWidth(0);
-		sideHandleButton.setMinimumWidth(0);
-		sideHandleButton.setMinHeight(0);
-		sideHandleButton.setMinimumHeight(0);
-		sideHandleButton.setStateListAnimator(null);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-			sideHandleButton.setLetterSpacing(0.08f);
-		}
-		GradientDrawable buttonBg = new GradientDrawable();
-		buttonBg.setColor(getColor(R.color.ide_surface_raised));
-		buttonBg.setCornerRadii(new float[] {
-			0, 0, dp(16), dp(16), dp(16), dp(16), 0, 0
-		});
-		sideHandleButton.setBackground(buttonBg);
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-			sideHandleButton.setElevation(dp(12));
-		}
-		sideHandleButton.setOnClickListener(v -> {
-			toggleSideMenu();
-		});
-		RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(
-			dp(20),
-			dp(60));
+		sideHandleButton = new IdeHandleButton();
+		sideHandleButton.setOnClickListener(v -> toggleSideMenu());
+		RelativeLayout.LayoutParams buttonParams = new RelativeLayout.LayoutParams(dp(26), dp(44));
 		buttonParams.addRule(RelativeLayout.ALIGN_PARENT_LEFT);
 		buttonParams.addRule(RelativeLayout.CENTER_VERTICAL);
-		buttonParams.leftMargin = 0;
 		root.addView(sideHandleButton, buttonParams);
-		menuParams.addRule(RelativeLayout.RIGHT_OF, sideHandleButton.getId());
-		menuParams.leftMargin = dp(2);
 		root.addView(sideMenu, menuParams);
 		updateSideControls();
 	}
@@ -1244,39 +1208,81 @@ public class MainActivity extends DoraSDLActivity {
 		}
 	}
 
-	private Button makeOverlayButton(String text) {
+	// The 16 dp face leaves a 26 × 44 dp native touch and keyboard target.
+	private final class IdeHandleButton extends Button {
+		private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+		IdeHandleButton() {
+			super(MainActivity.this);
+			setAllCaps(false);
+			setBackground(null);
+			setPadding(0, 0, 0, 0);
+			setStateListAnimator(null);
+			setFocusable(true);
+			paint.setTypeface(Typeface.create(Typeface.MONOSPACE, Typeface.BOLD));
+			paint.setTextAlign(Paint.Align.CENTER);
+		}
+
+		@Override
+		protected void drawableStateChanged() {
+			super.drawableStateChanged();
+			invalidate();
+		}
+
+		@Override
+		protected void onDraw(Canvas canvas) {
+			final float density = getResources().getDisplayMetrics().density;
+			final float height = getHeight() / density;
+			canvas.save();
+			canvas.scale(density, density);
+			final boolean focused = isFocused() && hasWindowFocus();
+			final boolean emphasized = isPressed() || (isHovered() && hasWindowFocus());
+			paint.setStyle(Paint.Style.FILL);
+			paint.setColor(emphasized ? 0xf5313131 : 0x99161616);
+			canvas.drawRoundRect(-4.5f, 1.5f, 15.5f, height - 1.5f, 5, 5, paint);
+			paint.setStyle(Paint.Style.STROKE);
+			paint.setStrokeWidth(1);
+			paint.setColor(focused ? 0xfffac03d : emphasized ? 0xb3fac03d : 0x61fac03d);
+			canvas.drawRoundRect(-4.5f, 1.5f, 15.5f, height - 1.5f, 5, 5, paint);
+
+			paint.setStyle(Paint.Style.FILL);
+			paint.setColor(0xfffac03d);
+			paint.setTextSize(8);
+			final CharSequence label = getText();
+			final float center = height / 2 - (paint.ascent() + paint.descent()) / 2;
+			for (int i = 0; i < label.length(); i += 2) {
+				canvas.drawText(label, i, i + 1, 8, center + (i - (label.length() - 1) / 2f) * 4.5f, paint);
+			}
+			canvas.restore();
+		}
+	}
+
+	private Button makeOverlayButton(String text, boolean primary) {
 		Button button = new Button(this);
 		button.setAllCaps(false);
 		button.setText(text);
 		button.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+		button.setSingleLine(true);
+		button.setEllipsize(TextUtils.TruncateAt.END);
 		button.setGravity(Gravity.CENTER);
 		button.setMinWidth(0);
 		button.setMinimumWidth(0);
 		button.setMinHeight(0);
 		button.setMinimumHeight(0);
-		button.setMinimumWidth(0);
 		button.setIncludeFontPadding(false);
 		button.setStateListAnimator(null);
-		button.setPadding(dp(6), dp(10), dp(6), dp(10));
-		if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-			button.setLetterSpacing(0.02f);
-		}
-		applyOverlayButtonStyle(button, false);
-		LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-			LinearLayout.LayoutParams.MATCH_PARENT,
-			LinearLayout.LayoutParams.WRAP_CONTENT);
-		params.topMargin = dp(4);
-		params.bottomMargin = dp(4);
-		button.setLayoutParams(params);
-		return button;
-	}
-
-	private void applyOverlayButtonStyle(Button button, boolean primary) {
+		button.setPadding(dp(4), 0, dp(4), 0);
 		GradientDrawable bg = new GradientDrawable();
-		bg.setColor(getColor(primary ? R.color.ide_accent_muted : R.color.ide_surface_raised));
+		bg.setColor(primary ? 0xff383023 : Color.TRANSPARENT);
 		bg.setCornerRadius(dp(6));
-		button.setBackground(bg);
-		button.setTextColor(getColor(primary ? R.color.ide_accent : R.color.ide_text));
+		GradientDrawable mask = new GradientDrawable();
+		mask.setColor(Color.WHITE);
+		mask.setCornerRadius(dp(6));
+		button.setBackground(new RippleDrawable(ColorStateList.valueOf(0x24ffffff), bg, mask));
+		button.setTextColor(primary ? 0xfffac03d : Color.WHITE);
+		button.setLayoutParams(new LinearLayout.LayoutParams(
+			LinearLayout.LayoutParams.MATCH_PARENT, dp(32)));
+		return button;
 	}
 
 	private void toggleSideMenu() {
@@ -1297,16 +1303,7 @@ public class MainActivity extends DoraSDLActivity {
 		updateSideControls();
 		sideHandleButton.bringToFront();
 		sideMenu.bringToFront();
-		sideMenu.requestLayout();
-		sideMenu.invalidate();
 		sideMenu.setVisibility(View.VISIBLE);
-		sideMenu.setTranslationX(-dp(8));
-		sideMenu.animate().cancel();
-		sideMenu.animate()
-			.alpha(1.0f)
-			.translationX(0)
-			.setDuration(150)
-			.start();
 		uiHandler.postDelayed(autoHideSideMenu, SIDE_PANEL_AUTO_HIDE_MS);
 	}
 
@@ -1316,9 +1313,6 @@ public class MainActivity extends DoraSDLActivity {
 		}
 		sideMenuExpanded = false;
 		uiHandler.removeCallbacks(autoHideSideMenu);
-		sideMenu.animate().cancel();
-		sideMenu.setAlpha(0.0f);
-		sideMenu.setTranslationX(-dp(8));
 		sideMenu.setVisibility(View.INVISIBLE);
 		sideHandleButton.bringToFront();
 	}
@@ -1499,18 +1493,8 @@ public class MainActivity extends DoraSDLActivity {
 			return;
 		}
 		sideHandleButton.setText(ideVisible ? "M\nE\nN\nU" : "I\nD\nE");
-		if (switchModeButton != null) {
-			switchModeButton.setText(ideVisible ? "Engine" : "IDE");
-			applyOverlayButtonStyle(switchModeButton, false);
-		}
-		if (stopIdeButton != null) {
-			stopIdeButton.setVisibility(ideVisible ? View.VISIBLE : View.GONE);
-			applyOverlayButtonStyle(stopIdeButton, false);
-		}
-		if (reloadButton != null) {
-			reloadButton.setVisibility(ideVisible ? View.VISIBLE : View.GONE);
-			applyOverlayButtonStyle(reloadButton, false);
-		}
+		sideHandleButton.setContentDescription(ideVisible
+			? gameText("IDE 菜单", "IDE Menu") : gameText("打开 Web IDE", "Open Web IDE"));
 	}
 
 	private int dp(int value) {

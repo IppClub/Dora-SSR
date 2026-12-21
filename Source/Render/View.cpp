@@ -63,15 +63,6 @@ const std::string& View::getName() const {
 	return _views.top().second;
 }
 
-void View::clear() {
-	_id = -1;
-	if (!_views.empty()) {
-		decltype(_views) dummy;
-		_views.swap(dummy);
-	}
-	_orders.clear();
-}
-
 bool View::isIdle() const noexcept {
 	return _views.empty() && _orders.empty();
 }
@@ -81,7 +72,7 @@ bool View::hasActiveView() const noexcept {
 }
 
 void View::pushInner(String viewName) {
-	AssertIf(_id > MaxViews - 1, "running views exceeded max view number {}.", s_cast<int>(MaxViews));
+	AssertIf(_id >= MaxViews - 1, "running views exceeded max view number {}.", s_cast<int>(MaxViews));
 	bgfx::ViewId viewId = s_cast<bgfx::ViewId>(++_id);
 	bgfx::resetView(viewId);
 	std::string name = viewName.toString();
@@ -255,7 +246,7 @@ void View::reset() {
 	updateProjection();
 }
 
-std::pair<bgfx::ViewId*, uint16_t> View::getOrders() {
+void View::finishFrame() {
 	int index = 0;
 	for (auto order : _orders) {
 		_idOrders[index] = s_cast<bgfx::ViewId>(order);
@@ -265,7 +256,13 @@ std::pair<bgfx::ViewId*, uint16_t> View::getOrders() {
 		_idOrders[index] = index;
 		index++;
 	}
-	return {_idOrders, s_cast<uint16_t>(MaxViews)};
+	bgfx::setViewOrder(0, s_cast<uint16_t>(MaxViews), _idOrders);
+	_id = -1;
+	if (!_views.empty()) {
+		decltype(_views) dummy;
+		_views.swap(dummy);
+	}
+	_orders.clear();
 }
 
 NS_DORA_END

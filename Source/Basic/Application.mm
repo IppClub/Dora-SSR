@@ -151,6 +151,62 @@ static void ideState(NSString* state, NSString* message = @"") {
 }
 @end
 
+static NSColor* ideAccentColor() {
+ return [NSColor colorWithSRGBRed:250.0/255.0 green:192.0/255.0 blue:61.0/255.0 alpha:1];
+}
+
+@interface DoraIDEHandle : NSButton
+@property(strong) NSTrackingArea* hoverArea;
+@property(nonatomic) BOOL pointerInside;
+@end
+
+@implementation DoraIDEHandle
+- (void)updateTrackingAreas {
+ [super updateTrackingAreas];
+ if (_hoverArea) [self removeTrackingArea:_hoverArea];
+ _hoverArea = [[NSTrackingArea alloc] initWithRect:NSZeroRect
+  options:NSTrackingMouseEnteredAndExited | NSTrackingActiveInKeyWindow | NSTrackingInVisibleRect
+  owner:self userInfo:nil];
+ [self addTrackingArea:_hoverArea];
+}
+- (void)mouseEntered:(NSEvent*)event { _pointerInside = YES; self.needsDisplay = YES; }
+- (void)mouseExited:(NSEvent*)event { _pointerInside = NO; self.needsDisplay = YES; }
+- (void)setPointerInside:(BOOL)inside {
+ _pointerInside = inside;
+ self.needsDisplay = YES;
+}
+- (void)highlight:(BOOL)flag {
+ [super highlight:flag];
+ self.needsDisplay = YES;
+}
+- (void)drawRect:(NSRect)dirtyRect {
+ // Draw a 16-point tab inside the wider native button hit area.
+ NSRect face = NSMakeRect(0, NSMinY(self.bounds) + 1, 16, NSHeight(self.bounds) - 2);
+ NSBezierPath* shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(NSMakeRect(-5, NSMinY(face), 21, NSHeight(face)), 0.5, 0.5) xRadius:5 yRadius:5];
+ const BOOL emphasized = (_pointerInside && self.window.isKeyWindow) || self.highlighted;
+ [[NSColor colorWithWhite:emphasized ? 0.19 : 22.0/255.0 alpha:emphasized ? 0.96 : 0.60] setFill];
+ [shape fill];
+ const BOOL focused = self.window.isKeyWindow && self.window.firstResponder == self;
+ [[ideAccentColor() colorWithAlphaComponent:focused ? 1 : emphasized ? 0.7 : 0.38] setStroke];
+ shape.lineWidth = 1;
+ [shape stroke];
+
+ NSArray<NSString*>* letters = [self.title componentsSeparatedByString:@"\n"];
+ NSDictionary* attributes = @{
+  NSForegroundColorAttributeName:ideAccentColor(),
+  NSFontAttributeName:[NSFont monospacedSystemFontOfSize:8 weight:NSFontWeightSemibold]
+ };
+ const CGFloat pitch = 9;
+ for (NSUInteger i = 0; i < letters.count; ++i) {
+  NSString* letter = letters[i];
+  NSSize size = [letter sizeWithAttributes:attributes];
+  const CGFloat offset = ((CGFloat)(letters.count - 1) / 2 - (CGFloat)i) * pitch;
+  [letter drawAtPoint:NSMakePoint(round(NSMidX(face) - size.width / 2),
+   round(NSMidY(face) - size.height / 2 + (self.isFlipped ? -offset : offset))) withAttributes:attributes];
+ }
+}
+@end
+
 // A run-log dialog may request DOM focus after the native view has switched.
 @interface DoraIDEWebView : WKWebView
 @property(strong) NSUndoManager* editingUndoManager;
@@ -200,7 +256,7 @@ static NSString* ideEditingShortcutScript() {
 @property(strong) WKWebView* view;
 @property(strong) DoraIDEOverlay* overlay;
 @property(strong) NSStackView* menu;
-@property(strong) NSButton* handle;
+@property(strong) DoraIDEHandle* handle;
 @property(strong) NSButton* switchButton;
 @property(strong) NSButton* stopButton;
 @property(strong) NSButton* reloadButton;
@@ -225,15 +281,15 @@ static NSString* ideEditingShortcutScript() {
  NSButton* button = [NSButton buttonWithTitle:title target:self action:action];
  button.bordered = NO; button.wantsLayer = YES;
  button.identifier = @"DoraNativeUI";
- button.layer.backgroundColor = [NSColor colorWithWhite:0.21 alpha:1].CGColor;
+ button.layer.backgroundColor = NSColor.clearColor.CGColor;
  button.layer.cornerRadius = 6;
  button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSForegroundColorAttributeName:NSColor.whiteColor, NSFontAttributeName:[NSFont systemFontOfSize:12]}];
- [button.heightAnchor constraintEqualToConstant:38].active = YES;
+ [button.heightAnchor constraintEqualToConstant:32].active = YES;
  return button;
 }
 - (void)setTitle:(NSString*)title forButton:(NSButton*)button {
  button.title = title;
- button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSForegroundColorAttributeName:NSColor.whiteColor, NSFontAttributeName:[NSFont systemFontOfSize:button == _handle ? 8 : 12]}];
+ button.attributedTitle = [[NSAttributedString alloc] initWithString:title attributes:@{NSForegroundColorAttributeName:button == _switchButton ? ideAccentColor() : NSColor.whiteColor, NSFontAttributeName:[NSFont systemFontOfSize:12]}];
 }
 - (instancetype)initWithWindow:(NSWindow*)window {
  self = [super init];
@@ -244,31 +300,31 @@ static NSString* ideEditingShortcutScript() {
  _overlay.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
  _menu = [NSStackView stackViewWithViews:@[]];
  _menu.orientation = NSUserInterfaceLayoutOrientationVertical;
- _menu.spacing = 8; _menu.edgeInsets = NSEdgeInsetsMake(12, 8, 12, 8);
+ _menu.spacing = 2; _menu.edgeInsets = NSEdgeInsetsMake(5, 5, 5, 5);
  _menu.wantsLayer = YES;
- _menu.layer.backgroundColor = [NSColor colorWithWhite:0.17 alpha:0.53].CGColor;
- _menu.layer.cornerRadius = 18;
+ _menu.layer.backgroundColor = [NSColor colorWithWhite:0.14 alpha:0.97].CGColor;
+ _menu.layer.borderColor = [NSColor colorWithWhite:0.26 alpha:1].CGColor;
+ _menu.layer.borderWidth = 1;
+ _menu.layer.cornerRadius = 8;
  _menu.identifier = @"DoraNativeUI"; _menu.hidden = YES;
  _switchButton = [self button:@"IDE" action:@selector(switchMode)];
  BOOL zh = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
- _stopButton = [self button:zh ? @"关闭" : @"Close" action:@selector(stop)];
- _reloadButton = [self button:zh ? @"重载" : @"Reload" action:@selector(reload)];
+ _stopButton = [self button:zh ? @"关闭 IDE" : @"Close IDE" action:@selector(stop)];
+ _reloadButton = [self button:zh ? @"重载 IDE" : @"Reload IDE" action:@selector(reload)];
  for (NSButton* button in @[_switchButton, _reloadButton, _stopButton]) {
   [_menu addArrangedSubview:button];
-  [button.widthAnchor constraintEqualToAnchor:_menu.widthAnchor constant:-16].active = YES;
+  [button.widthAnchor constraintEqualToAnchor:_menu.widthAnchor constant:-10].active = YES;
  }
- _handle = [NSButton buttonWithTitle:@"I\nD\nE" target:self action:@selector(toggleMenu)];
+ _handle = [[DoraIDEHandle alloc] initWithFrame:NSZeroRect];
+ _handle.target = self; _handle.action = @selector(toggleMenu);
  _handle.bordered = NO; _handle.identifier = @"DoraNativeUI";
- _handle.wantsLayer = YES; _handle.layer.backgroundColor = [NSColor colorWithWhite:0.21 alpha:0.8].CGColor;
- _handle.layer.cornerRadius = 16; _handle.alphaValue = 0.24;
- [self setTitle:@"I\nD\nE" forButton:_handle];
- for (NSView* view in @[_menu, _handle]) { view.translatesAutoresizingMaskIntoConstraints = NO; [_overlay addSubview:view]; }
+ for (NSView* view in @[_handle, _menu]) { view.translatesAutoresizingMaskIntoConstraints = NO; [_overlay addSubview:view]; }
  [NSLayoutConstraint activateConstraints:@[
   [_handle.leadingAnchor constraintEqualToAnchor:_overlay.leadingAnchor],
   [_handle.centerYAnchor constraintEqualToAnchor:_overlay.centerYAnchor],
-  [_handle.widthAnchor constraintEqualToConstant:20], [_handle.heightAnchor constraintEqualToConstant:60],
-  [_menu.leadingAnchor constraintEqualToAnchor:_handle.trailingAnchor constant:2],
-  [_menu.centerYAnchor constraintEqualToAnchor:_overlay.centerYAnchor], [_menu.widthAnchor constraintEqualToConstant:94]]];
+  [_handle.widthAnchor constraintEqualToConstant:26], [_handle.heightAnchor constraintEqualToConstant:44],
+  [_menu.leadingAnchor constraintEqualToAnchor:_handle.trailingAnchor constant:-6],
+  [_menu.centerYAnchor constraintEqualToAnchor:_overlay.centerYAnchor], [_menu.widthAnchor constraintEqualToConstant:122]]];
  [root addSubview:_overlay];
  [self updateControls];
 	// SDL supplies application/window menus, but no Edit menu. Use the Cocoa
@@ -332,11 +388,16 @@ static NSString* ideEditingShortcutScript() {
   handler:^NSEvent*(NSEvent* event) { return consumeKey(event) ? nil : event; }];
  return self;
 }
-- (void)windowResigned:(NSNotification*)notification { _toggleKeyHeld = NO; }
+- (void)windowResigned:(NSNotification*)notification { _toggleKeyHeld = NO; _handle.pointerInside = NO; }
 - (void)updateControls {
  BOOL zh = [NSLocale.preferredLanguages.firstObject hasPrefix:@"zh"];
- [self setTitle:_visible ? (zh ? @"引擎" : @"Engine") : @"IDE" forButton:_switchButton];
- [self setTitle:_visible ? @"M\nE\nN\nU" : @"I\nD\nE" forButton:_handle];
+ [self setTitle:zh ? @"返回引擎" : @"Return to Engine" forButton:_switchButton];
+ _switchButton.layer.backgroundColor = [NSColor colorWithSRGBRed:56.0/255.0 green:48.0/255.0 blue:35.0/255.0 alpha:1].CGColor;
+ _handle.title = _visible ? @"M\nE\nN\nU" : @"I\nD\nE";
+ NSString* action = _visible ? (zh ? @"IDE 菜单" : @"IDE Menu") : (zh ? @"打开 Web IDE" : @"Open Web IDE");
+ [_handle setAccessibilityLabel:action];
+ _handle.toolTip = action;
+ _handle.needsDisplay = YES;
  _stopButton.hidden = !_visible;
  _reloadButton.hidden = !_visible;
 }
