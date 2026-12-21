@@ -23,6 +23,7 @@ interface AgentComposerProps extends AgentInputControls {
 	compact?:boolean;prompt:string;loading:boolean;running:boolean;stopping?:boolean;canStop?:boolean;
 	contextRatio?:number;usedTokens?:number;maxTokens?:number;actualUsage?:AgentActualUsage;
 	hideContextUsage?:boolean;
+	promptPlaceholder?:string;
 	planMode?:boolean;
 	llmConfigs?:Array<{id:string|number;name:string}>;llmConfigId?:string|number;
 	status?:string;newSessionLabel?:string;newSessionLoading?:boolean;newSessionDisabled?:boolean;
@@ -63,7 +64,7 @@ export default function AgentComposer(props:AgentComposerProps){
 		}:undefined}
 		labels={{
             attachFiles:t('agent.attachFiles'),attachmentList:t('agent.attachmentList'),removeAttachment:name=>t('agent.removeAttachment',{name}),sendFailed:t('agent.attachmentSendFailed'),attachmentContext:t('agent.attachmentContext'),
-			promptPlaceholder:t('agent.promptPlaceholder'),planPromptPlaceholder:t('agent.planPromptPlaceholder'),send:t('agent.send'),stop:t('menu.stop'),stopping:t('agent.stopping'),
+			promptPlaceholder:props.promptPlaceholder??t('agent.promptPlaceholder'),planPromptPlaceholder:t('agent.planPromptPlaceholder'),send:t('agent.send'),stop:t('menu.stop'),stopping:t('agent.stopping'),
 			planMode:t('agent.planMode'),planModeInactive:t('agent.planModeInactive'),planModeToggle:t('agent.planModeToggle'),
 			selectModel:t('agent.selectModel'),modelForNextRun:t('agent.modelForNextRun'),contextUsage:(used,max,percent)=>hideContextUsage?hiddenContextUsageLabel:t('agent.contextEstimateTitle',{used,max,percent}),
 			actualUsage:usage=>t(usage.cachedInputTokens===undefined?'agent.actualUsageTitle':'agent.actualUsageWithCacheTitle',{input:compactNumber(usage.inputTokens),output:compactNumber(usage.outputTokens),cached:compactNumber(usage.cachedInputTokens??0),cachePercent:usage.inputTokens>0?Math.round(((usage.cachedInputTokens??0)/usage.inputTokens)*100):0,requests:compactNumber(usage.requestCount??0)}),

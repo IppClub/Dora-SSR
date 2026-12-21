@@ -1,10 +1,24 @@
 import { useState } from 'react';
-import { Box, Button, ButtonBase, Stack, Typography, TextField } from '@mui/material';
+import { Box, Button, ButtonBase, IconButton, Menu, MenuItem, Stack, Typography, TextField } from '@mui/material';
 import FolderOpen from '@mui/icons-material/FolderOpen';
 import Add from '@mui/icons-material/Add';
 import { useTranslation } from 'react-i18next';
+import type { FolderProjectType } from './App';
 import type { EntryLaunchInfo } from './Service';
-import logo from './logo.svg';
+import History from '@mui/icons-material/History';
+import Search from '@mui/icons-material/Search';
+import Sort from '@mui/icons-material/Sort';
+import NorthEast from '@mui/icons-material/NorthEast';
+import MoreHoriz from '@mui/icons-material/MoreHoriz';
+import PlayArrowOutlined from '@mui/icons-material/PlayArrowOutlined';
+import cover1 from './project-1.png';
+import cover2 from './project-2.png';
+import cover3 from './project-3.png';
+import tsArt from './template-ts.png';
+import tsxArt from './template-tsx.png';
+import tealArt from './template-teal.png';
+import luaArt from './template-lua.png';
+import yueArt from './template-yue.png';
 import Info from './Info';
 import { isNativeIDE } from './NativeIDERun';
 import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
@@ -18,10 +32,22 @@ interface ProjectHomeProps extends Omit<HomeNavigationProps, 'active'> {
 	onOpenProject: (entry: EntryLaunchInfo) => void;
 	onRunProject: (entry: EntryLaunchInfo) => void;
 	onEnterWorkspace: () => void;
-	onNewProject: () => void;
+	projectTypes: FolderProjectType[];
+	onNewProject: (projectType?: FolderProjectType) => void;
 	onReload: () => void;
 }
 
+const templateArt: Record<FolderProjectType, [string, string, string]> = {
+	TypeScript: ['TS', '#79beff', tsArt],
+	TSX: ['<>', '#72e1ec', tsxArt],
+	Teal: ['Tl', '#52dbb0', tealArt],
+	Lua: ['Lu', '#a9b4ff', luaArt],
+	YueScript: ['Ys', '#ffcd66', yueArt],
+	'Godot 2D': ['2D', '#84ccff', tsArt],
+	'Godot 3D': ['3D', '#bfa8ff', tsxArt],
+};
+
+const covers = [cover1, cover2, cover3];
 type ProjectSort = 'recent' | 'name' | 'name-desc';
 interface WorkbenchRecord { sort: ProjectSort; opened: Record<string, number> }
 const storageKey = 'dora.projectWorkbench.v1';
@@ -55,7 +81,9 @@ export default function ProjectHome(props: ProjectHomeProps) {
 	const byName = (a: EntryLaunchInfo, b: EntryLaunchInfo) => a.name.localeCompare(b.name, i18n.language) || a.file.localeCompare(b.file);
 	const recentProjects = props.projects.filter(project => record.opened[project.file] > 0)
 		.sort((a, b) => record.opened[b.file] - record.opened[a.file] || byName(a, b));
+	const empty = props.projects.length === 0;
 	const resume = recentProjects[0];
+	const defaultCovers = new Map(props.projects.map((project, index) => [project, covers[index % covers.length]]));
 	const projects = props.projects.filter(project => project.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 		.sort((a, b) => record.sort === 'recent'
 			? (record.opened[b.file] ?? 0) - (record.opened[a.file] ?? 0) || byName(a, b)
@@ -63,55 +91,97 @@ export default function ProjectHome(props: ProjectHomeProps) {
 	const openedLabel = (project: EntryLaunchInfo) => t('home.openedInBrowser', {
 		time: new Date(record.opened[project.file]).toLocaleString(i18n.language),
 	});
-	const buttonStyle = { color: '#bbc0c7', textTransform: 'none', borderRadius: 2, px: 2 };
+	const [menu, setMenu] = useState<{ anchor: HTMLElement; project: EntryLaunchInfo } | null>(null);
 	const canOpenExternalProject = Info.localAccess && ['Windows', 'macOS', 'Linux'].includes(Info.platform) && isNativeIDE();
-	return <Box sx={{ width: '100%', height: '100%', overflow: 'auto', bgcolor: '#121416', color: '#f0f1f3' }}>
+	const more = (project: EntryLaunchInfo) => <IconButton title={t('home.actions', { name: project.name })} aria-haspopup="menu"
+		onClick={event => setMenu({ anchor: event.currentTarget, project })}><MoreHoriz /></IconButton>;
+	const metadata = (project: EntryLaunchInfo) => {
+		const ext = /\.([^.\\/]+)$/.exec(project.file)?.[1].toLowerCase();
+		const language = ext === 'lua' ? 'Lua' : ext === 'ts' || ext === 'tsx' ? 'TypeScript' : ext === 'yue' ? 'YueScript' : '';
+		const opened = record.opened[project.file];
+		if (!opened && !language) return null;
+		const minutes = Math.max(0, Math.floor((Date.now() - (opened ?? Date.now())) / 60000));
+		const relative = new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' });
+		const time = minutes >= 1440 ? relative.format(-Math.floor(minutes / 1440), 'day')
+			: minutes >= 60 ? relative.format(-Math.floor(minutes / 60), 'hour') : relative.format(-minutes, 'minute');
+		return <Typography noWrap className="project-meta" title={opened ? openedLabel(project) : undefined}>
+			{[language, opened && t('home.openedInBrowser', { time })].filter(Boolean).join('   ·   ')}
+		</Typography>;
+	};
+	return <Box className="home-page">
 		<HomeNavigation active="projects" communityAvailable={props.communityAvailable} onTools={props.onTools} onCommunity={props.onCommunity} onSettings={props.onSettings} />
-		<Box component="main" aria-label={t('menu.projects')} sx={{ maxWidth: 1280, mx: 'auto', px: { xs: 2, md: 5 }, py: { xs: 3, md: 6 } }}>
-			<Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={2} sx={{ mb: 4 }}>
-				<Box>
-					<Typography component="h1" sx={{ fontSize: 30, fontWeight: 700 }}>{t('menu.projects')}</Typography>
-					<Typography sx={{ color: '#969da7', mt: 1, fontSize: 14 }}>{t('home.description')}</Typography>
-				</Box>
-				<Stack direction="row" gap={1} flexWrap="wrap">
-					{canOpenExternalProject && <Button variant="outlined" startIcon={<FolderOpen />} disabled={props.workspaceChanging} onClick={props.onOpenExternalProject} sx={{ ...buttonStyle, borderColor: '#3a4048', color: '#e1e4e8' }}>{t('home.openExternalProject')}</Button>}
-					<Button variant="outlined" startIcon={<FolderOpen />} disabled={!props.workspaceReady} onClick={props.onEnterWorkspace} sx={{ ...buttonStyle, borderColor: '#3a4048', color: '#e1e4e8' }}>{t('home.enterWorkspace')}</Button>
-					<Button variant="contained" startIcon={<Add />} disabled={!props.workspaceReady} onClick={props.onNewProject} sx={{ ...buttonStyle, bgcolor: '#fac03d', color: '#17191c', fontWeight: 700, '&:hover': { bgcolor: '#ffd365' } }}>{t('home.newProject')}</Button>
-				</Stack>
-			</Stack>
+		<Box component="main" aria-label={t('menu.projects')} className={empty ? "home-width home-empty" : "home-width"}>
+			<div className="home-toolbar">
+				<h1 aria-label={t('menu.projects')}>{t(empty ? 'home.newProject' : 'home.workbench')}</h1>
+				<div className="home-actions">
+					{canOpenExternalProject && <Button startIcon={<FolderOpen />} disabled={props.workspaceChanging} onClick={props.onOpenExternalProject}>{t('home.openExternalProject')}</Button>}
+					<Button startIcon={<FolderOpen />} disabled={!props.workspaceReady} onClick={props.onEnterWorkspace}>{t('home.enterWorkspace')}</Button>
+					<Button startIcon={<Add />} disabled={!props.workspaceReady} onClick={() => props.onNewProject()}>{t('home.newProject')}</Button>
+				</div>
+			</div>
 			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
-			{resume && <Stack component="section" aria-label={t('home.continueDevelopment')} direction={{ xs: 'column', sm: 'row' }} alignItems={{ sm: 'center' }} gap={3} sx={{ mb: 5, p: { xs: 3, md: 4 }, border: '1px solid #fac03d40', borderRadius: 3, bgcolor: '#202018', backgroundImage: 'radial-gradient(ellipse at 100% 50%, #fac03d10, transparent 75%)' }}>
-				<Box sx={{ flex: 1, minWidth: 0 }}>
-					<Typography sx={{ color: '#fac03d', fontSize: 13, mb: 1 }}>{t('home.continueDevelopment')}</Typography>
-					<Typography component="h2" noWrap sx={{ fontSize: 25, fontWeight: 700 }}>{resume.name}</Typography>
-					<Typography sx={{ color: '#969da7', fontSize: 12, mt: 1 }}>{openedLabel(resume)}</Typography>
-				</Box>
-				<Button variant="contained" onClick={() => openProject(resume)} sx={{ ...buttonStyle, bgcolor: '#fac03d', color: '#17191c', fontWeight: 700, '&:hover': { bgcolor: '#ffd365' } }}>{t('home.continueDevelopment')}</Button>
-			</Stack>}
-			<Stack direction={{ xs: 'column', sm: 'row' }} gap={2} sx={{ mb: 3 }}>
-				<TextField type="search" size="small" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('home.searchProjects')} slotProps={{ htmlInput: { 'aria-label': t('home.searchProjects') } }} sx={{ flex: 1, '& .MuiOutlinedInput-root': { bgcolor: '#1b1e22', borderRadius: 2 } }} />
-				<TextField select size="small" value={record.sort} onChange={event => saveRecord({ ...record, sort: event.target.value as ProjectSort })} slotProps={{ select: { native: true }, htmlInput: { 'aria-label': t('home.sortProjects') } }} sx={{ minWidth: 180, '& .MuiOutlinedInput-root': { bgcolor: '#1b1e22', borderRadius: 2 } }}>
-					<option value="recent">{t('home.sortRecent')}</option>
-					<option value="name">{t('home.sortName')}</option>
-					<option value="name-desc">{t('home.sortNameDesc')}</option>
-				</TextField>
-			</Stack>
-			<Typography sx={{ color: '#969da7', fontSize: 12, mb: 2 }}>{t('home.localPreferences')}</Typography>
-			<Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ mb: 2 }}>
-				<Typography sx={{ color: '#969da7', fontSize: 13 }}>{t('home.currentDirectory')}</Typography>
-				<Button onClick={props.onReload} sx={buttonStyle}>{t('menu.reload')}</Button>
-			</Stack>
-			{projects.length === 0 ? <Box sx={{ py: 10, px: 3, textAlign: 'center', border: '1px dashed #343941', borderRadius: 3 }}>
+			{resume && <section className="home-resume" aria-label={t('home.continueDevelopment')}>
+				<Stack direction="row" gap={1.5} alignItems="center" sx={{ color: '#ffcd60', fontSize: 14, fontWeight: 700 }}>
+					<History sx={{ fontSize: 19 }} />{t('home.continueDevelopment')}
+				</Stack>
+				<Typography component="h2" noWrap title={resume.name}>{resume.name}</Typography>
+				{metadata(resume)}
+				<div className="home-actions">
+					<Button aria-label={t('home.continueDevelopment')} endIcon={<NorthEast />} onClick={() => openProject(resume)}>{t('home.openProject')}</Button>
+					<Button startIcon={<PlayArrowOutlined />} onClick={() => props.onRunProject(resume)}>{t('home.runGame')}</Button>
+					{more(resume)}
+				</div>
+			</section>}
+			{empty ? <div className="home-grid template-grid">
+				{props.projectTypes.map(type => {
+					const [badge, color, artwork] = templateArt[type];
+					return <ButtonBase key={type} className="template-option" disabled={!props.workspaceReady}
+						onClick={() => props.onNewProject(type)} aria-label={type}>
+						<img src={artwork} alt="" />
+						<span style={{ color, backgroundColor: color + '24' }}>{badge}</span>
+						<strong>{type}</strong>
+						<small>{t(`home.templates.${type}`)}</small>
+					</ButtonBase>;
+				})}
+			</div> : <div className="home-toolbar">
+				<h2>{t('home.allProjects')}</h2>
+				<div className="home-filters">
+					<TextField type="search" size="small" value={query} onChange={event => setQuery(event.target.value)} placeholder={t('home.searchProjects')}
+						slotProps={{ input: { startAdornment: <Search /> }, htmlInput: { 'aria-label': t('home.searchProjects') } }} />
+					<TextField select size="small" value={record.sort} onChange={event => saveRecord({ ...record, sort: event.target.value as ProjectSort })}
+						slotProps={{ input: { startAdornment: <Sort /> }, select: { native: true }, htmlInput: { 'aria-label': t('home.sortProjects') } }}>
+						<option value="recent">{t('home.sortRecent')}</option>
+						<option value="name">{t('home.sortName')}</option>
+						<option value="name-desc">{t('home.sortNameDesc')}</option>
+					</TextField>
+				</div>
+			</div>}
+			{empty ? null : projects.length === 0 ? <Box sx={{ py: 10, px: 3, textAlign: 'center', border: '1px dashed #343941', borderRadius: 3 }}>
 				<FolderOpen sx={{ fontSize: 40, color: '#fac03d', mb: 2 }} />
-				<Typography>{t(props.projects.length === 0 ? 'menu.noProjects' : 'home.noSearchResults')}</Typography>
-			</Box> : <Box role="list" aria-label={t('home.projectList')} sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, minmax(0, 1fr))', md: 'repeat(3, minmax(0, 1fr))' }, gap: 3 }}>
-				{projects.map(project => <Box role="listitem" key={project.file}><ButtonBase onClick={() => openProject(project)} aria-label={project.name} sx={{ display: 'block', width: '100%', textAlign: 'left', overflow: 'hidden', borderRadius: 3, border: '1px solid #2d3239', bgcolor: '#1b1e22', '&:hover': { borderColor: '#fac03d88' }, '&.Mui-focusVisible': { outline: '2px solid #fac03d' } }}>
-					<Box sx={{ height: 160, display: 'flex', alignItems: 'center', justifyContent: 'center', bgcolor: '#22262b', backgroundImage: 'radial-gradient(ellipse at 50% 100%, #fac03d12, transparent 80%)' }}>
-						<img src={logo} alt="" width={160} height={56} />
-					</Box>
-					<Box sx={{ p: 2.5 }}><Typography noWrap sx={{ fontWeight: 600, fontSize: 16 }}>{project.name}</Typography>{record.opened[project.file] > 0 && <Typography sx={{ color: '#969da7', fontSize: 12, mt: 1 }}>{openedLabel(project)}</Typography>}</Box>
-				</ButtonBase><Button aria-label={t("shell.runNamed", {title: project.name})} onClick={() => props.onRunProject(project)} sx={buttonStyle}>{t("menu.run")}</Button></Box>)}
-			</Box>}
+				<Typography>{t('home.noSearchResults')}</Typography>
+			</Box> : <div role="list" aria-label={t('home.projectList')} className="home-grid">
+				{projects.map(project => <div role="listitem" key={project.file} className="project-tile">
+					<ButtonBase onClick={() => openProject(project)} aria-label={project.name} className="project-open">
+						<img src={defaultCovers.get(project)} alt="" />
+						<Box sx={{ pl: '18px', pr: '92px', height: 88, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.75 }}>
+							<Typography noWrap title={project.name} sx={{ fontWeight: 600, fontSize: 19 }}>{project.name}</Typography>
+							{metadata(project)}
+						</Box>
+					</ButtonBase>
+					<div className="project-actions">
+						<IconButton title={t('shell.runNamed', { title: project.name })} onClick={() => props.onRunProject(project)}><PlayArrowOutlined /></IconButton>
+						{more(project)}
+					</div>
+				</div>)}
+			</div>}
+			<Stack direction="row" alignItems="center" justifyContent="space-between" gap={2} sx={{ mt: 3 }}>
+				<Typography sx={{ color: '#969da7', fontSize: 12 }}>{empty ? t('menu.noProjects') : <>{t('home.currentDirectory')} · {t('home.localPreferences')}</>}</Typography>
+				<Button onClick={props.onReload} sx={{ color: '#bbc0c7', textTransform: 'none' }}>{t('menu.reload')}</Button>
+			</Stack>
+			<Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)}>
+				<MenuItem onClick={() => { if (menu) openProject(menu.project); setMenu(null); }}>{t('home.openProject')}</MenuItem>
+				<MenuItem onClick={() => { if (menu) props.onRunProject(menu.project); setMenu(null); }}>{t('home.runGame')}</MenuItem>
+			</Menu>
 		</Box>
 	</Box>;
 }

@@ -8,12 +8,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 import React, { ChangeEvent, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
-import Toolbar from '@mui/material/Toolbar';
+import Menu from '@mui/material/Menu';
+import { LuPanelLeftClose, LuPanelLeftOpen, LuPackage, LuHouse, LuMaximize2, LuMinimize2, LuGitBranch, LuSettings2, LuChevronDown, LuMessagesSquare, LuSearch } from 'react-icons/lu';
 import CssBaseline from '@mui/material/CssBaseline';
 import IconButton from '@mui/material/IconButton';
-import Fullscreen from '@mui/icons-material/Fullscreen';
-import FullscreenExit from '@mui/icons-material/FullscreenExit';
-import CloseIcon from '@mui/icons-material/Close';
 import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
 import FileTree, { TreeDataType, TreeMenuEvent } from "./FileTree";
 import FileTabBar, { TabMenuEvent, TabStatus } from './FileTabBar';
@@ -28,8 +26,14 @@ import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
 import { uploadFile } from './UploadFile';
 import ProjectCreationAgent from './ProjectCreationAgent';
+import luaCover from './template-lua.png';
+import tsCover from './template-ts.png';
+import yueCover from './template-yue.png';
+import tsxCover from './template-tsx.png';
+import tealCover from './template-teal.png';
+import { LuArrowLeft, LuX } from 'react-icons/lu';
 import { EditorDebounce } from './EditorDebounce';
-import { AppBar, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
+import { Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
 import { Color } from './Theme';
 import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
@@ -48,17 +52,15 @@ import * as Yarn from './YarnConvert';
 import type { CodeWireData } from './CodeWire';
 import { AutoTypings } from './3rdParty/monaco-editor-auto-typings';
 import { TbSwitchVertical } from "react-icons/tb";
-import SearchIcon from '@mui/icons-material/Search';
 import KeyboardShortcuts from './KeyboardShortcuts';
 import BottomLog from './BottomLog';
-import EditorPanels, { type WorkspacePanel } from './EditorPanels';
+import EditorPanels, { WorkspaceLog, type WorkspacePanel } from './EditorPanels';
 import Modal from '@mui/material/Modal';
 import { EditorTheme, setInferDefinitionCommand } from './EditorRuntimeState';
 import CodeIcon from '@mui/icons-material/Code';
 import AccountTreeIcon from '@mui/icons-material/AccountTree';
 import VisibilityIcon from '@mui/icons-material/Visibility';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
-import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
@@ -448,7 +450,7 @@ interface Modified {
 	blocklyCode?: string;
 };
 
-type FolderProjectType = "TypeScript" | "TSX" | "Teal" | "Lua" | "YueScript" | GodotProjectType;
+export type FolderProjectType = "TypeScript" | "TSX" | "Teal" | "Lua" | "YueScript" | GodotProjectType;
 
 const folderProjectTypes: FolderProjectType[] = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Godot 2D", "Godot 3D"];
 
@@ -785,6 +787,7 @@ export default function PersistentDrawerLeft() {
 			ext: string,
 			project?: boolean,
 			homeProject?: boolean,
+			templateOnly?: boolean,
 			projectType?: FolderProjectType,
 			godotFileType?: GodotFileType,
 		} | null>(null);
@@ -831,18 +834,14 @@ export default function PersistentDrawerLeft() {
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [entryView, setEntryView] = useState<"tool" | "game">("game");
 	const [entryFilter, setEntryFilter] = useState("");
-	const [drawerWidth, setDrawerWidth] = useState(Math.max(170, Info.drawerWidth ?? 300));
+	const [drawerWidth, setDrawerWidth] = useState(Math.max(170, Info.drawerWidth ?? 232));
 	const [isResizing, setIsResizing] = useState(false);
 	const [winSize, setWinSize] = useState(syncViewportSize);
 	const windowWidthRef = useRef(winSize.width);
 	const viewportHeightRef = useRef(winSize.height);
 	const activeLayoutFile = tabIndex !== null ? files.at(tabIndex) : undefined;
 	const compactViewportLayout = winSize.width < compactAgentWidthBreakpoint || winSize.height < compactAgentHeightBreakpoint;
-	const compactAgentLayout = compactViewportLayout
-		&& activeLayoutFile !== undefined
-		&& (activeLayoutFile.workspaceView ?? "agent") === "agent";
-	const appBarHeight = compactAgentLayout ? 40 : 48;
-	const statusBarHeight = compactAgentLayout ? 0 : compactViewportLayout ? 36 : 26;
+	const [projectMenu, setProjectMenu] = useState<HTMLElement | null>(null);
 	const narrowLayout = winSize.width < narrowSplitBreakpoint;
 	const effectiveDrawerWidth = narrowLayout
 		? Math.floor(winSize.width * 0.82)
@@ -856,11 +855,9 @@ export default function PersistentDrawerLeft() {
 		if (size.width <= 0 || size.height <= 0) return;
 		setEditorSize(old => old.width === size.width && old.height === size.height ? old : size);
 	}, []);
-	const contentWidth = winSize.width - (drawerOpen && !narrowLayout ? drawerWidth : 0);
-	const editorWidth = editorSize.width;
+		const editorWidth = editorSize.width;
 	const editorHeight = editorSize.height;
-	const showFullLogo = drawerWidth > 235;
-	const onSplitterResizeEnd = useCallback((sizes: number[]) => {
+		const onSplitterResizeEnd = useCallback((sizes: number[]) => {
 		setIsResizing(false);
 		if (!drawerOpen || sizes[0] === undefined) return;
 		const nextWidth = Math.max(170, Math.round(sizes[0]));
@@ -3013,6 +3010,7 @@ export default function PersistentDrawerLeft() {
 	// Navigation reuses the real file workspace without starting a game or Agent.
 	const enterFileWorkspace = useCallback(async (directory: string) => {
 		setHomeOpen(false);
+		setMaximizedPanel(null);
 		setViewRoot(directory);
 		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
 		setCheckedKeys([]);
@@ -5573,22 +5571,56 @@ export default function PersistentDrawerLeft() {
 			</Dialog>
 			<Dialog
 				open={fileInfo !== null}
+				onClose={fileInfo?.homeProject ? handleFilenameCancel : undefined}
 				aria-labelledby="filename-dialog-title"
-				aria-describedby="filename-dialog-description"
+				aria-describedby={fileInfo?.homeProject ? "filename-dialog-description" : undefined}
 				transitionDuration={0}
 				slotProps={{
 					transition: transitionProps,
+					backdrop: fileInfo?.homeProject ? {sx: {backgroundColor: 'rgba(0,0,0,.7)'}} : undefined,
 					paper: {
 						...{ "data-first-project-dialog": "true" },
+						sx: fileInfo?.homeProject ? {
+							width: 892, maxWidth: 'calc(100% - 24px)', m: 1.5, borderRadius: '16px',
+							background: '#202224', color: '#f2f3f5', border: '1px solid #544a40',
+						} : undefined,
 					},
 				}}
 			>
-				<DialogTitle id="filename-dialog-title">
-					{t(fileInfo?.homeProject ? "home.newProject" : fileInfo?.title ?? "")}
-				</DialogTitle>
-				<DialogContent>
-					<Box display="flex" flexDirection="column" gap={2}>
-						{fileInfo?.homeProject && <DialogContentText>{t("home.templateDescription")}</DialogContentText>}
+				{fileInfo?.homeProject ? <Box sx={{position: 'relative', px: {xs: 2, sm: 3.5}, pt: 4.5, pb: 2.5}}>
+					<Box aria-hidden sx={{
+						position: 'absolute', top: 0, right: 0, width: 'min(524px, calc(100% - 366px))',
+						display: {xs: 'none', sm: 'grid'}, gridTemplateColumns: 'repeat(5, 1fr)', gap: '7px',
+						height: 108, overflow: 'hidden', pointerEvents: 'none',
+						maskImage: 'linear-gradient(to right, transparent, black 20%)',
+					}}>
+						{[luaCover, tsCover, yueCover, tsxCover, tealCover].map(src =>
+							<Box key={src} component="img" src={src} alt="" sx={{width: '100%', height: 108, objectFit: 'cover', borderRadius: '6px'}} />
+						)}
+					</Box>
+					<DialogTitle id="filename-dialog-title" sx={{p: 0, fontSize: 24, fontWeight: 700}}>{t(fileInfo.templateOnly ? "home.skipAI" : "home.newProject")}</DialogTitle>
+					<DialogContentText id="filename-dialog-description" sx={{mt: 1, maxWidth: 334, color: '#aeb5bf', fontSize: 14}}>
+						{t(fileInfo.templateOnly ? "home.templateOnlyDescription" : "home.templateDescription")}
+					</DialogContentText>
+					<IconButton aria-label={t("action.cancel")} onClick={handleFilenameCancel}
+						sx={{position: 'absolute', top: 15, right: 15, background: '#19191be6', color: '#fff', '&:hover': {background: '#353638'}}}>
+						<LuX size={16} />
+					</IconButton>
+				</Box> : <DialogTitle id="filename-dialog-title">{t(fileInfo?.title ?? "")}</DialogTitle>}
+				<DialogContent sx={fileInfo?.homeProject ? {px: {xs: 2, sm: 3.5}, py: 0} : undefined}>
+					<Box display="flex" flexDirection={fileInfo?.homeProject ? "row" : "column"} gap={2}
+						sx={fileInfo?.homeProject ? {flexWrap: 'wrap', alignItems: 'center', rowGap: 2.5, pt: 1} : undefined}>
+						{fileInfo?.homeProject && <Box role="group" aria-label={t('file.projectType')} sx={{display: 'flex', flexWrap: 'wrap', gap: 1}}>
+							{folderProjectTypes.map(projectType => <Button key={projectType}
+								aria-pressed={fileInfo.projectType === projectType}
+								disabled={projectCreationStarted}
+								onClick={() => setFileInfo({...fileInfo, projectType})}
+								sx={{
+									border: '1px solid #383b40', borderRadius: '18px', color: '#c7cbd3', height: 33,
+									px: 2, minWidth: 58, fontSize: 12, textTransform: 'none',
+									'&[aria-pressed=true]': {background: '#473521', borderColor: '#ae7e32', color: '#ffca62'},
+								}}>{projectType}</Button>)}
+						</Box>}
 						<TextField
 							autoFocus
 							autoComplete="off"
@@ -5602,8 +5634,14 @@ export default function PersistentDrawerLeft() {
 							}
 							defaultValue={fileInfo?.name ?? ""}
 							id="filename-adornment"
+							key={fileInfo?.templateOnly ? 'template' : 'filename'}
 							disabled={fileInfo?.homeProject && projectCreationStarted}
-							sx={{
+							size={fileInfo?.homeProject ? "small" : "medium"}
+							sx={fileInfo?.templateOnly ? {
+								width: '100%', '& .MuiInputBase-root': {height: 65, borderRadius: '12px', bgcolor: '#2c2928'},
+							} : fileInfo?.homeProject ? {
+								flex: '1 1 158px', minWidth: 0, '& .MuiInputBase-root': {height: 34, borderRadius: '8px'},
+							} : {
 								m: 1,
 								width: '25ch',
 							}}
@@ -5654,9 +5692,9 @@ export default function PersistentDrawerLeft() {
 								}
 							/> : null
 						}
-						{fileInfo?.title === "file.newFolder" ?
+						{fileInfo?.title === "file.newFolder" && !fileInfo.homeProject ?
 							<>
-								{!fileInfo.homeProject && <FormControlLabel
+								<FormControlLabel
 									data-first-project-checkbox="true"
 									style={{ marginLeft: 5 }}
 									label={t("file.project")}
@@ -5676,12 +5714,11 @@ export default function PersistentDrawerLeft() {
 											}}
 										/>
 									}
-								/>}
+								/>
 								{fileInfo.project ?
 									<TextField
 										select
 										label={t("file.projectType")}
-										disabled={fileInfo.homeProject && projectCreationStarted}
 										value={fileInfo.projectType ?? "TypeScript"}
 										sx={{
 											m: 1,
@@ -5699,7 +5736,10 @@ export default function PersistentDrawerLeft() {
 									: null}
 							</> : null
 						}
-						{fileInfo?.homeProject && <ProjectCreationAgent
+						{fileInfo?.templateOnly && <Typography sx={{color: '#aeb5bf', fontSize: 13, minHeight: 88}}>
+							{t('home.templateOnlyHint', {type: fileInfo.projectType})}
+						</Typography>}
+						{fileInfo?.homeProject && <Box hidden={fileInfo.templateOnly} width="100%"><ProjectCreationAgent
 							name={fileInfo.name} onConfigure={openLLMConfig} onCreating={setProjectCreationStarted}
 							onCreate={() => new Promise<string>((resolve, reject) => {
 								handleFilenameClose({keepOpen: true, onCreated: entry => resolve(path.dirname(entry)), onFailed: () => reject(new Error(t("alert.newFailed")))});
@@ -5710,13 +5750,22 @@ export default function PersistentDrawerLeft() {
 								if (opened) setFileInfo(null);
 								return opened;
 							}}
-						/>}
+						/></Box>}
 					</Box>
 				</DialogContent>
-				<DialogActions>
-					<Button
+				<DialogActions sx={fileInfo?.homeProject ? {justifyContent: 'flex-start', px: {xs: 1, sm: 2.5}, pt: 1.5, pb: 3} : undefined}>
+					{fileInfo?.homeProject && <Button
+						sx={{color: 'inherit', textTransform: 'none'}}
+						disabled={projectCreationStarted}
+						startIcon={fileInfo.templateOnly ? <LuArrowLeft /> : undefined}
+						onClick={() => setFileInfo({...fileInfo, templateOnly: !fileInfo.templateOnly})}>
+						{t(fileInfo.templateOnly ? 'home.backToAgent' : 'home.skipAI')}
+					</Button>}
+					{(!fileInfo?.homeProject || fileInfo.templateOnly) && <Button
 						data-first-project-create="true"
-						disabled={fileInfo?.homeProject && projectCreationStarted ||
+						variant={fileInfo?.homeProject ? 'contained' : 'text'}
+						sx={fileInfo?.homeProject ? {'&&': {ml: 'auto', mr: 1}, minWidth: 107, textTransform: 'none'} : undefined}
+						disabled={fileInfo?.homeProject && (projectCreationStarted || !fileInfo.name.trim()) ||
 							firstProjectTourOpen
 							&& firstProjectTourCurrent >= FirstProjectTourStep.ProjectName
 							&& firstProjectTourCurrent <= FirstProjectTourStep.CreateProject
@@ -5738,10 +5787,10 @@ export default function PersistentDrawerLeft() {
 						}}
 					>
 						{t(fileInfo?.homeProject ? "home.createProject" : "action.ok")}
-					</Button>
-					<Button onClick={handleFilenameCancel}>
+					</Button>}
+					{!fileInfo?.homeProject && <Button onClick={handleFilenameCancel}>
 						{t("action.cancel")}
-					</Button>
+					</Button>}
 				</DialogActions>
 			</Dialog>
 			<NewFileDialog open={openNewFile !== null} onClose={onNewFileClose} />
@@ -5793,7 +5842,11 @@ export default function PersistentDrawerLeft() {
 					if (await saveAllTabs()) void onPlayControlRun("Run", { bottomLog: true, projectPath: path.dirname(entry.file) });
 				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
-				onNewProject={() => { setProjectCreationStarted(false); setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' }); }}
+				projectTypes={folderProjectTypes}
+				onNewProject={(projectType = 'TypeScript') => {
+					setProjectCreationStarted(false);
+					setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType });
+				}}
 				onReload={() => void loadEntries(true)}
 			/>}
 			{homeOpen && homePage === 'tools' && <HomeTools
@@ -5803,95 +5856,50 @@ export default function PersistentDrawerLeft() {
 				onLaunch={onLaunchToolEntry}
 				onReload={() => void loadEntries(true)}
 			/>}
-			<Box sx={{ display: homeOpen ? "none" : "flex", width: '100%', height: '100%' }}>
+			<Box className="ide-workbench" sx={{ display: homeOpen ? "none" : "flex", width: '100%' }}>
 				<CssBaseline />
-				<AppBar
-					position="fixed"
-					open={drawerOpen && !narrowLayout}
-					drawerWidth={drawerWidth}
-					isResizing={isResizing}
+				<header className="ide-strip ide-top">
+					<EngineUpdate open={engineUpdateOpen} onOpen={() => setEngineUpdateOpen(true)} onClose={() => setEngineUpdateOpen(false)} saveBeforeInstall={saveAllTabs}>
+							<Tooltip title={t("menu.version", { version: Info.version ?? "" })}>
+								<a
+									href={Info.locale.match(/^zh/) ? 'https://ippclub.gitee.io/Dora-SSR/zh-Hans/docs/api/intro' : 'https://dora-ssr.net/docs/api/intro'}
+									target="_blank"
+									rel="noreferrer"
+									className="ide-brand">
+									<span className="ide-mark"><img src={logo} alt="logo" height={36} /></span>
+									<strong><b>Dora</b> SSR</strong>
+								</a>
+							</Tooltip>
+							</EngineUpdate>
+					<div className="ide-divider" />
+					<button className="ide-project" onClick={event => setProjectMenu(event.currentTarget)}>
+						<span>{fileViewRoot && fileViewRoot !== writablePath ? path.basename(fileViewRoot) : t('tree.assets')}</span>
+						<LuChevronDown />
+					</button>
+					<Menu anchorEl={projectMenu} open={!!projectMenu} onClose={() => setProjectMenu(null)}>
+						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(fileViewRoot ?? writablePath); }}>{t('shell.files')}</MenuItem>
+						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(assetPath); }}>{t('shell.builtin')}</MenuItem>
+						<MenuItem onClick={() => {
+							setProjectMenu(null);
+							setMaximizedPanel(null);
+							setDrawerOpen(true);
+							setLeftDockTab('tools');
+							void loadEntries();
+						}}>{t('menu.entries')}</MenuItem>
+						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterFileWorkspace(path.dirname(entry.file)); }}>{entry.name}</MenuItem>)}
+					</Menu>
+					<button title={t('shell.configure')} onClick={openLLMConfig}><LuSettings2 /><span>{t('shell.configure')}</span></button>
+					<button title="Git" onClick={() => onGitOpenProject(fileViewRoot ?? writablePath)}><LuGitBranch /><span>Git</span></button>
+					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
+					<div className="ide-divider" />
+					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setHomePage('projects'); setHomeOpen(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
+				</header>
+				<WorkspaceLog
+					logOpen={openBottomLog} onLogToggle={() => setOpenBottomLog(value => !value)}
+					onStop={onStopRunning} onFullLog={() => setOpenLog({title: t("menu.viewLog"), stopOnClose: false})}
+					maximized={maximizedPanel} onMaximize={setMaximizedPanel}
+					log={height => <BottomLog active={openBottomLog} height={height} onFixLog={onFixLog} />}
 				>
-					<Toolbar disableGutters variant='dense' sx={{
-						backgroundColor: Color.BackgroundDark,
-						width: "100%",
-						color: Color.Primary,
-						minHeight: appBarHeight,
-						height: appBarHeight,
-						pl: 2.2
-					}}>
-						<Button onClick={() => { setHomePage('projects'); setHomeOpen(true); }} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
-							{t('menu.projects')}
-						</Button>
-						<Button
-							onClick={() => {
-								const target = currentFile ?? { key: fileViewRoot ?? writablePath, folder: true };
-								void openAgentSessionTab(target.key, target.folder);
-							}}
-							sx={{ color: Color.Theme, flexShrink: 0 }}
-						>
-							{t('agent.workspaceAgent')}
-						</Button>
-						<Tooltip title={drawerToggleLabel}>
-							<IconButton
-								color="inherit"
-								aria-label={drawerToggleLabel}
-								onClick={handleDrawerOpen}
-								edge="start"
-								sx={{
-									width: compactAgentLayout ? 32 : 36,
-									height: compactAgentLayout ? 32 : 36,
-									borderRadius: 1.5,
-									color: Color.Secondary,
-									backgroundColor: 'transparent',
-									'&:hover': {
-										backgroundColor: Color.Line,
-									},
-								}}
-								>
-									{narrowLayout
-										? <AccountTreeIcon sx={{ fontSize: 18 }} />
-										: drawerOpen ? <Fullscreen /> : <FullscreenExit />}
-							</IconButton>
-						</Tooltip>
-						<Box sx={{ flex: 1, minWidth: 0, m: 0, p: 0 }}>
-							<FileTabBar
-								index={tabIndex}
-								items={files.map(file => (
-									file.agentSessionId !== undefined && file.key === writablePath
-										? { ...file, title: t("tree.assets") }
-										: file
-								))}
-								onChange={tabBarOnChange}
-								onMenuClick={onTabMenuClick}
-								onTabClose={onTabClose}
-								compact={compactAgentLayout}
-							/>
-						</Box>
-						{compactAgentLayout ? (
-							<Box sx={{
-								display: 'flex',
-								alignItems: 'center',
-								flexShrink: 0,
-								maxWidth: '44vw',
-								overflowX: 'auto',
-								overflowY: 'hidden',
-								scrollbarWidth: 'none',
-								'&::-webkit-scrollbar': { display: 'none' },
-							}}>
-								<PlayControl
-									compact
-									touch
-									onClick={onPlayControlClick}
-									packageAction={workspacePackageAction}
-									showFirstProjectTour={!firstProjectTourCompleted}
-									buildProjectAction={{
-										onClick: () => void buildCurrentProject(),
-									}}
-								/>
-							</Box>
-						) : null}
-					</Toolbar>
-				</AppBar>
 				{narrowLayout && drawerOpen ? (
 					<Box
 						aria-hidden="true"
@@ -5967,121 +5975,15 @@ export default function PersistentDrawerLeft() {
 						width: '100%',
 						height: '100%'
 					}}>
-						<div style={{
-							display: 'flex',
-							alignItems: 'center',
-							justifyContent: 'space-between',
-							gap: 8,
-							padding: '8px 10px',
-							background: Color.BackgroundDark,
-							borderBottom: `0.5px solid ${Color.Line}`
-						}}>
-							<EngineUpdate open={engineUpdateOpen} onOpen={() => setEngineUpdateOpen(true)} onClose={() => setEngineUpdateOpen(false)} saveBeforeInstall={saveAllTabs}>
-							<Tooltip title={t("menu.version", { version: Info.version ?? "" })}>
-								<a
-									href={Info.locale.match(/^zh/) ? 'https://ippclub.gitee.io/Dora-SSR/zh-Hans/docs/api/intro' : 'https://dora-ssr.net/docs/api/intro'}
-									target="_blank"
-									rel="noreferrer"
-									style={{
-										display: 'flex',
-										alignItems: 'center',
-										gap: 6,
-										textDecoration: 'none'
-									}}
-								>
-									{showFullLogo ? (
-										<img
-											src={logo}
-											alt="logo"
-											height={32}
-										/>
-									) : (
-										<div style={{ width: 32, height: 32, overflow: 'hidden' }}>
-											<img
-												src={logo}
-												alt="logo"
-												height={32}
-											/>
-										</div>
-									)}
-								</a>
-							</Tooltip>
-							</EngineUpdate>
-							<Stack direction="row" spacing={1} alignItems="center">
-								<Tooltip title={t("menu.explorer")}>
-									<IconButton
-										size="small"
-										color="inherit"
-										aria-pressed={leftDockTab === "explorer"}
-										onClick={() => setLeftDockTab("explorer")}
-										sx={{
-											backgroundColor: leftDockTab === "explorer" ? Color.Theme + "11" : "transparent",
-											border: `1px solid ${leftDockTab === "explorer" ? Color.Theme + "55" : Color.Line}`,
-											borderRadius: 1.5,
-										}}
-									>
-										<AccountTreeIcon fontSize="small" />
-									</IconButton>
-								</Tooltip>
-								<Tooltip title={t("menu.entries")}>
-									<IconButton
-										size="small"
-										color="inherit"
-										aria-pressed={leftDockTab === "tools"}
-									onClick={() => {
-										setLeftDockTab("tools");
-										void loadEntries();
-										}}
-										sx={{
-											backgroundColor: leftDockTab === "tools" ? Color.Theme + "11" : "transparent",
-											border: `1px solid ${leftDockTab === "tools" ? Color.Theme + "55" : Color.Line}`,
-											borderRadius: 1.5,
-										}}
-									>
-										<FormatListBulletedIcon fontSize="small" />
-									</IconButton>
-								</Tooltip>
-								<Tooltip title={t("menu.searchFiles")}>
-									<IconButton
-										size="small"
-										color="inherit"
-										aria-pressed={leftDockTab === "search"}
-										onClick={() => setLeftDockTab("search")}
-										sx={{
-											backgroundColor: leftDockTab === "search" ? Color.Theme + "11" : "transparent",
-											border: `1px solid ${leftDockTab === "search" ? Color.Theme + "55" : Color.Line}`,
-											borderRadius: 1.5,
-										}}
-									>
-										<SearchIcon fontSize="small" />
-									</IconButton>
-								</Tooltip>
-								{narrowLayout ? (
-									<Tooltip title={t("action.closeResourcePanel")}>
-										<IconButton
-											size="small"
-											aria-label={t("action.closeResourcePanel")}
-											onClick={handleDrawerOpen}
-											sx={{
-												color: Color.TextSecondary,
-												"&:hover": {
-													color: Color.TextPrimary,
-													backgroundColor: Color.Line,
-												},
-											}}
-										>
-											<CloseIcon fontSize="small" />
-										</IconButton>
-									</Tooltip>
-								) : null}
-							</Stack>
+						<div className="ide-strip ide-tree">
+							<button title={t('menu.explorer')} onClick={() => setLeftDockTab("explorer")}>{t('shell.projectFiles')}</button>
+							<button title={t("menu.searchFiles")} aria-pressed={leftDockTab === "search"} onClick={() => setLeftDockTab(leftDockTab === 'search' ? 'explorer' : 'search')}><LuSearch /></button>
+							<button title={maximizedPanel === 'files' ? t('shell.restore') : t('shell.maximize', {panel:t('shell.files')})} onClick={() => setMaximizedPanel(maximizedPanel === 'files' ? null : 'files')}>
+								{maximizedPanel === 'files' ? <LuMinimize2 /> : <LuMaximize2 />}
+							</button>
+							<button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftClose /></button>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, padding: 0, display: leftDockTab === "explorer" ? "flex" : "none", flexDirection: "column" }}>
-							<Stack direction="row" sx={{ px: 1, py: 0.5, flexWrap: 'wrap', borderBottom: `1px solid ${Color.Line}` }}>
-								<Button size="small" aria-label={maximizedPanel === 'files' ? t('shell.restore') : t('shell.maximize', {panel:t('shell.files')})} onClick={() => setMaximizedPanel(maximizedPanel === 'files' ? null : 'files')}>{maximizedPanel === 'files' ? t('shell.restore') : '⛶'}</Button>
-								<Button size="small" onClick={() => void enterFileWorkspace(fileViewRoot ?? writablePath)}>{t('shell.files')}</Button>
-								<Button size="small" onClick={() => void enterFileWorkspace(assetPath)}>{t('shell.builtin')}</Button>
-							</Stack>
 							<div style={{ flex: 1, minHeight: 0 }}>
 							<FileTree
 								selectedKeys={selectedKeys}
@@ -6250,12 +6152,30 @@ export default function PersistentDrawerLeft() {
 					>
 					<Box sx={{ position: 'relative', width: '100%', height: '100%', overflow: 'hidden' }}>
 				<EditorPanels
-					top={appBarHeight} bottom={statusBarHeight}
-					filesOpen={drawerOpen} onFilesToggle={handleDrawerOpen}
-					logOpen={openBottomLog} onLogToggle={() => setOpenBottomLog(value => !value)}
-					onStop={onStopRunning} onFullLog={() => setOpenLog({title: t("menu.viewLog"), stopOnClose: false})}
+					filePath={activeLayoutFile && !activeLayoutFile.folder
+						? path.relative(isChildFolder(activeLayoutFile.key, assetPath) ? assetPath : writablePath, activeLayoutFile.key)
+						: undefined}
+					tabs={<>
+						<FileTabBar
+								index={tabIndex}
+								items={files.map(file => (
+									file.agentSessionId !== undefined && file.key === writablePath
+										? { ...file, title: t("tree.assets") }
+										: file
+								))}
+								onChange={tabBarOnChange}
+								onMenuClick={onTabMenuClick}
+								onTabClose={onTabClose}
+							/>
+					</>}
+					actions={<>
+						<button title={t('agent.workspaceAgent')} onClick={() => {
+							const target = currentFile ?? { key: fileViewRoot ?? writablePath, folder: true };
+							void openAgentSessionTab(target.key, target.folder);
+						}}><LuMessagesSquare /></button>
+						{!drawerOpen && <button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftOpen /></button>}
+					</>}
 					maximized={maximizedPanel} onMaximize={setMaximizedPanel} onEditorResize={onEditorResize}
-					log={height => <BottomLog active={openBottomLog} height={height} onFixLog={onFixLog} />}
 					preview={activeLayoutFile && /\.(png|jpg|jpeg|webp|bmp)$/i.test(activeLayoutFile.key) ? <TextureSeamChecker
 						height={editorHeight}
 						src={appendCacheKey(Service.addr('/' + toUrlPath(path.relative(isChildFolder(activeLayoutFile.key, assetPath) ? assetPath : writablePath, activeLayoutFile.key), path)), activeLayoutFile.previewVersion)}
@@ -6846,44 +6766,16 @@ export default function PersistentDrawerLeft() {
 							audioPreview.version,
 						)}
 						playRequest={audioPreview.playRequest}
-						top={appBarHeight + 12}
+						top={60}
 						onClose={() => setAudioPreview(null)}
 					/>
 				) : null}
-				{compactAgentLayout ? null : <>
-					<Box sx={{
-						position: 'fixed',
-						left: winSize.width - contentWidth,
-						bottom: 0,
-						width: contentWidth,
-						height: statusBarHeight,
-						zIndex: 999,
-						display: 'flex',
-						alignItems: 'center',
-						justifyContent: 'space-between',
-						px: 1,
-						backgroundColor: Color.BackgroundDark,
-						color: Color.TextSecondary,
-						fontSize: 12,
-						lineHeight: `${statusBarHeight}px`,
-					}}>
-						<Box sx={{
-							minWidth: 0,
-							overflow: 'hidden',
-							textOverflow: 'ellipsis',
-							whiteSpace: 'nowrap',
-						}}>
-						</Box>
-						<Box sx={{
-							display: 'flex',
-							alignItems: 'center',
-							height: '100%',
-							minWidth: 0,
-							maxWidth: '100%',
-							flexShrink: 1,
-							overflow: 'hidden',
-						}}>
-							<PlayControl
+				</Box>
+					</Splitter.Panel>
+				</Splitter>
+				</WorkspaceLog>
+				<footer className="ide-status" style={{flexBasis: compactViewportLayout ? 36 : 30}}>
+					<PlayControl
 								compact
 								touch={compactViewportLayout}
 								onClick={onPlayControlClick}
@@ -6893,12 +6785,8 @@ export default function PersistentDrawerLeft() {
 									onClick: () => void buildCurrentProject(),
 								}}
 							/>
-						</Box>
-					</Box>
-				</>}
-					</Box>
-					</Splitter.Panel>
-				</Splitter>
+					{!disconnected && <span className="ide-state">{t('shell.connected')}</span>}
+				</footer>
 			</Box>
 				<div style={{ zIndex: 1200 }}>
 					<StyledStack>
