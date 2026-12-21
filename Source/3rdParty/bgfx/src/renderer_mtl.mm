@@ -4,6 +4,7 @@
  */
 
 #include "bgfx_p.h"
+#include "../dora/DoraCaps.h"
 
 #if BGFX_CONFIG_RENDERER_METAL
 
@@ -722,7 +723,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 				);
 
 			g_caps.supported |= m_device.supportsFamily(MTLGPUFamilyApple7)
-				? BGFX_CAPS_PRIMITIVE_ID
+				? (BGFX_CAPS_PRIMITIVE_ID | DORA_BGFX_CAPS_DEPTH_RESOLVE)
 				: 0
 				;
 
@@ -2058,6 +2059,12 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 						: texture.m_ptr
 						;
 					_renderPassDescriptor.stencilAttachment.texture = texture.m_ptrStencil;
+					if (NULL != texture.m_ptrMsaa
+					&&  0 != (g_caps.supported & DORA_BGFX_CAPS_DEPTH_RESOLVE)
+					&&  0 == (texture.m_flags & BGFX_TEXTURE_RT_WRITE_ONLY) )
+					{
+						_renderPassDescriptor.depthAttachment.resolveTexture = texture.m_ptr.m_obj;
+					}
 
 					setAttachment(_renderPassDescriptor.depthAttachment, frameBuffer.m_depthAttachment, texture.m_type, NULL != texture.m_ptrMsaa);
 					setAttachment(_renderPassDescriptor.stencilAttachment, frameBuffer.m_depthAttachment, texture.m_type, NULL != texture.m_ptrMsaa);
@@ -2068,6 +2075,7 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 						||  texture.m_ptr.pixelFormat() == 260 /* Depth32Float_Stencil8 */)
 						{
 							_renderPassDescriptor.stencilAttachment.texture = _renderPassDescriptor.depthAttachment.texture;
+							_renderPassDescriptor.stencilAttachment.resolveTexture = _renderPassDescriptor.depthAttachment.resolveTexture;
 						}
 						else
 						{
@@ -4560,9 +4568,11 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 										? MTLLoadActionClear
 										: MTLLoadActionLoad
 										;
-										depthAttachment.storeAction = NULL != m_mainFrameBuffer.m_swapChain->m_backBufferColorMsaa
-										? MTLStoreActionDontCare
-										: MTLStoreActionStore
+									depthAttachment.storeAction = NULL != depthAttachment.resolveTexture
+										? MTLStoreActionMultisampleResolve
+										: (NULL != m_mainFrameBuffer.m_swapChain->m_backBufferColorMsaa
+											? MTLStoreActionDontCare
+											: MTLStoreActionStore)
 										;
 								}
 
@@ -4575,9 +4585,11 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 										? MTLLoadActionClear
 										: MTLLoadActionLoad
 										;
-									stencilAttachment.storeAction = NULL != m_mainFrameBuffer.m_swapChain->m_backBufferColorMsaa
-										? MTLStoreActionDontCare
-										: MTLStoreActionStore
+									stencilAttachment.storeAction = NULL != stencilAttachment.resolveTexture
+										? MTLStoreActionMultisampleResolve
+										: (NULL != m_mainFrameBuffer.m_swapChain->m_backBufferColorMsaa
+											? MTLStoreActionDontCare
+											: MTLStoreActionStore)
 										;
 								}
 							}
@@ -4609,7 +4621,10 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 								if (NULL != depthAttachment.texture)
 								{
 									depthAttachment.loadAction  = MTLLoadActionLoad;
-									depthAttachment.storeAction = MTLStoreActionStore;
+									depthAttachment.storeAction = NULL != depthAttachment.resolveTexture
+										? MTLStoreActionMultisampleResolve
+										: MTLStoreActionStore
+										;
 								}
 
 								RenderPassStencilAttachmentDescriptor stencilAttachment = renderPassDescriptor.stencilAttachment;
@@ -4617,7 +4632,10 @@ static_assert(BX_COUNTOF(s_accessNames) == Access::Count, "Invalid s_accessNames
 								if (NULL != stencilAttachment.texture)
 								{
 									stencilAttachment.loadAction  = MTLLoadActionLoad;
-									stencilAttachment.storeAction = MTLStoreActionStore;
+									stencilAttachment.storeAction = NULL != stencilAttachment.resolveTexture
+										? MTLStoreActionMultisampleResolve
+										: MTLStoreActionStore
+										;
 								}
 							}
 

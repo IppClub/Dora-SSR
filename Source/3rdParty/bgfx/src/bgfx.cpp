@@ -6,6 +6,7 @@
 #include <bx/platform.h>
 
 #include "bgfx_p.h"
+#include "../dora/DoraCaps.h"
 #include <bgfx/embedded_shader.h>
 #include <bx/file.h>
 #include <bx/mutex.h>
@@ -4682,10 +4683,11 @@ char DoraLoveTrace[96] = {};
 				++depth;
 
 				BGFX_ERROR_CHECK(
-					// if BGFX_TEXTURE_RT_MSAA_X2 or greater than BGFX_TEXTURE_RT_WRITE_ONLY is required
-					// if BGFX_TEXTURE_RT with no MSSA then WRITE_ONLY is not required.
+					// Only allow sampled multisample depth on a backend that resolves it.
 					(1 == ((tr.m_flags & BGFX_TEXTURE_RT_MSAA_MASK) >> BGFX_TEXTURE_RT_MSAA_SHIFT))
 					|| (0 != (tr.m_flags & BGFX_TEXTURE_RT_WRITE_ONLY))
+					|| (0 != (g_caps.supported & DORA_BGFX_CAPS_DEPTH_RESOLVE)
+						&& TextureFormat::D0S8 != tr.m_format)
 					, _err
 					, BGFX_ERROR_FRAME_BUFFER_VALIDATION
 					, "Frame buffer depth MSAA texture cannot be resolved. It must be created with `BGFX_TEXTURE_RT_WRITE_ONLY` flag."
