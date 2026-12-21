@@ -27,6 +27,7 @@ import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
 import { uploadFile } from './UploadFile';
+import ProjectCreationAgent from './ProjectCreationAgent';
 import { EditorDebounce } from './EditorDebounce';
 import { AppBar, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
 import { Color } from './Theme';
@@ -787,6 +788,7 @@ export default function PersistentDrawerLeft() {
 			projectType?: FolderProjectType,
 			godotFileType?: GodotFileType,
 		} | null>(null);
+	const [projectCreationStarted, setProjectCreationStarted] = useState(false);
 	const [firstProjectTourOpen, setFirstProjectTourOpen] = useState(false);
 	const [firstProjectTourCurrent, setFirstProjectTourCurrent] = useState<FirstProjectTourStepValue>(FirstProjectTourStep.Welcome);
 	const [firstProjectTourCreating, setFirstProjectTourCreating] = useState(false);
@@ -1566,7 +1568,7 @@ export default function PersistentDrawerLeft() {
 	const openAgentSessionTab = useCallback(async (
 		targetPath: string,
 		isDir: boolean,
-		options?: { silentWhenNotFound?: boolean; }
+		options?: { silentWhenNotFound?: boolean; initialPrompt?: string; }
 	) => {
 		const rootRes = await Service.agentProjectRoot({ path: targetPath, isDir });
 		if (!rootRes.success) {
@@ -1596,6 +1598,7 @@ export default function PersistentDrawerLeft() {
 				title: normalizedTitle,
 				folder: true,
 				agentSessionId: createRes.session.id,
+				...(options?.initialPrompt !== undefined ? {agentInitialPrompt: options.initialPrompt} : {}),
 				workspaceView: "agent",
 			};
 			setFiles(prev => prev.map((file, index) => index === existingIndex ? updatedFile : file));
@@ -1611,6 +1614,7 @@ export default function PersistentDrawerLeft() {
 			status: "normal",
 			onMount: () => { },
 			agentSessionId: createRes.session.id,
+				...(options?.initialPrompt !== undefined ? {agentInitialPrompt: options.initialPrompt} : {}),
 			workspaceView: "agent",
 		};
 		setFiles(prev => {
@@ -4117,6 +4121,7 @@ export default function PersistentDrawerLeft() {
 	const handleFilenameClose = (callbacks?: {
 		onCreated?: (openedFile: string) => void;
 		onFailed?: () => void;
+		keepOpen?: boolean;
 	}) => {
 		if (fileInfo && fileInfo.node !== undefined) {
 			const trimmedName = fileInfo.name.trim();
@@ -4287,7 +4292,7 @@ export default function PersistentDrawerLeft() {
 					}
 					await refreshTreeDirectory(dir, true);
 					if (initFile !== null && fileInfo.homeProject) {
-						await enterFileWorkspace(newFile);
+						if (!callbacks?.keepOpen) await enterFileWorkspace(newFile);
 						callbacks?.onCreated?.(initFile);
 						return;
 					}
@@ -4321,7 +4326,7 @@ export default function PersistentDrawerLeft() {
 				});
 			}
 		}
-		setFileInfo(null);
+		if (!callbacks?.keepOpen) setFileInfo(null);
 	};
 
 	const onFilenameChange = (event: ChangeEvent<HTMLTextAreaElement | HTMLInputElement>) => {
@@ -5573,6 +5578,7 @@ export default function PersistentDrawerLeft() {
 							}
 							defaultValue={fileInfo?.name ?? ""}
 							id="filename-adornment"
+							disabled={fileInfo?.homeProject && projectCreationStarted}
 							sx={{
 								m: 1,
 								width: '25ch',
@@ -5651,6 +5657,7 @@ export default function PersistentDrawerLeft() {
 									<TextField
 										select
 										label={t("file.projectType")}
+										disabled={fileInfo.homeProject && projectCreationStarted}
 										value={fileInfo.projectType ?? "TypeScript"}
 										sx={{
 											m: 1,
@@ -5668,12 +5675,24 @@ export default function PersistentDrawerLeft() {
 									: null}
 							</> : null
 						}
+						{fileInfo?.homeProject && <ProjectCreationAgent
+							name={fileInfo.name} onConfigure={openLLMConfig} onCreating={setProjectCreationStarted}
+							onCreate={() => new Promise<string>((resolve, reject) => {
+								handleFilenameClose({keepOpen: true, onCreated: entry => resolve(path.dirname(entry)), onFailed: () => reject(new Error(t("alert.newFailed")))});
+							})}
+							onStart={async (root, prompt) => {
+								await enterFileWorkspace(root);
+								const opened = await openAgentSessionTab(root, true, {initialPrompt: prompt});
+								if (opened) setFileInfo(null);
+								return opened;
+							}}
+						/>}
 					</Box>
 				</DialogContent>
 				<DialogActions>
 					<Button
 						data-first-project-create="true"
-						disabled={
+						disabled={fileInfo?.homeProject && projectCreationStarted ||
 							firstProjectTourOpen
 							&& firstProjectTourCurrent >= FirstProjectTourStep.ProjectName
 							&& firstProjectTourCurrent <= FirstProjectTourStep.CreateProject
@@ -5750,7 +5769,7 @@ export default function PersistentDrawerLeft() {
 					if (await saveAllTabs()) void onPlayControlRun("Run", false, true, path.dirname(entry.file));
 				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
-				onNewProject={() => setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' })}
+				onNewProject={() => { setProjectCreationStarted(false); setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType: 'TypeScript' }); }}
 				onReload={() => void loadEntries(true)}
 				onTools={() => { setHomePage('tools'); void loadEntries(); }}
 				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
