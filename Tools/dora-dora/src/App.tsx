@@ -3719,6 +3719,12 @@ export default function PersistentDrawerLeft() {
 		checkAgent: getRunningAgentSessionForProject,
 		notify: addAlert,
 	});
+	const workspacePackageAction = {
+		...webPackageAction,
+		open: () => webPackageAction.open(viewRoot
+			? {key: viewRoot, title: path.basename(viewRoot), dir: true}
+			: undefined),
+	};
 
 	const buildCurrentProject = useCallback(async () => {
 		if (isProjectBuilding || isSaving) {
@@ -5869,7 +5875,7 @@ export default function PersistentDrawerLeft() {
 									compact
 									touch
 									onClick={onPlayControlClick}
-									packageAction={webPackageAction}
+									packageAction={workspacePackageAction}
 									showFirstProjectTour={!firstProjectTourCompleted}
 									buildProjectAction={{
 										onClick: () => void buildCurrentProject(),
@@ -6737,7 +6743,7 @@ export default function PersistentDrawerLeft() {
 								compact
 								touch={compactViewportLayout}
 								onClick={onPlayControlClick}
-								packageAction={webPackageAction}
+								packageAction={workspacePackageAction}
 								showFirstProjectTour={!firstProjectTourCompleted}
 								buildProjectAction={{
 									onClick: () => void buildCurrentProject(),
