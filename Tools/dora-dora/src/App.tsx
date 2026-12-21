@@ -59,6 +59,7 @@ import FolderOpenIcon from '@mui/icons-material/FolderOpen';
 import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
+import ProjectHome from './ProjectHome';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -815,6 +816,9 @@ export default function PersistentDrawerLeft() {
 	};
 	const [toolEntries, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
+	const [homeOpen, setHomeOpen] = useState(() => !new URLSearchParams(window.location.search).has('file'));
+	const homeOpenRef = useRef(homeOpen);
+	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [entryView, setEntryView] = useState<"tool" | "game">("game");
@@ -1217,6 +1221,9 @@ export default function PersistentDrawerLeft() {
 		if (filter.length === 0) return entries;
 		return entries.filter((entry) => entry.name.toLowerCase().includes(filter));
 	}, [entryFilter, entryView, gameEntries, toolEntries]);
+	useEffect(() => {
+		if (homeOpen) void loadEntries(true);
+	}, [homeOpen, loadEntries]);
 
 	useEffect(() => {
 		let viewportUpdateTimer: number | undefined;
@@ -1264,6 +1271,7 @@ export default function PersistentDrawerLeft() {
 		}
 		addAlert(t("alert.platform", { platform: Info.platform }), "success");
 		document.addEventListener("keydown", (event: KeyboardEvent) => {
+			if (homeOpenRef.current) return;
 			if (event.isComposing || event.keyCode === 229) return;
 			if (event.key === "Escape") {
 				setKeyEvent(event);
@@ -2428,6 +2436,7 @@ export default function PersistentDrawerLeft() {
 
 	useEffect(() => {
 		const handleOpenFile = (message: Service.OpenFileMessage) => {
+			setHomeOpen(false);
 			if (message.file === "") return;
 			openFileInTab(
 				message.file,
@@ -2642,12 +2651,13 @@ export default function PersistentDrawerLeft() {
 			const activeView = activeFile?.workspaceView ?? (activeFile?.agentSessionId !== undefined ? "agent" : undefined);
 			const activeSessionTabOpen = activeView === "agent"
 				&& (activeFile?.agentSessionId === session.id || activeFile?.agentSessionId === session.rootSessionId);
-			if (activeSessionTabOpen) {
+			if (activeSessionTabOpen && !homeOpenRef.current) {
 				return;
 			}
 			addAlert(t("alert.agentTaskDone", { title: session.title }), "info", false, {
 				label: t("agent.open"),
 				onClick: () => {
+					setHomeOpen(false);
 					void openAgentSessionTab(session.projectRoot, true);
 				},
 			});
@@ -2951,6 +2961,21 @@ export default function PersistentDrawerLeft() {
 		}
 		openFileInTab(workDir, path.basename(workDir), true);
 	}, [openAgentSessionTab, openFileInTab]);
+
+	// Navigation reuses the real file workspace without starting a game or Agent.
+	const enterFileWorkspace = useCallback(async (directory: string) => {
+		setHomeOpen(false);
+		setDrawerOpen(true);
+		setLeftDockTab('explorer');
+		await revealTreeNode(directory);
+		const root = treeDataRef.current.at(0);
+		const node = root ? findTreeNode(root, directory) : null;
+		if (node) {
+			await loadTreeNode(node);
+			setExpandedKeys(keys => appendExpandedKey(keys, directory));
+		}
+		openFileInTab(directory, path.basename(directory), true);
+	}, [loadTreeNode, openFileInTab, revealTreeNode]);
 
 	const saveFileInTab = useCallback((file: EditingFile, preview: boolean) => {
 		return new Promise<EditingFile[]>((resolve, reject) => {
@@ -5343,6 +5368,7 @@ export default function PersistentDrawerLeft() {
 	const [importedProjectChoices, setImportedProjectChoices] = useState<{root: string; projects: string[]} | null>(null);
 	useEffect(() => {
 		const openImportedProject = async (message: Service.ImportIDEOpenMessage) => {
+			setHomeOpen(false);
 			try {
 				if (!await loadAssets()) throw new Error("Could not refresh the workspace");
 				await revealTreeNode(message.root);
@@ -5683,7 +5709,19 @@ export default function PersistentDrawerLeft() {
 				onReturnToAgent={finishFirstProjectTourAtAgent}
 				onClose={interruptFirstProjectTour}
 			/>
-			<Box sx={{ display: "flex", width: '100%', height: '100%' }}>
+			{homeOpen && <ProjectHome
+				projects={gameEntries}
+				workspaceReady={writablePath !== ''}
+				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
+				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
+				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
+				onNewProject={() => { setHomeOpen(false); setFileInfo({ title: 'file.newFolder', node: treeData.at(0), name: '', ext: '', project: true, projectType: 'TypeScript' }); }}
+				onReload={() => void loadEntries(true)}
+				onTools={() => { setHomeOpen(false); setDrawerOpen(true); setLeftDockTab('tools'); setEntryView('tool'); void loadEntries(); }}
+				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
+				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
+			/>}
+			<Box sx={{ display: homeOpen ? "none" : "flex", width: '100%', height: '100%' }}>
 				<CssBaseline />
 				<AppBar
 					position="fixed"
@@ -5699,6 +5737,9 @@ export default function PersistentDrawerLeft() {
 						height: appBarHeight,
 						pl: 2.2
 					}}>
+						<Button onClick={() => setHomeOpen(true)} aria-label={t('home.back')} sx={{ color: '#fac03d', minWidth: 0, mr: 1, textTransform: 'none' }}>
+							{t('menu.projects')}
+						</Button>
 						<Tooltip title={drawerToggleLabel}>
 							<IconButton
 								color="inherit"
@@ -6747,6 +6788,10 @@ export default function PersistentDrawerLeft() {
 						</Box>
 					</Box>
 				</>}
+					</Box>
+					</Splitter.Panel>
+				</Splitter>
+			</Box>
 				<div style={{ zIndex: 1200 }}>
 					<StyledStack>
 						<TransitionGroup>
@@ -6862,10 +6907,6 @@ export default function PersistentDrawerLeft() {
 						</Typography>
 					</Box>
 				</Modal>
-					</Box>
-					</Splitter.Panel>
-				</Splitter>
-			</Box>
 			<Box
 				sx={{
 					pointerEvents: 'none',
