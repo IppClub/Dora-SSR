@@ -15,6 +15,7 @@ i18n
 		resources: {
 			en: {
 				translation: {
+					homeTools: {description: "Launch tools available in the connected engine."},
 					home: {
 						navigation: "Main navigation",
 						community: "Community",
@@ -1451,6 +1452,7 @@ i18n
 			},
 			zh: {
 				translation: {
+					homeTools: {description: "启动当前连接引擎中的可用工具。"},
 					home: {
 						navigation: "主导航",
 						community: "社区",

@@ -60,6 +60,7 @@ import FormatListBulletedIcon from '@mui/icons-material/FormatListBulleted';
 import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
+import HomeTools from './HomeTools';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -817,6 +818,7 @@ export default function PersistentDrawerLeft() {
 	const [toolEntries, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [homeOpen, setHomeOpen] = useState(() => !new URLSearchParams(window.location.search).has('file'));
+	const [homePage, setHomePage] = useState<'projects' | 'tools'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
@@ -5709,7 +5711,7 @@ export default function PersistentDrawerLeft() {
 				onReturnToAgent={finishFirstProjectTourAtAgent}
 				onClose={interruptFirstProjectTour}
 			/>
-			{homeOpen && <ProjectHome
+			{homeOpen && homePage === 'projects' && <ProjectHome
 				projects={gameEntries}
 				workspaceReady={writablePath !== ''}
 				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
@@ -5717,7 +5719,17 @@ export default function PersistentDrawerLeft() {
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				onNewProject={() => { setHomeOpen(false); setFileInfo({ title: 'file.newFolder', node: treeData.at(0), name: '', ext: '', project: true, projectType: 'TypeScript' }); }}
 				onReload={() => void loadEntries(true)}
-				onTools={() => { setHomeOpen(false); setDrawerOpen(true); setLeftDockTab('tools'); setEntryView('tool'); void loadEntries(); }}
+				onTools={() => { setHomePage('tools'); void loadEntries(); }}
+				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
+				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
+			/>}
+			{homeOpen && homePage === 'tools' && <HomeTools
+				entries={toolEntries}
+				communityAvailable={toolEntries.some(entry => entry.name === 'ResourceDownloader')}
+				onProjects={() => setHomePage('projects')}
+				onTools={() => { setHomePage('tools'); void loadEntries(); }}
+				onLaunch={onLaunchToolEntry}
+				onReload={() => void loadEntries(true)}
 				onCommunity={() => { const entry = toolEntries.find(entry => entry.name === 'ResourceDownloader'); if (entry) onLaunchToolEntry(entry); }}
 				onSettings={() => { setEngineConfigTab('general'); setOpenEngineConfig(true); }}
 			/>}
