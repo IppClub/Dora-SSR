@@ -15,6 +15,7 @@ i18n
 		resources: {
 			en: {
 				translation: {
+					shell: { files: "Files", builtin: "Built-in resources & examples", editor: "Editor", preview: "Preview", log: "Log", maximize: "Maximize {{panel}}", collapse: "Collapse {{panel}}", restore: "Restore layout" },
 					homeTools: {description: "Launch tools available in the connected engine."},
 					home: {
 						navigation: "Main navigation",
@@ -1465,6 +1466,7 @@ i18n
 			},
 			zh: {
 				translation: {
+					shell: { files: "文件", builtin: "内置资源与示例", editor: "编辑器", preview: "预览", log: "日志", maximize: "放大{{panel}}", collapse: "收起{{panel}}", restore: "还原布局" },
 					homeTools: {description: "启动当前连接引擎中的可用工具。"},
 					home: {
 						navigation: "主导航",
