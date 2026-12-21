@@ -1573,6 +1573,8 @@ class AudioSource : public Node
 	tolua_property__common float pan;
 	tolua_property__bool bool looping;
 	tolua_readonly tolua_property__bool bool playing;
+	tolua_property__bool bool paused;
+	tolua_readonly tolua_property__common double currentTime;
 	void seek(double startTime);
 	void scheduleStop(double timeToStop);
 	void stop(double fadeTime = 0.0);

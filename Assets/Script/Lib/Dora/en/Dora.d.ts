@@ -8690,9 +8690,15 @@ class AudioSource extends Node {
 	looping: boolean;
 
 	/**
-	 * Whether the audio source is playing.
+	 * Whether this source has an active playback voice, including during a pause.
 	 */
 	readonly playing: boolean;
+
+	/** Set to true to pause this source or false to resume it. With no active voice, this reads false and writes have no effect. */
+	paused: boolean;
+
+	/** Playback position in seconds, held during a pause and zero when stopped. Use seek to change it. */
+	readonly currentTime: number;
 
 	/**
 	 * Seeks to the specified time of the audio source.

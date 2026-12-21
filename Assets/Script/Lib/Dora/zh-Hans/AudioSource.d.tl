@@ -24,8 +24,14 @@ local record AudioSource
 	-- 音频源是否循环播放。
 	looping: boolean
 
-	-- 音频源是否正在播放。
+	-- 音频源是否有活动的播放实例。暂停时仍为 true。
 	playing: boolean
+
+	-- 设为 true 暂停此音频源，设为 false 继续播放。没有活动的播放实例时返回 false，写入无效。
+	paused: boolean
+
+	-- 当前播放位置，单位为秒。暂停时保持当前位置，停止后返回 0。调用 seek 可跳转。
+	const currentTime: number
 
 	-- 跳转到音频源的指定时间。
 	-- @param startTime (number) 跳转时间。
