@@ -9,7 +9,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 import React, { ChangeEvent, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Menu from '@mui/material/Menu';
-import { LuPanelLeftClose, LuPanelLeftOpen, LuPackage, LuHouse, LuMaximize2, LuMinimize2, LuGitBranch, LuSettings2, LuChevronDown, LuMessagesSquare, LuSearch } from 'react-icons/lu';
+import { LuPanelLeftClose, LuPanelLeftOpen, LuPackage, LuHouse, LuSettings2, LuChevronDown, LuSearch } from 'react-icons/lu';
+import { BsTerminal } from 'react-icons/bs';
 import CssBaseline from '@mui/material/CssBaseline';
 import IconButton from '@mui/material/IconButton';
 import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
@@ -53,8 +54,7 @@ import type { CodeWireData } from './CodeWire';
 import { AutoTypings } from './3rdParty/monaco-editor-auto-typings';
 import { TbSwitchVertical } from "react-icons/tb";
 import KeyboardShortcuts from './KeyboardShortcuts';
-import BottomLog from './BottomLog';
-import EditorPanels, { WorkspaceLog, type WorkspacePanel } from './EditorPanels';
+import EditorPanels from './EditorPanels';
 import Modal from '@mui/material/Modal';
 import { EditorTheme, setInferDefinitionCommand } from './EditorRuntimeState';
 import CodeIcon from '@mui/icons-material/Code';
@@ -849,7 +849,6 @@ export default function PersistentDrawerLeft() {
 	const drawerToggleLabel = narrowLayout
 		? t(drawerOpen ? "action.closeResourcePanel" : "action.openResourcePanel")
 		: t(drawerOpen ? "action.enterEditorFullscreen" : "action.exitEditorFullscreen");
-	const [maximizedPanel, setMaximizedPanel] = useState<WorkspacePanel | null>(null);
 	const [editorSize, setEditorSize] = useState({width: 800, height: 600});
 	const onEditorResize = useCallback((size: {width: number; height: number}) => {
 		if (size.width <= 0 || size.height <= 0) return;
@@ -869,7 +868,6 @@ export default function PersistentDrawerLeft() {
 	}, [drawerOpen]);
 
 	const [openLog, setOpenLog] = useState<{ title: string, stopOnClose: boolean } | null>(null);
-	const [openBottomLog, setOpenBottomLog] = useState(false);
 	const [waitForSave, setWaitForSave] = useState(false);
 	const pendingSaveKeys = useRef(new Set<string>());
 	const [isEditorActioning, setIsEditorActioning] = useState(false);
@@ -1209,24 +1207,40 @@ export default function PersistentDrawerLeft() {
 
 
 
+	const entryRoot = treeData[0]?.key;
 	const loadEntries = useCallback((refresh = false) => {
+		if (!entryRoot) return Promise.resolve(null);
 		if (!refresh && entriesLoadedRef.current) return Promise.resolve(null);
 		if (!refresh && entryLoadPromiseRef.current !== null) return entryLoadPromiseRef.current;
-		const request = Service.entryList(refresh).then((res) => {
-			if (res.success) {
-				setToolEntries(res.tools ?? []);
-				setGameEntries(res.games ?? []);
+		const request = Promise.all([
+			Service.entryList(refresh),
+			Service.assetFiles(entryRoot).catch(() => null),
+		]).then(([res, assets]) => {
+			if (res.success && entryLoadPromiseRef.current === request) {
+				const games = Array.isArray(res.games) ? [...res.games] : [];
+				const tools = Array.isArray(res.tools) ? res.tools : [];
+				// The launcher can omit projects whose TypeScript entry has not been compiled.
+				const roots = new Set([...games, ...tools].map(entry => path.dirname(entry.file)));
+				for (const file of assets?.success && Array.isArray(assets.files) ? assets.files : []) {
+					if (!/^init\.(tsx?|lua|yue|tl|xml|wasm)$/i.test(path.basename(file))) continue;
+					const root = path.dirname(file);
+					if (roots.has(root) || path.dirname(root) !== entryRoot || path.basename(root).startsWith(".")) continue;
+					roots.add(root);
+					games.push({ name: path.basename(root), file: file.slice(0, -path.extname(file).length), asProj: true, kind: "game" });
+				}
+				setToolEntries(tools);
+				setGameEntries(games);
 				entriesLoadedRef.current = true;
 			}
 			return res;
 		}).catch(() => {
 			return null;
 		}).finally(() => {
-			entryLoadPromiseRef.current = null;
+			if (entryLoadPromiseRef.current === request) entryLoadPromiseRef.current = null;
 		});
 		entryLoadPromiseRef.current = request;
 		return request;
-	}, []);
+	}, [entryRoot]);
 	const visibleEntries = useMemo(() => {
 		const entries = entryView === "tool" ? toolEntries : gameEntries;
 		const filter = entryFilter.trim().toLowerCase();
@@ -1243,7 +1257,7 @@ export default function PersistentDrawerLeft() {
 			viewportUpdateTimer = undefined;
 			syncViewportSize(nextSize);
 			if (
-				windowWidthRef.current >= narrowSplitBreakpoint &&
+				!multiSelectMode && windowWidthRef.current >= narrowSplitBreakpoint &&
 				nextSize.width < narrowSplitBreakpoint
 			) {
 				setDrawerOpen(false);
@@ -1274,7 +1288,7 @@ export default function PersistentDrawerLeft() {
 				window.clearTimeout(viewportUpdateTimer);
 			}
 		};
-	}, []);
+	}, [multiSelectMode]);
 
 	useEffect(() => {
 		if (Info.version === undefined) {
@@ -1367,9 +1381,10 @@ export default function PersistentDrawerLeft() {
 	const scopePath = scopeRoot?.key ?? viewRoot ?? writablePath;
 	const scopePathRef = useRef(scopePath);
 	scopePathRef.current = scopePath;
-	const displayTree = scopeRoot ? [scopeRoot.key === writablePath
+	// Keep FileTree's active drag selection alive across checked-key updates.
+	const displayTree = useMemo(() => scopeRoot ? [scopeRoot === canonicalRoot
 		? { ...scopeRoot, children: scopeRoot.children?.filter(node => !node.builtin) }
-		: scopeRoot] : [];
+		: scopeRoot] : [], [scopeRoot, canonicalRoot]);
 	const defaultTarget = selectedNode && isChildFolder(selectedNode.key, scopePath) ? selectedNode : scopeRoot;
 
 	const getWorkspaceDisplayPath = (targetPath: string, trailingSep = false) => {
@@ -1439,7 +1454,6 @@ export default function PersistentDrawerLeft() {
 	}, [checkFileReadonly, setModified, editorDebounce]);
 
 	const handleDrawerOpen = () => {
-		if (maximizedPanel === "files") setMaximizedPanel(null);
 		setDrawerOpen(open => !open);
 	};
 
@@ -1674,7 +1688,6 @@ export default function PersistentDrawerLeft() {
 
 	const onFixLog = useCallback(async (request: LogFixRequest) => {
 		setOpenLog(null);
-		setOpenBottomLog(false);
 		if (currentFile === undefined) {
 			addAlert(t("log.fixNoProject"), "info");
 			return;
@@ -2859,7 +2872,7 @@ export default function PersistentDrawerLeft() {
 		} else launch();
 	}, [addAlert, t]);
 
-	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", { noLog, bottomLog, projectPath }: { noLog?: boolean; bottomLog?: boolean; projectPath?: string }) => {
+	const onPlayControlRun = useCallback(async (mode: "Run" | "Run This", { noLog, projectPath }: { noLog?: boolean; projectPath?: string }) => {
 		if (isProjectBuilding) { addAlert(t("alert.waitForJob"), "info"); return; }
 		if (isEditorActioning) {
 			return;
@@ -2953,7 +2966,6 @@ export default function PersistentDrawerLeft() {
 				}
 				const runTarget = key;
 				const launch = () => {
-					setOpenBottomLog(bottomLog ?? !noLog);
 					Service.run({ file: runTarget, asProj }).then((res) => {
 						if (res.success) {
 							addAlert(t("alert.run", { title: res.target ?? title }), "success");
@@ -2980,7 +2992,10 @@ export default function PersistentDrawerLeft() {
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
 		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
-		const launch = () => Service.run({ file: entry.file, asProj: entry.asProj }).then((res) => {
+		// ResourceDownloader shares its extensionless path with its support directory.
+		const file = entry.name === 'ResourceDownloader' && !entry.asProj && !path.extname(entry.file)
+			? entry.file + '.lua' : entry.file;
+		const launch = () => Service.run({ file, asProj: entry.asProj }).then((res) => {
 			if (res.success) {
 				addAlert(t("alert.run", { title: res.target ?? entry.name }), "success");
 			} else {
@@ -3010,7 +3025,6 @@ export default function PersistentDrawerLeft() {
 	// Navigation reuses the real file workspace without starting a game or Agent.
 	const enterFileWorkspace = useCallback(async (directory: string) => {
 		setHomeOpen(false);
-		setMaximizedPanel(null);
 		setViewRoot(directory);
 		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
 		setCheckedKeys([]);
@@ -3100,8 +3114,7 @@ export default function PersistentDrawerLeft() {
 										if (line.search(/\bclear\b/) >= 0) {
 											Service.clearLog();
 										}
-										const bottomLog = line.search(/\bnolog\b/) < 0;
-										onPlayControlRun("Run This", { noLog: true, bottomLog });
+										onPlayControlRun("Run This", { noLog: true });
 									} else {
 										index = contentModified.search(/@preview-project on\b/);
 										if (preview && index >= 0) {
@@ -3113,8 +3126,7 @@ export default function PersistentDrawerLeft() {
 											if (line.search(/\bclear\b/) >= 0) {
 												Service.clearLog();
 											}
-											const bottomLog = line.search(/\bnolog\b/) < 0;
-											onPlayControlRun("Run", { noLog: true, bottomLog });
+											onPlayControlRun("Run", { noLog: true });
 										}
 									}
 									break;
@@ -4867,7 +4879,6 @@ export default function PersistentDrawerLeft() {
 	checkFileRef.current = checkFile;
 
 	const onStopRunning = useCallback(() => {
-		setOpenBottomLog(false);
 		if (tabIndex !== null) {
 			const file = files.at(tabIndex);
 			if (file !== undefined) {
@@ -5839,7 +5850,7 @@ export default function PersistentDrawerLeft() {
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
 				onRunProject={async entry => {
 					if (isSaving) { addAlert(t("alert.waitForJob"), "info"); return; }
-					if (await saveAllTabs()) void onPlayControlRun("Run", { bottomLog: true, projectPath: path.dirname(entry.file) });
+					if (await saveAllTabs()) void onPlayControlRun("Run", { projectPath: path.dirname(entry.file) });
 				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				projectTypes={folderProjectTypes}
@@ -5881,7 +5892,6 @@ export default function PersistentDrawerLeft() {
 						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(assetPath); }}>{t('shell.builtin')}</MenuItem>
 						<MenuItem onClick={() => {
 							setProjectMenu(null);
-							setMaximizedPanel(null);
 							setDrawerOpen(true);
 							setLeftDockTab('tools');
 							void loadEntries();
@@ -5889,17 +5899,11 @@ export default function PersistentDrawerLeft() {
 						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterFileWorkspace(path.dirname(entry.file)); }}>{entry.name}</MenuItem>)}
 					</Menu>
 					<button title={t('shell.configure')} onClick={openLLMConfig}><LuSettings2 /><span>{t('shell.configure')}</span></button>
-					<button title="Git" onClick={() => onGitOpenProject(fileViewRoot ?? writablePath)}><LuGitBranch /><span>Git</span></button>
+					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
 					<div className="ide-divider" />
 					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setHomePage('projects'); setHomeOpen(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
 				</header>
-				<WorkspaceLog
-					logOpen={openBottomLog} onLogToggle={() => setOpenBottomLog(value => !value)}
-					onStop={onStopRunning} onFullLog={() => setOpenLog({title: t("menu.viewLog"), stopOnClose: false})}
-					maximized={maximizedPanel} onMaximize={setMaximizedPanel}
-					log={height => <BottomLog active={openBottomLog} height={height} onFixLog={onFixLog} />}
-				>
 				{narrowLayout && drawerOpen ? (
 					<Box
 						aria-hidden="true"
@@ -5946,14 +5950,14 @@ export default function PersistentDrawerLeft() {
 							},
 						},
 					}}
-					style={{ width: '100%', height: '100%' }}
+					style={{ width: '100%', flex: 1, minHeight: 0 }}
 				>
 					<Splitter.Panel
 						className="dora-resource-panel"
-						size={maximizedPanel === 'files' ? '100%' : maximizedPanel ? 0 : drawerOpen ? effectiveDrawerWidth : 0}
+						size={drawerOpen ? effectiveDrawerWidth : 0}
 						min={0}
-						max={maximizedPanel === "files" ? "100%" : narrowLayout ? effectiveDrawerWidth : "50%"}
-						resizable={drawerOpen && !narrowLayout && !maximizedPanel}
+						max={narrowLayout ? effectiveDrawerWidth : "50%"}
+						resizable={drawerOpen && !narrowLayout}
 						destroyOnHidden={false}
 						style={{
 							overflow: 'hidden',
@@ -5978,9 +5982,6 @@ export default function PersistentDrawerLeft() {
 						<div className="ide-strip ide-tree">
 							<button title={t('menu.explorer')} onClick={() => setLeftDockTab("explorer")}>{t('shell.projectFiles')}</button>
 							<button title={t("menu.searchFiles")} aria-pressed={leftDockTab === "search"} onClick={() => setLeftDockTab(leftDockTab === 'search' ? 'explorer' : 'search')}><LuSearch /></button>
-							<button title={maximizedPanel === 'files' ? t('shell.restore') : t('shell.maximize', {panel:t('shell.files')})} onClick={() => setMaximizedPanel(maximizedPanel === 'files' ? null : 'files')}>
-								{maximizedPanel === 'files' ? <LuMinimize2 /> : <LuMaximize2 />}
-							</button>
 							<button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftClose /></button>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, padding: 0, display: leftDockTab === "explorer" ? "flex" : "none", flexDirection: "column" }}>
@@ -6168,14 +6169,8 @@ export default function PersistentDrawerLeft() {
 								onTabClose={onTabClose}
 							/>
 					</>}
-					actions={<>
-						<button title={t('agent.workspaceAgent')} onClick={() => {
-							const target = currentFile ?? { key: fileViewRoot ?? writablePath, folder: true };
-							void openAgentSessionTab(target.key, target.folder);
-						}}><LuMessagesSquare /></button>
-						{!drawerOpen && <button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftOpen /></button>}
-					</>}
-					maximized={maximizedPanel} onMaximize={setMaximizedPanel} onEditorResize={onEditorResize}
+					onEditorResize={onEditorResize}
+					drawerButton={!drawerOpen && <button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftOpen /></button>}
 					preview={activeLayoutFile && /\.(png|jpg|jpeg|webp|bmp)$/i.test(activeLayoutFile.key) ? <TextureSeamChecker
 						height={editorHeight}
 						src={appendCacheKey(Service.addr('/' + toUrlPath(path.relative(isChildFolder(activeLayoutFile.key, assetPath) ? assetPath : writablePath, activeLayoutFile.key), path)), activeLayoutFile.previewVersion)}
@@ -6773,7 +6768,6 @@ export default function PersistentDrawerLeft() {
 				</Box>
 					</Splitter.Panel>
 				</Splitter>
-				</WorkspaceLog>
 				<footer className="ide-status" style={{flexBasis: compactViewportLayout ? 36 : 30}}>
 					<PlayControl
 								compact
