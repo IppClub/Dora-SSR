@@ -71,11 +71,27 @@ looping: boolean
 
 **Description:**
 
-&emsp;&emsp;Whether the audio source is playing.
+&emsp;&emsp;Whether this source has an active playback voice, including during a pause.
 
 **Signature:**
 ```tl
 playing: boolean
+```
+
+## paused
+
+Set to true to pause this source or false to resume it. With no active voice, this reads false and writes have no effect.
+
+```tl
+paused: boolean
+```
+
+## currentTime
+
+Playback position in seconds, held during a pause and zero when stopped. Use seek to change it.
+
+```tl
+const currentTime: number
 ```
 
 ## seek
