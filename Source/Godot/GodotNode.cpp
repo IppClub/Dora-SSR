@@ -16,6 +16,7 @@
 #include <atomic>
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <unordered_map>
 #include "rapidjson/document.h"
 #include "Godot/GodotRuntimeServices.h"
@@ -64,7 +65,7 @@ namespace {
 std::atomic<bool> runtimeShutdownRequired{false};
 // Prepared paths belong to a Dora scene. A late import must not configure a
 // project after Stop or another entry has taken ownership of the scene.
-std::unordered_map<std::filesystem::path, std::string> preparedGodotProjects;
+std::map<std::filesystem::path, std::string> preparedGodotProjects;
 uint64_t preparedGodotGeneration = 0;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 // Claim node startup before the importer has its first scheduler turn. Once
