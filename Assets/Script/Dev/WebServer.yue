@@ -3611,3 +3611,41 @@ HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
 HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true
 
 require("Script.Dev.EngineSettings").register AgentStorage
+
+HttpServer\postSchedule "/community", (req) ->
+	import "Tools.ResourceDownloader.CatalogSync" as Catalog
+	import "Tools.ResourceDownloader.GitInstaller" as Installer
+	resolve = (promise) ->
+		local result
+		promise["then"] promise, ((_, value) -> result = value), ((_, err) -> result = success: false, message: tostring err)
+		wait -> result ~= nil
+		result
+	:action, :id, :version = req.body
+	if action ~= "list" and action ~= "refresh" and action ~= "install"
+		return invalidArguments
+	data = Catalog.loadCachedCatalog!
+	if action == "refresh" or (action == "list" and not data.success)
+		data = resolve Catalog.syncCatalog force: action == "refresh"
+	return data unless data.success
+	items = []
+	for resource in *data.snapshot.catalog.resources
+		continue if resource.status == "blocked"
+		if action == "install"
+			continue unless resource.id == id
+			return invalidArguments if resource.status == "unavailable"
+			for release in *resource.versions
+				if release.name == version
+					return resolve Installer.installResource resource, release, {}
+			return invalidArguments
+		path = Installer.getResourceInstallPath resource.id
+		resource.installedPath = path if Installer.isResourceInstalled resource.id
+		if resource.bannerPath
+			name = "community-#{resource.id}.jpg"
+			target = Path HttpServer.wwwPath, name
+			if (action ~= "refresh" and Content\exist target) or Content\copyAsync(resource.bannerPath, target)
+				resource.banner = "/#{name}?v=#{data.snapshot.commit}"
+		resource.bannerPath, resource.projectPath = nil, nil
+		items[] = resource
+	if action == "install"
+		return invalidArguments
+	return success: true, :items, message: data.message

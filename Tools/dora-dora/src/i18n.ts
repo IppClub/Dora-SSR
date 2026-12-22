@@ -15,6 +15,8 @@ i18n
 		resources: {
 			en: {
 				translation: {
+					splitDora: "Split editor with Dora",
+					player: {title:"Game preview", idle:"Stopped", loading:"Loading…", running:"Running", run:"Run game", stop:"Stop game", zoom:"Zoom", texture:"Texture", buildFailed:"Build failed. Check the log.", failed:"Web Player failed to start. Check the runtime files.", limit:"Project exceeds the Web Player limits."},
 					shell: { projectFiles: "Project files", configure: "LLM settings", connected: "Engine connected", home: "Home", runNamed: "Run {{title}}", replaceRun: "Replace running game?", replaceRunMessage: "Running this target will replace {{title}}. Continue?", files: "Files", builtin: "Built-in resources & examples", editor: "Editor", preview: "Preview", log: "Log", maximize: "Maximize {{panel}}", collapse: "Collapse {{panel}}", restore: "Restore layout" },
 					homeTools: {description: "Launch tools available in the connected engine."},
 					home: {
@@ -27,6 +29,7 @@ i18n
 						nativeAccess: "Native access",
 						actions: "More actions for {{name}}",
 						community: "Community",
+						catalog: { works: "Projects", mini: "Mini Games", all: "All", category: "All categories", search: "Search", refresh: "Refresh catalog", install: "Install", open: "Open", repo: "Repository", empty: "No matches", error: "Community request failed", version: "Version" },
 						settings: "Settings",
 						description: "Build something new, or pick up a project in your working directory.",
 						currentDirectory: "Current working directory",
@@ -1498,6 +1501,8 @@ i18n
 			},
 			zh: {
 				translation: {
+					splitDora: "拆分编辑区 · Dora",
+					player: {title:"游戏预览", idle:"已停止", loading:"加载中…", running:"运行中", run:"运行游戏", stop:"停止游戏", zoom:"缩放", texture:"纹理预览", buildFailed:"编译失败，请查看日志。", failed:"Web Player 启动失败，请检查运行时文件。", limit:"项目超过 Web Player 的资源限制。"},
 					shell: { projectFiles: "项目文件", configure: "大模型配置", connected: "引擎已连接", home: "返回首页", runNamed: "运行{{title}}", replaceRun: "替换正在运行的游戏？", replaceRunMessage: "运行此目标会替换{{title}}。是否继续？", files: "文件", builtin: "内置资源与示例", editor: "编辑器", preview: "预览", log: "日志", maximize: "放大{{panel}}", collapse: "收起{{panel}}", restore: "还原布局" },
 					homeTools: {description: "启动当前连接引擎中的可用工具。"},
 					home: {
@@ -1510,6 +1515,7 @@ i18n
 						nativeAccess: "本机访问",
 						actions: "{{name}} 的更多操作",
 						community: "社区",
+						catalog: { works: "作品", mini: "小游戏", all: "全部", category: "全部分类", search: "搜索", refresh: "刷新目录", install: "安装", open: "打开", repo: "项目仓库", empty: "没有匹配的资源", error: "社区请求失败", version: "版本" },
 						settings: "设置",
 						description: "开始新的创作，或继续开发当前工作目录中的项目。",
 						currentDirectory: "当前工作目录",

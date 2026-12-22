@@ -1,4 +1,4 @@
--- [yue]: Script/Dev/WebServer.yue
+-- [yue]: C:/Users/10235/.codex/worktrees/web-ide-v2/Dora-SSR/Assets/Script/Dev/WebServer.yue
 local _module_0 = nil -- 1
 local _ENV = Dora -- 9
 local HttpServer <const> = HttpServer -- 10
@@ -8679,79 +8679,102 @@ handleNativeExport = function(req, signing) -- 3546
 			else -- 3579
 				return invalidArguments -- 3579
 			end -- 3555
-			return { -- 3580
-				success = true, -- 3580
-				target = job.target, -- 3580
-				source = job.source, -- 3580
-				progress = job.progress, -- 3580
-				canceled = job.canceled, -- 3580
-				attempt = job.attempt, -- 3580
-				message = job.message -- 3580
-			} -- 3580
-		end -- 3552
-	end -- 3552
-	do -- 3581
-		local existing = exportTemplateJobs[id] -- 3581
-		if existing then -- 3581
-			if not (existing.signing == signing) then -- 3582
-				return invalidArguments -- 3582
-			end -- 3582
-			return { -- 3583
-				success = true, -- 3583
-				pending = true -- 3583
-			} -- 3583
-		end -- 3581
-	end -- 3581
-	if nativeExporting then -- 3584
-		local zh = App.locale:match("^zh") -- 3585
-		return { -- 3586
-			success = false, -- 3586
-			message = zh and "正在导出游戏" or "A game export is in progress" -- 3586
-		} -- 3586
-	end -- 3584
-	nativeExporting = true -- 3587
-	if not id then -- 3588
-		local _ <close> = setmetatable({ }, { -- 3589
-			__close = function() -- 3589
-				nativeExporting = false -- 3589
-			end -- 3589
-		}) -- 3589
-		return exportGame(req, signing) -- 3590
-	end -- 3588
-	local job = { -- 3591
-		id = id, -- 3591
-		signing = signing -- 3591
-	} -- 3591
-	exportTemplateJobs[id] = job -- 3592
-	Director.systemScheduler:schedule(once(function() -- 3595
-		local ok, result = pcall(exportGame, req, signing, job) -- 3596
-		req = nil -- 3597
-		job.result = ok and result or { -- 3598
-			success = false, -- 3598
-			message = tostring(result) -- 3598
-		} -- 3598
-		result = nil -- 3599
-		nativeExporting = false -- 3600
-		job.expires = App.runningTime + 120 -- 3601
-		while exportTemplateJobs[id] == job do -- 3602
-			local remaining = job.expires - App.runningTime -- 3603
-			if remaining <= 0 then -- 3604
-				releaseExportJob(job, true) -- 3605
-				break -- 3606
-			end -- 3604
-			sleep(remaining) -- 3607
-		end -- 3602
-	end)) -- 3595
-	return { -- 3608
-		success = true, -- 3608
-		pending = true -- 3608
-	} -- 3608
-end -- 3546
-HttpServer:postSchedule("/native-game/export", function(req) -- 3610
-	return handleNativeExport(req) -- 3610
-end) -- 3610
-HttpServer:postSchedule("/native-game/sign", function(req) -- 3611
-	return handleNativeExport(req, true) -- 3611
-end) -- 3611
-require("Script.Dev.EngineSettings").register(AgentStorage) -- 3613
+			sleep(remaining) -- 3558
+		end -- 3553
+	end)) -- 3546
+	return { -- 3559
+		success = true, -- 3559
+		pending = true -- 3559
+	} -- 3559
+end -- 3497
+HttpServer:postSchedule("/native-game/export", function(req) -- 3561
+	return handleNativeExport(req) -- 3561
+end) -- 3561
+HttpServer:postSchedule("/native-game/sign", function(req) -- 3562
+	return handleNativeExport(req, true) -- 3562
+end) -- 3562
+require("Script.Dev.EngineSettings").register(AgentStorage) -- 3564
+HttpServer:postSchedule("/community", function(req) -- 3566
+	local Catalog = require("Tools.ResourceDownloader.CatalogSync") -- 3567
+	local Installer = require("Tools.ResourceDownloader.GitInstaller") -- 3568
+	local resolve -- 3569
+	resolve = function(promise) -- 3569
+		local result -- 3570
+		promise["then"](promise, (function(_, value) -- 3571
+			result = value -- 3571
+		end), (function(_, err) -- 3571
+			result = { -- 3571
+				success = false, -- 3571
+				message = tostring(err) -- 3571
+			} -- 3571
+		end)) -- 3571
+		wait(function() -- 3572
+			return result ~= nil -- 3572
+		end) -- 3572
+		return result -- 3573
+	end -- 3569
+	local action, id, version -- 3574
+	do -- 3574
+		local _obj_0 = req.body -- 3574
+		action, id, version = _obj_0.action, _obj_0.id, _obj_0.version -- 3574
+	end -- 3574
+	if action ~= "list" and action ~= "refresh" and action ~= "install" then -- 3575
+		return invalidArguments -- 3576
+	end -- 3575
+	local data = Catalog.loadCachedCatalog() -- 3577
+	if action == "refresh" or (action == "list" and not data.success) then -- 3578
+		data = resolve(Catalog.syncCatalog({ -- 3579
+			force = action == "refresh" -- 3579
+		})) -- 3579
+	end -- 3578
+	if not data.success then -- 3580
+		return data -- 3580
+	end -- 3580
+	local items = { } -- 3581
+	local _list_0 = data.snapshot.catalog.resources -- 3582
+	for _index_0 = 1, #_list_0 do -- 3582
+		local resource = _list_0[_index_0] -- 3582
+		if resource.status == "blocked" then -- 3583
+			goto _continue_0 -- 3583
+		end -- 3583
+		if action == "install" then -- 3584
+			if not (resource.id == id) then -- 3585
+				goto _continue_0 -- 3585
+			end -- 3585
+			if resource.status == "unavailable" then -- 3586
+				return invalidArguments -- 3586
+			end -- 3586
+			local _list_1 = resource.versions -- 3587
+			for _index_1 = 1, #_list_1 do -- 3587
+				local release = _list_1[_index_1] -- 3587
+				if release.name == version then -- 3588
+					return resolve(Installer.installResource(resource, release, { })) -- 3589
+				end -- 3588
+			end -- 3587
+			return invalidArguments -- 3590
+		end -- 3584
+		local path = Installer.getResourceInstallPath(resource.id) -- 3591
+		if Installer.isResourceInstalled(resource.id) then -- 3592
+			resource.installedPath = path -- 3592
+		end -- 3592
+		if resource.bannerPath then -- 3593
+			local name = "community-" .. tostring(resource.id) .. ".jpg" -- 3594
+			local target = Path(HttpServer.wwwPath, name) -- 3595
+			if (action ~= "refresh" and Content:exist(target)) or Content:copyAsync(resource.bannerPath, target) then -- 3596
+				resource.banner = "/" .. tostring(name) .. "?v=" .. tostring(data.snapshot.commit) -- 3597
+			end -- 3596
+		end -- 3593
+		resource.bannerPath, resource.projectPath = nil, nil -- 3598
+		items[#items + 1] = resource -- 3599
+		::_continue_0:: -- 3583
+	end -- 3582
+	if action == "install" then -- 3600
+		return invalidArguments -- 3601
+	end -- 3600
+	return { -- 3602
+		success = true, -- 3602
+		items = items, -- 3602
+		message = data.message -- 3602
+	} -- 3602
+end) -- 3566
 return _module_0 -- 1

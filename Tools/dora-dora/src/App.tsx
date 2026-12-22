@@ -35,7 +35,7 @@ import tsxCover from './template-tsx.png';
 import tealCover from './template-teal.png';
 import { LuArrowLeft, LuX } from 'react-icons/lu';
 import { EditorDebounce } from './EditorDebounce';
-import { Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
+import { Entry, Main, PlayControlMode, StyledStack } from './Frame';
 import { Color } from './Theme';
 import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
@@ -68,6 +68,7 @@ import EngineConfigDialog, { type EngineConfigTab } from './EngineConfigDialog';
 import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
 import HomeTools from './HomeTools';
+import Community from './Community';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -797,13 +798,7 @@ export default function PersistentDrawerLeft() {
 	const [projectCreationStarted, setProjectCreationStarted] = useState(false);
 	const [firstProjectTourOpen, setFirstProjectTourOpen] = useState(false);
 	const [firstProjectTourCurrent, setFirstProjectTourCurrent] = useState<FirstProjectTourStepValue>(FirstProjectTourStep.Welcome);
-	const [newProjectOpen, setNewProjectOpen] = useState(false);
-	const [newProjectName, setNewProjectName] = useState("");
-	const [newProjectType, setNewProjectType] = useState<FolderProjectType>("TypeScript");
-	const [newProjectError, setNewProjectError] = useState<string | null>(null);
-	const [creatingProject, setCreatingProject] = useState(false);
-	const creatingProjectRef = useRef(false);
-	const [firstProjectTourCompleted, setFirstProjectTourCompleted] = useState(Info.webIDETourCompleted);
+	const [firstProjectTourCreating, setFirstProjectTourCreating] = useState(false);
 	const [firstProjectTourFile, setFirstProjectTourFile] = useState<string | null>(null);
 
 	const [jumpToFile, setJumpToFile] = useState<{
@@ -848,10 +843,11 @@ export default function PersistentDrawerLeft() {
 		setEngineConfigTab("agent");
 		setOpenEngineConfig(true);
 	};
-	const [toolEntries, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
+	const [allTools, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
+	const toolEntries = useMemo(() => allTools.filter(entry => entry.name !== 'ResourceDownloader'), [allTools]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const [homeOpen, setHomeOpen] = useState(() => !new URLSearchParams(window.location.search).has('file'));
-	const [homePage, setHomePage] = useState<'projects' | 'tools'>('projects');
+	const [homePage, setHomePage] = useState<'projects' | 'tools' | 'community'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
@@ -892,6 +888,7 @@ export default function PersistentDrawerLeft() {
 	}, [drawerOpen]);
 
 	const [openLog, setOpenLog] = useState<{ title: string, stopOnClose: boolean } | null>(null);
+	const [runPreviewRoot, setRunPreviewRoot] = useState<string>();
 	const [waitForSave, setWaitForSave] = useState(false);
 	const pendingSaveKeys = useRef(new Set<string>());
 	const [isEditorActioning, setIsEditorActioning] = useState(false);
@@ -1630,7 +1627,7 @@ export default function PersistentDrawerLeft() {
 	const openAgentSessionTab = useCallback(async (
 		targetPath: string,
 		isDir: boolean,
-		options?: { silentWhenNotFound?: boolean; initialPrompt?: string; }
+		options?: { silentWhenNotFound?: boolean; initialPrompt?: string; split?: boolean; }
 	) => {
 		const rootRes = await Service.agentProjectRoot({ path: targetPath, isDir });
 		if (!rootRes.success) {
@@ -1665,7 +1662,7 @@ export default function PersistentDrawerLeft() {
 				workspaceView: "agent",
 			};
 			setFiles(prev => prev.map((file, index) => index === existingIndex ? updatedFile : file));
-			switchTab(existingIndex, updatedFile);
+			if (!options?.split) switchTab(existingIndex, updatedFile);
 			return true;
 		}
 		const newFile: EditingFile = {
@@ -1682,7 +1679,7 @@ export default function PersistentDrawerLeft() {
 		};
 		setFiles(prev => {
 			const next = [...prev, newFile];
-			switchTab(next.length - 1, newFile);
+			if (!options?.split) switchTab(next.length - 1, newFile);
 			return next;
 		});
 		return true;
@@ -1695,7 +1692,6 @@ export default function PersistentDrawerLeft() {
 				throw new Error("Failed to persist the Web IDE tour status");
 			}
 			Info.webIDETourCompleted = true;
-			setFirstProjectTourCompleted(true);
 			return true;
 		} catch {
 			addAlert(t("onboarding.saveFailed"), "error");
@@ -2430,8 +2426,13 @@ export default function PersistentDrawerLeft() {
 	}, [addAlert, checkFileReadonly, onEditorDidMount, t]);
 
 	const openEditingInfoFiles = useCallback((editingInfo: Service.EditingInfo) => {
-		let targetIndex = editingInfo.index;
-		return Promise.all(editingInfo.files.map(async (file, i) => {
+		// Older sessions could persist both a folder and its Dora tab with the same key.
+		const tabs = new Map<string, Service.EditingInfo['files'][number]>();
+		for (const file of editingInfo.files) {
+			if (!tabs.has(file.key) || file.agentSessionId !== undefined) tabs.set(file.key, file);
+		}
+		const targetKey = editingInfo.files[editingInfo.index]?.key;
+		return Promise.all([...tabs.values()].map(async (file, i) => {
 			try {
 				const newFile = await openFile(file.key, file.title, file.folder);
 				newFile.position = file.position;
@@ -2463,12 +2464,8 @@ export default function PersistentDrawerLeft() {
 				}
 			});
 			setFiles(result);
-			if (targetIndex >= result.length) {
-				targetIndex = result.length - 1;
-			}
-			if (targetIndex < 0) {
-				targetIndex = 0;
-			}
+			const restored = result.findIndex(file => file.key === targetKey);
+			const targetIndex = restored >= 0 ? restored : Math.max(0, Math.min(editingInfo.index, result.length - 1));
 			await switchTab(targetIndex, result[targetIndex]);
 		}).catch(() => {
 			addAlert(t("alert.open"), "error");
@@ -3045,10 +3042,14 @@ export default function PersistentDrawerLeft() {
 
 	const onLaunchToolEntry = useCallback((entry: Service.EntryLaunchInfo) => {
 		if (entry.kind === "tool" && entry.name === "SelfUpdater") { setEngineUpdateOpen(true); return; }
-		// ResourceDownloader shares its extensionless path with its support directory.
-		const file = entry.name === 'ResourceDownloader' && !entry.asProj && !path.extname(entry.file)
-			? entry.file + '.lua' : entry.file;
-		const launch = () => Service.run({ file, asProj: entry.asProj }).then((res) => {
+		// Tool scripts can share their extensionless names with support directories.
+		const launch = async () => {
+			const lua = entry.file + '.lua';
+			const file = !entry.asProj && !path.extname(entry.file) && await Service.exist({file: lua}).then(res => res.success, () => false)
+				? lua : entry.file;
+			return Service.run({ file, asProj: entry.asProj });
+		};
+		const runTool = () => launch().then((res) => {
 			if (res.success) {
 				const targetTitle = res.target ?? entry.name;
 				addAlert(t("alert.run", { title: targetTitle }), "success");
@@ -3069,7 +3070,7 @@ export default function PersistentDrawerLeft() {
 		}).catch(() => {
 			addAlert(t("alert.runFailed", { title: entry.name }), "error");
 		});
-		void confirmRun(entry.file, path.dirname(entry.file), entry.asProj, launch);
+		void confirmRun(entry.file, path.dirname(entry.file), entry.asProj, runTool);
 	}, [addAlert, t, confirmRun]);
 
 	const onOpenEntryWorkDir = useCallback(async (entry: Service.EntryLaunchInfo) => {
@@ -3082,7 +3083,7 @@ export default function PersistentDrawerLeft() {
 	}, [addAlert, narrowLayout, openProjectWorkspaceTab, t]);
 
 	// Navigation reuses the real file workspace without starting a game or Agent.
-	const enterFileWorkspace = useCallback(async (directory: string) => {
+	const enterFileWorkspace = useCallback(async (directory: string, openFolderTab = true) => {
 		setHomeOpen(false);
 		setViewRoot(directory);
 		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
@@ -3099,7 +3100,7 @@ export default function PersistentDrawerLeft() {
 			setSelectedNode(node);
 			setExpandedKeys(keys => appendExpandedKey(keys, directory));
 		}
-		if (!isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
+		if (openFolderTab && !isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
 	}, [loadTreeNode, openFileInTab, revealTreeNode]);
 
 	// The native chooser can reload this page or reconnect the current one.
@@ -3756,6 +3757,28 @@ export default function PersistentDrawerLeft() {
 			? {key: viewRoot, title: path.basename(viewRoot), dir: true}
 			: undefined),
 	};
+	const previewRoot = viewRoot && gameEntries.some(entry => path.dirname(entry.file) === viewRoot) ? viewRoot : null;
+	const previewProject = previewRoot ? {
+		runRequested: runPreviewRoot === previewRoot,
+		onRunHandled: () => setRunPreviewRoot(undefined),
+		root: previewRoot,
+		assetPath,
+		workspace: writablePath,
+		build: async () => {
+			if (isProjectBuilding || isSaving) throw Error(t('alert.waitForJob'));
+			setIsProjectBuilding(true);
+			try {
+				const agent = await getRunningAgentSessionForProject(previewRoot);
+				if (!agent.success) throw Error(agent.message);
+				if (agent.session) throw Error(t('alert.buildProjectAgentRunning', {title:agent.session.title}));
+				if (!await saveAllTabs()) throw Error(t('webPackage.saveFailed'));
+				const target = {key:previewRoot, title:path.basename(previewRoot), dir:true};
+				if (!await buildTreeData(target, {quiet:true, singleProject:true})) throw Error(t('player.buildFailed'));
+			} finally {
+				setIsProjectBuilding(false);
+			}
+		},
+	} : undefined;
 
 	const buildCurrentProject = useCallback(async () => {
 		if (isProjectBuilding || isSaving) {
@@ -5464,14 +5487,62 @@ export default function PersistentDrawerLeft() {
 		void openProjectWorkspaceTab(projectPath, "git").catch(error => addAlert(String(error), "error"));
 	}, [addAlert, openProjectWorkspaceTab]);
 
-	const downloader = toolEntries.find(entry => entry.name === 'ResourceDownloader');
+	const downloader = allTools.find(entry => entry.name === 'ResourceDownloader');
 	const homeNavigation = {
 		communityAvailable: !!downloader,
-		onCommunity: () => { if (downloader) onLaunchToolEntry(downloader); },
+		onCommunity: () => setHomePage('community'),
 		onTools: () => { setHomePage('tools'); void loadEntries(); },
 		onSettings: () => { setEngineConfigTab('general'); setOpenEngineConfig(true); },
 	};
 
+	const [splitAgentKey, setSplitAgentKey] = useState<string>();
+	const availableAgent = files.find(file => file.agentSessionId && file.key === viewRoot);
+	const splitAgent = availableAgent && splitAgentKey === availableAgent.key && activeLayoutFile !== availableAgent ? availableAgent : undefined;
+	const renderSession = (file: EditingFile, active: boolean) => (
+		<Main
+			open
+			key={file.key}
+			hidden={!active}
+			drawerWidth={0}
+		>
+
+			<ProjectWorkspacePanel
+				active={active}
+				compact={compactViewportLayout && active}
+				title={file.title}
+				height={editorHeight}
+				uploadPath={file.key}
+				repositoryRoot={file.repositoryRoot}
+				repositoryDisplayPath={file.repositoryRoot ? getWorkspaceDisplayPath(file.repositoryRoot) : undefined}
+				displayPath={getWorkspaceDisplayPath(file.key)}
+				isWorkspaceRoot={file.key === writablePath}
+				agentSessionId={file.agentSessionId}
+				agentInitialPrompt={file.agentInitialPrompt}
+				view={file.workspaceView ?? "agent"}
+				addAlert={addAlert}
+				onAgentInitialPromptConsumed={() => onAgentInitialPromptConsumed(file.key)}
+				onRollbackComplete={onAgentRollbackComplete}
+				onUploaded={onUploaded}
+				onViewChange={(view) => onWorkspaceViewChange(file.key, view)}
+				onOpenFile={(filePath) => onAgentOpenFile(file.key, filePath)}
+				onOpenProject={onGitOpenProject}
+				onRepositoryFilesChanged={scheduleGitAssetsRefresh}
+				onOpenLLMConfig={openLLMConfig}
+			/>
+		</Main>
+	);
+	const logView = openLog && (
+		<LogView
+			openName={openLog.title}
+			height={editorHeight * 0.9}
+			onClose={onCloseLog}
+			onFixLog={onFixLog}
+			onOpenFile={(file, row, col) => {
+				setOpenLog(null);
+				setJumpToFile({ key: file, title: path.basename(file), row, col });
+			}}
+		/>
+	);
 	return (
 		<Entry>
 			<Dialog
@@ -5511,19 +5582,7 @@ export default function PersistentDrawerLeft() {
 					}
 				</DialogContent>
 			</Dialog>
-			{openLog !== null ? (
-				<LogView
-					openName={openLog.title}
-					height={editorHeight * 0.9}
-					onClose={onCloseLog}
-					onFixLog={onFixLog}
-					onOpenFile={(file, row, col) => {
-						setOpenLog(null);
-						setJumpToFile({ key: file, title: path.basename(file), row, col });
-					}}
-					allowBackgroundInteraction={false}
-				/>
-			) : null}
+			{logView}
 			<Dialog open={importedProjectChoices !== null} onClose={() => setImportedProjectChoices(null)} maxWidth="sm" fullWidth>
 				<DialogTitle>{Info.locale.startsWith("zh") ? "选择要打开的 Dora 工程" : "Choose a Dora project"}</DialogTitle>
 				<DialogContent><Stack spacing={1}>
@@ -5756,7 +5815,7 @@ export default function PersistentDrawerLeft() {
 								handleFilenameClose({keepOpen: true, onCreated: entry => resolve(path.dirname(entry)), onFailed: () => reject(new Error(t("alert.newFailed")))});
 							})}
 							onStart={async (root, prompt) => {
-								await enterFileWorkspace(root);
+								await enterFileWorkspace(root, false);
 								const opened = await openAgentSessionTab(root, true, {initialPrompt: prompt});
 								if (opened) setFileInfo(null);
 								return opened;
@@ -5863,15 +5922,17 @@ export default function PersistentDrawerLeft() {
 			{homeOpen && homePage === 'projects' && <ProjectHome
 				key={writablePath}
 				projects={gameEntries}
-				workspaceReady={writablePath !== ''}
+				workspacePath={writablePath}
 				workspaceChanging={workspaceChanging}
 				workspaceError={workspaceChangeError}
 				onOpenExternalProject={() => void changeWorkspace('choose', true)}
 				{...homeNavigation}
 				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
-				onRunProject={async entry => {
-					if (isSaving) { addAlert(t("alert.waitForJob"), "info"); return; }
-					if (await saveAllTabs()) void onPlayControlRun("Run", { projectPath: path.dirname(entry.file) });
+				onRunProject={entry => {
+					const root = path.dirname(entry.file);
+					setSplitAgentKey(undefined);
+					setRunPreviewRoot(root);
+					void enterFileWorkspace(root);
 				}}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				projectTypes={folderProjectTypes}
@@ -5880,6 +5941,11 @@ export default function PersistentDrawerLeft() {
 					setFileInfo({ title: 'file.newFolder', node: { key: writablePath, title: path.basename(writablePath), dir: true }, name: '', ext: '', project: true, homeProject: true, projectType });
 				}}
 				onReload={() => void loadEntries(true)}
+			/>}
+			{homeOpen && homePage === 'community' && <Community
+				{...homeNavigation}
+				onProjects={() => setHomePage('projects')}
+				onOpen={path => void enterFileWorkspace(path)}
 			/>}
 			{homeOpen && homePage === 'tools' && <HomeTools
 				entries={toolEntries}
@@ -5923,7 +5989,7 @@ export default function PersistentDrawerLeft() {
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
 					<div className="ide-divider" />
-					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setHomePage('projects'); setHomeOpen(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
+					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setOpenLog(null); setHomePage('projects'); setHomeOpen(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
 				</header>
 				{narrowLayout && drawerOpen ? (
 					<Box
@@ -6086,6 +6152,14 @@ export default function PersistentDrawerLeft() {
 							/>
 					</>}
 					onEditorResize={onEditorResize}
+					project={previewProject}
+					session={splitAgent && renderSession(splitAgent, true)}
+					onSplit={previewRoot && activeLayoutFile && !activeLayoutFile.folder ? async () => {
+						if (splitAgent) return setSplitAgentKey(undefined);
+						if (availableAgent) onWorkspaceViewChange(availableAgent.key, 'agent');
+						else if (!await openAgentSessionTab(previewRoot, true, {split:true})) return;
+						setSplitAgentKey(previewRoot);
+					} : undefined}
 					drawerButton={!drawerOpen && <button title={drawerToggleLabel} onClick={handleDrawerOpen}><LuPanelLeftOpen /></button>}
 					preview={activeLayoutFile && /\.(png|jpg|jpeg|webp|bmp)$/i.test(activeLayoutFile.key) ? <TextureSeamChecker
 						height={editorHeight}
@@ -6095,39 +6169,7 @@ export default function PersistentDrawerLeft() {
 				<>{
 					files.map((file, index) => {
 						const active = tabIndex === index;
-						if (file.agentSessionId || (file.workspaceView !== undefined && file.repositoryRoot !== undefined)) {
-							return <Main
-								open
-								key={file.key}
-								hidden={!active}
-								drawerWidth={0}
-							>
-
-								<ProjectWorkspacePanel
-									active={active}
-									compact={compactViewportLayout && active}
-									title={file.title}
-									height={editorHeight}
-									uploadPath={file.key}
-									repositoryRoot={file.repositoryRoot}
-									repositoryDisplayPath={file.repositoryRoot ? getWorkspaceDisplayPath(file.repositoryRoot) : undefined}
-									displayPath={getWorkspaceDisplayPath(file.key)}
-									isWorkspaceRoot={file.key === writablePath}
-									agentSessionId={file.agentSessionId}
-									agentInitialPrompt={file.agentInitialPrompt}
-									view={file.workspaceView ?? "agent"}
-									addAlert={addAlert}
-									onAgentInitialPromptConsumed={() => onAgentInitialPromptConsumed(file.key)}
-									onRollbackComplete={onAgentRollbackComplete}
-									onUploaded={onUploaded}
-									onViewChange={(view) => onWorkspaceViewChange(file.key, view)}
-									onOpenFile={(filePath) => onAgentOpenFile(file.key, filePath)}
-									onOpenProject={onGitOpenProject}
-									onRepositoryFilesChanged={scheduleGitAssetsRefresh}
-									onOpenLLMConfig={openLLMConfig}
-								/>
-							</Main>;
-						}
+						if (file.agentSessionId) return file === splitAgent ? null : renderSession(file, active);
 						const ext = file.folder ? "" : path.extname(file.title);
 						let language: string | null = null;
 						let image = false;
@@ -6683,19 +6725,6 @@ export default function PersistentDrawerLeft() {
 				</Box>
 					</Splitter.Panel>
 				</Splitter>
-				<footer className="ide-status" style={{flexBasis: compactViewportLayout ? 36 : 30}}>
-					<PlayControl
-								compact
-								touch={compactViewportLayout}
-								onClick={onPlayControlClick}
-								packageAction={workspacePackageAction}
-								showFirstProjectTour={!firstProjectTourCompleted}
-								buildProjectAction={{
-									onClick: () => void buildCurrentProject(),
-								}}
-							/>
-					{!disconnected && <span className="ide-state">{t('shell.connected')}</span>}
-				</footer>
 			</Box>
 				<div style={{ zIndex: 1200 }}>
 					<StyledStack>

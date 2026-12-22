@@ -565,6 +565,23 @@ export const removeSearchFilesDoneListener = (listener: (message: SearchFilesDon
 	eventEmitter.off("SearchFilesDone", listener);
 };
 
+type CommunityText = { en: string; 'zh-Hans': string };
+export interface CommunityItem {
+	id: string;
+	title: CommunityText;
+	description: CommunityText;
+	banner?: string;
+	installedPath?: string;
+	categories: string[];
+	tags: string[];
+	status: string;
+	versions: {name: string; sources: {url: string}[]}[];
+}
+
+export function community(action: 'list' | 'refresh' | 'install', id?: string, version?: string) {
+	return post<{success: boolean; items?: CommunityItem[]; targetPath?: string; message?: string}>('/community', {action, id, version});
+}
+
 export function addr(url: string) {
 	if (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') {
 		return "/__dora/api" + url;
