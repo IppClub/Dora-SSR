@@ -8,11 +8,14 @@ import { PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS, PREVIEW_GAME_TIMEOUT_SECONDS } fr
 import { safeJsonDecode, safeJsonEncode } from 'Agent/Utils';
 import type { VisionBudgetState } from 'Agent/Tool/VisionBudget';
 import { findGodotProject } from 'Agent/Tool/GodotBuild';
+import { readBinaryResourceMetadata } from 'Agent/Tool/BinaryMetadata';
 
 export interface CommandPreviewFrame {
 	path: string;
 	width: number;
 	height: number;
+	bufferWidth?: number;
+	bufferHeight?: number;
 	elapsedSeconds: number;
 }
 
@@ -235,13 +238,13 @@ export function createPreviewGameInjection(req: {
 				let done = false;
 				let saved = false;
 				let capturedAt = 0;
-				let width = 0;
-				let height = 0;
+				let bufferWidth = 0;
+				let bufferHeight = 0;
 				if (!Director.captureGameAsync(absPath, (success, frameTime, sourceSize) => {
 					saved = success;
 					capturedAt = frameTime;
-					width = sourceSize.width;
-					height = sourceSize.height;
+					bufferWidth = sourceSize.width;
+					bufferHeight = sourceSize.height;
 					done = true;
 				})) error("Capture request was rejected");
 				while (!done) {
@@ -250,9 +253,14 @@ export function createPreviewGameInjection(req: {
 				}
 				check();
 				if (!saved) error("Game capture could not be saved");
+				const [size] = Content.getAttr(absPath);
+				const metadata = size === undefined ? undefined : readBinaryResourceMetadata(absPath, size).metadata;
+				if (metadata?.format !== "png" || metadata.width === undefined || metadata.height === undefined) {
+					error("Game capture PNG dimensions could not be read");
+				}
 				const relative = `${COMMAND_VISION_DIR}/${assetId}.png`;
 				files.push(relative);
-				frames.push({path: relative, width, height, elapsedSeconds: capturedAt - started});
+				frames.push({path: relative, width: metadata.width, height: metadata.height, bufferWidth, bufferHeight, elapsedSeconds: capturedAt - started});
 			}
 			pruneVisionCaptures(visionDir);
 			const cleanupError = releaseEntryLease(req.operationId, entry);
