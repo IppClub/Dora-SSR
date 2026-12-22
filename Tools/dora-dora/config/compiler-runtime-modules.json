@@ -89,6 +89,7 @@
     "PointLight3D",
     "Profiler",
     "Rect",
+    "RenderBatch",
     "RenderStats3D",
     "RenderTarget",
     "Roll",

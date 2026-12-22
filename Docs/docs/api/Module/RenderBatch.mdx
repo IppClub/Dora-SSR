@@ -6,6 +6,8 @@
 
 `Dora.RenderBatch.load(filename, shaderPrefix)` returns a batch on success or `nil` and an error message on failure. Provide a trusted batch file and the matching precompiled shader programs for each rendering backend you intend to support.
 
+For Web Player builds, provide an `OpenGLES.bin` shader package that uses features supported by WebGL 2.
+
 Dora appends the active backend's program filename to `shaderPrefix`. For example, the prefix `Native/Programs/` selects `Native/Programs/Metal.bin` on Metal. The other filenames are `Vulkan.bin`, `OpenGL.bin`, `OpenGLES.bin`, `Direct3D11.bin` and `Direct3D12.bin`. Include the trailing slash when the prefix names a directory.
 
 ## Batch methods
