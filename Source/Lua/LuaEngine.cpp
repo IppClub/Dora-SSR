@@ -1558,6 +1558,11 @@ LuaEngine::LuaEngine()
 	tolua_function(L, "fromRgba", fromRgba);
 	tolua_function(L, "update", updateRgba);
 	tolua_endmodule(L);
+
+	tolua_module(L, "RenderBatch", 0);
+	tolua_beginmodule(L, "RenderBatch");
+	tolua_function(L, "load", RenderBatch_load);
+	tolua_endmodule(L);
 #ifdef DORA_WEB_MUSIC
 	tolua_beginmodule(L, "Audio");
 	tolua_function(L, "renderMusicAsync", dora_audio_render_music_async);

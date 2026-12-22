@@ -6,6 +6,8 @@
 
 `Dora.RenderBatch.load(filename, shaderPrefix)` 成功时返回批次，失败时返回 `nil` 和错误信息。请使用可信的批次文件，并为每个需要支持的渲染后端提供匹配的预编译着色器程序包。
 
+Web Player 使用 `OpenGLES.bin` 着色器程序包，其中的着色器应使用 WebGL 2 支持的功能。
+
 Dora 会在 `shaderPrefix` 后追加当前后端对应的程序包文件名。例如，当前后端为 Metal 时，前缀 `Native/Programs/` 对应的文件是 `Native/Programs/Metal.bin`。其他后端的文件名分别是 `Vulkan.bin`、`OpenGL.bin`、`OpenGLES.bin`、`Direct3D11.bin` 和 `Direct3D12.bin`。用目录名作为前缀时，请保留末尾的斜杠。
 
 ## 批次方法
