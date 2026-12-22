@@ -6,6 +6,11 @@ sidebar_position: 0
 
 Welcome to the Dora SSR API Reference! This documentation provides detailed information about the APIs and functionality available within the Dora SSR game engine. Use the guide below to navigate through different topics and explore the capabilities of the engine.
 
+## 3D cinematics
+
+* [Cine3D](/docs/api/Class/Cine3D)
+* [RenderBatch](/docs/api/Module/RenderBatch)
+
 ## Basic Functionality
 
 This category provides general functions and services of the engine.

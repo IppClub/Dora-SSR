@@ -80,7 +80,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID
 
 #define DORA_VERSION "1.10.3"_slice
-#define DORA_REVISION "11"_slice
+#define DORA_REVISION "12"_slice
 
 namespace {
 #if BX_PLATFORM_WINDOWS

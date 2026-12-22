@@ -1,0 +1,83 @@
+# Cut
+
+**Description:**
+
+&emsp;&emsp;Each key contains time, eye XYZ, target XYZ, roll in radians, vertical FOV in degrees and focus distance.
+
+## id
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Shot identifier.
+
+**Signature:**
+```tl
+id: number
+```
+
+## start
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Shot start in seconds.
+
+**Signature:**
+```tl
+start: number
+```
+
+## duration
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Shot length in seconds.
+
+**Signature:**
+```tl
+duration: number
+```
+
+## keys
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Keyframes in time order.
+
+**Signature:**
+```tl
+keys: {{number}}
+```
+
+## mode
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Interpolation mode: smooth, linear or step.
+
+**Signature:**
+```tl
+mode: string
+```
+
+## blend
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Transition duration in seconds.
+
+**Signature:**
+```tl
+blend: number
+```

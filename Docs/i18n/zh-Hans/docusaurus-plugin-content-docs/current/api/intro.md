@@ -6,6 +6,11 @@ sidebar_position: 0
 
 &emsp;&emsp;欢迎来到 Dora SSR API 参考手册！本文档为您提供关于 Dora SSR 游戏引擎内的 API 和功能的详细信息。您可以使用以下指南浏览不同主题并探索引擎的功能。
 
+## 3D 实时演出
+
+* [Cine3D](/docs/api/Class/Cine3D)
+* [RenderBatch](/docs/api/Module/RenderBatch)
+
 ## 基础功能
 
 &emsp;&emsp;这个类别提供了一些引擎的通用基础工具和服务。

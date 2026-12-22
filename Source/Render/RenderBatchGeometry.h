@@ -25,6 +25,7 @@ namespace Dora::Gpu {
 // vertices and converts joint indices to floats. Only animated streams need
 // a writable copy. Repeated draws can share vertex, index and instance data.
 class Geometry {
+	bool reduced = false, packed = false, quantized = false, spatial = false;
 	struct Index {
 		bgfx::IndexBufferHandle handle = BGFX_INVALID_HANDLE;
 		U count = 0, largest = 0;
@@ -53,7 +54,53 @@ class Geometry {
 	std::vector<Mesh> meshes;
 	std::vector<std::vector<Patch>> patches;
 
-	void loadStream(Reader& r, U id, size_t& budget) {
+	// DBATCH10 stores unique rows in first-use order. Each component carries
+	// the number of common low zero bits and only the nonempty byte planes
+	// of its zigzag deltas. Restore the original rows before applying patches.
+	static Reader spatialStream(Reader& r, Stream& stream, Bytes& decoded, size_t budget) {
+		const U stride = stream.stride;
+		stream.count = r.limit(1u << 22);
+		const U rows = r.limit(stream.count);
+		check(rows && stride && stride % 4 == 0 && stream.count <= budget / stride, "Invalid spatial stream");
+		auto data = r.blob();
+		Bytes indices;
+		if (rows != stream.count) {
+			check(rows <= 65536, "Invalid vertex dictionary");
+			unpackPlanes<uint16_t>(indices, data.take(2 * stream.count), stream.count, 2, true);
+		}
+		decoded.resize(size_t(rows) * stride);
+		for (U column = 0; column < stride; column += 4) {
+			const U code = *data.take(1), shift = code & 31, planes = code >> 5;
+			check(planes <= 4, "Invalid vertex planes");
+			const auto src = data.take(rows * planes);
+			U value = 0;
+			for (U row = 0; row < rows; ++row) {
+				U delta = 0;
+				for (U b = 0; b < planes; ++b)
+					delta |= U(src[b * rows + row]) << (8 * b);
+				value += ((delta >> 1) ^ (0u - (delta & 1))) << shift;
+				float x = int32_t(value) / 8192.f;
+				std::memcpy(decoded.data() + row * stride + column, &x, 4);
+			}
+		}
+		check(!data.left, "Extra vertex planes");
+		if (!indices.empty()) {
+			Bytes unique;
+			unique.swap(decoded);
+			decoded.resize(size_t(stream.count) * stride);
+			for (U row = 0; row < stream.count; ++row) {
+				uint16_t index;
+				std::memcpy(&index, indices.data() + row * 2, 2);
+				check(index < rows, "Invalid vertex remap");
+				std::memcpy(decoded.data() + row * stride, unique.data() + index * stride, stride);
+			}
+		}
+		return {decoded.data(), decoded.size()};
+	}
+
+	void loadStream(Reader& r, U id, size_t& budget, Reader* generated, Reader replacement) {
+		const U prefix = generated ? r.limit(1 << 22) : 0;
+		const U suffix = generated ? r.limit(1 << 22) : 0;
 		auto& stream = streams[id];
 		bgfx::VertexLayout format;
 		format.begin();
@@ -73,10 +120,44 @@ class Geometry {
 			if (key >= patches.size()) patches.resize(key + 1);
 			patches[key].push_back({id, off, size});
 		}
-		auto data = r.blob();
+		Bytes decoded;
+		auto data = spatial ? spatialStream(r, stream, decoded, budget) : r.blob();
 		check(data.left && stream.stride && data.left % stream.stride == 0 && data.left <= budget, "Invalid vertex stream");
 		budget -= data.left;
 		stream.count = U(data.left / stream.stride);
+		if (!spatial && (packed || quantized)) {
+			unpackPlanes<U>(decoded, data.p, stream.count, stream.stride, !quantized);
+			if (quantized) {
+				for (U c = 0; c < stream.stride; c += 4) {
+					U value = 0;
+					for (size_t j = c; j < decoded.size(); j += stream.stride) {
+						U v;
+						std::memcpy(&v, decoded.data() + j, 4);
+						value += (v >> 1) ^ (0u - (v & 1));
+						float x = int32_t(value) / (reduced ? 8192.f : 32768.f);
+						std::memcpy(decoded.data() + j, &x, 4);
+					}
+				}
+			}
+			data.p = decoded.data();
+		}
+		// Insert procedural instances around the static span before uploading once.
+		if (prefix || suffix) {
+			const size_t head = size_t(prefix) * stream.stride, tail = size_t(suffix) * stream.stride;
+			check(!fields && quantized && head + tail <= budget, "Invalid generated stream");
+			budget -= head + tail;
+			const auto src = generated->take(head + tail);
+			decoded.resize(head + data.left + tail);
+			std::memmove(decoded.data() + head, decoded.data(), data.left);
+			std::memcpy(decoded.data(), src, head);
+			std::memcpy(decoded.data() + head + data.left, src + head, tail);
+			data = {decoded.data(), decoded.size()};
+			stream.count += prefix + suffix;
+		}
+		if (replacement.left) {
+			check(replacement.left == data.left, "Mismatched replacement vertex stream");
+			data = replacement;
+		}
 		auto memory = bgfx::copy(data.p, U(data.left));
 		if (fields) {
 			stream.dynamic = bgfx::createDynamicVertexBuffer(memory, format);
@@ -100,7 +181,11 @@ public:
 		for (auto& idx : indices)
 			if (bgfx::isValid(idx.handle)) bgfx::destroy(idx.handle);
 	}
-	void buffers(Reader& r) {
+	void buffers(Reader& r, bool compact, bool fixed, bool reducedPrecision, Reader* generated, bool spatialEncoding = false) {
+		spatial = spatialEncoding;
+		reduced = reducedPrecision;
+		quantized = fixed;
+		packed = compact;
 		check(indices.empty(), "Duplicate geometry");
 		size_t budget = 512u << 20;
 		indices.resize(r.limit(65535) + 1);
@@ -110,6 +195,11 @@ public:
 			budget -= data.left;
 			auto& idx = indices[i];
 			idx.count = U(data.left / 2);
+			Bytes decoded;
+			if (packed || quantized) {
+				unpackPlanes<uint16_t>(decoded, data.p, idx.count, 2, true);
+				data.p = decoded.data();
+			}
 			for (U j = 0; j < idx.count; ++j) {
 				uint16_t value;
 				std::memcpy(&value, data.p + 2 * j, 2);
@@ -119,8 +209,21 @@ public:
 			check(bgfx::isValid(idx.handle), "Cannot create index buffer");
 		}
 		streams.resize(r.limit(65535) + 1);
+		// Optional, load-time vertex overrides precede procedural instances.
+		// Existing materials, index order, skin and animation patches are retained.
+		std::vector<Reader> replacements;
+		if (spatial && generated && generated->left >= 4 && !std::memcmp(generated->p, "VTX1", 4)) {
+			generated->take(4);
+			replacements.resize(streams.size());
+			for (U n = generated->limit(U(streams.size() - 1)); n; --n) {
+				U id = generated->limit(U(streams.size() - 1));
+				check(id && !replacements[id].left, "Invalid replacement vertex ID");
+				replacements[id] = generated->blob();
+				check(replacements[id].left, "Empty replacement vertex stream");
+			}
+		}
 		for (U i = 1; i < streams.size(); ++i)
-			loadStream(r, i, budget);
+			loadStream(r, i, budget, generated, replacements.empty() ? Reader{} : replacements[i]);
 		meshes.resize(r.limit(65535) + 1);
 		for (U i = 1; i < meshes.size(); ++i) {
 			auto& m = meshes[i];
@@ -130,9 +233,9 @@ public:
 			check(!m.instance || stride == 64 || stride == 80, "Invalid instance stream");
 		}
 	}
-	void update(Reader& r) {
+	void update(Reader& r, Bytes& scratch) {
 		const auto& fields = patches.at(r.word());
-		auto data = r.blob();
+		auto data = r.fixedBlob(scratch, packed ? 1.f / 32768 : 0);
 		check(!fields.empty(), "Unknown patch");
 		for (const auto& field : fields) {
 			auto& s = streams[field.stream];

@@ -1,0 +1,161 @@
+# Cine3D
+
+**描述：**
+
+&emsp;&emsp;骨骼动画、镜头与材质工具，与 Dora.Cine3D 共享同一模块。
+
+## Scalar
+
+**类型：** 类型定义。
+
+**描述：**
+
+&emsp;&emsp;常量或随时间变化的标量。
+
+**签名：**
+```tl
+type Scalar = number | function(number): number
+```
+
+## Vector
+
+**类型：** 类型定义。
+
+**描述：**
+
+&emsp;&emsp;常量或随时间变化的向量。
+
+**签名：**
+```tl
+type Vector = {number} | function(number): {number}
+```
+
+## Rig
+
+**类型：** 类型定义。
+
+**描述：**
+
+&emsp;&emsp;采样指定时间的姿态数据块。
+
+**签名：**
+```tl
+type Rig = function(number): string | nil
+```
+
+## mixer
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;按时间混合局部姿态。没有有效动画层时返回 nil。
+
+**签名：**
+```tl
+mixer: function(integer, {Layer}): Rig
+```
+
+## rig
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;打包单个骨架的混合姿态和最多八个 IK 目标。
+
+**签名：**
+```tl
+rig: function(count: integer, layers?: {Layer}, goals?: {Goal}): Rig
+```
+
+## rigs
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;合并多个骨架的数据包，可附加尾部数据。
+
+**签名：**
+```tl
+rigs: function({Rig}): function(t: number, tail?: string): string
+```
+
+## material
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;对初始材质参数执行设置、相加或相乘操作。
+
+**签名：**
+```tl
+material: function({Binding}): function(t: number, base: {number}, out?: {number}): {number}
+```
+
+## director
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;按帧号采样相机，在镜头之间混合过渡。
+
+**签名：**
+```tl
+director: function(cuts: {Cut}, fps: number, offset?: number): function(integer): Camera | nil
+```
+
+## track
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;每行以时间开头。插值方式可选 smooth（默认）、linear 或 step。
+
+**签名：**
+```tl
+track: function(keys: {{number}}, mode?: string): function(t: number, out?: {number}): {number}
+```
+
+## lookAt
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;列主序右手坐标系视图矩阵，横滚角使用弧度。
+
+**签名：**
+```tl
+lookAt: function(x: number, y: number, z: number, a: number, b: number, c: number, roll?: number, out?: {number}): {number}
+```
+
+## depth
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;沿相机光轴的有符号距离。
+
+**签名：**
+```tl
+depth: function({number}, number, number, number): number
+```
+
+## timeline
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;每行依次为镜头编号、开始时间和持续时间，时间单位为秒。
+
+**签名：**
+```tl
+timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
+```

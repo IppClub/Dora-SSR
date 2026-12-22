@@ -39,6 +39,7 @@ local Crypto = require("Crypto")
 local Codec = require("Codec")
 -- @end-native-device-io
 local RenderBatch = require("RenderBatch")
+local Cine3D = require("Cine3D")
 local Controller = require("Controller")
 local Keyboard = require("Keyboard")
 local Mouse = require("Mouse")
@@ -198,6 +199,7 @@ global Dora = {
 	Codec = Codec,
 	-- @end-native-device-io
 	RenderBatch = RenderBatch,
+	Cine3D = Cine3D,
 	Controller = Controller,
 	Keyboard = Keyboard,
 	Mouse = Mouse,

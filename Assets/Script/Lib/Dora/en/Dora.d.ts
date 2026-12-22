@@ -6238,24 +6238,34 @@ interface Texture2DClass {
 const texture2DClass: Texture2DClass;
 export {texture2DClass as Texture2D};
 
-/** Submits a precompiled batch of draws to bgfx and renders into a reusable texture. */
+export const Cine3D: typeof import("Cine3D");
+
+/** Renders a draw batch or animated scene into a reusable texture with bgfx. */
 export namespace RenderBatch {
 	export interface Type {
-		/** Returns the number of entries, texture width and texture height in pixels. */
+		/** Returns the entry count (total frames for scenes), texture width and texture height in pixels. */
 		info(): LuaMultiReturn<[number, number, number]>;
 		/** Prepares up to count GPU programs (default 8) and returns progress from 0 to 1. Optional. The first submission prepares any remaining programs. */
 		prepare(count?: number): number;
-		/** Submits a zero-based entry and returns the shared texture and draw count. Optional x and y offsets default to zero. The batch shaders define their units. Submit at most once per logic frame per batch. */
-		submit(index: number, x?: number, y?: number): LuaMultiReturn<[Texture2D.Type, number]>;
+		/**
+		 * Submits a zero-based entry and returns the shared texture and draw count. Optional x and y offsets default to zero. The batch shaders define their units. Submit at most once per logic frame per batch.
+		 * For transform-enabled batches, pass a flat array of up to 16 column-major 4×4 matrices. Each tagged parameter is left-multiplied by its selected matrix (upper-left 3×3 for normal tracks). Supply all referenced slots on every submission.
+		 * For scripted batches, pack inputs as little-endian float32 values in the order defined by the asset.
+		 * For DBATCH09 and DBATCH10 scenes, index selects a frame across all clips. Include pass ranks (0 disables a pass, 1 to 64 run in ascending order) and any required material, vertex and joint inputs on every submission.
+		 * For DBATCH10, supply local transforms in the clip’s slot order with parents before children. A visibility gate requires a finite input greater than zero to show a node. Dora culls spatial nodes against the view frustum and draws each transparent layer back to front.
+		 * Optional DBATCH10 rig records blend local clip keys before parent transforms and solve two-bone constraints in model space afterwards.
+		 */
+		submit(index: number, x?: number, y?: number, transforms?: number[], inputs?: string): LuaMultiReturn<[Texture2D.Type, number]>;
 		/** Releases the batch resources. */
 		close(): void;
 	}
 	/**
 	 * Returns a batch on success, or undefined and an error message on failure.
-	 * @param filename Path to a trusted batch file, for example "Native/Opening.batch".
+	 * @param filename Path to a trusted batch file, for example "Native/Sequence.batch".
 	 * @param shaderPrefix Path prefix such as "Native/Programs/". Dora appends Metal.bin, Vulkan.bin, OpenGL.bin, OpenGLES.bin, Direct3D11.bin or Direct3D12.bin for the active backend.
+	 * @param vertices Supply little-endian float32 spans in stream order, prefix then suffix. DBATCH10 accepts an optional VTX1 table of replacement streams before the spans and any required linear RGBA8 volumes in texture order after them. The loader copies the data once.
 	 */
-	export function load(this: void, filename: string, shaderPrefix: string): LuaMultiReturn<[Type] | [undefined, string]>;
+	export function load(this: void, filename: string, shaderPrefix: string, vertices?: string): LuaMultiReturn<[Type] | [undefined, string]>;
 }
 
 /**
@@ -9928,6 +9938,71 @@ export namespace Codec {
 // @end-native-device-io
 
 } // module "Dora"
+
+declare module "Cine3D" {
+	type Scalar = number | ((this: void, t: number) => number);
+	type Vector = number[] | ((this: void, t: number) => number[]);
+	type Mode = "smooth" | "linear" | "step";
+	type Rig = (this: void, t: number) => string | undefined;
+	interface Layer {
+		first: number;
+		last: number;
+		fade?: number;
+		weight?: Scalar;
+		mask?: (Scalar | undefined)[];
+		sample: (this: void, age: number, t: number) => (number[] | undefined)[];
+	}
+	interface Goal {
+		/** Zero-based palette ID. */
+		joint: number;
+		target: Vector;
+		pole: Vector;
+		weight?: Scalar;
+	}
+	interface Binding {
+		/** One-based float component offset. */
+		slot: number;
+		keys: number[][];
+		op?: "set" | "add" | "multiply";
+		mode?: Mode;
+	}
+	interface Cut {
+		id: number;
+		start: number;
+		duration: number;
+		keys: number[][];
+		mode?: Mode;
+		blend?: number;
+	}
+	interface Camera {
+		id: number;
+		view: number[];
+		seconds: number;
+		duration: number;
+		fov: number;
+		focus: number;
+	}
+	/** @noSelf */
+	interface Cine3D {
+		mixer(count: number, layers: Layer[]): Rig;
+		rig(count: number, layers?: Layer[], goals?: Goal[]): Rig;
+		rigs(list: Rig[]): (this: void, t: number, tail?: string) => string;
+		material(bindings: Binding[]): (this: void, t: number, base: number[], out?: number[]) => number[];
+		director(cuts: Cut[], fps: number, offset?: number): (this: void, frame: number) => Camera | undefined;
+		/** Rows contain time followed by equally sized numeric channels. */
+		track(keys: number[][], mode?: Mode): (this: void, t: number, out?: number[]) => number[];
+		/** Column-major right-handed view matrix. Roll in radians. */
+		lookAt(x: number, y: number, z: number, aimX: number, aimY: number, aimZ: number, roll?: number, out?: number[]): number[];
+		depth(view: number[], x: number, y: number, z: number): number;
+		/** Rows contain shot ID, start and duration in seconds. */
+		timeline(cuts: number[][], fps: number, offset?: number): {
+			marks: {id: number; first: number}[];
+			shot: (this: void, frame: number) => LuaMultiReturn<[number, number, number, number]> | undefined;
+		};
+	}
+	const cine: Cine3D;
+	export = cine;
+}
 
 /**
  * Inspect and print the internal information of the input parameter value in a formatted way.

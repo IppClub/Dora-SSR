@@ -27,6 +27,7 @@ for _, name in ipairs({"Capture", "MotionSensor", "Codec", "Crypto"}) do
 	if package.loaded[name] then Dora[name] = package.loaded[name] end
 end
 
+Dora.Cine3D = require("Cine3D")
 -- prepare singletons
 do
 	Dora.App = Dora.Application()

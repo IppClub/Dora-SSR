@@ -17,6 +17,7 @@ SOFTWARE. */
 
 #include "Render/RenderBatchGeometry.h"
 #include "Render/RenderBatchTargets.h"
+#include "Render/RenderBatchScene.h"
 #include <string>
 
 namespace Dora::Gpu {
@@ -29,17 +30,39 @@ struct Batch {
 	U width = 0, height = 0;
 	std::vector<Chunk> lists;
 	std::vector<U> anchors;
-	Bytes packet, reference;
+	Bytes packet, reference, scratch;
+	bool packed = false;
+	Motion motion;
+	BatchScene scene;
+	size_t frameCount() const { return scene.duration ? scene.duration : motion.frames.empty() ? lists.size() : motion.frames.size(); }
 	U cachedAnchor = 0;
-	// Predict command ranges from an independent list.
-	// Seeking never requires replaying other submissions.
-	Reader unpack(U index) {
+	// DBATCH03 uses bounded groups of up to 32 frames. Sequential playback
+	// reuses the previous list. Seeking reconstructs only CPU data.
+	Reader unpack(U index, Motion::Palette palette) {
+		if (!motion.frames.empty()) return motion.unpack(index, packet, palette);
+		if (!packed) return decode(index);
+		if (cachedAnchor != index + 1) {
+			U first = index;
+			while (anchors.at(first) && cachedAnchor != first) --first;
+			for (U i = first; i <= index; ++i) {
+				auto list = decode(i);
+				reference.assign(list.p, list.p + list.left);
+				cachedAnchor = i + 1;
+			}
+		}
+		return {reference.data(), reference.size()};
+	}
+	Reader decode(U index) {
 		packet.clear();
 		lists.at(index).expand(packet);
+		if (packed) {
+			check(packet.size() % 4 == 0, "Invalid draw list");
+			unpackPlanes<U>(scratch, packet.data(), packet.size() / 4, 4, false);
+			scratch.swap(packet);
+		}
 		Reader r{packet.data(), packet.size()};
 		const auto key = anchors.at(index);
-		if (!key)
-			return r;
+		if (!key) return r;
 		if (key != cachedAnchor) {
 			cachedAnchor = 0;
 			reference.clear();
@@ -58,8 +81,18 @@ struct Batch {
 				size_t start = size_t(offset) * 4;
 				check(start + length <= reference.size(), "Invalid batch patch source");
 				const auto src = reference.data() + start;
-				for (size_t i = 0; i < length; ++i)
-					dst[i] ^= src[i];
+				if (packed) {
+					for (size_t i = 0; i < length; i += 4) {
+						U a, b;
+						std::memcpy(&a, dst + i, 4);
+						std::memcpy(&b, src + i, 4);
+						a += b;
+						std::memcpy(dst + i, &a, 4);
+					}
+				} else {
+					for (size_t i = 0; i < length; ++i)
+						dst[i] ^= src[i];
+				}
 			}
 			dst += length;
 			remaining -= length;
@@ -127,24 +160,39 @@ struct Batch {
 		}
 	}
 
-	void load(OwnArray<uint8_t>&& bytes, size_t size, Reader binaries) {
+	void load(OwnArray<uint8_t>&& bytes, size_t size, Reader binaries, Reader generated) {
 		data = std::move(bytes);
 		Reader file{data.get(), size};
-		check(!std::memcmp(file.take(8), "DBATCH02", 8), "Unknown render batch");
+		auto header = file.take(8);
+		packed = !std::memcmp(header, "DBATCH03", 8);
+		bool spatial = !std::memcmp(header, "DBATCH10", 8);
+		bool native = spatial || !std::memcmp(header, "DBATCH09", 8);
+		bool articulated = native || !std::memcmp(header, "DBATCH08", 8);
+		bool scripted = articulated || !std::memcmp(header, "DBATCH07", 8);
+		bool transforms = scripted || !std::memcmp(header, "DBATCH06", 8);
+		bool compact = transforms || !std::memcmp(header, "DBATCH05", 8);
+		bool procedural = compact || !std::memcmp(header, "DBATCH04", 8);
+		check(procedural || packed || !std::memcmp(header, "DBATCH02", 8), "Unknown render batch");
 		width = file.limit(8192);
 		height = file.limit(8192);
 		U count = file.limit(180000);
 		check(width && height && count, "Invalid batch dimensions");
-		for (U i = 0; i < count; ++i) {
-			U key = file.limit(i);
-			check(!key || !anchors.at(key - 1), "Chained draw list");
-			anchors.push_back(key);
-			lists.push_back({file.limit(16 << 20), file.blob()});
+		if (procedural) {
+			motion.load(file, count, transforms, scripted, articulated, native, spatial);
+			if (native) scene.load(file, count, motion, spatial);
+		} else {
+			for (U i = 0; i < count; ++i) {
+				U key = file.limit(i);
+				check(!key || (packed ? (key == i && i % 32 != 0) : !anchors.at(key - 1)), "Chained draw list");
+				anchors.push_back(key);
+				lists.push_back({file.limit(16 << 20), file.blob()});
+			}
 		}
 		AssetStream assets(file), shaders(binaries);
 		Reader r{nullptr, 0, &assets}, code{nullptr, 0, &shaders};
-		geometry.buffers(r);
-		targets.maps(r);
+		geometry.buffers(r, packed, procedural, compact, scripted ? &generated : nullptr, spatial);
+		targets.maps(r, packed || procedural, spatial ? &generated : nullptr);
+		check(!generated.left, "Unused generated data");
 		targets.surfaces(r, width, height);
 
 		drawData = bgfx::createUniform("u_drawData", bgfx::UniformType::Vec4, Registers);
@@ -176,6 +224,8 @@ struct Batch {
 			p.fragment.assign(fs.p, fs.p + fs.left);
 		}
 		check(!r.left && !assets.file.left && !code.left && !shaders.file.left, "Mismatched batch files");
+		// Older draw lists retain views into the file. Motion tracks own their data.
+		if (procedural) data.reset();
 	}
 
 	// Spread native program creation across frames on a cold shader cache.
@@ -244,9 +294,77 @@ struct Batch {
 		}
 	};
 
-	U submit(U index, float x, float y) {
+	// Evaluate one animated property directly into a material or a dynamic
+	// buffer. Only the largest individual property needs staging memory.
+	Reader property(const Motion::Template& field, U sample, Motion::Palette palette) {
+		const auto& track = motion.tracks.at(field.track);
+		check(field.track && sample < track.count, "Invalid property binding");
+		const size_t bytes = size_t(track.width) * 4;
+		const size_t head = field.prefix.size() - 4;
+		if (packet.size() < head + bytes) packet.resize(head + bytes);
+		std::memcpy(packet.data(), field.prefix.data() + 4, head);
+		auto dst = packet.data() + head;
+		if (field.input) {
+			const size_t offset = (field.input - 1) * 4;
+			check(offset + bytes <= palette.inputs.left, "Missing property input");
+			std::memcpy(dst, palette.inputs.p + offset, bytes);
+		} else {
+			track.write(dst, sample);
+			if (!track.joints.empty()) track.pose(dst, palette.inputs);
+		}
+		if (field.transform) {
+			check(track.width == 9 || track.width == 16, "Invalid property matrix");
+			palette.apply(dst, track.width, field.transform);
+		}
+		return {packet.data(), head + bytes};
+	}
+
+	U renderScene(U index, float x, float y, Motion::Palette palette) {
+		const auto& clip = scene.collect(index, palette, motion);
+		const auto& caps = *bgfx::getCaps();
+		U draws = 0;
+		targets.begin();
+		for (auto& item : scene.visible) {
+			const auto& node = *item.node;
+			auto& raw = motion.commands.at(node.state).prefix;
+			Reader settings{raw.data() + 4, raw.size() - 4};
+			State state;
+			state.apply(settings, targets, caps);
+			auto& shape = motion.commands.at(node.shape);
+			Reader range{shape.prefix.data() + 4, shape.prefix.size() - 4};
+			if (!node.program) {
+				if (!shape.track) targets.clear(range);
+				else {
+					auto buffer = property(shape, clip.sample(node.channels.at(0), item.tick), palette);
+					if (shape.prefix[0] == 7) targets.update(buffer, scratch, false);
+					else geometry.update(buffer, scratch);
+				}
+				continue;
+			}
+			auto& p = programs.at(node.program);
+			check(bgfx::isValid(p.handle) && node.maps.size() == p.stages, "Invalid scene material");
+			for (size_t i = 0; i < node.fields.size(); ++i) {
+				const auto& field = motion.commands.at(node.fields[i]);
+				auto r = property(field, clip.sample(node.channels[i], item.tick), palette);
+				p.set(r);
+			}
+			p.values[0] = {x, y, state.direction, caps.homogeneousDepth ? 1.f : .5f};
+			p.values[1][0] = state.bias;
+			bgfx::setUniform(drawData, p.values.data(), p.registers);
+			for (U j = 0; j < p.stages; ++j)
+				bgfx::setTexture(uint8_t(j), samplers[j], targets.texture(node.maps[j]));
+			bgfx::setState(state.flags | geometry.draw(range));
+			bgfx::setStencil(state.stencil);
+			bgfx::submit(targets.view(), p.handle);
+			++draws;
+		}
+		return draws;
+	}
+
+	U submit(U index, float x, float y, Motion::Palette palette) {
 		prepare(UINT32_MAX);
-		Reader r = unpack(index);
+		if (scene.duration) return renderScene(index, x, y, palette);
+		Reader r = unpack(index, palette);
 		U draws = 0;
 		auto& caps = *bgfx::getCaps();
 		Program* program = nullptr;
@@ -270,8 +388,8 @@ struct Batch {
 					bound[slot] = r.word();
 					break;
 				}
-				case 7: targets.update(r); break;
-				case 8: geometry.update(r); break;
+				case 7: targets.update(r, scratch, packed); break;
+				case 8: geometry.update(r, scratch); break;
 				case 9: {
 					check(program && state.flags, "Missing draw state");
 					auto& p = *program;

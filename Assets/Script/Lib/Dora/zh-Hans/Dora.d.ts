@@ -6233,24 +6233,34 @@ interface Texture2DClass {
 const texture2DClass: Texture2DClass;
 export {texture2DClass as Texture2D};
 
-/** 将预编译的绘制批次提交给 bgfx，渲染到可复用的纹理。 */
+export const Cine3D: typeof import("Cine3D");
+
+/** 通过 bgfx 将绘制批次或动画场景渲染到可复用的纹理。 */
 export namespace RenderBatch {
 	export interface Type {
-		/** 返回条目数，以及纹理的像素宽度和高度。 */
+		/** 返回条目数（场景为总帧数）、纹理的像素宽度和高度。 */
 		info(): LuaMultiReturn<[number, number, number]>;
 		/** 分批创建 GPU 程序，每次最多处理 count 个，默认 8 个。返回 0 到 1 的进度。可选，首次提交会自动创建剩余程序。 */
 		prepare(count?: number): number;
-		/** 按从 0 开始的索引提交条目，返回复用的纹理和绘制调用次数。可选的 x、y 平移量由批次着色器解释，默认为 0。每个批次在每个逻辑帧内最多提交一次。 */
-		submit(index: number, x?: number, y?: number): LuaMultiReturn<[Texture2D.Type, number]>;
+		/**
+		 * 按从 0 开始的索引提交条目，返回复用的纹理和绘制调用次数。可选的 x、y 平移量由批次着色器解释，默认为 0。每个批次在每个逻辑帧内最多提交一次。
+		 * 支持变换的批次可传入扁平数组，最多包含 16 个按列存储的 4×4 矩阵。带标记的参数由指定矩阵左乘，法线轨道使用左上角 3×3 部分。每次提交都需提供该帧使用的全部矩阵。
+		 * 脚本驱动的批次需按资源规定的布局，将输入值打包为小端 float32 二进制字符串。
+		 * DBATCH09 和 DBATCH10 的索引按所有片段连续计帧。每次提交都要提供各渲染通道的顺序值（0 禁用，1 到 64 按升序执行），以及资源指定的材质、顶点和关节输入。
+		 * DBATCH10 按片段定义的槽位顺序传入局部变换，父级在子级之前。可见性槽位的值必须有限且大于 0 才显示节点。引擎按视锥剔除空间节点，在每个透明层内从远到近绘制。
+		 * 可选的 DBATCH10 骨架记录会在组合父级变换前混合局部动作，随后在模型空间求解两段骨骼约束。
+		 */
+		submit(index: number, x?: number, y?: number, transforms?: number[], inputs?: string): LuaMultiReturn<[Texture2D.Type, number]>;
 		/** 释放批次资源。 */
 		close(): void;
 	}
 	/**
 	 * 成功时返回批次，失败时返回 undefined 和错误信息。
-	 * @param filename 可信批次文件的路径，例如 "Native/Opening.batch"。
+	 * @param filename 可信批次文件的路径，例如 "Native/Sequence.batch"。
 	 * @param shaderPrefix 程序包路径前缀，例如 "Native/Programs/"。Dora 根据当前后端追加 Metal.bin、Vulkan.bin、OpenGL.bin、OpenGLES.bin、Direct3D11.bin 或 Direct3D12.bin。
+	 * @param vertices 按流顺序提供小端 float32 顶点段，每个流先放前缀再放后缀。DBATCH10 可在开头添加 VTX1 顶点流替换表，末尾按纹理顺序追加场景要求的线性 RGBA8 体纹理数据。加载时复制一次。
 	 */
-	export function load(this: void, filename: string, shaderPrefix: string): LuaMultiReturn<[Type] | [undefined, string]>;
+	export function load(this: void, filename: string, shaderPrefix: string, vertices?: string): LuaMultiReturn<[Type] | [undefined, string]>;
 }
 
 /**
@@ -9914,6 +9924,71 @@ export namespace Codec {
 // @end-native-device-io
 
 } // module "Dora"
+
+declare module "Cine3D" {
+	type Scalar = number | ((this: void, t: number) => number);
+	type Vector = number[] | ((this: void, t: number) => number[]);
+	type Mode = "smooth" | "linear" | "step";
+	type Rig = (this: void, t: number) => string | undefined;
+	interface Layer {
+		first: number;
+		last: number;
+		fade?: number;
+		weight?: Scalar;
+		mask?: (Scalar | undefined)[];
+		sample: (this: void, age: number, t: number) => (number[] | undefined)[];
+	}
+	interface Goal {
+		/** 从零开始的骨骼索引。 */
+		joint: number;
+		target: Vector;
+		pole: Vector;
+		weight?: Scalar;
+	}
+	interface Binding {
+		/** 从 1 开始的浮点分量位置。 */
+		slot: number;
+		keys: number[][];
+		op?: "set" | "add" | "multiply";
+		mode?: Mode;
+	}
+	interface Cut {
+		id: number;
+		start: number;
+		duration: number;
+		keys: number[][];
+		mode?: Mode;
+		blend?: number;
+	}
+	interface Camera {
+		id: number;
+		view: number[];
+		seconds: number;
+		duration: number;
+		fov: number;
+		focus: number;
+	}
+	/** @noSelf */
+	interface Cine3D {
+		mixer(count: number, layers: Layer[]): Rig;
+		rig(count: number, layers?: Layer[], goals?: Goal[]): Rig;
+		rigs(list: Rig[]): (this: void, t: number, tail?: string) => string;
+		material(bindings: Binding[]): (this: void, t: number, base: number[], out?: number[]) => number[];
+		director(cuts: Cut[], fps: number, offset?: number): (this: void, frame: number) => Camera | undefined;
+		/** 每行首项为时间，后面为数量相同的数值通道。 */
+		track(keys: number[][], mode?: Mode): (this: void, t: number, out?: number[]) => number[];
+		/** 列主序右手坐标系视图矩阵，横滚角使用弧度。 */
+		lookAt(x: number, y: number, z: number, aimX: number, aimY: number, aimZ: number, roll?: number, out?: number[]): number[];
+		depth(view: number[], x: number, y: number, z: number): number;
+		/** 每行依次为镜头编号、开始时间和持续时间，时间单位为秒。 */
+		timeline(cuts: number[][], fps: number, offset?: number): {
+			marks: {id: number; first: number}[];
+			shot: (this: void, frame: number) => LuaMultiReturn<[number, number, number, number]> | undefined;
+		};
+	}
+	const cine: Cine3D;
+	export = cine;
+}
 
 /**
  * 检查并以格式化方式打印输入参数值的内部信息。
