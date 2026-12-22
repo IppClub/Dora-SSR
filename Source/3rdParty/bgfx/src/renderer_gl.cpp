@@ -2935,7 +2935,7 @@ namespace bgfx { namespace gl
 				g_caps.supported |= false
 					|| s_extension[Extension::EXT_texture_array].m_supported
 					|| s_extension[Extension::EXT_gpu_shader4].m_supported
-					|| (m_gles3 && !BX_ENABLED(BX_PLATFORM_EMSCRIPTEN) )
+					|| m_gles3 // Texture arrays are core in GLES 3 and WebGL 2.
 					? BGFX_CAPS_TEXTURE_2D_ARRAY
 					: 0
 					;
