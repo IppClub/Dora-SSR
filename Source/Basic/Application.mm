@@ -244,9 +244,10 @@ static NSColor* ideAccentColor() {
  self.needsDisplay = YES;
 }
 - (void)drawRect:(NSRect)dirtyRect {
- // Draw a 16-point tab inside the wider native button hit area.
- NSRect face = NSMakeRect(0, NSMinY(self.bounds) + 1, 16, NSHeight(self.bounds) - 2);
- NSBezierPath* shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(NSMakeRect(-5, NSMinY(face), 21, NSHeight(face)), 0.5, 0.5) xRadius:5 yRadius:5];
+ // Draw a 13-point tab inside the wider native button hit area.
+ NSRect face = NSMakeRect(0, NSMinY(self.bounds) + 1, 13, NSHeight(self.bounds) - 2);
+ NSRect outline = NSMakeRect(-5, NSMinY(face), NSWidth(face) + 5, NSHeight(face));
+ NSBezierPath* shape = [NSBezierPath bezierPathWithRoundedRect:NSInsetRect(outline, 0.5, 0.5) xRadius:5 yRadius:5];
  const BOOL emphasized = (_pointerInside && self.window.isKeyWindow) || self.highlighted;
  [[NSColor colorWithWhite:emphasized ? 0.19 : 22.0/255.0 alpha:emphasized ? 0.96 : 0.60] setFill];
  [shape fill];

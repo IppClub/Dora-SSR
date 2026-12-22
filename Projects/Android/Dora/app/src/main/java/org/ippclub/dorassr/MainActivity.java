@@ -1225,7 +1225,7 @@ public class MainActivity extends DoraSDLActivity {
 		}
 	}
 
-	// The 16 dp face leaves a 26 × 44 dp native touch and keyboard target.
+	// The 13 dp face leaves a 26 × 44 dp native touch and keyboard target.
 	private final class IdeHandleButton extends Button {
 		private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 		private float pressX, pressY, pressTop;
@@ -1291,17 +1291,18 @@ public class MainActivity extends DoraSDLActivity {
 		protected void onDraw(Canvas canvas) {
 			final float density = getResources().getDisplayMetrics().density;
 			final float height = getHeight() / density;
+			final float faceWidth = 13;
 			canvas.save();
 			canvas.scale(density, density);
 			final boolean focused = isFocused() && hasWindowFocus();
 			final boolean emphasized = isPressed() || (isHovered() && hasWindowFocus());
 			paint.setStyle(Paint.Style.FILL);
 			paint.setColor(emphasized ? 0xf5313131 : 0x99161616);
-			canvas.drawRoundRect(-4.5f, 1.5f, 15.5f, height - 1.5f, 5, 5, paint);
+			canvas.drawRoundRect(-4.5f, 1.5f, faceWidth - 0.5f, height - 1.5f, 5, 5, paint);
 			paint.setStyle(Paint.Style.STROKE);
 			paint.setStrokeWidth(1);
 			paint.setColor(focused ? 0xfffac03d : emphasized ? 0xb3fac03d : 0x61fac03d);
-			canvas.drawRoundRect(-4.5f, 1.5f, 15.5f, height - 1.5f, 5, 5, paint);
+			canvas.drawRoundRect(-4.5f, 1.5f, faceWidth - 0.5f, height - 1.5f, 5, 5, paint);
 
 			paint.setStyle(Paint.Style.FILL);
 			paint.setColor(0xfffac03d);
@@ -1309,7 +1310,7 @@ public class MainActivity extends DoraSDLActivity {
 			final CharSequence label = getText();
 			final float center = height / 2 - (paint.ascent() + paint.descent()) / 2;
 			for (int i = 0; i < label.length(); i += 2) {
-				canvas.drawText(label, i, i + 1, 8, center + (i - (label.length() - 1) / 2f) * 4.5f, paint);
+				canvas.drawText(label, i, i + 1, faceWidth / 2, center + (i - (label.length() - 1) / 2f) * 4.5f, paint);
 			}
 			canvas.restore();
 		}
