@@ -5,7 +5,7 @@ import { isNativeIDE } from './NativeIDERun';
 import './Home.css';
 
 export interface HomeNavigationProps {
-	active: 'projects' | 'tools';
+	active: 'projects' | 'tools' | 'community';
 	communityAvailable: boolean;
 	onProjects?: () => void;
 	onTools: () => void;
@@ -23,7 +23,7 @@ export default function HomeNavigation(props: HomeNavigationProps) {
 			</Stack>
 			<Stack component="nav" aria-label={t('home.navigation')} direction="row" flexWrap="wrap">
 				<Button aria-current={props.active === 'projects' ? 'page' : undefined} onClick={props.onProjects}>{t('menu.projects')}</Button>
-				{props.communityAvailable && <Button onClick={props.onCommunity}>{t('home.community')}</Button>}
+				{props.communityAvailable && <Button aria-current={props.active === 'community' ? 'page' : undefined} onClick={props.onCommunity}>{t('home.community')}</Button>}
 				<Button aria-current={props.active === 'tools' ? 'page' : undefined} onClick={props.onTools}>{t('menu.tools')}</Button>
 				<Button onClick={props.onSettings}>{t('home.settings')}</Button>
 			</Stack>

@@ -25,7 +25,7 @@ import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
 
 interface ProjectHomeProps extends Omit<HomeNavigationProps, 'active'> {
 	projects: EntryLaunchInfo[];
-	workspaceReady: boolean;
+	workspacePath: string;
 	workspaceChanging: boolean;
 	workspaceError: string | null;
 	onOpenExternalProject: () => void;
@@ -113,10 +113,14 @@ export default function ProjectHome(props: ProjectHomeProps) {
 		<Box component="main" aria-label={t('menu.projects')} className={empty ? "home-width home-empty" : "home-width"}>
 			<div className="home-toolbar">
 				<h1 aria-label={t('menu.projects')}>{t(empty ? 'home.newProject' : 'home.workbench')}</h1>
+				{props.workspacePath && <Typography noWrap variant="body2" color="text.secondary" title={props.workspacePath}
+					sx={{ flex: '1 1 240px', textAlign: 'right' }}>
+					{t('home.currentDirectory')} <bdi dir="ltr">{props.workspacePath}</bdi>
+				</Typography>}
 				<div className="home-actions">
 					{canOpenExternalProject && <Button startIcon={<FolderOpen />} disabled={props.workspaceChanging} onClick={props.onOpenExternalProject}>{t('home.openExternalProject')}</Button>}
-					<Button startIcon={<FolderOpen />} disabled={!props.workspaceReady} onClick={props.onEnterWorkspace}>{t('home.enterWorkspace')}</Button>
-					<Button startIcon={<Add />} disabled={!props.workspaceReady} onClick={() => props.onNewProject()}>{t('home.newProject')}</Button>
+					<Button startIcon={<FolderOpen />} disabled={!props.workspacePath} onClick={props.onEnterWorkspace}>{t('home.enterWorkspace')}</Button>
+					<Button startIcon={<Add />} disabled={!props.workspacePath} onClick={() => props.onNewProject()}>{t('home.newProject')}</Button>
 				</div>
 			</div>
 			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
@@ -135,7 +139,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 			{empty ? <div className="home-grid template-grid">
 				{props.projectTypes.map(type => {
 					const [badge, color, artwork] = templateArt[type];
-					return <ButtonBase key={type} className="template-option" disabled={!props.workspaceReady}
+					return <ButtonBase key={type} className="template-option" disabled={!props.workspacePath}
 						onClick={() => props.onNewProject(type)} aria-label={type}>
 						<img src={artwork} alt="" />
 						<span style={{ color, backgroundColor: color + '24' }}>{badge}</span>

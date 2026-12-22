@@ -528,7 +528,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
   WNDCLASSW type{}; type.lpfnWndProc = ideOverlayProc; type.hInstance = GetModuleHandleW(nullptr);
   type.hCursor = LoadCursor(nullptr, IDC_HAND); type.lpszClassName = L"DoraWebIDESidePane";
   RegisterClassW(&type);
-  ideHandle = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, type.lpszClassName, L"IDE", WS_CHILD | WS_VISIBLE,
+  ideHandle = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, type.lpszClassName, L"IDE", WS_CHILD,
    0,0,20,60,ideWindow,nullptr,type.hInstance,nullptr);
   DWORD overlayError = ideHandle ? ERROR_SUCCESS : GetLastError();
   ideMenu = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, type.lpszClassName, L"IDE Menu", WS_CHILD,

@@ -1,4 +1,4 @@
--- [yue]: Script/Dev/WebServer.yue
+-- [yue]: C:/Users/10235/.codex/worktrees/web-ide-v2/Dora-SSR/Assets/Script/Dev/WebServer.yue
 local _module_0 = nil -- 1
 local _ENV = Dora -- 9
 local HttpServer <const> = HttpServer -- 10
@@ -8639,4 +8639,87 @@ HttpServer:postSchedule("/native-game/sign", function(req) -- 3562
 	return handleNativeExport(req, true) -- 3562
 end) -- 3562
 require("Script.Dev.EngineSettings").register(AgentStorage) -- 3564
+HttpServer:postSchedule("/community", function(req) -- 3566
+	local Catalog = require("Tools.ResourceDownloader.CatalogSync") -- 3567
+	local Installer = require("Tools.ResourceDownloader.GitInstaller") -- 3568
+	local resolve -- 3569
+	resolve = function(promise) -- 3569
+		local result -- 3570
+		promise["then"](promise, (function(_, value) -- 3571
+			result = value -- 3571
+		end), (function(_, err) -- 3571
+			result = { -- 3571
+				success = false, -- 3571
+				message = tostring(err) -- 3571
+			} -- 3571
+		end)) -- 3571
+		wait(function() -- 3572
+			return result ~= nil -- 3572
+		end) -- 3572
+		return result -- 3573
+	end -- 3569
+	local action, id, version -- 3574
+	do -- 3574
+		local _obj_0 = req.body -- 3574
+		action, id, version = _obj_0.action, _obj_0.id, _obj_0.version -- 3574
+	end -- 3574
+	if action ~= "list" and action ~= "refresh" and action ~= "install" then -- 3575
+		return invalidArguments -- 3576
+	end -- 3575
+	local data = Catalog.loadCachedCatalog() -- 3577
+	if action == "refresh" or (action == "list" and not data.success) then -- 3578
+		data = resolve(Catalog.syncCatalog({ -- 3579
+			force = action == "refresh" -- 3579
+		})) -- 3579
+	end -- 3578
+	if not data.success then -- 3580
+		return data -- 3580
+	end -- 3580
+	local items = { } -- 3581
+	local _list_0 = data.snapshot.catalog.resources -- 3582
+	for _index_0 = 1, #_list_0 do -- 3582
+		local resource = _list_0[_index_0] -- 3582
+		if resource.status == "blocked" then -- 3583
+			goto _continue_0 -- 3583
+		end -- 3583
+		if action == "install" then -- 3584
+			if not (resource.id == id) then -- 3585
+				goto _continue_0 -- 3585
+			end -- 3585
+			if resource.status == "unavailable" then -- 3586
+				return invalidArguments -- 3586
+			end -- 3586
+			local _list_1 = resource.versions -- 3587
+			for _index_1 = 1, #_list_1 do -- 3587
+				local release = _list_1[_index_1] -- 3587
+				if release.name == version then -- 3588
+					return resolve(Installer.installResource(resource, release, { })) -- 3589
+				end -- 3588
+			end -- 3587
+			return invalidArguments -- 3590
+		end -- 3584
+		local path = Installer.getResourceInstallPath(resource.id) -- 3591
+		if Installer.isResourceInstalled(resource.id) then -- 3592
+			resource.installedPath = path -- 3592
+		end -- 3592
+		if resource.bannerPath then -- 3593
+			local name = "community-" .. tostring(resource.id) .. ".jpg" -- 3594
+			local target = Path(HttpServer.wwwPath, name) -- 3595
+			if (action ~= "refresh" and Content:exist(target)) or Content:copyAsync(resource.bannerPath, target) then -- 3596
+				resource.banner = "/" .. tostring(name) .. "?v=" .. tostring(data.snapshot.commit) -- 3597
+			end -- 3596
+		end -- 3593
+		resource.bannerPath, resource.projectPath = nil, nil -- 3598
+		items[#items + 1] = resource -- 3599
+		::_continue_0:: -- 3583
+	end -- 3582
+	if action == "install" then -- 3600
+		return invalidArguments -- 3601
+	end -- 3600
+	return { -- 3602
+		success = true, -- 3602
+		items = items, -- 3602
+		message = data.message -- 3602
+	} -- 3602
+end) -- 3566
 return _module_0 -- 1
