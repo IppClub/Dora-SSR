@@ -270,12 +270,13 @@ void ideDrawOverlay(HWND window, bool menu, UINT dpi) {
     graphics.DrawString(labels[row], -1, &font, text, &format, row == 0 ? &gold : &white);
    }
   } else {
+   constexpr float faceWidth = 13;
    const bool emphasized = ideHandleHovered || ideHandlePressed;
    const BYTE shade = emphasized ? 49 : 22;
    const SolidBrush background(Color(emphasized ? 245 : 153, shade, shade, shade));
    const Pen border(Color(emphasized ? 179 : 97, 250, 192, 61));
    GraphicsPath tab;
-   ideRoundedRect(tab, -4.5f, 1.5f, 20, ideHandleHeight - 3, 5);
+   ideRoundedRect(tab, -4.5f, 1.5f, faceWidth + 4, ideHandleHeight - 3, 5);
    graphics.FillPath(&background, &tab);
    graphics.DrawPath(&border, &tab);
    const Font font(L"Consolas", 8, FontStyleBold, UnitPixel);
@@ -283,7 +284,7 @@ void ideDrawOverlay(HWND window, bool menu, UINT dpi) {
    const int letters = ideVisible ? 4 : 3;
    const float top = (ideHandleHeight - letters * 9) / 2.0f;
    for (int i = 0; i < letters; ++i) {
-    graphics.DrawString(label + i, 1, &font, RectF(0, top + i * 9, 16, 9), &format, &gold);
+    graphics.DrawString(label + i, 1, &font, RectF(0, top + i * 9, faceWidth, 9), &format, &gold);
    }
   }
  }
