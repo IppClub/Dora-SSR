@@ -582,6 +582,10 @@ export function community(action: 'list' | 'refresh' | 'install', id?: string, v
 	return post<{success: boolean; items?: CommunityItem[]; targetPath?: string; message?: string}>('/community', {action, id, version});
 }
 
+export function browserAccess(reveal = false) {
+	return post<{ success: boolean; url: string; code?: string }>('/browser-access', { reveal });
+}
+
 export function addr(url: string) {
 	if (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') {
 		return "/__dora/api" + url;

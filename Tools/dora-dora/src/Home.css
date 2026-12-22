@@ -1,3 +1,7 @@
+@keyframes enter-workspace { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: no-preference) {
+	.ide-workbench { animation: enter-workspace 150ms ease-out; }
+}
 .home-page {
 	width: 100%;
 	height: 100%;
@@ -24,7 +28,9 @@
 }
 .home-header nav button:hover { color: white; }
 .home-header nav button[aria-current] { color: #ffcd60; font-weight: 700; box-shadow: 0 3px #ffcd60; height: 65px; }
-.home-access { margin-left: auto; font-size: 13px; color: #e3dfd8; }
+.home-access { margin-left: auto; font-size: 13px; color: #e3dfd8; border: 0; background: transparent; cursor: pointer; }
+.home-access svg { margin-left: 8px; vertical-align: middle; }
+.home-access:hover { color: #ffcd60; }
 .home-access::before { content: ''; display: inline-block; width: 8px; height: 8px; background: #74d8a6; border-radius: 50%; margin-right: 9px; }
 main.home-width { padding-block: 35px; }
 .home-toolbar, .home-actions, .home-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
@@ -46,7 +52,7 @@ main.home-width { padding-block: 35px; }
 .home-actions button svg { font-size: 17px; }
 .home-actions .MuiIconButton-root svg { font-size: 24px; }
 .home-resume {
-	background: linear-gradient(90deg, #1a1d20 26%, transparent 36%), url('./workbench.png') right center / 70.36% 100% no-repeat #1a1d20;
+	background: right center / 100% 100%, right center / 70% auto no-repeat #1a1d20;
 	padding: 33px 38px;
 	min-height: 276px;
 	box-sizing: border-box;
@@ -130,7 +136,7 @@ main.home-width { padding-block: 35px; }
 	.home-header .home-brand { margin-right: 32px; }
 	.home-header nav { gap: 22px; }
 	.home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-	.home-resume { background-size: auto, auto 100%; background-position: center, 30% center; background-image: linear-gradient(90deg, #1a1d20 10%, transparent 85%), url('./workbench.png'); }
+	.home-resume { background-size: auto, cover; background-position: center; }
 }
 @media (max-width: 720px) {
 	.home-width { padding-inline: 16px; }

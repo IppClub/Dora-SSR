@@ -8777,4 +8777,24 @@ HttpServer:postSchedule("/community", function(req) -- 3566
 		message = data.message -- 3602
 	} -- 3602
 end) -- 3566
+local _anon_func_22 = function(Entry, req) -- 3607
+	if req.body.reveal == true then -- 3607
+		return Entry.getAuthCode() -- 3607
+	else -- 3607
+		return nil -- 3607
+	end -- 3607
+end -- 3607
+HttpServer:post("/browser-access", function(req) -- 3604
+	if not req.localAccess then -- 3605
+		return { -- 3605
+			success = false -- 3605
+		} -- 3605
+	end -- 3605
+	local Entry = require("Script.Dev.Entry") -- 3606
+	return { -- 3607
+		success = true, -- 3607
+		url = status.url, -- 3607
+		code = _anon_func_22(Entry, req) -- 3607
+	} -- 3607
+end) -- 3604
 return _module_0 -- 1

@@ -3082,7 +3082,6 @@ export default function PersistentDrawerLeft() {
 		}
 	}, [addAlert, narrowLayout, openProjectWorkspaceTab, t]);
 
-	// Navigation reuses the real file workspace without starting a game or Agent.
 	const enterFileWorkspace = useCallback(async (directory: string, openFolderTab = true) => {
 		setHomeOpen(false);
 		setViewRoot(directory);
@@ -3102,6 +3101,11 @@ export default function PersistentDrawerLeft() {
 		}
 		if (openFolderTab && !isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
 	}, [loadTreeNode, openFileInTab, revealTreeNode]);
+
+	const enterProject = async (entry: Service.EntryLaunchInfo) => {
+		await enterFileWorkspace(path.dirname(entry.file), false);
+		await onOpenEntryWorkDir(entry);
+	};
 
 	// The native chooser can reload this page or reconnect the current one.
 	useEffect(() => {
@@ -5927,7 +5931,7 @@ export default function PersistentDrawerLeft() {
 				workspaceError={workspaceChangeError}
 				onOpenExternalProject={() => void changeWorkspace('choose', true)}
 				{...homeNavigation}
-				onOpenProject={entry => void enterFileWorkspace(path.dirname(entry.file))}
+				onOpenProject={entry => void enterProject(entry)}
 				onRunProject={entry => {
 					const root = path.dirname(entry.file);
 					setSplitAgentKey(undefined);
@@ -5983,7 +5987,7 @@ export default function PersistentDrawerLeft() {
 							setLeftDockTab('tools');
 							void loadEntries();
 						}}>{t('menu.entries')}</MenuItem>
-						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterFileWorkspace(path.dirname(entry.file)); }}>{entry.name}</MenuItem>)}
+						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterProject(entry); }}>{entry.name}</MenuItem>)}
 					</Menu>
 					<button title={t('shell.configure')} onClick={openLLMConfig}><LuSettings2 /><span>{t('shell.configure')}</span></button>
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
