@@ -1696,14 +1696,16 @@ setupEventHandlers = function() -- 916
 			end -- 988
 			allEntries.importRestoreIDE = false -- 989
 			allClear() -- 990
-			return enterEntryAsync({ -- 991
-				entryName = Path:getName(project.root), -- 991
-				fileName = project.file, -- 991
-				workDir = project.root, -- 991
-				projectRoot = project.root, -- 991
-				projectKind = project.kind, -- 991
-				runKind = "project" -- 991
-			}) -- 991
+			return thread(function() -- 991
+				return enterEntryAsync({ -- 991
+					entryName = Path:getName(project.root), -- 991
+					fileName = project.file, -- 991
+					workDir = project.root, -- 991
+					projectRoot = project.root, -- 991
+					projectKind = project.kind, -- 991
+					runKind = "project" -- 991
+				}) -- 991
+			end) -- 991
 		end)) -- 981
 	end) -- 980
 	_with_0:gslot("RepositoryImportDone", function() -- 992

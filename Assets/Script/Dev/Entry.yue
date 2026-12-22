@@ -988,7 +988,7 @@ setupEventHandlers = ->
 				return Log "Warn", "No runnable project entry was found. Build the project before running." unless project
 				allEntries.importRestoreIDE = false
 				allClear!
-				enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
+				thread -> enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
 		\gslot "RepositoryImportDone", ->
 			Director.systemScheduler\schedule once ->
 				stop!
