@@ -35,386 +35,406 @@ local safeJsonDecode = ____Utils.safeJsonDecode -- 8
 local safeJsonEncode = ____Utils.safeJsonEncode -- 8
 local ____GodotBuild = require("Agent.Tool.GodotBuild") -- 10
 local findGodotProject = ____GodotBuild.findGodotProject -- 10
-____exports.COMMAND_VISION_DIR = ".agent/vision" -- 27
-local PREVIEW_ENTRY_EXTENSIONS = { -- 29
-	"", -- 29
-	"lua", -- 29
-	"ts", -- 29
-	"tsx", -- 29
-	"yue", -- 29
-	"tl", -- 29
-	"xml" -- 29
-} -- 29
+local ____BinaryMetadata = require("Agent.Tool.BinaryMetadata") -- 11
+local readBinaryResourceMetadata = ____BinaryMetadata.readBinaryResourceMetadata -- 11
+____exports.COMMAND_VISION_DIR = ".agent/vision" -- 30
+local PREVIEW_ENTRY_EXTENSIONS = { -- 32
+	"", -- 32
+	"lua", -- 32
+	"ts", -- 32
+	"tsx", -- 32
+	"yue", -- 32
+	"tl", -- 32
+	"xml" -- 32
+} -- 32
 --- Captures kept per project; oldest files roll out first.
-____exports.COMMAND_VISION_MAX_FILES = 60 -- 38
+____exports.COMMAND_VISION_MAX_FILES = 60 -- 41
 --- Keep only the newest COMMAND_VISION_MAX_FILES capture files. Only files
 -- named like <timestamp>-<random>.png (this feature's own output) are ever
 -- removed; user-placed images in the same directory are untouched. Delete
 -- failures are ignored: pruning must never break a capture.
-function ____exports.pruneVisionCaptures(dir, keep) -- 46
-	if keep == nil then -- 46
-		keep = ____exports.COMMAND_VISION_MAX_FILES -- 46
-	end -- 46
-	if not Content:exist(dir) then -- 46
-		return -- 47
-	end -- 47
-	local names = {} -- 48
-	for ____, file in ipairs(Content:getFiles(dir)) do -- 49
-		if (string.match(file, "^%d+%-%d+%.png$")) ~= nil then -- 49
-			names[#names + 1] = file -- 50
-		end -- 50
+function ____exports.pruneVisionCaptures(dir, keep) -- 49
+	if keep == nil then -- 49
+		keep = ____exports.COMMAND_VISION_MAX_FILES -- 49
+	end -- 49
+	if not Content:exist(dir) then -- 49
+		return -- 50
 	end -- 50
-	if #names <= keep then -- 50
-		return -- 52
-	end -- 52
-	__TS__ArraySort( -- 54
-		names, -- 54
-		function(____, a, b) return a < b and 1 or (a > b and -1 or 0) end -- 54
-	) -- 54
-	do -- 54
-		local i = keep -- 55
-		while i < #names do -- 55
-			Content:remove(Path(dir, names[i + 1])) -- 56
-			i = i + 1 -- 55
-		end -- 55
+	local names = {} -- 51
+	for ____, file in ipairs(Content:getFiles(dir)) do -- 52
+		if (string.match(file, "^%d+%-%d+%.png$")) ~= nil then -- 52
+			names[#names + 1] = file -- 53
+		end -- 53
+	end -- 53
+	if #names <= keep then -- 53
+		return -- 55
 	end -- 55
-end -- 46
+	__TS__ArraySort( -- 57
+		names, -- 57
+		function(____, a, b) return a < b and 1 or (a > b and -1 or 0) end -- 57
+	) -- 57
+	do -- 57
+		local i = keep -- 58
+		while i < #names do -- 58
+			Content:remove(Path(dir, names[i + 1])) -- 59
+			i = i + 1 -- 58
+		end -- 58
+	end -- 58
+end -- 49
 --- The previewGame function injected into execute_command's Lua sandbox.
 -- It owns the game exclusively, captures 1-3 frames at the requested
 -- seconds after runtime readiness, saves them under .agent/vision in the project
 -- and returns the project-relative paths. Runs synchronously on the
 -- command coroutine; frame callbacks are awaited with sleep() polling.
-function ____exports.createPreviewGameInjection(req, entry) -- 67
-	return function(opts) -- 76
-		local o = type(opts) == "table" and opts or ({}) -- 77
-		local file = type(o.entry) == "string" and __TS__StringTrim(o.entry) ~= "" and __TS__StringTrim(o.entry) or "init.lua" -- 78
-		local function complete(result) -- 79
-			local encoded = safeJsonEncode(result) -- 80
-			if encoded then -- 80
-				req.print(encoded) -- 81
-			end -- 81
-			local ____opt_0 = req.onResult -- 81
-			if ____opt_0 ~= nil then -- 81
-				____opt_0(result) -- 82
-			end -- 82
-			return result -- 83
-		end -- 79
-		local requestedTimes = o.captureAtSeconds -- 85
-		if requestedTimes ~= nil and not __TS__ArrayIsArray(requestedTimes) then -- 85
-			return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 87
-		end -- 87
-		local rawTimes = requestedTimes or ({0.5}) -- 89
-		local times = {} -- 90
-		for ____, value in ipairs(rawTimes) do -- 91
-			if type(value) ~= "number" or not __TS__NumberIsFinite(value) then -- 91
-				return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 93
-			end -- 93
-			times[#times + 1] = value -- 95
-		end -- 95
-		local sourceExt = string.lower(Path:getExt(file)) -- 97
-		if not isValidWorkspacePath(file) or __TS__ArrayIndexOf(PREVIEW_ENTRY_EXTENSIONS, sourceExt) < 0 then -- 97
-			return complete({success = false, message = "previewGame entry must be a built project-relative Lua, TypeScript, YueScript, Teal, or XML entry"}) -- 99
-		end -- 99
-		if #times < 1 or #times > 3 or __TS__ArraySome( -- 99
-			times, -- 101
-			function(____, t, i) return t < 0 or t > 10 or i > 0 and t <= times[i] end -- 101
-		) then -- 101
-			return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 102
+function ____exports.createPreviewGameInjection(req, entry) -- 70
+	return function(opts) -- 79
+		local o = type(opts) == "table" and opts or ({}) -- 80
+		local file = type(o.entry) == "string" and __TS__StringTrim(o.entry) ~= "" and __TS__StringTrim(o.entry) or "init.lua" -- 81
+		local function complete(result) -- 82
+			local encoded = safeJsonEncode(result) -- 83
+			if encoded then -- 83
+				req.print(encoded) -- 84
+			end -- 84
+			local ____opt_0 = req.onResult -- 84
+			if ____opt_0 ~= nil then -- 84
+				____opt_0(result) -- 85
+			end -- 85
+			return result -- 86
+		end -- 82
+		local requestedTimes = o.captureAtSeconds -- 88
+		if requestedTimes ~= nil and not __TS__ArrayIsArray(requestedTimes) then -- 88
+			return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 90
+		end -- 90
+		local rawTimes = requestedTimes or ({0.5}) -- 92
+		local times = {} -- 93
+		for ____, value in ipairs(rawTimes) do -- 94
+			if type(value) ~= "number" or not __TS__NumberIsFinite(value) then -- 94
+				return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 96
+			end -- 96
+			times[#times + 1] = value -- 98
+		end -- 98
+		local sourceExt = string.lower(Path:getExt(file)) -- 100
+		if not isValidWorkspacePath(file) or __TS__ArrayIndexOf(PREVIEW_ENTRY_EXTENSIONS, sourceExt) < 0 then -- 100
+			return complete({success = false, message = "previewGame entry must be a built project-relative Lua, TypeScript, YueScript, Teal, or XML entry"}) -- 102
 		end -- 102
-		local full = Path:replaceExt( -- 104
-			Path(req.workDir, file), -- 104
-			"lua" -- 104
-		) -- 104
-		if not Content:exist(full) then -- 104
-			return complete({success = false, message = "Build the entry before previewGame; generated Lua was not found at " .. full}) -- 106
-		end -- 106
-		if type(_studio_agent_tool_begin) == "function" then -- 106
-			local reserveCapture = req.reserveCapture -- 109
-			local reservation = reserveCapture and reserveCapture(#times) or nil -- 110
-			if reservation and not reservation.success then -- 110
-				return complete({success = false, message = reservation.message or "Vision capture budget exhausted", visionBudget = reservation.budget}) -- 111
-			end -- 111
-			local requestId -- 112
-			local active = false -- 112
-			local function cancel() -- 113
-				if active and requestId then -- 113
-					active = false -- 113
-					if _studio_agent_tool_cancel ~= nil then -- 113
-						_studio_agent_tool_cancel(requestId) -- 113
-					end -- 113
-				end -- 113
-			end -- 113
-			local ____opt_4 = req.registerCleanup -- 113
-			if ____opt_4 ~= nil then -- 113
-				____opt_4(cancel) -- 114
+		if #times < 1 or #times > 3 or __TS__ArraySome( -- 102
+			times, -- 104
+			function(____, t, i) return t < 0 or t > 10 or i > 0 and t <= times[i] end -- 104
+		) then -- 104
+			return complete({success = false, message = "captureAtSeconds needs 1-3 increasing times between 0 and 10"}) -- 105
+		end -- 105
+		local full = Path:replaceExt( -- 107
+			Path(req.workDir, file), -- 107
+			"lua" -- 107
+		) -- 107
+		if not Content:exist(full) then -- 107
+			return complete({success = false, message = "Build the entry before previewGame; generated Lua was not found at " .. full}) -- 109
+		end -- 109
+		if type(_studio_agent_tool_begin) == "function" then -- 109
+			local reserveCapture = req.reserveCapture -- 112
+			local reservation = reserveCapture and reserveCapture(#times) or nil -- 113
+			if reservation and not reservation.success then -- 113
+				return complete({success = false, message = reservation.message or "Vision capture budget exhausted", visionBudget = reservation.budget}) -- 114
 			end -- 114
-			local result = {success = false, message = "Studio Agent Player preview did not complete", visionBudget = reservation and reservation.budget} -- 115
-			do -- 115
-				local function ____catch(____error) -- 115
-					cancel() -- 138
-					result = { -- 138
-						success = false, -- 138
-						message = tostring(____error), -- 138
-						visionBudget = reservation and reservation.budget -- 138
-					} -- 138
-				end -- 138
-				local ____try, ____hasReturned = pcall(function() -- 138
-					local options = safeJsonEncode({entry = file, captureAtSeconds = times}) -- 117
-					if not options then -- 117
-						error("failed to encode Studio Agent preview options") -- 118
-					end -- 118
-					requestId = _studio_agent_tool_begin("preview-game", full, options, req.workDir) -- 119
-					active = true -- 120
-					local deadline = App.runningTime + PREVIEW_GAME_TIMEOUT_SECONDS -- 121
-					local answer -- 122
-					while not answer do -- 122
-						local ____opt_8 = req.isCancelled -- 122
-						if (____opt_8 and ____opt_8()) == true then -- 122
-							error("previewGame cancelled") -- 124
-						end -- 124
-						if App.runningTime >= deadline then -- 124
-							error("previewGame timed out") -- 125
-						end -- 125
-						answer = _studio_agent_tool_poll and _studio_agent_tool_poll(requestId) -- 126
-						if not answer then -- 126
-							sleep() -- 127
+			local requestId -- 115
+			local active = false -- 115
+			local function cancel() -- 116
+				if active and requestId then -- 116
+					active = false -- 116
+					if _studio_agent_tool_cancel ~= nil then -- 116
+						_studio_agent_tool_cancel(requestId) -- 116
+					end -- 116
+				end -- 116
+			end -- 116
+			local ____opt_4 = req.registerCleanup -- 116
+			if ____opt_4 ~= nil then -- 116
+				____opt_4(cancel) -- 117
+			end -- 117
+			local result = {success = false, message = "Studio Agent Player preview did not complete", visionBudget = reservation and reservation.budget} -- 118
+			do -- 118
+				local function ____catch(____error) -- 118
+					cancel() -- 141
+					result = { -- 141
+						success = false, -- 141
+						message = tostring(____error), -- 141
+						visionBudget = reservation and reservation.budget -- 141
+					} -- 141
+				end -- 141
+				local ____try, ____hasReturned = pcall(function() -- 141
+					local options = safeJsonEncode({entry = file, captureAtSeconds = times}) -- 120
+					if not options then -- 120
+						error("failed to encode Studio Agent preview options") -- 121
+					end -- 121
+					requestId = _studio_agent_tool_begin("preview-game", full, options, req.workDir) -- 122
+					active = true -- 123
+					local deadline = App.runningTime + PREVIEW_GAME_TIMEOUT_SECONDS -- 124
+					local answer -- 125
+					while not answer do -- 125
+						local ____opt_8 = req.isCancelled -- 125
+						if (____opt_8 and ____opt_8()) == true then -- 125
+							error("previewGame cancelled") -- 127
 						end -- 127
-					end -- 127
-					active = false -- 129
-					if not answer.success then -- 129
-						error(answer.message or "Studio Agent Player preview failed") -- 130
+						if App.runningTime >= deadline then -- 127
+							error("previewGame timed out") -- 128
+						end -- 128
+						answer = _studio_agent_tool_poll and _studio_agent_tool_poll(requestId) -- 129
+						if not answer then -- 129
+							sleep() -- 130
+						end -- 130
 					end -- 130
-					local decoded = safeJsonDecode(answer.resultJSON or "") -- 131
-					local value = decoded -- 132
-					if not value or value.success ~= true or not __TS__ArrayIsArray(value.files) or not __TS__ArrayIsArray(value.frames) or #value.files ~= #times or #value.frames ~= #times or __TS__ArraySome( -- 132
-						value.files, -- 135
-						function(____, path) return type(path) ~= "string" or not __TS__StringStartsWith(path, ____exports.COMMAND_VISION_DIR .. "/") end -- 135
-					) then -- 135
-						error("Invalid Studio Agent Player preview result") -- 135
-					end -- 135
-					result = {success = true, files = value.files, frames = value.frames, visionBudget = reservation and reservation.budget} -- 136
-					____exports.pruneVisionCaptures(Path(req.workDir, ".agent", "vision")) -- 137
-				end) -- 137
-				if not ____try then -- 137
-					____catch(____hasReturned) -- 137
-				end -- 137
-				do -- 137
-					local ____opt_16 = req.registerCleanup -- 137
-					if ____opt_16 ~= nil then -- 137
-						____opt_16(nil) -- 139
-					end -- 139
-				end -- 139
-			end -- 139
-			return complete(result) -- 140
-		end -- 140
-		if Director.beginGameCapture == nil or Director.captureGameAsync == nil or Director.endGameCapture == nil then -- 140
-			return complete({success = false, message = "This engine build does not support game capture; update Dora SSR"}) -- 143
+					active = false -- 132
+					if not answer.success then -- 132
+						error(answer.message or "Studio Agent Player preview failed") -- 133
+					end -- 133
+					local decoded = safeJsonDecode(answer.resultJSON or "") -- 134
+					local value = decoded -- 135
+					if not value or value.success ~= true or not __TS__ArrayIsArray(value.files) or not __TS__ArrayIsArray(value.frames) or #value.files ~= #times or #value.frames ~= #times or __TS__ArraySome( -- 135
+						value.files, -- 138
+						function(____, path) return type(path) ~= "string" or not __TS__StringStartsWith(path, ____exports.COMMAND_VISION_DIR .. "/") end -- 138
+					) then -- 138
+						error("Invalid Studio Agent Player preview result") -- 138
+					end -- 138
+					result = {success = true, files = value.files, frames = value.frames, visionBudget = reservation and reservation.budget} -- 139
+					____exports.pruneVisionCaptures(Path(req.workDir, ".agent", "vision")) -- 140
+				end) -- 140
+				if not ____try then -- 140
+					____catch(____hasReturned) -- 140
+				end -- 140
+				do -- 140
+					local ____opt_16 = req.registerCleanup -- 140
+					if ____opt_16 ~= nil then -- 140
+						____opt_16(nil) -- 142
+					end -- 142
+				end -- 142
+			end -- 142
+			return complete(result) -- 143
 		end -- 143
-		local visionDir = Path(req.workDir, ".agent", "vision") -- 145
-		if not ensureDirPath(visionDir) then -- 145
-			return complete({success = false, message = "failed to create the .agent/vision directory"}) -- 147
-		end -- 147
-		local reserveCapture = req.reserveCapture -- 151
-		local function cancelled() -- 152
-			local ____opt_18 = req.isCancelled -- 152
-			return (____opt_18 and ____opt_18()) == true -- 152
-		end -- 152
-		local start = 0 -- 153
-		local scope = false -- 154
-		local leased = false -- 155
-		local reservation -- 156
-		local ____opt_20 = req.registerCleanup -- 156
-		if ____opt_20 ~= nil then -- 156
-			____opt_20(function() -- 157
-				if scope then -- 157
-					scope = false -- 158
-					Director:endGameCapture() -- 158
-				end -- 158
-				if leased then -- 158
-					leased = false -- 160
-					local message = releaseEntryLease(req.operationId, entry) -- 161
-					if message ~= nil then -- 161
-						error(message) -- 162
-					end -- 162
-				end -- 162
-			end) -- 157
-		end -- 157
-		local files = {} -- 165
-		local frames = {} -- 166
-		local monitor -- 167
-		local result = {success = false, message = "previewGame did not complete"} -- 168
-		local function check() -- 169
-			if cancelled() then -- 169
-				error("previewGame cancelled") -- 170
-			end -- 170
-			if not ownsEntryLease(req.operationId, entry) then -- 170
-				error("The preview entry was stopped or replaced before capture completed") -- 171
-			end -- 171
-			if App.runningTime - start > PREVIEW_GAME_TIMEOUT_SECONDS then -- 171
-				error("previewGame timed out") -- 172
-			end -- 172
-			if monitor ~= nil then -- 172
-				local ok, message = monitor() -- 174
-				if not ok then -- 174
-					error(message or "Game failed during preview") -- 175
-				end -- 175
+		if Director.beginGameCapture == nil or Director.captureGameAsync == nil or Director.endGameCapture == nil then -- 143
+			return complete({success = false, message = "This engine build does not support game capture; update Dora SSR"}) -- 146
+		end -- 146
+		local visionDir = Path(req.workDir, ".agent", "vision") -- 148
+		if not ensureDirPath(visionDir) then -- 148
+			return complete({success = false, message = "failed to create the .agent/vision directory"}) -- 150
+		end -- 150
+		local reserveCapture = req.reserveCapture -- 154
+		local function cancelled() -- 155
+			local ____opt_18 = req.isCancelled -- 155
+			return (____opt_18 and ____opt_18()) == true -- 155
+		end -- 155
+		local start = 0 -- 156
+		local scope = false -- 157
+		local leased = false -- 158
+		local reservation -- 159
+		local ____opt_20 = req.registerCleanup -- 159
+		if ____opt_20 ~= nil then -- 159
+			____opt_20(function() -- 160
+				if scope then -- 160
+					scope = false -- 161
+					Director:endGameCapture() -- 161
+				end -- 161
+				if leased then -- 161
+					leased = false -- 163
+					local message = releaseEntryLease(req.operationId, entry) -- 164
+					if message ~= nil then -- 164
+						error(message) -- 165
+					end -- 165
+				end -- 165
+			end) -- 160
+		end -- 160
+		local files = {} -- 168
+		local frames = {} -- 169
+		local monitor -- 170
+		local result = {success = false, message = "previewGame did not complete"} -- 171
+		local function check() -- 172
+			if cancelled() then -- 172
+				error("previewGame cancelled") -- 173
+			end -- 173
+			if not ownsEntryLease(req.operationId, entry) then -- 173
+				error("The preview entry was stopped or replaced before capture completed") -- 174
+			end -- 174
+			if App.runningTime - start > PREVIEW_GAME_TIMEOUT_SECONDS then -- 174
+				error("previewGame timed out") -- 175
 			end -- 175
-		end -- 169
-		do -- 169
-			local function ____catch(e) -- 169
-				result = { -- 263
-					success = false, -- 263
-					files = files, -- 263
-					frames = frames, -- 263
-					message = tostring(e), -- 263
-					visionBudget = reservation and reservation.budget -- 263
-				} -- 263
-			end -- 263
-			local ____try, ____hasReturned = pcall(function() -- 263
-				acquireEntryLease(req.operationId, entry, cancelled) -- 179
-				leased = true -- 180
-				reservation = reserveCapture and reserveCapture(#times) -- 181
-				if reservation and not reservation.success then -- 181
-					error(reservation.message or "Vision capture budget exhausted") -- 182
-				end -- 182
-				start = App.runningTime -- 183
-				entry.allClear() -- 184
-				scope = Director:beginGameCapture() -- 185
-				if not scope then -- 185
-					error("Game capture is unavailable or busy") -- 186
-				end -- 186
-				local objects = DoraObject.count -- 187
-				local refs = DoraObject.luaRefCount -- 188
-				recordEntryLeaseRun(req.operationId, entry) -- 189
-				local previousHook, previousMask, previousCount = debug.gethook() -- 190
-				do -- 190
-					local ____try, ____error = pcall(function() -- 190
-						debug.sethook( -- 192
-							function() -- 192
-								if cancelled() then -- 192
-									error("previewGame cancelled during startup") -- 193
-								end -- 193
-								if App.elapsedTime >= Config.AGENT_LIMITS.executeCommandFrameTimeoutSeconds then -- 193
-									error("previewGame startup exceeded the game frame time budget") -- 194
-								end -- 194
-								if App.runningTime - start > PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS then -- 194
-									error("previewGame startup exceeded the startup time budget") -- 195
-								end -- 195
-								if DoraObject.count - objects > Config.AGENT_LIMITS.executeCommandMaxObjectGrowth or DoraObject.luaRefCount - refs > Config.AGENT_LIMITS.executeCommandMaxLuaRefGrowth then -- 195
-									error("previewGame startup exceeded the game object budget") -- 196
+			if monitor ~= nil then -- 175
+				local ok, message = monitor() -- 177
+				if not ok then -- 177
+					error(message or "Game failed during preview") -- 178
+				end -- 178
+			end -- 178
+		end -- 172
+		do -- 172
+			local function ____catch(e) -- 172
+				result = { -- 271
+					success = false, -- 271
+					files = files, -- 271
+					frames = frames, -- 271
+					message = tostring(e), -- 271
+					visionBudget = reservation and reservation.budget -- 271
+				} -- 271
+			end -- 271
+			local ____try, ____hasReturned = pcall(function() -- 271
+				acquireEntryLease(req.operationId, entry, cancelled) -- 182
+				leased = true -- 183
+				reservation = reserveCapture and reserveCapture(#times) -- 184
+				if reservation and not reservation.success then -- 184
+					error(reservation.message or "Vision capture budget exhausted") -- 185
+				end -- 185
+				start = App.runningTime -- 186
+				entry.allClear() -- 187
+				scope = Director:beginGameCapture() -- 188
+				if not scope then -- 188
+					error("Game capture is unavailable or busy") -- 189
+				end -- 189
+				local objects = DoraObject.count -- 190
+				local refs = DoraObject.luaRefCount -- 191
+				recordEntryLeaseRun(req.operationId, entry) -- 192
+				local previousHook, previousMask, previousCount = debug.gethook() -- 193
+				do -- 193
+					local ____try, ____error = pcall(function() -- 193
+						debug.sethook( -- 195
+							function() -- 195
+								if cancelled() then -- 195
+									error("previewGame cancelled during startup") -- 196
 								end -- 196
-							end, -- 192
-							"", -- 197
-							Config.AGENT_LIMITS.executeCommandHookInstructionCount -- 197
-						) -- 197
-						local ok, message = entry.enterEntryAsync({ -- 198
-							entryName = Path:getName(full), -- 199
-							fileName = Path:replaceExt(full, ""), -- 200
-							workDir = req.workDir, -- 201
-							projectRoot = req.workDir, -- 202
-							runKind = "agent_test" -- 203
-						}) -- 203
-						if not ok then -- 203
-							error(message or "Game entry failed") -- 205
-						end -- 205
-					end) -- 205
-					do -- 205
-						if previousHook ~= nil and previousMask ~= nil and previousCount ~= nil then -- 205
-							debug.sethook(previousHook, previousMask, previousCount) -- 208
-						else -- 208
-							debug.sethook() -- 210
-						end -- 210
-					end -- 210
-					if not ____try then -- 210
-						error(____error, 0) -- 210
-					end -- 210
-				end -- 210
-				local transition = require("Script.Dev.RunTransition") -- 213
-				local runId = entry.getCurrentEntryStatus().runId -- 217
-				if runId == nil then -- 217
-					error("previewGame entry has no run identity") -- 218
-				end -- 218
-				local ready, startupError, checkRun = transition.waitForFrameAsync( -- 219
-					entry, -- 219
-					runId, -- 219
-					findGodotProject(req.workDir, full) ~= nil, -- 220
-					function() -- 220
-						check() -- 221
-						if App.runningTime - start > PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS then -- 221
-							error("previewGame startup exceeded the startup time budget") -- 222
-						end -- 222
-					end -- 220
-				) -- 220
-				if not ready then -- 220
-					error(startupError or "Game did not produce its first frame") -- 224
-				end -- 224
-				monitor = checkRun -- 225
-				local started = App.runningTime -- 226
-				for ____, time in ipairs(times) do -- 227
-					while App.runningTime - started < time do -- 227
-						check() -- 229
-						sleep() -- 230
-					end -- 230
-					check() -- 232
-					local assetId = createOperationId() -- 233
-					local absPath = Path(visionDir, assetId .. ".png") -- 234
-					local done = false -- 235
-					local saved = false -- 236
-					local capturedAt = 0 -- 237
-					local width = 0 -- 238
-					local height = 0 -- 239
-					if not Director:captureGameAsync( -- 239
-						absPath, -- 240
-						function(success, frameTime, sourceSize) -- 240
-							saved = success -- 241
-							capturedAt = frameTime -- 242
-							width = sourceSize.width -- 243
-							height = sourceSize.height -- 244
-							done = true -- 245
-						end -- 240
-					) then -- 240
-						error("Capture request was rejected") -- 246
-					end -- 246
-					while not done do -- 246
-						check() -- 248
-						sleep() -- 249
+								if App.elapsedTime >= Config.AGENT_LIMITS.executeCommandFrameTimeoutSeconds then -- 196
+									error("previewGame startup exceeded the game frame time budget") -- 197
+								end -- 197
+								if App.runningTime - start > PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS then -- 197
+									error("previewGame startup exceeded the startup time budget") -- 198
+								end -- 198
+								if DoraObject.count - objects > Config.AGENT_LIMITS.executeCommandMaxObjectGrowth or DoraObject.luaRefCount - refs > Config.AGENT_LIMITS.executeCommandMaxLuaRefGrowth then -- 198
+									error("previewGame startup exceeded the game object budget") -- 199
+								end -- 199
+							end, -- 195
+							"", -- 200
+							Config.AGENT_LIMITS.executeCommandHookInstructionCount -- 200
+						) -- 200
+						local ok, message = entry.enterEntryAsync({ -- 201
+							entryName = Path:getName(full), -- 202
+							fileName = Path:replaceExt(full, ""), -- 203
+							workDir = req.workDir, -- 204
+							projectRoot = req.workDir, -- 205
+							runKind = "agent_test" -- 206
+						}) -- 206
+						if not ok then -- 206
+							error(message or "Game entry failed") -- 208
+						end -- 208
+					end) -- 208
+					do -- 208
+						if previousHook ~= nil and previousMask ~= nil and previousCount ~= nil then -- 208
+							debug.sethook(previousHook, previousMask, previousCount) -- 211
+						else -- 211
+							debug.sethook() -- 213
+						end -- 213
+					end -- 213
+					if not ____try then -- 213
+						error(____error, 0) -- 213
+					end -- 213
+				end -- 213
+				local transition = require("Script.Dev.RunTransition") -- 216
+				local runId = entry.getCurrentEntryStatus().runId -- 220
+				if runId == nil then -- 220
+					error("previewGame entry has no run identity") -- 221
+				end -- 221
+				local ready, startupError, checkRun = transition.waitForFrameAsync( -- 222
+					entry, -- 222
+					runId, -- 222
+					findGodotProject(req.workDir, full) ~= nil, -- 223
+					function() -- 223
+						check() -- 224
+						if App.runningTime - start > PREVIEW_GAME_STARTUP_TIMEOUT_SECONDS then -- 224
+							error("previewGame startup exceeded the startup time budget") -- 225
+						end -- 225
+					end -- 223
+				) -- 223
+				if not ready then -- 223
+					error(startupError or "Game did not produce its first frame") -- 227
+				end -- 227
+				monitor = checkRun -- 228
+				local started = App.runningTime -- 229
+				for ____, time in ipairs(times) do -- 230
+					while App.runningTime - started < time do -- 230
+						check() -- 232
+						sleep() -- 233
+					end -- 233
+					check() -- 235
+					local assetId = createOperationId() -- 236
+					local absPath = Path(visionDir, assetId .. ".png") -- 237
+					local done = false -- 238
+					local saved = false -- 239
+					local capturedAt = 0 -- 240
+					local bufferWidth = 0 -- 241
+					local bufferHeight = 0 -- 242
+					if not Director:captureGameAsync( -- 242
+						absPath, -- 243
+						function(success, frameTime, sourceSize) -- 243
+							saved = success -- 244
+							capturedAt = frameTime -- 245
+							bufferWidth = sourceSize.width -- 246
+							bufferHeight = sourceSize.height -- 247
+							done = true -- 248
+						end -- 243
+					) then -- 243
+						error("Capture request was rejected") -- 249
 					end -- 249
-					check() -- 251
-					if not saved then -- 251
-						error("Game capture could not be saved") -- 252
+					while not done do -- 249
+						check() -- 251
+						sleep() -- 252
 					end -- 252
-					local relative = ((____exports.COMMAND_VISION_DIR .. "/") .. assetId) .. ".png" -- 253
-					files[#files + 1] = relative -- 254
-					frames[#frames + 1] = {path = relative, width = width, height = height, elapsedSeconds = capturedAt - started} -- 255
-				end -- 255
-				____exports.pruneVisionCaptures(visionDir) -- 257
-				local cleanupError = releaseEntryLease(req.operationId, entry) -- 258
-				leased = false -- 259
-				if cleanupError then -- 259
-					error(cleanupError) -- 260
-				end -- 260
-				result = {success = true, files = files, frames = frames, visionBudget = reservation and reservation.budget} -- 261
-			end) -- 261
-			if not ____try then -- 261
-				____catch(____hasReturned) -- 261
-			end -- 261
-			do -- 261
-				if scope then -- 261
-					Director:endGameCapture() -- 265
-				end -- 265
-				if leased then -- 265
-					local cleanupError = releaseEntryLease(req.operationId, entry) -- 267
-					if cleanupError ~= nil then -- 267
-						result = __TS__ObjectAssign({}, result, {success = false, files = files, frames = frames, message = result.success and cleanupError or ((result.message or "previewGame failed") .. "; ") .. cleanupError}) -- 269
-					end -- 269
-				end -- 269
+					check() -- 254
+					if not saved then -- 254
+						error("Game capture could not be saved") -- 255
+					end -- 255
+					local size = Content:getAttr(absPath) -- 256
+					local ____temp_24 -- 257
+					if size == nil then -- 257
+						____temp_24 = nil -- 257
+					else -- 257
+						____temp_24 = readBinaryResourceMetadata(absPath, size).metadata -- 257
+					end -- 257
+					local metadata = ____temp_24 -- 257
+					if (metadata and metadata.format) ~= "png" or metadata.width == nil or metadata.height == nil then -- 257
+						error("Game capture PNG dimensions could not be read") -- 259
+					end -- 259
+					local relative = ((____exports.COMMAND_VISION_DIR .. "/") .. assetId) .. ".png" -- 261
+					files[#files + 1] = relative -- 262
+					frames[#frames + 1] = { -- 263
+						path = relative, -- 263
+						width = metadata.width, -- 263
+						height = metadata.height, -- 263
+						bufferWidth = bufferWidth, -- 263
+						bufferHeight = bufferHeight, -- 263
+						elapsedSeconds = capturedAt - started -- 263
+					} -- 263
+				end -- 263
+				____exports.pruneVisionCaptures(visionDir) -- 265
+				local cleanupError = releaseEntryLease(req.operationId, entry) -- 266
+				leased = false -- 267
+				if cleanupError then -- 267
+					error(cleanupError) -- 268
+				end -- 268
+				result = {success = true, files = files, frames = frames, visionBudget = reservation and reservation.budget} -- 269
+			end) -- 269
+			if not ____try then -- 269
+				____catch(____hasReturned) -- 269
 			end -- 269
-		end -- 269
-		local ____opt_28 = req.registerCleanup -- 269
-		if ____opt_28 ~= nil then -- 269
-			____opt_28(nil) -- 274
-		end -- 274
-		return complete(result) -- 275
-	end -- 76
-end -- 67
-return ____exports -- 67
+			do -- 269
+				if scope then -- 269
+					Director:endGameCapture() -- 273
+				end -- 273
+				if leased then -- 273
+					local cleanupError = releaseEntryLease(req.operationId, entry) -- 275
+					if cleanupError ~= nil then -- 275
+						result = __TS__ObjectAssign({}, result, {success = false, files = files, frames = frames, message = result.success and cleanupError or ((result.message or "previewGame failed") .. "; ") .. cleanupError}) -- 277
+					end -- 277
+				end -- 277
+			end -- 277
+		end -- 277
+		local ____opt_31 = req.registerCleanup -- 277
+		if ____opt_31 ~= nil then -- 277
+			____opt_31(nil) -- 282
+		end -- 282
+		return complete(result) -- 283
+	end -- 79
+end -- 70
+return ____exports -- 70

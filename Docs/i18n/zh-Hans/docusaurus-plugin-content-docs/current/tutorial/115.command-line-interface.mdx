@@ -252,3 +252,5 @@ Dora cli rust upload Hello --run -p /path/to/rust-project
 ```
 
 `Hello` 必须是 Dora SSR 资源树中已经存在的目录。
+
+本地 `agent preview --json` 返回的 `frames[].width/height` 是 PNG 像素尺寸，`bufferWidth/bufferHeight` 是捕获时的源缓冲区尺寸。截帧最长边最多为 1280 像素。
