@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Button, CircularProgress, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { LuDownload, LuExternalLink, LuFolderOpen, LuRefreshCw } from 'react-icons/lu';
 import { useTranslation } from 'react-i18next';
 import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
@@ -18,18 +18,18 @@ export default function Community(props: Props) {
 	const [query, setQuery] = useState('');
 	const [versions, setVersions] = useState<Record<string, string>>({});
 	const [busy, setBusy] = useState('');
-	const [error, setError] = useState('');
+	const [error, setError] = useState<{id?: string; message: string}>();
 
 	const request = useCallback(async (action: 'list' | 'refresh' | 'install', id?: string, version?: string) => {
 		setBusy(id || action);
-		setError('');
+		setError(undefined);
 		try {
 			const result = await community(action, id, version);
 			if (!result.success) throw new Error(result.message || t('home.catalog.error'));
 			if (result.items) setItems(result.items);
 			if (result.targetPath) setItems(list => list.map(item => item.id === id ? { ...item, installedPath: result.targetPath } : item));
 		} catch (e) {
-			setError(String(e));
+			setError({id, message: e instanceof Error ? e.message : String(e)});
 		} finally {
 			setBusy('');
 		}
@@ -61,29 +61,32 @@ export default function Community(props: Props) {
 				</TextField>
 				<TextField size="small" label={t('home.catalog.search')} value={query} onChange={e => setQuery(e.target.value)} sx={{ flex: '1 1 180px' }} />
 			</Stack>
-			{busy && <LinearProgress />}
-			{error && <Alert severity="error">{error}</Alert>}
+			{(busy === 'list' || busy === 'refresh') && <LinearProgress />}
+			{error && !error.id && <Alert severity="error">{error.message}</Alert>}
 			{!busy && !error && !filtered.length && <Typography>{t('home.catalog.empty')}</Typography>}
 			<div className="home-grid">
 				{filtered.map(item => {
 					const release = item.versions.find(v => v.name === versions[item.id]) ?? item.versions[0];
 					const path = item.installedPath;
+					const installing = busy === item.id;
 					return <Stack component="article" key={item.id} gap={1} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
 						<img loading="lazy" alt="" src={item.banner ? addr(item.banner) : '/logo.svg'} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 6 }} />
 						<Typography component="h2" fontWeight={700}>{item.title[locale] || item.id}</Typography>
 						<Typography variant="body2" color="text.secondary" flex={1}>{item.description[locale]}</Typography>
 						<Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
 							<Button href={release.sources[0].url} target="_blank" rel="noopener noreferrer" startIcon={<LuExternalLink />}>{t('home.catalog.repo')}</Button>
-							{!path && item.versions.length > 1 && <TextField select size="small" label={t('home.catalog.version')} value={release.name}
+							{!path && item.versions.length > 1 && <TextField disabled={installing} select size="small" label={t('home.catalog.version')} value={release.name}
 								onChange={e => setVersions({...versions, [item.id]: e.target.value})}>
 								{item.versions.map(v => <MenuItem key={v.name} value={v.name}>{v.name}</MenuItem>)}
 							</TextField>}
-							<Button variant="outlined" sx={{ ml: 'auto' }} startIcon={path ? <LuFolderOpen /> : <LuDownload />}
-								disabled={!!busy || (!path && item.status === 'unavailable')}
+							<Button variant="outlined" sx={{ ml: 'auto' }} aria-busy={installing}
+								startIcon={installing ? <CircularProgress size={16} /> : path ? <LuFolderOpen /> : <LuDownload />}
+								disabled={!path && (!!busy || item.status === 'unavailable')}
 								onClick={() => path ? props.onOpen(path) : void request('install', item.id, release.name)}>
-								{t(path ? 'home.catalog.open' : 'home.catalog.install')}
+								{t(installing ? 'home.installing' : path ? 'home.catalog.open' : 'home.catalog.install')}
 							</Button>
 						</Stack>
+						{error?.id === item.id && <Alert severity="error">{error.message}</Alert>}
 					</Stack>;
 				})}
 			</div>
