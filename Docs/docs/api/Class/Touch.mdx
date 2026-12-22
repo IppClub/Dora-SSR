@@ -1,5 +1,7 @@
 # Touch
 
+`location` is in the receiving node’s local coordinates. `viewLocation` uses `View.size` with a lower-left origin. For HUD hit testing use `location`. To convert view coordinates to buffer pixels, multiply each axis by `App.bufferSize / View.size` on that axis.
+
 **Description:**
 
 &emsp;&emsp;Represents a touch input or mouse click event.
@@ -79,7 +81,7 @@ const location: Vec2
 
 **Description:**
 
-&emsp;&emsp;The location of the touch event in the current view's logical coordinate system.
+&emsp;&emsp;The location of the touch event in the lower-left-origin coordinate space defined by `View.size`.
 
 **Signature:**
 ```tl

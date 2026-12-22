@@ -235,3 +235,11 @@ Check:
 - `Dora cli build`, `run`, or `buildrun` was used with the narrowest useful scope.
 - In-engine behavior was verified for runtime semantics.
 - Service/proxy problems were separated from source problems.
+
+## Pure Lua HUDs
+
+Use `local` for Lua variables and function declarations. Dora rejects new globals and reports the assignment location when available.
+
+`Director.ui` uses a centered buffer-pixel space, with Y up. Move a HUD root to `(-App.bufferSize.width / 2, -App.bufferSize.height / 2)` for a bottom-left canvas. For a rectangle of height `h` at top inset `top`, use `App.bufferSize.height - top - h` as its bottom edge. Set label anchors explicitly. Recompute the layout on size changes.
+
+`App.visualSize` is the logical window size and can differ from `App.bufferSize` on HiDPI displays. For hit testing use `Touch.location` in the receiving node’s local space. `Touch.viewLocation` is measured in `View.size` from the bottom-left.

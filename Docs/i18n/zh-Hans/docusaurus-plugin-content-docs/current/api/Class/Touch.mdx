@@ -1,5 +1,7 @@
 # Touch
 
+`location` 使用接收节点的局部坐标。`viewLocation` 使用 `View.size`，原点在左下角。HUD 命中判断直接用 `location`。将视图坐标换算成缓冲区像素时，按轴乘以对应的 `App.bufferSize / View.size`。
+
 **描述：**
 
 &emsp;&emsp;记录触摸输入或鼠标点击事件信息的类。
@@ -79,7 +81,7 @@ const location: Vec2
 
 **描述：**
 
-&emsp;&emsp;触摸事件在当前视图逻辑坐标系中的位置。
+&emsp;&emsp;触摸事件在 `View.size` 定义的左下原点坐标系中的位置。
 
 **签名：**
 ```tl

@@ -782,3 +782,36 @@ centerNode\onAlignLayout (width, height) ->
 - 探索 Dora SSR 的其他功能模块，丰富您的游戏开发知识。
 
 &emsp;&emsp;希望本教程对您有所帮助，祝您在游戏开发之路上取得成功！
+
+## 手写 Lua HUD 坐标 {#manual-lua-hud-coordinates}
+
+窗口在高 DPI 下有两种尺寸。用 `App.visualSize` 表示窗口逻辑尺寸，用 `App.bufferSize` 表示缓冲区像素尺寸。下面将 `Director.ui` 的中心原点平移到左下角，并把面板固定在距左上角 24 个缓冲区像素处。
+
+Dora 的 Lua 项目禁止创建全局变量。变量和函数使用 `local`，需要共享的值通过模块表返回。
+
+```lua
+local D = require("Dora")
+local root = D.Node()
+root.anchor = D.Vec2(0, 0)
+root:addTo(D.Director.ui)
+local panel = D.DrawNode()
+panel:drawRect(D.Rect(0, 0, 300, 92), D.Color(0xff285275))
+panel:addTo(root)
+local label = D.Label("sarasa-mono-sc-regular", 22)
+label.anchor = D.Vec2(0.5, 0.5)
+label.position = D.Vec2(150, 46)
+label.text = "HUD"
+label:addTo(panel)
+
+local function layout()
+    local b = D.App.bufferSize
+    root.position = D.Vec2(-b.width / 2, -b.height / 2)
+    panel.position = D.Vec2(24, b.height - 24 - 92)
+end
+root:onAppChange(function(setting)
+    if setting == "Size" then layout() end
+end)
+layout()
+```
+
+按钮可使用与矩形同尺寸的 Node 接收触控。在按钮局部坐标里检查 `Touch.location`，无须额外乘 DPI。若必须使用 `Touch.viewLocation`，按轴乘以 `App.bufferSize / View.size` 得到缓冲区左下角坐标。
