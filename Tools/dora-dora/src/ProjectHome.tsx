@@ -124,7 +124,8 @@ export default function ProjectHome(props: ProjectHomeProps) {
 				</div>
 			</div>
 			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
-			{resume && <section className="home-resume" aria-label={t('home.continueDevelopment')}>
+			{resume && <section className="home-resume" aria-label={t('home.continueDevelopment')}
+				style={{ backgroundImage: `linear-gradient(90deg, #1a1d20 30%, transparent 80%), url("${defaultCovers.get(resume)}")` }}>
 				<Stack direction="row" gap={1.5} alignItems="center" sx={{ color: '#ffcd60', fontSize: 14, fontWeight: 700 }}>
 					<History sx={{ fontSize: 19 }} />{t('home.continueDevelopment')}
 				</Stack>

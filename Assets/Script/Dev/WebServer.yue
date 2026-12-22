@@ -3600,3 +3600,8 @@ HttpServer\postSchedule "/community", (req) ->
 	if action == "install"
 		return invalidArguments
 	return success: true, :items, message: data.message
+
+HttpServer\post "/browser-access", (req) ->
+	return success: false unless req.localAccess
+	import "Script.Dev.Entry" as Entry
+	return success: true, url: status.url, code: if req.body.reveal == true then Entry.getAuthCode! else nil

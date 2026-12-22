@@ -1000,6 +1000,8 @@ export downloadFile = (url, target) -> Director.systemScheduler\schedule once ->
 	}
 
 export enterEntryAsync = (entry) ->
+	if entry.runKind == "file" and entry.fileName == Path(Content.assetPath, "Script", "Tools", "RepositoryImporter")
+		allEntries.importRestoreIDE = oldRequire("Dev.ImportIDE").getNativeState! == "visible"
 	allEntries.runId += 1
 	launchRunId = allEntries.runId
 	isInEntry = false

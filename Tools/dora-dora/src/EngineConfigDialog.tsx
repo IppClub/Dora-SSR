@@ -536,6 +536,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 			fullWidth
 			maxWidth="md"
 			aria-labelledby="engine-config-title"
+			closeAfterTransition={false}
 			transitionDuration={0}
 			slotProps={{
 				transition: {appear: false, enter: false, exit: false},
