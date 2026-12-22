@@ -293,6 +293,8 @@ export class InputManager {
 	 * @returns The input node.
 	 */
 	getNode(): Node.Type;
+	/** Replaces an existing action trigger, retaining action handlers and restarting it only if active. */
+	setTrigger(contextName: string, actionName: string, trigger: Trigger): boolean;
 	/**
 	 * Gets the global event name for an action.
 	 * @param actionName The action name.

@@ -76,6 +76,13 @@ local record InputManager
 	-- @return (Node) The input node.
 	getNode: function(self: InputManager): Node.Type
 
+	-- Replaces an existing action trigger, retaining action handlers and restarting it only if active.
+	-- @param contextName (string) The context that owns the action.
+	-- @param actionName (string) The action to replace.
+	-- @param trigger (any) The new trigger.
+	-- @return (boolean) False if the context or action does not exist.
+	setTrigger: function(self: InputManager, contextName: string, actionName: string, trigger: any): boolean
+
 	-- Gets the global event name for an action.
 	-- @param actionName (string) The action name.
 	-- @return (string) The global event name.

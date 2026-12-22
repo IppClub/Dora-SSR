@@ -293,6 +293,8 @@ export class InputManager {
 	 * @returns 输入系统的场景节点。
 	 */
 	getNode(): Node.Type;
+	/** 替换已有动作的触发器，保留动作订阅；仅在上下文激活时启动新触发器。 */
+	setTrigger(contextName: string, actionName: string, trigger: Trigger): boolean;
 	/**
 	 * 获取动作对应的全局事件名。
 	 * @param actionName 动作名称。

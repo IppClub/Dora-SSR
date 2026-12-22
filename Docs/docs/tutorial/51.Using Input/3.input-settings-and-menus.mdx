@@ -1,0 +1,94 @@
+# Input Settings and Controller Menus
+
+`GameInput` adds optional single-player settings to `InputManager`. `GameMenu` provides vertical menu focus, repeat navigation, confirmation, back navigation and focus restoration. Both use the engine's existing input and file APIs.
+
+## Define default actions
+
+```ts
+import { ButtonName, Content, KeyName, Path } from "Dora";
+import { GameInput } from "GameInput";
+
+const input = new GameInput({
+  Play: {
+    Jump: {key: KeyName.Space, button: ButtonName.A},
+    Attack: {key: KeyName.J, button: ButtonName.X}
+  },
+  Menu: {
+    Up: {key: KeyName.Up, button: ButtonName.Up},
+    Down: {key: KeyName.Down, button: ButtonName.Down},
+    Confirm: {key: KeyName.Return, button: ButtonName.A, mode: "up"},
+    Back: {key: KeyName.Escape, button: ButtonName.B, mode: "up"}
+  }
+}, Path(Content.writablePath, "my-game-input.json"), 1);
+
+input.load();
+input.manager.pushContext("Play");
+input.manager.onCompleted("Jump", event => {
+  if (event.inputManager === input.manager) print("Jump!");
+});
+```
+
+Each action has one keyboard key and one controller-0 button. The optional mode is `"down"` (default), `"up"` or `"pressed"`. Complex combinations and sequences remain available through the existing `InputManager` API.
+
+Choose an absolute writable file path unique to your game. The version number belongs to your input configuration: increment it when changing action names or defaults. `load()` returns false and uses defaults if the file is missing, invalid or has a different version. It does not migrate old settings.
+
+## Rebind and save
+
+```ts
+const result = input.rebind("Play", "Jump", "key", KeyName.K);
+if (!result.success) print(result.conflict ?? result.message);
+
+input.beginCapture("Play", "Jump", "button", result => {
+  print(result.success ? "Saved" : result.conflict ?? result.message);
+});
+```
+
+Rebinding checks the same device within the same context. A conflict returns the other action's name and preserves the old settings. Different contexts may share inputs; authors must manage conflicts between contexts activated together.
+
+Capture temporarily suspends the current contexts. It accepts a key or controller-0 button when released and restores the previous contexts on the next update. Escape, controller Back (Select), or `cancelCapture()` cancels. Escape and Back are consequently reserved during capture. A touch cancel control can call `cancelCapture()` directly.
+
+Successful changes are saved immediately. A failed write returns failure and leaves the active settings unchanged. `setDeadZone(value)` saves a menu joystick threshold between 0 and 0.95; the default is 0.3. `restoreDefaults()` saves and restores all bindings and the default threshold for this instance. It returns false during capture or when saving fails. There is no backup or migration system.
+
+Read current labels with `getBinding(context, action)`. Changing the keyboard binding retains the controller binding, and vice versa.
+
+## Touch actions
+
+```ts
+button.onTapBegan(() => input.emitTouch("Play", "Jump", true));
+button.onTapEnded(() => input.emitTouch("Play", "Jump", false));
+```
+
+`emitTouch()` uses a separate virtual controller identity, so a touch Jump button keeps working after a physical controller rebind. Reserve virtual controller ID -1 for this adapter. Existing `InputManager.GamePad` controls still emit their original physical button identities; they do not automatically become action-based controls.
+
+## Vertical menus
+
+```ts
+import { GameMenu } from "GameMenu";
+
+const menu = new GameMenu(input);
+menu.push({
+  node: panel,
+  context: "Menu",
+  items: [{
+    node: resumeButton,
+    activate: () => menu.pop(),
+    setFocused: focused => updateHighlight(focused)
+  }],
+  onBack: () => menu.pop()
+});
+resumeButton.onTapped(() => menu.activate(0));
+```
+
+Attach the panel and its item nodes to your UI. Each item must be visible, attached and touch-enabled. An optional `isEnabled()` callback can exclude a disabled item. `initialIndex` uses zero-based indexing and defaults to 0. `setFocused()` controls the visual highlight.
+
+Every menu context must define `Up`, `Down`, `Confirm` and `Back`. Do not attach separate activation handlers to those actions: `GameMenu` owns menu dispatch. It supports the configured keys and controller-0 buttons, plus the left stick's vertical axis. Confirmation and back execute on release. Holding a direction repeats after 0.4 seconds, then every 0.12 seconds.
+
+Pushing a screen suspends gameplay contexts and hides the preceding panel. Popping it restores that panel's focus, or selects an available item if the old item is no longer usable. Use `menu.activate(index)` for touch activation so both input paths share the same callback. Do not modify the input context stack independently while menus or capture own it.
+
+Call `menu.destroy()` before `input.destroy()` when removing the UI. The menu clears its held navigation state on controller removal or focus/background events. These helpers do not replace the development launcher's input routing, provide multiplayer device assignment, or guarantee hardware reconnection on every platform.
+
+## Runnable template
+
+Run `Assets/Script/Tools/InputMenu.tsx` for a main menu, pause menu, input settings, reset confirmation and touch actions. Copy it as your project's `init.tsx`, choose a unique settings path, and replace the sample action callbacks with your game logic. The example's End command ends the example rather than shutting down the development engine.
+
+For custom trigger-based projects, `manager.setTrigger(context, action, trigger)` replaces an existing action while retaining its handlers. An inactive context remains inactive; an active trigger is stopped and replaced with a fresh trigger. Unknown contexts or actions return false.
