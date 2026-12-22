@@ -62,6 +62,7 @@ int doraAndroidHasExportTemplate(lua_State* state);
 NS_DORA_BEGIN
 
 int RenderBatch_load(lua_State* L);
+void registerCinePose(lua_State* L);
 
 int LuaEngine::_callFromLua = 0;
 
@@ -1562,6 +1563,7 @@ LuaEngine::LuaEngine()
 	tolua_module(L, "RenderBatch", 0);
 	tolua_beginmodule(L, "RenderBatch");
 	tolua_function(L, "load", RenderBatch_load);
+	registerCinePose(L);
 	tolua_endmodule(L);
 #ifdef DORA_WEB_MUSIC
 	tolua_beginmodule(L, "Audio");
@@ -1769,6 +1771,7 @@ LuaEngine::LuaEngine()
 		tolua_module(L, "RenderBatch", 0);
 		tolua_beginmodule(L, "RenderBatch");
 		tolua_function(L, "load", RenderBatch_load);
+		registerCinePose(L);
 		tolua_endmodule(L);
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX

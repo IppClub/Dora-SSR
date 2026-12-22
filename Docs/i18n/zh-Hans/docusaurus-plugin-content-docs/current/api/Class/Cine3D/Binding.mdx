@@ -1,0 +1,57 @@
+# Binding
+
+**描述：**
+
+&emsp;&emsp;材质参数轨道，浮点分量的起始位置从 1 开始。
+
+## slot
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;起始浮点分量，编号从 1 开始。
+
+**签名：**
+```tl
+slot: integer
+```
+
+## keys
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;按时间排列的关键帧。
+
+**签名：**
+```tl
+keys: {{number}}
+```
+
+## op
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;参数运算，可选 set、add 或 multiply。
+
+**签名：**
+```tl
+op: string
+```
+
+## mode
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;插值方式，可选 smooth、linear 或 step。
+
+**签名：**
+```tl
+mode: string
+```

@@ -1,0 +1,31 @@
+# Timeline
+
+**描述：**
+
+&emsp;&emsp;按帧查询镜头调度表。
+
+## marks
+
+**类型：** 成员变量。
+
+**描述：**
+
+&emsp;&emsp;按时间排列的镜头起始标记。
+
+**签名：**
+```tl
+marks: {Mark}
+```
+
+## shot
+
+**类型：** 函数。
+
+**描述：**
+
+&emsp;&emsp;返回镜头编号、从 1 开始的分镜索引、已播放秒数和时长。首个镜头开始前返回 nil。
+
+**签名：**
+```tl
+shot: function(integer): number, integer, number, number
+```

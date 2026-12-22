@@ -39,7 +39,7 @@ int batchClose(lua_State* L) {
 int batchInfo(lua_State* L) {
 	auto batch = slot(L);
 	luaL_argcheck(L, batch, 1, "Batch closed");
-	lua_pushinteger(L, batch->lists.size());
+	lua_pushinteger(L, batch->frameCount());
 	lua_pushinteger(L, batch->width);
 	lua_pushinteger(L, batch->height);
 	return 3;
@@ -59,14 +59,37 @@ int batchPrepare(lua_State* L) {
 	return lua_error(L);
 }
 
+Gpu::Reader binaryInput(lua_State* L, int index) {
+	if (lua_isnoneornil(L, index)) return {nullptr, 0};
+	luaL_checktype(L, index, LUA_TSTRING);
+	size_t size;
+	auto data = lua_tolstring(L, index, &size);
+	luaL_argcheck(L, size % 4 == 0, index, "Expected packed float32 data");
+	return {reinterpret_cast<const uint8_t*>(data), size};
+}
+
 int batchSubmit(lua_State* L) {
 	auto batch = slot(L);
 	luaL_argcheck(L, batch, 1, "Batch closed");
 	auto index = luaL_checkinteger(L, 2);
-	luaL_argcheck(L, index >= 0 && size_t(index) < batch->lists.size(), 2, "Draw list out of bounds");
+	luaL_argcheck(L, index >= 0 && size_t(index) < batch->frameCount(), 2, "Draw list out of bounds");
 	float x = static_cast<float>(luaL_optnumber(L, 3, 0)), y = static_cast<float>(luaL_optnumber(L, 4, 0));
+	auto inputs = binaryInput(L, 6);
+	float transforms[16 * 16];
+	size_t n = 0;
+	if (!lua_isnoneornil(L, 5)) {
+		luaL_checktype(L, 5, LUA_TTABLE);
+		n = lua_rawlen(L, 5);
+		luaL_argcheck(L, n <= 256 && n % 16 == 0, 5, "Expected up to 16 matrices");
+		for (size_t i = 0; i < n; ++i) {
+			lua_rawgeti(L, 5, i + 1);
+			transforms[i] = static_cast<float>(luaL_checknumber(L, -1));
+			lua_pop(L, 1);
+			luaL_argcheck(L, std::isfinite(transforms[i]), 5, "Invalid transform");
+		}
+	}
 	try {
-		auto draws = batch->submit(static_cast<uint32_t>(index), x, y);
+		auto draws = batch->submit(static_cast<uint32_t>(index), x, y, {transforms, n / 16, inputs});
 		tolua_pushobject(L, batch->targets.output());
 		lua_pushinteger(L, draws);
 		return 2;
@@ -81,6 +104,7 @@ int RenderBatch_load(lua_State* L) {
 	size_t n, m;
 	auto file = luaL_checklstring(L, 1, &n);
 	auto prefix = luaL_checklstring(L, 2, &m);
+	auto generated = binaryInput(L, 3);
 	auto out = static_cast<Gpu::Batch**>(lua_newuserdata(L, sizeof(Gpu::Batch*)));
 	*out = nullptr;
 	if (luaL_newmetatable(L, BatchType)) {
@@ -99,7 +123,7 @@ int RenderBatch_load(lua_State* L) {
 		auto [data, length] = SharedContent.load({file, n});
 		Gpu::check(data && length, "Cannot read render batch");
 		auto batch = std::make_unique<Gpu::Batch>();
-		batch->load(std::move(data), length, {binary.get(), size_t(bytes)});
+		batch->load(std::move(data), length, {binary.get(), size_t(bytes)}, generated);
 		*out = batch.release();
 		return 1;
 	} catch (const std::exception& e) {
@@ -108,4 +132,5 @@ int RenderBatch_load(lua_State* L) {
 	}
 	return 2;
 }
+
 NS_DORA_END

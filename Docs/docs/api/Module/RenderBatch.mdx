@@ -1,33 +1,76 @@
 # RenderBatch
 
-`Dora.RenderBatch` submits precompiled drawing commands to bgfx. Each batch renders into a reusable [Texture2D](../Class/Texture2D.mdx) that you can display with a [Sprite](../Class/Sprite.mdx).
+`Dora.RenderBatch` renders draw batches and animated scenes through bgfx. Each batch renders into a reusable [Texture2D](../Class/Texture2D.mdx) that you can display with a [Sprite](../Class/Sprite.mdx).
 
 ## Load a batch
 
-`Dora.RenderBatch.load(filename, shaderPrefix)` returns a batch on success or `nil` and an error message on failure. Provide a trusted batch file and the matching precompiled shader programs for each rendering backend you intend to support.
+`Dora.RenderBatch.load(filename, shaderPrefix, vertices?)` returns a batch on success or `nil` and an error message on failure. Provide a trusted batch file and the matching precompiled shader programs for each rendering backend you intend to support. For batches with generated vertex spans, pass a binary string of little-endian float32 components ordered by stream, prefix then suffix. The loader copies these once.
 
 For Web Player builds, provide an `OpenGLES.bin` shader package that uses features supported by WebGL 2.
 
 Dora appends the active backend's program filename to `shaderPrefix`. For example, the prefix `Native/Programs/` selects `Native/Programs/Metal.bin` on Metal. The other filenames are `Vulkan.bin`, `OpenGL.bin`, `OpenGLES.bin`, `Direct3D11.bin` and `Direct3D12.bin`. Include the trailing slash when the prefix names a directory.
 
+### Supply generated geometry and volumes
+
+`DBATCH10` uses the same optional `vertices` argument. Concatenate the sections required by your scene in this order.
+
+1. To replace complete vertex streams at load time, start with the four ASCII bytes `VTX1` and a replacement count. For each replacement, append its unique one-based stream ID, byte length and interleaved float32 vertex data. Encode the count, IDs and lengths as little-endian unsigned 32-bit integers. Match the stream's layout and full size, including any generated spans. Indices, materials and animation bindings still apply.
+2. Append the generated prefixes and suffixes in stream order, including those for replaced streams. Dora consumes these spans before applying replacements.
+3. For each 3D texture with no embedded data, append its linear RGBA8 pixels in texture order. Each volume takes `width × height × depth × 4` bytes. Empty 2D render targets consume no bytes.
+
+Omit the entire `VTX1` section when keeping the original streams. Supply the exact byte count for all required data. The loader rejects missing or trailing bytes.
+
 ## Batch methods
 
 | Method | Return values and behavior |
 | --- | --- |
-| `batch:info()` | Returns the entry count and the output texture's width and height in pixels. |
+| `batch:info()` | Returns the entry count (total frames for scenes), texture width and texture height in pixels. |
 | `batch:prepare(count?)` | Prepares up to count GPU programs (default 8) and returns progress from 0 to 1. Optional. The first submission prepares any remaining programs. |
-| `batch:submit(index, x?, y?)` | Submits the entry at an integer index from `0` through `count - 1`. Returns the output texture and the draw call count. Optional translations `x` and `y` default to zero. The batch shaders define their units. |
+| `batch:submit(index, x?, y?, transforms?, inputs?)` | Submits the entry at an integer index from `0` through `count - 1`. Returns the output texture and the draw call count. Optional translations `x` and `y` default to zero. The batch shaders define their units. For transform-enabled batches, pass a flat array of up to 16 column-major 4×4 matrices. Each tagged parameter is left-multiplied by its selected matrix (upper-left 3×3 for normal tracks). Supply all referenced slots on every submission. For scripted batches, pack inputs as little-endian float32 values in the order defined by the asset. |
 | `batch:close()` | Releases batch resources. Call this when you no longer need the batch. |
 
-Submit each batch at most once per logic frame. Each submission updates the same texture, so create the sprite once. If the index and translation have not changed, the sprite can keep showing the previous result.
+Submit each batch at most once per logic frame. Each submission updates the same texture, so create the sprite once. If the index, translation, transforms and inputs are unchanged, the sprite can keep showing the previous result.
+
+## Drive an animated scene
+
+For `DBATCH09` and `DBATCH10` scenes, the zero-based `index` spans all clips. Dora selects the clip, samples its nodes and properties at the requested frame, and submits visible nodes to bgfx. You can jump directly to any frame.
+
+Supply `inputs` on each submission using the layout specified by the scene. Slots count float32 values starting at 1.
+
+- Supply one rank per render pass in consecutive slots starting at the scene's pass slot. Use 0 to skip a pass or an integer from 1 to 64 to schedule it. Dora sorts by ascending rank, then by node depth. Depth 0 hides the node.
+- Include any bound material parameters, dynamic vertex data and joint controls. A joint rotation slot holds `cos(pitch), sin(pitch), cos(yaw), sin(yaw)`. Use `1, 0, 1, 0` for no added rotation.
+- A joint can also read a local 4×4 matrix from the end of `inputs`. Its offset counts float32 values backwards, so 16 selects the final matrix. Dora applies any rotation control about the pivot before composing the joint with its parent.
+
+For a scene with only three pass slots starting at 1, this example runs pass 2 before pass 1 and skips pass 3.
+
+```lua
+local inputs = string.pack("<fff", 2, 1, 0)
+local texture, draws = batch:submit(index, 0, 0, nil, inputs)
+```
+
+### Control spatial nodes in DBATCH10
+
+Pass local matrices in the slot order declared by the selected clip. Transform slots start at 1 and parents precede their children. A parent ID of 0 marks a root. Dora composes each child as `resolved parent × local transform`. For example, if slot 1 holds the view matrix and slot 2 is its child, pass the model matrix in slot 2. Dora computes the model-view matrix. Keep an independent projection matrix in a root slot.
+
+When a node has a visibility gate, write a finite float to its designated `inputs` slot on each submission. Positive values enable the node. Zero or negative values hide it. A disabled pass or zero authored depth still hides the node.
+
+Dora tests each spatial node's local bounding sphere against the camera frustum using its transform and projection slots. A world-space field without a transform binding uses slot 1 as the view matrix. Within a pass rank, layer 0 retains the authored depth. Transparent layers 1 to 31 draw in ascending layer order, with nodes in each layer sorted from far to near by camera-space depth. Earlier batch formats retain their original ordering.
+
+### Blend local actions and place an end effector
+
+A DBATCH10 skeleton can reserve a directory entry in the input packet. Its location counts float32 slots backwards from the end of the packet. Each entry contains a little-endian uint32 byte distance from the end to a rig record. Zero keeps the authored pose. Only supply these records when the asset declares them.
+
+A record starts with two uint32 values, a clip flag (0 or 1) and the number of constraints (0–8). With the flag set, supply eight float32 values per joint in skin order. They represent a local quaternion (x, y, z, w), the displacement of the bind pivot (x, y, z), and the blend weight. Use the identity quaternion for a translation-only key. The engine blends local transforms before applying additive rotations and composing parents.
+
+Each constraint contains a zero-based uint32 joint index followed by seven float32 values for weight, target XYZ and pole XYZ in model space. The endpoint must have two ancestors. Dora bends the chain toward the pole, limits reach to the two bone lengths and keeps the endpoint orientation. Constraints run in packet order after composition.
 
 ## Play a sequence once
 
-The script chooses the playback rate. This example uses a batch authored at 30 frames per second. To synchronize with a soundtrack, you can use [AudioSource.currentTime](../Class/AudioSource.mdx#currenttime) for elapsed time.
+The script chooses the playback rate. This example uses a self-contained batch authored at 30 frames per second with no script inputs. To synchronize with a soundtrack, you can use [AudioSource.currentTime](../Class/AudioSource.mdx#currenttime) for elapsed time.
 
 ```lua
 local D = require("Dora")
-local batch, reason = D.RenderBatch.load("Native/Opening.batch", "Native/Programs/")
+local batch, reason = D.RenderBatch.load("Native/Sequence.batch", "Native/Programs/")
 assert(batch, reason)
 
 local count, width, height = batch:info()
@@ -55,4 +98,60 @@ root:schedule(function()
   return index == count - 1
 end)
 return root
+```
+
+## Cinematic tracks
+
+The built-in module `require("Cine3D")`, also available as `Dora.Cine3D`, samples numeric channels at arbitrary times.
+Each key contains a strictly increasing time and the same number of channel values.
+The default smoothstep interpolation, linear interpolation and step sampling clamp at both ends.
+The optional output array is reused. A right-handed Y-up view looks down negative Z.
+Roll is in radians. Depth is signed distance along the optical axis.
+Timeline rows contain shot ID, start and duration in seconds. Starts round up to the next frame after adding the offset.
+A cut remains active until the next start. Before the first cut, `shot` returns nil.
+
+```lua
+local cine = require("Cine3D")
+local edit = cine.timeline({{1,0,2},{2,2,1}},30)
+local travel = cine.track({{0,0,1,6},{2,1,2,3}}, "smooth")
+local id, index, seconds, duration = edit.shot(30)
+local eye = travel(seconds)
+local view = cine.lookAt(eye[1],eye[2],eye[3],0,1,0,0)
+local focus = cine.depth(view,0,1,0)
+```
+
+### Blend clips, constrain a limb and animate a shot
+
+Dora mixes local poses in C++ and packs the resulting palette directly into the rig input. Custom Lua sample and mask callbacks still execute in Lua. The opening project's GLB adapter compiles shared translation and rotation channels at load time. Native playback handles STEP, LINEAR and CUBICSPLINE, including shortest-arc quaternion interpolation for LINEAR. Use a Dora build with the built-in Cine3D module. Projects do not need to bundle Cine3D.lua.
+
+`mixer(count,layers)` returns a local pose sampler. All layer times use the caller's units.
+Each sample receives elapsed and absolute time and returns a sparse one-based bone array.
+Supply local quaternion XYZW followed by optional translation XYZ relative to the bind pose.
+Quaternions use hemisphere-corrected normalized weighted blending. Below total weight one, the native rig supplies the remaining pose. Above one, weights normalize. Fade applies at both ends. Masks exclude unspecified joints.
+
+`rig` wraps the pose with up to eight two-link goals in model space. The end joint is a zero-based palette ID with two ancestors. Target and pole may be time functions. Weights accept numbers or functions. The solver preserves end orientation and clamps unreachable targets. `rigs` packs actors in directory order, followed by an optional local pose byte string. Append this result once at the end of the input for a matching DBATCH10 scene. The example assumes a three-joint chain.
+
+`material` writes numeric tracks in declaration order using set, add or multiply, starting at a one-based float slot. Supply fresh base values on each call and bind the result to the intended shader inputs. `director` samples zero-based frames. Keys contain local seconds, eye XYZ, target XYZ, roll, vertical FOV in degrees and focus distance. The incoming blend spans seconds from cut start and takes the shorter roll arc. Keep eye and aim distinct throughout the move. Use the returned view, FOV and focus with the scene's matrix, projection and lens inputs.
+
+```lua
+local cine = require("Cine3D")
+local layers = {
+  {first=0, last=60, fade=5, weight=.6,
+   sample=function(age) return {[2]={0,0,0,1,0,.02*math.sin(age*.1),0}} end},
+  {first=30, last=75, fade=10, mask={[2]=.5},
+   sample=function() return {[2]={0,.15,0,.989}} end}
+}
+local goal = {joint=2, pole={0,1,0}, target={.7,.3,0},
+              weight=function(t) return math.min(1,t/30) end}
+local rigInput = cine.rigs({cine.rig(3,layers,{goal})})
+local packet = rigInput(42)
+local tint = cine.material({
+  {slot=1,op="multiply",keys={{0,1,1,1},{60,.8,.9,1.1}}}
+})
+local rgb = tint(42,{1,1,1})
+local camera = cine.director({
+  {id=1,start=0,duration=2,keys={{0,0,1,6,0,1,0,0,45,6}}},
+  {id=2,start=2,duration=1,blend=.25,keys={{0,1,1,4,0,1,0,0,38,4}}}
+},30)
+local view = camera(64).view
 ```

@@ -1,0 +1,161 @@
+# Cine3D
+
+**Description:**
+
+&emsp;&emsp;Animation, camera and material helpers shared with Dora.Cine3D.
+
+## Scalar
+
+**Type:** Type Definition.
+
+**Description:**
+
+&emsp;&emsp;Constant or time-dependent scalar.
+
+**Signature:**
+```tl
+type Scalar = number | function(number): number
+```
+
+## Vector
+
+**Type:** Type Definition.
+
+**Description:**
+
+&emsp;&emsp;Constant or time-dependent vector.
+
+**Signature:**
+```tl
+type Vector = {number} | function(number): {number}
+```
+
+## Rig
+
+**Type:** Type Definition.
+
+**Description:**
+
+&emsp;&emsp;Samples a packed pose at the requested time.
+
+**Signature:**
+```tl
+type Rig = function(number): string | nil
+```
+
+## mixer
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Mix local poses at the given time. Returns nil when no layer contributes.
+
+**Signature:**
+```tl
+mixer: function(integer, {Layer}): Rig
+```
+
+## rig
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Pack a mixed pose and up to eight IK goals for one skeleton.
+
+**Signature:**
+```tl
+rig: function(count: integer, layers?: {Layer}, goals?: {Goal}): Rig
+```
+
+## rigs
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Combine skeleton packets and append optional trailing data.
+
+**Signature:**
+```tl
+rigs: function({Rig}): function(t: number, tail?: string): string
+```
+
+## material
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Apply set, add or multiply tracks to a base uniform block.
+
+**Signature:**
+```tl
+material: function({Binding}): function(t: number, base: {number}, out?: {number}): {number}
+```
+
+## director
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sample a camera by frame number, blending across cuts.
+
+**Signature:**
+```tl
+director: function(cuts: {Cut}, fps: number, offset?: number): function(integer): Camera | nil
+```
+
+## track
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Each row starts with time. Interpolation is smooth (default), linear or step.
+
+**Signature:**
+```tl
+track: function(keys: {{number}}, mode?: string): function(t: number, out?: {number}): {number}
+```
+
+## lookAt
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Column-major right-handed view matrix. Roll is in radians.
+
+**Signature:**
+```tl
+lookAt: function(x: number, y: number, z: number, a: number, b: number, c: number, roll?: number, out?: {number}): {number}
+```
+
+## depth
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Signed distance along the camera axis.
+
+**Signature:**
+```tl
+depth: function({number}, number, number, number): number
+```
+
+## timeline
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Each row contains the shot ID, start time and duration in seconds.
+
+**Signature:**
+```tl
+timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
+```

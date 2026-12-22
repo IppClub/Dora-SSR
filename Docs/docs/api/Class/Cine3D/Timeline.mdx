@@ -1,0 +1,31 @@
+# Timeline
+
+**Description:**
+
+&emsp;&emsp;Frame-based lookup of the shot schedule.
+
+## marks
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Ordered shot boundaries.
+
+**Signature:**
+```tl
+marks: {Mark}
+```
+
+## shot
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Return the shot ID, one-based cut index, elapsed seconds and duration. Returns nil before the first cut.
+
+**Signature:**
+```tl
+shot: function(integer): number, integer, number, number
+```

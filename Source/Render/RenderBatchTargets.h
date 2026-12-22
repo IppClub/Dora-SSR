@@ -24,6 +24,7 @@ SOFTWARE. */
 #include <array>
 #include <bgfx/bgfx.h>
 #include <cmath>
+#include "3rdParty/Godot/thirdparty/libwebp/src/webp/decode.h"
 
 namespace Dora::Gpu {
 // Texture data, render attachments and ordered passes for the GPU command stream.
@@ -169,9 +170,9 @@ struct Targets {
 		check(m.pose && data.left == size_t(m.w) * m.h * 16, "Invalid pose map");
 		bgfx::updateTexture2D(m.handle, 0, 0, 0, 0, m.w, m.h, bgfx::copy(data.p, U(data.left)));
 	}
-	void update(Reader& r) {
+	void update(Reader& r, Bytes& scratch, bool packed) {
 		auto& m = images.at(r.word());
-		upload(m, r.blob());
+		upload(m, r.fixedBlob(scratch, packed ? 1.f / 65536 : 0));
 	}
 	bgfx::TextureHandle texture(U id) const {
 		auto h = images.at(id).handle;
@@ -179,12 +180,14 @@ struct Targets {
 		return h;
 	}
 
-	void maps(Reader& r) {
+	void maps(Reader& r, bool packed, Reader* generated = nullptr) {
 		auto n = r.limit(16384);
 		images.resize(n + 1);
 		for (U i = 1; i <= n; ++i) {
 			auto& m = images[i];
 			U desc = r.word(), extent = r.word();
+			bool webp = packed && (desc & 0x4000);
+			if (webp) desc &= ~0x4000u;
 			U target = desc & 3, fmt = (desc >> 2) & 7, layers = desc >> 16;
 			m.w = extent & 65535;
 			m.h = extent >> 16;
@@ -199,6 +202,22 @@ struct Targets {
 			check(layers && layers <= 2048 && (target == Map3D || target == Array || layers == 1), "Invalid image layer count");
 			check(target != Cube || m.w == m.h, "Non-square cube texture");
 			check(!mip || (target == Map2D && m.format == Format::RGBA8), "Unsupported mip chain");
+			Bytes rgba;
+			if (webp) {
+				int w, h;
+				check(target == Map2D && layers == 1 && fmt == Srgb8 && uint64_t(m.w) * m.h <= (32u << 20)
+					&& WebPGetInfo(data.p, data.left, &w, &h) && U(w) == m.w && U(h) == m.h, "Invalid compressed texture");
+				rgba.resize(m.w * m.h * 4);
+				check(WebPDecodeRGBAInto(data.p, data.left, rgba.data(), rgba.size(), w * 4) != nullptr, "Texture decode failed");
+				data = {rgba.data(), rgba.size()};
+			}
+			// A volume without inline data is supplied by the caller after
+			// generated geometry, in texture order. Keep 2D attachments empty.
+			if (generated && target == Map3D && !data.left) {
+				uint64_t size = uint64_t(m.w) * m.h * layers * 4;
+				check(!webp && fmt == Linear8 && size <= generated->left, "Invalid generated volume");
+				data = {generated->take(size_t(size)), size_t(size)};
+			}
 			if (!data.left) {
 				check(target == Map2D && !mip && !m.pose, "Invalid attachment image");
 				continue;

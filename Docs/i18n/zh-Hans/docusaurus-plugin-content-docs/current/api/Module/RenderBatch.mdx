@@ -1,33 +1,76 @@
 # RenderBatch
 
-`Dora.RenderBatch` 将预编译的绘制命令提交给 bgfx。每个批次都将画面渲染到一张可复用的 [Texture2D](../Class/Texture2D.mdx) 纹理上，可以用 [Sprite](../Class/Sprite.mdx) 显示。
+`Dora.RenderBatch` 通过 bgfx 渲染绘制批次和动画场景。每个批次都将画面渲染到一张可复用的 [Texture2D](../Class/Texture2D.mdx) 纹理上，可以用 [Sprite](../Class/Sprite.mdx) 显示。
 
 ## 加载批次
 
-`Dora.RenderBatch.load(filename, shaderPrefix)` 成功时返回批次，失败时返回 `nil` 和错误信息。请使用可信的批次文件，并为每个需要支持的渲染后端提供匹配的预编译着色器程序包。
+`Dora.RenderBatch.load(filename, shaderPrefix, vertices?)` 成功时返回批次，失败时返回 `nil` 和错误信息。请使用可信的批次文件，并为每个需要支持的渲染后端提供匹配的预编译着色器程序包。对于包含程序化顶点段的批次，按流顺序传入小端 float32 二进制字符串。每个流先放前缀再放后缀，加载时复制一次。
 
 Web Player 使用 `OpenGLES.bin` 着色器程序包，其中的着色器应使用 WebGL 2 支持的功能。
 
 Dora 会在 `shaderPrefix` 后追加当前后端对应的程序包文件名。例如，当前后端为 Metal 时，前缀 `Native/Programs/` 对应的文件是 `Native/Programs/Metal.bin`。其他后端的文件名分别是 `Vulkan.bin`、`OpenGL.bin`、`OpenGLES.bin`、`Direct3D11.bin` 和 `Direct3D12.bin`。用目录名作为前缀时，请保留末尾的斜杠。
 
+### 提供程序生成的几何和体纹理
+
+`DBATCH10` 沿用可选参数 `vertices`。请按以下顺序拼接场景所需的二进制数据。
+
+1. 若要在加载时替换完整的顶点流，先写入四个 ASCII 字节 `VTX1` 和替换数量。每项依次写入从 1 开始且不重复的流编号、字节数和交错排列的 float32 顶点数据。数量、编号和字节数均用小端 32 位无符号整数。替换数据须匹配原流的布局和完整大小，包括程序生成的顶点段。原有的索引、材质和动画绑定继续生效。
+2. 按流顺序追加程序生成的前缀和后缀。引擎先读取这些顶点段，再应用替换数据，因此被替换的流也要提供相应的前缀和后缀。
+3. 对于未内嵌数据的 3D 纹理，按纹理顺序追加线性 RGBA8 像素。每张体纹理占 `宽 × 高 × 深度 × 4` 字节。空的 2D 渲染目标不占用这些数据。
+
+保留全部原始顶点流时可省略整个 `VTX1` 段。请按场景要求提供准确的字节数，数据不足或末尾有多余字节都会导致加载失败。
+
 ## 批次方法
 
 | 方法 | 返回值与行为 |
 | --- | --- |
-| `batch:info()` | 依次返回条目数、输出纹理的像素宽度和高度。 |
+| `batch:info()` | 返回条目数（场景为总帧数）、纹理的像素宽度和高度。 |
 | `batch:prepare(count?)` | 分批创建 GPU 程序，每次最多处理 count 个，默认 8 个。返回 0 到 1 的进度。可选，首次提交会自动创建剩余程序。 |
-| `batch:submit(index, x?, y?)` | 按整数索引提交条目，范围为 `0` 到 `count - 1`。返回输出纹理和绘制调用次数。可选的平移量 `x` 和 `y` 由批次着色器解释，默认为 0。 |
+| `batch:submit(index, x?, y?, transforms?, inputs?)` | 按整数索引提交条目，范围为 `0` 到 `count - 1`。返回输出纹理和绘制调用次数。可选的平移量 `x` 和 `y` 由批次着色器解释，默认为 0。支持变换的批次可传入扁平数组，最多包含 16 个按列存储的 4×4 矩阵。带标记的参数由指定矩阵左乘，法线轨道使用左上角 3×3 部分。每次提交都需提供该帧使用的全部矩阵。脚本驱动的批次需按资源规定的布局，将输入值打包为小端 float32 二进制字符串。 |
 | `batch:close()` | 释放批次资源。在不再使用批次时调用。 |
 
-每个批次在每个逻辑帧内最多提交一次。每次提交都会更新同一张纹理，因此只需创建一次精灵。如果索引和平移量都没变，精灵可以继续显示上次提交的画面。
+每个批次在每个逻辑帧内最多提交一次。每次提交都会更新同一张纹理，因此只需创建一次精灵。如果索引、平移量、变换矩阵和输入数据都没变，精灵可以继续显示上次提交的画面。
+
+## 驱动动画场景
+
+`DBATCH09` 和 `DBATCH10` 场景的 `index` 从 0 开始，按所有片段连续计帧。Dora 找到对应片段，采样指定帧的节点及其属性，将可见节点提交给 bgfx。可以直接跳到任意帧。
+
+每次提交都要按场景定义的布局提供 `inputs` 字符串。槽位按 float32 值计数，从 1 开始。
+
+- 从场景指定的起始槽位开始，依次为每个渲染通道写入顺序值。0 表示跳过，1 到 64 的整数表示执行顺序。Dora 先按顺序值升序排列，再按节点深度升序排列。深度为 0 的节点隐藏。
+- 按绑定关系填入材质参数、动态顶点数据和关节控制值。关节旋转槽位依次存放 `cos(pitch), sin(pitch), cos(yaw), sin(yaw)`。无需额外旋转时填入 `1, 0, 1, 0`。
+- 关节还可以从 `inputs` 末尾读取局部 4×4 矩阵。偏移量从末尾按 float32 值倒数，16 表示最后一个矩阵。Dora 先根据控制值绕关节支点旋转，再与父关节的变换组合。
+
+例如，一个场景仅使用从槽位 1 开始的三个渲染通道顺序值。下面的代码让第二个通道先执行，接着执行第一个通道，跳过第三个通道。
+
+```lua
+local inputs = string.pack("<fff", 2, 1, 0)
+local texture, draws = batch:submit(index, 0, 0, nil, inputs)
+```
+
+### 控制 DBATCH10 的空间节点
+
+按当前片段声明的槽位顺序传入局部矩阵。变换槽位从 1 开始，父级排在子级之前。父级编号为 0 表示根节点。Dora 将父级合成后的矩阵左乘子级局部矩阵。例如，槽位 1 存放视图矩阵，槽位 2 的父级为槽位 1，此时只需在槽位 2 传入模型矩阵，Dora 会计算模型视图矩阵。独立的投影矩阵应放在根槽位。
+
+若节点绑定了可见性控制，每次提交时都要在指定的 `inputs` 槽位写入有限浮点数。正值启用节点，零或负值隐藏节点。若所属通道已禁用或节点原始深度为 0，节点仍会隐藏。
+
+Dora 使用变换和投影槽位，将空间节点的局部包围球与相机视锥进行检测，剔除视锥外的节点。未绑定变换的世界空间字段使用槽位 1 作为视图矩阵。渲染通道顺序值相同时，层号 0 保留原始深度，透明层按 1 到 31 的顺序绘制，各层内部按相机空间深度从远到近绘制。早期批次格式的排序规则保持不变。
+
+### 混合局部动作和控制肢体末端
+
+DBATCH10 的骨架可以在输入包中预留目录项。目录项的位置以 float32 为单位，从包尾反向计数。每项存放一个小端 uint32，表示从包尾到骨架记录起点的字节数。值为 0 时保留原姿态。仅在资源声明了目录项时传入这些记录。
+
+每条记录以两个 uint32 开头，分别是动作标记（0 或 1）和约束数量（0 至 8）。标记为 1 时，按蒙皮骨骼顺序为每个关节提供八个 float32，依次是局部四元数（x、y、z、w）、绑定姿态下关节支点的位移（x、y、z）及混合权重。只有位移时使用单位四元数。引擎先混合局部动作，再叠加旋转并组合父级变换。
+
+每条约束先写入从 0 开始的 uint32 关节索引，再写入七个 float32，依次是权重、目标点 XYZ 和控制弯曲方向的极点 XYZ。两个位置都在模型空间中。末端关节需要两级父关节。引擎按两段骨骼的长度限制可达距离，让关节朝极点弯曲，并保留末端朝向。父级变换组合完成后，按输入顺序求解约束。
 
 ## 播放一次序列
 
-播放速度由脚本控制。本例使用按每秒 30 帧制作的批次。要让画面与配乐同步，可以用 [AudioSource.currentTime](../Class/AudioSource.mdx#currenttime) 作为已播放的秒数。
+播放速度由脚本控制。本例使用按每秒 30 帧制作、无需脚本输入的批次。要让画面与配乐同步，可以用 [AudioSource.currentTime](../Class/AudioSource.mdx#currenttime) 作为已播放的秒数。
 
 ```lua
 local D = require("Dora")
-local batch, reason = D.RenderBatch.load("Native/Opening.batch", "Native/Programs/")
+local batch, reason = D.RenderBatch.load("Native/Sequence.batch", "Native/Programs/")
 assert(batch, reason)
 
 local count, width, height = batch:info()
@@ -55,4 +98,53 @@ root:schedule(function()
   return index == count - 1
 end)
 return root
+```
+
+## 演出轨道
+
+通过 `require("Cine3D")` 或 `Dora.Cine3D` 访问同一个引擎内置模块。关键帧首列为严格递增的时间，其余列为等长的数值通道。支持平滑插值（默认）、线性插值和阶梯采样，越界取两端值，可传入输出数组复用。视图采用右手坐标系，Y 轴向上，镜头朝负 Z，横滚角使用弧度。景深距离沿光轴计算，保留符号。
+
+分镜每行依次为编号、开始秒数和时长。开始时间加偏移后向上取整到帧。镜头持续到下一次切镜，首镜之前调用 `shot` 返回 nil。
+
+```lua
+local cine = require("Cine3D")
+local edit = cine.timeline({{1,0,2},{2,2,1}},30)
+local travel = cine.track({{0,0,1,6},{2,1,2,3}}, "smooth")
+local id, index, seconds, duration = edit.shot(30)
+local eye = travel(seconds)
+local view = cine.lookAt(eye[1],eye[2],eye[3],0,1,0,0)
+local focus = cine.depth(view,0,1,0)
+```
+
+### 混合动作、约束肢体与镜头调度
+
+Dora 在 C++ 中混合局部姿态并直接写入骨架输入。自定义采样函数和遮罩回调仍在 Lua 中运行。开场工程的 GLB 适配器在加载时将位移和旋转通道转换为可共享的数据，回放时由 C++ 处理 STEP、LINEAR 和 CUBICSPLINE，LINEAR 旋转插值取四元数短弧。请使用内置 Cine3D 的 Dora 版本，工程无需附带 Cine3D.lua。
+
+`mixer(count,layers)` 返回局部姿态采样器。每层沿用调用方时间单位，采样函数接收片段经过时间和绝对时间，返回从 1 开始的稀疏骨骼数组。每项依次为局部四元数 XYZW 和可选的绑定姿态相对位移 XYZ。四元数先统一朝向再加权归一化。权重和小于 1 时保留底层姿态，大于 1 时归一化。淡入淡出作用于两端，遮罩中未列出的关节不参与该层。
+
+`rig` 将姿态和最多八组模型空间双节 IK 约束打包。末端关节编号从 0 开始，必须有父关节和祖父关节。目标点与弯曲方向参考点可用时间函数驱动。权重可用数值或函数。解算器保持末端朝向，并将超出可达范围的目标限制到边界。`rigs` 按目录顺序打包角色，末尾可传入局部姿态字节串。将返回结果整体放在匹配的 DBATCH10 场景输入末尾，避免重复附加局部姿态。示例假定三关节链。
+
+`material` 按声明顺序对浮点分量设置、相加或相乘，起始槽位从 1 计数。每次传入未修改的基础值，并把结果绑定到相应着色器输入。`director` 接受从 0 开始的帧号。关键帧依次为镜内秒数、机位 XYZ、目标 XYZ、横滚弧度、垂直视角度数和对焦距离。过渡从新镜头起点开始，时长以秒计，横滚走短弧。过渡中机位与目标不能重合。将返回的视图矩阵、视角和对焦距离分别接入场景的变换、投影和镜头参数。
+
+```lua
+local cine = require("Cine3D")
+local layers = {
+  {first=0, last=60, fade=5, weight=.6,
+   sample=function(age) return {[2]={0,0,0,1,0,.02*math.sin(age*.1),0}} end},
+  {first=30, last=75, fade=10, mask={[2]=.5},
+   sample=function() return {[2]={0,.15,0,.989}} end}
+}
+local goal = {joint=2, pole={0,1,0}, target={.7,.3,0},
+              weight=function(t) return math.min(1,t/30) end}
+local rigInput = cine.rigs({cine.rig(3,layers,{goal})})
+local packet = rigInput(42)
+local tint = cine.material({
+  {slot=1,op="multiply",keys={{0,1,1,1},{60,.8,.9,1.1}}}
+})
+local rgb = tint(42,{1,1,1})
+local camera = cine.director({
+  {id=1,start=0,duration=2,keys={{0,0,1,6,0,1,0,0,45,6}}},
+  {id=2,start=2,duration=1,blend=.25,keys={{0,1,1,4,0,1,0,0,38,4}}}
+},30)
+local view = camera(64).view
 ```

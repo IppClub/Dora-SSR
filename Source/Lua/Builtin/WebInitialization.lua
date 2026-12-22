@@ -23,6 +23,7 @@ Dora.View = Dora.View()
 Dora.DB = Dora.DB()
 Dora.HttpClient = Dora.HttpClient()
 Dora.Shader = Dora.Shader()
+Dora.Cine3D = require("Cine3D")
 Dora.json = require("json")
 if package.loaded.yue then Dora.yue = package.loaded.yue end
 -- TypeScript/Teal generated code calls the named vector methods instead of

@@ -1,0 +1,83 @@
+# Layer
+
+**Description:**
+
+&emsp;&emsp;A local pose layer. Fade uses the same units as first and last.
+
+## first
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Start of the active interval.
+
+**Signature:**
+```tl
+first: number
+```
+
+## last
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;End of the active interval.
+
+**Signature:**
+```tl
+last: number
+```
+
+## fade
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Duration of the fade at the layer boundaries.
+
+**Signature:**
+```tl
+fade: number
+```
+
+## weight
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Contribution to the result.
+
+**Signature:**
+```tl
+weight: Scalar
+```
+
+## mask
+
+**Type:** Field.
+
+**Description:**
+
+&emsp;&emsp;Per-joint weights indexed from one. Missing entries have zero weight.
+
+**Signature:**
+```tl
+mask: {Scalar}
+```
+
+## sample
+
+**Type:** Function.
+
+**Description:**
+
+&emsp;&emsp;Sample local joint transforms using layer age and timeline time.
+
+**Signature:**
+```tl
+sample: function(number, number): {{number}}
+```
