@@ -1476,7 +1476,19 @@ do
 	end
 
 	local function disallowCreateGlobal(_, name)
-		error("disallow creating global variable \"" .. name .. "\".")
+		local message = "disallow creating global variable " .. string.format("%q", tostring(name)) .. " (did you forget 'local'?)"
+		local caller = debug.getinfo(2, "Sl")
+		if caller and caller.currentline > 0 then
+			local source = caller.source
+			local prefix = source:sub(1, 1)
+			if prefix == "@" or prefix == "=" then
+				source = source:sub(2)
+			elseif source:find("[\r\n]") or not source:find("[/\\]") then
+				source = caller.short_src
+			end
+			error(("%s:%d: %s"):format(source, caller.currentline, message), 0)
+		end
+		error(message, 2)
 	end
 
 	local function getDoraLib(_, ...)
