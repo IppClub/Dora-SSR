@@ -1,0 +1,151 @@
+-- Runtime-only inspection of the interactive Dora scene.
+_ENV = Dora
+import global
+
+json = require "json"
+MaxBytes = 128 * 1024
+MaxVisited = 4096
+SnapshotTTL = 60
+SnapshotCount = 8
+snapshots = {}
+snapshotOrder = []
+sequence = 0
+session = "#{os.time!}-#{math.random 0, 0x7fffffff}"
+
+numericProperties = {name, true for name in *{"x", "y", "z", "width", "height", "opacity", "order", "angle", "scaleX", "scaleY"}}
+booleanProperties = {visible: true, showDebug: true}
+
+failure = (code, message) -> {success: false, :code, :message}
+finite = (value) -> type(value) == "number" and value == value and value > -math.huge and value < math.huge
+integerIn = (value, low, high) -> finite(value) and value % 1 == 0 and value >= low and value <= high
+
+normalizeProject = (path) ->
+	return nil unless type(path) == "string" and #path > 0 and #path <= 4096 and Content\isAbsolutePath path
+	path = Path(path, "")\gsub "\\", "/"
+	path = path\lower! if App.platform == "Windows"
+	path
+
+getContext = (body) ->
+	return nil, failure "INVALID_ARGUMENT", "Expected a JSON object." unless type(body) == "table"
+	project = normalizeProject body.projectRoot
+	return nil, failure "INVALID_PROJECT", "projectRoot must be an absolute project directory." unless project
+	status = require("Script.Dev.Entry").getCurrentEntryStatus!
+	return nil, failure "NOT_RUNNING", "No interactive project is running. Use Dora cli run first." unless status.running
+	actualProject = status.projectRoot or status.workDir
+	return nil, failure "PROJECT_MISMATCH", "The running project does not match projectRoot." unless project == normalizeProject actualProject
+	root = if body.root == nil then "entry" else body.root
+	return nil, failure "INVALID_ARGUMENT", "root must be entry, ui, ui3D or post." unless root in ["entry", "ui", "ui3D", "post"]
+	{ :root, runId: status.runId, projectRoot: actualProject, node: switch root
+		when "entry" then Director.entry
+		when "ui" then Director.ui
+		when "ui3D" then Director.ui3D
+		when "post" then Director.postNode }
+
+resolveNode = (context, path) ->
+	return nil, failure "INVALID_ARGUMENT", "path must start with the selected root." unless type(path) == "string" and #path <= 1024 and (path == context.root or path\sub(1, #context.root + 1) == context.root .. "/")
+	node = context.node
+	count = 1
+	unless path == context.root
+		suffix = path\sub #context.root + 2
+		return nil, failure "INVALID_ARGUMENT", "Invalid node path." if suffix == "" or suffix\sub(1, 1) == "/" or suffix\sub(-1) == "/" or suffix\find "//", 1, true
+		for part in suffix\gmatch "[^/]+"
+			index = tonumber part
+			return nil, failure "INVALID_ARGUMENT", "Node paths contain at most 64 positive child indices." unless part\match("^[1-9]%d*$") and integerIn(index, 1, 0x7fffffff) and count <= 64
+			children = node and node.children
+			return nil, failure "NODE_NOT_FOUND", "Node path no longer exists. Inspect the scene again." unless children and index <= children.count
+			node = children\get index
+			count += 1
+	return nil, failure "NODE_NOT_FOUND", "Scene root is unavailable." unless node
+	node, nil, count
+
+expireSnapshots = ->
+	now = App.runningTime
+	while #snapshotOrder > 0
+		id = snapshotOrder[1]
+		break if #snapshotOrder < SnapshotCount and now - snapshots[id].created < SnapshotTTL
+		snapshots[id] = nil
+		table.remove snapshotOrder, 1
+
+shortTag = (tag) ->
+	return tag if #tag <= 512
+	boundary = 513
+	while boundary > 1 and tag\byte(boundary) >= 128 and tag\byte(boundary) < 192
+		boundary -= 1
+	tag\sub 1, boundary - 1
+
+inspect = (body) ->
+	context, err = getContext body
+	return err unless context
+	maxNodes = if body.maxNodes == nil then 128 else body.maxNodes
+	maxDepth = if body.maxDepth == nil then 64 else body.maxDepth
+	return failure "INVALID_ARGUMENT", "maxNodes must be 1..256 and maxDepth must be 0..64 integers." unless integerIn(maxNodes, 1, 256) and integerIn(maxDepth, 0, 64)
+	path = if body.path == nil then context.root else body.path
+	node, err, visited = resolveNode context, path
+	return err unless node
+	expireSnapshots!
+	sequence += 1
+	snapshotId = "#{session}-#{sequence}"
+	snapshot = {created: App.runningTime, runId: context.runId, projectRoot: context.projectRoot, root: context.root, nodes: setmetatable {}, __mode: "v"}
+	result = {success: true, root: context.root, :path, running: true, runId: context.runId, projectRoot: context.projectRoot, :snapshotId, nodes: [], returnedNodeCount: 0, visitedNodeCount: visited - 1, truncated: false, :maxNodes, :maxDepth, maxBytes: MaxBytes}
+	-- Reserve the exact envelope plus room for changing counters and flags.
+	bytes = #json.encode(result) + 256
+	visit = (current, currentPath, depth) ->
+		if result.returnedNodeCount >= maxNodes or result.visitedNodeCount >= MaxVisited
+			result.truncated = true
+			return false
+		result.visitedNodeCount += 1
+		children = current.children
+		row = {path: currentPath, :depth, id: current.id, type: tolua.type(current), tag: shortTag(current.tag), visible: current.visible, running: current.running, showDebug: current.showDebug, childCount: children and children.count or 0}
+		for property in pairs numericProperties
+			value = current[property]
+			row[property] = if finite value then value else json.null
+		encoded = json.encode row
+		if bytes + #encoded + 1 > MaxBytes
+			result.truncated = true
+			return false
+		bytes += #encoded + 1
+		result.nodes[] = row
+		result.returnedNodeCount += 1
+		snapshot.nodes[currentPath] = current
+		if row.childCount > 0
+			if depth >= maxDepth or depth + visited - 1 >= 64
+				result.truncated = true
+			else
+				for i = 1, row.childCount
+					return false unless visit children\get(i), "#{currentPath}/#{i}", depth + 1
+		true
+	visit node, path, 0
+	snapshots[snapshotId] = snapshot
+	snapshotOrder[] = snapshotId
+	result
+
+setProperty = (body) ->
+	context, err = getContext body
+	return err unless context
+	property, value = body.property, body.value
+	if booleanProperties[property]
+		return failure "INVALID_ARGUMENT", "#{property} must be a boolean." unless type(value) == "boolean"
+	elseif numericProperties[property]
+		return failure "INVALID_ARGUMENT", "#{property} must be a finite number within the native float range." unless finite(value) and math.abs(value) <= 3.4028234663852886e38
+		return failure "INVALID_ARGUMENT", "Dimensions must be non-negative." if property in ["width", "height"] and value < 0
+		return failure "INVALID_ARGUMENT", "opacity must be between 0 and 1." if property == "opacity" and (value < 0 or value > 1)
+		return failure "INVALID_ARGUMENT", "order must be a signed 32-bit integer." if property == "order" and not integerIn(value, -0x80000000, 0x7fffffff)
+	else
+		return failure "INVALID_PROPERTY", "Property is not writable by the runtime inspector."
+	snapshot = type(body.snapshotId) == "string" and snapshots[body.snapshotId]
+	return failure "STALE_NODE", "Snapshot expired. Inspect the scene again." unless snapshot and App.runningTime - snapshot.created < SnapshotTTL
+	return failure "STALE_NODE", "The running scene changed. Inspect the scene again." unless body.runId == context.runId and snapshot.runId == context.runId and snapshot.root == context.root and normalizeProject(snapshot.projectRoot) == normalizeProject(context.projectRoot)
+	node, err = resolveNode context, body.path
+	return err unless node
+	return failure "STALE_NODE", "Node changed or its snapshot reference expired. Inspect the scene again." unless integerIn(body.id, 1, 0xffffffff) and node.id == body.id and rawequal(node, snapshot.nodes[body.path])
+	node[property] = value
+	{success: true, root: context.root, path: body.path, id: node.id, runId: context.runId, :property, value: node[property]}
+
+guarded = (operation, body) ->
+	ok, result = pcall operation, body
+	if ok then result else failure "INSPECTION_FAILED", tostring result
+
+{
+	inspect: (body) -> guarded inspect, body
+	set: (body) -> guarded setProperty, body
+}

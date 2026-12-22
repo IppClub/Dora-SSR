@@ -1,4 +1,4 @@
--- [yue]: Script/Dev/WebServer.yue
+-- [yue]: Dev\WebServer.yue
 local _module_0 = nil -- 1
 local _ENV = Dora -- 9
 local HttpServer <const> = HttpServer -- 10
@@ -8684,4 +8684,10 @@ HttpServer:postSchedule("/native-game/sign", function(req) -- 3569
 	return handleNativeExport(req, true) -- 3569
 end) -- 3569
 require("Script.Dev.EngineSettings").register(AgentStorage) -- 3571
+HttpServer:post("/runtime/scene", function(req) -- 3573
+	return require("Script.Dev.RuntimeScene").inspect(req.body) -- 3573
+end) -- 3573
+HttpServer:post("/runtime/set", function(req) -- 3574
+	return require("Script.Dev.RuntimeScene").set(req.body) -- 3574
+end) -- 3574
 return _module_0 -- 1
