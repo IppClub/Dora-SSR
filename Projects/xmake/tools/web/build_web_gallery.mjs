@@ -65,6 +65,7 @@ const editorDefaults = new Map([
 	['fruit-2048', {editorFile: 'Game/FruitGame.ts', zhTitle: '水果 2048'}],
 	['cloud-cruise', {editorFile: 'FlightModel.ts', zhTitle: '云际巡航'}],
 	['strange-snake', {editorFile: 'SnakeModel.lua', zhTitle: '奇怪的贪吃蛇'}],
+	['lsd-opening', {editorFile: 'OpeningSequence.lua', zhTitle: '灵数奇缘 · 开场动画'}],
 	['signal-run', {editorFile: 'Relay.lua', zhTitle: '越维'}],
 	['steel-tempest', {editorFile: 'STPilots.lua', zhTitle: '钢铁风暴 · 第八个信号'}],
 ]);
