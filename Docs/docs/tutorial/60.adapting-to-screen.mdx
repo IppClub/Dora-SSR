@@ -782,3 +782,36 @@ These methods help you create games that adapt to different screen sizes, provid
 - Exploring other modules in Dora SSR to enhance your game development knowledge.
 
 I hope this tutorial was helpful and wish you success on your game development journey!
+
+## Manual Lua HUD coordinates {#manual-lua-hud-coordinates}
+
+Use `App.visualSize` for logical window dimensions and `App.bufferSize` for drawable pixels. This example moves the centered `Director.ui` origin to the lower-left and places a panel 24 buffer pixels from the top-left.
+
+Dora Lua projects prohibit creating globals. Declare variables and functions with `local`, and share values through returned module tables.
+
+```lua
+local D = require("Dora")
+local root = D.Node()
+root.anchor = D.Vec2(0, 0)
+root:addTo(D.Director.ui)
+local panel = D.DrawNode()
+panel:drawRect(D.Rect(0, 0, 300, 92), D.Color(0xff285275))
+panel:addTo(root)
+local label = D.Label("sarasa-mono-sc-regular", 22)
+label.anchor = D.Vec2(0.5, 0.5)
+label.position = D.Vec2(150, 46)
+label.text = "HUD"
+label:addTo(panel)
+
+local function layout()
+    local b = D.App.bufferSize
+    root.position = D.Vec2(-b.width / 2, -b.height / 2)
+    panel.position = D.Vec2(24, b.height - 24 - 92)
+end
+root:onAppChange(function(setting)
+    if setting == "Size" then layout() end
+end)
+layout()
+```
+
+Give a touch-enabled button node the same size as the rectangle. Test `Touch.location` in the button’s local space. To use `Touch.viewLocation`, multiply per axis by `App.bufferSize / View.size` to get bottom-left buffer coordinates.
