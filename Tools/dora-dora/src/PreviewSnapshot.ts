@@ -1,6 +1,6 @@
 import {unzipSync} from 'fflate';
 import Info from './Info';
-import {exist, gitHistory, gitStatusFiles, read} from './Service';
+import {exist, gitFileDiff, gitHistory, gitStatusFiles, read} from './Service';
 import {projectArchive, PreviewLimitError} from './WebPackage/Service';
 export {PreviewLimitError};
 
@@ -21,8 +21,15 @@ export async function hasReleaseLua(root: string, workspace: string) {
 	if (history.status?.data?.commits?.[0]?.hash !== commit) return false;
 	const result = await gitStatusFiles({repoPath: root});
 	const files = result.status?.data?.files;
-	return result.success && Array.isArray(files) && files.every(file =>
-		file.staging === '?' && file.worktree === '?' && /^\.dora\/(resource-state\.json|repo\.json|banner\.jpg)$/.test(file.path));
+	if (!result.success || !Array.isArray(files)) return false;
+	for (const file of files) {
+		if (file.staging === '?' && file.worktree === '?' && /^\.dora\/(resource-state\.json|repo\.json|banner\.jpg)$/.test(file.path)) continue;
+		// Windows line-ending conversion can flag unchanged release files as modified.
+		if (file.staging !== ' ' || file.worktree !== 'M') return false;
+		const {success, data} = await gitFileDiff({repoPath: root, path: file.path, staged: false});
+		if (!success || data?.mode !== 'empty' || typeof data.oldText !== 'string' || data.oldText !== data.newText) return false;
+	}
+	return true;
 }
 
 export async function loadPreview(root: string, workspace: string, assetPath: string, signal: AbortSignal) {
