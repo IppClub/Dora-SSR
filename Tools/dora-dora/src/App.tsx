@@ -185,6 +185,9 @@ const isChildFolder = (child: string, parent: string) => {
 	return isPathWithin(child, parent, path);
 };
 
+const projectRootsUnder = (games: Service.EntryLaunchInfo[], root: string) =>
+	[...new Set(games.filter(entry => entry.asProj && isChildFolder(entry.file, root)).map(entry => path.dirname(entry.file)))];
+
 const normalizeBatchPaths = (keys: string[]) => {
 	const sorted = [...new Set(keys)].sort((a, b) => a.length - b.length);
 	const result: string[] = [];
@@ -3142,10 +3145,9 @@ export default function PersistentDrawerLeft() {
 		void enterFileWorkspace(root);
 	};
 
-	const registerCommunityProject = useCallback((root: string, name: string) => {
-		setGameEntries(entries => entries.some(e => path.dirname(e.file) === root) ? entries :
-			[...entries, {name, file: path.join(root, 'init'), asProj: true, kind: 'game'}]);
-	}, []);
+	const refreshCommunityProjects = useCallback(async () => {
+		await Promise.all([loadAssets(), loadEntries(true)]);
+	}, [loadAssets, loadEntries]);
 
 	// The native chooser can reload this page or reconnect the current one.
 	useEffect(() => {
@@ -3819,7 +3821,17 @@ export default function PersistentDrawerLeft() {
 			? {key: viewRoot, title: path.basename(viewRoot), dir: true}
 			: undefined),
 	};
-	const previewRoot = viewRoot && gameEntries.some(entry => path.dirname(entry.file) === viewRoot) ? viewRoot : null;
+	const previewRoot = useMemo(() => {
+		if (!viewRoot) return null;
+		const target = selectedKeys[0] ?? currentFileKey;
+		let dir = target && isChildFolder(target, viewRoot) ? target : viewRoot;
+		const roots = new Set(gameEntries.map(entry => path.dirname(entry.file)));
+		while (!roots.has(dir)) {
+			if (dir === viewRoot || path.dirname(dir) === dir) return null;
+			dir = path.dirname(dir);
+		}
+		return dir;
+	}, [viewRoot, selectedKeys, currentFileKey, gameEntries]);
 	const previewProject: import('./GamePreview').PreviewProject | undefined = previewRoot ? {
 		confirmNative: (launch, cancel) => confirmRun(previewRoot, previewRoot, true, launch, cancel),
 		runRequested: runPreviewRoot === previewRoot,
@@ -5515,7 +5527,15 @@ export default function PersistentDrawerLeft() {
 		openFileInTab(targetPath, path.basename(targetPath), false);
 	}, [openFileInTab]);
 
-	const [importedProjectChoices, setImportedProjectChoices] = useState<{root: string; projects: string[]} | null>(null);
+	const [importedProjectChoices, setImportedProjectChoices] = useState<{root: string; projects: string[]; run?: boolean} | null>(null);
+	const runCommunityProject = (root: string) => {
+		const projects = projectRootsUnder(gameEntries, root);
+		if (projects.length > 1 && !projects.includes(root)) {
+			setImportedProjectChoices({root, projects, run: true});
+		} else {
+			runProject(projects.length === 1 ? projects[0] : root);
+		}
+	};
 	useEffect(() => {
 		const openImportedProject = async (message: Service.ImportIDEOpenMessage) => {
 			setHomeOpen(false);
@@ -5528,9 +5548,9 @@ export default function PersistentDrawerLeft() {
 				if (root.found && root.projectRoot === message.root) {
 					await openProjectWorkspaceTab(message.root, "git");
 				} else {
-					const entries = await entriesRequest;
-					if (!entries?.success) throw new Error("Could not find imported projects");
-					const projects = [...new Set(entries.games.filter(entry => entry.asProj && isPathWithin(entry.file, message.root)).map(entry => entry.projectRoot ?? path.dirname(entry.file)))];
+					const entries = await Service.entryList(true);
+					if (!entries.success) throw new Error("Could not find imported projects");
+					const projects = projectRootsUnder(entries.games, message.root);
 					if (projects.length === 1) await openProjectWorkspaceTab(projects[0], "git", undefined, message.root);
 					else if (projects.length > 1) {
 						await openProjectWorkspaceTab(message.root, "git");
@@ -5657,6 +5677,11 @@ export default function PersistentDrawerLeft() {
 				<DialogTitle>{Info.locale.startsWith("zh") ? "选择要打开的 Dora 工程" : "Choose a Dora project"}</DialogTitle>
 				<DialogContent><Stack spacing={1}>
 					{importedProjectChoices?.projects.map(project => <Button key={project} title={project} sx={{justifyContent: "flex-start", textTransform: "none"}} onClick={() => {
+						if (importedProjectChoices.run) {
+							setImportedProjectChoices(null);
+							runProject(project);
+							return;
+						}
 						void openProjectWorkspaceTab(project, "git", undefined, importedProjectChoices.root).then(() => setImportedProjectChoices(null)).catch(error => addAlert(String(error), "error"));
 					}}>{path.relative(importedProjectChoices.root, project) || path.basename(project)}</Button>)}
 				</Stack></DialogContent>
@@ -6010,9 +6035,9 @@ export default function PersistentDrawerLeft() {
 			{homeOpen && homePage === 'community' && <Community
 				{...homeNavigation}
 				onProjects={() => setHomePage('projects')}
-				onInstalled={registerCommunityProject}
+				onInstalled={refreshCommunityProjects}
 				onOpen={root => void enterFileWorkspace(root)}
-				onRun={runProject}
+				onRun={runCommunityProject}
 			/>}
 			{homeOpen && homePage === 'tools' && <HomeTools
 				entries={toolEntries}
