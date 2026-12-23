@@ -12,12 +12,12 @@ This project bridges two innovative open-source projects:
 
 - **Wa-lang**: A general-purpose programming language specifically designed for WebAssembly. Wa-lang aims to provide a simple, reliable, and statically typed language for high-performance web applications.
 
-This repo provides language bindings and a testing project to demonstrate Wa-lang's capabilities when running on the Dora SSR engine.
+The Wa test project lives in [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Test/Regression/dora-wa). With Dora running, build it from the engine root using `xmake test-suite --case=wa-bindings -- /path/to/Dora`.
 
 ## What's in this repo
 
 - Wa-lang bindings for Dora SSR engine APIs
-- Testing and Example projects demonstrating Dora-Wa integration and usage
+- The Wa module template used for engine packages
 
 ## Installation
 

@@ -22,7 +22,7 @@ are broadcast by Dora, so the running game can also observe the exit chord.
 
 ## Testing
 
-Run `dora cli run -p Tools/Tests/go-ui-gamepad` with the native engine and the
+Run `xmake test-suite --repo=../Dora-Example --case=go-ui-gamepad` with the native engine and the
 Web IDE disconnected. The suite walks the direction and shoulder-button routes
 and exercises actions against fixtures. Read `go-ui-gamepad-results.json` under
 the app's writable path. Dora-Example's `Test/Mobile/README.md` covers the desktop

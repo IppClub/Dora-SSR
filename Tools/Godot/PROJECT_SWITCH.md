@@ -135,7 +135,7 @@ python "$DORA_TEST_REPO/Test/Godot/run_project_switch_windows.py" \
 专项验证入口：
 
 ```sh
-python Tools/Tests/GodotD3D12ProjectSwitch/run.py \
+xmake test-suite --repo=../Dora-Example --case=godot-d3d12-project-switch -- \
   --binary /path/to/Dora.exe --runtime-library /path/to/dora_godot.dll \
   --output /path/to/fresh-output
 ```

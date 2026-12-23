@@ -17,10 +17,10 @@ Disconnect the Web IDE before running the native interaction fixtures. A connect
 
 | Command | Result under the Dora writable directory |
 | --- | --- |
-| `Dora cli run -p Tools/Tests/go-ui-feed` | `go-ui-feed/results.json` |
-| `Dora cli run -p Tools/Tests/go-ui-workspace` | `go-ui-workspace/results.json` |
-| `Dora cli run -p Tools/Tests/go-ui-revision` | `go-ui-revision/revision-results.txt` |
-| `Dora cli run -p Tools/Tests/go-ui-motion` | `go-ui-motion/motion-results.txt` |
-| `Dora cli run -p Tools/Tests/go-ui-scroll` | `go-ui-scroll/results.txt` |
+| `xmake test-suite --repo=../Dora-Example --case=go-ui-feed` | `go-ui-feed/results.json` |
+| `xmake test-suite --repo=../Dora-Example --case=go-ui-workspace` | `go-ui-workspace/results.json` |
+| `xmake test-suite --repo=../Dora-Example --case=go-ui-revision` | `go-ui-revision/revision-results.txt` |
+| `xmake test-suite --repo=../Dora-Example --case=go-ui-motion` | `go-ui-motion/motion-results.txt` |
+| `xmake test-suite --repo=../Dora-Example --case=go-ui-scroll` | `go-ui-scroll/results.txt` |
 
 The feed fixture exercises catalog and download callbacks with local test data. The revision fixture creates temporary projects, captures frames in portrait and landscape, and exercises draft creation, renaming and model settings. The motion and scroll fixtures exercise gestures, interrupted transitions and reading position. The text reports start with `true` on success. The JSON report records `"status": "passed"`.

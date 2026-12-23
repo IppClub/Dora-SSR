@@ -11,12 +11,12 @@
 - **Dora SSR**：一个面向多种设备快速开发游戏的通用游戏引擎。它内置 Web IDE，支持在手机、开源掌机等设备上直接开发游戏。
 - **Wa-lang**：一个专为 WebAssembly 设计的通用编程语言。Wa-lang 致力于提供一种简单、可靠、静态类型且适合高性能场景的语言。
 
-本仓库提供 Dora SSR 的 Wa 语言绑定，以及用于展示 Dora-Wa 集成能力的测试和示例项目。
+Wa 测试工程位于 [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Test/Regression/dora-wa)。启动 Dora 后，在引擎仓库根目录运行 `xmake test-suite --case=wa-bindings -- /path/to/Dora` 即可编译。
 
 ## 仓库内容
 
 - Dora SSR 引擎 API 的 Wa 语言绑定
-- 展示 Dora-Wa 集成与使用方式的测试和示例项目
+- 引擎打包使用的 Wa 模块模板
 
 ## 安装
 
