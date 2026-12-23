@@ -43,6 +43,7 @@ type ServiceEvents = {
 	[WsEvent.RefreshTree]: [];
 	[WsEvent.OpenFile]: [OpenFileMessage];
 	[WsEvent.Download]: [string, WsDownloadStatus, number];
+	[WsEvent.CommunityProgress]: [CommunityProgress];
 	[WsOpenEvent]: [];
 	[WsCloseEvent]: [];
 	SearchFilesResult: [SearchFilesResultMessage];
@@ -112,6 +113,7 @@ const enum WsEvent {
 	RefreshTree = "RefreshTree",
 	OpenFile = "OpenFile",
 	Download = "Download",
+	CommunityProgress = "CommunityProgress",
 };
 
 const logBuffer = new LogBuffer();
@@ -429,6 +431,9 @@ export function openWebSocket() {
 								}
 								break;
 							}
+							case WsEvent.CommunityProgress:
+								eventEmitter.emit(WsEvent.CommunityProgress, result);
+								break;
 							case WsEvent.Download: {
 								eventEmitter.emit(result.name, result.url, result.status, result.progress);
 								break;
@@ -578,6 +583,12 @@ export interface CommunityItem {
 	tags: string[];
 	status: string;
 	versions: {name: string; sources: {url: string}[]}[];
+}
+
+export type CommunityProgress = {id: string; progress: number; message: string};
+export function onCommunityProgress(listener: (status: CommunityProgress) => void) {
+	eventEmitter.on(WsEvent.CommunityProgress, listener);
+	return () => { eventEmitter.off(WsEvent.CommunityProgress, listener); };
 }
 
 export function community(action: 'list' | 'refresh' | 'install', id?: string, version?: string) {
