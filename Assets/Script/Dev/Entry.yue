@@ -921,6 +921,7 @@ export getCurrentEntryStatus = ->
 		fileName: entry.fileName
 	status.workDir = entry.workDir if entry.workDir
 	status.projectRoot = entry.projectRoot if entry.projectRoot
+	status.returnToEditor = true if entry.returnToEditor
 	status
 
 setupEventHandlers = ->
@@ -1363,6 +1364,9 @@ shutdownEngine = ->
 
 -- Keyboard-focus and footer initialization state belong to this UI instance.
 footerWindow = do
+	returnPos = Vec2 10, 10
+	returnSize = Vec2 144, 32
+	dragStart = nil
 	gamepadInputWindowFlags = $WindowFlag(
 		NoDecoration
 		NoSavedSettings
@@ -1385,13 +1389,21 @@ footerWindow = do
 		return if mobileMode
 		zh = useChinese
 		if currentEntry and currentEntry.returnToEditor
-			SetNextWindowPos Vec2(10, 10), $SetCond Always
-			SetNextWindowSize Vec2(164, 48), $SetCond Always
+			{:width, :height} = App.visualSize
+			returnPos = Vec2 math.max(0, math.min(returnPos.x, width - returnSize.x)), math.max(0, math.min(returnPos.y, height - returnSize.y))
+			<- PushStyleVar "WindowPadding", Vec2.zero
+			SetNextWindowBgAlpha 0
+			SetNextWindowPos returnPos, $SetCond Always
+			SetNextWindowSize returnSize, $SetCond Always
 			Begin "##ReturnToEditor", windowFlags, ->
-				if Button zh and "返回编辑器" or "Back to editor", Vec2 144, 28
-					Director.systemScheduler\schedule once ->
-						stop!
-						emit "AppWebView", "/ide/show", true if App.webIDEEnabled
+				clicked = Button zh and "返回编辑器" or "Back to editor", returnSize
+				if ImGui.IsItemActive! and ImGui.IsMouseDragging 0
+					dragStart or= returnPos
+					returnPos = dragStart + ImGui.GetMouseDragDelta 0
+				elseif dragStart
+					dragStart = nil
+				elseif clicked
+					emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 			return
 		if HttpServer.wsConnectionCount > 0
 			return

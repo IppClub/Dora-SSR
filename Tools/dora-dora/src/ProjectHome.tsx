@@ -83,7 +83,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 		.sort((a, b) => record.opened[b.file] - record.opened[a.file] || byName(a, b));
 	const empty = props.projects.length === 0;
 	const resume = recentProjects[0];
-	const defaultCovers = new Map(props.projects.map((project, index) => [project, covers[index % covers.length]]));
+	const projectCovers = new Map(props.projects.map((project, index) => [project, project.banner ?? covers[index % covers.length]]));
 	const projects = props.projects.filter(project => project.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 		.sort((a, b) => record.sort === 'recent'
 			? (record.opened[b.file] ?? 0) - (record.opened[a.file] ?? 0) || byName(a, b)
@@ -125,7 +125,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 			</div>
 			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
 			{resume && <section className="home-resume" aria-label={t('home.continueDevelopment')}
-				style={{ backgroundImage: `linear-gradient(90deg, #1a1d20 30%, transparent 80%), url("${defaultCovers.get(resume)}")` }}>
+				style={{ backgroundImage: `linear-gradient(90deg, #1a1d20 30%, transparent 80%), url("${projectCovers.get(resume)}")` }}>
 				<Stack direction="row" gap={1.5} alignItems="center" sx={{ color: '#ffcd60', fontSize: 14, fontWeight: 700 }}>
 					<History sx={{ fontSize: 19 }} />{t('home.continueDevelopment')}
 				</Stack>
@@ -167,7 +167,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 			</Box> : <div role="list" aria-label={t('home.projectList')} className="home-grid">
 				{projects.map(project => <div role="listitem" key={project.file} className="project-tile">
 					<ButtonBase onClick={() => openProject(project)} aria-label={project.name} className="project-open">
-						<img src={defaultCovers.get(project)} alt="" />
+						<img src={projectCovers.get(project)} alt="" />
 						<Box sx={{ pl: '18px', pr: '92px', height: 88, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 0.75 }}>
 							<Typography noWrap title={project.name} sx={{ fontWeight: 600, fontSize: 19 }}>{project.name}</Typography>
 							{metadata(project)}

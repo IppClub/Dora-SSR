@@ -782,6 +782,7 @@ export default function PersistentDrawerLeft() {
 			cancelable?: boolean,
 			selectable?: boolean,
 			confirmed?: () => void,
+			cancelled?: () => void,
 		} | null>(null);
 
 	const [fileInfo, setFileInfo] = useState<
@@ -1243,13 +1244,21 @@ export default function PersistentDrawerLeft() {
 				const tools = Array.isArray(res.tools) ? res.tools : [];
 				// The launcher can omit projects whose TypeScript entry has not been compiled.
 				const roots = new Set([...games, ...tools].map(entry => path.dirname(entry.file)));
-				for (const file of assets?.success && Array.isArray(assets.files) ? assets.files : []) {
+				const assetFiles = assets?.success && Array.isArray(assets.files) ? assets.files : [];
+				for (const file of assetFiles) {
 					if (!/^init\.(tsx?|lua|yue|tl|xml|wasm)$/i.test(path.basename(file))) continue;
 					const root = path.dirname(file);
 					const parent = path.dirname(root);
 					if (roots.has(root) || (parent !== entryRoot && parent !== path.join(entryRoot, "Download")) || path.basename(root).startsWith(".")) continue;
 					roots.add(root);
 					games.push({ name: path.basename(root), file: file.slice(0, -path.extname(file).length), asProj: true, kind: "game" });
+				}
+				const banners = new Set(assetFiles.filter(file => /[\\/]banner\.(jpg|png)$/.test(file)));
+				for (const game of games) {
+					const root = path.dirname(game.file);
+					const banner = ['.dora/banner.jpg', '.dora/banner.png', 'Image/banner.jpg', 'Image/banner.png']
+						.map(name => path.join(root, name)).find(file => banners.has(file));
+					if (banner) game.banner = Service.addr('/' + path.relative(entryRoot, banner).split(/[\\/]/).map(encodeURIComponent).join('/'));
 				}
 				setToolEntries(tools);
 				setGameEntries(games);
@@ -2909,14 +2918,14 @@ export default function PersistentDrawerLeft() {
 		};
 	}, []);
 
-	const confirmRun = useCallback(async (file: string, projectRoot: string | undefined, asProj: boolean, launch: () => void) => {
+	const confirmRun = useCallback(async (file: string, projectRoot: string | undefined, asProj: boolean, launch: () => void, cancelled?: () => void) => {
 		const status = await Service.runStatus();
-		if (!status.success) { addAlert(status.message ?? t("agent.runStatusFailed"), "error"); return; }
+		if (!status.success) { addAlert(status.message ?? t("agent.runStatusFailed"), "error"); cancelled?.(); return; }
 		const sameTarget = status.running && (asProj
 			? status.kind === "project" && status.projectRoot === projectRoot
 			: status.kind === "file" && status.fileName === file.slice(0, file.length - path.extname(file).length));
 		if (status.running && !sameTarget) {
-			setPopupInfo({title: t("shell.replaceRun"), msg: t("shell.replaceRunMessage", {title: status.entryName ?? status.fileName ?? status.projectRoot}), cancelable: true, confirmed: launch});
+			setPopupInfo({title: t("shell.replaceRun"), msg: t("shell.replaceRunMessage", {title: status.entryName ?? status.fileName ?? status.projectRoot}), cancelable: true, confirmed: launch, cancelled});
 		} else launch();
 	}, [addAlert, t]);
 
@@ -3450,6 +3459,7 @@ export default function PersistentDrawerLeft() {
 	};
 
 	const handleAlertCancel = () => {
+		popupInfo?.cancelled?.();
 		setPopupInfo(null);
 	};
 
@@ -3776,16 +3786,7 @@ export default function PersistentDrawerLeft() {
 	};
 	const previewRoot = viewRoot && gameEntries.some(entry => path.dirname(entry.file) === viewRoot) ? viewRoot : null;
 	const previewProject: import('./GamePreview').PreviewProject | undefined = previewRoot ? {
-		building: isProjectBuilding || isSaving,
-		runNative: () => void confirmRun(previewRoot, previewRoot, true, async () => {
-			try {
-				await previewProject!.build();
-				const result = await Service.run({file: previewRoot, asProj: true, returnToEditor: true});
-				if (!result.success || result.err) throw Error(result.err || t('player.failed'));
-			} catch (e) {
-				addAlert(e instanceof Error ? e.message : String(e), 'error');
-			}
-		}),
+		confirmNative: (launch, cancel) => confirmRun(previewRoot, previewRoot, true, launch, cancel),
 		runRequested: runPreviewRoot === previewRoot,
 		onRunHandled: () => setRunPreviewRoot(undefined),
 		root: previewRoot,

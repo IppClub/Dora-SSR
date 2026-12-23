@@ -1,10 +1,11 @@
 import {unzipSync} from 'fflate';
 import Info from './Info';
 import {exist, gitHistory, gitStatusFiles, read} from './Service';
-import {projectArchive} from './WebPackage/Service';
+import {projectArchive, PreviewLimitError} from './WebPackage/Service';
+export {PreviewLimitError};
 
 const MB = 1024 * 1024;
-export class PreviewLimitError extends Error {}
+const limits = {files: 4096, single: 64 * MB, total: 256 * MB};
 
 // Old releases may ship working Lua alongside sources for a different compiler.
 export async function hasReleaseLua(root: string, workspace: string) {
@@ -24,9 +25,9 @@ export async function hasReleaseLua(root: string, workspace: string) {
 		file.staging === '?' && file.worktree === '?' && /^\.dora\/(resource-state\.json|repo\.json|banner\.jpg)$/.test(file.path));
 }
 
-export async function loadPreview(root: string, workspace: string, assetPath: string, signal: AbortSignal, limitMessage: string) {
+export async function loadPreview(root: string, workspace: string, assetPath: string, signal: AbortSignal) {
 	const [archive, template] = await Promise.all([
-		projectArchive(root, workspace),
+		projectArchive(root, workspace, false, limits),
 		fetch('/export-player/index.html', {signal}),
 	]);
 	signal.throwIfAborted();
@@ -40,7 +41,7 @@ export async function loadPreview(root: string, workspace: string, assetPath: st
 		filter: ({name, originalSize}) => {
 			if (name.endsWith('/')) return false;
 			total += originalSize;
-			if (++count > 4096 || originalSize > 64 * MB || total > 256 * MB) throw new PreviewLimitError(limitMessage);
+			if (++count > limits.files || originalSize > limits.single || total > limits.total) throw new PreviewLimitError();
 			return true;
 		},
 	});
