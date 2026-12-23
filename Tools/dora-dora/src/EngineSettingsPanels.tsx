@@ -18,7 +18,6 @@ const workspaceActionSx = {
 };
 const compactSelectSx = {
 	minWidth: 160,
-	'& .MuiInputBase-root': {backgroundColor: Color.BackgroundDark},
 };
 const settingRow = {direction: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 1.5} as const;
 const rowDivider = '1px solid rgba(255,255,255,0.06)';

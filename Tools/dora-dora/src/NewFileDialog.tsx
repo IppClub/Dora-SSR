@@ -17,6 +17,7 @@ import IconButton from '@mui/material/IconButton';
 import CloseIcon from '@mui/icons-material/Close';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { useEffect, useState } from 'react';
+import { MacScrollbar } from 'mac-scrollbar';
 
 import luaLogo from './lua.png';
 import yueLogo from './yuescript.png';
@@ -33,7 +34,7 @@ import { AiFillFolderAdd } from 'react-icons/ai';
 import { DiCode } from 'react-icons/di';
 import { VscMarkdown } from 'react-icons/vsc';
 import { useTranslation } from 'react-i18next';
-import { DialogActions } from '@mui/material';
+import { DialogActions, Typography } from '@mui/material';
 import Grid from '@mui/material/Grid';
 import { godotFileTypes, type GodotFileType } from './GodotFiles';
 import { godotLogo, godotTypeIcons } from './GodotIcons';
@@ -163,6 +164,7 @@ const godotTypes: FileType[] = godotFileTypes.map((type) => ({
 
 export interface NewFileDialogProps {
 	open: boolean;
+	location?: string;
 	onClose: (value?: DoraFileType) => void;
 }
 
@@ -174,7 +176,7 @@ const transitionProps = {
 
 function NewFileDialog(props: NewFileDialogProps) {
 	const { t } = useTranslation();
-	const { onClose, open } = props;
+	const { onClose, open, location } = props;
 	const compact = useMediaQuery('(max-width: 600px)');
 	const veryNarrow = useMediaQuery('(max-width: 350px)');
 	const [godotMenu, setGodotMenu] = useState(false);
@@ -203,28 +205,41 @@ function NewFileDialog(props: NewFileDialogProps) {
 				transition: transitionProps,
 				paper: {
 					...{ "data-first-project-new-dialog": "true" },
-					sx: compact ? {
-						width: "calc(100% - 24px)",
-						maxHeight: "calc(var(--dora-viewport-height, 100dvh) - 24px)",
-						m: 1.5,
-					} : undefined,
+					sx: {
+						overflow: "hidden",
+						...(compact ? {
+							width: "calc(100% - 24px)",
+							maxHeight: "calc(var(--dora-viewport-height, 100dvh) - 24px)",
+							m: 1.5,
+						} : {}),
+					},
 				},
 			}}>
 			<DialogTitle sx={{
 				display: "flex",
 				alignItems: "center",
 				justifyContent: "space-between",
+				flexShrink: 0,
 				...(compact ? {
-					position: "sticky",
-					top: 0,
-					zIndex: 1,
 					py: 1,
 					backgroundColor: "background.paper",
 				} : {}),
 			}}>
-				<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-					{godotMenu && <IconButton aria-label={t("file.backToTypes")} onClick={() => setGodotMenu(false)} size="small"><ArrowBackIcon fontSize="small" /></IconButton>}
-					{t(godotMenu ? "file.typeGodotResources" : "file.new")}
+				<span style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
+					<span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+						{godotMenu && <IconButton aria-label={t("file.backToTypes")} onClick={() => setGodotMenu(false)} size="small"><ArrowBackIcon fontSize="small" /></IconButton>}
+						{t(godotMenu ? "file.typeGodotResources" : "file.new")}
+					</span>
+					{location ? (
+						<Typography
+							variant="caption"
+							noWrap
+							title={location}
+							sx={{ color: "text.secondary", fontWeight: 400, mt: 0.25 }}
+						>
+							{t("file.createLocation", { path: location })}
+						</Typography>
+					) : null}
 				</span>
 				<IconButton
 					aria-label={t("action.close")}
@@ -235,55 +250,56 @@ function NewFileDialog(props: NewFileDialogProps) {
 					<CloseIcon fontSize="small" />
 				</IconButton>
 			</DialogTitle>
-			<Grid container columns={{ xs: 2, sm: 2, md: 3 }} sx={{ overflowY: 'auto', minHeight: 0, ...(compact ? { px: 0.75, pb: 0.75 } : {}) }}>
-				{
-					(godotMenu ? godotTypes : fileTypes).map((fileType) => (
-						<Grid key={fileType.name} size={1}>
-							<ListItem sx={compact ? { p: 0.5 } : undefined}>
-								<ListItemButton
-									data-first-project-folder={fileType.name === "Folder" ? "true" : undefined}
-									sx={{
-										height: veryNarrow ? 64 : compact ? 82 : 90,
-										minWidth: 0,
-										px: compact ? 1 : 2,
-										"& > img, & > svg": compact ? {
-											width: veryNarrow ? 32 : 36,
-											height: veryNarrow ? 32 : 36,
-											flexShrink: 0,
-										} : undefined,
-									}}
-									onClick={() => handleListItemClick(fileType.name)}
-									key={fileType.name}
-								>
-									{fileType.icon}
-									<ListItemText
-										primary={fileType.label ? t(fileType.label) : fileType.name}
-										secondary={t(fileType.desc)}
+			<MacScrollbar skin="dark" style={{ flex: 1, minHeight: 0 }}>
+				<Grid container columns={{ xs: 2, sm: 2, md: 3 }} sx={compact ? { px: 0.75, pb: 0.75 } : undefined}>
+					{
+						(godotMenu ? godotTypes : fileTypes).map((fileType) => (
+							<Grid key={fileType.name} size={1}>
+								<ListItem sx={compact ? { p: 0.5 } : undefined}>
+									<ListItemButton
 										sx={{
-											pl: compact ? 1 : fileType.padding,
+											height: veryNarrow ? 64 : compact ? 82 : 90,
 											minWidth: 0,
-											m: 0,
-											"& .MuiListItemText-primary": compact ? {
-												fontSize: veryNarrow ? 12.5 : 13,
-												lineHeight: 1.3,
-											} : undefined,
-											"& .MuiListItemText-secondary": compact ? {
-												display: veryNarrow ? "none" : "-webkit-box",
-												overflow: "hidden",
-												WebkitBoxOrient: "vertical",
-												WebkitLineClamp: 2,
-												fontSize: 11,
-												lineHeight: 1.3,
+											px: compact ? 1 : 2,
+											"& > img, & > svg": compact ? {
+												width: veryNarrow ? 32 : 36,
+												height: veryNarrow ? 32 : 36,
+												flexShrink: 0,
 											} : undefined,
 										}}
-									/>
-								</ListItemButton>
-							</ListItem>
-						</Grid>
-					))
-				}
-			</Grid>
-			<DialogActions />
+										onClick={() => handleListItemClick(fileType.name)}
+										key={fileType.name}
+									>
+										{fileType.icon}
+										<ListItemText
+											primary={fileType.label ? t(fileType.label) : fileType.name}
+											secondary={t(fileType.desc)}
+											sx={{
+												pl: compact ? 1 : fileType.padding,
+												minWidth: 0,
+												m: 0,
+												"& .MuiListItemText-primary": compact ? {
+													fontSize: veryNarrow ? 12.5 : 13,
+													lineHeight: 1.3,
+												} : undefined,
+												"& .MuiListItemText-secondary": compact ? {
+													display: veryNarrow ? "none" : "-webkit-box",
+													overflow: "hidden",
+													WebkitBoxOrient: "vertical",
+													WebkitLineClamp: 2,
+													fontSize: 11,
+													lineHeight: 1.3,
+												} : undefined,
+											}}
+										/>
+									</ListItemButton>
+								</ListItem>
+							</Grid>
+						))
+					}
+				</Grid>
+			</MacScrollbar>
+			<DialogActions sx={{ flexShrink: 0 }} />
 		</Dialog>
 	);
 }

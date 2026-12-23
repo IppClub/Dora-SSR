@@ -197,7 +197,6 @@ export interface FileTreeProps {
 	checkedKeys: string[];
 	expandedKeys: string[];
 	treeData: TreeDataType[];
-	firstProjectTourWorkspaceRightClickOnly?: boolean;
 	scrollRequest: number;
 	resizing: boolean;
 	multiSelectMode: boolean;
@@ -209,7 +208,6 @@ export interface FileTreeProps {
 	onBatchTarget: (target: TreeDataType) => void;
 	onCancelBatchTarget: () => void;
 	onMenuClick: (event: TreeMenuEvent, data?: TreeDataType) => void;
-	onContextMenuOpen?: (data: TreeDataType) => void;
 	onExpand: (key: string[], info?: { node: TreeDataType; expanded: boolean }) => void;
 	loadData: (node: TreeDataType) => Promise<void>;
 	onDrop: (self: TreeDataType, target: TreeDataType) => void;
@@ -442,10 +440,6 @@ export default memo(function FileTree(props: FileTreeProps) {
 				event.target instanceof Element
 				&& event.target.closest("[data-touch-drag-handle]") !== null
 			)
-			|| (
-				props.firstProjectTourWorkspaceRightClickOnly
-				&& (!node.root || node.builtin)
-			)
 		) {
 			return;
 		}
@@ -457,7 +451,6 @@ export default memo(function FileTree(props: FileTreeProps) {
 		};
 		touchLongPressTimerRef.current = window.setTimeout(() => {
 			touchLongPressTimerRef.current = null;
-			props.onContextMenuOpen?.(node);
 			setAnchorItem({ target, data: node, position });
 			setMenuOpen(true);
 		}, 500);
@@ -611,13 +604,6 @@ export default memo(function FileTree(props: FileTreeProps) {
 	};
 
 	const onSelect: NonNullable<TreeProps<TreeDataType>["onSelect"]> = (_keys, info) => {
-		if (
-			props.firstProjectTourWorkspaceRightClickOnly
-			&& info.node.root
-			&& !info.node.builtin
-		) {
-			return;
-		}
 		if (batchTargetMode !== null) {
 			if (info.node.dir) props.onBatchTarget(info.node);
 			return;
@@ -725,20 +711,12 @@ export default memo(function FileTree(props: FileTreeProps) {
 							},
 						},
 					transition: {
-						onEntered: () => {
-							if (anchorItem !== null) {
-								props.onContextMenuOpen?.(anchorItem.data);
-							}
-						},
 						onExited: () => setAnchorItem(null),
 					},
 				}}
 			>
 				{enableNew ?
-					<StyledMenuItem
-						data-first-project-new="true"
-						onClick={() => handleClose("New", anchorItem?.data)}
-					>
+					<StyledMenuItem onClick={() => handleClose("New", anchorItem?.data)}>
 						<ListItemIcon>
 							<AiOutlineFileAdd />
 						</ListItemIcon>
@@ -955,16 +933,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 					icon={fileIcon}
 					switcherIcon={switcherIcon}
 					switcherLoadingIcon={<CaretDownFilled style={{ fontSize: 10 }} />}
-					draggable={multiSelectMode
-						? false
-						: {
-							icon: false,
-							nodeDraggable: (node) => !(
-								props.firstProjectTourWorkspaceRightClickOnly
-								&& "root" in node && node.root === true
-								&& !("builtin" in node && node.builtin === true)
-							),
-						}}
+					draggable={multiSelectMode ? false : { icon: false }}
 					onDrop={onDrop}
 					expandedKeys={expandedKeys}
 					treeData={visibleTreeData}
@@ -981,19 +950,9 @@ export default memo(function FileTree(props: FileTreeProps) {
 						<span
 							className="dora-resource-tree-title"
 							data-selection-key={node.key}
-							data-first-project-workspace-root={node.root && !node.builtin ? "true" : undefined}
 							onPointerDown={(event) => startTouchLongPress(event, node)}
 							onPointerUp={cancelTouchLongPress}
 							onPointerCancel={finishTouchLongPressPointer}
-							style={node.root && !node.builtin && props.firstProjectTourWorkspaceRightClickOnly
-								? {
-									display: "inline-flex",
-									alignItems: "center",
-									width: "100%",
-									minHeight: 26,
-									touchAction: "pan-y",
-								}
-								: undefined}
 						>
 							<span className="dora-resource-tree-title-text">{node.title}</span>
 							{!multiSelectMode ? (
@@ -1170,7 +1129,6 @@ export default memo(function FileTree(props: FileTreeProps) {
 		}
 	}
 	return prev.treeData === next.treeData &&
-		prev.firstProjectTourWorkspaceRightClickOnly === next.firstProjectTourWorkspaceRightClickOnly &&
 		prev.scrollRequest === next.scrollRequest &&
 		prev.resizing === next.resizing &&
 		prev.multiSelectMode === next.multiSelectMode &&

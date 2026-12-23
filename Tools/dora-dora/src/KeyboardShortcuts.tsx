@@ -19,7 +19,7 @@ interface KeyboardShortcutsProps {
 	bottom: number;
 	onGoToFile: () => void;
 	onNewFile: () => void;
-	onOpenProjects: () => void;
+	onOpenFiles: () => void;
 }
 
 const apple = navigator.platform.indexOf("Mac") === 0
@@ -52,10 +52,10 @@ const KeyboardShortcuts = (props: KeyboardShortcutsProps) => {
 			onClick: props.onNewFile,
 		},
 		{
-			label: t("menu.browseProjects"),
+			label: t("menu.browseFiles"),
 			keys: [],
 			icon: <FolderOpenOutlinedIcon fontSize="small" />,
-			onClick: props.onOpenProjects,
+			onClick: props.onOpenFiles,
 		},
 	];
 	const secondaryShortcuts = [

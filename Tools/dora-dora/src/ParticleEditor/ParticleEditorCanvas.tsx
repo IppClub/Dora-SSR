@@ -45,9 +45,6 @@ export type ParticleEditorCanvasProps = {
 const inputStyle = {
 	width: "100%",
 	boxSizing: "border-box" as const,
-	background: "#181818",
-	color: "#d7d7d7",
-	border: "1px solid #3a3a3a",
 	minHeight: 26,
 	fontSize: 12,
 };
@@ -165,6 +162,7 @@ const ParticleNumberInput = (props: {
 	const textValue = Number.isFinite(value) ? String(value) : "0";
 	return (
 		<input
+			className="dora-editor-input"
 			type="number"
 			value={textValue}
 			min={min}
@@ -191,6 +189,7 @@ const ParticleTextInput = (props: {
 	const { value, readOnly, onPreview, onCommit } = props;
 	return (
 		<input
+			className="dora-editor-input"
 			value={value}
 			readOnly={readOnly}
 			onChange={(event) => {
@@ -718,6 +717,7 @@ const ColorRows = ({ label, basePath, fields, disabled, onUpdateColor }: {
 					</Box>
 					<Box sx={{ display: "flex", alignItems: "center", gap: "6px", marginTop: "6px" }}>
 						<input
+							className="dora-editor-input"
 							value={draftHex}
 							onChange={(event) => setDraftHex(event.currentTarget.value)}
 							onBlur={commitHex}
@@ -1304,10 +1304,11 @@ export default memo(function ParticleEditorCanvas(props: ParticleEditorCanvasPro
 							<Box sx={rowStyle}>
 								<Typography sx={{ color: "#8f9aa6", fontSize: 12 }}>{fieldLabel("blendSrc", "Blend Src")}</Typography>
 								<select
+									className="dora-editor-input"
 									value={fields.blendFuncSource}
 									disabled={readOnly}
 									onChange={(event) => onUpdateField("blendFuncSource", Number(event.currentTarget.value), true)}
-									style={{ ...selectStyle, opacity: readOnly ? 0.72 : 1 }}
+									style={selectStyle}
 								>
 									{blendOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
 								</select>
@@ -1315,10 +1316,11 @@ export default memo(function ParticleEditorCanvas(props: ParticleEditorCanvasPro
 							<Box sx={rowStyle}>
 								<Typography sx={{ color: "#8f9aa6", fontSize: 12 }}>{fieldLabel("blendDst", "Blend Dst")}</Typography>
 								<select
+									className="dora-editor-input"
 									value={fields.blendFuncDestination}
 									disabled={readOnly}
 									onChange={(event) => onUpdateField("blendFuncDestination", Number(event.currentTarget.value), true)}
-									style={{ ...selectStyle, opacity: readOnly ? 0.72 : 1 }}
+									style={selectStyle}
 								>
 									{blendOptions.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
 								</select>

@@ -236,6 +236,7 @@ const FileSearchPanel = (props: FileSearchDialogProps) => {
 					<TextField
 						autoFocus={open}
 						fullWidth
+						size="small"
 						label={t("popup.searchFiles")}
 						placeholder={t("popup.searchFilesPlaceholder")}
 						value={query}
@@ -248,7 +249,6 @@ const FileSearchPanel = (props: FileSearchDialogProps) => {
 						}}
 						sx={{
 							"& .MuiInputBase-root": {
-								backgroundColor: Color.BackgroundDark,
 								paddingRight: "8px",
 							},
 						}}
@@ -261,12 +261,12 @@ const FileSearchPanel = (props: FileSearchDialogProps) => {
 												size="small"
 												onClick={runSearch}
 												sx={{
-													width: 36,
-													height: 36,
+													width: 30,
+													height: 30,
 													color: Color.TextPrimary,
 												}}
 											>
-												<SearchIcon />
+												<SearchIcon fontSize="small" />
 											</IconButton>
 										</Tooltip>
 									</InputAdornment>
@@ -336,11 +336,6 @@ const FileSearchPanel = (props: FileSearchDialogProps) => {
 						value={includePath}
 						autoComplete="off"
 						onChange={(event) => setIncludePath(event.target.value)}
-						sx={{
-							"& .MuiInputBase-root": {
-								backgroundColor: Color.BackgroundDark,
-							},
-						}}
 					/>
 				</Box>
 			) : null}

@@ -20,7 +20,7 @@ SOFTWARE. */
 
 import { Button, ConfigProvider, Space, Tour, theme as antdTheme } from 'antd';
 import type { TourProps } from 'antd';
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Color } from './Theme';
 
@@ -47,123 +47,198 @@ export const firstProjectExampleCode = 'print("Hello Dora!");';
 
 export const FirstProjectTourStep = {
 	Welcome: 0,
-	Workspace: 1,
-	NewMenu: 2,
-	FolderType: 3,
-	ProjectName: 4,
-	ProjectOption: 5,
-	CreateProject: 6,
-	AgentIntro: 7,
-	EditEntry: 8,
-	RunProject: 9,
-	Completed: 10,
+	NewProjectButton: 1,
+	ProjectName: 2,
+	CreateProject: 3,
+	AgentIntro: 4,
+	EditEntry: 5,
+	RunProject: 6,
+	Completed: 7,
 } as const;
 
 export type FirstProjectTourStep = typeof FirstProjectTourStep[keyof typeof FirstProjectTourStep];
 
 type TourTarget = NonNullable<TourProps['steps']>[number]['target'];
-// The library handles missing targets at runtime, but types nullable callbacks
-// as a union of two functions instead of one function with a nullable result.
-const target = (selector: string): TourTarget => (() =>
-	document.querySelector<HTMLElement>(selector)) as TourTarget;
+type TourPlacement = NonNullable<TourProps['steps']>[number]['placement'];
 
-const playControlTarget = (mode: string): TourTarget => (() =>
-	Array.from(document.querySelectorAll<HTMLElement>(
+const VIEWPORT_MARGIN = 24;
+const POPOVER_CLEARANCE = 28;
+
+const queryElement = (selector: string) =>
+	typeof document === "undefined" ? null : document.querySelector<HTMLElement>(selector);
+
+const queryPlayControl = (mode: string) => {
+	if (typeof document === "undefined") return null;
+	return Array.from(document.querySelectorAll<HTMLElement>(
 		`[data-play-control-mode="${mode}"]`
 	)).find((element) => {
 		const rect = element.getBoundingClientRect();
 		return rect.width > 0
 			&& rect.height > 0
 			&& element.closest('[data-play-control-strip="true"]') !== null;
-	}) ?? null) as TourTarget;
+	}) ?? null;
+};
+
+// The library handles missing targets at runtime, but types nullable callbacks
+// as a union of two functions instead of one function with a nullable result.
+const target = (selector: string): TourTarget => (() => queryElement(selector)) as TourTarget;
+
+const playControlTarget = (mode: string): TourTarget => (() => queryPlayControl(mode)) as TourTarget;
+
+const getVisibleRect = (element: HTMLElement | null) => {
+	if (element === null) return null;
+	const rect = element.getBoundingClientRect();
+	return rect.width > 0 && rect.height > 0 ? rect : null;
+};
 
 export default function FirstProjectTour(props: FirstProjectTourProps) {
 	const { t } = useTranslation();
-	const compact = typeof window !== "undefined"
-		&& (window.innerWidth <= 600 || window.innerHeight <= 520);
-	const allSteps = useMemo<NonNullable<TourProps['steps']>>(() => [
-		{
-			target: null,
-			title: t("onboarding.firstProjectWelcomeTitle"),
-			description: t("onboarding.firstProjectWelcomeDescription"),
-			placement: "center",
-		},
-		{
-			target: target('[data-first-project-workspace-root="true"]'),
-			title: t("onboarding.workspaceTitle"),
-			description: t("onboarding.workspaceDescription"),
-			placement: compact ? "bottomLeft" : "right",
-		},
-		{
-			target: target('[data-first-project-new="true"]'),
-			title: t("onboarding.newMenuTitle"),
-			description: t("onboarding.newMenuDescription"),
-			placement: "right",
-		},
-		{
-			target: target('[data-first-project-folder="true"]'),
-			title: t("onboarding.folderTypeTitle"),
-			description: t("onboarding.folderTypeDescription"),
-			placement: "right",
-		},
-		{
-			target: target('[data-first-project-name="true"]'),
-			title: t("onboarding.firstProjectFormTitle"),
-			description: t("onboarding.firstProjectFormDescription"),
-			placement: "bottomRight",
-		},
-		{
-			target: target('[data-first-project-checkbox="true"]'),
-			title: t("onboarding.projectOptionTitle"),
-			description: t("onboarding.projectOptionDescription"),
-			placement: compact ? "top" : "right",
-		},
-		{
-			target: target('[data-first-project-create="true"]'),
-			title: t("onboarding.confirmProjectTitle"),
-			description: t("onboarding.confirmProjectDescription"),
-			placement: "topRight",
-		},
-		{
-			target: compact ? null : target('[data-first-project-agent-tab="true"]'),
-			title: t("onboarding.agentIntroTitle"),
-			description: t("onboarding.agentIntroDescription"),
-			placement: compact ? "center" : "bottomRight",
-		},
-		{
-			target: compact ? null : target('[data-first-project-editor="true"]'),
-			title: t("onboarding.exampleCodeTitle"),
-			description: (
-				<div>
-					<div>{t("onboarding.exampleCodeDescription")}</div>
-					<code style={{
-						display: "block",
-						marginTop: 10,
-						padding: "8px 10px",
-						borderRadius: 6,
-						background: Color.Background,
-						color: Color.Theme,
-						whiteSpace: "pre-wrap",
-					}}>
-						{firstProjectExampleCode}
-					</code>
-				</div>
-			),
-			placement: compact ? "center" : "leftTop",
-		},
-		{
-			target: playControlTarget("Run"),
-			title: t("onboarding.runTitle"),
-			description: t("onboarding.runDescription"),
-			placement: "topRight",
-		},
-		{
-			target: null,
-			title: t("onboarding.completedTitle"),
-			description: t("onboarding.completedDescription"),
-			placement: "center",
-		},
-	], [compact, t]);
+	const [layoutState, setLayoutState] = useState(() => ({
+		width: typeof window === "undefined" ? 1280 : window.innerWidth,
+		height: typeof window === "undefined" ? 800 : window.innerHeight,
+		measureTick: 0,
+	}));
+
+	useEffect(() => {
+		if (!props.open || typeof window === "undefined") return;
+		const syncLayout = () => {
+			setLayoutState(prev => ({
+				width: window.innerWidth,
+				height: window.innerHeight,
+				measureTick: prev.measureTick + 1,
+			}));
+		};
+		const frame = window.requestAnimationFrame(syncLayout);
+		window.addEventListener("resize", syncLayout);
+		return () => {
+			window.cancelAnimationFrame(frame);
+			window.removeEventListener("resize", syncLayout);
+		};
+	}, [props.open, props.current]);
+
+	const compact = layoutState.width <= 600 || layoutState.height <= 520;
+	const tooltipWidth = compact
+		? Math.max(220, Math.min(280, layoutState.width - VIEWPORT_MARGIN))
+		: Math.min(320, Math.max(240, layoutState.width - VIEWPORT_MARGIN));
+
+	const allSteps = useMemo<NonNullable<TourProps['steps']>>(() => {
+		void layoutState.measureTick;
+		const viewportWidth = layoutState.width;
+		const viewportHeight = layoutState.height;
+		const requiredSideSpace = tooltipWidth + POPOVER_CLEARANCE;
+		const requiredEdgeSpace = tooltipWidth + 16;
+
+		const newProjectRect = getVisibleRect(queryElement('[data-first-project-new-button="true"]'));
+		const newProjectPlacement: TourPlacement = !compact
+			&& (newProjectRect ? viewportWidth - newProjectRect.right >= requiredSideSpace : viewportWidth >= 700)
+			? "right"
+			: "bottomLeft";
+
+		const projectNameRect = getVisibleRect(queryElement('[data-first-project-name="true"]'));
+		const projectNamePlacement: TourPlacement = !compact
+			&& (projectNameRect ? viewportWidth - projectNameRect.right >= requiredSideSpace : viewportWidth >= 1140)
+			? "right"
+			: (projectNameRect && projectNameRect.top < 200 ? "bottom" : "top");
+
+		const createProjectRect = getVisibleRect(queryElement('[data-first-project-create="true"]'));
+		const createProjectPlacement: TourPlacement = !compact
+			&& (createProjectRect ? viewportWidth - createProjectRect.right >= requiredSideSpace : viewportWidth >= 1140)
+			? "right"
+			: (createProjectRect && viewportHeight - createProjectRect.bottom < 190 ? "top" : "bottom");
+
+		const agentTabRect = getVisibleRect(queryElement('[data-first-project-agent-tab="true"]'));
+		const agentFitsRight = agentTabRect ? agentTabRect.right >= requiredEdgeSpace : !compact;
+		const agentFitsLeft = agentTabRect ? viewportWidth - agentTabRect.left >= requiredEdgeSpace : false;
+		const agentTarget: TourTarget = compact || (!agentFitsRight && !agentFitsLeft)
+			? null
+			: target('[data-first-project-agent-tab="true"]');
+		const agentPlacement: TourPlacement = agentTarget === null
+			? "center"
+			: agentFitsRight ? "bottomRight" : "bottomLeft";
+
+		const editorRect = getVisibleRect(queryElement('[data-first-project-editor="true"]'));
+		const editorFitsLeft = !compact && editorRect !== null && editorRect.left >= requiredSideSpace;
+		const editorTarget: TourTarget = editorFitsLeft
+			? target('[data-first-project-editor="true"]')
+			: null;
+		const editorPlacement: TourPlacement = editorFitsLeft ? "leftTop" : "center";
+
+		const runRect = getVisibleRect(queryPlayControl("Run"));
+		const runPlacement: TourPlacement = runRect === null || runRect.right >= requiredEdgeSpace
+			? "topRight"
+			: viewportWidth - runRect.left >= requiredEdgeSpace
+				? "topLeft"
+				: "top";
+
+		return [
+			{
+				target: null,
+				title: t("onboarding.firstProjectWelcomeTitle"),
+				description: t("onboarding.firstProjectWelcomeDescription"),
+				placement: "center",
+			},
+			{
+				target: target('[data-first-project-new-button="true"]'),
+				title: t("onboarding.newProjectButtonTitle"),
+				description: t("onboarding.newProjectButtonDescription"),
+				placement: newProjectPlacement,
+			},
+			{
+				target: target('[data-first-project-name="true"]'),
+				title: t("onboarding.firstProjectFormTitle"),
+				description: t("onboarding.firstProjectFormDescription"),
+				placement: projectNamePlacement,
+				mask: false,
+			},
+			{
+				target: target('[data-first-project-create="true"]'),
+				title: t("onboarding.confirmProjectTitle"),
+				description: t("onboarding.confirmProjectDescription"),
+				placement: createProjectPlacement,
+				mask: false,
+			},
+			{
+				target: agentTarget,
+				title: t("onboarding.agentIntroTitle"),
+				description: t("onboarding.agentIntroDescription"),
+				placement: agentPlacement,
+			},
+			{
+				target: editorTarget,
+				title: t("onboarding.exampleCodeTitle"),
+				description: (
+					<div>
+						<div>{t("onboarding.exampleCodeDescription")}</div>
+						<code style={{
+							display: "block",
+							marginTop: 10,
+							padding: "8px 10px",
+							borderRadius: 6,
+							background: Color.Background,
+							color: Color.Theme,
+							whiteSpace: "pre-wrap",
+						}}>
+							{firstProjectExampleCode}
+						</code>
+					</div>
+				),
+				placement: editorPlacement,
+				mask: editorFitsLeft ? undefined : false,
+			},
+			{
+				target: playControlTarget("Run"),
+				title: t("onboarding.runTitle"),
+				description: t("onboarding.runDescription"),
+				placement: runPlacement,
+			},
+			{
+				target: null,
+				title: t("onboarding.completedTitle"),
+				description: t("onboarding.completedDescription"),
+				placement: "center",
+			},
+		];
+	}, [compact, layoutState.height, layoutState.measureTick, layoutState.width, t, tooltipWidth]);
 	const actionSteps = new Set<FirstProjectTourStep>([
 		FirstProjectTourStep.Welcome,
 		FirstProjectTourStep.ProjectName,
@@ -199,7 +274,7 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 				scrollIntoViewOptions={{ block: "nearest", behavior: "smooth" }}
 				zIndex={1500}
 				onChange={() => undefined}
-				onClose={props.onClose}
+				onClose={() => { if (!props.creating) props.onClose(); }}
 				actionsRender={(_, info) => {
 					if (!hasActions) return null;
 					return (
@@ -241,7 +316,7 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 							<Button
 								size="small"
 								type="primary"
-								disabled={!props.projectNameReady}
+								disabled={!props.projectNameReady || props.creating}
 								onClick={props.onProjectNameReady}
 							>
 								{t("onboarding.next")}
@@ -281,8 +356,8 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 				}}
 				styles={{
 					section: {
-						width: compact ? Math.min(280, window.innerWidth - 24) : 320,
-						maxWidth: 320,
+						width: tooltipWidth,
+						maxWidth: "calc(100vw - 24px)",
 						background: Color.BackgroundDark,
 						border: `1px solid ${Color.Line}`,
 						boxShadow: "0 18px 48px rgba(0, 0, 0, 0.46)",

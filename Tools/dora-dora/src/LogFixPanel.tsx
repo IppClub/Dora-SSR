@@ -63,8 +63,12 @@ export default function LogFixPanel(props: LogFixPanelProps) {
 						minWidth: 0,
 						height: 116,
 						border: `1px solid ${Color.Line}`,
-						borderRadius: 1,
+						borderRadius: "8px",
 						backgroundColor: Color.BackgroundDark,
+						transition: "border-color 140ms ease, background-color 140ms ease",
+						"&:hover": { borderColor: Color.LineStrong },
+						"&:focus-within": { borderColor: Color.TextPrimary },
+						"& textarea::placeholder": { color: Color.TextSecondary, opacity: 0.72 },
 						overflow: "hidden",
 					}}
 				>
