@@ -1363,6 +1363,7 @@ shutdownEngine = ->
 	App\shutdown!
 
 -- Keyboard-focus and footer initialization state belong to this UI instance.
+allEntries.waitingForIDE = App.webIDEEnabled and App.platform in ["Windows", "macOS"]
 footerWindow = do
 	returnPos = Vec2 10, 10
 	returnSize = Vec2 144, 32
@@ -1405,7 +1406,7 @@ footerWindow = do
 				elseif clicked
 					emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 			return
-		if HttpServer.wsConnectionCount > 0
+		if HttpServer.wsConnectionCount > 0 or (isInEntry and allEntries.waitingForIDE)
 			return
 		if isInEntry and Keyboard\isKeyDown "Escape"
 			if App.platform == "Emscripten"
@@ -1631,6 +1632,8 @@ entryWindow = do
 		local SetNextWindowPos, SetNextWindowSize, Text = ImGui.SetNextWindowPos, ImGui.SetNextWindowSize, ImGui.Text
 		local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
 		connected = syncWebIDEControl!
+		if allEntries.waitingForIDE
+			allEntries.waitingForIDE = not connected and App.webIDEEnabled and App.runningTime < 20
 		-- External packages wait for an idle launcher; do not interrupt a game or Agent.
 		if not connected and not mobileMode and isInEntry and not testingThread
 			unless allEntries.pendingPackagePath
@@ -1667,6 +1670,7 @@ entryWindow = do
 				coroutine.close urlClicked
 				urlClicked = nil
 		return unless isInEntry
+		return if allEntries.waitingForIDE
 		zh = useChinese
 		:themeColor = App
 		if connected
