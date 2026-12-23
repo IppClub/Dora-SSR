@@ -247,6 +247,10 @@ jobs:
         with:
           distribution: zulu
           java-version: '17'
+          cache: 'gradle'
+          cache-dependency-path: |
+            Projects/Android/Dora/**/*.gradle*
+            Projects/Android/Dora/gradle/wrapper/gradle-wrapper.properties
 
       - uses: android-actions/setup-android@v3
         with:
