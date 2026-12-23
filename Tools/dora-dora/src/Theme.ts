@@ -50,7 +50,10 @@ export const theme = createTheme({
 			disabled: Color.DisabledText,
 			disabledBackground: Color.DisabledBackground,
 			disabledOpacity: 1,
-		}
+		},
+		error: {
+			main: Color.Error,
+		},
 	},
 	components: {
 		MuiDialog: {
@@ -106,14 +109,24 @@ export const theme = createTheme({
 		MuiOutlinedInput: {
 			styleOverrides: {
 				root: {
+					backgroundColor: Color.BackgroundDark,
+					borderRadius: 8,
+					color: Color.TextPrimary,
+					transition: 'background-color 140ms ease',
 					'& .MuiOutlinedInput-notchedOutline': {
 						borderColor: Color.Line,
+						borderWidth: 1,
+						transition: 'border-color 140ms ease',
 					},
 					'&:hover .MuiOutlinedInput-notchedOutline': {
-						borderColor: Color.TextSecondary,
+						borderColor: Color.LineStrong,
 					},
 					'&.Mui-focused .MuiOutlinedInput-notchedOutline': {
 						borderColor: Color.TextPrimary,
+						borderWidth: 1,
+					},
+					'&.Mui-error .MuiOutlinedInput-notchedOutline': {
+						borderColor: Color.Error,
 					},
 					'&.Mui-disabled': {
 						backgroundColor: Color.DisabledBackground,
@@ -125,17 +138,37 @@ export const theme = createTheme({
 					'& .MuiInputBase-input.Mui-disabled': {
 						WebkitTextFillColor: Color.DisabledText,
 					},
+					// Safari can mispaint a hidden legend inside flex layouts (MUI #46891).
+					'@supports (-webkit-appearance: none)': {
+						'& .MuiOutlinedInput-notchedOutline legend': {visibility: 'visible'},
+					},
+				},
+				input: {
+					'&::placeholder': {
+						color: Color.TextSecondary,
+						opacity: 0.72,
+					},
 				},
 			},
 		},
 		MuiInputLabel: {
 			styleOverrides: {
 				root: {
+					color: Color.TextSecondary,
+					'&.Mui-focused': {
+						color: Color.TextPrimary,
+					},
+					'&.Mui-error': {
+						color: Color.Error,
+					},
 					'&.Mui-disabled': {
 						color: Color.DisabledText,
 					},
 				},
 			},
+		},
+		MuiTextField: {
+			defaultProps: {variant: 'outlined'},
 		},
 		MuiIconButton: {
 			styleOverrides: {
@@ -220,9 +253,10 @@ export const theme = createTheme({
 			},
 		},
 		MuiSelect: {
+			defaultProps: {variant: 'outlined'},
 			styleOverrides: {
 				icon: {
-					color: Color.Secondary,
+					color: Color.TextSecondary,
 					'&.Mui-disabled': {color: Color.DisabledText},
 				},
 			},

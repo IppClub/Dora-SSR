@@ -575,6 +575,8 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 const DoraUpload = memo((prop: DoraUploadProp) => {
 	return (
 		<ConfigProvider
+			input={{ className: "dora-upload-input" }}
+			textArea={{ className: "dora-upload-input" }}
 			theme={{
 				algorithm: theme.darkAlgorithm,
 				token: {
@@ -586,8 +588,21 @@ const DoraUpload = memo((prop: DoraUploadProp) => {
 				},
 				components: {
 					Input: {
-						activeBorderColor: Color.Primary,
-						hoverBorderColor: Color.Primary,
+						colorBgContainer: Color.BackgroundDark,
+						colorBorder: Color.Line,
+						colorText: Color.TextPrimary,
+						colorTextPlaceholder: Color.TextSecondary,
+						colorBgContainerDisabled: Color.DisabledBackground,
+						colorBorderDisabled: Color.DisabledBorder,
+						colorTextDisabled: Color.DisabledText,
+						colorError: Color.Error,
+						colorErrorBorderHover: Color.Error,
+						hoverBg: Color.BackgroundDark,
+						hoverBorderColor: Color.LineStrong,
+						activeBg: Color.BackgroundDark,
+						activeBorderColor: Color.TextPrimary,
+						activeShadow: "none",
+						errorActiveShadow: "none",
 					},
 				},
 			}}

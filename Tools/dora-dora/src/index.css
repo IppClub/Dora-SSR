@@ -90,7 +90,6 @@ body {
 	--dora-editor-surface: #1a1a1a;
 	--dora-editor-control: #303030;
 	--dora-editor-control-hover: #383838;
-	--dora-editor-field: #181818;
 	--dora-editor-line: rgba(255, 255, 255, 0.125);
 	--dora-editor-text: #d7d7d7;
 	--dora-editor-text-muted: #8f9aa6;
@@ -143,6 +142,14 @@ body {
 	outline: none;
 }
 
+:is(input, textarea).dora-upload-input {
+	transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+:is(input, textarea).dora-upload-input::placeholder {
+	opacity: 0.72;
+}
+
 .dora-editor-toolbar button:focus-visible,
 .dora-editor-panel button:focus-visible,
 .dora-editor-tool-rail button:focus-visible {
@@ -150,23 +157,38 @@ body {
 	outline-offset: 2px;
 }
 
-.dora-editor-toolbar input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-.dora-editor-toolbar select,
-.dora-editor-panel input:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
-.dora-editor-panel select {
+.dora-visual-editor .dora-editor-input {
+	color-scheme: dark;
+	background-color: #161616;
+	color: #eee;
+	border: 1px solid var(--dora-editor-line);
 	border-radius: 6px;
-	transition:
-		border-color 120ms ease,
-		box-shadow 120ms ease;
+	outline: none;
+	transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.dora-editor-toolbar input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
-.dora-editor-toolbar select:focus,
-.dora-editor-panel input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):focus,
-.dora-editor-panel select:focus {
-	outline: none;
-	border-color: var(--dora-editor-accent) !important;
-	box-shadow: 0 0 0 2px rgba(250, 192, 61, 0.12);
+.dora-visual-editor textarea.dora-editor-input {
+	border-radius: 8px;
+}
+
+.dora-visual-editor .dora-editor-input::placeholder {
+	color: #eee8;
+	opacity: 0.72;
+}
+
+.dora-visual-editor .dora-editor-input:hover:not(:disabled) {
+	border-color: rgba(255, 255, 255, 0.22);
+}
+
+.dora-visual-editor .dora-editor-input:focus {
+	border-color: #eee;
+}
+
+.dora-visual-editor .dora-editor-input:disabled {
+	background-color: #292929;
+	border-color: #414141;
+	color: #9a9a9a;
+	opacity: 1;
 }
 
 .dora-editor-section-title {

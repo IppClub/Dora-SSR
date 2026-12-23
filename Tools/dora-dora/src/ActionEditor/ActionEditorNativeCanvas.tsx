@@ -195,9 +195,6 @@ const styles = {
 		width: "100%",
 		height: 26,
 		boxSizing: "border-box" as const,
-		background: "#181818",
-		color: "#d7d7d7",
-		border: "1px solid #343434",
 		padding: "2px 6px",
 	},
 	label: {
@@ -625,6 +622,7 @@ const NumberField = memo(function NumberField(props: {
 		<label style={{ display: "grid", gridTemplateColumns: "88px minmax(0, 1fr)", alignItems: "center", gap: 6, marginBottom: 6 }}>
 			<span style={styles.label}>{label}</span>
 			<input
+				className="dora-editor-input"
 				type="number"
 				step={step}
 				value={text}
@@ -657,6 +655,7 @@ const TextField = memo(function TextField(props: {
 		<label style={{ display: "grid", gridTemplateColumns: "88px minmax(0, 1fr)", alignItems: "center", gap: 6, marginBottom: 6 }}>
 			<span style={styles.label}>{label}</span>
 			<input
+				className="dora-editor-input"
 				type="text"
 				value={text}
 				disabled={readOnly}
@@ -856,6 +855,7 @@ const ClipChooser = memo(function ClipChooser(props: {
 	return (
 		<div style={{ display: "grid", gridTemplateColumns: allowNone ? "minmax(0, 1fr) auto auto" : "minmax(0, 1fr) auto", gap: 4 }}>
 			<input
+				className="dora-editor-input"
 				type="text"
 				value={selectedClip || tr(editor, "none")}
 				disabled
@@ -894,6 +894,7 @@ const EaseField = memo(function EaseField(props: {
 		<label style={{ display: "grid", gridTemplateColumns: "88px minmax(0, 1fr)", alignItems: "center", gap: 6, marginBottom: 6 }}>
 			<span style={styles.label}>{props.label}</span>
 			<select
+				className="dora-editor-input"
 				value={Math.max(0, Math.min(easeNames.length - 1, Math.round(props.value)))}
 				disabled={props.readOnly}
 				onChange={(event) => props.onChange(Number(event.currentTarget.value))}
@@ -1141,6 +1142,7 @@ export default memo(function ActionEditorCanvas(props: ActionEditorCanvasProps) 
 			<div style={{ padding: 8, borderBottom: "1px solid #2b2b2b" }}>
 				<label style={styles.label}>{tr(props, "clip")}</label>
 				<select
+					className="dora-editor-input"
 					value={props.document.clipFile}
 					disabled={props.readOnly}
 					onChange={(event) => props.onClipFileSelect(event.currentTarget.value)}

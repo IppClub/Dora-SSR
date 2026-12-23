@@ -782,6 +782,8 @@ export interface EntryLaunchInfo {
 	projectRoot?: string;
 	kind: "game" | "tool";
 	asProj: boolean;
+	projectKind?: string;
+	builtin?: boolean;
 };
 export interface EntryListResponse {
 	success: boolean;
@@ -794,8 +796,17 @@ export const entryList = (refresh = false) => {
 
 // Info
 
+export type WebIDELeftTab = "projects" | "explorer";
+
+export interface RecentProjectRecord {
+	projectRoot: string;
+	lastOpenedAt: number;
+}
+
 export interface InfoRequest {
 	webIDETourCompleted?: boolean;
+	webIDELeftTab?: WebIDELeftTab;
+	webIDERecentProjects?: RecentProjectRecord[];
 };
 export interface InfoResponse {
 	platform: "Windows" | "macOS" | "iOS" | "Android" | "Linux" | "Web" | "Unknown";
@@ -807,6 +818,8 @@ export interface InfoResponse {
 	drawerWidth: number;
 	localAccess: boolean;
 	webIDETourCompleted: boolean;
+	webIDELeftTab?: WebIDELeftTab;
+	webIDERecentProjects?: RecentProjectRecord[];
 };
 export const info = (req?: InfoRequest) => {
 	return post<InfoResponse>("/info", { ...req, embedded: isNativeIDE() });

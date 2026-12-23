@@ -11,7 +11,7 @@ import {
 	CircularProgress,
 } from '@mui/material';
 import { ThemeProvider } from '@mui/material/styles';
-import { theme as authTheme, Color } from './Theme';
+import { theme as authTheme } from './Theme';
 import { useTranslation } from 'react-i18next';
 import * as Service from './Service';
 
@@ -151,15 +151,7 @@ const PinInput = ({
 								style: { textAlign: 'center', fontSize: 18, fontWeight: 600 },
 							},
 						}}
-						sx={{
-							width: 44,
-							'& .MuiOutlinedInput-root': {
-								borderRadius: 2,
-							},
-							"& .MuiInputBase-root": {
-								backgroundColor: Color.BackgroundDark,
-							},
-						}}
+						sx={{ width: 44 }}
 					/>
 				))}
 			</Box>

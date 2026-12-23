@@ -41,7 +41,14 @@ export default function AgentComposer(props:AgentComposerProps){
 	const {t}=useTranslation();
 	const compact=props.compact??false;
 	const hideContextUsage=props.hideContextUsage===true;
-	return <Box sx={{position:'relative',...(hideContextUsage?{[`& [aria-label="${hiddenContextUsageLabel}"]`]:{display:'none'}}:{})}}><SharedAgentComposer
+	return <Box sx={{
+		position:'relative',
+		'& [data-agent-composer-compact] > :has(> textarea)':{
+			'&:hover':{borderColor:Color.LineStrong},
+			'&:focus-within':{borderColor:Color.TextPrimary},
+		},
+		...(hideContextUsage?{[`& [aria-label="${hiddenContextUsageLabel}"]`]:{display:'none'}}:{}),
+	}}><SharedAgentComposer
 		compact={props.compact??false} prompt={props.prompt} loading={props.loading} running={props.running}
 		stopping={props.stopping??false} canStop={props.canStop??true}
 		{...(props.status?{status:props.status}:{})}

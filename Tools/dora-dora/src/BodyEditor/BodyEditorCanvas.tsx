@@ -1532,6 +1532,7 @@ export default memo(function BodyEditorCanvas(props: BodyEditorCanvasProps) {
 						{t("bodyEditor.fixed", "Fixed")}
 					</label>
 					<input
+						className="dora-editor-input"
 						type="number"
 						value={formatNumberInput(fixedStep)}
 						min={0.1}
@@ -1546,10 +1547,6 @@ export default memo(function BodyEditorCanvas(props: BodyEditorCanvasProps) {
 							width: 54,
 							height: 28,
 							boxSizing: "border-box",
-							background: "#181818",
-							color: "#d7d7d7",
-							border: "1px solid #343434",
-							opacity: editDisabled ? 0.55 : 1,
 						}}
 					/>
 				</div>
@@ -2009,6 +2006,7 @@ const NumericField = memo(function NumericField(props: {
 			{label}
 			<div style={{ position: "relative", marginTop: 3 }}>
 					<input
+						className="dora-editor-input"
 						type="number"
 						value={formatNumberInput(value)}
 					min={constraint?.min}
@@ -2029,9 +2027,6 @@ const NumericField = memo(function NumericField(props: {
 					style={{
 						width: "100%",
 						boxSizing: "border-box",
-						background: "#181818",
-						color: "#d7d7d7",
-						border: "1px solid #3a3a3a",
 						minHeight: 26,
 						opacity: readOnly ? 0.72 : 1,
 					}}
@@ -2285,10 +2280,11 @@ const PropertyPanel = memo(function PropertyPanel(props: {
 						<label key={field.name} style={labelStyle}>
 							{fieldLabel}
 							<select
+								className="dora-editor-input"
 								value={valueToText(value)}
 								disabled={readOnly}
 								onChange={(event) => onUpdateField(field.name, event.currentTarget.value)}
-								style={{ width: "100%", marginTop: 3, background: "#181818", color: "#d7d7d7", border: "1px solid #3a3a3a", height: 26 }}
+								style={{ width: "100%", marginTop: 3, height: 26 }}
 							>
 								<option value="Static">{t("bodyEditor.bodyTypes.static", "Static")}</option>
 								<option value="Dynamic">{t("bodyEditor.bodyTypes.dynamic", "Dynamic")}</option>
@@ -2303,10 +2299,11 @@ const PropertyPanel = memo(function PropertyPanel(props: {
 						<label key={field.name} style={labelStyle}>
 							{fieldLabel}
 							<select
+								className="dora-editor-input"
 								value={valueToText(value)}
 								disabled={readOnly}
 								onChange={(event) => onUpdateField(field.name, event.currentTarget.value)}
-								style={{ width: "100%", marginTop: 3, background: "#181818", color: "#d7d7d7", border: "1px solid #3a3a3a", height: 26 }}
+								style={{ width: "100%", marginTop: 3, height: 26 }}
 							>
 								<option value="">{t("bodyEditor.none", "None")}</option>
 								{options.map((name) => (
@@ -2347,12 +2344,13 @@ const PropertyPanel = memo(function PropertyPanel(props: {
 							{fieldLabel}
 							<div style={{ display: "flex", gap: 4, marginTop: 3 }}>
 								<input
+									className="dora-editor-input"
 									defaultValue={valueText}
 									readOnly={readOnly}
 									onBlur={(event) => {
 										if (!readOnly) onUpdateField(field.name, parseValue(field, event.currentTarget.value, false));
 									}}
-									style={{ minWidth: 0, flex: 1, boxSizing: "border-box", background: "#181818", color: "#d7d7d7", border: "1px solid #3a3a3a", minHeight: 26, opacity: readOnly ? 0.72 : 1 }}
+									style={{ minWidth: 0, flex: 1, boxSizing: "border-box", minHeight: 26, opacity: readOnly ? 0.72 : 1 }}
 								/>
 								<button
 									type="button"
@@ -2429,6 +2427,7 @@ const PropertyPanel = memo(function PropertyPanel(props: {
 							<span>{fieldLabel}</span>
 						</div>
 						<InputTag
+							className="dora-editor-input"
 							key={inputKey}
 							defaultValue={valueText}
 							readOnly={readOnly}
@@ -2439,9 +2438,6 @@ const PropertyPanel = memo(function PropertyPanel(props: {
 								width: "100%",
 								boxSizing: "border-box",
 								marginTop: 3,
-								background: "#181818",
-								color: "#d7d7d7",
-								border: "1px solid #3a3a3a",
 								minHeight: multiline ? 58 : 26,
 								resize: multiline ? "vertical" : "none",
 								opacity: readOnly ? 0.72 : 1,

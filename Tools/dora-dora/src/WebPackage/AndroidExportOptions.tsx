@@ -26,17 +26,17 @@ export default function AndroidExportForm({title, close, submit}: {
     <DialogTitle>{t('export.android')}</DialogTitle>
     <DialogContent dividers>
       <Stack spacing={2}>
-        <TextField required label={t('export.androidTitle')} value={gameTitle} onChange={event => setGameTitle(event.target.value)} />
-        <TextField required label={t('export.androidPackage')} placeholder="org.example.game" value={packageName}
+        <TextField size="small" required label={t('export.androidTitle')} value={gameTitle} onChange={event => setGameTitle(event.target.value)} />
+        <TextField size="small" required label={t('export.androidPackage')} placeholder="org.example.game" value={packageName}
           error={!!packageName && !validPackage} onChange={event => setPackageName(event.target.value.trim())} />
-        <TextField required label={t('export.androidVersionName')} value={versionName} onChange={event => setVersionName(event.target.value)} />
-        <TextField required label={t('export.androidVersionCode')} value={versionCode}
+        <TextField size="small" required label={t('export.androidVersionName')} value={versionName} onChange={event => setVersionName(event.target.value)} />
+        <TextField size="small" required label={t('export.androidVersionCode')} value={versionCode}
           error={!validVersion} onChange={event => setVersionCode(event.target.value)} />
         <Button component="label" variant="outlined">
           {keyFile?.name ?? t('export.androidImportKey')}
           <input hidden type="file" accept=".p12,.pfx" onChange={event => setKeyFile(event.target.files?.[0])} />
         </Button>
-        <TextField required label={t('export.androidPassword')} type="password" autoComplete="off"
+        <TextField size="small" required label={t('export.androidPassword')} type="password" autoComplete="off"
           value={password} onChange={event => setPassword(event.target.value)} />
         {!keyFile && <Typography variant="body2">{t('export.androidNewKey')}</Typography>}
       </Stack>

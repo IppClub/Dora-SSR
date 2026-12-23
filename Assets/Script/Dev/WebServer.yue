@@ -1515,22 +1515,55 @@ HttpServer\post "/engine-update/discard", -> success: updater.discardPrepared!
 HttpServer\post "/engine-update/ignore", -> success: updater.ignoreUpdate!
 HttpServer\post "/engine-update/install", (req) -> success: updater.installUpdate(req.body and req.body.confirmed == true)
 
-HttpServer\post "/info", (req) ->
-	import "Script.Dev.Entry"
-	config = Entry.getConfig!
-	switch req when {body: {:webIDETourCompleted}}
-		config.webIDETourCompleted = webIDETourCompleted == true
-	:webProfiler, :drawerWidth, :webIDETourCompleted = config
-	engineDev = Entry.getEngineDev!
-	Entry.connectWebIDE req.body and req.body.embedded == true
-	return
-		platform: App.platform
-		locale: App.locale
-		version: App.version, debugging: App.debugging, localAccess: req.localAccess == true
-		:engineDev
-		:webProfiler
-		:drawerWidth
-		webIDETourCompleted: webIDETourCompleted == true
+-- Keep these helpers local to the route without adding chunk-level locals.
+do
+	sanitizeRecentProjects = (items) ->
+		result = []
+		return result unless "table" == type items
+		seen = {}
+		for item in *items
+			break if #result >= 20
+			continue unless "table" == type item
+			:projectRoot, :lastOpenedAt = item
+			continue unless "string" == type(projectRoot) and projectRoot ~= "" and not seen[projectRoot]
+			seen[projectRoot] = true
+			timestamp = if "number" == type(lastOpenedAt) then math.floor(lastOpenedAt) else 0
+			result[] = {:projectRoot, lastOpenedAt: timestamp}
+		result
+
+	parseRecentProjects = (raw) ->
+		return [] unless "string" == type(raw) and raw ~= ""
+		decoded = json.decode raw
+		sanitizeRecentProjects decoded
+
+	HttpServer\post "/info", (req) ->
+		import "Script.Dev.Entry"
+		config = Entry.getConfig!
+		body = req and req.body
+		if "table" == type body
+			if body.webIDETourCompleted ~= nil
+				config.webIDETourCompleted = body.webIDETourCompleted == true
+			leftTab = body.webIDELeftTab
+			if leftTab == "projects" or leftTab == "explorer"
+				config.webIDELeftTab = leftTab
+			if body.webIDERecentProjects ~= nil
+				sanitized = sanitizeRecentProjects body.webIDERecentProjects
+				config.webIDERecentProjects = if #sanitized == 0 then "[]" else json.encode sanitized
+		:webProfiler, :drawerWidth, :webIDETourCompleted, :webIDELeftTab, :webIDERecentProjects = config
+		unless webIDELeftTab == "projects" or webIDELeftTab == "explorer"
+			webIDELeftTab = "projects"
+		engineDev = Entry.getEngineDev!
+		Entry.connectWebIDE "table" == type(body) and body.embedded == true
+		return
+			platform: App.platform
+			locale: App.locale
+			version: App.version, debugging: App.debugging, localAccess: req.localAccess == true
+			:engineDev
+			:webProfiler
+			:drawerWidth
+			webIDETourCompleted: webIDETourCompleted == true
+			:webIDELeftTab
+			webIDERecentProjects: parseRecentProjects webIDERecentProjects
 
 HttpServer\post "/workspace", (req): invalidArguments ->
 	return success: false, code: "UNSUPPORTED_PLATFORM" unless App.platform == "Windows" or App.platform == "macOS" or App.platform == "Linux"
@@ -2372,7 +2405,16 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			file = devFile if Content\exist devFile
 		:asProj = req.body
 		isDir = Content\exist(file) and Content\isdir(file)
-		return success: false if isDir and asProj == false
+		if isDir and asProj == false
+			-- Extensionless tool/script entries (e.g. Tools/RepositoryImporter) can share a basename with a sibling directory.
+			scriptFile = for ext in *["lua", "yue", "tl", "xml"]
+				candidate = "#{file}.#{ext}"
+				break candidate if Content\exist(candidate) and not Content\isdir(candidate)
+			if scriptFile
+				file = scriptFile
+				isDir = false
+			else
+				return success: false
 		import "Script.Dev.Entry"
 		local workDir
 		explicitEntry = Director\findProjectEntry file, false unless isDir

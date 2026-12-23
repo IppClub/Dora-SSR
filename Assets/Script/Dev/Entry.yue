@@ -87,6 +87,8 @@ config = Config(
 	"writablePath"
 	"webIDEConnected"
 	"webIDETourCompleted"
+	"webIDELeftTab"
+	"webIDERecentProjects"
 	"showPreview"
 	"mobileFeed"
 	"mobileFeedCurrentCard"
@@ -138,6 +140,12 @@ unless config.mobileFeed?
 
 unless config.webIDETourCompleted?
 	config.webIDETourCompleted = false
+
+unless config.webIDELeftTab?
+	config.webIDELeftTab = "projects"
+
+unless config.webIDERecentProjects?
+	config.webIDERecentProjects = "[]"
 
 
 showEntry = true
@@ -467,6 +475,8 @@ export getLaunchEntries = (refresh = false) ->
 			:projectRoot
 			:kind
 			:asProj
+			projectKind: entry.projectKind
+			builtin: entry.builtin == true
 		}
 	games = [toInfo game, "game" for game in *gamesInDev]
 	tools = [toInfo tool, "tool" for tool in *doraTools]

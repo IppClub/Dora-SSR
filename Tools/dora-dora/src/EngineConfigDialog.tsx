@@ -104,17 +104,6 @@ const emptyForm: LLMConfigFormState = {
 	customOptions: '',
 };
 
-const inputStyle = {
-	"& .MuiInputBase-root": {
-		backgroundColor: Color.BackgroundDark,
-	},
-	// Safari can mispaint a hidden legend inside flex layouts (MUI #46891).
-	// Keep its layout box visible; MUI's inner span remains transparent.
-	"@supports (-webkit-appearance: none)": {
-		"& .MuiOutlinedInput-notchedOutline legend": { visibility: 'visible' },
-	},
-};
-
 const ConfigHelp = ({label, text}: {label: string; text: string}) => {
 	const [open, setOpen] = useState(false);
 	return <InputAdornment position="end">
@@ -726,11 +715,11 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 			<Dialog open={localFormOpen} onClose={() => setLocalFormOpen(false)} fullWidth maxWidth="sm">
 				<DialogTitle>{localEditing ? t('llm.localEditTitle') : t('llm.localCreateTitle')}</DialogTitle>
 				<DialogContent><Stack spacing={2} sx={{mt: 1}}>
-					<TextField size="small" sx={inputStyle} select label={t('llm.localTemplate')} value={localForm.provider} onChange={event => applyLocalAgentTemplate(event.target.value as Service.LocalAgentProvider)}>{LOCAL_AGENT_PROVIDERS.map(provider => <MenuItem key={provider} value={provider}>{LOCAL_AGENT_TEMPLATES[provider].name}</MenuItem>)}</TextField>
-					<TextField size="small" sx={inputStyle} label={t('llm.name')} value={localForm.name} onChange={event => setLocalForm({...localForm, name: event.target.value})} />
-					<TextField size="small" sx={inputStyle} label={t('llm.localExecutable')} value={localForm.executable} onChange={event => setLocalForm({...localForm, executable: event.target.value})} helperText={t('llm.localExecutableHint')} />
-					<TextField size="small" sx={inputStyle} label={t('llm.localCommandPreview')} value={LOCAL_AGENT_TEMPLATES[localForm.provider].commandPreview} slotProps={{input: {readOnly: true}}} helperText={t('llm.localCommandPreviewHint')} />
-					<TextField size="small" sx={inputStyle} label={t('llm.localExtraArgs')} multiline minRows={3} value={localForm.extraArgs} onChange={event => setLocalForm({...localForm, extraArgs: event.target.value})} helperText={t('llm.localExtraArgsHint')} />
+					<TextField size="small" select label={t('llm.localTemplate')} value={localForm.provider} onChange={event => applyLocalAgentTemplate(event.target.value as Service.LocalAgentProvider)}>{LOCAL_AGENT_PROVIDERS.map(provider => <MenuItem key={provider} value={provider}>{LOCAL_AGENT_TEMPLATES[provider].name}</MenuItem>)}</TextField>
+					<TextField size="small" label={t('llm.name')} value={localForm.name} onChange={event => setLocalForm({...localForm, name: event.target.value})} />
+					<TextField size="small" label={t('llm.localExecutable')} value={localForm.executable} onChange={event => setLocalForm({...localForm, executable: event.target.value})} helperText={t('llm.localExecutableHint')} />
+					<TextField size="small" label={t('llm.localCommandPreview')} value={LOCAL_AGENT_TEMPLATES[localForm.provider].commandPreview} slotProps={{input: {readOnly: true}}} helperText={t('llm.localCommandPreviewHint')} />
+					<TextField size="small" label={t('llm.localExtraArgs')} multiline minRows={3} value={localForm.extraArgs} onChange={event => setLocalForm({...localForm, extraArgs: event.target.value})} helperText={t('llm.localExtraArgsHint')} />
 				</Stack></DialogContent>
 				<DialogActions sx={dialogActionsSx}>
 					{localEditing ? <Button variant="text" sx={deleteActionSx} onClick={() => void removeLocal()}>{t('llm.localRemove')}</Button> : null}
@@ -750,7 +739,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								onChange={(event) => applyTemplate(event.target.value)}
 								fullWidth
 								size="small"
-								sx={inputStyle}
 							>
 								{templates.map((template) => (
 									<MenuItem key={template.id} value={template.id}>{template.label}</MenuItem>
@@ -765,7 +753,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								fullWidth
 								autoComplete="off"
 								size="small"
-								sx={inputStyle}
 							/>
 						</Stack>
 						<TextField
@@ -775,7 +762,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 							fullWidth
 							autoComplete="off"
 							size="small"
-							sx={inputStyle}
 						/>
 						<Stack direction="row" spacing={2}>
 							<TextField
@@ -786,7 +772,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								fullWidth
 								autoComplete="off"
 								size="small"
-								sx={inputStyle}
 							/>
 							<TextField
 								label={t('llm.contextWindow')}
@@ -797,7 +782,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								size="small"
 								type="number"
 								slotProps={{ htmlInput: { min: DEFAULT_CONTEXT_WINDOW, step: 1000 } }}
-								sx={inputStyle}
 							/>
 						</Stack>
 						<TextField
@@ -812,7 +796,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								else options.visionModel = event.target.value;
 								setForm({...form, customOptions: JSON.stringify(options, null, 2)});
 							}}
-							fullWidth autoComplete="off" size="small" sx={inputStyle}
+							fullWidth autoComplete="off" size="small"
 						/>
 						<Stack direction="row" spacing={2}>
 							<TextField
@@ -824,7 +808,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								size="small"
 								type="number"
 								slotProps={{ htmlInput: { min: 0, max: 2, step: 0.1 } }}
-								sx={inputStyle}
 							/>
 							<TextField
 								label={t('llm.maxTokens')}
@@ -835,7 +818,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								size="small"
 								type="number"
 								slotProps={{ htmlInput: { min: 1, step: 256 } }}
-								sx={inputStyle}
 							/>
 							<TextField
 								label={t('llm.reasoningEffort')}
@@ -844,7 +826,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								fullWidth
 								autoComplete="off"
 								size="small"
-								sx={inputStyle}
 							/>
 						</Stack>
 						<TextField
@@ -858,7 +839,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 							multiline
 							minRows={4}
 							placeholder={'{\n  "max_tokens": null,\n  "top_p": 0.95\n}'}
-							sx={inputStyle}
 						/>
 						<Stack direction="row" spacing={2}>
 							<TextField
@@ -890,7 +870,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 										} as CSSProperties,
 									},
 								}}
-								sx={inputStyle}
 							/>
 						</Stack>
 						{error ? <Typography color={Color.Error}>{error}</Typography> : null}

@@ -284,6 +284,8 @@ const App = React.lazy(() => Service.info().then((res) => {
 	Info.drawerWidth = res.drawerWidth;
 	Info.localAccess = res.localAccess === true;
 	Info.webIDETourCompleted = res.webIDETourCompleted;
+	Info.webIDELeftTab = res.webIDELeftTab === "explorer" ? "explorer" : "projects";
+	Info.webIDERecentProjects = Array.isArray(res.webIDERecentProjects) ? res.webIDERecentProjects : [];
 
 	Path.setPath(Info.path);
 
