@@ -105,8 +105,8 @@ android {
 		applicationId (godotTest ? "org.ippclub.dorassr.godotprototype" : "org.ippclub.dorassr")
 		minSdkVersion 28
 		targetSdkVersion 34
-		versionCode 127
-		versionName "1.10.3"
+		versionCode 128
+		versionName "1.10.4"
 		testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
 		ndk {
 			abiFilters.addAll(doraAbis)

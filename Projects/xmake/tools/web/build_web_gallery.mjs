@@ -41,7 +41,7 @@ const artifacts = ['dora-player-runtime.js', 'dora-web-features.json', 'dora-aud
 const runtimeNames = ['dora-player-runtime.wasm', 'dora-player-runtime.data'];
 const runtimeFiles = runtimeNames.map(name => delivery(name, name, fs.readFileSync(path.join(build, name)), true));
 const runtimeManifest = JSON.stringify({
-	format: 'dora-web-runtime', version: 1, engineVersion: '1.10.3', profile: 'dora-preset',
+	format: 'dora-web-runtime', version: 1, engineVersion: '1.10.4', profile: 'dora-preset',
 	entry: runtimeNames[0], files: runtimeFiles.map(({file}) => ({...file, startup: true})),
 }, null, 2) + '\n';
 const shell = fs.readFileSync(path.join(root, 'Projects/Web/player-shell.html'), 'utf8')
