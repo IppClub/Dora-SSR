@@ -69,6 +69,7 @@ import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
 import HomeTools from './HomeTools';
 import Community from './Community';
+import { hasReleaseLua } from './PreviewSnapshot';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -1245,7 +1246,8 @@ export default function PersistentDrawerLeft() {
 				for (const file of assets?.success && Array.isArray(assets.files) ? assets.files : []) {
 					if (!/^init\.(tsx?|lua|yue|tl|xml|wasm)$/i.test(path.basename(file))) continue;
 					const root = path.dirname(file);
-					if (roots.has(root) || path.dirname(root) !== entryRoot || path.basename(root).startsWith(".")) continue;
+					const parent = path.dirname(root);
+					if (roots.has(root) || (parent !== entryRoot && parent !== path.join(entryRoot, "Download")) || path.basename(root).startsWith(".")) continue;
 					roots.add(root);
 					games.push({ name: path.basename(root), file: file.slice(0, -path.extname(file).length), asProj: true, kind: "game" });
 				}
@@ -3107,6 +3109,17 @@ export default function PersistentDrawerLeft() {
 		await onOpenEntryWorkDir(entry);
 	};
 
+	const runProject = (root: string) => {
+		setSplitAgentKey(undefined);
+		setRunPreviewRoot(root);
+		void enterFileWorkspace(root);
+	};
+
+	const registerCommunityProject = useCallback((root: string, name: string) => {
+		setGameEntries(entries => entries.some(e => path.dirname(e.file) === root) ? entries :
+			[...entries, {name, file: path.join(root, 'init'), asProj: true, kind: 'game'}]);
+	}, []);
+
 	// The native chooser can reload this page or reconnect the current one.
 	useEffect(() => {
 		const root = treeData.at(0);
@@ -3762,7 +3775,17 @@ export default function PersistentDrawerLeft() {
 			: undefined),
 	};
 	const previewRoot = viewRoot && gameEntries.some(entry => path.dirname(entry.file) === viewRoot) ? viewRoot : null;
-	const previewProject = previewRoot ? {
+	const previewProject: import('./GamePreview').PreviewProject | undefined = previewRoot ? {
+		building: isProjectBuilding || isSaving,
+		runNative: () => void confirmRun(previewRoot, previewRoot, true, async () => {
+			try {
+				await previewProject!.build();
+				const result = await Service.run({file: previewRoot, asProj: true, returnToEditor: true});
+				if (!result.success || result.err) throw Error(result.err || t('player.failed'));
+			} catch (e) {
+				addAlert(e instanceof Error ? e.message : String(e), 'error');
+			}
+		}),
 		runRequested: runPreviewRoot === previewRoot,
 		onRunHandled: () => setRunPreviewRoot(undefined),
 		root: previewRoot,
@@ -3776,6 +3799,7 @@ export default function PersistentDrawerLeft() {
 				if (!agent.success) throw Error(agent.message);
 				if (agent.session) throw Error(t('alert.buildProjectAgentRunning', {title:agent.session.title}));
 				if (!await saveAllTabs()) throw Error(t('webPackage.saveFailed'));
+				if (await hasReleaseLua(previewRoot, writablePath)) return;
 				const target = {key:previewRoot, title:path.basename(previewRoot), dir:true};
 				if (!await buildTreeData(target, {quiet:true, singleProject:true})) throw Error(t('player.buildFailed'));
 			} finally {
@@ -5932,12 +5956,7 @@ export default function PersistentDrawerLeft() {
 				onOpenExternalProject={() => void changeWorkspace('choose', true)}
 				{...homeNavigation}
 				onOpenProject={entry => void enterProject(entry)}
-				onRunProject={entry => {
-					const root = path.dirname(entry.file);
-					setSplitAgentKey(undefined);
-					setRunPreviewRoot(root);
-					void enterFileWorkspace(root);
-				}}
+				onRunProject={entry => runProject(path.dirname(entry.file))}
 				onEnterWorkspace={() => void enterFileWorkspace(writablePath)}
 				projectTypes={folderProjectTypes}
 				onNewProject={(projectType = 'TypeScript') => {
@@ -5949,7 +5968,9 @@ export default function PersistentDrawerLeft() {
 			{homeOpen && homePage === 'community' && <Community
 				{...homeNavigation}
 				onProjects={() => setHomePage('projects')}
-				onOpen={path => void enterFileWorkspace(path)}
+				onInstalled={registerCommunityProject}
+				onOpen={root => void enterFileWorkspace(root)}
+				onRun={runProject}
 			/>}
 			{homeOpen && homePage === 'tools' && <HomeTools
 				entries={toolEntries}

@@ -5596,364 +5596,369 @@ visitAssets = function(path, workspace, builtin, recursive) -- 2236
 					lv2 = -1 -- 2271
 				end -- 2271
 			end -- 2271
-			if lv2 > lv1 then -- 2272
-				names[name] = ext -- 2273
-			elseif lv2 == lv1 then -- 2274
-				names[name .. '.' .. ext] = "" -- 2275
-			end -- 2272
-		else -- 2277
-			ext = Path:getExt(file) -- 2277
-			if not extentionLevels[ext] then -- 2278
-				names[file] = "" -- 2279
-			else -- 2281
-				names[name] = ext -- 2281
-			end -- 2278
-		end -- 2268
-		::_continue_1:: -- 2261
-	end -- 2260
-	do -- 2282
-		local _accum_0 = { } -- 2282
-		local _len_0 = 1 -- 2282
-		for name, ext in pairs(names) do -- 2282
-			_accum_0[_len_0] = ext == '' and name or name .. '.' .. ext -- 2282
-			_len_0 = _len_0 + 1 -- 2282
-		end -- 2282
-		files = _accum_0 -- 2282
-	end -- 2282
-	for _index_0 = 1, #files do -- 2283
-		local file = files[_index_0] -- 2283
-		if not children then -- 2284
-			children = { } -- 2284
-		end -- 2284
-		children[#children + 1] = { -- 2286
-			key = Path(path, file), -- 2286
-			dir = false, -- 2287
-			title = file, -- 2288
-			builtin = builtin -- 2289
-		} -- 2285
-	end -- 2283
-	if children then -- 2291
-		table.sort(children, function(a, b) -- 2292
-			if a.dir == b.dir then -- 2293
-				return a.title < b.title -- 2294
-			else -- 2296
-				return a.dir -- 2296
-			end -- 2293
-		end) -- 2292
-	end -- 2291
-	return { -- 2298
-		key = path, -- 2298
-		dir = true, -- 2299
-		title = Path:getFilename(path), -- 2300
-		builtin = builtin, -- 2301
-		isLeaf = not children, -- 2302
-		children = children -- 2303
-	} -- 2297
-end -- 2236
-HttpServer:post("/assets/children", function(req) -- 2306
-	do -- 2307
-		local _type_0 = type(req) -- 2307
-		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2307
-		if _tab_0 then -- 2307
-			local path -- 2307
-			do -- 2307
-				local _obj_0 = req.body -- 2307
-				local _type_1 = type(_obj_0) -- 2307
-				if "table" == _type_1 or "userdata" == _type_1 then -- 2307
-					path = _obj_0.path -- 2307
-				end -- 2307
-			end -- 2307
-			if path ~= nil then -- 2307
-				local workspace, builtin = relativeToRoot(path, Content.writablePath) ~= nil, relativeToRoot(path, Content.assetPath) ~= nil -- 2308
-				if not ((workspace or builtin) and Content:exist(path) and Content:isdir(path)) then -- 2309
-					return { -- 2309
-						success = false -- 2309
-					} -- 2309
-				end -- 2309
-				if workspace and isIDEWebViewProfilePath(path) then -- 2310
-					return { -- 2310
-						success = false -- 2310
-					} -- 2310
-				end -- 2310
-				local node = visitAssets(path, workspace, builtin, false) -- 2311
-				return { -- 2312
-					success = true, -- 2312
-					children = node.children or { } -- 2312
-				} -- 2312
-			end -- 2307
-		end -- 2307
-	end -- 2307
-	return { -- 2306
-		success = false -- 2306
-	} -- 2306
-end) -- 2306
-HttpServer:post("/assets/files", function(req) -- 2314
-	do -- 2315
-		local _type_0 = type(req) -- 2315
-		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2315
-		if _tab_0 then -- 2315
-			local path -- 2315
-			do -- 2315
-				local _obj_0 = req.body -- 2315
-				local _type_1 = type(_obj_0) -- 2315
-				if "table" == _type_1 or "userdata" == _type_1 then -- 2315
-					path = _obj_0.path -- 2315
-				end -- 2315
-			end -- 2315
-			if path ~= nil then -- 2315
-				local workspace = relativeToRoot(path, Content.writablePath) ~= nil -- 2316
-				local builtin = relativeToRoot(path, Content.assetPath) ~= nil -- 2317
-				if not (workspace or builtin) then -- 2318
-					return { -- 2318
-						success = false -- 2318
-					} -- 2318
-				end -- 2318
-				if not (Content:exist(path) and Content:isdir(path)) then -- 2319
-					return { -- 2319
-						success = false -- 2319
-					} -- 2319
-				end -- 2319
-				if workspace and isIDEWebViewProfilePath(path) then -- 2320
-					return { -- 2320
-						success = false -- 2320
-					} -- 2320
-				end -- 2320
-				local globs = { -- 2321
-					"**", -- 2321
-					"!**/.DS_Store", -- 2321
-					"!**/.godot/**" -- 2321
-				} -- 2321
-				if workspace then -- 2322
-					globs = { -- 2324
-						"**", -- 2324
-						"!**/.DS_Store", -- 2324
-						"!**/.upload/**", -- 2325
-						"!**/.download/**", -- 2325
-						"!**/.www/**", -- 2326
-						"!**/.build/**", -- 2326
-						"!**/.git/**", -- 2327
-						"!**/.cache/**", -- 2327
-						"!**/.godot/**", -- 2328
-						"!**/node_modules/**" -- 2329
-					} -- 2323
-				end -- 2322
-				local files -- 2331
-				do -- 2331
-					local _accum_0 = { } -- 2331
-					local _len_0 = 1 -- 2331
-					local _list_0 = Content:glob(path, globs, extentionLevels) -- 2331
-					for _index_0 = 1, #_list_0 do -- 2331
-						local file = _list_0[_index_0] -- 2331
-						local fullPath = Path(path, file) -- 2332
-						if workspace and isIDEWebViewProfilePath(fullPath) then -- 2333
-							goto _continue_0 -- 2333
-						end -- 2333
-						_accum_0[_len_0] = fullPath -- 2334
-						_len_0 = _len_0 + 1 -- 2332
-						::_continue_0:: -- 2332
-					end -- 2331
-					files = _accum_0 -- 2331
-				end -- 2331
-				return { -- 2335
-					success = true, -- 2335
-					files = files -- 2335
-				} -- 2335
-			end -- 2315
-		end -- 2315
-	end -- 2315
-	return { -- 2314
-		success = false -- 2314
-	} -- 2314
-end) -- 2314
-local _anon_func_7 = function(builtinChildren, workspace, zh) -- 2379
-	local _tab_0 = { -- 2379
-		{ -- 2380
-			key = Path(Content.assetPath), -- 2380
-			dir = true, -- 2381
-			builtin = true, -- 2382
-			title = zh and "内置资源" or "Built-in", -- 2383
-			children = builtinChildren -- 2384
-		} -- 2379
-	} -- 2386
-	local _obj_0 = workspace.children or { } -- 2386
-	local _idx_0 = #_tab_0 + 1 -- 2386
-	for _index_0 = 1, #_obj_0 do -- 2386
-		local _value_0 = _obj_0[_index_0] -- 2386
-		_tab_0[_idx_0] = _value_0 -- 2386
-		_idx_0 = _idx_0 + 1 -- 2386
-	end -- 2386
-	return _tab_0 -- 2379
-end -- 2379
-HttpServer:post("/assets", function(req) -- 2337
-	local Entry = require("Script.Dev.Entry") -- 2338
-	local engineDev = Entry.getEngineDev() -- 2339
-	local workspace -- 2340
-	if isIDEWebViewProfilePath(Content.writablePath) then -- 2340
-		workspace = { } -- 2341
-	else -- 2343
-		workspace = visitAssets(Content.writablePath, true, nil, false) -- 2343
-	end -- 2340
-	local zh = ((type(req.body) == "table" and type(req.body.language) == "string" and req.body.language or App.locale):match("^zh") ~= nil) -- 2344
-	local readme = visitAssets((Path(Content.assetPath, "Doc", zh and "zh-Hans" or "en")), false, true) -- 2345
-	readme.title = zh and "说明文档" or "Readme" -- 2346
-	local apiDoc = visitAssets((Path(Content.assetPath, "Script", "Lib", "Dora", zh and "zh-Hans" or "en")), false, true) -- 2347
-	apiDoc.title = zh and "接口文档" or "API Doc" -- 2348
-	local tools = visitAssets((Path(Content.assetPath, "Script", "Tools")), false, true) -- 2349
-	tools.title = zh and "开发工具" or "Tools" -- 2350
-	local font = visitAssets((Path(Content.assetPath, "Font")), false, true) -- 2351
-	font.title = zh and "字体" or "Font" -- 2352
-	local lib = visitAssets((Path(Content.assetPath, "Script", "Lib")), false, true) -- 2353
-	lib.title = zh and "程序库" or "Lib" -- 2354
-	if engineDev then -- 2355
-		local _list_0 = lib.children -- 2356
-		for _index_0 = 1, #_list_0 do -- 2356
-			local child = _list_0[_index_0] -- 2356
-			if not (child.title == "Dora") then -- 2357
-				goto _continue_0 -- 2357
-			end -- 2357
-			local title = zh and "zh-Hans" or "en" -- 2358
-			do -- 2359
-				local _accum_0 = { } -- 2359
-				local _len_0 = 1 -- 2359
-				local _list_1 = child.children -- 2359
-				for _index_1 = 1, #_list_1 do -- 2359
-					local c = _list_1[_index_1] -- 2359
-					if c.title ~= title then -- 2359
-						_accum_0[_len_0] = c -- 2359
-						_len_0 = _len_0 + 1 -- 2359
-					end -- 2359
-				end -- 2359
-				child.children = _accum_0 -- 2359
-			end -- 2359
-			break -- 2360
-			::_continue_0:: -- 2357
-		end -- 2356
-	else -- 2362
-		local _accum_0 = { } -- 2362
-		local _len_0 = 1 -- 2362
-		local _list_0 = lib.children -- 2362
-		for _index_0 = 1, #_list_0 do -- 2362
-			local child = _list_0[_index_0] -- 2362
-			if child.title ~= "Dora" then -- 2362
-				_accum_0[_len_0] = child -- 2362
-				_len_0 = _len_0 + 1 -- 2362
-			end -- 2362
-		end -- 2362
-		lib.children = _accum_0 -- 2362
-	end -- 2355
-	local builtinChildren = { -- 2363
-		readme, -- 2363
-		apiDoc, -- 2363
-		tools, -- 2363
-		font, -- 2363
-		lib -- 2363
-	} -- 2363
-	if engineDev then -- 2364
-		local dev = visitAssets((Path(Content.assetPath, "Script", "Dev")), false, true) -- 2365
-		do -- 2366
-			local _obj_0 = dev.children -- 2366
-			_obj_0[#_obj_0 + 1] = { -- 2367
-				key = Path(Content.assetPath, "Script", "init.yue"), -- 2367
-				dir = false, -- 2368
-				builtin = true, -- 2369
-				title = "init.yue" -- 2370
-			} -- 2366
-		end -- 2366
-		builtinChildren[#builtinChildren + 1] = dev -- 2372
-	end -- 2364
-	return { -- 2374
-		key = Content.writablePath, -- 2374
-		dir = true, -- 2375
-		root = true, -- 2376
-		title = "Assets", -- 2377
-		children = _anon_func_7(builtinChildren, workspace, zh) -- 2378
-	} -- 2373
-end) -- 2337
-HttpServer:post("/entry/list", function(req) -- 2390
-	local Entry = require("Script.Dev.Entry") -- 2391
-	local res = Entry.getLaunchEntries((req and req.body and req.body.refresh == true)) -- 2392
-	res.success = true -- 2393
-	return res -- 2394
-end) -- 2390
-HttpServer:post("/run/status", function() -- 2396
-	local Entry = require("Script.Dev.Entry") -- 2397
-	return Entry.getCurrentEntryStatus() -- 2398
-end) -- 2396
-local _anon_func_8 = function(explicitEntry) -- 2421
-	if explicitEntry ~= nil then -- 2421
-		return explicitEntry.kind -- 2421
-	end -- 2421
-	return nil -- 2421
-end -- 2421
-local _anon_func_9 = function(doraEntry) -- 2448
-	if doraEntry ~= nil then -- 2448
-		return doraEntry.root -- 2448
-	end -- 2448
-	return nil -- 2448
-end -- 2448
-local _anon_func_10 = function(doraEntry) -- 2453
-	if doraEntry ~= nil then -- 2453
-		return doraEntry.kind -- 2453
-	end -- 2453
-	return nil -- 2453
-end -- 2453
-HttpServer:postSchedule("/run", function(req) -- 2400
-	do -- 2401
-		local _type_0 = type(req) -- 2401
-		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2401
-		if _tab_0 then -- 2401
-			local file -- 2401
-			do -- 2401
-				local _obj_0 = req.body -- 2401
-				local _type_1 = type(_obj_0) -- 2401
-				if "table" == _type_1 or "userdata" == _type_1 then -- 2401
-					file = _obj_0.file -- 2401
-				end -- 2401
-			end -- 2401
-			if file ~= nil then -- 2401
-				if not (type(file) == "string" and file ~= "") then -- 2402
-					return { -- 2402
-						success = false -- 2402
-					} -- 2402
-				end -- 2402
-				if not Content:isAbsolutePath(file) then -- 2403
-					local devFile = Path(Content.writablePath, file) -- 2404
-					if Content:exist(devFile) then -- 2405
-						file = devFile -- 2405
-					end -- 2405
-				end -- 2403
-				local asProj = req.body.asProj -- 2406
-				local isDir = Content:exist(file) and Content:isdir(file) -- 2407
-				if isDir and asProj == false then -- 2408
-					local scriptFile -- 2410
-					local _list_0 = { -- 2410
-						"lua", -- 2410
-						"yue", -- 2410
-						"tl", -- 2410
-						"xml" -- 2410
-					} -- 2410
-					for _index_0 = 1, #_list_0 do -- 2410
-						local ext = _list_0[_index_0] -- 2410
-						local candidate = tostring(file) .. "." .. tostring(ext) -- 2411
-						if Content:exist(candidate) and not Content:isdir(candidate) then -- 2412
-							scriptFile = candidate -- 2412
-							break -- 2412
-						end -- 2412
-					end -- 2410
-					if scriptFile then -- 2413
-						file = scriptFile -- 2414
-						isDir = false -- 2415
-					else -- 2417
-						return { -- 2417
-							success = false -- 2417
-						} -- 2417
-					end -- 2413
-				end -- 2408
-				local Entry = require("Script.Dev.Entry") -- 2418
-				local workDir -- 2419
-				local explicitEntry -- 2420
-				if not isDir then -- 2420
-					explicitEntry = Director:findProjectEntry(file, false) -- 2420
+			if path ~= nil then -- 2271
+				local workspace, builtin = relativeToRoot(path, Content.writablePath) ~= nil, relativeToRoot(path, Content.assetPath) ~= nil -- 2272
+				if not ((workspace or builtin) and Content:exist(path) and Content:isdir(path)) then -- 2273
+					return { -- 2273
+						success = false -- 2273
+					} -- 2273
+				end -- 2273
+				if workspace and isIDEWebViewProfilePath(path) then -- 2274
+					return { -- 2274
+						success = false -- 2274
+					} -- 2274
+				end -- 2274
+				local node = visitAssets(path, workspace, builtin, false) -- 2275
+				return { -- 2276
+					success = true, -- 2276
+					children = node.children or { } -- 2276
+				} -- 2276
+			end -- 2271
+		end -- 2271
+	end -- 2271
+	return { -- 2270
+		success = false -- 2270
+	} -- 2270
+end) -- 2270
+HttpServer:post("/assets/files", function(req) -- 2278
+	do -- 2279
+		local _type_0 = type(req) -- 2279
+		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2279
+		if _tab_0 then -- 2279
+			local path -- 2279
+			do -- 2279
+				local _obj_0 = req.body -- 2279
+				local _type_1 = type(_obj_0) -- 2279
+				if "table" == _type_1 or "userdata" == _type_1 then -- 2279
+					path = _obj_0.path -- 2279
+				end -- 2279
+			end -- 2279
+			if path ~= nil then -- 2279
+				local workspace = relativeToRoot(path, Content.writablePath) ~= nil -- 2280
+				local builtin = relativeToRoot(path, Content.assetPath) ~= nil -- 2281
+				if not (workspace or builtin) then -- 2282
+					return { -- 2282
+						success = false -- 2282
+					} -- 2282
+				end -- 2282
+				if not (Content:exist(path) and Content:isdir(path)) then -- 2283
+					return { -- 2283
+						success = false -- 2283
+					} -- 2283
+				end -- 2283
+				if workspace and isIDEWebViewProfilePath(path) then -- 2284
+					return { -- 2284
+						success = false -- 2284
+					} -- 2284
+				end -- 2284
+				local globs = { -- 2285
+					"**", -- 2285
+					"!**/.DS_Store", -- 2285
+					"!**/.godot/**" -- 2285
+				} -- 2285
+				if workspace then -- 2286
+					globs = { -- 2288
+						"**", -- 2288
+						"!**/.DS_Store", -- 2288
+						"!**/.upload/**", -- 2289
+						"!**/.download/**", -- 2289
+						"!**/.www/**", -- 2290
+						"!**/.build/**", -- 2290
+						"!**/.git/**", -- 2291
+						"!**/.cache/**", -- 2291
+						"!**/.godot/**", -- 2292
+						"!**/node_modules/**" -- 2293
+					} -- 2287
+				end -- 2286
+				local files -- 2295
+				do -- 2295
+					local _accum_0 = { } -- 2295
+					local _len_0 = 1 -- 2295
+					local _list_0 = Content:glob(path, globs, extentionLevels) -- 2295
+					for _index_0 = 1, #_list_0 do -- 2295
+						local file = _list_0[_index_0] -- 2295
+						local fullPath = Path(path, file) -- 2296
+						if workspace and isIDEWebViewProfilePath(fullPath) then -- 2297
+							goto _continue_0 -- 2297
+						end -- 2297
+						_accum_0[_len_0] = fullPath -- 2298
+						_len_0 = _len_0 + 1 -- 2296
+						::_continue_0:: -- 2296
+					end -- 2295
+					files = _accum_0 -- 2295
+				end -- 2295
+				return { -- 2299
+					success = true, -- 2299
+					files = files -- 2299
+				} -- 2299
+			end -- 2279
+		end -- 2279
+	end -- 2279
+	return { -- 2278
+		success = false -- 2278
+	} -- 2278
+end) -- 2278
+local _anon_func_6 = function(builtinChildren, workspace, zh) -- 2343
+	local _tab_0 = { -- 2343
+		{ -- 2344
+			key = Path(Content.assetPath), -- 2344
+			dir = true, -- 2345
+			builtin = true, -- 2346
+			title = zh and "内置资源" or "Built-in", -- 2347
+			children = builtinChildren -- 2348
+		} -- 2343
+	} -- 2350
+	local _obj_0 = workspace.children or { } -- 2350
+	local _idx_0 = #_tab_0 + 1 -- 2350
+	for _index_0 = 1, #_obj_0 do -- 2350
+		local _value_0 = _obj_0[_index_0] -- 2350
+		_tab_0[_idx_0] = _value_0 -- 2350
+		_idx_0 = _idx_0 + 1 -- 2350
+	end -- 2350
+	return _tab_0 -- 2343
+end -- 2343
+HttpServer:post("/assets", function(req) -- 2301
+	local Entry = require("Script.Dev.Entry") -- 2302
+	local engineDev = Entry.getEngineDev() -- 2303
+	local workspace -- 2304
+	if isIDEWebViewProfilePath(Content.writablePath) then -- 2304
+		workspace = { } -- 2305
+	else -- 2307
+		workspace = visitAssets(Content.writablePath, true, nil, false) -- 2307
+	end -- 2304
+	local zh = ((type(req.body) == "table" and type(req.body.language) == "string" and req.body.language or App.locale):match("^zh") ~= nil) -- 2308
+	local readme = visitAssets((Path(Content.assetPath, "Doc", zh and "zh-Hans" or "en")), false, true) -- 2309
+	readme.title = zh and "说明文档" or "Readme" -- 2310
+	local apiDoc = visitAssets((Path(Content.assetPath, "Script", "Lib", "Dora", zh and "zh-Hans" or "en")), false, true) -- 2311
+	apiDoc.title = zh and "接口文档" or "API Doc" -- 2312
+	local tools = visitAssets((Path(Content.assetPath, "Script", "Tools")), false, true) -- 2313
+	tools.title = zh and "开发工具" or "Tools" -- 2314
+	local font = visitAssets((Path(Content.assetPath, "Font")), false, true) -- 2315
+	font.title = zh and "字体" or "Font" -- 2316
+	local lib = visitAssets((Path(Content.assetPath, "Script", "Lib")), false, true) -- 2317
+	lib.title = zh and "程序库" or "Lib" -- 2318
+	if engineDev then -- 2319
+		local _list_0 = lib.children -- 2320
+		for _index_0 = 1, #_list_0 do -- 2320
+			local child = _list_0[_index_0] -- 2320
+			if not (child.title == "Dora") then -- 2321
+				goto _continue_0 -- 2321
+			end -- 2321
+			local title = zh and "zh-Hans" or "en" -- 2322
+			do -- 2323
+				local _accum_0 = { } -- 2323
+				local _len_0 = 1 -- 2323
+				local _list_1 = child.children -- 2323
+				for _index_1 = 1, #_list_1 do -- 2323
+					local c = _list_1[_index_1] -- 2323
+					if c.title ~= title then -- 2323
+						_accum_0[_len_0] = c -- 2323
+						_len_0 = _len_0 + 1 -- 2323
+					end -- 2323
+				end -- 2323
+				child.children = _accum_0 -- 2323
+			end -- 2323
+			break -- 2324
+			::_continue_0:: -- 2321
+		end -- 2320
+	else -- 2326
+		local _accum_0 = { } -- 2326
+		local _len_0 = 1 -- 2326
+		local _list_0 = lib.children -- 2326
+		for _index_0 = 1, #_list_0 do -- 2326
+			local child = _list_0[_index_0] -- 2326
+			if child.title ~= "Dora" then -- 2326
+				_accum_0[_len_0] = child -- 2326
+				_len_0 = _len_0 + 1 -- 2326
+			end -- 2326
+		end -- 2326
+		lib.children = _accum_0 -- 2326
+	end -- 2319
+	local builtinChildren = { -- 2327
+		readme, -- 2327
+		apiDoc, -- 2327
+		tools, -- 2327
+		font, -- 2327
+		lib -- 2327
+	} -- 2327
+	if engineDev then -- 2328
+		local dev = visitAssets((Path(Content.assetPath, "Script", "Dev")), false, true) -- 2329
+		do -- 2330
+			local _obj_0 = dev.children -- 2330
+			_obj_0[#_obj_0 + 1] = { -- 2331
+				key = Path(Content.assetPath, "Script", "init.yue"), -- 2331
+				dir = false, -- 2332
+				builtin = true, -- 2333
+				title = "init.yue" -- 2334
+			} -- 2330
+		end -- 2330
+		builtinChildren[#builtinChildren + 1] = dev -- 2336
+	end -- 2328
+	return { -- 2338
+		key = Content.writablePath, -- 2338
+		dir = true, -- 2339
+		root = true, -- 2340
+		title = "Assets", -- 2341
+		children = _anon_func_6(builtinChildren, workspace, zh) -- 2342
+	} -- 2337
+end) -- 2301
+HttpServer:post("/entry/list", function(req) -- 2354
+	local Entry = require("Script.Dev.Entry") -- 2355
+	local res = Entry.getLaunchEntries((req and req.body and req.body.refresh == true)) -- 2356
+	res.success = true -- 2357
+	return res -- 2358
+end) -- 2354
+HttpServer:post("/run/status", function() -- 2360
+	local Entry = require("Script.Dev.Entry") -- 2361
+	return Entry.getCurrentEntryStatus() -- 2362
+end) -- 2360
+HttpServer:postSchedule("/run", function(req) -- 2364
+	do -- 2365
+		local _type_0 = type(req) -- 2365
+		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2365
+		if _tab_0 then -- 2365
+			local file -- 2365
+			do -- 2365
+				local _obj_0 = req.body -- 2365
+				local _type_1 = type(_obj_0) -- 2365
+				if "table" == _type_1 or "userdata" == _type_1 then -- 2365
+					file = _obj_0.file -- 2365
+				end -- 2365
+			end -- 2365
+			if file ~= nil then -- 2365
+				if not (type(file) == "string" and file ~= "") then -- 2366
+					return { -- 2366
+						success = false -- 2366
+					} -- 2366
+				end -- 2366
+				if not Content:isAbsolutePath(file) then -- 2367
+					local devFile = Path(Content.writablePath, file) -- 2368
+					if Content:exist(devFile) then -- 2369
+						file = devFile -- 2369
+					end -- 2369
+				end -- 2367
+				local asProj = req.body.asProj -- 2370
+				local isDir = Content:exist(file) and Content:isdir(file) -- 2371
+				if isDir and asProj == false then -- 2372
+					return { -- 2372
+						success = false -- 2372
+					} -- 2372
+				end -- 2372
+				local Entry = require("Script.Dev.Entry") -- 2373
+				local workDir -- 2374
+				if asProj or (isDir and asProj == nil) then -- 2375
+					local projectRoot = req.body.projectRoot -- 2376
+					if isDir then -- 2377
+						workDir = file -- 2378
+					elseif projectRoot and projectRoot ~= "" and Content:exist(projectRoot) and Content:isdir(projectRoot) then -- 2379
+						workDir = projectRoot -- 2380
+					else -- 2382
+						workDir = getProjectDirFromFile(file) -- 2382
+					end -- 2377
+					if not (workDir and isProjectRootDir(workDir)) then -- 2383
+						return { -- 2383
+							success = false, -- 2383
+							err = "Project has no Dora init entry." -- 2383
+						} -- 2383
+					end -- 2383
+					Entry.allClear() -- 2384
+					local target = Path(workDir, "init") -- 2385
+					local runId = Entry.getCurrentEntryStatus().runId + 1 -- 2386
+					local success, err = Entry.enterEntryAsync({ -- 2387
+						entryName = "Project", -- 2387
+						fileName = target, -- 2387
+						workDir = workDir, -- 2387
+						projectRoot = workDir, -- 2387
+						runKind = "project", -- 2387
+						returnToEditor = req.body.returnToEditor == true -- 2387
+					}) -- 2387
+					if success and not err and req.body.waitForFrame == true then -- 2388
+						local RunTransition = require("Script.Dev.RunTransition") -- 2389
+						success, err = RunTransition.waitForFrameAsync(Entry, runId) -- 2390
+					end -- 2388
+					return { -- 2391
+						success = success, -- 2391
+						target = Path:getName(workDir), -- 2391
+						err = err -- 2391
+					} -- 2391
+				else -- 2393
+					workDir = getProjectDirFromFile(file) -- 2393
+					if not workDir and Path:getExt(file) == "wasm" then -- 2394
+						local parent = Path:getPath(file) -- 2395
+						if Content:exist(Path(parent, "wa.mod")) then -- 2396
+							workDir = parent -- 2397
+						end -- 2396
+					end -- 2394
+				end -- 2375
+				Entry.allClear() -- 2398
+				file = Path:replaceExt(file, "") -- 2399
+				local entry = { -- 2401
+					entryName = Path:getName(file), -- 2401
+					fileName = file, -- 2402
+					runKind = "file" -- 2403
+				} -- 2400
+				if workDir then -- 2404
+					entry.workDir = workDir -- 2405
+					entry.projectRoot = workDir -- 2406
+				end -- 2404
+				local runId = Entry.getCurrentEntryStatus().runId + 1 -- 2407
+				local success, err = Entry.enterEntryAsync(entry) -- 2408
+				if success and not err and req.body.waitForFrame == true then -- 2409
+					local RunTransition = require("Script.Dev.RunTransition") -- 2410
+					success, err = RunTransition.waitForFrameAsync(Entry, runId) -- 2411
+				end -- 2409
+				return { -- 2412
+					success = success, -- 2412
+					err = err -- 2412
+				} -- 2412
+			end -- 2365
+		end -- 2365
+	end -- 2365
+	return { -- 2364
+		success = false -- 2364
+	} -- 2364
+end) -- 2364
+local _anon_func_7 = function(result) -- 2454
+	if result.success then -- 2454
+		return nil -- 2454
+	else -- 2454
+		return "PREVIEW_FAILED" -- 2454
+	end -- 2454
+end -- 2454
+HttpServer:postSchedule("/agent/preview", function(req) -- 2414
+	local releaseAgent = AgentHost.acquire() -- 2415
+	local _ <close> = setmetatable({ }, { -- 2416
+		__close = function() -- 2416
+			return releaseAgent() -- 2416
+		end -- 2416
+	}) -- 2416
+	do -- 2417
+		local _type_0 = type(req) -- 2417
+		local _tab_0 = "table" == _type_0 or "userdata" == _type_0 -- 2417
+		if _tab_0 then -- 2417
+			local projectRoot -- 2417
+			do -- 2417
+				local _obj_0 = req.body -- 2417
+				local _type_1 = type(_obj_0) -- 2417
+				if "table" == _type_1 or "userdata" == _type_1 then -- 2417
+					projectRoot = _obj_0.projectRoot -- 2417
+				end -- 2417
+			end -- 2417
+			if projectRoot ~= nil then -- 2417
+				if not getProjectSourceRoot(projectRoot) then -- 2418
+					return { -- 2418
+						success = false, -- 2418
+						code = "INVALID_PROJECT", -- 2418
+						message = "projectRoot must be an existing absolute directory" -- 2418
+					} -- 2418
+				end -- 2418
+				local entryFile = req.body.entry or "init.lua" -- 2419
+				if not (type(entryFile) == "string" and entryFile ~= "") then -- 2420
+					return { -- 2420
+						success = false, -- 2420
+						code = "INVALID_ENTRY", -- 2420
+						message = "entry must be a non-empty project-relative path" -- 2420
+					} -- 2420
 				end -- 2420
 				local doraEntry -- 2421
 				if _anon_func_8(explicitEntry) == "dora" then -- 2421

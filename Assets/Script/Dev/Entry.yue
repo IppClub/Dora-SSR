@@ -1384,6 +1384,15 @@ footerWindow = do
 		local Text, TextColored = ImGui.Text, ImGui.TextColored
 		return if mobileMode
 		zh = useChinese
+		if currentEntry and currentEntry.returnToEditor
+			SetNextWindowPos Vec2(10, 10), $SetCond Always
+			SetNextWindowSize Vec2(164, 48), $SetCond Always
+			Begin "##ReturnToEditor", windowFlags, ->
+				if Button zh and "返回编辑器" or "Back to editor", Vec2 144, 28
+					Director.systemScheduler\schedule once ->
+						stop!
+						emit "AppWebView", "/ide/show", true if App.webIDEEnabled
+			return
 		if HttpServer.wsConnectionCount > 0
 			return
 		if isInEntry and Keyboard\isKeyDown "Escape"
