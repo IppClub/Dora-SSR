@@ -3,6 +3,12 @@
 // compatible R8; overriding it with the older workaround would downgrade R8.
 // https://developer.android.com/build/kotlin-support
 pluginManagement {
+    repositories {
+        google()
+        maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+        mavenCentral()
+        gradlePluginPortal()
+    }
     if (settings.providers.gradleProperty('dora.godot').orElse('true').get().toBoolean()) {
         if (!System.getProperty('android.lint.version')) System.setProperty('android.lint.version', '8.9.3')
     }
