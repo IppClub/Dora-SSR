@@ -250,6 +250,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 	const [loading, setLoading] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const [formOpen, setFormOpen] = useState(false);
+	const [developerMode, setDeveloperMode] = useState(false);
 	const [mode, setMode] = useState<Mode>('create');
 	const [form, setForm] = useState<LLMConfigFormState>(emptyForm);
 	const [templateId, setTemplateId] = useState('deepseek');
@@ -396,6 +397,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 	};
 
 	const openCreateForm = () => {
+		setDeveloperMode(false);
 		setError(null);
 		setMode('create');
 		applyTemplate(templateId);
@@ -528,6 +530,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 	];
 
 	const isEditing = mode === 'edit';
+	const advanced = isEditing || developerMode;
 
 	return (
 		<Dialog
@@ -741,12 +744,17 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 			</Dialog>
 			<Dialog open={formOpen} onClose={() => setFormOpen(false)} fullWidth maxWidth="sm">
 				<DialogTitle>{isEditing ? t('llm.editTitle') : t('llm.createTitle')}</DialogTitle>
+				{!isEditing && <Tabs value={developerMode ? 1 : 0} onChange={(_, index) => setDeveloperMode(index === 1)}
+					variant="fullWidth" sx={{mx: 3, '& .MuiTabs-indicator': {backgroundColor: Color.Theme}, '& .Mui-selected': {color: Color.Theme}}}>
+					<Tab label={t('llm.simpleMode')} />
+					<Tab label={t('llm.developerMode')} />
+				</Tabs>}
 				<DialogContent>
 					<Stack spacing={2} sx={{ marginTop: 1 }}>
 						{isEditing ? null : (
 							<TextField
 								select
-								label={t('llm.template')}
+								label={t(advanced ? 'llm.template' : 'llm.providerLabel')}
 								value={templateId}
 								onChange={(event) => applyTemplate(event.target.value)}
 								fullWidth
@@ -758,6 +766,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								))}
 							</TextField>
 						)}
+						{advanced && <>
 						<Stack direction="row" spacing={2}>
 							<TextField
 								label={t('llm.name')}
@@ -778,6 +787,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 							size="small"
 							sx={inputStyle}
 						/>
+						</>}
 						<Stack direction="row" spacing={2}>
 							<TextField
 								label={t('llm.model')}
@@ -789,7 +799,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								size="small"
 								sx={inputStyle}
 							/>
-							<TextField
+							{advanced && <TextField
 								label={t('llm.contextWindow')}
 								value={form.contextWindow}
 								onChange={(event) => setForm({ ...form, contextWindow: event.target.value })}
@@ -799,8 +809,9 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								type="number"
 								slotProps={{ htmlInput: { min: DEFAULT_CONTEXT_WINDOW, step: 1000 } }}
 								sx={inputStyle}
-							/>
+							/>}
 						</Stack>
+						{advanced && <>
 						<TextField
 							label={t('llm.visionModel')}
 							slotProps={{input: {endAdornment: <ConfigHelp label={t('llm.fieldHelp', {field: t('llm.visionModel')})} text={t('llm.visionModelHelp')} />}}}
@@ -861,6 +872,7 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 							placeholder={'{\n  "max_tokens": null,\n  "top_p": 0.95\n}'}
 							sx={inputStyle}
 						/>
+						</>}
 						<Stack direction="row" spacing={2}>
 							<TextField
 								label={t('llm.key')}
