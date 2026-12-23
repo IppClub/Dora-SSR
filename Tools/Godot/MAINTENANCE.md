@@ -6,11 +6,11 @@
 
 Dora 1.10.0默认构建完整LibGodot组件，详见[默认正式组件](README.md#默认正式组件dora-1100)。`Tools/Godot/build_component.lua`负责模式/架构/后端匹配及部署，沿用下表的独立原生xmake构建器；不会静默取用Debug库满足Release。macOS默认arm64、Windows默认x64/WGL；iOS门槛和既有动态验收缺口保持不变。Godot的三方依赖仍独立维护，不新增共享库方案。
 
-Godot 完整源码位于 `Source/3rdParty/Godot`，不是 submodule。固定版本与导入来源见 [UPSTREAM.json](../../Source/3rdParty/Godot/UPSTREAM.json)；该文件描述上游导入基线，不是当前带 Dora 修改的整棵源码树摘要。桥接实现位于其中的 `modules/dora_bridge`，宿主实现和协议位于 `Source/Godot`。
+Godot 运行时源码位于 `Source/3rdParty/Godot`，不是 submodule。固定版本与导入来源见 [UPSTREAM.json](../../Source/3rdParty/Godot/UPSTREAM.json)；该文件描述上游导入基线，不是当前带 Dora 修改的整棵源码树摘要。桥接实现位于其中的 `modules/dora_bridge`，宿主实现和协议位于 `Source/Godot`。
 
 `prepare.lua`、`prepare_android.lua`、`prepare_ios.lua`、`prepare_web.lua` 目前是只读检查入口，不再下载或给源码打补丁。`vendor_source.lua` 检查固定来源、关键修改标记及双端协议头一致性；它不是完整源码完整性校验。需要证明构建不改源码时，应分别保存构建前后所有源码文件的清单和哈希。
 
-完整来源与当前Dora差异另由 [源码审计工具](https://github.com/IppClub/Dora-Example/blob/master/Test/Godot/audit_vendor_provenance.py) 和 [登记清单](vendor/SOURCE_DELTA.json) 校验；[复查及更新流程](vendor/README.md)说明固定归档/上游Git树/首次导入提交、Git换行政策和零fuzz补丁重建。它是独立维护审计，不给普通构建新增下载或历史依赖。当前61个修改文件、57个新增文件均显式登记；后续源码修改需同步该清单并重验，不能仅靠标记检查。该范围包含登记及未忽略源码，忽略的SCons缓存和构建产物另行处理。
+完整来源与当前Dora差异另由 [源码审计工具](https://github.com/IppClub/Dora-Example/blob/master/Test/Godot/audit_vendor_provenance.py) 和 [登记清单](vendor/SOURCE_DELTA.json) 校验；[复查及更新流程](vendor/README.md)说明固定归档、上游 Git 树、精简清单、Git换行政策和零fuzz补丁重建。它是独立维护审计，不给普通构建新增下载或历史依赖。当前 80 个修改文件、60 个新增文件和 1,136 个裁剪资源均显式登记；后续源码修改需同步该清单并重验，不能仅靠标记检查。该范围包含登记及未忽略源码，忽略的SCons缓存和构建产物另行处理。
 
 从仓库根目录构建。先准备 xmake 3.x 和平台工具链；自有工具通过 `xmake lua` 执行。Android 另需 SDK/NDK 29.0.14206865，Web 使用 Dora 管理的 Emscripten；Emscripten 等三方工具内部的 Python 保持不变。不要用 PATH 中另一个 SDK 的版本代替实际编译器证据。
 
@@ -72,7 +72,7 @@ xmake lua Tools/Godot/verify_package.lua /absolute/path/to/package
 ## 上游升级流程
 
 1. 先封存当前源码状态、各平台工具链/flags、运行库包、摘要及运行报告；保留可复现的旧基线。上游导入与 Dora 修改分开提交，避免混淆来源。
-2. 选择固定上游 commit/ref，从官方归档取得源码并核对摘要；更新 `UPSTREAM.json`。完整保留上游文件与许可证，核对 thirdparty 版本、补丁和通知差异。
+2. 选择固定上游 commit/ref，从官方归档取得源码并核对摘要；更新 `UPSTREAM.json`。仅按审计清单裁剪文档翻译、编辑器翻译和图标，保留其余上游文件与许可证，核对 thirdparty 版本、补丁和通知差异。
 3. 对照旧上游基线与当前 vendor 差异，重新应用桥接与平台修改，逐项记录冲突和处理；同步 `Source/Godot` 与 `modules/dora_bridge` 的协议头及导出表。
 4. 同步 `vendor_source.lua`、`audit_vendor_provenance.py`、`vendor/SOURCE_DELTA.json`、`package_manifest.lua`、`package_runtime.lua`、平台构建脚本、profile 中的固定身份与哈希。只改 `UPSTREAM.json` 不足以完成升级；检查 tests/CI/许可证材料中的旧版本引用，不能绕过固定身份校验。
 5. 使用封存的同配置编译数据库或在独立上游 checkout 建立参考。Dora 不提供 SCons 构建入口。用 `import_compile_db.lua`（macOS 可用专用 importer）更新源码清单及原生变体目标，核对架构、工具链实参、宏、SIMD、生成文件与逐文件 include 顺序。此过程会写维护文件，先检查输出路径和差异。

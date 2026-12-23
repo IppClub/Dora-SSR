@@ -1,6 +1,6 @@
 # Godot upstream provenance
 
-This directory vendors the complete **Godot 4.7.2-stable** source tree plus Dora integration changes registered in `Tools/Godot/vendor/SOURCE_DELTA.json`.
+This directory vendors the **Godot 4.7.2-stable** runtime sources plus Dora integration changes registered in `Tools/Godot/vendor/SOURCE_DELTA.json`.
 
 - Repository: <https://github.com/godotengine/godot>
 - Tag: `4.7.2-stable`
@@ -10,4 +10,4 @@ This directory vendors the complete **Godot 4.7.2-stable** source tree plus Dora
 - Imported: 2026-11-06; upstream files: **13,989**
 - Godot license: [`LICENSE.txt`](LICENSE.txt); third-party notices: [`COPYRIGHT.txt`](COPYRIGHT.txt).
 
-`UPSTREAM.json` pins these inputs. The source auditor compares the archive with the exact upstream Git tree and reconstructs the registered Dora delta with zero fuzz/offset. The original 4.6 import (`199c2c69c0e707808ad189200922bf71d04057b8`) remains the fixed Git EOL-attribute witness; it is not claimed to contain the new 4.7.2 snapshot. Runtime and platform acceptance are tracked separately in `Tools/Godot/TRACKING.md`.
+`UPSTREAM.json` pins these inputs. The source auditor compares the archive with the exact upstream Git tree and reconstructs the registered Dora delta with zero fuzz/offset. The registry lists 1,136 omitted upstream resources (documentation and editor translations, a translation template and editor SVG icons). The auditor verifies their original bytes against upstream before excluding them from the runtime inventory. The Git text/EOL policy is pinned by its digest across all upstream paths. Runtime and platform acceptance are tracked separately in `Tools/Godot/TRACKING.md`.
