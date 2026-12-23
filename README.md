@@ -22,7 +22,7 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/IppClub/Dora-SSR)
 [![Open Atom Foundation](https://img.shields.io/badge/Open_Atom_Foundation-Incubation-blue)](https://openatom.org/project/RJHufNnSKtDZ)
 
-Dora SSR is a cross-platform game engine that lives on the device your game runs on — a phone, a handheld, or a desktop. Its built-in Web IDE opens in any browser on the same network, so you code, inspect, and iterate against the real runtime instead of a detached preview, with an AI coding agent built in. The engine runs natively on `Android`, `iOS`, `Windows`, `macOS`, `Linux`, and [HarmonyOS](https://github.com/IppClub/ohos_dora_ssr). Export finished games as Windows x64 ZIPs, Android APKs, or WebAssembly builds like the games in the [web gallery](https://dora-ssr.net/play).
+Dora SSR is a cross-platform game engine that lives on the device your game runs on — a phone, a handheld, or a desktop. Its built-in Web IDE opens in any browser on the same network, so you code, inspect, and iterate against the real runtime instead of a detached preview, with an AI coding agent and multi-engine hosting built in. The engine runs natively on `Android`, `iOS`, `Windows`, `macOS`, `Linux`, and [HarmonyOS](https://github.com/IppClub/ohos_dora_ssr). Try games and remix their source right in your browser with [Dora Studio](https://dora-ssr.net/studio/) and the [web gallery](https://dora-ssr.net/play), or export finished builds as Windows x64 ZIPs, Android APKs, and WebAssembly packages.
 
 <div align='center'>
 
@@ -40,9 +40,10 @@ Dora SSR is a cross-platform game engine that lives on the device your game runs
 
 ## Why Dora SSR
 
-- **Develop against the real runtime.** The engine runs on the target device and the browser is just a window onto it. What you edit is what runs — no emulator, no export step, no detached preview.
-- **A complete toolchain in the browser.** The Web IDE covers project files, typed editing, completion, diagnostics, and jump-to-definition, plus built-in editors for animation, particles, physics, story scripts, Git, and more.
-- **An AI agent built into the engine.** The [Coding Agent](Assets/Script/Lib/Agent) brings LLM-assisted development into the Web IDE — with project skills, persistent memory, API lookup, safe edits, build checks, runtime validation, and sub-agent delegation.
+- **Develop against the real runtime.** The engine runs on the target device and the browser is just a window onto it. What you edit is what runs — no emulator, no export step, no detached preview. On phones and handhelds, **Go Mode** adds a touch- and controller-friendly feed for local playtesting, package sharing, and on-device AI Remix.
+- **A complete toolchain in the browser — or online.** The Web IDE covers project files, typed editing, completion, diagnostics, and jump-to-definition, plus built-in editors for animation, particles, physics, story scripts, Git, and more. Want to try Dora with zero installation? Open [Dora Studio](https://dora-ssr.net/studio/) to edit, compile, and play directly in the browser.
+- **An AI agent built into the engine.** The [Coding Agent](Assets/Script/Lib/Agent) brings LLM-assisted development into both the Web IDE and Go Mode Remix — with Plan/Code modes, project skills, persistent memory, API lookup, safe edits, build checks, runtime validation, sub-agent delegation, and desktop **Local CLI Agent** integration (such as Codex and Claude Code).
+- **Multi-engine hosting out of the box.** Run **Godot 4** (GDScript), **LÖVE 11.5**, and **TIC-80** projects natively alongside Dora scenes, complete with starter templates, asset import, and unified project launch.
 
 <div align='center'>
 
@@ -54,7 +55,7 @@ Dora SSR is a cross-platform game engine that lives on the device your game runs
 
 ### Built-in Coding Agent
 
-Ask it to analyze a project, look up APIs, make safe edits, and validate the result at runtime. The agent works inside the engine, with persistent memory, project skills, and sub-agent delegation.
+Switch between **Plan** mode to align on an approach and **Code** mode to implement changes, verify builds, and test at runtime. The agent works inside the engine across both the Web IDE and mobile/handheld **Go Mode Remix**, with persistent memory, project skills (including optional vision checks, voice dictation, and procedural `AudioSynth` / MIDI audio generation), sub-agent delegation, and desktop integration with local CLI agents.
 
 <div align='center'>
 
@@ -109,13 +110,15 @@ Common game-production tasks stay inside the Web IDE:
 </tr>
 </table>
 
-Also built in: a TIC-80 editor, tile-map support, an Excel-to-database workflow, and Blockly for Scratch-style visual scripting.
+Also built in: a TIC-80 editor, tile-map support, an Excel-to-database workflow, Blockly for Scratch-style visual scripting, an MP4-to-OGV video converter, engine settings, and a dedicated repository importer (supporting `dora-ssr://` links, GitHub/AtomGit/Gitee/GitCode, and Git LFS).
 
 ## Runtime Capabilities
 
-- **Scenes & 3D** — tree-based 2D and 3D scenes, an approachable [ECS](https://dora-ssr.net/docs/tutorial/using-ecs) module, cameras, materials, lighting, models, animation, and 3D physics.
+- **Scenes & 3D** — tree-based 2D and 3D scenes, an approachable [ECS](https://dora-ssr.net/docs/tutorial/using-ecs) module, glTF with PBR/IBL, HDR rendering, directional & spot lights with cascaded shadows and fog, skeletal & procedural 3D animation (layer blending, IK, SpringBone, `Tween3D`), 3D particles & trails, and **Jolt** 3D physics.
+- **Multi-engine hosting** — embed and launch **Godot 4** ([`GodotNode`](https://dora-ssr.net/docs/tutorial/Using%20Nodes/using-godot-node)), **LÖVE 11.5** ([`LoveNode`](https://dora-ssr.net/docs/tutorial/Using%20Nodes/using-love2d)), and **TIC-80** projects natively inside Dora, with starter templates, asset import caching, and unified startup discovery.
 - **2D production** — Spine2D, DragonBones, built-in skeletal animation, [PlayRho](https://github.com/louis-langholtz/PlayRho) physics, tile maps, particles, and retro TIC-80 content.
-- **Graphics & media** — asynchronous asset loading, Ogg/Theora video, multi-format spatial audio, runtime shader compilation, Effekseer, NanoVG, ImGui, and TrueType rendering.
+- **Graphics & media** — asynchronous asset loading, WebP/PNG textures, Ogg/Theora video, multi-format spatial audio with playback clock control and Ogg encoding, runtime shader compilation, Effekseer, NanoVG, ImGui, and TrueType rendering.
+- **Native device I/O (SDL3)** — camera video capture, microphone PCM recording, accelerometer & gyroscope motion sensors, offline QR decoding, mutable RGBA textures, and full gamepad navigation & vibration.
 - **UI & narrative** — CSS Flex layout, responsive TSX interfaces, and [Yarn Spinner](https://www.yarnspinner.dev) story scripting.
 - **Data** — asynchronous [SQLite](https://www.sqlite.org) access plus Excel-to-database workflows.
 - **Game patterns** — reusable logic and AI support for [2D platformers](https://dora-ssr.net/docs/example/Platformer%20Tutorial/start), and a machine-learning gameplay framework.
@@ -335,6 +338,33 @@ fn main () {
 }
 ```
 
+**C#** — native-speed bindings via C ABI and P/Invoke on Windows (.NET 8). Details in [Tools/dora-cs](Tools/dora-cs/README.md).
+
+```csharp
+using Dora;
+using System.Collections;
+
+App.Run(() =>
+{
+    var node = new Sprite(Nvg.GetDoraSSR());
+    node.Schedule(Co.Once(run));
+    IEnumerator run()
+    {
+        for (int i = 3; i >= 1; i--)
+        {
+            Log.Info($"{i}");
+            yield return Co.Seconds(1.0);
+        }
+        Log.Info("Hello World");
+        node.Perform(ActionDef.Sequence(
+        [
+            ActionDef.Scale(0.1f, 1.0f, 0.5f),
+            ActionDef.Scale(0.5f, 0.5f, 1.0f, EaseType.OutBack),
+        ]));
+    }
+});
+```
+
 </details>
 
 ## Games Built with Dora
@@ -342,43 +372,53 @@ fn main () {
 <table>
 <tr>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War"><b>Loli War</b></a>
-<img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War gameplay' width='100%'/>
+<b>Ember Run</b> · <a href="https://dora-ssr.net/play/?game=ember-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=ember-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Ember%20Run">Source</a>
+<img src='Docs/static/img/showcase/EmberRun.webp' alt='Ember Run 3D hovercraft racing gameplay' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Zombie%20Escape"><b>Zombie Escape</b></a>
-<img src='Docs/static/img/showcase/ZombieEscape.webp' alt='Zombie Escape gameplay' width='100%'/>
+<b>Luv Sense Digital Opening</b> · <a href="https://dora-ssr.net/play/?game=lsd-opening">Play</a> · <a href="https://dora-ssr.net/studio/?sample=lsd-opening">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/LSD-Opening">Source</a>
+<img src='Docs/static/img/showcase/LSDOpening.webp' alt='Luv Sense Digital real-time 3D anime opening' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Dismantlism"><b>Dismantlism</b></a>
-<img src='Docs/static/img/showcase/Dismentalism.webp' alt='Dismantlism gameplay' width='100%'/>
+<b>Steel Tempest</b> · <a href="https://dora-ssr.net/play/?game=steel-tempest">Play</a> · <a href="https://dora-ssr.net/studio/?sample=steel-tempest">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Steel%20Tempest">Source</a>
+<img src='Docs/static/img/showcase/SteelTempest.webp' alt='Steel Tempest 3D mecha hangar and roster showcase' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/LSD"><b>Luv Sense Digital</b></a>
+<b>Loli War</b> · <a href="https://dora-ssr.net/play/?game=loli-war">Play</a> · <a href="https://dora-ssr.net/studio/?sample=loli-war">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War">Source</a>
+<img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War gameplay' width='100%'/>
+</td>
+</tr>
+<tr>
+<td width='50%' align='center' valign='top'>
+<b>Signal Run</b> · <a href="https://dora-ssr.net/play/?game=signal-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=signal-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Signal%20Run">Source</a>
+<img src='Docs/static/img/showcase/SignalRun.webp' alt='Signal Run TIC-80 pixel arcade gameplay' width='100%'/>
+</td>
+<td width='50%' align='center' valign='top'>
+<b>Luv Sense Digital</b> · <a href="https://github.com/IppClub/LSD">Source</a>
 <img src='Docs/static/img/showcase/LuvSenseDigital.webp' alt='Luv Sense Digital' width='100%'/>
 </td>
 </tr>
 </table>
 
+- Play these and more games instantly in your browser on the [web gallery](https://dora-ssr.net/play), or click **Remix** to open and edit their source live in [Dora Studio](https://dora-ssr.net/studio/).
 - Learn individual APIs and engine features with [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Example).
 - See how real projects organize assets, scripts, and gameplay with [Dora-Demo](https://github.com/IppClub/Dora-Demo).
-- Play several of these games instantly in your browser on the [web gallery](https://dora-ssr.net/play) — each one is a WebAssembly export of the engine.
 
 ## Installation
 
 ### Android
 
 1. Download the Android ZIP from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest), extract it, and install the included APK on the target device.
-2. Launch the app to open the Mobile Feed; use **Local → + New** to create a project and enter Remix.
+2. Launch the app to open **Go Mode**; use **Local → + New** to create or import a project and enter Remix, or browse **Discover** to install games.
 3. To write code on a computer, select **Classic UI**, then open its displayed server address in a browser on the same network.
 
 ### Windows
 
 Download a Windows **x64** package from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest). Packages without `-opengl` use **D3D12**; choose the **OpenGL** version if your graphics hardware or driver cannot run the D3D12 version.
 
-- **MSI**: run the installer, then launch **Dora SSR** from the Start menu.
+- **MSI**: run the installer, then launch **Dora SSR** from the Start menu (automatically registers `dora-ssr://` links).
 - **ZIP**: extract the entire archive into a writable folder, then run `Dora.exe`, keeping the bundled DLLs and resources together.
 
 The built-in Web IDE opens automatically in the Dora SSR window. Create and run projects there. See the [installation guide](https://dora-ssr.net/docs/tutorial/installation/) for details, including browser link registration.
@@ -395,7 +435,16 @@ Launch the app; its built-in Web IDE opens automatically.
 
 ### Linux
 
-**Ubuntu Jammy**
+**AppImage (Recommended)**
+
+Download `dora-ssr-*-linux-x86_64.AppImage` (desktop) or `dora-ssr-*-linux-aarch64.AppImage` (ARM64 Linux & KMSDRM handhelds) from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest), mark it executable, and run it:
+
+```sh
+chmod +x dora-ssr-*-linux-*.AppImage
+./dora-ssr-*-linux-*.AppImage
+```
+
+**Ubuntu Jammy (PPA)**
 
 ```sh
 sudo add-apt-repository ppa:ippclub/dora-ssr
@@ -403,7 +452,7 @@ sudo apt update
 sudo apt install dora-ssr
 ```
 
-**Debian Bookworm**
+**Debian Bookworm (PPA)**
 
 ```sh
 sudo apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 9C7705BF
@@ -431,7 +480,7 @@ See the [official guide](https://dora-ssr.net/docs/tutorial/dev-configuration).
 
 ### From Install to First Game
 
-1. In the Web IDE, right-click **Workspace** and choose **New → Folder**. Enter a name, enable **Create as Project**, and select a language.
+1. In the Web IDE, click **New Project** in the **Projects** sidebar, enter a name, and choose a project type (such as TypeScript, TSX, Lua, or Godot 2D/3D) — or import an existing public repo via **Projects / Tools → Tools → Import repository**.
 2. Open the generated `init` entry file and edit it. See [Languages](#languages) for examples.
 3. Save the project and click the toolbar’s triangular **Run** button. The game runs on the device.
 4. Right-click the project folder and choose **Export**. Choose **Export ZIP** to share editable files, or choose **Export HTML**, **Export server HTML**, **Export Windows ZIP**, or **Export Android APK** for a playable build.
@@ -439,10 +488,11 @@ See the [official guide](https://dora-ssr.net/docs/tutorial/dev-configuration).
 > [!TIP]
 > The [Quick Start tutorial](https://dora-ssr.net/docs/tutorial/quick-start) walks through all of this in detail.
 
-Dora packages games in the engine and downloads any missing runtime templates as needed. On Windows, macOS, and Linux you can also export from the terminal with `Dora cli export`. See the [packaging guide](https://dora-ssr.net/docs/tutorial/game-app-pack/) and [Dora CLI guide](https://dora-ssr.net/docs/tutorial/command-line-interface/).
+Dora packages games directly inside the engine — with no extra Node.js, JDK, or Android SDK required — downloading and caching any missing runtime templates on demand (with custom APK icon and ABI selection on Android). On Windows, macOS, and Linux, `Dora cli` also supports terminal automation (`status`, `doctor --fix`, `build`, `run`, `export`, `doc search`, and `--json` output). See the [packaging guide](https://dora-ssr.net/docs/tutorial/game-app-pack/) and [Dora CLI guide](https://dora-ssr.net/docs/tutorial/command-line-interface/).
 
 ## Documentation & Community
 
+- **Try Online** — [Dora Studio](https://dora-ssr.net/studio/) · [Web Gallery](https://dora-ssr.net/play)
 - **Learn** — [Quick Start](https://dora-ssr.net/docs/tutorial/quick-start) · [API Reference](https://dora-ssr.net/docs/api/intro) · [Ask DeepWiki](https://deepwiki.com/IppClub/Dora-SSR)
 - **Community** — [Discord](https://discord.gg/ZfNBSKXnf9) · [QQ Group 512620381](https://qm.qq.com/q/VnzYhvCDgy)
 - **Examples** — [Dora-Example](https://github.com/IppClub/Dora-Example) · [Dora-Demo](https://github.com/IppClub/Dora-Demo)

@@ -22,7 +22,7 @@
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/IppClub/Dora-SSR)
 [![OpenAtom](https://img.shields.io/badge/%E5%BC%80%E6%94%BE%E5%8E%9F%E5%AD%90%E5%BC%80%E6%BA%90%E5%9F%BA%E9%87%91%E4%BC%9A-%E5%AD%B5%E5%8C%96%E4%B8%AD-blue)](https://openatom.org/project/RJHufNnSKtDZ)
 
-Dora SSR 是一款跨平台游戏引擎，直接运行在游戏的目标设备上——手机、掌机或桌面电脑。通过同一网络内任意浏览器打开内置的 Web IDE，即可针对真实运行时编写、检查与迭代代码，而不是脱离设备的预览；引擎还内置了 AI 编程智能体。支持原生运行于 `Android`、`iOS`、`Windows`、`macOS`、`Linux` 与 [鸿蒙](https://github.com/IppClub/ohos_dora_ssr/blob/main/README.zh-CN.md)。完成的游戏可导出为 Windows x64 ZIP、Android APK，或像[网页游戏画廊](https://dora-ssr.net/zh-Hans/play)中的作品一样导出为 WebAssembly 版。
+Dora SSR 是一款跨平台游戏引擎，直接运行在游戏的目标设备上——手机、掌机或桌面电脑。通过同一网络内任意浏览器打开内置的 Web IDE，即可针对真实运行时编写、检查与迭代代码，而不是脱离设备的预览；引擎还内置了 AI 编程智能体与多引擎兼容运行能力。支持原生运行于 `Android`、`iOS`、`Windows`、`macOS`、`Linux` 与 [鸿蒙](https://github.com/IppClub/ohos_dora_ssr/blob/main/README.zh-CN.md)。无需安装即可通过 [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) 和[网页游戏画廊](https://dora-ssr.net/zh-Hans/play)在浏览器中在线试玩并改编源码，完成的作品也可导出为 Windows x64 ZIP、Android APK 或 WebAssembly 网页版。
 
 <div align='center'>
 
@@ -40,9 +40,10 @@ Dora SSR 是一款跨平台游戏引擎，直接运行在游戏的目标设备�
 
 ## 为什么选择 Dora SSR
 
-- **针对真实运行时开发。** 引擎运行在目标设备上，浏览器只是一扇窗。所改即所运行——没有模拟器、没有导出步骤、也没有脱离设备的预览。
-- **浏览器里的完整工具链。** Web IDE 提供项目文件、类型化编辑、补全、诊断与定义跳转，并内置动画、粒子、物理、剧本、Git 等常用编辑器。
-- **内置 AI 编程智能体。** [编程智能体](Assets/Script/Lib/Agent) 将 LLM 辅助开发带入 Web IDE——支持项目技能、持久记忆、API 查询、安全编辑、构建检查、运行时验证与子智能体派发。
+- **针对真实运行时开发。** 引擎运行在目标设备上，浏览器只是一扇窗。所改即所运行——没有模拟器、没有导出步骤、也没有脱离设备的预览。在手机与开源掌机上，**Go 模式**还提供适配触控与手柄的作品流界面，支持本地试玩、作品包分享与端上 AI Remix。
+- **浏览器里的完整工具链——也可在线即用。** Web IDE 提供项目文件、类型化编辑、补全、诊断与定义跳转，并内置动画、粒子、物理、剧本、Git 等常用编辑器。想零安装体验，可直接打开 [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) 在浏览器中编辑、编译并试玩。
+- **内置 AI 编程智能体。** [编程智能体](Assets/Script/Lib/Agent) 将 LLM 辅助开发带入 Web IDE 与 Go 模式 Remix——支持计划/执行双模式、项目技能、持久记忆、API 查询、安全编辑、构建检查、运行时验证、子智能体派发，以及桌面端**本地 CLI Agent**（如 Codex、Claude Code）接入。
+- **开箱即用的多引擎兼容宿主。** 在 Dora 场景中原生态运行 **Godot 4**（GDScript）、**LÖVE 11.5** 与 **TIC-80** 项目，自带项目模板、资源导入与统一启动发现。
 
 <div align='center'>
 
@@ -54,7 +55,7 @@ Dora SSR 是一款跨平台游戏引擎，直接运行在游戏的目标设备�
 
 ### 内置编程智能体
 
-你可以让它分析项目、查询 API、安全地修改代码并验证运行结果。智能体在引擎内部工作，具备持久记忆、项目技能与子智能体派发能力。
+支持在**计划**模式对齐方案、在**执行**模式修改代码并完成构建检查与运行验证。智能体贯穿 Web IDE 与手机/掌机 **Go 模式 Remix**，具备持久记忆、项目技能（涵盖可选视觉模型看图自检、语音听写输入以及程序化 `AudioSynth` / MIDI 音频生成）、子智能体派发，并在桌面端支持接入本地 CLI 智能体。
 
 <div align='center'>
 
@@ -109,13 +110,15 @@ Dora SSR 是一款跨平台游戏引擎，直接运行在游戏的目标设备�
 </tr>
 </table>
 
-此外还内置：TIC-80 编辑器、瓦片地图支持、Excel 到数据库的工作流，以及 Scratch 风格的 Blockly 可视化编程。
+此外还内置：TIC-80 编辑器、瓦片地图支持、Excel 到数据库的工作流、Scratch 风格的 Blockly 可视化编程、MP4 转 OGV 视频转换器、引擎设置面板，以及专用仓库导入工具（支持 `dora-ssr://` 协议链接、GitHub / AtomGit / Gitee / GitCode 与 Git LFS）。
 
 ## 运行时能力
 
-- **场景与 3D** —— 树形 2D / 3D 场景、易用的 [ECS](https://dora-ssr.net/zh-Hans/docs/tutorial/using-ecs) 模块、相机、材质、光照、模型、动画与 3D 物理。
+- **场景与 3D** —— 树形 2D / 3D 场景、易用的 [ECS](https://dora-ssr.net/zh-Hans/docs/tutorial/using-ecs) 模块、glTF 模型与 PBR / IBL 渲染、HDR 输出、多光源级联阴影与大气雾效、3D 骨骼与程序化动画（多层混合、IK、SpringBone、`Tween3D`）、3D 粒子与拖尾，以及 **Jolt** 3D 物理。
+- **多引擎宿主** —— 在 Dora 中原生嵌入并运行 **Godot 4**（[`GodotNode`](https://dora-ssr.net/zh-Hans/docs/tutorial/Using%20Nodes/using-godot-node)）、**LÖVE 11.5**（[`LoveNode`](https://dora-ssr.net/zh-Hans/docs/tutorial/Using%20Nodes/using-love2d)）与 **TIC-80** 项目，自带项目模板、资源导入缓存与统一启动发现。
 - **2D 制作** —— Spine2D、DragonBones、内置骨骼动画、[PlayRho](https://github.com/louis-langholtz/PlayRho) 物理、瓦片地图、粒子与复古 TIC-80 内容。
-- **图形与媒体** —— 异步资源加载、Ogg/Theora 视频、多格式空间音效、运行时 shader 编译、Effekseer、NanoVG、ImGui 与 TrueType 字体渲染。
+- **图形与媒体** —— 异步资源加载、WebP / PNG 纹理、Ogg/Theora 视频、多格式空间音效（支持播放时钟控制与原生 Ogg 编码）、运行时 shader 编译、Effekseer、NanoVG、ImGui 与 TrueType 字体渲染。
+- **原生设备 I/O（SDL3）** —— 摄像头视频采集、麦克风 PCM 录音、加速度计与陀螺仪运动传感器、离线二维码解码、可变 RGBA 纹理，以及完善的手柄导航与震动支持。
 - **UI 与叙事** —— CSS Flex 布局、响应式 TSX 界面与 [Yarn Spinner](https://www.yarnspinner.dev) 故事系统。
 - **数据** —— 异步访问 [SQLite](https://www.sqlite.org)，并提供 Excel 到数据库的工作流。
 - **游戏模式** —— [2D 平台游戏](https://dora-ssr.net/zh-Hans/docs/example/Platformer%20Tutorial/start)的可复用逻辑与 AI 框架，以及机器学习玩法框架。
@@ -335,6 +338,33 @@ fn main () {
 }
 ```
 
+**C#** —— 基于 C ABI 与 P/Invoke 的 Windows 原生绑定（.NET 8），详情见 [Tools/dora-cs](Tools/dora-cs/README.zh-CN.md)。
+
+```csharp
+using Dora;
+using System.Collections;
+
+App.Run(() =>
+{
+    var node = new Sprite(Nvg.GetDoraSSR());
+    node.Schedule(Co.Once(run));
+    IEnumerator run()
+    {
+        for (int i = 3; i >= 1; i--)
+        {
+            Log.Info($"{i}");
+            yield return Co.Seconds(1.0);
+        }
+        Log.Info("Hello World");
+        node.Perform(ActionDef.Sequence(
+        [
+            ActionDef.Scale(0.1f, 1.0f, 0.5f),
+            ActionDef.Scale(0.5f, 0.5f, 1.0f, EaseType.OutBack),
+        ]));
+    }
+});
+```
+
 </details>
 
 ## 使用 Dora SSR 制作的游戏
@@ -342,43 +372,53 @@ fn main () {
 <table>
 <tr>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War"><b>Loli War</b></a>
-<img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War 游戏画面' width='100%'/>
+<b>余烬航线（Ember Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=ember-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=ember-run">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Ember%20Run">源码</a>
+<img src='Docs/static/img/showcase/EmberRun.webp' alt='余烬航线 3D 浮空艇竞速游戏画面' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Zombie%20Escape"><b>Zombie Escape</b></a>
-<img src='Docs/static/img/showcase/ZombieEscape.webp' alt='Zombie Escape 游戏画面' width='100%'/>
+<b>灵数奇缘 · 开场动画</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=lsd-opening">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=lsd-opening">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/LSD-Opening">源码</a>
+<img src='Docs/static/img/showcase/LSDOpening.webp' alt='灵数奇缘 3D 实时开场动画画面' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/Dora-Demo/tree/main/Dismantlism"><b>Dismantlism</b></a>
-<img src='Docs/static/img/showcase/Dismentalism.webp' alt='Dismantlism 游戏画面' width='100%'/>
+<b>钢铁风暴（Steel Tempest）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=steel-tempest">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=steel-tempest">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Steel%20Tempest">源码</a>
+<img src='Docs/static/img/showcase/SteelTempest.webp' alt='钢铁风暴 3D 机甲整备界面画面' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<a href="https://github.com/IppClub/LSD"><b>Luv Sense Digital</b></a>
-<img src='Docs/static/img/showcase/LuvSenseDigital.webp' alt='Luv Sense Digital' width='100%'/>
+<b>Loli War</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=loli-war">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=loli-war">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War">源码</a>
+<img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War 游戏画面' width='100%'/>
+</td>
+</tr>
+<tr>
+<td width='50%' align='center' valign='top'>
+<b>越维（Signal Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=signal-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=signal-run">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Signal%20Run">源码</a>
+<img src='Docs/static/img/showcase/SignalRun.webp' alt='越维 TIC-80 像素飞行游戏画面' width='100%'/>
+</td>
+<td width='50%' align='center' valign='top'>
+<b>灵数奇缘（Luv Sense Digital）</b> · <a href="https://github.com/IppClub/LSD">源码</a>
+<img src='Docs/static/img/showcase/LuvSenseDigital.webp' alt='灵数奇缘游戏画面' width='100%'/>
 </td>
 </tr>
 </table>
 
+- 打开[网页游戏画廊](https://dora-ssr.net/zh-Hans/play)，无需安装即可在浏览器中直接试玩上述与更多作品，也可点击**改编**在 [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) 中实时编辑源码。
 - 参考 [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Example) 了解各项 API 与引擎能力的最小用法。
 - 参考 [Dora-Demo](https://github.com/IppClub/Dora-Demo) 了解完整项目如何组织资源、脚本与游戏逻辑。
-- 打开[网页游戏画廊](https://dora-ssr.net/zh-Hans/play)，无需安装即可在浏览器中直接试玩其中的一部分游戏——它们都是引擎的 WebAssembly 导出版本。
 
 ## 安装
 
 ### Android
 
 1. 从[发布页](https://github.com/IppClub/Dora-SSR/releases/latest)下载 Android ZIP 压缩包，解压后在目标设备上安装其中的 APK。
-2. 启动后默认进入 Mobile 首页，可通过「本地 → + 新建」创建项目并进入 Remix。
-3. 若要用电脑手写代码，请切换到「传统模式」，再在同一局域网的电脑浏览器中打开显示的服务器地址。
+2. 启动后默认进入 **Go 模式**，可通过「本地 → + 新建」新建或导入作品并进入 Remix，也可以在「发现」页安装游戏。
+3. 若要用电脑手写代码，请切换到「传统界面」，再在同一局域网的电脑浏览器中打开显示的服务器地址。
 
 ### Windows
 
 从[发布页](https://github.com/IppClub/Dora-SSR/releases/latest)下载 Windows **x64** 软件包。不带 `-opengl` 的包使用 **D3D12**；如果显卡或驱动无法运行 D3D12 版，可选择 **OpenGL** 版。
 
-- **MSI 安装版**：运行安装程序，再从开始菜单启动 **Dora SSR**。
+- **MSI 安装版**：运行安装程序，再从开始菜单启动 **Dora SSR**（自动注册 `dora-ssr://` 链接协议）。
 - **ZIP 便携版**：将整个压缩包解压到可写目录，再运行 `Dora.exe`，保留随包 DLL 和资源目录。
 
 启动后会自动打开内置 Web IDE，可直接在 Dora SSR 窗口中新建和运行项目。浏览器链接注册等详情见[安装指南](https://dora-ssr.net/zh-Hans/docs/tutorial/installation/)。
@@ -395,7 +435,16 @@ brew install --cask ippclub/tap/dora-ssr
 
 ### Linux
 
-**Ubuntu Jammy**
+**AppImage（推荐）**
+
+从[发布页](https://github.com/IppClub/Dora-SSR/releases/latest)下载 `dora-ssr-*-linux-x86_64.AppImage`（桌面 Linux）或 `dora-ssr-*-linux-aarch64.AppImage`（ARM64 Linux 及支持 KMSDRM 的开源掌机），赋予可执行权限后直接运行：
+
+```sh
+chmod +x dora-ssr-*-linux-*.AppImage
+./dora-ssr-*-linux-*.AppImage
+```
+
+**Ubuntu Jammy（PPA）**
 
 ```sh
 sudo add-apt-repository ppa:ippclub/dora-ssr
@@ -403,7 +452,7 @@ sudo apt update
 sudo apt install dora-ssr
 ```
 
-**Debian Bookworm**
+**Debian Bookworm（PPA）**
 
 ```sh
 sudo apt-key adv --keyserver hkp://keyserver.ubuntu.com:80 --recv-keys 9C7705BF
@@ -431,7 +480,7 @@ sudo apt install dora-ssr
 
 ### 从安装到第一个游戏
 
-1. 在 Web IDE 中右键点击**工作空间**，选择**新建 → 文件夹**，输入名称，勾选**创建为项目**并选择语言。
+1. 在 Web IDE 左侧的**项目**栏中点击**新建项目**，输入项目名称并选择项目类型（如 TypeScript、TSX、Lua 或 Godot 2D/3D）；也可以通过**项目 / 工具 → 工具 → 从仓库导入**直接导入公开代码仓库。
 2. 打开自动生成的 `init` 入口文件进行编辑，示例见[开发语言](#开发语言)。
 3. 保存后点击工具栏的三角形**运行**按钮，游戏即在设备上运行。
 4. 右键点击项目文件夹，选择**导出**。分享可编辑项目时选择**导出 ZIP 包**。要生成可玩的成品，可选择**导出 HTML**、**导出 Server 版 HTML**、**导出 Windows ZIP**或**导出 Android APK**。
@@ -439,10 +488,11 @@ sudo apt install dora-ssr
 > [!TIP]
 > [快速上手教程](https://dora-ssr.net/zh-Hans/docs/tutorial/quick-start)有更详细的图文说明。
 
-Dora 在引擎内完成打包，缺少运行时模板时会自动下载。在 Windows、macOS 和 Linux 上也可用 `Dora cli export` 从终端导出。操作详见[项目打包指南](https://dora-ssr.net/zh-Hans/docs/tutorial/game-app-pack/)和 [Dora CLI 指南](https://dora-ssr.net/zh-Hans/docs/tutorial/command-line-interface/)。
+Dora 直接在引擎内完成打包——无需额外安装 Node.js、JDK 或 Android SDK——缺少运行时模板时会按需下载并缓存（Android 导出支持自定义应用图标与 ABI 裁剪）。在 Windows、macOS 和 Linux 上，也可以通过 `Dora cli` 进行终端自动化操作（如 `status`、`doctor --fix`、`build`、`run`、`export`、`doc search` 与 `--json` 输出）。详见[项目打包指南](https://dora-ssr.net/zh-Hans/docs/tutorial/game-app-pack/)和 [Dora CLI 指南](https://dora-ssr.net/zh-Hans/docs/tutorial/command-line-interface/)。
 
 ## 文档与社区
 
+- **在线体验** —— [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) · [网页游戏画廊](https://dora-ssr.net/zh-Hans/play)
 - **学习** —— [快速上手](https://dora-ssr.net/zh-Hans/docs/tutorial/quick-start) · [API 参考](https://dora-ssr.net/zh-Hans/docs/api/intro) · [DeepWiki 问答](https://deepwiki.com/IppClub/Dora-SSR)
 - **社区** —— [Discord](https://discord.gg/ZfNBSKXnf9) · [QQ 群 512620381](https://qm.qq.com/q/VnzYhvCDgy)
 - **示例** —— [Dora-Example](https://github.com/IppClub/Dora-Example) · [Dora-Demo](https://github.com/IppClub/Dora-Demo)
