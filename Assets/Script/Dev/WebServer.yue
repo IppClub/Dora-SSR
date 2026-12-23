@@ -3606,7 +3606,9 @@ HttpServer\postSchedule "/community", (req) ->
 			return invalidArguments if resource.status == "unavailable"
 			for release in *resource.versions
 				if release.name == version
-					return resolve Installer.installResource resource, release, {}
+					return resolve Installer.installResource resource, release,
+						onProgress: (_, status) ->
+							emit "AppWS", "Send", json.encode name: "CommunityProgress", :id, progress: status.progress, message: status.message
 			return invalidArguments
 		path = Installer.getResourceInstallPath resource.id
 		resource.installedPath = path if Installer.isResourceInstalled resource.id

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
 import { LuDownload, LuExternalLink, LuFolderOpen, LuRefreshCw, LuPlay } from 'react-icons/lu';
 import { useTranslation } from 'react-i18next';
 import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
-import { addr, community, CommunityItem } from './Service';
+import { addr, community, CommunityItem, CommunityProgress, onCommunityProgress } from './Service';
 
 interface Props extends Omit<HomeNavigationProps, 'active'> {
 	onOpen: (path: string) => void;
@@ -20,12 +20,17 @@ export default function Community(props: Props) {
 	const [query, setQuery] = useState('');
 	const [versions, setVersions] = useState<Record<string, string>>({});
 	const [busy, setBusy] = useState('');
+	const [progress, setProgress] = useState<CommunityProgress>();
 	const [error, setError] = useState<{id?: string; message: string}>();
 
 	const {onInstalled} = props;
 	const request = useCallback(async (action: 'list' | 'refresh' | 'install', item?: CommunityItem, version?: string) => {
 		const id = item?.id;
 		setBusy(id || action);
+		setProgress(undefined);
+		const unsubscribe = id ? onCommunityProgress(status => {
+			if (status.id === id) setProgress(status);
+		}) : undefined;
 		setError(undefined);
 		try {
 			const result = await community(action, id, version);
@@ -36,6 +41,7 @@ export default function Community(props: Props) {
 		} catch (e) {
 			setError({id, message: e instanceof Error ? e.message : String(e)});
 		} finally {
+			unsubscribe?.();
 			setBusy('');
 		}
 	}, [t, locale, onInstalled]);
@@ -73,6 +79,7 @@ export default function Community(props: Props) {
 					const release = item.versions.find(v => v.name === versions[item.id]) ?? item.versions[0];
 					const path = item.installedPath;
 					const installing = busy === item.id;
+					const percent = Math.round((progress?.progress ?? 0) * 100);
 					return <Stack component="article" key={item.id} gap={1} sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
 						<img loading="lazy" alt="" src={item.banner ? addr(item.banner) : '/logo.svg'} style={{ width: '100%', aspectRatio: '16/9', objectFit: 'cover', borderRadius: 6 }} />
 						<Typography component="h2" fontWeight={700}>{item.title[locale] || item.id}</Typography>
@@ -83,21 +90,28 @@ export default function Community(props: Props) {
 								onChange={e => setVersions({...versions, [item.id]: e.target.value})}>
 								{item.versions.map(v => <MenuItem key={v.name} value={v.name}>{v.name}</MenuItem>)}
 							</TextField>}
-							<Button variant="outlined" sx={{ ml: 'auto' }} aria-busy={installing}
-								startIcon={installing ? <CircularProgress size={16} /> : path ? <LuFolderOpen /> : <LuDownload />}
+							{installing ? <Box sx={{ml: 'auto', position: 'relative', width: 136, height: 36}}>
+								<LinearProgress aria-label={t('home.installing')} variant="determinate" value={percent}
+									sx={{height: '100%', borderRadius: 1, bgcolor: '#33363a', '& .MuiLinearProgress-bar': {bgcolor: '#825716'}}}/>
+								<Typography variant="body2" sx={{position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', fontVariantNumeric: 'tabular-nums'}}>
+									{t('home.installing')} {percent}%
+								</Typography>
+							</Box> : <Button variant="outlined" sx={{ ml: 'auto' }}
+								startIcon={path ? <LuFolderOpen /> : <LuDownload />}
 								disabled={!path && (!!busy || item.status === 'unavailable')}
 								onClick={() => {
 									if (!path) return void request('install', item, release.name);
 									if (item.runnable) onInstalled(path, item.title[locale] || item.id);
 									props.onOpen(path);
 								}}>
-								{t(installing ? 'home.installing' : path ? 'home.catalog.open' : 'home.catalog.install')}
-							</Button>
+								{t(path ? 'home.catalog.open' : 'home.catalog.install')}
+							</Button>}
 							{path && item.runnable && <Button startIcon={<LuPlay />} onClick={() => {
 								onInstalled(path, item.title[locale] || item.id);
 								props.onRun(path);
 							}}>{t('home.runGame')}</Button>}
 						</Stack>
+						{installing && progress?.message && <Typography variant="caption" color="text.secondary" noWrap align="right" title={progress.message}>{progress.message}</Typography>}
 						{error?.id === item.id && <Alert severity="error">{error.message}</Alert>}
 					</Stack>;
 				})}

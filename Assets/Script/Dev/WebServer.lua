@@ -8742,53 +8742,62 @@ HttpServer:postSchedule("/community", function(req) -- 3586
 			for _index_1 = 1, #_list_1 do -- 3607
 				local release = _list_1[_index_1] -- 3607
 				if release.name == version then -- 3608
-					return resolve(Installer.installResource(resource, release, { })) -- 3609
+					return resolve(Installer.installResource(resource, release, { -- 3610
+						onProgress = function(_, status) -- 3610
+							return emit("AppWS", "Send", json.encode({ -- 3611
+								name = "CommunityProgress", -- 3611
+								id = id, -- 3611
+								progress = status.progress, -- 3611
+								message = status.message -- 3611
+							})) -- 3611
+						end -- 3610
+					})) -- 3609
 				end -- 3608
 			end -- 3607
-			return invalidArguments -- 3610
+			return invalidArguments -- 3612
 		end -- 3604
-		local path = Installer.getResourceInstallPath(resource.id) -- 3611
-		if Installer.isResourceInstalled(resource.id) then -- 3612
-			resource.installedPath = path -- 3612
-		end -- 3612
-		if resource.bannerPath then -- 3613
-			local name = "community-" .. tostring(resource.id) .. ".jpg" -- 3614
-			local target = Path(HttpServer.wwwPath, name) -- 3615
-			if (action ~= "refresh" and Content:exist(target)) or Content:copyAsync(resource.bannerPath, target) then -- 3616
-				resource.banner = "/" .. tostring(name) .. "?v=" .. tostring(data.snapshot.commit) -- 3617
-			end -- 3616
-		end -- 3613
-		resource.bannerPath, resource.projectPath = nil, nil -- 3618
-		items[#items + 1] = resource -- 3619
+		local path = Installer.getResourceInstallPath(resource.id) -- 3613
+		if Installer.isResourceInstalled(resource.id) then -- 3614
+			resource.installedPath = path -- 3614
+		end -- 3614
+		if resource.bannerPath then -- 3615
+			local name = "community-" .. tostring(resource.id) .. ".jpg" -- 3616
+			local target = Path(HttpServer.wwwPath, name) -- 3617
+			if (action ~= "refresh" and Content:exist(target)) or Content:copyAsync(resource.bannerPath, target) then -- 3618
+				resource.banner = "/" .. tostring(name) .. "?v=" .. tostring(data.snapshot.commit) -- 3619
+			end -- 3618
+		end -- 3615
+		resource.bannerPath, resource.projectPath = nil, nil -- 3620
+		items[#items + 1] = resource -- 3621
 		::_continue_0:: -- 3603
 	end -- 3602
-	if action == "install" then -- 3620
-		return invalidArguments -- 3621
-	end -- 3620
-	return { -- 3622
-		success = true, -- 3622
-		items = items, -- 3622
-		message = data.message -- 3622
-	} -- 3622
+	if action == "install" then -- 3622
+		return invalidArguments -- 3623
+	end -- 3622
+	return { -- 3624
+		success = true, -- 3624
+		items = items, -- 3624
+		message = data.message -- 3624
+	} -- 3624
 end) -- 3586
-local _anon_func_22 = function(Entry, req) -- 3627
-	if req.body.reveal == true then -- 3627
-		return Entry.getAuthCode() -- 3627
-	else -- 3627
-		return nil -- 3627
+local _anon_func_22 = function(Entry, req) -- 3629
+	if req.body.reveal == true then -- 3629
+		return Entry.getAuthCode() -- 3629
+	else -- 3629
+		return nil -- 3629
+	end -- 3629
+end -- 3629
+HttpServer:post("/browser-access", function(req) -- 3626
+	if not req.localAccess then -- 3627
+		return { -- 3627
+			success = false -- 3627
+		} -- 3627
 	end -- 3627
-end -- 3627
-HttpServer:post("/browser-access", function(req) -- 3624
-	if not req.localAccess then -- 3625
-		return { -- 3625
-			success = false -- 3625
-		} -- 3625
-	end -- 3625
-	local Entry = require("Script.Dev.Entry") -- 3626
-	return { -- 3627
-		success = true, -- 3627
-		url = status.url, -- 3627
-		code = _anon_func_22(Entry, req) -- 3627
-	} -- 3627
-end) -- 3624
+	local Entry = require("Script.Dev.Entry") -- 3628
+	return { -- 3629
+		success = true, -- 3629
+		url = status.url, -- 3629
+		code = _anon_func_22(Entry, req) -- 3629
+	} -- 3629
+end) -- 3626
 return _module_0 -- 1
