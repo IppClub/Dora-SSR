@@ -834,6 +834,7 @@ export default function PersistentDrawerLeft() {
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
+	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [entryView, setEntryView] = useState<"tool" | "game">("game");
 	const [entryFilter, setEntryFilter] = useState("");
@@ -1249,7 +1250,10 @@ export default function PersistentDrawerLeft() {
 		}).catch(() => {
 			return null;
 		}).finally(() => {
-			if (entryLoadPromiseRef.current === request) entryLoadPromiseRef.current = null;
+			if (entryLoadPromiseRef.current === request) {
+				entryLoadPromiseRef.current = null;
+				setInitialEntriesPending(false);
+			}
 		});
 		entryLoadPromiseRef.current = request;
 		return request;
@@ -5568,6 +5572,11 @@ export default function PersistentDrawerLeft() {
 			}}
 		/>
 	);
+	if (homeOpen && initialEntriesPending) {
+		return <div role="status" style={{height: '100vh', display: 'grid', placeItems: 'center', background: '#1a1d20'}}>
+			<img src={logo} width={64} height={64} alt="Dora SSR" />
+		</div>;
+	}
 	return (
 		<Entry>
 			<Dialog
