@@ -24,12 +24,8 @@ export default function ProjectCreationAgent({name, onCreate, onStart, onConfigu
 		let active = true;
 		const refresh = async () => {
 			try {
-				const [llm, local] = await Promise.all([Service.listLLMConfigs(), Service.listLocalAgentConfigs()]);
+				const items = await Service.listAgentChoices();
 				if (!active) return;
-				const items = [
-					...(llm.success ? llm.items ?? [] : []).filter(item => item.key.trim() && item.url.trim() && item.model.trim()).map(item => ({id: `llm:${item.id}`, name: `${item.name} · ${item.model}`})),
-					...(local.success && local.supported ? local.items ?? [] : []).filter(item => item.verifiedAt).map(item => ({id: `local:${item.id}`, name: `${item.name} · Local`})),
-				];
 				setChoices(items);
 				setSelected(current => {
 					const saved = current || window.localStorage.getItem('dora.agent.backendId');

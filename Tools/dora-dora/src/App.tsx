@@ -23,6 +23,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { AlertColor, Button, Collapse, DialogActions, DialogContent, DialogContentText, InputAdornment, TextField, Container, Link, Typography, Checkbox, FormControlLabel, Tooltip, Stack, MenuItem } from '@mui/material';
 import NewFileDialog, { DoraFileType } from './NewFileDialog';
 import logo from './logo.svg';
+import Startup from './Startup';
 import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
@@ -854,6 +855,7 @@ export default function PersistentDrawerLeft() {
 	homeOpenRef.current = homeOpen;
 	const entriesLoadedRef = useRef(false);
 	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
+	const [showStartup, setShowStartup] = useState(homeOpen);
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [entryView, setEntryView] = useState<"tool" | "game">("game");
 	const [entryFilter, setEntryFilter] = useState("");
@@ -5576,10 +5578,11 @@ export default function PersistentDrawerLeft() {
 			}}
 		/>
 	);
-	if (homeOpen && initialEntriesPending) {
-		return <div role="status" style={{height: '100vh', display: 'grid', placeItems: 'center', background: '#1a1d20'}}>
-			<img src={logo} width={64} height={64} alt="Dora SSR" />
-		</div>;
+	if (homeOpen && showStartup) {
+		return <Startup loading={initialEntriesPending} enter={configure => {
+			setShowStartup(false);
+			if (configure) openLLMConfig();
+		}} />;
 	}
 	return (
 		<Entry>

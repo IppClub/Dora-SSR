@@ -943,6 +943,14 @@ export interface LLMConfigWriteResponse {
 	message?: string;
 };
 
+export async function listAgentChoices() {
+	const [llm, local] = await Promise.all([listLLMConfigs(), listLocalAgentConfigs()]);
+	return [
+		...(llm.success ? llm.items ?? [] : []).filter(item => item.key.trim() && item.url.trim() && item.model.trim()).map(item => ({id: `llm:${item.id}`, name: `${item.name} · ${item.model}`})),
+		...(local.success && local.supported ? local.items ?? [] : []).filter(item => item.verifiedAt).map(item => ({id: `local:${item.id}`, name: `${item.name} · Local`})),
+	];
+}
+
 export const listLLMConfigs = () => {
 	return post<LLMConfigListResponse>("/llm/list");
 };
