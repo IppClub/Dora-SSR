@@ -567,6 +567,8 @@ export const removeSearchFilesDoneListener = (listener: (message: SearchFilesDon
 
 type CommunityText = { en: string; 'zh-Hans': string };
 export interface CommunityItem {
+	runnable: boolean;
+	entrypoints: {name: string; path: string}[];
 	id: string;
 	title: CommunityText;
 	description: CommunityText;
@@ -1141,6 +1143,7 @@ export const stat = (req: StatRequest) => {
 export interface RunRequest {
 	file: string;
 	asProj: boolean;
+	returnToEditor?: boolean;
 };
 export interface RunResponse {
 	success: boolean;

@@ -1,7 +1,8 @@
 import {useEffect, useEffectEvent, useRef, useState, type ReactNode} from 'react';
 import {useTranslation} from 'react-i18next';
 import {LuGamepad2, LuMaximize, LuMinimize, LuPanelRightClose, LuPlay, LuSquare} from 'react-icons/lu';
-import {loadPreview} from './PreviewSnapshot';
+import {loadPreview, PreviewLimitError} from './PreviewSnapshot';
+import {Button} from '@mui/material';
 import {addLog} from './Service';
 
 export interface PreviewProject {
@@ -11,6 +12,8 @@ export interface PreviewProject {
 	assetPath: string;
 	workspace: string;
 	build: () => Promise<void>;
+	runNative: () => void;
+	building: boolean;
 }
 
 type Player = Awaited<ReturnType<typeof loadPreview>>;
@@ -24,6 +27,7 @@ export default function GamePreview({project, setOpen, texture}: {
 	const [player, setPlayer] = useState<Player>();
 	const [status, setStatus] = useState<'idle'|'loading'|'running'>('idle');
 	const [error, setError] = useState('');
+	const [overLimit, setOverLimit] = useState(false);
 	const [zoom, setZoom] = useState(1);
 	const [size, setSize] = useState('');
 	const [showTexture, setTexture] = useState(false);
@@ -53,6 +57,7 @@ export default function GamePreview({project, setOpen, texture}: {
 		job.current = controller;
 		setTexture(false);
 		setError('');
+		setOverLimit(false);
 		setStatus('loading');
 		try {
 			await project.build();
@@ -61,7 +66,10 @@ export default function GamePreview({project, setOpen, texture}: {
 			controller.signal.throwIfAborted();
 			setPlayer(data);
 		} catch (e) {
-			if (!controller.signal.aborted) fail(e instanceof Error ? e.message : String(e));
+			if (!controller.signal.aborted) {
+				setOverLimit(e instanceof PreviewLimitError);
+				fail(e instanceof Error ? e.message : String(e));
+			}
 		}
 	}
 
@@ -130,7 +138,10 @@ export default function GamePreview({project, setOpen, texture}: {
 		<div className="game-stage" style={{display:textureVisible ? 'none' : 'grid'}}>
 			{player ? <iframe ref={frame} title="Dora Web Player" srcDoc={player.html} onLoad={start}
 				style={{width:100/zoom+'%',height:100/zoom+'%',transform:'scale('+zoom+')'}}/> :
-				<div role="status"><LuGamepad2 size={48}/>{error || t(busy ? 'player.loading' : 'player.idle')}</div>}
+				<div role="status"><LuGamepad2 size={48}/>{error || t(busy ? 'player.loading' : 'player.idle')}
+					{overLimit && <Button variant="contained" startIcon={<LuPlay />} disabled={project.building}
+						onClick={project.runNative}>{t('runInDora')}</Button>}
+				</div>}
 		</div>
 		{textureVisible && <div style={{flex:1,overflow:'auto'}}>{texture}</div>}
 		<div className="ide-strip game-footer">

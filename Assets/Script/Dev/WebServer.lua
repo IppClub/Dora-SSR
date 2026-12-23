@@ -5876,7 +5876,8 @@ HttpServer:postSchedule("/run", function(req) -- 2364
 						fileName = target, -- 2387
 						workDir = workDir, -- 2387
 						projectRoot = workDir, -- 2387
-						runKind = "project" -- 2387
+						runKind = "project", -- 2387
+						returnToEditor = req.body.returnToEditor == true -- 2387
 					}) -- 2387
 					if success and not err and req.body.waitForFrame == true then -- 2388
 						local RunTransition = require("Script.Dev.RunTransition") -- 2389

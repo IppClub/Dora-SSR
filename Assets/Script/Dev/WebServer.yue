@@ -2384,7 +2384,7 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			Entry.allClear!
 			target = Path workDir, "init"
 			runId = Entry.getCurrentEntryStatus!.runId + 1
-			success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project"
+			success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project", returnToEditor: req.body.returnToEditor == true
 			if success and not err and req.body.waitForFrame == true
 				import "Script.Dev.RunTransition" as RunTransition
 				success, err = RunTransition.waitForFrameAsync Entry, runId

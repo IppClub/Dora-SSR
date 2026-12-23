@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Button, CircularProgress, LinearProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
-import { LuDownload, LuExternalLink, LuFolderOpen, LuRefreshCw } from 'react-icons/lu';
+import { Alert, Button, CircularProgress, MenuItem, Stack, TextField, Typography } from '@mui/material';
+import { LuDownload, LuExternalLink, LuFolderOpen, LuRefreshCw, LuPlay } from 'react-icons/lu';
 import { useTranslation } from 'react-i18next';
 import HomeNavigation, { HomeNavigationProps } from './HomeNavigation';
 import { addr, community, CommunityItem } from './Service';
 
 interface Props extends Omit<HomeNavigationProps, 'active'> {
 	onOpen: (path: string) => void;
+	onRun: (path: string) => void;
+	onInstalled: (path: string, name: string) => void;
 }
 
 export default function Community(props: Props) {
@@ -20,20 +22,23 @@ export default function Community(props: Props) {
 	const [busy, setBusy] = useState('');
 	const [error, setError] = useState<{id?: string; message: string}>();
 
-	const request = useCallback(async (action: 'list' | 'refresh' | 'install', id?: string, version?: string) => {
+	const {onInstalled} = props;
+	const request = useCallback(async (action: 'list' | 'refresh' | 'install', item?: CommunityItem, version?: string) => {
+		const id = item?.id;
 		setBusy(id || action);
 		setError(undefined);
 		try {
 			const result = await community(action, id, version);
 			if (!result.success) throw new Error(result.message || t('home.catalog.error'));
 			if (result.items) setItems(result.items);
+			if (result.targetPath && item?.runnable) onInstalled(result.targetPath, item.title[locale] || item.id);
 			if (result.targetPath) setItems(list => list.map(item => item.id === id ? { ...item, installedPath: result.targetPath } : item));
 		} catch (e) {
 			setError({id, message: e instanceof Error ? e.message : String(e)});
 		} finally {
 			setBusy('');
 		}
-	}, [t]);
+	}, [t, locale, onInstalled]);
 	useEffect(() => { void request('list'); }, [request]);
 
 	const categories = Array.from(new Set(items.flatMap(item => item.categories))).sort();
@@ -49,7 +54,7 @@ export default function Community(props: Props) {
 		<main className="home-width">
 			<div className="home-toolbar">
 				<h1>{t('home.community')}</h1>
-				<Button startIcon={<LuRefreshCw />} disabled={!!busy} onClick={() => void request('refresh')}>{t('home.catalog.refresh')}</Button>
+				<Button startIcon={busy === 'list' || busy === 'refresh' ? <CircularProgress size={16} /> : <LuRefreshCw />} disabled={!!busy} onClick={() => void request('refresh')}>{t('home.catalog.refresh')}</Button>
 			</div>
 			<Stack direction="row" flexWrap="wrap" gap={1} mb={3}>
 				{(['works', 'mini', 'all'] as const).map(key => <Button key={key} aria-pressed={section === key}
@@ -61,7 +66,6 @@ export default function Community(props: Props) {
 				</TextField>
 				<TextField size="small" label={t('home.catalog.search')} value={query} onChange={e => setQuery(e.target.value)} sx={{ flex: '1 1 180px' }} />
 			</Stack>
-			{(busy === 'list' || busy === 'refresh') && <LinearProgress />}
 			{error && !error.id && <Alert severity="error">{error.message}</Alert>}
 			{!busy && !error && !filtered.length && <Typography>{t('home.catalog.empty')}</Typography>}
 			<div className="home-grid">
@@ -82,9 +86,17 @@ export default function Community(props: Props) {
 							<Button variant="outlined" sx={{ ml: 'auto' }} aria-busy={installing}
 								startIcon={installing ? <CircularProgress size={16} /> : path ? <LuFolderOpen /> : <LuDownload />}
 								disabled={!path && (!!busy || item.status === 'unavailable')}
-								onClick={() => path ? props.onOpen(path) : void request('install', item.id, release.name)}>
+								onClick={() => {
+									if (!path) return void request('install', item, release.name);
+									if (item.runnable) onInstalled(path, item.title[locale] || item.id);
+									props.onOpen(path);
+								}}>
 								{t(installing ? 'home.installing' : path ? 'home.catalog.open' : 'home.catalog.install')}
 							</Button>
+							{path && item.runnable && <Button startIcon={<LuPlay />} onClick={() => {
+								onInstalled(path, item.title[locale] || item.id);
+								props.onRun(path);
+							}}>{t('home.runGame')}</Button>}
 						</Stack>
 						{error?.id === item.id && <Alert severity="error">{error.message}</Alert>}
 					</Stack>;
