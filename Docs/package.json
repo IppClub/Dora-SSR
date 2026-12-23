@@ -1,6 +1,6 @@
 {
   "name": "dora-ssr",
-  "version": "1.10.3",
+  "version": "1.10.4",
   "private": true,
   "packageManager": "pnpm@10.13.0",
   "scripts": {

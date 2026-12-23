@@ -43,6 +43,7 @@ for {file, pattern} in *{
 	{"Projects/Web/web-loader.js", '(input.engineVersion !== ")[^"]+(")'}
 	{"Projects/Web/web-package.js", '(options.currentEngineVersion || ")[^"]+(")'}
 	{"Projects/xmake/tools/web/package_web_game.mjs", '(engineVersion: ")[^"]+(")'}
+	{"Projects/xmake/tools/web/build_web_gallery.mjs", "(engineVersion: ')[^']+(')"}
 	{"Docs/src/version.js", "(version: ')[^']+(')"}
 	{"Docs/i18n/zh-Hans/docusaurus-plugin-content-docs/current.json", '(版本 )%d+%.%d+%.%d+(")'}
 }
