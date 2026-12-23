@@ -63,6 +63,15 @@ end
 
 local docSearchArgs = "<pattern> [-l zh-Hans|en] [--source dora-api|dora-tutorial|love-api|tic80-api] [--lang ts|tsx|lua|yue|tl|wa] [-n limit]"
 
+local nativeUsage = {
+	build = "build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]",
+	buildrun = "buildrun [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn] [--entry init.lua]",
+	run = "run [-p project] [--entry init.lua]",
+	stop = "stop",
+	status = "status [-p project]",
+	log = "log [-n lines]",
+}
+
 local helpText = [[
 Usage: dora cli <command> [options]
 
@@ -74,20 +83,18 @@ Commands:
 	agent log [-n lines]
 	ts install [-p project] [-l zh-Hans|en]
 	wa install [-p project]
-	build [-p project] [-f file] [--lang all|ts|yue|tl|xml|wa|yarn]
-	run [-p project] [--entry init.lua]
-	buildrun [-p project] [-f file] [--lang ...] [--entry init.lua]
-	export <windows|android|html|http> [-p project] [-o output]
-	stop
-	status [-p project]
-	doctor [-p project] [--fix]
-	log [-n lines]
+	]] .. table.concat({
+	nativeUsage.build, nativeUsage.run, nativeUsage.buildrun,
+	"export <windows|android|html|http> [-p project] [-o output]",
+	nativeUsage.stop, nativeUsage.status, "doctor [-p project] [--fix]", nativeUsage.log,
+}, "\n\t") .. "\n" .. [[
 	doc search ]] .. docSearchArgs .. "\n" .. [[
 	doc read <file> [-l zh-Hans|en] [--start line] [--end line]
 	rust build [-p project]
 	rust run <target-path> [-p project]
 	rust upload <target-path> [-p project] [--run]
 
+Use -h or --help after any command or subcommand for its usage.
 Local service: 127.0.0.1:8866. Connection option: --timeout
 JSON output: --json on build, buildrun, run, stop, status, log, and export
 
@@ -111,20 +118,38 @@ Agent commands always emit one JSON object on stdout. Diagnostics are written to
 ]])
 end
 
-local function agentCommandHelp()
-	print([[
-Usage: dora cli agent command [-p project] --input request.json
+local agentUsage = {
+	status = "status\n\nShow the Agent runtime status.",
+	reload = "reload\n\nReload the Agent runtime.",
+	log = "log [-n lines]\n\nRead recent log lines (default: 20).",
+	preview = [[preview [-p project] [--entry init.lua] [--capture-at seconds] [--queue-timeout seconds]
+
+Preview a project and capture screenshots.
+  -p, --project    Project directory (default: DORA_PROJECT or current directory)
+  --entry          Project entry file (default: init.lua)
+  --capture-at     Comma-separated capture times in seconds (default: 0.5)
+  --queue-timeout  Maximum queue wait in seconds (default: 30)
+
+Example: dora cli agent preview -p . --capture-at 0.5,2]],
+	command = [[command [-p project] --input request.json
 
 The request must be a JSON object using one of these forms:
   {"mode":"lua","code":"print(App.platform)","timeoutSeconds":30}
   {"mode":"git","command":"status","cwd":".","timeoutSeconds":600}
 
 The command emits one JSON object on stdout. Diagnostics are written to stderr.
-]])
-end
+]],
+}
 
 local function isHelpArg(arg)
 	return arg == "-h" or arg == "--help"
+end
+
+local function wantsHelp(args, index)
+	for i = index, #args do
+		if isHelpArg(args[i]) then return true end
+	end
+	return false
 end
 
 local exportHelpText = [[
@@ -1103,12 +1128,8 @@ local function runAgentCommand(args)
 		agentHelp()
 		return action == nil and 1 or 0
 	end
-	if action == "command" and isHelpArg(args[3]) and #args == 3 then
-		agentCommandHelp()
-		return 0
-	end
-	if (action == "reload" or action == "status") and isHelpArg(args[3]) and #args == 3 then
-		agentHelp()
+	if agentUsage[action] and wantsHelp(args, 3) then
+		print("Usage: dora cli agent " .. agentUsage[action])
 		return 0
 	end
 	local options = parseOptionsExact(args, 3)
@@ -1224,7 +1245,7 @@ local function runDocCommand(args)
 		docHelp()
 		return
 	end
-	if isHelpArg(args[3]) then
+	if wantsHelp(args, 3) then
 		docHelp(action)
 		return
 	end
@@ -1528,7 +1549,7 @@ local function runToolchainCommand(kind, args)
 		toolchainHelp(kind)
 		return
 	end
-	if isHelpArg(args[3]) then
+	if wantsHelp(args, 3) then
 		toolchainHelp(kind, action)
 		return
 	end
@@ -1570,9 +1591,8 @@ local nativeCommands = {
 
 local function runNativeCommand(args, command, handler)
 	local index, format, extra, jsonOutput = 2, nil, nil, false
-	local usage = helpText
 	if command == "export" then
-		usage, extra = exportHelpText, exportOptions
+		extra = exportOptions
 		if args[index] == "--json" then
 			jsonOutput = true
 			index = index + 1
@@ -1583,8 +1603,10 @@ local function runNativeCommand(args, command, handler)
 		end
 	end
 	jsonOutput = jsonOutput or wantsJson(args, index, extra)
-	local firstOption = index + (args[index] == "--json" and 1 or 0)
-	if isHelpArg(args[firstOption]) then
+	if wantsHelp(args, 2) then
+		local usage = command == "export" and exportHelpText
+			or ("Usage: dora cli " .. nativeUsage[command] .. " [--timeout seconds] [--json]")
+
 		if jsonOutput then
 			print(json.encode({success = true, command = command, result = {help = usage}}))
 		else
@@ -1593,7 +1615,7 @@ local function runNativeCommand(args, command, handler)
 		return 0
 	end
 	if command == "export" and format == nil and not jsonOutput then
-		print(usage)
+		print(exportHelpText)
 		return 1
 	end
 
@@ -1641,6 +1663,14 @@ local function main()
 	elseif command == "agent" then
 		return runAgentCommand(args)
 	elseif command == "doctor" then
+		if wantsHelp(args, 2) then
+			print([[
+Usage: dora cli doctor [-p project] [--fix] [--timeout seconds]
+
+Check the project, local service and tooling. Use --fix to start the engine if needed.
+]])
+			return 0
+		end
 		runDoctor(parseOptionsExact(args, 2), true)
 	elseif command == "doc" then
 		runDocCommand(args)

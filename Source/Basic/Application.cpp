@@ -452,12 +452,13 @@ void initDeviceIO() {
 }
 #endif
 
-bool isCliRequested(int argc, char* argv[]) {
+int cliCommandIndex(int argc, char* argv[]) {
+	if (!argv) return -1;
 	for (int i = 1; i < argc; i++) {
 		if (!argv[i]) continue;
 		std::string_view arg(argv[i]);
-		if (arg == "cli") {
-			return true;
+		if (arg == "cli" || arg == "-h" || arg == "--help") {
+			return i;
 		}
 		if (arg == "--asset") {
 			if (i + 1 < argc) i++;
@@ -468,7 +469,7 @@ bool isCliRequested(int argc, char* argv[]) {
 		}
 		break;
 	}
-	return false;
+	return -1;
 }
 
 #if DORA_CLI_SUPPORTED
@@ -498,25 +499,6 @@ std::string cliPathString(const fs::path& path) {
 
 fs::path cliAbsolutePath(const fs::path& path, const fs::path& base = fs::current_path()) {
 	return fs::absolute(path.is_relative() ? base / path : path).lexically_normal();
-}
-
-int cliCommandIndex(int argc, char* argv[]) {
-	for (int i = 1; i < argc; i++) {
-		if (!argv[i]) continue;
-		std::string_view arg(argv[i]);
-		if (arg == "cli") {
-			return i;
-		}
-		if (arg == "--asset") {
-			if (i + 1 < argc) i++;
-			continue;
-		}
-		if (arg.rfind("--asset=", 0) == 0) {
-			continue;
-		}
-		break;
-	}
-	return -1;
 }
 
 struct CliAssetArgument {
@@ -905,11 +887,14 @@ std::optional<fs::path> cliFindScript(int argc, char* argv[], const std::optiona
 	return std::nullopt;
 }
 
-int runCliApplication(int argc, char* argv[]) {
-	auto cliIndex = cliCommandIndex(argc, argv);
-	if (cliIndex < 0) {
-		std::cerr << "Dora CLI command not found.\n";
-		return 1;
+int runCliApplication(int argc, char* argv[], int cliIndex) {
+	if (std::string_view(argv[cliIndex]) != "cli") {
+		std::cout << "Usage: Dora [--asset <path>] [cli <command> [options]]\n"
+		             "  Dora                      Start the desktop application\n"
+		             "  Dora cli --help           List CLI commands\n"
+		             "  Dora cli <command> -h     Show command help\n"
+		             "  Dora cli agent preview --help  Show preview options\n";
+		return 0;
 	}
 	auto asset = cliFindAssetArgument(argc, argv);
 	if (!asset.error.empty()) {
@@ -952,7 +937,7 @@ int runCliApplication(int argc, char* argv[]) {
 
 #else // DORA_CLI_SUPPORTED
 
-int runCliApplication(int, char*[]) {
+int runCliApplication(int, char*[], int) {
 	std::cerr << "Dora CLI mode is only supported on Windows, macOS, and Linux.\n";
 	return 1;
 }
@@ -2964,8 +2949,8 @@ int main(int argc, char* argv[]) {
 	}
 #endif
 #if !BX_PLATFORM_EMSCRIPTEN
-	if (Dora::isCliRequested(argc, argv)) {
-		int exitCode = Dora::runCliApplication(argc, argv);
+	if (int index = Dora::cliCommandIndex(argc, argv); index >= 0) {
+		int exitCode = Dora::runCliApplication(argc, argv, index);
 		Dora::Life::destroy(Slice::Empty);
 		return exitCode;
 	}
@@ -3076,8 +3061,8 @@ int CALLBACK WinMain(
 			argv.push_back(item.data());
 		}
 	}
-	if (!argv.empty() && Dora::isCliRequested(argc, argv.data())) {
-		int exitCode = Dora::runCliApplication(argc, argv.data());
+	if (int index = Dora::cliCommandIndex(argc, argv.data()); index >= 0) {
+		int exitCode = Dora::runCliApplication(argc, argv.data(), index);
 		Dora::Life::destroy(Slice::Empty);
 		return exitCode;
 	}
