@@ -1,7 +1,47 @@
-@keyframes enter-workspace { from { opacity: 0; } to { opacity: 1; } }
-@media (prefers-reduced-motion: no-preference) {
-	.ide-workbench { animation: enter-workspace 150ms ease-out; }
+.workspace-wipe { display: none; }
+html[data-workspace] .workspace-wipe {
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	position: fixed;
+	inset: 0 auto 0 0;
+	width: 2px;
+	background: #ffcc62;
+	box-shadow: 0 0 14px #fbb442;
+	view-transition-name: divider;
 }
+.workspace-wipe span {
+	position: absolute;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	border: 2px solid #ffcc62;
+	background: #1a1d20 url('./logo.svg') 3px center / auto 44px no-repeat;
+	box-shadow: 0 0 0 3px #191919, 0 0 12px #efb340;
+	view-transition-name: rolling-mark;
+}
+@property --workspace-edge {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0px;
+}
+html[data-workspace]::view-transition { animation: sweep 690ms cubic-bezier(.25,.1,.75,.9) both; }
+html[data-workspace="home"]::view-transition { animation-direction: reverse; }
+html[data-workspace]::view-transition-group(root),
+html[data-workspace]::view-transition-old(root),
+html[data-workspace]::view-transition-new(divider) { animation: none; }
+html[data-workspace]::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+	clip-path: inset(0 calc(100% - var(--workspace-edge)) 0 0);
+}
+html[data-workspace="home"]::view-transition-new(root) { clip-path: inset(0 0 0 var(--workspace-edge)); }
+html[data-workspace]::view-transition-group(divider),
+html[data-workspace]::view-transition-group(rolling-mark) { animation: none; translate: var(--workspace-edge); }
+html[data-workspace]::view-transition-new(rolling-mark) { animation: roll 690ms cubic-bezier(.25,.1,.75,.9) both; }
+html[data-workspace="home"]::view-transition-new(rolling-mark) { animation-direction: reverse; }
+@keyframes sweep { from { --workspace-edge: 0px; } to { --workspace-edge: 100vw; } }
+@keyframes roll { from { rotate: 0deg; } to { rotate: 720deg; } }
 .home-page {
 	width: 100%;
 	height: 100%;
