@@ -22,6 +22,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { AlertColor, Button, Collapse, DialogActions, DialogContent, DialogContentText, InputAdornment, TextField, Container, Link, Typography, Checkbox, FormControlLabel, Tooltip, Stack, MenuItem } from '@mui/material';
 import NewFileDialog, { DoraFileType } from './NewFileDialog';
 import logo from './logo.svg';
+import {flushSync} from 'react-dom';
 import Startup from './Startup';
 import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
@@ -834,6 +835,18 @@ export default function PersistentDrawerLeft() {
 	const [homePage, setHomePage] = useState<'projects' | 'tools' | 'community'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
+	const switchWorkspace = useCallback((home: boolean) => {
+		if (homeOpenRef.current === home || !document.startViewTransition || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			setHomeOpen(home);
+			return;
+		}
+		const root = document.documentElement;
+		const transition = document.startViewTransition(() => {
+			root.dataset.workspace = home ? 'home' : 'editor';
+			flushSync(() => setHomeOpen(home));
+		});
+		void transition.finished.finally(() => { delete root.dataset.workspace; });
+	}, []);
 	const entriesLoadedRef = useRef(false);
 	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
 	const [showStartup, setShowStartup] = useState(homeOpen);
@@ -3046,7 +3059,7 @@ export default function PersistentDrawerLeft() {
 	}, [openAgentSessionTab, openFileInTab]);
 
 	const enterFileWorkspace = useCallback(async (directory: string, openFolderTab = true) => {
-		setHomeOpen(false);
+		switchWorkspace(false);
 		setViewRoot(directory);
 		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
 		setCheckedKeys([]);
@@ -3063,7 +3076,7 @@ export default function PersistentDrawerLeft() {
 			setExpandedKeys(keys => appendExpandedKey(keys, directory));
 		}
 		if (openFolderTab && !isChildFolder(directory, assetPath)) openFileInTab(directory, path.basename(directory), true);
-	}, [loadTreeNode, openFileInTab, revealTreeNode]);
+	}, [loadTreeNode, openFileInTab, revealTreeNode, switchWorkspace]);
 
 	const enterProject = async (entry: Service.EntryLaunchInfo) => {
 		await enterFileWorkspace(path.dirname(entry.file), false);
@@ -5582,6 +5595,7 @@ export default function PersistentDrawerLeft() {
 	}
 	return (
 		<Entry>
+			<div className="workspace-wipe" aria-hidden="true"><span /></div>
 			<Dialog
 				data-file-filter-dialog="true"
 				fullWidth
@@ -6011,7 +6025,7 @@ export default function PersistentDrawerLeft() {
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
 					<div className="ide-divider" />
-					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setOpenLog(null); setHomePage('projects'); setHomeOpen(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
+					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setOpenLog(null); setHomePage('projects'); switchWorkspace(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
 				</header>
 				{narrowLayout && drawerOpen ? (
 					<Box
