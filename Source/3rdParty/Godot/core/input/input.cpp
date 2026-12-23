@@ -1597,6 +1597,40 @@ bool Input::is_using_accumulated_input() {
 	return use_accumulated_input;
 }
 
+void Input::reset_embedded_project() {
+	_THREAD_SAFE_METHOD_
+
+	// Dora retains the focused window and connected devices across SceneTrees.
+	// Discard the old project's events without dispatching them or generating
+	// just-released edges for actions shared with the next project.
+	buffered_events.clear();
+#ifdef DEBUG_ENABLED
+	frame_parsed_events.clear();
+	last_parsed_frame = UINT64_MAX;
+#endif
+	action_states.clear();
+	keys_pressed.clear();
+	physical_keys_pressed.clear();
+	key_label_pressed.clear();
+	mouse_button_mask = MouseButtonMask::NONE;
+	mouse_from_touch_index = -1;
+	mouse_velocity_track.reset();
+	touch_velocity_track.clear();
+	joy_buttons_pressed.clear();
+	_joy_axis.clear();
+	for (KeyValue<int, Joypad> &entry : joy_names) {
+		Joypad &joy = entry.value;
+		for (bool &button : joy.last_buttons) {
+			button = false;
+		}
+		for (float &axis : joy.last_axis) {
+			axis = 0.0f;
+		}
+		joy.hat_current = 0;
+		joy.last_hat = HatMask::CENTER;
+	}
+}
+
 void Input::release_pressed_events() {
 	// Don't release the events if the application (or the window it's embedded in) is still focused.
 	if (application_focused || embedder_focused) {

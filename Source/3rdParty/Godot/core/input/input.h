@@ -479,6 +479,7 @@ public:
 	bool is_using_accumulated_input();
 
 	void release_pressed_events();
+	void reset_embedded_project();
 
 	void set_event_dispatch_function(EventDispatchFunc p_function);
 

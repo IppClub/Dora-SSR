@@ -192,7 +192,6 @@ inline void unload(GodotInstance *instance) {
     DoraGodotDiagnostics::end();
     // The host has already joined the PCM producer, drained GPU work, removed
     // direct targets and destroyed its output resolver before reaching here.
-    Input::get_singleton()->release_pressed_events();
     ResourceLoader::clear_thread_load_tasks();
     MessageQueue::get_singleton()->flush();
     instance->stop(); // finalize deletes root, autoloads, timers and tweens
@@ -204,6 +203,8 @@ inline void unload(GodotInstance *instance) {
     }
     MessageQueue::get_singleton()->flush();
     free_detached_project_nodes();
+    // _exit_tree and detached node cleanup can still enqueue input.
+    Input::get_singleton()->reset_embedded_project();
     ResourceLoader::remove_custom_loaders();
     ResourceSaver::remove_custom_savers();
     ResourceLoader::clear_translation_remaps();
