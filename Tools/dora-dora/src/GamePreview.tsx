@@ -25,7 +25,7 @@ export default function GamePreview({project, setOpen, texture}: {
 	const [large, enlarge] = useState(false);
 	const [player, setPlayer] = useState<Player>();
 	const [status, setStatus] = useState<'idle'|'loading'|'running'>('idle');
-	const [error, setError] = useState('');
+	const [error, setError] = useState<{message: string; canRunNative: boolean}>();
 	const [nativeId, setNativeId] = useState<number>();
 	const [zoom, setZoom] = useState(1);
 	const [size, setSize] = useState('');
@@ -44,9 +44,9 @@ export default function GamePreview({project, setOpen, texture}: {
 	}
 	useEffect(() => () => job.current?.abort(), []);
 
-	function fail(message: string) {
+	function fail(message: string, canRunNative = false) {
 		stop();
-		setError(message);
+		setError({message, canRunNative});
 		addLog('[Web] ' + message + '\n');
 	}
 
@@ -59,43 +59,51 @@ export default function GamePreview({project, setOpen, texture}: {
 		return true;
 	}
 
-	async function run(restoreOnly = false) {
+	async function run(restoreOnly = false, native = false) {
 		if (job.current) return;
 		if (!restoreOnly) setOpen(true);
 		const controller = new AbortController();
 		job.current = controller;
 		setTexture(false);
-		setError('');
+		setError(undefined);
 		setStatus('loading');
+		let built = false;
 		try {
 			if (await attachNative(controller.signal)) return;
 			if (restoreOnly) return stop();
 			await project.build();
 			controller.signal.throwIfAborted();
-			const data = await loadPreview(project.root, project.workspace, project.assetPath, controller.signal);
-			controller.signal.throwIfAborted();
-			setPlayer(data);
-		} catch (e) {
-			if (!controller.signal.aborted) {
-				if (!(e instanceof PreviewLimitError)) return fail(e instanceof Error ? e.message : String(e));
-				await project.confirmNative(async () => {
-					if (controller.signal.aborted) return;
-					try {
-						const result = await runProject({file: project.root, asProj: true, returnToEditor: true});
-						if (controller.signal.aborted && controller.signal.reason === 'stop') {
-							const current = await runStatus();
-							if (current.success && current.running && current.returnToEditor && current.projectRoot === project.root) await stopGame(current.runId);
-							return;
-						}
-						if (!result.success || result.err || !await attachNative(controller.signal)) {
-							throw Error(result.err || t('player.failed'));
-						}
-					} catch (err) {
-						if (!controller.signal.aborted) fail(String(err));
-					}
-				}, stop).catch(err => fail(String(err)));
+			built = true;
+			if (!native) {
+				const data = await loadPreview(project.root, project.workspace, project.assetPath, controller.signal);
+				controller.signal.throwIfAborted();
+				setPlayer(data);
+				return;
 			}
+		} catch (e) {
+			if (controller.signal.aborted) return;
+			if (!(e instanceof PreviewLimitError)) return fail(e instanceof Error ? e.message : String(e), built);
 		}
+		await startNative(controller);
+	}
+
+	async function startNative(controller: AbortController) {
+		await project.confirmNative(async () => {
+			if (controller.signal.aborted) return;
+			try {
+				const result = await runProject({file: project.root, asProj: true, returnToEditor: true});
+				if (controller.signal.aborted && controller.signal.reason === 'stop') {
+					const current = await runStatus();
+					if (current.success && current.running && current.returnToEditor && current.projectRoot === project.root) await stopGame(current.runId);
+					return;
+				}
+				if (!result.success || result.err || !await attachNative(controller.signal)) {
+					throw Error(result.err || t('player.failed'));
+				}
+			} catch (err) {
+				if (!controller.signal.aborted) fail(String(err));
+			}
+		}, stop).catch(err => fail(String(err)));
 	}
 
 	const launch = useEffectEvent(() => {
@@ -112,7 +120,7 @@ export default function GamePreview({project, setOpen, texture}: {
 		if (!win || !player || !signal || signal.aborted) return;
 		const doc = win.document;
 		const canvas = doc.querySelector('canvas');
-		if (!canvas || !win.Module) return fail(t('player.failed'));
+		if (!canvas || !win.Module) return fail(t('player.failed'), true);
 		let firstError = '';
 		const log = (text: string) => {
 			if (!firstError && /^\[error\]/i.test(text)) firstError = text.split('\n')[0];
@@ -125,7 +133,7 @@ export default function GamePreview({project, setOpen, texture}: {
 				setStatus('running');
 				setSize(canvas.width + ' × ' + canvas.height);
 			} else if (state === 'faulted') {
-				fail(firstError || doc.getElementById('status-message')?.innerText || t('player.failed'));
+				fail(firstError || doc.getElementById('status-message')?.innerText || t('player.failed'), true);
 			} else if (state === 'stopped') stop();
 		});
 		observer.observe(doc.documentElement, {attributeFilter: ['data-dora-state']});
@@ -142,7 +150,7 @@ export default function GamePreview({project, setOpen, texture}: {
 		}, {once:true});
 		const script = doc.createElement('script');
 		script.src = '/web-player/dora-player-runtime.js';
-		script.onerror = () => { if (!signal.aborted) fail(t('player.failed')); };
+		script.onerror = () => { if (!signal.aborted) fail(t('player.failed'), true); };
 		doc.body.appendChild(script);
 	}
 
@@ -167,7 +175,8 @@ export default function GamePreview({project, setOpen, texture}: {
 		<div className="game-stage" style={{display:textureVisible ? 'none' : 'grid'}}>
 			{player ? <iframe ref={frame} title="Dora Web Player" srcDoc={player.html} onLoad={start}
 				style={{width:100/zoom+'%',height:100/zoom+'%',transform:'scale('+zoom+')'}}/> :
-				<div role="status"><LuGamepad2 size={48}/>{error || t(nativeId !== undefined ? 'nativeRunning' : busy ? 'player.loading' : 'player.idle')}
+				<div role="status"><LuGamepad2 size={48}/>{error?.message || t(nativeId !== undefined ? 'nativeRunning' : busy ? 'player.loading' : 'player.idle')}
+					{error?.canRunNative && <Button variant="contained" startIcon={<LuPlay />} onClick={() => run(false, true)}>{t('runNative')}</Button>}
 					{nativeId !== undefined && <Button variant="contained" startIcon={<LuMaximize />}
 						onClick={async () => { if (!(await showGame(nativeId)).success) stop(); }}>{t('openDoraGame')}</Button>}
 				</div>}

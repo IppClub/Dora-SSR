@@ -68,7 +68,6 @@ import ProjectWorkspacePanel from './ProjectWorkspacePanel';
 import ProjectHome from './ProjectHome';
 import HomeTools from './HomeTools';
 import Community from './Community';
-import { hasReleaseLua } from './PreviewSnapshot';
 import { createEmptyActionDocument, writeLegacyModel } from './ActionEditor';
 import { createParticleDocument, writeParticleDocumentToXml } from './ParticleEditor';
 import { LogFixRequest } from './LogFix';
@@ -3102,6 +3101,7 @@ export default function PersistentDrawerLeft() {
 		void enterFileWorkspace(root.key);
 	}, [treeData, enterFileWorkspace]);
 
+	const failedCompiles = useRef(new Set<string>());
 	const saveFileInTab = useCallback((file: EditingFile, preview: boolean) => {
 		return new Promise<EditingFile[]>((resolve, reject) => {
 			const saveFile = (extraFile?: EditingFile) => {
@@ -3120,6 +3120,8 @@ export default function PersistentDrawerLeft() {
 							if (file.contentModified === contentModified) file.contentModified = null;
 							const ext = path.extname(file.key).toLowerCase();
 							if (ext === '.yue' || ext === '.tl' || ext === '.xml') {
+								if (res.resultCodes === undefined) failedCompiles.current.add(file.key);
+								else failedCompiles.current.delete(file.key);
 								const { key } = file;
 								const extname = path.extname(key);
 								const name = path.basename(key, extname);
@@ -3280,6 +3282,8 @@ export default function PersistentDrawerLeft() {
 						try {
 							const res = await transpileTypescript(key, contentModified);
 							const { luaCode, success, diagnostics, extraError } = res;
+							if (!success || luaCode === undefined) failedCompiles.current.add(key);
+							else failedCompiles.current.delete(key);
 							if (!success) {
 								if (extraError) {
 									addAlert(t("alert.failedTS"), "error", true);
@@ -3317,6 +3321,7 @@ export default function PersistentDrawerLeft() {
 							});
 						} catch (error) {
 							console.error("failed to transpile TypeScript file", error);
+							failedCompiles.current.add(key);
 							addAlert(t("alert.failedTS"), "error", true);
 							saveFile();
 						}
@@ -3507,7 +3512,7 @@ export default function PersistentDrawerLeft() {
 		});
 	}, [addAlert, closeAudioPreviewPath, refreshTreeDirectory, t, switchTab, updateCachedFileSearch]);
 
-	const buildTreeData = useCallback(async (data: TreeDataType, { quiet = false, singleProject = false } = {}) => {
+	const buildTreeData = useCallback(async (data: TreeDataType, { quiet = false, singleProject = false, preview = false } = {}) => {
 		const { key } = data;
 		if (checkFileReadonly(key, false)) return false;
 		let built = false;
@@ -3549,6 +3554,7 @@ export default function PersistentDrawerLeft() {
 			let generatedFile = false;
 			for (const item of result.messages ?? []) {
 				if (!item.success) continue;
+				failedCompiles.current.delete(item.file);
 				generatedFile = true;
 				const output = path.join(path.dirname(item.file), path.basename(item.file, path.extname(item.file)) + ".lua");
 				const tab = files.find(file => path.relative(file.key, output) === "" && file.contentModified === null);
@@ -3634,6 +3640,7 @@ export default function PersistentDrawerLeft() {
 					}
 				} else if (ext === '.yue' || ext === '.tl' || ext === '.xml') {
 					const res = await Service.build({ path: key, projectRoot });
+					if (res.success) failedCompiles.current.delete(key);
 					if (!res.success) succeeded = false;
 					built = true;
 					if (res.success) {
@@ -3701,11 +3708,20 @@ export default function PersistentDrawerLeft() {
 							}
 						}
 						if (unit.godot && !await checkGodot(unit.godot)) continue;
+						const sources = preview ? [] : unit.files;
+						if (preview) {
+							// Saving a script already updates its Lua. Only fill gaps or retry failed saves.
+							for (const file of unit.files) {
+								if (!/(?<!\.d)\.(tsx?|yue|tl|xml)$/i.test(file)) continue;
+								const lua = file.slice(0, -path.extname(file).length) + '.lua';
+								if (failedCompiles.current.has(file) || !(await Service.exist({file: lua})).success) sources.push(file);
+							}
+						}
 						const ts = unit.projectRoot
-							? unit.files.filter(file => /(?<!\.d)\.tsx?$/i.test(file) && !checkFileReadonly(file, false))
+							? sources.filter(file => /(?<!\.d)\.tsx?$/i.test(file) && !checkFileReadonly(file, false))
 							: [];
 						const batched = new Set(ts);
-						for (const file of unit.files) {
+						for (const file of sources) {
 							if (!batched.has(file) && getGodotFileLanguage(file) === undefined) {
 								await buildFile(file, true, unit.projectRoot);
 							}
@@ -3764,9 +3780,8 @@ export default function PersistentDrawerLeft() {
 				if (!agent.success) throw Error(agent.message);
 				if (agent.session) throw Error(t('alert.buildProjectAgentRunning', {title:agent.session.title}));
 				if (!await saveAllTabs()) throw Error(t('webPackage.saveFailed'));
-				if (await hasReleaseLua(previewRoot, writablePath)) return;
 				const target = {key:previewRoot, title:path.basename(previewRoot), dir:true};
-				if (!await buildTreeData(target, {quiet:true, singleProject:true})) throw Error(t('player.buildFailed'));
+				if (!await buildTreeData(target, {quiet:true, singleProject:true, preview:true})) throw Error(t('player.buildFailed'));
 			} finally {
 				setIsProjectBuilding(false);
 			}
