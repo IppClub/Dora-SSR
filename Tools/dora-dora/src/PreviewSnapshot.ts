@@ -1,36 +1,11 @@
 import {unzipSync} from 'fflate';
 import Info from './Info';
-import {exist, gitFileDiff, gitHistory, gitStatusFiles, read} from './Service';
+import {read} from './Service';
 import {projectArchive, PreviewLimitError} from './WebPackage/Service';
 export {PreviewLimitError};
 
 const MB = 1024 * 1024;
 const limits = {files: 4096, single: 64 * MB, total: 256 * MB};
-
-// Old releases may ship working Lua alongside sources for a different compiler.
-export async function hasReleaseLua(root: string, workspace: string) {
-	const path = Info.path;
-	if (path.dirname(root) !== path.join(workspace, 'Download')) return false;
-	const state = path.join(root, '.dora', 'resource-state.json');
-	if (!(await exist({file: state})).success || !(await exist({file: path.join(root, 'init.lua')})).success) return false;
-	const record = await read({path: state});
-	if (!record.success) return false;
-	const {resourceId, commit} = JSON.parse(record.content);
-	if (resourceId !== path.basename(root) || !commit) return false;
-	const history = await gitHistory({repoPath: root, limit: 1});
-	if (history.status?.data?.commits?.[0]?.hash !== commit) return false;
-	const result = await gitStatusFiles({repoPath: root});
-	const files = result.status?.data?.files;
-	if (!result.success || !Array.isArray(files)) return false;
-	for (const file of files) {
-		if (file.staging === '?' && file.worktree === '?' && /^\.dora\/(resource-state\.json|repo\.json|banner\.jpg)$/.test(file.path)) continue;
-		// Windows line-ending conversion can flag unchanged release files as modified.
-		if (file.staging !== ' ' || file.worktree !== 'M') return false;
-		const {success, data} = await gitFileDiff({repoPath: root, path: file.path, staged: false});
-		if (!success || data?.mode !== 'empty' || typeof data.oldText !== 'string' || data.oldText !== data.newText) return false;
-	}
-	return true;
-}
 
 export async function loadPreview(root: string, workspace: string, assetPath: string, signal: AbortSignal) {
 	const [archive, template] = await Promise.all([
