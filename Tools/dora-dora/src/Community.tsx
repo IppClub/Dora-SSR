@@ -8,7 +8,7 @@ import { addr, community, CommunityItem, CommunityProgress, onCommunityProgress 
 interface Props extends Omit<HomeNavigationProps, 'active'> {
 	onOpen: (path: string) => void;
 	onRun: (path: string) => void;
-	onInstalled: (path: string, name: string) => void;
+	onInstalled: () => Promise<void>;
 }
 
 export default function Community(props: Props) {
@@ -36,7 +36,7 @@ export default function Community(props: Props) {
 			const result = await community(action, id, version);
 			if (!result.success) throw new Error(result.message || t('home.catalog.error'));
 			if (result.items) setItems(result.items);
-			if (result.targetPath && item?.runnable) onInstalled(result.targetPath, item.title[locale] || item.id);
+			if (result.targetPath) await onInstalled();
 			if (result.targetPath) setItems(list => list.map(item => item.id === id ? { ...item, installedPath: result.targetPath } : item));
 		} catch (e) {
 			setError({id, message: e instanceof Error ? e.message : String(e)});
@@ -44,7 +44,7 @@ export default function Community(props: Props) {
 			unsubscribe?.();
 			setBusy('');
 		}
-	}, [t, locale, onInstalled]);
+	}, [t, onInstalled]);
 	useEffect(() => { void request('list'); }, [request]);
 
 	const categories = Array.from(new Set(items.flatMap(item => item.categories))).sort();
@@ -101,13 +101,11 @@ export default function Community(props: Props) {
 								disabled={!path && (!!busy || item.status === 'unavailable')}
 								onClick={() => {
 									if (!path) return void request('install', item, release.name);
-									if (item.runnable) onInstalled(path, item.title[locale] || item.id);
 									props.onOpen(path);
 								}}>
 								{t(path ? 'home.catalog.open' : 'home.catalog.install')}
 							</Button>}
 							{path && item.runnable && <Button startIcon={<LuPlay />} onClick={() => {
-								onInstalled(path, item.title[locale] || item.id);
 								props.onRun(path);
 							}}>{t('home.runGame')}</Button>}
 						</Stack>
