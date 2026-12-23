@@ -31,10 +31,9 @@ jobs:
   build:
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 1
       matrix:
-        device: [simulator, device]
-        mode: [debug, release]
+        include: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && fromJSON('[{"device":"simulator","mode":"debug"},{"device":"simulator","mode":"release"},{"device":"device","mode":"debug"},{"device":"device","mode":"release"}]') || fromJSON('[{"device":"device","mode":"release"},{"device":"simulator","mode":"debug"}]') }}
     runs-on: macos-26
     if: "!contains(github.event.head_commit.message, '[skip CI]') && !contains(github.event.head_commit.message, '[skip iOS]')"
     steps:
