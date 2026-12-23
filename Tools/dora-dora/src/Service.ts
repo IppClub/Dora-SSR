@@ -800,6 +800,7 @@ export const assetBatch = (operation: AssetBatchOperation, sources: string[], ta
 // Entries
 
 export interface EntryLaunchInfo {
+	banner?: string;
 	name: string;
 	file: string;
 	kind: "game" | "tool";
@@ -1151,6 +1152,7 @@ export interface RunResponse {
 	err?: string;
 };
 export const run = (req: RunRequest) => {
+	if (req.returnToEditor) return post<RunResponse>("/run", req);
 	return runWithNativeIDE(() => post<RunResponse>("/run", { ...req, waitForFrame: isNativeIDE() }));
 };
 
@@ -1160,6 +1162,8 @@ export type RunStatusResponse = {
 } | {
 	success: true;
 	running: true;
+	runId: number;
+	returnToEditor?: boolean;
 	kind: "project" | "file";
 	entryName?: string;
 	fileName?: string;
@@ -1179,18 +1183,21 @@ export const runStatus = () => {
 export interface StopResponse {
 	success: boolean;
 };
-export const stop = () => {
-	return post<StopResponse>("/stop");
+export const showGame = (runId: number) => post<{success: boolean}>("/run/show", {runId});
+export const stop = (runId?: number) => {
+	return post<StopResponse>("/stop", runId === undefined ? undefined : {runId});
 };
 
 // Zip
 
 export interface ZipRequest {
+	previewLimits?: {files: number; single: number; total: number};
 	path: string;
 	zipFile: string;
 	obfuscated: boolean;
 };
 export interface ZipResponse {
+	limitExceeded?: boolean;
 	success: boolean;
 	message?: string;
 };

@@ -2486,8 +2486,18 @@ HttpServer\postSchedule "/agent/command", (req): success: false, code: "INVALID_
 			result.code = "COMMAND_FAILED"
 		return result
 
-HttpServer\postSchedule "/stop", ->
+HttpServer\post "/run/show", (req) ->
 	import "Script.Dev.Entry"
+	status = Entry.getCurrentEntryStatus!
+	return success: false unless status.returnToEditor and status.runId == req.body.runId
+	emit "AppWebView", "/ide/hide", false if App.webIDEEnabled
+	success: true
+
+HttpServer\postSchedule "/stop", (req) ->
+	import "Script.Dev.Entry"
+	if req.body and req.body.runId
+		status = Entry.getCurrentEntryStatus!
+		return success: false unless status.running and status.runId == req.body.runId
 	success: Entry.stop!
 
 minifyAsync = (sourcePath, minifyPath) ->
@@ -2558,8 +2568,18 @@ HttpServer\postSchedule "/zip", (req): success: false ->
 				not (file\match('^%.') or file\match "[\\/]%.")
 			return success: true
 		else
-			return success: Content\zipAsync path, zipFile, (file) ->
+			includeFile = (file) ->
 				not (file\match('^%.') or file\match "[\\/]%.")
+			if limits := req.body.previewLimits
+				count, total = 0, 0
+				for file in *Content\getAllFiles path
+					continue unless includeFile file
+					size = Content\getAttr(Path path, file) or 0
+					count += 1
+					total += size
+					if count > limits.files or size > limits.single or total > limits.total
+						return success: false, limitExceeded: true
+			return success: Content\zipAsync path, zipFile, includeFile
 	::failed::
 
 HttpServer\postSchedule "/unzip", (req): success: false ->
