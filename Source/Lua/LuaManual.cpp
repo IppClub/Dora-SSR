@@ -28,7 +28,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern "C" {
 int colibc_json_decode(lua_State* L);
-int colibc_json_encode(lua_State* L);
+int colibc_json_encode_to(lua_State* L, lua_Writer writer, void* ud);
 #if !defined(DORA_WEB_MINIMAL) || defined(DORA_WEB_MUSIC)
 char* dora_music_render(const char* requestJson, const char* soundFontPath, void (*progress)(float, void*), void* userData);
 void dora_music_string_free(char* value);
@@ -3447,6 +3447,74 @@ static void pushHttpRequestTable(lua_State* L, const HttpServer::Request& reques
 	lua_setfield(L, -2, "localAccess");
 }
 
+// The IDE already grouped all unique source strings into a dense array.
+// Size the native response once so it doesn't copy several MiB each time
+// std::string grows on the logic thread. Never invoke a table metamethod.
+static size_t compilerSnapshotReserve(lua_State* L) {
+	constexpr size_t maxHint = 64 * 1024 * 1024;
+	size_t bytes = 0;
+	lua_pushliteral(L, "packedFiles");
+	if (lua_rawget(L, 1) == LUA_TTABLE) {
+		lua_pushliteral(L, "contents");
+		if (lua_rawget(L, -2) == LUA_TTABLE) {
+			const size_t count = lua_rawlen(L, -1);
+			for (size_t i = 1; i <= count && bytes < maxHint; ++i) {
+				const bool isString = lua_rawgeti(L, -1, i) == LUA_TSTRING;
+				if (isString) bytes += std::min<size_t>(lua_rawlen(L, -1), maxHint);
+				lua_pop(L, 1);
+				if (!isString) break;
+			}
+		}
+		lua_pop(L, 1);
+	}
+	lua_pop(L, 1);
+	// Allow for escaping, virtual paths and metadata. This is only a hint.
+	return bytes >= 256 * 1024 ? std::min(maxHint, bytes + bytes / 8 + 65536) : 0;
+}
+
+static int encodeHttpJson(lua_State* L) {
+	void* output = lua_touserdata(L, 2);
+	lua_settop(L, 1);
+	if (auto reserve = compilerSnapshotReserve(L)) {
+		try {
+			s_cast<std::string*>(output)->reserve(reserve);
+		} catch (...) {
+			// Fall back to growing the output as needed.
+		}
+	}
+	lua_pushboolean(L, 0); // compact
+	lua_pushboolean(L, 1); // empty tables as arrays
+	return colibc_json_encode_to(L, [](lua_State*, const void* data, size_t size, void* ud) {
+		try {
+			s_cast<std::string*>(ud)->append(s_cast<const char*>(data), size);
+			return 0;
+		} catch (...) {
+			return 1; // Let the encoder release its buffer before raising a Lua error.
+		}
+	}, output);
+}
+
+static HttpServer::Response readHttpResponse(lua_State* L) {
+	HttpServer::Response res;
+	if (lua_istable(L, -1)) {
+		lua_pushcfunction(L, encodeHttpJson);
+		lua_insert(L, -2);
+		lua_pushlightuserdata(L, &res.content);
+		if (LuaEngine::call(L, 2, 0)) {
+			res.contentType = "application/json"s;
+		} else {
+			res.content.clear();
+			res.status = 500;
+		}
+	} else if (lua_isstring(L, -1)) {
+		res.content = tolua_toslice(L, -1, nullptr).toString();
+		res.contentType = "text/plain"s;
+	} else {
+		res.status = 500;
+	}
+	return res;
+}
+
 int HttpServer_get(lua_State* L) {
 	/* 1 self, 2 pattern, 3 handler */
 #ifndef TOLUA_RELEASE
@@ -3503,25 +3571,7 @@ int HttpServer_get(lua_State* L) {
 			}
 			lua_rawset(L, -3);
 			LuaEngine::invoke(L, handler->get(), 1, 1);
-			HttpServer::Response res;
-			if (lua_istable(L, -1)) {
-				lua_pushcfunction(L, colibc_json_encode);
-				lua_insert(L, -2);
-				lua_pushboolean(L, 0);
-				lua_pushboolean(L, 1);
-				if (LuaEngine::call(L, 3, 1)) {
-					res.content = tolua_toslice(L, -1, nullptr).toString();
-					res.contentType = "application/json"s;
-				} else {
-					res.status = 500;
-				}
-			} else if (lua_isstring(L, -1)) {
-				res.content = tolua_toslice(L, -1, nullptr).toString();
-				res.contentType = "text/plain"s;
-			} else {
-				res.status = 500;
-			}
-			return res;
+			return readHttpResponse(L);
 		});
 		return 0;
 	}
@@ -3600,25 +3650,7 @@ int HttpServer_post(lua_State* L) {
 			}
 			lua_rawset(L, -3);
 			LuaEngine::invoke(L, handler->get(), 1, 1);
-			HttpServer::Response res;
-			if (lua_istable(L, -1)) {
-				lua_pushcfunction(L, colibc_json_encode);
-				lua_insert(L, -2);
-				lua_pushboolean(L, 0);
-				lua_pushboolean(L, 1);
-				if (LuaEngine::call(L, 3, 1)) {
-					res.content = tolua_toslice(L, -1, nullptr).toString();
-					res.contentType = "application/json"s;
-				} else {
-					res.status = 500;
-				}
-			} else if (lua_isstring(L, -1)) {
-				res.content = tolua_toslice(L, -1, nullptr).toString();
-				res.contentType = "text/plain"s;
-			} else {
-				res.status = 500;
-			}
-			return res;
+			return readHttpResponse(L);
 		});
 		return 0;
 	}
@@ -3712,25 +3744,7 @@ int HttpServer_postSchedule(lua_State* L) {
 				if (lua_isboolean(L, -1) != 0 && lua_toboolean(L, -1) == 0) {
 					return std::nullopt;
 				} else {
-					HttpServer::Response res;
-					if (lua_istable(L, -1)) {
-						lua_pushcfunction(L, colibc_json_encode);
-						lua_insert(L, -2);
-						lua_pushboolean(L, 0);
-						lua_pushboolean(L, 1);
-						if (LuaEngine::call(L, 3, 1)) {
-							res.content = tolua_toslice(L, -1, nullptr).toString();
-							res.contentType = "application/json"s;
-						} else {
-							res.status = 500;
-						}
-					} else if (lua_isstring(L, -1)) {
-						res.content = tolua_toslice(L, -1, nullptr).toString();
-						res.contentType = "text/plain"s;
-					} else {
-						res.status = 500;
-					}
-					return res;
+					return readHttpResponse(L);
 				}
 			});
 		});

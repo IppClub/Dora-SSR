@@ -360,6 +360,9 @@ static int get_plane_id(SDL_VideoDevice *_this, unsigned int crtc_id, uint32_t p
     SDL_VideoData *viddata = ((SDL_VideoData *)_this->internal);
 
     resources = KMSDRM_drmModeGetResources(viddata->drm_fd);
+    if (!resources) {
+        return SDL_SetError("drmModeGetResources failed.");
+    }
 
     /* Get the crtc_index for the current CRTC.
        It's needed to find out if a plane supports the CRTC. */
@@ -372,6 +375,7 @@ static int get_plane_id(SDL_VideoDevice *_this, unsigned int crtc_id, uint32_t p
 
     plane_resources = KMSDRM_drmModeGetPlaneResources(viddata->drm_fd);
     if (!plane_resources) {
+        KMSDRM_drmModeFreeResources(resources);
         return SDL_SetError("drmModeGetPlaneResources failed.");
     }
 
@@ -390,6 +394,10 @@ static int get_plane_id(SDL_VideoDevice *_this, unsigned int crtc_id, uint32_t p
 
             drmModeObjectPropertiesPtr props = KMSDRM_drmModeObjectGetProperties(
                 viddata->drm_fd, plane_id, DRM_MODE_OBJECT_PLANE);
+            if (!props) {
+                KMSDRM_drmModeFreePlane(plane);
+                continue;
+            }
             ret = plane_id;
 
             /* Iterate on the plane props to find the type of the plane,
@@ -398,6 +406,9 @@ static int get_plane_id(SDL_VideoDevice *_this, unsigned int crtc_id, uint32_t p
 
                 drmModePropertyPtr p = KMSDRM_drmModeGetProperty(viddata->drm_fd,
                     props->props[j]);
+                if (!p) {
+                    continue;
+                }
 
                 if ((SDL_strcmp(p->name, "type") == 0) && (props->prop_values[j] == plane_type)) {
                     /* found our plane, use that: */
@@ -448,6 +459,10 @@ bool setup_plane(SDL_VideoDevice *_this, SDL_DisplayData *dispdata, KMSDRM_plane
         unsigned int i;
         (*_plane)->props = KMSDRM_drmModeObjectGetProperties(viddata->drm_fd,
         (*_plane)->plane->plane_id, DRM_MODE_OBJECT_PLANE);
+        if (!(*_plane)->props) {
+            ret = SDL_SetError("Could not query plane properties");
+            goto cleanup;
+        }
         (*_plane)->props_info = SDL_calloc((*_plane)->props->count_props, sizeof(*(*_plane)->props_info));
 
         if ( !((*_plane)->props_info) ) {
@@ -457,15 +472,16 @@ bool setup_plane(SDL_VideoDevice *_this, SDL_DisplayData *dispdata, KMSDRM_plane
 
         for (i = 0; i < (*_plane)->props->count_props; i++) {
             (*_plane)->props_info[i] = KMSDRM_drmModeGetProperty(viddata->drm_fd, (*_plane)->props->props[i]);
+            if (!(*_plane)->props_info[i]) {
+                ret = SDL_SetError("Could not query plane property");
+                goto cleanup;
+            }
         }
     }
 
 cleanup:
     if (!ret) {
-        if (*_plane) {
-            SDL_free(*_plane);
-            *_plane = NULL;
-        }
+        free_plane(_plane);
     }
     return ret;
 }
@@ -479,8 +495,16 @@ void free_plane(KMSDRM_plane **_plane)
             (*_plane)->plane = NULL;
         }
         if ((*_plane)->props_info) {
+            for (uint32_t i = 0; i < (*_plane)->props->count_props; ++i) {
+                if ((*_plane)->props_info[i]) {
+                    KMSDRM_drmModeFreeProperty((*_plane)->props_info[i]);
+                }
+            }
             SDL_free((*_plane)->props_info);
             (*_plane)->props_info = NULL;
+        }
+        if ((*_plane)->props) {
+            KMSDRM_drmModeFreeObjectProperties((*_plane)->props);
         }
         SDL_free(*_plane);
         *_plane = NULL;
@@ -1549,6 +1573,11 @@ static bool KMSDRM_GBMInit(SDL_VideoDevice *_this, SDL_DisplayData *dispdata)
 
     viddata->is_atomic = set_client_atomic_caps(viddata->drm_fd);
 
+    // Dora: legacy page flips also need the primary plane's scanout formats.
+    if (!viddata->is_atomic) {
+        KMSDRM_drmSetClientCap(viddata->drm_fd, DRM_CLIENT_CAP_UNIVERSAL_PLANES, 1);
+    }
+
     // Set the FD as current DRM master.
     KMSDRM_drmSetMaster(viddata->drm_fd);
 
@@ -1823,10 +1852,33 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
 
     bool tried_setting_format = false;
     const uint32_t surface_flags = GBM_BO_USE_SCANOUT | GBM_BO_USE_RENDERING;
+    const KMSDRM_plane *scanout = dispdata->display_plane;
+    const drmModePlane *primary = NULL;
+    // On older drivers without universal planes, get_plane_id may have
+    // returned an overlay. Its format list does not constrain legacy flips.
+    if (scanout && scanout->plane) {
+        for (uint32_t i = 0; i < scanout->props->count_props; ++i) {
+            if (SDL_strcmp(scanout->props_info[i]->name, "type") == 0 &&
+                scanout->props->prop_values[i] == DRM_PLANE_TYPE_PRIMARY) {
+                primary = scanout->plane;
+                break;
+            }
+        }
+    }
     for (int i = 0; i < SDL_arraysize(gbm_formats); i++) {
         const uint32_t surface_fmt = gbm_formats[i].fmt;
 
-        //SDL_Log("KMSDRM: Trying format GBM_FORMAT_%s", gbm_formats[i].name);
+        // Dora: GBM can allocate ARGB8888 even when the primary plane
+        // only accepts XRGB8888. Check before locking a front buffer.
+        if (primary && primary->count_formats) {
+            uint32_t f = 0;
+            while (f < primary->count_formats && primary->formats[f] != surface_fmt) {
+                ++f;
+            }
+            if (f == primary->count_formats) {
+                continue;
+            }
+        }
 
         if (!KMSDRM_gbm_device_is_format_supported(viddata->gbm_dev, surface_fmt, surface_flags)) {
             SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: GBM_FORMAT_%s is not supported.", gbm_formats[i].name);
@@ -1857,9 +1909,14 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
         /* We can't get the EGL context yet because SDL_CreateRenderer has not been called,
            but we need an EGL surface NOW, or GL won't be able to render into any surface
            and we won't see the first frame. */
+        // Match EGL to the chosen GBM surface on the first creation as well
+        // as after a mode change. An opaque primary plane has no alpha bits.
+        const int previous_alpha = _this->gl_config.alpha_size;
+        _this->gl_config.alpha_size = gbm_formats[i].a;
         SDL_EGL_SetRequiredVisualId(_this, surface_fmt);
         windata->egl_surface = SDL_EGL_CreateSurface(_this, window, (NativeWindowType)windata->gs);
         if (windata->egl_surface == EGL_NO_SURFACE) {
+            _this->gl_config.alpha_size = previous_alpha;
             SDL_LogWarn(SDL_LOG_CATEGORY_VIDEO, "KMSDRM: SDL_EGL_CreateSurface(GBM_FORMAT_%s) failed: %s", gbm_formats[i].name, SDL_GetError());
             KMSDRM_gbm_surface_destroy(windata->gs);
             windata->gs = NULL;
@@ -1877,7 +1934,6 @@ bool KMSDRM_CreateSurfaces(SDL_VideoDevice *_this, SDL_Window *window)
         _this->gl_config.red_size = gbm_formats[i].r;
         _this->gl_config.green_size = gbm_formats[i].g;
         _this->gl_config.blue_size = gbm_formats[i].b;
-        _this->gl_config.alpha_size = gbm_formats[i].a;
 
         windata->egl_surface_dirty = false;
 

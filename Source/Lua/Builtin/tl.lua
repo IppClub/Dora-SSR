@@ -10251,7 +10251,7 @@ local skip_types = {
 	["nestedtype"] = true,
 }
 
-function tl.get_types(result, trenv)
+function tl.get_types(result, trenv, lazy)
 	local filename = result.filename or "?"
 
 	local function mark_array(x)
@@ -10293,17 +10293,7 @@ function tl.get_types(result, trenv)
 		ti.vararg = not not rt.is_va
 	end
 
-	get_typenum = function(t)
-		assert(t.typeid)
-
-		local n = typeid_to_num[t.typeid]
-		if n then
-			return n
-		end
-
-
-		n = trenv.next_num
-
+	local function describe_type(t, n)
 		local rt = t
 		if is_typetype(rt) then
 			rt = rt.def
@@ -10319,8 +10309,6 @@ function tl.get_types(result, trenv)
 			x = t.x,
 		}
 		tr.types[n] = ti
-		typeid_to_num[t.typeid] = n
-		trenv.next_num = trenv.next_num + 1
 
 		if t.resolved then
 			rt = t
@@ -10370,7 +10358,36 @@ function tl.get_types(result, trenv)
 
 			ti.types = mark_array(tis)
 		end
+	end
 
+	-- Editor queries follow just a few type references. Expanding every
+	-- member of the global Dora record for each keystroke is expensive.
+	-- Keep this lookup local to the current type check.
+	local pending = lazy and {}
+	if pending then
+		setmetatable(tr.types, { __index = function(types, n)
+			local t = pending[n]
+			if t then
+				pending[n] = nil
+				describe_type(t, n)
+				return rawget(types, n)
+			end
+		end })
+	end
+
+	get_typenum = function(t)
+		local id = assert(t.typeid)
+		local n = typeid_to_num[id]
+		if not n then
+			n = trenv.next_num
+			typeid_to_num[id] = n
+			trenv.next_num = n + 1
+			if pending then
+				pending[n] = t
+			else
+				describe_type(t, n)
+			end
+		end
 		return n
 	end
 
@@ -11071,7 +11088,7 @@ tl.dora_complete = function(codes, line, row, search_path)
 		if not result or not result.ast then
 			return {}
 		end
-		local type_report = tl.get_types(result)
+		local type_report = tl.get_types(result, nil, true)
 		if not type_report then
 			return {}
 		end
@@ -11235,7 +11252,7 @@ tl.dora_infer = function(codes, line, row, search_path)
 		if not result or not result.ast then
 			return nil
 		end
-		local type_report = tl.get_types(result)
+		local type_report = tl.get_types(result, nil, true)
 		if not type_report then
 			return nil
 		end
@@ -11343,7 +11360,7 @@ tl.dora_signature = function(codes, line, row, search_path)
 		if not result or not result.ast then
 			return nil
 		end
-		local type_report = tl.get_types(result)
+		local type_report = tl.get_types(result, nil, true)
 		if not type_report then
 			return nil
 		end
@@ -11474,6 +11491,11 @@ tl.dora_init = function()
 		local dora_modules = {}
 		local dora_loaded_order = {}
 		for k, v in pairs(env.loaded) do
+			-- Imported declarations are resolved through their checked type.
+			-- No program is emitted from these preloaded declaration files.
+			if k:match("%.d%.tl$") then
+				v.ast, v.symbol_list = nil, nil
+			end
 			dora_loaded[k] = v
 		end
 		for k, v in pairs(env.modules) do

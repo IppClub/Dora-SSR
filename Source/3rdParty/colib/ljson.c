@@ -611,6 +611,8 @@ static void parser_do_parse(const char *str, size_t size, void *ud, int maxdepth
 
 typedef struct {
 	membuffer_t buff;	// 临时缓存
+	lua_Writer writer;
+	void *writer_ud;
 	int maxdepth;	// 最大层次
 	int format;			// 是否格式化
 	int empty_as_array; // 空表是否当成数组
@@ -630,6 +632,12 @@ static void dumpper_throw_error(json_dumpper_t *d, lua_State *L, const char *fmt
 	vsnprintf(d->errmsg, ERRMSG_SIZE, fmt, arg);
 	va_end(arg);
 	luaL_error(L, d->errmsg);
+}
+
+static void dumpper_flush(json_dumpper_t *d, lua_State *L) {
+	if (d->writer(L, d->buff.b, d->buff.sz, d->writer_ud))
+		dumpper_throw_error(d, L, "JSON write failed");
+	membuffer_reset(&d->buff);
 }
 
 static void dumpper_process_integer(json_dumpper_t *d, lua_State *L, int idx) {
@@ -676,31 +684,45 @@ static const char char2escape[256] = {
 };
 static const char hex_digits[16] = { '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', 'A', 'B', 'C', 'D', 'E', 'F' };
 
-static void dumpper_process_string(json_dumpper_t *d, lua_State *L, int idx) {
-	membuffer_t *buff = &d->buff;
-	size_t len, i;
-	const char *str = lua_tolstring(L, idx, &len);
-	membuffer_ensure_space(buff, len * 6 + 2);
-	membuffer_putc_unsafe(buff, '\"');
+static void dumpper_string_chunk(membuffer_t *buff, const char *str, size_t len) {
+	size_t i;
+	membuffer_ensure_space(buff, len * 6);
+	char *out = membuffer_getp(buff);
 	char esc;
 	unsigned char ch;
 	for (i = 0; i < len; ++i) {
 		ch = (unsigned char)str[i];
 		esc = char2escape[ch];
-		if (likely(!esc)) 
-			membuffer_putc_unsafe(buff, (char)ch);
+		if (likely(!esc))
+			*out++ = (char)ch;
 		else {
-			membuffer_putc_unsafe(buff, '\\');
-			membuffer_putc_unsafe(buff, esc);
+			*out++ = '\\';
+			*out++ = esc;
 			if (esc == 'u') {
-				membuffer_putc_unsafe(buff, '0');
-				membuffer_putc_unsafe(buff, '0');
-				membuffer_putc_unsafe(buff, hex_digits[(unsigned char)esc >> 4]);
-				membuffer_putc_unsafe(buff, hex_digits[(unsigned char)esc & 0xF]);
+				*out++ = '0';
+				*out++ = '0';
+				*out++ = hex_digits[ch >> 4];
+				*out++ = hex_digits[ch & 0xF];
 			}
 		}
 	}
-	membuffer_putc_unsafe(buff, '\"');
+	buff->sz = (size_t)(out - buff->b);
+}
+
+static void dumpper_process_string(json_dumpper_t *d, lua_State *L, int idx) {
+	size_t len;
+	const char *str = lua_tolstring(L, idx, &len);
+	membuffer_putc(&d->buff, '\"');
+	// A single source file can be several MiB. Bound the worst-case escape
+	// reservation and stream native output without retaining a second dump.
+	while (len > 0) {
+		const size_t chunk = len < 8192 ? len : 8192;
+		if (d->writer && d->buff.sz >= 65536) dumpper_flush(d, L);
+		dumpper_string_chunk(&d->buff, str, chunk);
+		str += chunk;
+		len -= chunk;
+	}
+	membuffer_putc(&d->buff, '\"');
 }
 
 static void dumpper_process_value(json_dumpper_t *d, lua_State *L, int depth);
@@ -818,6 +840,7 @@ static inline void dumpper_process_table(json_dumpper_t *d, lua_State *L, int de
 }
 
 static void dumpper_process_value(json_dumpper_t *d, lua_State *L, int depth) {
+	if (d->writer && d->buff.sz >= 65536) dumpper_flush(d, L);
 	int tp = lua_type(L, -1);
 	switch (tp) {
 		case LUA_TSTRING:
@@ -868,11 +891,14 @@ int colibc_json_decode(lua_State *L) {
 	return 1;
 }
 
-// 保存到字符串: json.encode(obj) -> str
-int colibc_json_encode(lua_State *L) {
+// Native callers can consume the dump buffer before it is freed, without
+// creating a second, potentially multi-megabyte, Lua string.
+int colibc_json_encode_to(lua_State *L, lua_Writer writer, void *ud) {
 	luaL_checkany(L, 1);
 	json_dumpper_t dumpper;
 	membuffer_init(&dumpper.buff);
+	dumpper.writer = writer;
+	dumpper.writer_ud = ud;
 	dumpper.format = lua_toboolean(L, 2);
 	dumpper.empty_as_array = lua_toboolean(L, 3);
 	dumpper.num_as_str = lua_toboolean(L, 4);
@@ -880,9 +906,19 @@ int colibc_json_encode(lua_State *L) {
 
 	lua_settop(L, 1);
 	dumpper_process_value(&dumpper, L, 0);
+	if (writer) {
+		dumpper_flush(&dumpper, L);
+		membuffer_free(&dumpper.buff);
+		return 0;
+	}
 	lua_pushlstring(L, dumpper.buff.b, dumpper.buff.sz);
 	membuffer_free(&dumpper.buff);
 	return 1;
+}
+
+// 保存到字符串: json.encode(obj) -> str
+int colibc_json_encode(lua_State *L) {
+	return colibc_json_encode_to(L, NULL, NULL);
 }
 
 static const luaL_Reg lib[] = {

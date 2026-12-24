@@ -59703,7 +59703,7 @@ XXAPI bool xrtHttpdResponseReply(xhttpdresponse* pResp, uint32 iStatusCode, cons
 	return true;
 }
 // 内部函数：__xhttpdResponseCopy
-	static bool __xhttpdResponseCopy(xhttpdresponse* pDst, const xhttpdresponse* pSrc)
+	static bool __xhttpdResponseCopy(xhttpdresponse* pDst, const xhttpdresponse* pSrc, bool bCopyBody)
 	{
 		if ( !pDst || !pSrc ) { return false; }
 		memset(pDst, 0, sizeof(xhttpdresponse));
@@ -59719,7 +59719,7 @@ XXAPI bool xrtHttpdResponseReply(xhttpdresponse* pResp, uint32 iStatusCode, cons
 				return false;
 			}
 		}
-		if ( pSrc->pBody && pSrc->iBodyLen > 0u ) {
+		if ( bCopyBody && pSrc->pBody && pSrc->iBodyLen > 0u ) {
 			if ( pSrc->iBodyLen == SIZE_MAX ) {
 				xrtHttpdResponseUnit(pDst);
 				return false;
@@ -59740,7 +59740,7 @@ static bool __xhttpdRequestWantsKeepAlive(const xhttpdrequest* pReq)
 	return pReq && (pReq->iFlags & XHTTPD_REQ_F_KEEPALIVE) != 0u;
 }
 // 内部函数：__xhttpdPrepareResponse
-static bool __xhttpdPrepareResponse(const xhttpdrequest* pReq, const xhttpdresponse* pSrc, xhttpdresponse* pDst, bool* pKeepAlive)
+static bool __xhttpdPrepareResponse(const xhttpdrequest* pReq, const xhttpdresponse* pSrc, xhttpdresponse* pDst, bool* pKeepAlive, bool bCopyBody)
 {
 	const char* sConn;
 	bool bCloseToken;
@@ -59749,7 +59749,7 @@ static bool __xhttpdPrepareResponse(const xhttpdrequest* pReq, const xhttpdrespo
 	// 初始化输出并深拷贝响应
 	if ( pKeepAlive ) { *pKeepAlive = false; }
 	if ( !pReq || !pSrc || !pDst ) { return false; }
-	if ( !__xhttpdResponseCopy(pDst, pSrc) ) { return false; }
+	if ( !__xhttpdResponseCopy(pDst, pSrc, bCopyBody) ) { return false; }
 	// 分析响应中的 Connection 头部
 	sConn = xrtHttpdResponseHeader(pDst, "Connection");
 	bCloseToken = __xhttpdContainsTokenNoCase(sConn, "close");
@@ -60140,6 +60140,8 @@ XXAPI xnet_result xrtHttpdConnRespond(xhttpdconn* pConn, const xhttpdresponse* p
 	size_t iLen = 0u;
 	__xhttpd_send_task* pTask = NULL;
 	bool bKeepAlive = false;
+	bool bLocalWorker;
+	bool bSendVec;
 	xnet_result iRet;
 	bool bAbortAfterUnlock = false;
 	// 参数校验
@@ -60153,13 +60155,22 @@ XXAPI xnet_result xrtHttpdConnRespond(xhttpdconn* pConn, const xhttpdresponse* p
 		__xhttpdUnlock(&pConn->iConnLock);
 		return XRT_NET_CLOSED;
 	}
+	// Dora: large fixed-length replies used to keep four copies of the
+	// payload. On this worker SendVec copies both spans into the queue
+	// before returning. Posted sends still need self-contained bytes.
+	bLocalWorker = __xnetEngineIsCurrentWorker(pStream->pWorker);
+	bSendVec = bLocalWorker && !pStream->pTls && pResp->pBody &&
+		pResp->iBodyLen >= 64u * 1024u && pResp->iBodyLen <= UINT32_MAX &&
+		!__xhttpdResponseHasHeader(pResp, "Transfer-Encoding");
 	// 准备响应（确定 keep-alive 策略）
-	if ( !__xhttpdPrepareResponse(pReq, pResp, &tSend, &bKeepAlive) ) {
+	if ( !__xhttpdPrepareResponse(pReq, pResp, &tSend, &bKeepAlive, !bSendVec) ) {
 		__xhttpdUnlock(&pConn->iConnLock);
 		return XRT_NET_ERROR;
 	}
-	// 序列化响应为原始字节
-	if ( !__xhttpdBuildResponseBytes(&tSend, &pBytes, &iLen) ) {
+	// A header-only copy keeps the original iBodyLen for Content-Length.
+	if ( !__xhttpdBuildResponseBytes(&tSend, &pBytes, &iLen) ||
+		(bSendVec && iLen > UINT32_MAX - pResp->iBodyLen) ) {
+		if ( pBytes ) { XNET_FREE(pBytes); }
 		__xhttpdUnlock(&pConn->iConnLock);
 		xrtHttpdResponseUnit(&tSend);
 		return XRT_NET_ERROR;
@@ -60169,11 +60180,16 @@ XXAPI xnet_result xrtHttpdConnRespond(xhttpdconn* pConn, const xhttpdresponse* p
 	pConn->bResponseDrained = false;
 	pConn->bKeepAlive = bKeepAlive;
 	// 判断当前线程是否为流的工作线程
-	if ( __xnetEngineIsCurrentWorker(pStream->pWorker) ) {
+	if ( bLocalWorker ) {
 		// 直接在同一线程发送数据
 		__xnetStreamAddAsyncHold(pStream);
 		__xhttpdUnlock(&pConn->iConnLock);
-		iRet = xrtNetStreamSend(pStream, pBytes, iLen);
+		if ( bSendVec ) {
+			xnetspan parts[2] = {{pBytes, (uint32)iLen}, {pResp->pBody, (uint32)pResp->iBodyLen}};
+			iRet = xrtNetStreamSendVec(pStream, parts, 2);
+		} else {
+			iRet = xrtNetStreamSend(pStream, pBytes, iLen);
+		}
 		if ( iRet != XRT_NET_OK ) {
 			xrtNetStreamClose(pStream, XNET_CLOSE_F_ABORT);
 		}
@@ -60260,7 +60276,7 @@ XXAPI xnet_result xrtHttpdConnStart(xhttpdconn* pConn, const xhttpdresponse* pRe
 	if ( !pConn || !pResp ) { return XRT_NET_ERROR; }
 	memset(&tBase, 0, sizeof(tBase));
 	memset(&tSend, 0, sizeof(tSend));
-	if ( !__xhttpdResponseCopy(&tBase, pResp) ) { goto end; }
+	if ( !__xhttpdResponseCopy(&tBase, pResp, true) ) { goto end; }
 	if ( tBase.pBody ) {
 		XNET_FREE(tBase.pBody);
 		tBase.pBody = NULL;
@@ -60280,7 +60296,7 @@ XXAPI xnet_result xrtHttpdConnStart(xhttpdconn* pConn, const xhttpdresponse* pRe
 		iRet = XRT_NET_CLOSED;
 		goto end;
 	}
-	if ( !__xhttpdPrepareResponse(pReq, &tBase, &tSend, &bKeepAlive) ) {
+	if ( !__xhttpdPrepareResponse(pReq, &tBase, &tSend, &bKeepAlive, true) ) {
 		__xhttpdUnlock(&pConn->iConnLock);
 		goto end;
 	}
@@ -60413,7 +60429,7 @@ XXAPI xnet_result xrtHttpdConnSendFile(xhttpdconn* pConn, const xhttpdresponse* 
 	xrtClose(objFile);
 	objFile = NULL;
 	memset(&tFile, 0, sizeof(tFile));
-	if ( !__xhttpdResponseCopy(&tFile, pResp) ) {
+	if ( !__xhttpdResponseCopy(&tFile, pResp, true) ) {
 		XNET_FREE(pBuf);
 		return XRT_NET_ERROR;
 	}

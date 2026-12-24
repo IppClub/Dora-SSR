@@ -47,6 +47,16 @@ namespace fs = std::filesystem;
 
 #include "SDL.h"
 
+#if BX_PLATFORM_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif BX_PLATFORM_POSIX && !BX_PLATFORM_EMSCRIPTEN
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
@@ -165,6 +175,37 @@ std::pair<OwnArray<uint8_t>, size_t> Content::load(String filename) {
 
 std::string Content::loadStr(String filename) {
 	return loadInMainUnsafe(filename);
+}
+
+bool Content::isInstalledAsset(const std::string& path, bool directory) {
+#if BX_PLATFORM_WINDOWS
+	const auto native = fs::u8path(path).wstring();
+	const DWORD attributes = GetFileAttributesW(native.c_str());
+	if (attributes == INVALID_FILE_ATTRIBUTES || (attributes & FILE_ATTRIBUTE_REPARSE_POINT)
+		|| bool(attributes & FILE_ATTRIBUTE_DIRECTORY) != directory) return false;
+	// A read-only attribute alone says nothing about directory permissions.
+	// Probe access without creating, truncating or writing a file.
+	constexpr DWORD share = FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE;
+	constexpr DWORD flags = FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT;
+	HANDLE file = CreateFileW(native.c_str(), GENERIC_READ, share, nullptr, OPEN_EXISTING, flags, nullptr);
+	if (file == INVALID_HANDLE_VALUE) return false;
+	const bool disk = GetFileType(file) == FILE_TYPE_DISK;
+	CloseHandle(file);
+	if (!disk) return false;
+	file = CreateFileW(native.c_str(), directory ? FILE_ADD_FILE : FILE_WRITE_DATA, share, nullptr, OPEN_EXISTING, flags, nullptr);
+	if (file == INVALID_HANDLE_VALUE) return GetLastError() == ERROR_ACCESS_DENIED;
+	CloseHandle(file);
+	return false;
+#elif BX_PLATFORM_POSIX && !BX_PLATFORM_EMSCRIPTEN
+	struct stat info;
+	return lstat(path.c_str(), &info) == 0 && info.st_uid == 0
+		&& !(info.st_mode & (S_IWGRP | S_IWOTH))
+		&& (directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode))
+		&& access(path.c_str(), directory ? R_OK | X_OK : R_OK) == 0
+		&& access(path.c_str(), W_OK) != 0;
+#else
+	return false;
+#endif
 }
 
 SDL_IOStream* Content::openReadFile(String filename) {

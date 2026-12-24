@@ -112,7 +112,7 @@ class FontManager {
 public:
 	struct CachedFont;
 	struct CachedFile {
-		Dora::OwnArray<uint8_t> buffer;
+		std::shared_ptr<uint8_t> buffer;
 		uint32_t bufferSize;
 	};
 
@@ -121,11 +121,10 @@ public:
 	FontManager(uint16_t _textureSideWidth);
 	~FontManager();
 
-	/// Load a TrueType font from a given buffer. The buffer is copied and
-	/// thus can be freed or reused after this call.
+	/// Retain the supplied storage until destroyTtf, including mapped files.
 	///
 	/// @return invalid handle if the loading fail
-	TrueTypeHandle createTtf(Dora::OwnArray<uint8_t>&& _buffer, uint32_t _size);
+	TrueTypeHandle createTtf(std::shared_ptr<uint8_t> _buffer, uint32_t _size);
 
 	/// Unload a TrueType font (free font memory) but keep loaded glyphs.
 	void destroyTtf(TrueTypeHandle _handle);
@@ -162,7 +161,7 @@ protected:
 
 private:
 
-	void init();
+	void initAtlas();
 	bool addBitmap(GlyphInfo& _glyphInfo, const uint8_t* _data);
 
 	Atlas* m_currentAtlas;
@@ -179,7 +178,7 @@ private:
 	// temporary buffer to raster glyph
 	Dora::OwnArray<uint8_t> m_buffer;
 
-	GlyphInfo m_fallbackGlyph;
+	GlyphInfo m_fallbackGlyph{};
 };
 
 } // namespace bgfx

@@ -12,6 +12,8 @@ import { TypedEmitter } from "./utils/typedEmitter";
 import { LogBuffer } from "./LogBuffer";
 import { isNativeIDE, runWithNativeIDE } from "./NativeIDERun";
 import { canonicalizeAuthPath, createAuthHeaders, signAuthPayload, authNonce } from "./AuthSignature";
+import type { CachedSnapshot, SnapshotPayload, TranspileTSVirtualFile } from "./CompilerSnapshot";
+export type { TypeScriptSnapshot, TranspileTSVirtualFile } from "./CompilerSnapshot";
 
 let authRequired = false;
 export const setAuthRequired = (required: boolean) => {
@@ -108,6 +110,7 @@ const enum WsEvent {
 	Log = "Log",
 	Profiler = "Profiler",
 	TranspileTS = "TranspileTS",
+	TranspileTSForClient = "TranspileTSForClient",
 	TranspileTSProbe = "TranspileTSProbe",
 	UpdateFile = "UpdateFile",
 	RefreshTree = "RefreshTree",
@@ -237,13 +240,6 @@ type TranspileTSQueueItem = {
 	id?: unknown;
 };
 
-export type TranspileTSVirtualFile = {
-	file: string;
-	content: string;
-	moduleName?: string;
-	sourcePath?: string;
-};
-
 const sendTranspileTSResponse = (item: TranspileTSQueueItem, response: WebSocketPayload) => {
 	if (item.id !== undefined) {
 		response.id = item.id;
@@ -252,22 +248,21 @@ const sendTranspileTSResponse = (item: TranspileTSQueueItem, response: WebSocket
 };
 
 type HttpTranspileRequest = { id: string; snapshotViaHttp: true; snapshotId?: string; file?: string };
-type CompilerJob = TranspileTSQueueItem & { success: true; packedFiles?: {
-	baseId?: string;
-	contents: string[] | Record<string, never>;
-	entries: (Omit<TranspileTSVirtualFile, "content"> & { index?: number; unchanged?: boolean })[];
-} };
-let compilerSnapshot: { id: string; job: TranspileTSQueueItem } | undefined;
+type CompilerJob = SnapshotPayload & { success: true; file: string; content: string };
+let compilerSnapshot: CachedSnapshot | undefined;
 
 const handleTranspileTS = async (request: TranspileTSQueueItem | HttpTranspileRequest) => {
+	const socket = webSocket;
 	let item: TranspileTSQueueItem | undefined;
 	try {
+		const { transpileTypescript, getDiagnosticMessage, unpackSnapshot } = await import('./TranspileTS');
+		if (socket !== webSocket) return;
 		if ("snapshotViaHttp" in request) {
 			const cached = compilerSnapshot;
 			const source = cached && cached.id === request.snapshotId
-				? cached.job.files?.find(entry => entry.file === request.file) : undefined;
+				? cached.snapshot.files.find(entry => entry.file === request.file) : undefined;
 			if (cached && source) {
-				item = { ...cached.job, file: source.file, content: source.content, id: request.id };
+				item = { ...cached.snapshot, file: source.file, content: source.content, id: request.id };
 			} else {
 				const response = await fetch(addr("/ts/compiler-job"), {
 					method: "POST",
@@ -278,27 +273,17 @@ const handleTranspileTS = async (request: TranspileTSQueueItem | HttpTranspileRe
 				if (!response.ok) throw new Error(`TypeScript snapshot download failed (HTTP ${response.status})`);
 				const job = await response.json() as CompilerJob | { success: false; message?: string };
 				if (!job.success) throw new Error(job.message || "TypeScript compiler job is unavailable");
-				const packed = job.packedFiles;
-				if (packed) {
-					const previous = new Map(packed.baseId && packed.baseId === cached?.id
-						? cached.job.files?.map(entry => [entry.file, entry.content]) : undefined);
-					const contents = packed.contents;
-					job.files = packed.entries.map(({ index, unchanged, ...entry }) => {
-						const content = unchanged ? previous.get(entry.file)
-							: index !== undefined && Array.isArray(contents) ? contents[index - 1] : undefined;
-						if (typeof content !== "string") throw new Error("Invalid TypeScript snapshot content index");
-						return { ...entry, content };
-					});
-					delete job.packedFiles;
+				if (socket !== webSocket) return;
+				const snapshot = unpackSnapshot(job, cached);
+				if (request.snapshotId && socket?.readyState === WEB_SOCKET_OPEN) {
+					compilerSnapshot = { id: request.snapshotId, snapshot };
 				}
-				if (request.snapshotId) compilerSnapshot = { id: request.snapshotId, job };
-				item = { ...job, id: request.id };
+				item = { ...snapshot, file: job.file, content: job.content, id: request.id };
 			}
 			sendWebSocketMessage({ name: "TranspileTSStarted", id: request.id });
 		} else {
 			item = request;
 		}
-		const { transpileTypescript, getDiagnosticMessage } = await import('./TranspileTS');
 		const { success, luaCode, diagnostics } = await transpileTypescript(
 			item.file,
 			item.content,
@@ -308,13 +293,17 @@ const handleTranspileTS = async (request: TranspileTSQueueItem | HttpTranspileRe
 			item.assetPath,
 			item.defaultLibFileName,
 		);
+		// Request IDs can start over when the engine restarts.
+		if (socket !== webSocket) return;
 		if (success) {
 			sendTranspileTSResponse(item, { name: WsEvent.TranspileTS, success, file: item.file, luaCode, message: "" });
 		} else {
 			const message = await getDiagnosticMessage(item.file, diagnostics);
+			if (socket !== webSocket) return;
 			sendTranspileTSResponse(item, { name: WsEvent.TranspileTS, success, file: item.file, luaCode: "", message });
 		}
 	} catch (err) {
+		if (socket !== webSocket) return;
 		const message = err instanceof Error ? err.message : String(err);
 		sendWebSocketMessage({ name: WsEvent.TranspileTS, id: request.id, success: false, failureKind: "tool", file: item?.file, message });
 	}
@@ -335,6 +324,7 @@ export function openWebSocket() {
 	let socket: WebSocket | undefined;
 	let connected = false;
 	stopWebSocket = () => {
+		compilerSnapshot = undefined;
 		disposed = true;
 		clearTimeout(retry);
 		if (socket) {
@@ -382,6 +372,8 @@ export function openWebSocket() {
 					} else {
 						return;
 					}
+					// A Blob can finish decoding after a reconnect.
+					if (disposed || this !== webSocket) return;
 					let result: any;
 					try {
 						result = JSON.parse(dataStr);
@@ -442,14 +434,23 @@ export function openWebSocket() {
 								try {
 									const { warmupTypescriptTranspiler } = await import('./TranspileTS');
 									await warmupTypescriptTranspiler();
-									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: true, httpSnapshot: true });
+									if (disposed || this !== webSocket) return;
+									// Reuse the page ID used for project imports. Only one IDE
+									// needs to download and compile a broadcast batch.
+									const selection = result.selectClient === true
+										? { compilerClient: importIDEClientId, snapshotId: compilerSnapshot?.id } : {};
+									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: true, httpSnapshot: true, ...selection });
 								} catch (error) {
+									if (disposed || this !== webSocket) return;
 									sendWebSocketMessage({ name: WsEvent.TranspileTSProbe, id: result.id, success: false,
 										message: error instanceof Error ? error.message : String(error) });
 								}
 								break;
 							}
+							case WsEvent.TranspileTSForClient:
 							case WsEvent.TranspileTS: {
+								if (result.legacyOnly === true) break;
+								if (result.name === WsEvent.TranspileTSForClient && result.target !== importIDEClientId) break;
 								if (result.snapshotViaHttp === true && typeof result.id === "string") {
 									void handleTranspileTS({
 										id: result.id, snapshotViaHttp: true,
@@ -493,6 +494,7 @@ export function openWebSocket() {
 					eventEmitter.emit(WsOpenEvent);
 				};
 				socket.onclose = () => {
+					compilerSnapshot = undefined;
 					if (connected) {
 						connected = false;
 						eventEmitter.emit(WsCloseEvent);
@@ -888,16 +890,20 @@ export const changeEngineSetting = (change: EngineSettingChange) =>
 export const engineLicenses = () =>
 	post<{success: true; licenses: string} | {success: false}>("/engine-settings/licenses");
 
-export type TypeScriptSnapshot = {
-	projectRoot: string;
-	projectScriptRoot?: string;
-	assetPath: string;
-	defaultLibFileName: string;
-	files: TranspileTSVirtualFile[];
+export const tsSnapshot = async (file: string) => {
+	const socket = webSocket;
+	const cached = compilerSnapshot;
+	const result = await post<({ success: true } & SnapshotPayload) | { success: false; message?: string }>(
+		"/ts/snapshot", { file, packed: true, previous: cached?.id },
+	);
+	if (!result.success) return result;
+	const { unpackSnapshot } = await import('./TranspileTS');
+	const snapshot = unpackSnapshot(result, cached);
+	if (result.snapshotId && socket === webSocket && socket?.readyState === WEB_SOCKET_OPEN) {
+		compilerSnapshot = { id: result.snapshotId, snapshot };
+	}
+	return { success: true as const, ...snapshot };
 };
-
-export const tsSnapshot = (file: string) =>
-	post<({ success: true } & TypeScriptSnapshot) | { success: false; message?: string }>("/ts/snapshot", { file });
 
 // Workspace
 

@@ -91,12 +91,12 @@ local record App
 	targetFPS: integer
 
 	-- Whether the game engine is limiting the frames per second.
-	-- Set `fpsLimited` to true, will make engine run in a busy loop to track the  precise frame time to switch to the next frame. And this behavior can lead to 100% CPU usage. This is usually common practice on Windows PCs for better CPU usage occupation. But it also results in extra heat and power consumption.
+	-- On native platforms the engine limits the frame rate to `targetFPS` by sleeping for most of the wait and briefly polling the clock. On the web, the browser schedules frames.
 	fpsLimited: boolean
 
 	-- Whether the game engine is currently idled.
-	-- Set `idled` to true, will make game logic thread use a sleep time and going idled for next frame to come. Due to the imprecision in sleep time. This idled state may cause game engine over slept for a few frames to lost.
-	-- `idled` state can reduce some CPU usage.
+	-- When enabled on native platforms, the logic thread sleeps between frames to reduce CPU use. Timer delays can cause missed frames.
+	-- On native platforms the launcher refreshes its Web IDE connection panel at up to 15 FPS after one second without requests. The classic project list uses the same limit after three seconds without interaction. Incoming requests wake the logic thread. Neither limit changes `targetFPS`.
 	idled: boolean
 
 	-- Whether the game engine is running in full screen mode.

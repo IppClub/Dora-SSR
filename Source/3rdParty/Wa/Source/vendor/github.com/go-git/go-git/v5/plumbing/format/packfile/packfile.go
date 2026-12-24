@@ -258,6 +258,12 @@ func (p *Packfile) getNextObject(h *ObjectHeader, hash plumbing.Hash) (plumbing.
 
 	p.offsetToType[h.Offset] = typ
 
+	// Stream ordinary blobs only. Keep the established delta decoder for
+	// backwards copies and chains of dependent objects.
+	threshold := p.largeObjectThreshold
+	if h.Type.IsDelta() {
+		threshold = 0
+	}
 	return NewFSObject(
 		hash,
 		typ,
@@ -267,7 +273,7 @@ func (p *Packfile) getNextObject(h *ObjectHeader, hash plumbing.Hash) (plumbing.
 		p.fs,
 		p.file.Name(),
 		p.deltaBaseCache,
-		p.largeObjectThreshold,
+		threshold,
 	), nil
 }
 

@@ -4232,6 +4232,28 @@ export default function PersistentDrawerLeft() {
 		};
 	}, [firstProjectTourCurrent, firstProjectTourOpen]);
 
+	const createWaProject = async (projectRoot: string) => {
+		const created = await Service.createWa({ path: projectRoot });
+		if (!created.success) {
+			throw new Error(created.message === "target project folder existed"
+				? t("alert.newTargetExisted") : created.message);
+		}
+		const entryFile = path.join(projectRoot, "src", "main.wa");
+		updateCachedFileSearch(entryFile, true);
+		updateCachedFileSearch(path.join(projectRoot, "wa.mod"), true);
+		// Project discovery needs init.wasm. Keep the sources editable if compilation fails.
+		setIsWaSaving(true);
+		try {
+			const result = await Service.buildWa({ path: entryFile });
+			if (!result.success) addAlert(result.message, "error", true);
+		} catch (error) {
+			addAlert(String(error), "error", true);
+		} finally {
+			setIsWaSaving(false);
+		}
+		return { entryFile, position: undefined };
+	};
+
 	const handleFilenameClose = (callbacks?: {
 		onCreated?: (openedFile: string) => void;
 		onFailed?: () => void;
@@ -4319,34 +4341,26 @@ export default function PersistentDrawerLeft() {
 				const dir = target.dir ?
 					target.key : path.dirname(target.key);
 				const { ext } = fileInfo;
-				const projectPath = path.join(dir, trimmedName);
-				if (ext === ".wa" && fileInfo.project) {
-					Service.createWa({ path: projectPath }).then((res) => {
-						if (!res.success) {
-							addAlert(t("alert.newFailed"), "error");
-							Service.command({ code: `Log "Error", "Failed to create Wa project, due to ${res.message}"`, log: false });
-						} else {
-							loadAssets().then(() => {
-								const target = path.join(projectPath, "src", "main.wa");
-								openFileInTab(target, "main.wa", false, undefined, false);
-								setIsWaSaving(true);
-								Service.buildWa({ path: target }).then((res) => {
-									if (!res.success) {
-										addAlert(res.message, "error", true);
-										Service.command({ code: `Log "Error", "${res.message.replace(/[\\"]/g, "\\$&")}"`, log: false });
-									}
-								}).finally(() => {
-									setIsWaSaving(false);
-								});
-							});
+				const folder = fileInfo.title === "file.newFolder";
+				if (fileInfo.project && (folder ? fileInfo.projectType === "Wa" : ext === ".wa")) {
+					const root = path.join(dir, trimmedName);
+					void createWaProject(root).then(async ({entryFile}) => {
+						await refreshTreeDirectory(dir, true);
+						await loadEntries(true);
+						if (!callbacks?.keepOpen) {
+							if (fileInfo.homeProject) await enterFileWorkspace(root, false);
+							if (!await openAgentSessionTab(root, true)) openFileInTab(entryFile, "main.wa", false);
 						}
+						callbacks?.onCreated?.(entryFile);
+					}).catch(error => {
+						addAlert(error instanceof Error ? error.message : t("alert.newFailed"), "error");
+						callbacks?.onFailed?.();
 					});
-					setFileInfo(null);
+					if (!callbacks?.keepOpen) setFileInfo(null);
 					return;
 				}
 				const newName = trimmedName + ext;
 				const newFile = path.join(dir, newName);
-				const folder = fileInfo.title === "file.newFolder";
 				const template = getNewFileTemplate(ext);
 				let { content } = template;
 				content = getGodotFileTemplate(ext, trimmedName, fileInfo.godotFileType) ?? content;
@@ -5359,12 +5373,14 @@ export default function PersistentDrawerLeft() {
 			false,
 		);
 		if (narrowLayout) setDrawerOpen(false);
-		setFirstProjectTourCurrent(FirstProjectTourStep.EditEntry);
+		setFirstProjectTourCurrent(firstProjectTourFile.endsWith(".wa")
+			? FirstProjectTourStep.RunProject : FirstProjectTourStep.EditEntry);
 	}, [firstProjectTourFile, narrowLayout, openFileInTab]);
 
 	const finishFirstProjectTourAtAgent = useCallback(() => {
 		if (firstProjectTourFile === null) return;
-		const projectPath = path.dirname(firstProjectTourFile);
+		const projectPath = firstProjectTourFile.endsWith(".wa")
+			? path.dirname(path.dirname(firstProjectTourFile)) : path.dirname(firstProjectTourFile);
 		const focusComposer = () => {
 			window.requestAnimationFrame(() => {
 				window.requestAnimationFrame(() => {
@@ -5861,7 +5877,7 @@ export default function PersistentDrawerLeft() {
 						{fileInfo?.homeProject && <Box hidden={fileInfo.templateOnly} width="100%"><ProjectCreationAgent
 							name={fileInfo.name} onConfigure={openLLMConfig} onCreating={setProjectCreationStarted}
 							onCreate={() => new Promise<string>((resolve, reject) => {
-								handleFilenameClose({keepOpen: true, onCreated: entry => resolve(path.dirname(entry)), onFailed: () => reject(new Error(t("alert.newFailed")))});
+								handleFilenameClose({keepOpen: true, onCreated: entry => resolve(fileInfo.projectType === "Wa" ? path.dirname(path.dirname(entry)) : path.dirname(entry)), onFailed: () => reject(new Error(t("alert.newFailed")))});
 							})}
 							onStart={async (root, prompt) => {
 								await enterFileWorkspace(root, false);

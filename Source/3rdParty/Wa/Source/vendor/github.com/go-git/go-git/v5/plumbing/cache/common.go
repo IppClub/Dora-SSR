@@ -11,7 +11,9 @@ const (
 
 type FileSize int64
 
-const DefaultMaxSize FileSize = 96 * MiByte
+// Dora embeds Git in the game process. Both the object and delta caches
+// have their own budget, in addition to the live worktree and renderer.
+const DefaultMaxSize FileSize = 16 * MiByte
 
 // Object is an interface to a object cache.
 type Object interface {

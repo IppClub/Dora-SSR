@@ -802,8 +802,7 @@ export allClear = ->
 	Director.clearColor = Color 0xff1a1a1a
 	teal.clear!
 	yue.clear!
-	-- Resetting View.scale can synchronously rebuild UI in AppChange("Size").
-	-- Capture the current tree after those callbacks, not before scene cleanup.
+	-- Capture the UI after View.scale has synchronously triggered AppChange("Size") rebuilds.
 	preserveSystemNode Director.systemUI
 	for _, item in pairs ubox!
 		if node := tolua.cast item, "Node"
@@ -817,6 +816,7 @@ export allClear = ->
 	setupEventHandlers!
 	Content.searchPaths = searchPaths
 	App.idled = true
+	App.fullScreen = config.fullScreen or false if isDesktop and not isInEntry
 
 clearTempFiles = ->
 	:writablePath = Content
@@ -945,15 +945,15 @@ setupEventHandlers = ->
 				config.locale = App.locale
 				updateLocale!
 				teal.clear true
-			when "FullScreen", "Size", "Position"
-				if isDesktop
+			when "FullScreen"
+				-- Game cleanup may restore the window while this listener is detached.
+				config.fullScreen = App.fullScreen if isDesktop and isInEntry
+			when "Size", "Position"
+				if isDesktop and not App.fullScreen and not config.fullScreen
 					switch settingName
-						when "FullScreen" then config.fullScreen = App.fullScreen
 						when "Position" then x: config.winX, y: config.winY = App.winPosition
 						when "Size"
-							:width, :height = App.winSize
-							config.winWidth = width
-							config.winHeight = height
+							width: config.winWidth, height: config.winHeight = App.winSize
 		\onAppWS (event) ->
 			if event.type == "Close"
 				if HttpServer.wsConnectionCount == 0
@@ -1612,6 +1612,24 @@ footerWindow = do
 entryWindow = do
 	const MaxWidth = 960
 
+	-- The classic launcher also draws the Web IDE pairing panel before a
+	-- connection. Back off only while the local view is stationary. Never
+	-- change the user's frame limit, or throttle the Go feed or a project.
+	checkIdle = if App.platform not in ["Web", "Emscripten"]
+		lastInput, lastPos, lastScroll = 0, nil, nil
+		->
+			now = App.runningTime
+			pos, scroll = ImGui.GetMousePos!, ImGui.GetScrollY!
+			pending = AuthSession.getPending!
+			if pos ~= lastPos or scroll ~= lastScroll or ImGui.IsAnyItemActive! or
+				ImGui.IsMouseDown(0) or ImGui.IsMouseDown(1) or ImGui.IsMouseDown(2) or
+				showStats or showConsole or building or testingThread or
+				(pending and os.time! < pending.expiresAt)
+				lastInput = now
+			lastPos, lastScroll = pos, scroll
+			if now - lastInput >= 3 and isInEntry and not mobileMode
+				emit "AppWebIDEIdle"
+
 	toolOpen = false
 	filterText = nil
 	allEntries.anyEntryMatched = false
@@ -1674,6 +1692,7 @@ entryWindow = do
 		zh = useChinese
 		:themeColor = App
 		if connected
+			emit "AppWebIDEIdle" if checkIdle
 			:width, :height = App.visualSize
 			SetNextWindowBgAlpha 0.5
 			SetNextWindowPos Vec2(width / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
@@ -1688,7 +1707,6 @@ entryWindow = do
 				Separator!
 			return
 		return unless showEntry
-
 		width: fullWidth, :height = App.visualSize
 		width = math.min MaxWidth, fullWidth
 		paddingX = math.max 10, fullWidth / 2 - width / 2 - 10
@@ -1890,6 +1908,7 @@ entryWindow = do
 			Columns 1, false
 			Dummy Vec2 100, 80
 			ScrollWhenDraggingOnVoid!
+			checkIdle! if checkIdle
 
 -- Keep the server and its dependencies in the same persistent module lifetime.
 -- Unloading Agent.Session while the server retains it creates two task registries:

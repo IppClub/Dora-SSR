@@ -567,6 +567,11 @@ namespace bgfx
 	extern bx::AllocatorI* g_allocator;
 	extern Caps g_caps;
 
+	inline bool streamTransientGlBuffers()
+	{
+		return RendererType::OpenGLES == g_caps.rendererType || RendererType::OpenGL == g_caps.rendererType;
+	}
+
 	struct ProfilerScope
 	{
 		ProfilerScope(const char* _name, uint32_t _abgr, const char* _filePath, uint16_t _line)
@@ -2171,7 +2176,9 @@ namespace bgfx
 
 			m_perfStats.viewStats = m_viewStats;
 
-			bx::memSet(&m_renderItemBind[0], 0, sizeof(m_renderItemBind));
+			// Encoders write the entire binding (including hash padding) on
+			// submission. Touching every unused slot here commits 12 MiB per frame.
+			bx::memSet(&m_renderItemBind[BGFX_CONFIG_MAX_DRAW_CALLS], 0, sizeof(RenderBind) );
 		}
 
 		~Frame()
@@ -3928,7 +3935,7 @@ namespace bgfx
 			return m_submit->getAvailTransientVertexBuffer(_num, _stride);
 		}
 
-		TransientIndexBuffer* createTransientIndexBuffer(uint32_t _size)
+		TransientIndexBuffer* createTransientIndexBuffer(uint32_t _size, bool _stream = false)
 		{
 			TransientIndexBuffer* tib = NULL;
 
@@ -3938,7 +3945,7 @@ namespace bgfx
 			{
 				CommandBuffer& cmdbuf = getCommandBuffer(CommandBuffer::CreateDynamicIndexBuffer);
 				cmdbuf.write(handle);
-				cmdbuf.write(_size);
+				cmdbuf.write(_stream ? 0u : _size);
 				uint16_t flags = BGFX_BUFFER_NONE;
 				cmdbuf.write(flags);
 
@@ -3983,7 +3990,7 @@ namespace bgfx
 			_tib->isIndex16  = isIndex16;
 		}
 
-		TransientVertexBuffer* createTransientVertexBuffer(uint32_t _size, const VertexLayout* _layout = NULL)
+		TransientVertexBuffer* createTransientVertexBuffer(uint32_t _size, const VertexLayout* _layout = NULL, bool _stream = false)
 		{
 			TransientVertexBuffer* tvb = NULL;
 
@@ -4005,7 +4012,7 @@ namespace bgfx
 
 				CommandBuffer& cmdbuf = getCommandBuffer(CommandBuffer::CreateDynamicVertexBuffer);
 				cmdbuf.write(handle);
-				cmdbuf.write(_size);
+				cmdbuf.write(_stream ? 0u : _size);
 				uint16_t flags = BGFX_BUFFER_NONE;
 				cmdbuf.write(flags);
 

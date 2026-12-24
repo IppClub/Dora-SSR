@@ -81,7 +81,11 @@ export function resolveDoraModule(
 }
 
 /** All reads are closed over a copied snapshot; there is no fallback provider. */
-export function createSnapshotProgram(ts: typeof TS, input: SnapshotProgramInput) {
+export function createSnapshotProgram(
+  ts: typeof TS,
+  input: SnapshotProgramInput,
+  declarations?: Map<string, WeakRef<TS.SourceFile>>,
+) {
   const root = normalizePath(input.projectRoot);
   if (!root || (!root.startsWith("/") && !/^[A-Za-z]:\//.test(root))) {
     throw new Error("projectRoot must be absolute");
@@ -129,7 +133,13 @@ export function createSnapshotProgram(ts: typeof TS, input: SnapshotProgramInput
     if (cached) return cached;
     const content = files.get(file);
     if (content === undefined) return undefined;
-    const source = ts.createSourceFile(file, content, ts.ScriptTarget.ESNext, false);
+    // A batch creates one program per entry point. Share only identical
+    // declaration syntax, never checked programs, resolutions or emitted files.
+    const reusable = declarations && file.endsWith(".d.ts") ? declarations : undefined;
+    const previous = reusable?.get(file)?.deref();
+    const source = previous?.text === content ? previous
+      : ts.createSourceFile(file, content, ts.ScriptTarget.ESNext, false);
+    if (reusable && previous !== source) reusable.set(file, new WeakRef(source));
     parsed.set(file, source);
     return source;
   };

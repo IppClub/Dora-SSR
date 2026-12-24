@@ -1101,7 +1101,7 @@ func execDiff(repoPath string, cmd gitCommand) (map[string]any, error) {
 	if !ok {
 		return map[string]any{"path": path, "staged": cmd.staged, "mode": "empty", "oldText": "", "newText": ""}, nil
 	}
-	var oldBytes, newBytes []byte
+	var oldBytes, newBytes diffPreview
 	if cmd.staged {
 		if fileStatus["staging"] == " " || fileStatus["staging"] == "" {
 			return map[string]any{"path": path, "staged": true, "mode": "empty", "oldText": "", "newText": ""}, nil
@@ -1110,7 +1110,7 @@ func execDiff(repoPath string, cmd gitCommand) (map[string]any, error) {
 		if err != nil && !errors.Is(err, plumbing.ErrReferenceNotFound) && !errors.Is(err, object.ErrFileNotFound) {
 			return nil, err
 		}
-		newBytes, err = readIndexFile(repo, path)
+		newBytes, err = readIndexPreview(repo, path)
 		if err != nil && !errors.Is(err, index.ErrEntryNotFound) {
 			return nil, err
 		}
@@ -1118,32 +1118,16 @@ func execDiff(repoPath string, cmd gitCommand) (map[string]any, error) {
 		if fileStatus["worktree"] == " " || fileStatus["worktree"] == "" {
 			return map[string]any{"path": path, "staged": false, "mode": "empty", "oldText": "", "newText": ""}, nil
 		}
-		oldBytes, err = readIndexFile(repo, path)
+		oldBytes, err = readIndexPreview(repo, path)
 		if err != nil && !errors.Is(err, index.ErrEntryNotFound) {
 			return nil, err
 		}
-		newBytes, err = os.ReadFile(filepath.Join(repoPath, filepath.Clean(path)))
+		newBytes, err = readWorktreePreview(filepath.Join(repoPath, filepath.Clean(path)))
 		if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
 	}
-	if isProbablyBinary(oldBytes) || isProbablyBinary(newBytes) {
-		return map[string]any{"path": path, "staged": cmd.staged, "mode": "binary", "binary": true, "oldSize": len(oldBytes), "newSize": len(newBytes)}, nil
-	}
-	if len(oldBytes)+len(newBytes) > maxPreviewDiffBytes {
-		return map[string]any{"path": path, "staged": cmd.staged, "mode": "large", "message": "File is too large to preview"}, nil
-	}
-	mode := "diff"
-	if string(oldBytes) == string(newBytes) {
-		mode = "empty"
-	}
-	return map[string]any{
-		"path":    path,
-		"staged":  cmd.staged,
-		"mode":    mode,
-		"oldText": string(oldBytes),
-		"newText": string(newBytes),
-	}, nil
+	return previewResult(map[string]any{"path": path, "staged": cmd.staged}, oldBytes, newBytes), nil
 }
 
 func execCommitFileDiff(repo *git.Repository, commitHash, path string) (map[string]any, error) {
@@ -1160,7 +1144,7 @@ func execCommitFileDiff(repo *git.Repository, commitHash, path string) (map[stri
 	if err != nil && err != io.EOF {
 		return nil, err
 	}
-	oldBytes := []byte{}
+	var oldBytes diffPreview
 	if parent != nil {
 		oldBytes, err = readCommitFile(parent, path)
 		if err != nil && !errors.Is(err, object.ErrFileNotFound) {
@@ -1171,23 +1155,7 @@ func execCommitFileDiff(repo *git.Repository, commitHash, path string) (map[stri
 	if err != nil && !errors.Is(err, object.ErrFileNotFound) {
 		return nil, err
 	}
-	if isProbablyBinary(oldBytes) || isProbablyBinary(newBytes) {
-		return map[string]any{"path": path, "commit": commitHash, "mode": "binary", "binary": true, "oldSize": len(oldBytes), "newSize": len(newBytes)}, nil
-	}
-	if len(oldBytes)+len(newBytes) > maxPreviewDiffBytes {
-		return map[string]any{"path": path, "commit": commitHash, "mode": "large", "message": "File is too large to preview"}, nil
-	}
-	mode := "diff"
-	if string(oldBytes) == string(newBytes) {
-		mode = "empty"
-	}
-	return map[string]any{
-		"path":    path,
-		"commit":  commitHash,
-		"mode":    mode,
-		"oldText": string(oldBytes),
-		"newText": string(newBytes),
-	}, nil
+	return previewResult(map[string]any{"path": path, "commit": commitHash}, oldBytes, newBytes), nil
 }
 
 func execAdd(repoPath string, cmd gitCommand) (map[string]any, error) {
@@ -2363,41 +2331,32 @@ func statusForPath(files any, path string) (map[string]string, bool) {
 	return nil, false
 }
 
-func readHeadFile(repo *git.Repository, path string) ([]byte, error) {
+func readHeadFile(repo *git.Repository, path string) (diffPreview, error) {
 	head, err := repo.Head()
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
 	commit, err := repo.CommitObject(head.Hash())
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
+	return readCommitFile(commit, path)
+}
+
+func readCommitFile(commit *object.Commit, path string) (diffPreview, error) {
 	file, err := commit.File(path)
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
 	reader, err := file.Reader()
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
 	defer reader.Close()
-	return io.ReadAll(reader)
+	return readPreview(reader)
 }
 
-func readCommitFile(commit *object.Commit, path string) ([]byte, error) {
-	file, err := commit.File(path)
-	if err != nil {
-		return nil, err
-	}
-	reader, err := file.Reader()
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-	return io.ReadAll(reader)
-}
-
-func readIndexFile(repo *git.Repository, path string) ([]byte, error) {
+func indexBlob(repo *git.Repository, path string) (*object.Blob, error) {
 	idx, err := repo.Storer.Index()
 	if err != nil {
 		return nil, err
@@ -2406,35 +2365,29 @@ func readIndexFile(repo *git.Repository, path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	blob, err := object.GetBlob(repo.Storer, entry.Hash)
+	return object.GetBlob(repo.Storer, entry.Hash)
+}
+
+func readIndexPreview(repo *git.Repository, path string) (diffPreview, error) {
+	blob, err := indexBlob(repo, path)
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
 	reader, err := blob.Reader()
 	if err != nil {
-		return nil, err
+		return diffPreview{}, err
 	}
 	defer reader.Close()
-	return io.ReadAll(reader)
+	return readPreview(reader)
 }
 
-func isProbablyBinary(data []byte) bool {
-	if len(data) == 0 {
-		return false
+func readWorktreePreview(path string) (diffPreview, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return diffPreview{}, err
 	}
-	if bytesContainNUL(data) {
-		return true
-	}
-	return !utf8.Valid(data)
-}
-
-func bytesContainNUL(data []byte) bool {
-	for _, b := range data {
-		if b == 0 {
-			return true
-		}
-	}
-	return false
+	defer f.Close()
+	return readPreview(f)
 }
 
 func restoreWorktreePath(repoPath string, tree *object.Tree, path string) error {

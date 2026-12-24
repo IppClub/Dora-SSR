@@ -96,6 +96,7 @@
 		"test:agent-vision-contract": "xmake test-suite -P ../.. --suite=web-ide --case=test-agent-vision-contract",
 		"test:agent-virtual-log": "xmake test-suite -P ../.. --suite=web-ide --case=test-agent-virtual-log",
 		"test:transpile-protocol": "xmake test-suite -P ../.. --suite=web-ide --case=test-transpile-protocol",
+		"verify:compiler-snapshot": "node scripts/verify-compiler-snapshot.mjs && node scripts/verify-compiler-connection.mjs",
 		"test:tstl-truthiness": "xmake test-suite -P ../.. --suite=web-ide --case=test-tstl-truthiness",
 		"test:entry-list-cache": "xmake test-suite -P ../.. --suite=web-ide --case=test-entry-list-cache",
 		"test:entry-writable-path": "xmake test-suite -P ../.. --suite=web-ide --case=test-entry-writable-path",

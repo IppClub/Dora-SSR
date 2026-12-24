@@ -772,8 +772,18 @@ void Label::render() {
 			// Keep the outline inside the supported range and its lower threshold.
 			// Otherwise the outline can cover the whole glyph quad.
 			float outlineWidth = std::min(_outlineWidth, std::max(0.0f, smoothing.x - MinSDFSmoothingGap));
-			passes.front()->set("u_smooth"sv, smoothing.x, smoothing.y, outlineWidth, 0.0f);
-			passes.front()->set("u_outlineColor"sv, _outlineColor);
+			auto pass = passes.front().get();
+			const Vec4 smooth{smoothing.x, smoothing.y, outlineWidth, 0.0f};
+			const Vec4 outlineColor = _outlineColor.toVec4();
+			auto oldSmooth = pass->get("u_smooth"sv);
+			auto oldColor = pass->get("u_outlineColor"sv);
+			// Sprite batches read shared pass uniforms at submission, not when vertices are queued.
+			if (!oldSmooth || oldSmooth->asVal<Vec4>() != smooth
+				|| !oldColor || oldColor->asVal<Vec4>() != outlineColor) {
+				SharedSpriteRenderer.render();
+				pass->set("u_smooth"sv, smooth);
+				pass->set("u_outlineColor"sv, outlineColor);
+			}
 		}
 	}
 

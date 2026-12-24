@@ -1188,6 +1188,13 @@ void Director::cleanup() {
 	}
 	_nvgDirty = false;
 	_camStack->clear();
+#if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
+	// The IDE skips ordinary draws while covering the window. Present the
+	// cleared scene once so an early /ide/hide cannot reveal the old game.
+	if (!_stoped && SharedApplication.isIDEWebViewVisible()) {
+		_ideGameFrames = std::max(_ideGameFrames, 1);
+	}
+#endif
 }
 
 void Director::clearSystemUI() {

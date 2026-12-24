@@ -1337,6 +1337,15 @@ namespace bgfx { namespace gl
 		HashMap m_hashMap;
 	};
 
+	// Transient submissions replace the whole store, even when the number
+	// of vertices/indices changes. Keep the GL name and upload just this frame.
+	inline void streamTransientBuffer(GLenum _target, GLuint _id, uint32_t _size, void* _data)
+	{
+		GL_CHECK(glBindBuffer(_target, _id) );
+		GL_CHECK(glBufferData(_target, _size, _data, GL_STREAM_DRAW) );
+		GL_CHECK(glBindBuffer(_target, 0) );
+	}
+
 	struct IndexBufferGL
 	{
 		void create(uint32_t _size, void* _data, uint16_t _flags)
@@ -1358,6 +1367,13 @@ namespace bgfx { namespace gl
 		void update(uint32_t _offset, uint32_t _size, void* _data, bool _discard = false)
 		{
 			BX_ASSERT(0 != m_id, "Updating invalid index buffer.");
+
+			if (_discard && 0 == _offset && streamTransientGlBuffers() )
+			{
+				streamTransientBuffer(GL_ELEMENT_ARRAY_BUFFER, m_id, _size, _data);
+				m_size = _size;
+				return;
+			}
 
 			if (_discard)
 			{
@@ -1406,6 +1422,13 @@ namespace bgfx { namespace gl
 		void update(uint32_t _offset, uint32_t _size, void* _data, bool _discard = false)
 		{
 			BX_ASSERT(0 != m_id, "Updating invalid vertex buffer.");
+
+			if (_discard && 0 == _offset && streamTransientGlBuffers() )
+			{
+				streamTransientBuffer(m_target, m_id, _size, _data);
+				m_size = _size;
+				return;
+			}
 
 			if (_discard)
 			{

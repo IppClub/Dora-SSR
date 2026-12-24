@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -208,8 +209,26 @@ func Dispose(id int64) bool {
 
 func worker() {
 	for j := range queue {
-		runJob(j)
+		// Git shares the Go heap with Wa. Only force a collection when a
+		// transfer grew the resident heap substantially, never on every poll
+		// or small status request. Run after the transfer stack unwinds.
+		switch j.kind {
+		case "clone", "pull", "fetch", "push":
+			before := retainedHeap()
+			runJob(j)
+			if retainedHeap() > before+32<<20 {
+				debug.FreeOSMemory()
+			}
+		default:
+			runJob(j)
+		}
 	}
+}
+
+func retainedHeap() uint64 {
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return stats.HeapSys - stats.HeapReleased
 }
 
 func runJob(j *job) {

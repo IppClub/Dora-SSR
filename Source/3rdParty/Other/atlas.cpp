@@ -264,9 +264,6 @@ Atlas::Atlas(uint16_t _textureSize, Type type, bool antiAlias, uint16_t _maxRegi
 	m_packer->init(_textureSize, _textureSize);
 
 	m_regions = new AtlasRegion[_maxRegionsCount];
-	uint32_t bytes = m_type == Gray ? 1 : 4;
-	m_textureBuffer = new uint8_t[ _textureSize * _textureSize * bytes ];
-	bx::memSet(m_textureBuffer, 0, _textureSize * _textureSize * bytes);
 
 	// Glyph coverage lives in red; R8 is native on modern graphics backends.
 	bgfx::TextureFormat::Enum format = m_type == Gray ? bgfx::TextureFormat::R8 : bgfx::TextureFormat::RGBA8;
@@ -298,7 +295,6 @@ Atlas::~Atlas()
 {
 	delete m_packer;
 	delete [] m_regions;
-	delete [] m_textureBuffer;
 }
 
 void Atlas::init()

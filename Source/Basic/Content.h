@@ -84,6 +84,8 @@ public:
 	// Open an ordinary file resolved through Content. The caller owns the
 	// handle. ZIP and APK entries must use the packaged asset readers.
 	SDL_IOStream* openReadFile(String filename);
+	// Only ordinary, read-only installation paths qualify for direct use.
+	static bool isInstalledAsset(const std::string& path, bool directory);
 
 protected:
 	Content();

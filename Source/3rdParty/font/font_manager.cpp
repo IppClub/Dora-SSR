@@ -241,12 +241,11 @@ struct FontManager::CachedFont {
 FontManager::FontManager(uint16_t _textureSideWidth)
 	: m_currentAtlas(nullptr)
 	, m_textureWidth(_textureSideWidth) {
-	init();
-}
-
-void FontManager::init() {
 	m_cachedFiles = NewArray<CachedFile>(MAX_OPENED_FILES);
 	m_cachedFonts = NewArray<CachedFont>(MAX_OPENED_FONT);
+}
+
+void FontManager::initAtlas() {
 	const int bufferSize = MAX_FONT_BUFFER_SIZE + MAX_SDF_FONT_BUFFER_PADDING;
 	m_buffer = NewArray<uint8_t>(bufferSize * bufferSize);
 	auto atlas = New<Atlas>(m_textureWidth, Atlas::Gray, true);
@@ -268,7 +267,7 @@ FontManager::~FontManager() {
 	assert(m_filesHandles.getNumHandles() == 0); // All the font files must be destroyed before destroying the manager
 }
 
-TrueTypeHandle FontManager::createTtf(Dora::OwnArray<uint8_t>&& _buffer, uint32_t _size) {
+TrueTypeHandle FontManager::createTtf(std::shared_ptr<uint8_t> _buffer, uint32_t _size) {
 	uint16_t id = m_filesHandles.alloc();
 	AssertUnless(id != bx::kInvalidHandle, "Invalid handle used");
 	m_cachedFiles.get()[id].buffer = std::move(_buffer);
@@ -282,7 +281,6 @@ void FontManager::destroyTtf(TrueTypeHandle _handle) {
 	AssertUnless(bgfx::isValid(_handle), "Invalid handle used");
 	m_cachedFiles.get()[_handle.idx].buffer = nullptr;
 	m_cachedFiles.get()[_handle.idx].bufferSize = 0;
-	m_cachedFiles.get()[_handle.idx].buffer = nullptr;
 	m_filesHandles.free(_handle.idx);
 }
 
@@ -353,6 +351,8 @@ bool FontManager::preloadGlyph(FontHandle _handle, CodePoint _codePoint) {
 		return true;
 	}
 	if (nullptr != font.trueTypeFont) {
+		// ImGui uses the TTF bytes directly and has its own atlas.
+		if (!m_currentAtlas) initAtlas();
 		GlyphInfo glyphInfo;
 		if (!font.trueTypeFont->bakeGlyphAlpha(_codePoint, glyphInfo, m_buffer.get())) {
 			return false;

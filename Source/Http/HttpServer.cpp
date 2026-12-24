@@ -1079,9 +1079,9 @@ static bool accepts_gzip(const HttpServer::Request& request) {
 	return header && accepts_gzip_header({header->rawData(), header->size()});
 }
 
-static std::optional<std::string> gzip_compress(std::string_view content) {
+static std::optional<std::string> gzip_compress(std::string_view content, int level = Z_DEFAULT_COMPRESSION) {
 	z_stream stream{};
-	if (deflateInit2(&stream, Z_DEFAULT_COMPRESSION, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) return std::nullopt;
+	if (deflateInit2(&stream, level, Z_DEFLATED, MAX_WBITS + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) return std::nullopt;
 	std::string compressed;
 	compressed.reserve(content.size() / 2);
 	std::array<unsigned char, 64 * 1024> buffer{};
@@ -1181,7 +1181,11 @@ static DynamicResponseContent prepare_dynamic_response(HttpServer::Response&& re
 	DynamicResponseContent result{std::move(response)};
 	result.varyAcceptEncoding = is_compressible_content_type(result.response.contentType);
 	if (gzipAccepted && result.varyAcceptEncoding && result.response.content.size() >= DynamicResponseCompressionThreshold) {
-		if (auto compressed = gzip_compress(result.response.content); compressed && compressed->size() < result.response.content.size()) {
+		int level = Z_DEFAULT_COMPRESSION;
+		// Large IDE snapshots spend a significant part of the first build
+		// in deflate. Level 5 keeps nearly the same size with fewer searches.
+		if (result.response.contentType == "application/json" && result.response.content.size() >= 1024 * 1024) level = 5;
+		if (auto compressed = gzip_compress(result.response.content, level); compressed && compressed->size() < result.response.content.size()) {
 			result.response.content = std::move(*compressed);
 			result.gzipEncoded = true;
 		}

@@ -9,7 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 import { styled, ThemeProvider } from '@mui/material/styles';
 import { Divider } from '@mui/material';
 import Stack from '@mui/system/Stack';
-import { theme, Color } from './Theme';
+import { theme, Color, appBarHeight } from './Theme';
 
 export const Separator = () => <Divider style={{ backgroundColor: Color.Line }} />;
 
@@ -61,7 +61,7 @@ export const DrawerHeader = styled('div')(({ theme }) => ({
 	display: 'flex',
 	alignItems: 'center',
 	padding: theme.spacing(0),
-	minHeight: 48,
+	minHeight: appBarHeight,
 	justifyContent: 'flex-end',
 }));
 

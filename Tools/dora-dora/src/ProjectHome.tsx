@@ -40,6 +40,7 @@ interface ProjectHomeProps extends Omit<HomeNavigationProps, 'active'> {
 }
 
 const templateArt: Record<FolderProjectType, [string, string, string]> = {
+	Wa: ['Wa', '#79beff', tsArt],
 	TypeScript: ['TS', '#79beff', tsArt],
 	TSX: ['<>', '#72e1ec', tsxArt],
 	Teal: ['Tl', '#52dbb0', tealArt],

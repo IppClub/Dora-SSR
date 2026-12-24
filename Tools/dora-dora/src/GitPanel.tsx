@@ -1,5 +1,5 @@
 import React from 'react';
-import Autocomplete from '@mui/material/Autocomplete';
+import Autocomplete, { createFilterOptions } from '@mui/material/Autocomplete';
 import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import Checkbox from '@mui/material/Checkbox';
@@ -145,6 +145,20 @@ interface GitDiffPreviewState {
 }
 
 const terminalStates = new Set<Service.GitJobState>(["done", "error", "canceled"]);
+
+const gitHostPresets = [
+	{ host: "atomgit.com", label: "AtomGit" },
+	{ host: "github.com", label: "GitHub" },
+	{ host: "gitee.com", label: "Gitee" },
+	{ host: "gitlab.com", label: "GitLab" },
+	{ host: "bitbucket.org", label: "Bitbucket" },
+	{ host: "codeberg.org", label: "Codeberg" },
+	{ host: "dev.azure.com", label: "Azure DevOps" },
+];
+const filterGitHosts = createFilterOptions<typeof gitHostPresets[number]>({
+	stringify: option => `${option.label} ${option.host}`,
+});
+const gitHostPreset = (host: string) => gitHostPresets.find(option => option.host === host.trim().toLowerCase());
 
 const panelBorder = Color.Line;
 const panelBg = Color.BackgroundDark;
@@ -722,6 +736,7 @@ export default function GitPanel(props: GitPanelProps) {
 	const [settingsTab, setSettingsTab] = React.useState<"profile" | "credentials">("profile");
 	const [profile, setProfile] = React.useState<Service.GitProfile>({ name: "", email: "" });
 	const [credentials, setCredentials] = React.useState<Service.GitCredentialMeta[]>([]);
+	const [filterHosts, setFilterHosts] = React.useState(false);
 	const [credentialForm, setCredentialForm] = React.useState({ host: "", label: "", type: "token" as "basic" | "token", username: "", secret: "" });
 	const [pendingCredential, setPendingCredential] = React.useState<PendingCredentialSelection | null>(null);
 	const [moreAnchor, setMoreAnchor] = React.useState<{ section: ChangeSection; anchor: HTMLElement } | null>(null);
@@ -1530,6 +1545,16 @@ export default function GitPanel(props: GitPanelProps) {
 		const res = await Service.gitProfileSave(profile);
 		showAlert(res.success ? t("git.profileSaved") : (res.message ?? t("git.failedSaveProfile")), res.success ? "success" : "error");
 	}, [profile, showAlert, t]);
+
+	const updateCredentialHost = (host: string) => {
+		setCredentialForm(prev => ({
+			...prev,
+			host,
+			label: !prev.label || prev.label === gitHostPreset(prev.host)?.label
+				? gitHostPreset(host)?.label ?? ""
+				: prev.label,
+		}));
+	};
 
 	const saveCredential = React.useCallback(async () => {
 		const res = await Service.gitAuthSave({
@@ -2541,14 +2566,33 @@ export default function GitPanel(props: GitPanelProps) {
 									<IconButton size="small" sx={iconButtonSx} onClick={async () => { await Service.gitAuthDelete({ id: item.id }); await loadSettings(); }}><DeleteIcon fontSize="small" /></IconButton>
 								</Stack>
 							))}
-							<Stack direction="row" spacing={1}>
-								<TextField
+							<Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
+								<Autocomplete
+									freeSolo
+									openOnFocus
+									forcePopupIcon
 									size="small"
-									label={t("git.host")}
-									placeholder="github.com"
-									value={credentialForm.host}
-									onChange={(event) => setCredentialForm(prev => ({ ...prev, host: event.target.value }))}
-									sx={{ flex: 1 }}
+									options={gitHostPresets}
+									filterOptions={filterHosts ? filterGitHosts : options => options}
+									onClose={() => setFilterHosts(false)}
+									getOptionLabel={option => typeof option === "string" ? option : option.host}
+									value={gitHostPreset(credentialForm.host) ?? null}
+									inputValue={credentialForm.host}
+									onInputChange={(_, host, reason) => {
+										if (reason === "reset") return;
+										setFilterHosts(reason === "input");
+										updateCredentialHost(host);
+									}}
+									renderOption={({ key, ...props }, option) => (
+										<li key={key} {...props}>
+											<Box sx={{ display: "flex", width: "100%", flexWrap: "wrap", justifyContent: "space-between", columnGap: 1 }}>
+												<Typography variant="body2">{option.label}</Typography>
+												<Typography variant="body2" sx={{ color: mutedText }}>{option.host}</Typography>
+											</Box>
+										</li>
+									)}
+									renderInput={params => <TextField {...params} label={t("git.host")} placeholder="github.com" />}
+									sx={{ flex: 1, minWidth: 0 }}
 								/>
 								<TextField size="small" label={t("git.label")} value={credentialForm.label} onChange={(event) => setCredentialForm(prev => ({ ...prev, label: event.target.value }))} sx={{ flex: 1 }} />
 							</Stack>
