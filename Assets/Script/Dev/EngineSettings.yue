@@ -6,6 +6,7 @@ export register = (AgentStorage) ->
 
 	do
 		renderer = App.platform == "Windows" and package and package.loaded["dora.windows_renderer"]
+		renderer = nil if renderer and not renderer!
 		isDesktop = App.platform in ["Windows", "macOS", "Linux"]
 		isEmbeddedDesktop = (body) -> isDesktop and body.embedded == true
 		windowPresets = {

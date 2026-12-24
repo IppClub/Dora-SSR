@@ -466,6 +466,19 @@ static int dora_read_compiler_files(lua_State* L) {
 	return 1;
 }
 
+// Keep the native compiler inventory stable. Only dual-backend Windows builds return a preference.
+static int dora_windows_renderer(lua_State* state) {
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+	lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::startupPreference));
+	lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
+	lua_pushstring(state, activeGodotRenderingMethod());
+	return 3;
+#else
+	DORA_UNUSED_PARAM(state);
+	return 0;
+#endif
+}
+
 static int dora_new_game_id(lua_State* L) {
 	try {
 		std::random_device random;
@@ -610,15 +623,8 @@ static int dora_open_bit32(lua_State* L) {
 static int dora_register_builtin_modules(lua_State* L) {
 #if !BX_PLATFORM_EMSCRIPTEN
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-	lua_pushcfunction(L, [](lua_State* state) {
-		lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::startupPreference));
-		lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
-		lua_pushstring(state, activeGodotRenderingMethod());
-		return 3;
-	});
+	lua_pushcfunction(L, dora_windows_renderer);
 	lua_setfield(L, -2, "dora.windows_renderer");
-#endif
 	lua_pushcfunction(L, dora_new_game_id);
 	lua_setfield(L, -2, "dora.new_game_id");
 	lua_pushcfunction(L, dora_read_compiler_files);

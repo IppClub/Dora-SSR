@@ -102,6 +102,7 @@ config = Config(
 config\load!
 
 windowsRenderer = App.platform == "Windows" and package.loaded["dora.windows_renderer"]
+windowsRenderer = nil if windowsRenderer and not windowsRenderer!
 if windowsRenderer
 	unless config.windowsRenderer in ["auto", "d3d12", "opengl"]
 		config.windowsRenderer = windowsRenderer!
@@ -1124,7 +1125,7 @@ Director.clearColor = Color 0xff1a1a1a
 descColor = Color 0xffa1a1a1
 
 -- Scope UI bindings locally to leave room in the bootstrap local budget.
-extraOperations = do
+extraOperations = (->
 	local BeginDisabled, BeginPopup, BeginPopupModal = ImGui.BeginDisabled, ImGui.BeginPopup, ImGui.BeginPopupModal
 	local BeginTooltip, Button, Checkbox = ImGui.BeginTooltip, ImGui.Button, ImGui.Checkbox
 	local CloseCurrentPopup, IsItemHovered, OpenPopup = ImGui.CloseCurrentPopup, ImGui.IsItemHovered, ImGui.OpenPopup
@@ -1318,6 +1319,7 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 					enterDemoEntry entry
 					sleep 2
 					print "Stop #{entry.entryName}"
+)!
 
 icon = Path Content.assetPath, "Script", "Dev", "icon_s.png"
 iconTex = nil

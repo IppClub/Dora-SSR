@@ -1,7 +1,7 @@
 -- Run with Lua 5.4 from the repository root.
 local actual
 local config = {windowsRenderer = "auto", godotRenderingMethod = "auto"}
-local function settings(platform)
+local function settings(platform, singleBackend)
     local routes = {}
     Dora = setmetatable({
         App = {platform = platform, visualSize = {width = 960, height = 640}},
@@ -15,6 +15,7 @@ local function settings(platform)
             return {getConfig = function() return config end}
         end,
         package = {loaded = {["dora.windows_renderer"] = function()
+            if singleBackend then return end
             return "auto", "Direct3D 12", actual
         end}}
     }, {__index = _G})
@@ -42,8 +43,8 @@ for _, method in ipairs({"mobile", "forward_plus", "gl_compatibility", "auto"}) 
     local state = win("read", nil, true).window
     assert(state.godotRenderingMethod == method and state.activeGodotRenderingMethod == actual)
 end
-for _, platform in ipairs({"macOS", "Linux", "Emscripten", "Android", "iOS"}) do
-    local other = settings(platform)
+for _, platform in ipairs({"Windows", "macOS", "Linux", "Emscripten", "Android", "iOS"}) do
+    local other = settings(platform, platform == "Windows")
     assert(not other("renderer", "auto", true).success)
     assert(not other("godotRenderingMethod", "mobile", true).success)
     local state = other("read", nil, true).window
