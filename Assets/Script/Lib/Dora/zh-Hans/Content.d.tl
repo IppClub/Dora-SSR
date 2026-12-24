@@ -1,4 +1,5 @@
 -- 用于管理资源文件的搜索、加载和执行其它与资源文件相关的操作的单例类。
+-- 相对文件名依次在搜索路径、`assetPath` 和 `writablePath` 中查找。用 `save` 保存后，可以用同一相对文件名调用 `exist`、`load` 和 `remove`。Lua 的 `require` 不会自动搜索 `writablePath`。
 -- @usage
 -- local Content = require("Content")
 -- local text = Content:load("filename.txt")

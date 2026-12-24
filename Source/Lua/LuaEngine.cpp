@@ -729,14 +729,11 @@ static int dora_web_load_file(lua_State* L, String filename) {
 	} else if (extension != "lua") {
 		return luaL_error(L, "Web minimal profile only loads Lua modules: %s", targetFile.c_str());
 	}
-	auto fullPath = SharedContent.getFullPath(targetFile);
-	if (!SharedContent.exist(fullPath)) {
-		const auto builtinPath = SharedContent.getFullPath("/builtin/Script/Lib/"s + targetFile);
-		if (SharedContent.exist(builtinPath)) {
-			fullPath = builtinPath;
-		}
+	auto fullPath = SharedContent.getModulePath(targetFile);
+	if (fullPath.empty()) {
+		fullPath = SharedContent.getModulePath("/builtin/Script/Lib/"s + targetFile);
 	}
-	if (fullPath.empty() || !SharedContent.exist(fullPath)) {
+	if (fullPath.empty()) {
 		auto message = "no file '"s + targetFile + '\'';
 		lua_pushlstring(L, message.c_str(), message.size());
 		return 1;
@@ -792,8 +789,8 @@ static int dora_load_file(lua_State* L, String filename, String moduleName = nul
 	if (extension.empty() && targetFile.back() != '.') {
 		std::string fullPath;
 		for (auto ext : {"lua"s, "xml"s, "tl"s, "wasm"s}) {
-			fullPath = SharedContent.getFullPath(targetFile + '.' + ext);
-			if (SharedContent.exist(fullPath)) {
+			fullPath = SharedContent.getModulePath(targetFile + '.' + ext);
+			if (!fullPath.empty()) {
 				targetFile = fullPath;
 				extension = ext;
 				break;
@@ -816,7 +813,7 @@ static int dora_load_file(lua_State* L, String filename, String moduleName = nul
 			lua_pushlstring(L, msg.c_str(), msg.size());
 			return 1;
 		}
-	} else if (!SharedContent.exist(targetFile)) {
+	} else if (auto resolved = SharedContent.getModulePath(targetFile); resolved.empty()) {
 		std::stringstream ss;
 		auto triedPaths = SharedContent.getFullPathsToTry(targetFile);
 		for (auto it = triedPaths.begin(); it != triedPaths.end(); ++it) {
@@ -826,6 +823,8 @@ static int dora_load_file(lua_State* L, String filename, String moduleName = nul
 		auto msg = ss.str();
 		lua_pushlstring(L, msg.c_str(), msg.size());
 		return 1;
+	} else {
+		targetFile = std::move(resolved);
 	}
 
 	const char* codeBuffer = nullptr;
@@ -1275,7 +1274,7 @@ static int dora_get_teal_signature_async(lua_State* L) {
 static int dora_file_exist(lua_State* L) {
 	size_t size = 0;
 	auto str = luaL_checklstring(L, 1, &size);
-	lua_pushboolean(L, SharedContent.exist({str, size}) ? 1 : 0);
+	lua_pushboolean(L, !SharedContent.getModulePath({str, size}).empty() ? 1 : 0);
 	return 1;
 }
 

@@ -1042,7 +1042,7 @@ static bool isRelativePathWithin(const fs::path& relativePath) {
 	return first != relativePath.end() && *first != fs::path("..");
 }
 
-Content::SearchedPath Content::getFullPathAndPackage(String filename) {
+Content::SearchedPath Content::getFullPathAndPackage(String filename, bool includeWritable) {
 	AssertIf(filename.empty(), "invalid filename for full path.");
 
 	Slice targetFile = filename;
@@ -1104,7 +1104,19 @@ Content::SearchedPath Content::getFullPathAndPackage(String filename) {
 		return {fullPath, nullptr, Slice::Empty};
 	}
 
+	// Never cache user data in the resource cache shared with module lookup.
+	if (includeWritable && !_writablePath.empty() && !fName.has_root_path()
+		&& fName != "." && isRelativePathWithin(fName)) {
+		fullPath = (fs::path(_writablePath) / fName).string();
+		if (Content::isFileExist(fullPath)) return {fullPath, nullptr, Slice::Empty};
+	}
 	return {Slice::Empty, nullptr, Slice::Empty};
+}
+
+std::string Content::getModulePath(String filename) {
+	auto result = getFullPathAndPackage(filename, false);
+	if (result.zipFile || (!result.fullPath.empty() && isFileExist(result.fullPath))) return result.fullPath;
+	return {};
 }
 
 std::string Content::getFullPath(String filename) {
@@ -1114,7 +1126,7 @@ std::string Content::getFullPath(String filename) {
 
 std::string Content::getFullPathForWriting(String filename) {
 	if (filename.empty()) return {};
-	auto result = getFullPathAndPackage(filename);
+	auto result = getFullPathAndPackage(filename, false);
 	if (result.zipFile) {
 		Error("can not write to \"{}\" in a zip package", filename.toString());
 		return {};

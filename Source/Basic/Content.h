@@ -33,6 +33,8 @@ public:
 	};
 	std::optional<FileAttr> getAttr(String filename);
 	std::string getFullPath(String filename);
+	// Module lookup must not implicitly search user data.
+	std::string getModulePath(String filename);
 	// Resolve a write target, falling back to WritablePath; ZIP entries are read-only.
 	std::string getFullPathForWriting(String filename);
 	std::list<std::string> getFullPathsToTry(String filename);
@@ -103,7 +105,7 @@ protected:
 		ZipFile* zipFile;
 		std::string zipRelativePath;
 	};
-	SearchedPath getFullPathAndPackage(String filename);
+	SearchedPath getFullPathAndPackage(String filename, bool includeWritable = true);
 
 private:
 	const std::string _appPath;
