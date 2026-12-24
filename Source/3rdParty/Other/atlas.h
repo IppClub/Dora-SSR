@@ -91,12 +91,6 @@ public:
 		return m_textureSize * m_textureSize * bytes;
 	}
 
-	/// retrieve the mirrored texture buffer (to serialize it)
-	const uint8_t* getTextureBuffer() const
-	{
-		return m_textureBuffer;
-	}
-
 private:
 	void init();
 
@@ -104,7 +98,6 @@ private:
 	Type m_type;
 
 	AtlasRegion* m_regions;
-	uint8_t* m_textureBuffer;
 
 	Dora::Ref<Dora::Texture2D> m_texture;
 	uint16_t m_textureSize;

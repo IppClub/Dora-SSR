@@ -2785,13 +2785,20 @@ HttpServer\postSchedule "/wa/create", (req): {success: false, message: "invalid 
 			return success: false, message: "failed to copy template"
 		return success: true
 
-tsSnapshotGlobs =
-	- "**/*.ts"
-	- "**/*.tsx"
-	- "**/*.lua"
-	- "!**/.*/**"
-	- "!**/node_modules/**"
-	- "!**/CMakeFiles/**"
+tsSnapshots =
+	readBatch: package.loaded["dora.read_compiler_files"]
+	trim: package.loaded["dora.trim_compiler_cache"]
+	editorId: 0
+	cacheBytes: 16 * 1024 * 1024
+	-- A double star already searches every directory. Matching just the
+	-- filename avoids backtracking across the entire path for each extension.
+	globs:
+		- "**.ts"
+		- "**.tsx"
+		- "**.lua"
+		- "!**/.*/**"
+		- "!**/node_modules/**"
+		- "!**/CMakeFiles/**"
 
 compilerDeclarationRoot = ->
 	locale = if App.locale\match '^zh' then 'zh-Hans' else 'en'
@@ -2799,29 +2806,96 @@ compilerDeclarationRoot = ->
 
 compilerDefaultLib = -> Path compilerDeclarationRoot!, "Dora.d.ts"
 
-collectTSVirtualFiles = (sourceRoot) ->
+tsSnapshots.collect = (trim = false) ->
+	return unless App.platform == "Linux" and App.idled
+	import "Script.Dev.Entry"
+	return if Entry.getCurrentEntryStatus!.running
+	collectgarbage!
+	tsSnapshots.trim! if trim and tsSnapshots.trim
+
+-- Share one exact, path-indexed snapshot between editor saves and builds.
+-- Keep only the current connection's data. A missing base always sends a full snapshot.
+tsSnapshots.pack = (files, root, id, previous) ->
+	base = tsSnapshots.previous
+	base = nil unless base and previous == base.id and root == base.root
+	contents, contentIds, entries = {}, {}, {}
+	total = 0
+	for entry in *files
+		{:file, :content, :moduleName, :sourcePath} = entry
+		total += #file + #content
+		if base and base.files[file] == content
+			entries[] = :file, :moduleName, :sourcePath, unchanged: true
+			continue
+		-- Lua hashes every byte of a long string when used as a table key.
+		-- Only hash files that collide with different content of the same size.
+		first = contentIds[#content]
+		index = first
+		if first and contents[first] ~= content
+			index = contentIds[content]
+		unless index
+			index = #contents + 1
+			contents[index] = content
+			if first
+				contentIds[content] = index
+			else
+				contentIds[#content] = index
+		entries[] = :file, :moduleName, :sourcePath, :index
+	if HttpServer.wsConnectionCount > 0
+		-- Only bound retained bytes. A large generated file should not evict
+		-- hundreds of smaller declarations. Keep the wire order unchanged.
+		remaining = tsSnapshots.cacheBytes
+		if total > remaining
+			-- The response still holds all uncached strings until JSON encoding
+			-- finishes. Reclaim them on a later frame of the idle launcher.
+			if App.platform == "Linux" and App.idled and not tsSnapshots.collecting
+				tsSnapshots.collecting = true
+				Director.systemScheduler\schedule once ->
+					sleep!
+					tsSnapshots.collecting = false
+					tsSnapshots.collect!
+			files = [entry for entry in *files]
+			table.sort files, (a, b) ->
+				sa, sb = #a.file + #a.content, #b.file + #b.content
+				if sa == sb then a.file < b.file else sa < sb
+		byPath = {}
+		for {:file, :content} in *files
+			cost = #file + #content
+			break if cost > remaining
+			byPath[file] = content
+			remaining -= cost
+		tsSnapshots.previous = { :id, :root, files: byPath }
+	{ :contents, :entries, baseId: base and base.id }
+
+collectTSVirtualFiles = (sourceRoot, sourceFiles = nil) ->
 	files = []
 	seen = {}
-	loaded = {}
+	paths, loaded = [], {}
 	-- Give each slice its own budget. The first callback of a frame may
 	-- already be past 4 ms, especially on a handheld running at 30 FPS.
 	sliceStarted = App.runningTime
+	yieldIfNeeded = ->
+		if App.runningTime - sliceStarted >= 0.004
+			sleep!
+			sliceStarted = App.runningTime
 	addFile = (file, moduleName = nil, virtualFile = nil) ->
 		targetFile = virtualFile or file
 		if entry := seen[targetFile]
 			entry.moduleName = moduleName if moduleName and moduleName ~= ""
 			return
-		if App.runningTime - sliceStarted >= 0.004
-			sleep!
-			sliceStarted = App.runningTime
+		yieldIfNeeded!
+		-- Several virtual module names can share one physical file. Use
+		-- this build's input bytes, or compare a fresh read to the last snapshot.
 		if loaded[file] == nil
-			loaded[file] = Content\load(file) or false
-		if content := loaded[file]
-			entry = file: targetFile, :content
-			entry.sourcePath = file if virtualFile and Path\getExt(file) == "ts" and Path\getExt(Path\getName(file)) == "d"
-			entry.moduleName = moduleName if moduleName and moduleName ~= ""
-			seen[targetFile] = entry
-			files[] = entry
+			if sourceFiles and sourceFiles[file]
+				loaded[file] = sourceFiles[file]
+			else
+				paths[] = file
+				loaded[file] = (tsSnapshots.previous and tsSnapshots.previous.files[targetFile]) or false
+		entry = file: targetFile, content: file
+		entry.sourcePath = file if virtualFile and Path\getExt(file) == "ts" and Path\getExt(Path\getName(file)) == "d"
+		entry.moduleName = moduleName if moduleName and moduleName ~= ""
+		seen[targetFile] = entry
+		files[] = entry
 	if sourceRoot and Content\exist(sourceRoot) and Content\isdir(sourceRoot)
 		builtinScriptRoot = Path Content.assetPath, "Script"
 		-- Builtin scripts support both asset-root and Script-root module names.
@@ -2831,7 +2905,7 @@ collectTSVirtualFiles = (sourceRoot) ->
 			""
 		else
 			nil
-		for subFile in *Content\glob(sourceRoot, tsSnapshotGlobs, nil, false)
+		for subFile in *Content\glob(sourceRoot, tsSnapshots.globs, nil, false)
 			file = Path sourceRoot, subFile
 			moduleName = nil
 			if builtinPrefix and Path\getExt(file) in ["ts", "tsx"] and Path\getExt(Path\getName(file)) ~= "d"
@@ -2840,12 +2914,12 @@ collectTSVirtualFiles = (sourceRoot) ->
 			addFile file, moduleName
 		libraryRoot = Path Content.assetPath, "Script", "Lib"
 		if Content\isdir libraryRoot
-			for subFile in *Content\glob(libraryRoot, tsSnapshotGlobs, nil, false)
+			for subFile in *Content\glob(libraryRoot, tsSnapshots.globs, nil, false)
 				addFile Path(libraryRoot, subFile), nil, Path(sourceRoot, subFile)
 	for namespace in *{"Dev", "Tools"}
 		builtinRoot = Path Content.assetPath, "Script", namespace
 		if Content\isdir builtinRoot
-			for subFile in *Content\glob(builtinRoot, tsSnapshotGlobs, nil, false)
+			for subFile in *Content\glob(builtinRoot, tsSnapshots.globs, nil, false)
 				file = Path builtinRoot, subFile
 				addFile file, nil, Path(sourceRoot, namespace, subFile)
 				addFile file, nil, Path(sourceRoot, "Script", namespace, subFile)
@@ -2863,7 +2937,19 @@ collectTSVirtualFiles = (sourceRoot) ->
 		if Path\getExt(file) == "lua"
 			virtualFile = if sourceRoot then Path(sourceRoot, "lualib", file) else Path("lualib", file)
 			addFile Path(lualibRoot, file), nil, virtualFile
-	files
+	first = 1
+	while first <= #paths
+		yieldIfNeeded!
+		nextFile = tsSnapshots.readBatch and tsSnapshots.readBatch paths, loaded, first
+		if nextFile and nextFile > first
+			first = nextFile
+		else
+			file = paths[first]
+			loaded[file] = Content\load(file) or false
+			first += 1
+	for entry in *files
+		entry.content = loaded[entry.content]
+	[entry for entry in *files when entry.content]
 
 supportsCompilerWebView = -> App.platform in ["Android", "macOS", "Windows"]
 projectCompilerScriptRoot = (sourceRoot) ->
@@ -2876,13 +2962,20 @@ HttpServer\postSchedule "/ts/snapshot", (req): invalidArguments ->
 		file = Path(Path\getPath(file), Path\getFilename(file))
 		snapshotRoot = getProjectDirFromFile(file) or Path\getPath(file)
 		return invalidArguments unless relativeToRoot(snapshotRoot, Content.writablePath) or relativeToRoot(snapshotRoot, Content.assetPath)
-		return
+		files = collectTSVirtualFiles snapshotRoot
+		response =
 			success: true
 			projectRoot: snapshotRoot
 			projectScriptRoot: projectCompilerScriptRoot snapshotRoot
-			files: collectTSVirtualFiles snapshotRoot
 			assetPath: Content.assetPath
 			defaultLibFileName: compilerDefaultLib!
+		if req.body.packed == true
+			tsSnapshots.editorId += 1
+			response.snapshotId = "editor-#{tsSnapshots.editorId}"
+			response.packedFiles = tsSnapshots.pack files, snapshotRoot, response.snapshotId, req.body.previous
+		else
+			response.files = files
+		return response
 
 webIDECompilerReady = false
 webIDEConnectionGeneration = 0
@@ -2895,51 +2988,53 @@ probeWebIDECompiler = (isCancelled) ->
 	generation = webIDEConnectionGeneration
 	done, ready = false, false
 	responses, expectedResponses = 0, HttpServer.wsConnectionCount
+	-- AppWS broadcasts to all pages. Pick one compiler for the batch,
+	-- preferring the page that can already decode the current delta.
+	multiple = expectedResponses > 1
+	previous = tsSnapshots.previous and tsSnapshots.previous.id
+	target = nil
+	deadline = App.runningTime + 5
 	listener = Node!
 	listener\gslot "AppWS", (event) ->
 		if event.type == "Receive"
 			if res := json.decode event.msg
 				if res.name == "TranspileTSProbe" and res.id == requestId
 					responses += 1
-					ready = ready or (res.success == true and res.httpSnapshot == true)
-					done = ready or responses >= expectedResponses
-	emit "AppWS", "Send", json.encode name: "TranspileTSProbe", id: requestId
-	deadline = App.runningTime + 5
+					if res.success == true and res.httpSnapshot == true
+						ready = true
+						client = res.compilerClient
+						if multiple and type(client) == "string" and #client > 0 and #client <= 128
+							warm = previous and previous == res.snapshotId
+							target = client if not target or warm
+							done = true if warm or not previous
+						-- Some connections only receive logs. Don't wait for them.
+						deadline = math.min deadline, App.runningTime + 0.03
+					done = done or (ready and not multiple) or responses >= expectedResponses
+	emit "AppWS", "Send", json.encode name: "TranspileTSProbe", id: requestId, selectClient: multiple or nil
 	wait -> done or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
 	listener\removeFromParent!
+	return false if generation ~= webIDEConnectionGeneration
 	ready = ready and HttpServer.wsConnectionCount > 0
-	webIDECompilerReady = ready if generation == webIDEConnectionGeneration
-	ready
+	webIDECompilerReady = ready
+	ready, target, multiple
 
-compilerConnectionListener = Node!
 -- Service listeners must survive Entry.allClear when a game runs or stops.
-compilerConnectionListener\addTo Director.systemUI
-compilerConnectionListener\gslot "AppWS", (event) ->
-	if event.type in ["Open", "Close"]
-		webIDEConnectionGeneration += 1
-		webIDECompilerReady = false
-		if HttpServer.wsConnectionCount > 0
-			thread -> probeWebIDECompiler!
+with Node!
+	\addTo Director.systemUI
+	\gslot "AppWS", (event) ->
+		if event.type in ["Open", "Close"]
+			webIDEConnectionGeneration += 1
+			webIDECompilerReady = false
+			if HttpServer.wsConnectionCount > 0
+				thread -> probeWebIDECompiler!
+			elseif tsSnapshots.previous
+				tsSnapshots.previous = nil
+				tsSnapshots.collect true
 
 transpileTSFileWithWebIDE = do
 	tsBuildRequestId = 0
 	webIDECompilerJobs = {}
 	snapshotIds = setmetatable {}, __mode: "k"
-	previousSnapshot = nil
-	packFiles = (files, base) ->
-		contents, contentIds, entries = {}, {}, {}
-		for entry in *files
-			{:file, :content, :moduleName, :sourcePath} = entry
-			if base and base[file] == content
-				entries[] = :file, :moduleName, :sourcePath, unchanged: true
-				continue
-			index = contentIds[content]
-			unless index
-				index = #contents + 1
-				contents[index] = content
-				contentIds[content] = index
-			entries[] = :file, :moduleName, :sourcePath, :index
-		return { :contents, :entries }
 	-- Multi-megabyte snapshots must not block IDE control messages on WebSocket.
 	HttpServer\post "/ts/compiler-job", (req): success: false, message: "TypeScript compiler job expired" ->
 		switch req when {body: {:id}}
@@ -2948,33 +3043,37 @@ transpileTSFileWithWebIDE = do
 				response = {}
 				for key, value in pairs job
 					response[key] = value unless key == "files"
-				base = nil
-				if previousSnapshot and req.body.previous == previousSnapshot.id and job.projectRoot == previousSnapshot.root
-					base = previousSnapshot
-				response.packedFiles = packFiles job.files, base and base.files
-				response.packedFiles.baseId = base and base.id
-				byPath = {}
-				for entry in *job.files
-					byPath[entry.file] = entry.content
-				previousSnapshot = id: snapshotIds[job.files], root: job.projectRoot, files: byPath
+				response.packedFiles = tsSnapshots.pack job.files, job.projectRoot, job.snapshotId, req.body.previous
 				return response
-	(file, content, sourceRoot, files, isCancelled) ->
-		unless probeWebIDECompiler isCancelled
-			if isCancelled and isCancelled!
-				return success: false, :file, message: "build canceled", interrupted: true
-			return success: false, :file, message: "Web IDE TypeScript compiler is not ready; reload the IDE and retry", failureKind: "tool"
+	run = (file, content, sourceRoot, files, isCancelled, canRetry = true) ->
+		-- Probe the first file of each batch and probe again after a connection change.
+		snapshot = snapshotIds[files]
+		ready = snapshot and snapshot.generation == webIDEConnectionGeneration and webIDECompilerReady and HttpServer.wsConnectionCount > 0
+		unless ready
+			generation = webIDEConnectionGeneration
+			ok, target, multiple = probeWebIDECompiler isCancelled
+			unless ok
+				if isCancelled and isCancelled!
+					return success: false, :file, message: "build canceled", interrupted: true
+				if canRetry and generation ~= webIDEConnectionGeneration and HttpServer.wsConnectionCount > 0
+					return run file, content, sourceRoot, files, isCancelled, false
+				return success: false, :file, message: "Web IDE TypeScript compiler is not ready; reload the IDE and retry", failureKind: "tool"
+			snapshot = :generation, :target, :multiple
+			snapshotIds[files] = snapshot
 		tsBuildRequestId += 1
 		requestId = "server-build-#{tsBuildRequestId}"
-		snapshotIds[files] or= requestId
-		done = false
+		snapshot.id or= requestId
+		done, closed = false, false
 		result = nil
 		phase = "receiving the source snapshot"
 		deadline = App.runningTime + 90
-		webIDECompilerJobs[requestId] = success: true, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
+		webIDECompilerJobs[requestId] = success: true, snapshotId: snapshot.id, :file, :content, projectRoot: sourceRoot, projectScriptRoot: projectCompilerScriptRoot(sourceRoot), :files, assetPath: Content.assetPath, defaultLibFileName: compilerDefaultLib!
 		close _ = <close>: -> webIDECompilerJobs[requestId] = nil
 		listener = Node!
 		listener\gslot "AppWS", (event) ->
-			if event.type == "Receive"
+			if event.type == "Close"
+				closed = true
+			elseif event.type == "Receive"
 				if res := json.decode event.msg
 					if res.id == requestId and res.name == "TranspileTSStarted" and phase == "receiving the source snapshot"
 						phase = "compiling TypeScript"
@@ -2989,19 +3088,32 @@ transpileTSFileWithWebIDE = do
 						else
 							result = success: false, :file, message: res.message or "Compiler returned no Lua output", failureKind: if res.success then "tool" else res.failureKind
 						done = true
-		emit "AppWS", "Send", json.encode name: "TranspileTS", id: requestId, snapshotViaHttp: true, snapshotId: snapshotIds[files], :file
-		wait -> done or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
+		request = name: "TranspileTS", id: requestId, snapshotViaHttp: true, snapshotId: snapshot.id, :file
+		if snapshot.target
+			-- An older IDE would ignore a target on a normal TranspileTS event.
+			request.name = "TranspileTSForClient"
+			request.target = snapshot.target
+		elseif snapshot.multiple
+			request.legacyOnly = true
+		emit "AppWS", "Send", json.encode request
+		wait -> done or closed or HttpServer.wsConnectionCount == 0 or App.runningTime >= deadline or (isCancelled and isCancelled!)
 		listener\removeFromParent!
 		unless done
 			webIDECompilerReady = false
 			if isCancelled and isCancelled!
 				return success: false, :file, message: "build canceled", interrupted: true
-			message = if HttpServer.wsConnectionCount == 0
+			-- The close event has no peer ID. Retire the job before trying the
+			-- surviving pages once, so late replies cannot write the output.
+			if closed and canRetry and HttpServer.wsConnectionCount > 0
+				webIDECompilerJobs[requestId] = nil
+				return run file, content, sourceRoot, files, isCancelled, false
+			message = if closed or HttpServer.wsConnectionCount == 0
 				"Web IDE disconnected during TypeScript build"
 			else
 				"Web IDE TypeScript build timed out while #{phase}"
 			return success: false, :file, :message, failureKind: "tool"
 		result
+	run
 
 const compilerReadyTimeout = 15
 const compilerBuildTimeout = 30
@@ -3149,7 +3261,7 @@ buildTypeScriptFiles = (files, sourceRoot, isCancelled, onResult) ->
 		else
 			recordResult success: false, :file, message: "failed to read file"
 	if next fileData
-		snapshot = collectTSVirtualFiles sourceRoot
+		snapshot = collectTSVirtualFiles sourceRoot, fileData
 		for file, content in pairs fileData
 			break if isCancelled and isCancelled!
 			recordResult transpileTSFile file, content, sourceRoot, snapshot, isCancelled
@@ -3402,7 +3514,11 @@ HttpServer\postSchedule "/git/commit-files", (req): invalidArguments ->
 Director.systemScheduler\schedule once ->
 	doraWeb = Path Content.assetPath, "www", "index.html"
 	doraReady = Path Content.appPath, ".www", "dora-ready"
-	if Content\exist(doraWeb) or Content\exist(doraWeb .. ".gz")
+	installedWebRoot = package.loaded["dora.installed_web_root"]
+	if webRoot := installedWebRoot and installedWebRoot!
+		HttpServer.wwwPath = webRoot
+		print "Dora Dora is ready!"
+	elseif Content\exist(doraWeb) or Content\exist(doraWeb .. ".gz")
 		-- The distribution can contain gzip only. Compare stored bytes rather
 		-- than inflating resources just to decide whether the copy is current.
 		storedAsset = (file) ->

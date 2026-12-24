@@ -1424,7 +1424,7 @@ char DoraLoveTrace[96] = {};
 		}
 
 		m_frame->m_renderItem[renderItemIdx].draw = m_draw;
-		m_frame->m_renderItemBind[renderItemIdx]  = m_bind;
+		bx::memCopy(&m_frame->m_renderItemBind[renderItemIdx], &m_bind, sizeof(m_bind) );
 		if (DoraLoveTrace[0] != '\0')
 		{
 			#if defined(__EMSCRIPTEN__)
@@ -1461,7 +1461,7 @@ char DoraLoveTrace[96] = {};
 		}
 
 		const uint32_t renderItemIdx = bx::atomicFetchAndAddsat<uint32_t>(&m_frame->m_numRenderItems, 1, BGFX_CONFIG_MAX_DRAW_CALLS);
-		if (BGFX_CONFIG_MAX_DRAW_CALLS-1 <= renderItemIdx)
+		if (BGFX_CONFIG_MAX_DRAW_CALLS <= renderItemIdx)
 		{
 			discard(_flags);
 			++m_numDropped;
@@ -1492,7 +1492,7 @@ char DoraLoveTrace[96] = {};
 		m_compute.m_uniformBegin = m_uniformBegin;
 		m_compute.m_uniformEnd   = m_uniformEnd;
 		m_frame->m_renderItem[renderItemIdx].compute = m_compute;
-		m_frame->m_renderItemBind[renderItemIdx]     = m_bind;
+		bx::memCopy(&m_frame->m_renderItemBind[renderItemIdx], &m_bind, sizeof(m_bind) );
 
 		m_compute.clear(_flags);
 		m_bind.clear(_flags);
@@ -2165,14 +2165,17 @@ char DoraLoveTrace[96] = {};
 		m_textVideoMemBlitter.init(m_init.resolution.debugTextScale);
 		m_clearQuad.init();
 
-		m_submit->m_transientVb = createTransientVertexBuffer(_init.limits.transientVbSize);
-		m_submit->m_transientIb = createTransientIndexBuffer(_init.limits.transientIbSize);
+		// On ARM Linux GL replaces the data store with the used prefix at
+		// submit time. Keep the full CPU allocation and public frame limits.
+		const bool stream = streamTransientGlBuffers();
+		m_submit->m_transientVb = createTransientVertexBuffer(_init.limits.transientVbSize, NULL, stream);
+		m_submit->m_transientIb = createTransientIndexBuffer(_init.limits.transientIbSize, stream);
 		frame();
 
 		if (BX_ENABLED(BGFX_CONFIG_MULTITHREADED) )
 		{
-			m_submit->m_transientVb = createTransientVertexBuffer(_init.limits.transientVbSize);
-			m_submit->m_transientIb = createTransientIndexBuffer(_init.limits.transientIbSize);
+			m_submit->m_transientVb = createTransientVertexBuffer(_init.limits.transientVbSize, NULL, stream);
+			m_submit->m_transientIb = createTransientIndexBuffer(_init.limits.transientIbSize, stream);
 			frame();
 		}
 

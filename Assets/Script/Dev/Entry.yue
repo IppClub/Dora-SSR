@@ -1588,6 +1588,24 @@ footerWindow = do
 entryWindow = do
 	const MaxWidth = 960
 
+	-- The classic launcher also draws the Web IDE pairing panel before a
+	-- connection. Back off only while the local view is stationary. Never
+	-- change the user's frame limit, or throttle the Go feed or a project.
+	checkIdle = if App.platform == "Linux"
+		lastInput, lastPos, lastScroll = 0, nil, nil
+		->
+			now = App.runningTime
+			pos, scroll = ImGui.GetMousePos!, ImGui.GetScrollY!
+			pending = AuthSession.getPending!
+			if pos ~= lastPos or scroll ~= lastScroll or ImGui.IsAnyItemActive! or
+				ImGui.IsMouseDown(0) or ImGui.IsMouseDown(1) or ImGui.IsMouseDown(2) or
+				showStats or showConsole or building or testingThread or
+				(pending and os.time! < pending.expiresAt)
+				lastInput = now
+			lastPos, lastScroll = pos, scroll
+			if now - lastInput >= 3 and isInEntry and not mobileMode
+				emit "AppWebIDEIdle"
+
 	toolOpen = false
 	filterText = nil
 	allEntries.anyEntryMatched = false
@@ -1647,6 +1665,7 @@ entryWindow = do
 		zh = useChinese
 		:themeColor = App
 		if connected
+			emit "AppWebIDEIdle" if App.platform == "Linux"
 			:width, :height = App.visualSize
 			SetNextWindowBgAlpha 0.5
 			SetNextWindowPos Vec2(width / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5
@@ -1661,7 +1680,6 @@ entryWindow = do
 				Separator!
 			return
 		return unless showEntry
-
 		width: fullWidth, :height = App.visualSize
 		width = math.min MaxWidth, fullWidth
 		paddingX = math.max 10, fullWidth / 2 - width / 2 - 10
@@ -1863,6 +1881,7 @@ entryWindow = do
 			Columns 1, false
 			Dummy Vec2 100, 80
 			ScrollWhenDraggingOnVoid!
+			checkIdle! if checkIdle
 
 -- Keep the server and its dependencies in the same persistent module lifetime.
 -- Unloading Agent.Session while the server retains it creates two task registries:

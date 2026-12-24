@@ -16,7 +16,9 @@ import type { TranspileTSVirtualFile, TypeScriptSnapshot } from './Service';
 import { setMonacoRuntime } from './MonacoRuntimeAccess';
 import { createSnapshotProgram, doraCompilerOptions, normalizePath, webDoraDeclaration } from '@dora-studio/compiler';
 import { promoteCompilerWarnings } from './TranspileDiagnostics';
+import { declarationsForBatch } from './CompilerSnapshot';
 import runtimeModules from '../config/compiler-runtime-modules.json';
+export { unpackSnapshot } from './CompilerSnapshot';
 
 setMonacoRuntime({
 	monaco,
@@ -184,6 +186,7 @@ async function requestTypeScriptSnapshot(file: string): Promise<TypeScriptSnapsh
 
 function createTypescriptProgram(
 	ts: TsModule, options: CompilerOptions, file: string, content: string, snapshot: TypeScriptSnapshot,
+	declarations?: ReturnType<typeof declarationsForBatch>,
 ) {
 	const fileName = normalizePath(file);
 	const files = new Map(snapshot.files.map(entry => [normalizePath(entry.file), entry]));
@@ -195,7 +198,7 @@ function createTypescriptProgram(
 	files.set(fileName, { ...files.get(fileName), file: fileName, content });
 	return createSnapshotProgram(ts, {
 		...snapshot, rootNames: [fileName], files: [...files.values()], options,
-	});
+	}, declarations);
 }
 
 export async function transpileTypescript(
@@ -214,7 +217,7 @@ export async function transpileTypescript(
 		? { projectRoot, projectScriptRoot, files: virtualFiles, assetPath, defaultLibFileName }
 		: await requestTypeScriptSnapshot(fileName);
 	const options = getTstlOptions(ts, tstl, snapshot.assetPath);
-	const { program, host } = createTypescriptProgram(ts, options, fileName, content, snapshot);
+	const { program, host } = createTypescriptProgram(ts, options, fileName, content, snapshot, declarationsForBatch(virtualFiles));
 	const preEmitDiagnostics = ts.getPreEmitDiagnostics(program);
 	const { createEmitOutputCollector } = await loadOutputCollector();
 	const collector = createEmitOutputCollector();

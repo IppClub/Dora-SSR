@@ -38,6 +38,18 @@ namespace Dora { int luaopen_dora_motion(lua_State* L); }
 #include "3rdParty/LuaSocket/LuaScripts.h"
 #include "yarnflow/yarn_compiler.h"
 
+#include <array>
+#include <chrono>
+#include <cstring>
+
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#include <sys/stat.h>
+#include <unistd.h>
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
+#endif
+
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID
 #include <random>
 #endif
@@ -389,6 +401,82 @@ return bit32
 )lua";
 
 #if !BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+// Avoid duplicating a system-installed IDE on the SD card at first launch.
+// Archives, symlinks and editable installs still use the per-user copy.
+static int dora_installed_web_root(lua_State* L) {
+	auto installed = [](const std::string& path, bool directory) {
+		struct stat info;
+		return lstat(path.c_str(), &info) == 0 && info.st_uid == 0
+			&& !(info.st_mode & (S_IWGRP | S_IWOTH))
+			&& (directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode))
+			&& access(path.c_str(), directory ? R_OK | X_OK : R_OK) == 0
+			&& access(path.c_str(), W_OK) != 0;
+	};
+	const auto& assets = SharedContent.getAssetPath();
+	const auto web = assets + "/www";
+	if (!installed(assets, true) || !installed(web, true)
+		|| (!installed(web + "/index.html", false) && !installed(web + "/index.html.gz", false))) return 0;
+	lua_pushlstring(L, web.data(), web.size());
+	return 1;
+}
+#endif
+
+// Private Web IDE helper. A separate synchronous Content request per file
+// wakes the I/O worker hundreds of times for a single compiler snapshot.
+static int dora_read_compiler_files(lua_State* L) {
+	luaL_checktype(L, 1, LUA_TTABLE);
+	luaL_checktype(L, 2, LUA_TTABLE);
+	const lua_Integer first = luaL_checkinteger(L, 3);
+	const lua_Integer length = s_cast<lua_Integer>(lua_rawlen(L, 1));
+	luaL_argcheck(L, first >= 1 && first <= length, 3, "invalid file index");
+	struct File {
+		Slice path;
+		OwnArray<uint8_t> bytes;
+		int64_t size = 0;
+	};
+	std::array<File, 32> files;
+	const auto count = std::min(files.size(), s_cast<size_t>(length - first + 1));
+	// The input table keeps the original path strings alive for this
+	// synchronous call. No Lua API is used on the I/O thread.
+	for (size_t i = 0; i < count; ++i) {
+		lua_rawgeti(L, 1, first + s_cast<lua_Integer>(i));
+		if (lua_type(L, -1) == LUA_TSTRING) files[i].path = tolua_toslice(L, -1, nullptr);
+		lua_pop(L, 1);
+	}
+	size_t read = 0;
+	auto& content = SharedContent;
+	content.getThread()->runInMainSync([&]() {
+		// Bound temporary buffers and give the scheduler a chance to yield
+		// between batches, including on slow flash storage.
+		const auto until = std::chrono::steady_clock::now() + std::chrono::milliseconds(2);
+		int64_t bytes = 0;
+		do {
+			auto& file = files[read++];
+			file.bytes.reset(content.loadUnsafe(file.path, file.size));
+			bytes += file.size;
+		} while (read < count && bytes < 1024 * 1024 && std::chrono::steady_clock::now() < until);
+	});
+	for (size_t i = 0; i < read; ++i) {
+		const auto& file = files[i];
+		if (file.path.empty()) continue;
+		lua_rawgeti(L, 1, first + s_cast<lua_Integer>(i));
+		lua_pushvalue(L, -1);
+		lua_rawget(L, 2);
+		size_t size = 0;
+		const char* previous = lua_type(L, -1) == LUA_TSTRING ? lua_tolstring(L, -1, &size) : nullptr;
+		const bool same = file.bytes && previous && size == s_cast<size_t>(file.size)
+			&& std::memcmp(previous, file.bytes.get(), size) == 0;
+		lua_pop(L, same ? 2 : 1);
+		if (same) continue;
+		if (file.bytes) lua_pushlstring(L, r_cast<const char*>(file.bytes.get()), s_cast<size_t>(file.size));
+		else lua_pushboolean(L, 0);
+		lua_rawset(L, 2);
+	}
+	lua_pushinteger(L, first + s_cast<lua_Integer>(read));
+	return 1;
+}
+
 static int dora_new_game_id(lua_State* L) {
 	try {
 		std::random_device random;
@@ -535,6 +623,20 @@ static int dora_register_builtin_modules(lua_State* L) {
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
 	lua_pushcfunction(L, dora_new_game_id);
 	lua_setfield(L, -2, "dora.new_game_id");
+	lua_pushcfunction(L, dora_read_compiler_files);
+	lua_setfield(L, -2, "dora.read_compiler_files");
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+	lua_pushcfunction(L, dora_installed_web_root);
+	lua_setfield(L, -2, "dora.installed_web_root");
+#endif
+#if BX_PLATFORM_LINUX && BX_CPU_ARM && defined(__GLIBC__)
+	// Called once after the last IDE releases its snapshot in the idle launcher.
+	lua_pushcfunction(L, [](lua_State*) {
+		malloc_trim(0);
+		return 0;
+	});
+	lua_setfield(L, -2, "dora.trim_compiler_cache");
+#endif
 	lua_pop(L, 1);
 #endif
 #if BX_PLATFORM_ANDROID

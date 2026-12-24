@@ -18,6 +18,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Other/utf8.h"
 #include "font/font_manager.h"
 
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 NS_DORA_BEGIN
 
 /* TrueTypeFont */
@@ -215,6 +221,30 @@ Font* FontCache::load(String fontName, uint32_t fontSize, bool sdf) {
 	}
 }
 
+static std::pair<std::shared_ptr<uint8_t>, size_t> loadFontBytes(const std::string& fontFile) {
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+	// Demand-page installed fonts. Keep a private copy for editable files:
+	// truncating a mapped font during a reload could otherwise raise SIGBUS.
+	if (Path::getPath(fontFile) == SharedContent.getAssetPath() + "/Font" && access(fontFile.c_str(), W_OK) != 0) {
+		if (auto io = SharedContent.openReadFile(fontFile)) {
+			DEFER(SDL_CloseIO(io));
+			const int fd = s_cast<int>(SDL_GetNumberProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1));
+			struct stat info;
+			if (fd >= 0 && fstat(fd, &info) == 0 && S_ISREG(info.st_mode)
+				&& info.st_uid == 0 && !(info.st_mode & (S_IWGRP | S_IWOTH))
+				&& info.st_size > 0 && info.st_size <= INT32_MAX) {
+				const auto size = s_cast<size_t>(info.st_size);
+				void* bytes = mmap(nullptr, size, PROT_READ, MAP_PRIVATE, fd, 0);
+				if (bytes != MAP_FAILED) {
+					return {std::shared_ptr<uint8_t>(s_cast<uint8_t*>(bytes), [size](uint8_t* p) { munmap(p, size); }), size};
+				}
+			}
+		}
+	}
+#endif
+	return SharedContent.load(fontFile);
+}
+
 TrueTypeFile* FontCache::loadFontFile(String fontName) {
 	std::string fontNameStr = fontName.toString();
 	std::string fontFile;
@@ -232,7 +262,7 @@ TrueTypeFile* FontCache::loadFontFile(String fontName) {
 	if (fileIt != _fontFiles.end()) {
 		return fileIt->second.get();
 	} else {
-		auto data = SharedContent.load(fontFile);
+		auto data = loadFontBytes(fontFile);
 		if (!data.first) {
 			Error("failed to load font \"{}\".", fontNameStr);
 			return nullptr;

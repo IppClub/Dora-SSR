@@ -65,6 +65,12 @@ void activateGuiWindowMac(SDL_Window* window);
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#include <condition_variable>
+#if defined(__GLIBC__) && !defined(DORA_AS_LIB)
+#include <malloc.h>
+#endif
+#endif
 #include <deque>
 #include <mutex>
 #include <cstring>
@@ -83,6 +89,14 @@ void activateGuiWindowMac(SDL_Window* window);
 #define DORA_REVISION "1"_slice
 
 namespace {
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+// The remote IDE replaces the idle launcher with a static connection panel.
+// Only extend the wait between requests, and wake it for incoming work.
+std::mutex ideIdleMutex;
+std::condition_variable ideIdleWake;
+std::chrono::steady_clock::time_point lastLogicRequest;
+#endif
+
 #if BX_PLATFORM_WINDOWS
 float windowContentScale(SDL_Window* window) {
 	const float scale = SDL_GetWindowDisplayScale(window);
@@ -1540,6 +1554,9 @@ int Application::run(MainFunc mainFunc) {
 	_logicThread.init(Application::mainLogic, this);
 
 	SDL_Event event;
+#if BX_PLATFORM_LINUX
+	bool reportedSwapFailure = false;
+#endif
 #if (BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 	bool signalQuitPosted = false;
 #endif
@@ -1584,7 +1601,16 @@ int Application::run(MainFunc mainFunc) {
 		bgfx::renderFrame();
 #endif
 		if (_sdlGLContext && frameReady) {
+#if BX_PLATFORM_LINUX
+			// A valid GL context and a readable back buffer do not guarantee
+			// that the KMS display accepted the frame. Avoid a log per retry.
+			if (!SDL_GL_SwapWindow(_sdlWindow) && !reportedSwapFailure) {
+				Warn("SDL failed to present a frame: {}", SDL_GetError());
+				reportedSwapFailure = true;
+			}
+#else
 			SDL_GL_SwapWindow(_sdlWindow);
+#endif
 		}
 
 		// handle SDL event in this main thread only
@@ -1735,7 +1761,7 @@ void Application::updateDeltaTime() {
 	_deltaTime = currentTime - _lastTime;
 	// in case of system timer api error
 	if (_deltaTime <= 0) {
-		_deltaTime = 1.0 / _targetFPS;
+		_deltaTime = 1.0 / (_targetFPS ? _targetFPS : 60);
 		_lastTime = currentTime;
 	}
 }
@@ -1856,6 +1882,13 @@ void Application::invokeInRender(const std::function<void()>& func) {
 
 void Application::invokeInLogic(const std::function<void()>& func) {
 	_logicEvent.post("Invoke"_slice, func);
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+	{
+		std::lock_guard<std::mutex> guard(ideIdleMutex);
+		lastLogicRequest = std::chrono::steady_clock::now();
+	}
+	ideIdleWake.notify_one();
+#endif
 }
 
 #if BX_PLATFORM_EMSCRIPTEN
@@ -2017,6 +2050,14 @@ int Application::mainLogic(Application* app) {
 	}
 
 	SharedPoolManager.push();
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+	// App.idled can also be set by a game. Only slow down frames where
+	// the launcher explicitly draws the static Web IDE panel.
+	bool idlePanel = false;
+	Ref<Listener> idlePanelListener{Listener::create("AppWebIDEIdle"s, [&idlePanel](Event*) {
+		idlePanel = true;
+	})};
+#endif
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
 	// Operations are requested by Dev Entry, never by generic engine startup.
 	Ref<Listener> urlHandlerListener{Listener::create("AppURLHandler"s, [](Event* event) {
@@ -2082,6 +2123,9 @@ int Application::mainLogic(Application* app) {
 
 	while (app->_logicRunning) {
 		auto startTime = app->getElapsedTime();
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+		idlePanel = false;
+#endif
 
 		SharedPoolManager.push();
 
@@ -2157,7 +2201,7 @@ int Application::mainLogic(Application* app) {
 		SharedView.finishFrame();
 		app->_frame = bgfx::frame();
 
-		double targetDeltaTime = 1.0 / app->_targetFPS;
+		const double targetDeltaTime = app->_targetFPS ? 1.0 / app->_targetFPS : 0.0;
 		bool idleForIDE = false;
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 		idleForIDE = app->isIDEWebViewVisible();
@@ -2170,8 +2214,28 @@ int Application::mainLogic(Application* app) {
 				std::chrono::duration<double> time{idleTime};
 				std::this_thread::sleep_for(time);
 			}
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+			constexpr double panelFrameTime = 1.0 / 15;
+			if (idlePanel && app->_devMode && targetDeltaTime < panelFrameTime) {
+				std::unique_lock<std::mutex> guard(ideIdleMutex);
+				const auto now = std::chrono::steady_clock::now();
+				const double remaining = panelFrameTime - app->getElapsedTime();
+				if (remaining > 0 && now - lastLogicRequest >= std::chrono::seconds(1)) {
+					ideIdleWake.wait_for(guard, std::chrono::duration<double>(remaining), [now] { return lastLogicRequest >= now; });
+				}
+			}
+#endif
 			app->updateDeltaTime();
 		} else if (app->_fpsLimited) {
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+			// Leave a short tail for scheduler jitter, especially with a
+			// coarse Linux timer. SDL handles oversleep during the longer wait.
+			constexpr double spinTail = 0.0005;
+			const double remaining = targetDeltaTime - app->getElapsedTime() - spinTail;
+			if (remaining > 0.0) {
+				SDL_DelayPrecise(s_cast<Uint64>(remaining * SDL_NS_PER_SECOND));
+			}
+#endif
 			do {
 				app->updateDeltaTime();
 			} while (app->getDeltaTime() < targetDeltaTime);
@@ -2182,6 +2246,9 @@ int Application::mainLogic(Application* app) {
 
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 	app->_appWebViewListener = nullptr;
+#endif
+#if BX_PLATFORM_LINUX && BX_CPU_ARM
+	idlePanelListener = nullptr;
 #endif
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
 	urlHandlerListener = nullptr;
@@ -2857,6 +2924,17 @@ extern "C" int dora_libgodot_metal_probe_finish();
 #ifndef DORA_AS_LIB
 namespace {
 int runGuiApplication(int argc, char* argv[]) {
+#if BX_PLATFORM_LINUX && BX_CPU_ARM && defined(__GLIBC__)
+	// Large temporary IDE buffers can raise glibc's adaptive mmap threshold,
+	// leaving megabytes in each request thread's arena. Keep those allocations
+	// independently releasable. Respect explicit allocator settings.
+	const char* tunables = std::getenv("GLIBC_TUNABLES");
+	if (!std::getenv("MALLOC_MMAP_THRESHOLD_") && !std::getenv("MALLOC_MMAP_MAX_")
+		&& !std::getenv("MALLOC_TRIM_THRESHOLD_") && !std::getenv("MALLOC_TOP_PAD_")
+		&& !(tunables && std::strstr(tunables, "glibc.malloc."))) {
+		mallopt(M_MMAP_THRESHOLD, 1024 * 1024);
+	}
+#endif
 	std::string projectLink;
 	for (int i = 1; i < argc && projectLink.empty(); ++i) {
 		if (!Dora::projectRepository(argv[i]).empty()) projectLink = argv[i];

@@ -113,6 +113,59 @@ static EGLSyncKHR create_fence(SDL_VideoDevice *_this, int fd)
     return fence;
 }
 
+// Dora: a rejected flip must not exhaust the GBM pool or leak one sync
+// file per retry. A successful first SetCrtc already owns the front buffer,
+// even if the subsequent atomic commit failed.
+static void KMSDRM_CancelSwap(SDL_DisplayData *dispdata, SDL_WindowData *windata, bool crtc_set)
+{
+    if (dispdata->kms_in_fence_fd != -1) {
+        close(dispdata->kms_in_fence_fd);
+        dispdata->kms_in_fence_fd = -1;
+    }
+    if (crtc_set) {
+        windata->bo = windata->next_bo;
+    } else if (windata->next_bo) {
+        KMSDRM_gbm_surface_release_buffer(windata->gs, windata->next_bo);
+    }
+    windata->next_bo = NULL;
+}
+
+// Both buffered paths must release the userspace MODE_ID reference after
+// submitting the request. The kernel retains its own reference during a flip.
+static bool KMSDRM_CommitSwap(SDL_VideoDevice *_this, SDL_DisplayData *dispdata, SDL_WindowData *windata, bool blocking, bool modesetting)
+{
+    SDL_VideoData *viddata = (SDL_VideoData *)_this->internal;
+    uint32_t blob_id = 0;
+    bool committed = false;
+
+    if (modesetting) {
+        if (KMSDRM_drmModeCreatePropertyBlob(viddata->drm_fd, &dispdata->mode, sizeof(dispdata->mode), &blob_id) != 0) {
+            SDL_SetError("Failed to create display mode blob");
+            goto cleanup;
+        }
+        if (add_connector_property(dispdata->atomic_req, &dispdata->connector, "CRTC_ID", dispdata->crtc.crtc->crtc_id) < 0 ||
+            add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "MODE_ID", blob_id) < 0 ||
+            add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "ACTIVE", 1) < 0) {
+            SDL_SetError("Failed to add display mode properties");
+            goto cleanup;
+        }
+    }
+    committed = (drm_atomic_commit(_this, dispdata, blocking, modesetting) == 0);
+
+cleanup:
+    if (blob_id) {
+        KMSDRM_drmModeDestroyPropertyBlob(viddata->drm_fd, blob_id);
+    }
+    if (!committed) {
+        if (dispdata->atomic_req) { // Failed before drm_atomic_commit took ownership.
+            KMSDRM_drmModeAtomicFree(dispdata->atomic_req);
+            dispdata->atomic_req = NULL;
+        }
+        KMSDRM_CancelSwap(dispdata, windata, !windata->bo);
+    }
+    return committed;
+}
+
 /***********************************************************************************/
 /* Comments about buffer access protection mechanism (=fences) are the ones boxed. */
 /* Also, DON'T remove the asserts: if a fence-related call fails, it's better that */
@@ -149,7 +202,10 @@ static bool KMSDRM_GLES_SwapWindowFenced(SDL_VideoDevice *_this, SDL_Window * wi
     /* we request a pageflip at the KMS level and it completes.       */
     /******************************************************************/
     if (! _this->egl_data->eglSwapBuffers(_this->egl_data->egl_display, windata->egl_surface)) {
-        return SDL_EGL_SetError("Failed to swap EGL buffers", "eglSwapBuffers");
+        SDL_EGL_SetError("Failed to swap EGL buffers", "eglSwapBuffers");
+        _this->egl_data->eglDestroySyncKHR(_this->egl_data->egl_display, dispdata->gpu_fence);
+        dispdata->gpu_fence = NULL;
+        return false;
     }
 
     /******************************************************************/
@@ -167,6 +223,7 @@ static bool KMSDRM_GLES_SwapWindowFenced(SDL_VideoDevice *_this, SDL_Window * wi
     dispdata->kms_in_fence_fd = _this->egl_data->eglDupNativeFenceFDANDROID (_this->egl_data->egl_display, dispdata->gpu_fence);
 
     _this->egl_data->eglDestroySyncKHR(_this->egl_data->egl_display, dispdata->gpu_fence);
+    dispdata->gpu_fence = NULL;
     SDL_assert(dispdata->kms_in_fence_fd != -1);
 
     /* Lock the buffer that is marked by eglSwapBuffers() to become the
@@ -176,10 +233,12 @@ static bool KMSDRM_GLES_SwapWindowFenced(SDL_VideoDevice *_this, SDL_Window * wi
        called after eglSwapBuffers(). */
     windata->next_bo = KMSDRM_gbm_surface_lock_front_buffer(windata->gs);
     if (!windata->next_bo) {
+        KMSDRM_CancelSwap(dispdata, windata, false);
         return SDL_SetError("Failed to lock frontbuffer");
     }
     fb = KMSDRM_FBFromBO(_this, windata->next_bo);
     if (!fb) {
+        KMSDRM_CancelSwap(dispdata, windata, false);
         return SDL_SetError("Failed to get a new framebuffer from BO");
     }
 
@@ -193,6 +252,7 @@ static bool KMSDRM_GLES_SwapWindowFenced(SDL_VideoDevice *_this, SDL_Window * wi
                                     &dispdata->connector.connector->connector_id, 1, &dispdata->mode);
 
         if (ret) {
+            KMSDRM_CancelSwap(dispdata, windata, false);
             return SDL_SetError("Could not set videomode on CRTC.");
         }
     }
@@ -234,25 +294,8 @@ static bool KMSDRM_GLES_SwapWindowFenced(SDL_VideoDevice *_this, SDL_Window * wi
             "OUT_FENCE_PTR", VOID2U64(&dispdata->kms_out_fence_fd));
     }
  
-    /* Do we have a pending modesetting? If so, set the necessary
-       props so it's included in the incoming atomic commit. */
-    if (modesetting) {
-        uint32_t blob_id;
-        SDL_VideoData *viddata = (SDL_VideoData *)_this->internal;
-
-        add_connector_property(dispdata->atomic_req, &dispdata->connector, "CRTC_ID", dispdata->crtc.crtc->crtc_id);
-        KMSDRM_drmModeCreatePropertyBlob(viddata->drm_fd, &dispdata->mode, sizeof(dispdata->mode), &blob_id);
-        add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "MODE_ID", blob_id);
-        add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "active", 1);
-    }
-
-    /*****************************************************************/
-    /* Issue a non-blocking atomic commit: for triple buffering,     */
-    /* this must not block so the game can start building another    */
-    /* frame, even if the just-requested pageflip hasnt't completed. */
-    /*****************************************************************/
-    if (drm_atomic_commit(_this, dispdata, false, modesetting)) {
-        return SDL_SetError("Failed to issue atomic commit on pageflip");
+    if (!KMSDRM_CommitSwap(_this, dispdata, windata, false, modesetting)) {
+        return false;
     }
 
     /* Release the previous front buffer so EGL can chose it as back buffer
@@ -325,6 +368,7 @@ static bool KMSDRM_GLES_SwapWindowDoubleBuffered(SDL_VideoDevice *_this, SDL_Win
      }
     fb = KMSDRM_FBFromBO(_this, windata->next_bo);
     if (!fb) {
+        KMSDRM_CancelSwap(dispdata, windata, false);
         return SDL_SetError("Failed to get a new framebuffer BO");
     }
 
@@ -338,6 +382,7 @@ static bool KMSDRM_GLES_SwapWindowDoubleBuffered(SDL_VideoDevice *_this, SDL_Win
                                     &dispdata->connector.connector->connector_id, 1, &dispdata->mode);
 
         if (ret) {
+            KMSDRM_CancelSwap(dispdata, windata, false);
             return SDL_SetError("Could not set videomode on CRTC.");
         }
     }
@@ -354,23 +399,8 @@ static bool KMSDRM_GLES_SwapWindowDoubleBuffered(SDL_VideoDevice *_this, SDL_Win
 
     drm_atomic_set_plane_props(dispdata, &info);
 
-    /* Do we have a pending modesetting? If so, set the necessary
-       props so it's included in the incoming atomic commit. */
-    if (modesetting) {
-        uint32_t blob_id;
-
-        SDL_VideoData *viddata = (SDL_VideoData *)_this->internal;
-
-        add_connector_property(dispdata->atomic_req, &dispdata->connector, "CRTC_ID", dispdata->crtc.crtc->crtc_id);
-        KMSDRM_drmModeCreatePropertyBlob(viddata->drm_fd, &dispdata->mode, sizeof(dispdata->mode), &blob_id);
-        add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "MODE_ID", blob_id);
-        add_crtc_property(dispdata->atomic_req, &dispdata->crtc, "active", 1);
-    }
- 
-    /* Issue the one and only atomic commit where all changes will be requested!
-       Blocking for double buffering: won't return until completed. */
-    if (drm_atomic_commit(_this, dispdata, true, modesetting)) {
-        return SDL_SetError("Failed to issue atomic commit on pageflip");
+    if (!KMSDRM_CommitSwap(_this, dispdata, windata, true, modesetting)) {
+        return false;
     }
 
     /* Release last front buffer so EGL can chose it as back buffer and render on it again. */
@@ -396,13 +426,6 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
        even if you do async flips. */
     uint32_t flip_flags = DRM_MODE_PAGE_FLIP_EVENT;
 
-    // Skip the swap if we've switched away to another VT
-    if (windata->egl_surface == EGL_NO_SURFACE) {
-        // Wait a bit, throttling to ~100 FPS
-        SDL_Delay(10);
-        return true;
-    }
-
     // Recreate the GBM / EGL surfaces if the display mode has changed
     if (windata->egl_surface_dirty) {
         KMSDRM_UpdateSurfaces(_this, window);
@@ -414,12 +437,15 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
         return SDL_SetError("Wait for previous pageflip failed");
     }
 
-    // Release the previous front buffer
-    if (windata->bo) {
-        KMSDRM_gbm_surface_release_buffer(windata->gs, windata->bo);
+    // Only a successful SetCrtc or page flip replaces the current scanout.
+    // A failed attempt leaves next_bo empty and bo in use by the display.
+    if (windata->next_bo) {
+        if (windata->bo) {
+            KMSDRM_gbm_surface_release_buffer(windata->gs, windata->bo);
+        }
+        windata->bo = windata->next_bo;
+        windata->next_bo = NULL;
     }
-
-    windata->bo = windata->next_bo;
 
     /* Mark a buffer to become the next front buffer.
        This won't happen until pageflip completes. */
@@ -439,6 +465,7 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
     // Get an actual usable fb for the next front buffer.
     fb_info = KMSDRM_FBFromBO(_this, windata->next_bo);
     if (!fb_info) {
+        KMSDRM_CancelSwap(dispdata, windata, false);
         return SDL_SetError("Could not get a framebuffer");
     }
 
@@ -451,6 +478,7 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
                                     &dispdata->connector.connector->connector_id, 1, &dispdata->mode);
 
         if (ret) {
+            KMSDRM_CancelSwap(dispdata, windata, false);
             return SDL_SetError("Could not set videomode on CRTC.");
         }
     } else {
@@ -483,7 +511,8 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
         if (ret == 0) {
             windata->waiting_for_flip = true;
         } else {
-            SDL_LogError(SDL_LOG_CATEGORY_VIDEO, "Could not queue pageflip: %d", ret);
+            KMSDRM_CancelSwap(dispdata, windata, false);
+            return SDL_SetError("Could not queue pageflip: %d", ret);
         }
 
         /* Wait immediately for vsync (as if we only had two buffers).
@@ -508,6 +537,13 @@ static bool KMSDRM_GLES_SwapWindowLegacy(SDL_VideoDevice *_this, SDL_Window *win
 bool KMSDRM_GLES_SwapWindow(SDL_VideoDevice *_this, SDL_Window * window)
 {
     SDL_WindowData *windata = (SDL_WindowData *) window->internal;
+
+    // Skip all swap paths while another VT owns the display. There is
+    // no current surface on which to create a fence or submit a frame.
+    if (windata->egl_surface == EGL_NO_SURFACE) {
+        SDL_Delay(10);
+        return true;
+    }
 
     if (windata->swap_window == NULL) {
         SDL_VideoData *viddata = _this->internal;

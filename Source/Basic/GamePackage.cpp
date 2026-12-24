@@ -34,10 +34,11 @@ std::string read(const fs::path& file, size_t limit) {
 	return data;
 }
 
-std::string base64(std::string_view bytes) {
+// Reserve space for the entire script before encoding. A large asset should
+// never require an additional full-size copy just to append the JS wrapper.
+static std::string encodeBase64(std::string_view bytes, std::string result, std::string_view suffix) {
 	constexpr std::string_view alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-	std::string result;
-	result.reserve((bytes.size() + 2) / 3 * 4);
+	result.reserve(result.size() + (bytes.size() + 2) / 3 * 4 + suffix.size());
 	for (size_t i = 0; i < bytes.size(); i += 3) {
 		auto a = static_cast<uint8_t>(bytes[i]);
 		auto b = i + 1 < bytes.size() ? static_cast<uint8_t>(bytes[i + 1]) : 0;
@@ -47,7 +48,12 @@ std::string base64(std::string_view bytes) {
 		result += i + 1 < bytes.size() ? alphabet[(b & 15) * 4 + (c >> 6)] : '=';
 		result += i + 2 < bytes.size() ? alphabet[c & 63] : '=';
 	}
+	if (!suffix.empty()) result += suffix;
 	return result;
+}
+
+std::string base64(std::string_view bytes) {
+	return encodeBase64(bytes, {}, {});
 }
 
 std::string unbase64(std::string_view encoded) {
@@ -150,7 +156,7 @@ public:
 			record.AddMember("size", static_cast<uint64_t>(data.size()), alloc);
 			record.AddMember("sha256", stringValue(digest(data), alloc), alloc);
 			_records.AddMember(stringValue(name, alloc), record, alloc);
-			script = "DoraHtmlPackage.deliver(" + json(stringValue(name, alloc)) + ",\"" + base64(data) + "\");\n";
+			script = encodeBase64(data, "DoraHtmlPackage.deliver(" + json(stringValue(name, alloc)) + ",\"", "\");\n");
 			data = script;
 		}
 		add(target, data);
