@@ -446,7 +446,7 @@ interface Modified {
 	blocklyCode?: string;
 };
 
-const getFolderProjectExtension = (type: FolderProjectType) => {
+const getFolderProjectExtension = (type: Exclude<FolderProjectType, "Wa">) => {
 	switch (type) {
 		case "Godot 2D": case "Godot 3D":
 		case "TypeScript": return ".ts";
@@ -4095,8 +4095,29 @@ export default function PersistentDrawerLeft() {
 		};
 	}, [firstProjectTourCurrent, firstProjectTourOpen]);
 
-	const createFolderProject = async (dir: string, name: string, projectType: FolderProjectType) => {
-		if (!isValidProjectName(name)) throw new Error(t("menu.invalidProjectName"));
+	const createWaProject = async (projectRoot: string) => {
+		const created = await Service.createWa({ path: projectRoot });
+		if (!created.success) {
+			throw new Error(created.message === "target project folder existed"
+				? t("alert.newTargetExisted") : created.message);
+		}
+		const entryFile = path.join(projectRoot, "src", "main.wa");
+		updateCachedFileSearch(entryFile, true);
+		updateCachedFileSearch(path.join(projectRoot, "wa.mod"), true);
+		// Project discovery needs init.wasm. Keep the sources editable if compilation fails.
+		setIsWaSaving(true);
+		try {
+			const result = await Service.buildWa({ path: entryFile });
+			if (!result.success) addAlert(result.message, "error", true);
+		} catch (error) {
+			addAlert(String(error), "error", true);
+		} finally {
+			setIsWaSaving(false);
+		}
+		return { entryFile, position: undefined };
+	};
+
+	const createScriptProject = async (dir: string, name: string, projectType: Exclude<FolderProjectType, "Wa">) => {
 		const projectRoot = path.join(dir, name);
 		const ext = getFolderProjectExtension(projectType);
 		const entryName = `init${ext}`;
@@ -4118,11 +4139,20 @@ export default function PersistentDrawerLeft() {
 			throw error;
 		}
 		for (const file of projectFiles) updateCachedFileSearch(path.join(projectRoot, file.name), true);
+		return { entryFile, position: template.position };
+	};
+
+	const createFolderProject = async (dir: string, name: string, projectType: FolderProjectType, openAgent = true) => {
+		if (!isValidProjectName(name)) throw new Error(t("menu.invalidProjectName"));
+		const projectRoot = path.join(dir, name);
+		const { entryFile, position } = projectType === "Wa"
+			? await createWaProject(projectRoot)
+			: await createScriptProject(dir, name, projectType);
 		void loadEntries(true);
 		recordRecentProject(projectRoot);
 		await refreshTreeDirectory(dir, true);
-		const opened = await openAgentSessionTab(projectRoot, true).catch(() => false);
-		if (!opened) openFileInTab(entryFile, entryName, false, template.position);
+		const opened = openAgent && await openAgentSessionTab(projectRoot, true).catch(() => false);
+		if (!opened) openFileInTab(entryFile, path.basename(entryFile), false, position);
 		return entryFile;
 	};
 
@@ -4235,41 +4265,17 @@ export default function PersistentDrawerLeft() {
 				const dir = target.dir ?
 					target.key : path.dirname(target.key);
 				const { ext } = fileInfo;
-				const projectPath = path.join(dir, trimmedName);
-				if (ext === ".wa" && fileInfo.project) {
-					Service.createWa({ path: projectPath }).then((res) => {
-						if (!res.success) {
-							addAlert(t("alert.newFailed"), "error");
-							Service.command({ code: `Log "Error", "Failed to create Wa project, due to ${res.message}"`, log: false });
-						} else {
-							loadAssets().then(() => {
-								const target = path.join(projectPath, "src", "main.wa");
-								openFileInTab(target, "main.wa", false, undefined, false);
-								setIsWaSaving(true);
-								Service.buildWa({ path: target }).then((res) => {
-									if (!res.success) {
-										addAlert(res.message, "error", true);
-										Service.command({ code: `Log "Error", "${res.message.replace(/[\\"]/g, "\\$&")}"`, log: false });
-									}
-								}).finally(() => {
-									setIsWaSaving(false);
-								});
-							});
-						}
+				const folder = fileInfo.title === "file.newFolder";
+				if (fileInfo.project && (folder || ext === ".wa")) {
+					const type = folder ? fileInfo.projectType ?? "TypeScript" : "Wa";
+					void createFolderProject(dir, trimmedName, type, folder).catch(error => {
+						addAlert(error instanceof Error ? error.message : t("alert.newFailed"), "error");
 					});
 					setFileInfo(null);
 					return;
 				}
 				const newName = trimmedName + ext;
 				const newFile = path.join(dir, newName);
-				const folder = fileInfo.title === "file.newFolder";
-				if (folder && fileInfo.project) {
-					void createFolderProject(dir, trimmedName, fileInfo.projectType ?? "TypeScript").catch(error => {
-						addAlert(error instanceof Error ? error.message : t("alert.newFailed"), "error");
-					});
-					setFileInfo(null);
-					return;
-				}
 				const template = getNewFileTemplate(ext);
 				let { content } = template;
 				content = getGodotFileTemplate(ext, trimmedName, fileInfo.godotFileType) ?? content;
@@ -5287,12 +5293,14 @@ export default function PersistentDrawerLeft() {
 			false,
 		);
 		if (narrowLayout) setDrawerOpen(false);
-		setFirstProjectTourCurrent(FirstProjectTourStep.EditEntry);
+		setFirstProjectTourCurrent(firstProjectTourFile.endsWith(".wa")
+			? FirstProjectTourStep.RunProject : FirstProjectTourStep.EditEntry);
 	}, [firstProjectTourFile, narrowLayout, openFileInTab]);
 
 	const finishFirstProjectTourAtAgent = useCallback(() => {
 		if (firstProjectTourFile === null) return;
-		const projectPath = path.dirname(firstProjectTourFile);
+		const projectPath = firstProjectTourFile.endsWith(".wa")
+			? path.dirname(path.dirname(firstProjectTourFile)) : path.dirname(firstProjectTourFile);
 		const focusComposer = () => {
 			window.requestAnimationFrame(() => {
 				window.requestAnimationFrame(() => {

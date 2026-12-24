@@ -22,7 +22,7 @@ import { Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuIte
 import { useTranslation } from 'react-i18next';
 import { Color } from './Theme';
 
-export const folderProjectTypes = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Godot 2D", "Godot 3D"] as const;
+export const folderProjectTypes = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"] as const;
 export type FolderProjectType = typeof folderProjectTypes[number];
 
 export function isValidProjectName(name: string) {
