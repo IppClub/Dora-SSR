@@ -1591,7 +1591,7 @@ entryWindow = do
 	-- The classic launcher also draws the Web IDE pairing panel before a
 	-- connection. Back off only while the local view is stationary. Never
 	-- change the user's frame limit, or throttle the Go feed or a project.
-	checkIdle = if App.platform == "Linux"
+	checkIdle = if App.platform not in ["Web", "Emscripten"]
 		lastInput, lastPos, lastScroll = 0, nil, nil
 		->
 			now = App.runningTime
@@ -1665,7 +1665,7 @@ entryWindow = do
 		zh = useChinese
 		:themeColor = App
 		if connected
-			emit "AppWebIDEIdle" if App.platform == "Linux"
+			emit "AppWebIDEIdle" if checkIdle
 			:width, :height = App.visualSize
 			SetNextWindowBgAlpha 0.5
 			SetNextWindowPos Vec2(width / 2, height / 2), $SetCond(Always), Vec2 0.5, 0.5

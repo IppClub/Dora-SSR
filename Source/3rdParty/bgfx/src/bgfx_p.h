@@ -569,8 +569,7 @@ namespace bgfx
 
 	inline bool streamTransientGlBuffers()
 	{
-		return BX_ENABLED(BX_PLATFORM_LINUX && BX_CPU_ARM)
-			&& (RendererType::OpenGLES == g_caps.rendererType || RendererType::OpenGL == g_caps.rendererType);
+		return RendererType::OpenGLES == g_caps.rendererType || RendererType::OpenGL == g_caps.rendererType;
 	}
 
 	struct ProfilerScope

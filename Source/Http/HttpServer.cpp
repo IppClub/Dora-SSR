@@ -1182,11 +1182,9 @@ static DynamicResponseContent prepare_dynamic_response(HttpServer::Response&& re
 	result.varyAcceptEncoding = is_compressible_content_type(result.response.contentType);
 	if (gzipAccepted && result.varyAcceptEncoding && result.response.content.size() >= DynamicResponseCompressionThreshold) {
 		int level = Z_DEFAULT_COMPRESSION;
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
 		// Large IDE snapshots spend a significant part of the first build
 		// in deflate. Level 5 keeps nearly the same size with fewer searches.
 		if (result.response.contentType == "application/json" && result.response.content.size() >= 1024 * 1024) level = 5;
-#endif
 		if (auto compressed = gzip_compress(result.response.content, level); compressed && compressed->size() < result.response.content.size()) {
 			result.response.content = std::move(*compressed);
 			result.gzipEncoded = true;

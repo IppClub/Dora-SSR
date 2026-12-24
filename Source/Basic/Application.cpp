@@ -65,7 +65,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 #include <condition_variable>
 #if defined(__GLIBC__) && !defined(DORA_AS_LIB)
 #include <malloc.h>
@@ -89,7 +89,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #define DORA_REVISION "1"_slice
 
 namespace {
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 // The remote IDE replaces the idle launcher with a static connection panel.
 // Only extend the wait between requests, and wake it for incoming work.
 std::mutex ideIdleMutex;
@@ -1882,7 +1882,7 @@ void Application::invokeInRender(const std::function<void()>& func) {
 
 void Application::invokeInLogic(const std::function<void()>& func) {
 	_logicEvent.post("Invoke"_slice, func);
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 	{
 		std::lock_guard<std::mutex> guard(ideIdleMutex);
 		lastLogicRequest = std::chrono::steady_clock::now();
@@ -2050,9 +2050,9 @@ int Application::mainLogic(Application* app) {
 	}
 
 	SharedPoolManager.push();
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 	// App.idled can also be set by a game. Only slow down frames where
-	// the launcher explicitly draws the static Web IDE panel.
+	// the launcher explicitly marks its view as stationary.
 	bool idlePanel = false;
 	Ref<Listener> idlePanelListener{Listener::create("AppWebIDEIdle"s, [&idlePanel](Event*) {
 		idlePanel = true;
@@ -2123,7 +2123,7 @@ int Application::mainLogic(Application* app) {
 
 	while (app->_logicRunning) {
 		auto startTime = app->getElapsedTime();
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 		idlePanel = false;
 #endif
 
@@ -2214,7 +2214,7 @@ int Application::mainLogic(Application* app) {
 				std::chrono::duration<double> time{idleTime};
 				std::this_thread::sleep_for(time);
 			}
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 			constexpr double panelFrameTime = 1.0 / 15;
 			if (idlePanel && app->_devMode && targetDeltaTime < panelFrameTime) {
 				std::unique_lock<std::mutex> guard(ideIdleMutex);
@@ -2227,9 +2227,9 @@ int Application::mainLogic(Application* app) {
 #endif
 			app->updateDeltaTime();
 		} else if (app->_fpsLimited) {
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 			// Leave a short tail for scheduler jitter, especially with a
-			// coarse Linux timer. SDL handles oversleep during the longer wait.
+			// coarse system timer. SDL handles oversleep during the longer wait.
 			constexpr double spinTail = 0.0005;
 			const double remaining = targetDeltaTime - app->getElapsedTime() - spinTail;
 			if (remaining > 0.0) {
@@ -2247,7 +2247,7 @@ int Application::mainLogic(Application* app) {
 #if BX_PLATFORM_ANDROID || BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
 	app->_appWebViewListener = nullptr;
 #endif
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if !BX_PLATFORM_EMSCRIPTEN
 	idlePanelListener = nullptr;
 #endif
 #if BX_PLATFORM_WINDOWS && !defined(DORA_AS_LIB)
@@ -2924,7 +2924,7 @@ extern "C" int dora_libgodot_metal_probe_finish();
 #ifndef DORA_AS_LIB
 namespace {
 int runGuiApplication(int argc, char* argv[]) {
-#if BX_PLATFORM_LINUX && BX_CPU_ARM && defined(__GLIBC__)
+#if defined(__GLIBC__) && !defined(DORA_AS_LIB)
 	// Large temporary IDE buffers can raise glibc's adaptive mmap threshold,
 	// leaving megabytes in each request thread's arena. Keep those allocations
 	// independently releasable. Respect explicit allocator settings.

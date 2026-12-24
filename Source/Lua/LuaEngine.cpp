@@ -42,12 +42,8 @@ namespace Dora { int luaopen_dora_motion(lua_State* L); }
 #include <chrono>
 #include <cstring>
 
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
-#include <sys/stat.h>
-#include <unistd.h>
 #if defined(__GLIBC__)
 #include <malloc.h>
-#endif
 #endif
 
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID
@@ -401,26 +397,15 @@ return bit32
 )lua";
 
 #if !BX_PLATFORM_EMSCRIPTEN
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
-// Avoid duplicating a system-installed IDE on the SD card at first launch.
 // Archives, symlinks and editable installs still use the per-user copy.
 static int dora_installed_web_root(lua_State* L) {
-	auto installed = [](const std::string& path, bool directory) {
-		struct stat info;
-		return lstat(path.c_str(), &info) == 0 && info.st_uid == 0
-			&& !(info.st_mode & (S_IWGRP | S_IWOTH))
-			&& (directory ? S_ISDIR(info.st_mode) : S_ISREG(info.st_mode))
-			&& access(path.c_str(), directory ? R_OK | X_OK : R_OK) == 0
-			&& access(path.c_str(), W_OK) != 0;
-	};
 	const auto& assets = SharedContent.getAssetPath();
 	const auto web = assets + "/www";
-	if (!installed(assets, true) || !installed(web, true)
-		|| (!installed(web + "/index.html", false) && !installed(web + "/index.html.gz", false))) return 0;
+	if (!Content::isInstalledAsset(assets, true) || !Content::isInstalledAsset(web, true)
+		|| (!Content::isInstalledAsset(web + "/index.html", false) && !Content::isInstalledAsset(web + "/index.html.gz", false))) return 0;
 	lua_pushlstring(L, web.data(), web.size());
 	return 1;
 }
-#endif
 
 // Private Web IDE helper. A separate synchronous Content request per file
 // wakes the I/O worker hundreds of times for a single compiler snapshot.
@@ -625,11 +610,9 @@ static int dora_register_builtin_modules(lua_State* L) {
 	lua_setfield(L, -2, "dora.new_game_id");
 	lua_pushcfunction(L, dora_read_compiler_files);
 	lua_setfield(L, -2, "dora.read_compiler_files");
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
 	lua_pushcfunction(L, dora_installed_web_root);
 	lua_setfield(L, -2, "dora.installed_web_root");
-#endif
-#if BX_PLATFORM_LINUX && BX_CPU_ARM && defined(__GLIBC__)
+#if defined(__GLIBC__)
 	// Called once after the last IDE releases its snapshot in the idle launcher.
 	lua_pushcfunction(L, [](lua_State*) {
 		malloc_trim(0);

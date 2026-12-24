@@ -2165,7 +2165,7 @@ char DoraLoveTrace[96] = {};
 		m_textVideoMemBlitter.init(m_init.resolution.debugTextScale);
 		m_clearQuad.init();
 
-		// On ARM Linux GL replaces the data store with the used prefix at
+		// GL replaces the data store with the used prefix at
 		// submit time. Keep the full CPU allocation and public frame limits.
 		const bool stream = streamTransientGlBuffers();
 		m_submit->m_transientVb = createTransientVertexBuffer(_init.limits.transientVbSize, NULL, stream);

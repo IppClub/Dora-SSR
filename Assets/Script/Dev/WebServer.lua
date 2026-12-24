@@ -6948,7 +6948,7 @@ tsSnapshots.collect = function(trim) -- 2809
 	if trim == nil then -- 2809
 		trim = false -- 2809
 	end -- 2809
-	if not (App.platform == "Linux" and App.idled) then -- 2810
+	if not App.idled then -- 2810
 		return -- 2810
 	end -- 2810
 	local Entry = require("Script.Dev.Entry") -- 2811
@@ -7005,7 +7005,7 @@ tsSnapshots.pack = function(files, root, id, previous) -- 2818
 	if HttpServer.wsConnectionCount > 0 then -- 2843
 		local remaining = tsSnapshots.cacheBytes -- 2846
 		if total > remaining then -- 2847
-			if App.platform == "Linux" and App.idled and not tsSnapshots.collecting then -- 2850
+			if App.idled and not tsSnapshots.collecting then -- 2850
 				tsSnapshots.collecting = true -- 2851
 				Director.systemScheduler:schedule(once(function() -- 2852
 					sleep() -- 2853

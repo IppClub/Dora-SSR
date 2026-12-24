@@ -291,7 +291,7 @@ targetFPS: integer
 **Description:**
 
 &emsp;&emsp;Whether the game engine is limiting the frames per second.
-When enabled, the engine limits the frame rate to `targetFPS`. On ARM Linux it sleeps for most of the remaining time and briefly polls the clock before the next frame. On other platforms, busy waiting can use a full CPU core and increase power consumption.
+On native platforms the engine limits the frame rate to `targetFPS` by sleeping for most of the wait and briefly polling the clock. On the web, the browser schedules frames.
 
 **Signature:**
 ```tl
@@ -305,8 +305,8 @@ fpsLimited: boolean
 **Description:**
 
 &emsp;&emsp;Whether the game engine is currently idled.
-When enabled, the logic thread sleeps between frames to reduce CPU use. Timer delays can cause missed frames.
-On ARM Linux the launcher refreshes its Web IDE connection panel at up to 15 FPS after one second without requests. The classic project list uses the same limit after three seconds without interaction. Incoming requests wake the logic thread. Neither limit changes `targetFPS`.
+When enabled on native platforms, the logic thread sleeps between frames to reduce CPU use. Timer delays can cause missed frames.
+On native platforms the launcher refreshes its Web IDE connection panel at up to 15 FPS after one second without requests. The classic project list uses the same limit after three seconds without interaction. Incoming requests wake the logic thread. Neither limit changes `targetFPS`.
 
 **Signature:**
 ```tl

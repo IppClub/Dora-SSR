@@ -18,7 +18,12 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Other/utf8.h"
 #include "font/font_manager.h"
 
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if BX_PLATFORM_WINDOWS
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif BX_PLATFORM_POSIX && !BX_PLATFORM_EMSCRIPTEN
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -222,12 +227,25 @@ Font* FontCache::load(String fontName, uint32_t fontSize, bool sdf) {
 }
 
 static std::pair<std::shared_ptr<uint8_t>, size_t> loadFontBytes(const std::string& fontFile) {
-#if BX_PLATFORM_LINUX && BX_CPU_ARM
+#if (BX_PLATFORM_POSIX || BX_PLATFORM_WINDOWS) && !BX_PLATFORM_EMSCRIPTEN
 	// Demand-page installed fonts. Keep a private copy for editable files:
 	// truncating a mapped font during a reload could otherwise raise SIGBUS.
-	if (Path::getPath(fontFile) == SharedContent.getAssetPath() + "/Font" && access(fontFile.c_str(), W_OK) != 0) {
+	if (Path::getPath(fontFile) == Path::concat({SharedContent.getAssetPath(), "Font"_slice}) && Content::isInstalledAsset(fontFile, false)) {
 		if (auto io = SharedContent.openReadFile(fontFile)) {
 			DEFER(SDL_CloseIO(io));
+#if BX_PLATFORM_WINDOWS
+			const auto file = SDL_GetPointerProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_WINDOWS_HANDLE_POINTER, nullptr);
+			const auto length = SDL_GetIOSize(io);
+			if (file && length > 0 && length <= INT32_MAX) {
+				if (HANDLE mapping = CreateFileMappingW(file, nullptr, PAGE_READONLY, 0, 0, nullptr)) {
+					DEFER(CloseHandle(mapping));
+					const auto size = s_cast<size_t>(length);
+					if (void* bytes = MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, size)) {
+						return {std::shared_ptr<uint8_t>(s_cast<uint8_t*>(bytes), [](uint8_t* p) { UnmapViewOfFile(p); }), size};
+					}
+				}
+			}
+#else
 			const int fd = s_cast<int>(SDL_GetNumberProperty(SDL_GetIOProperties(io), SDL_PROP_IOSTREAM_FILE_DESCRIPTOR_NUMBER, -1));
 			struct stat info;
 			if (fd >= 0 && fstat(fd, &info) == 0 && S_ISREG(info.st_mode)
@@ -239,6 +257,7 @@ static std::pair<std::shared_ptr<uint8_t>, size_t> loadFontBytes(const std::stri
 					return {std::shared_ptr<uint8_t>(s_cast<uint8_t*>(bytes), [size](uint8_t* p) { munmap(p, size); }), size};
 				}
 			}
+#endif
 		}
 	}
 #endif

@@ -2625,7 +2625,10 @@ end -- 1363
 do -- 1588
 	local MaxWidth <const> = 960 -- 1589
 	local checkIdle -- 1594
-	if App.platform == "Linux" then -- 1594
+	if (function() -- 1594
+		local _val_0 = App.platform -- 1594
+		return not ("Web" == _val_0 or "Emscripten" == _val_0) -- 1594
+	end)() then -- 1594
 		local lastInput, lastPos, lastScroll = 0, nil, nil -- 1595
 		checkIdle = function() -- 1596
 			local now = App.runningTime -- 1597
@@ -2726,7 +2729,7 @@ do -- 1588
 		local zh = useChinese -- 1665
 		local themeColor = App.themeColor -- 1666
 		if connected then -- 1667
-			if App.platform == "Linux" then -- 1668
+			if checkIdle then -- 1668
 				emit("AppWebIDEIdle") -- 1668
 			end -- 1668
 			local width, height -- 1669

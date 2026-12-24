@@ -2807,7 +2807,7 @@ compilerDeclarationRoot = ->
 compilerDefaultLib = -> Path compilerDeclarationRoot!, "Dora.d.ts"
 
 tsSnapshots.collect = (trim = false) ->
-	return unless App.platform == "Linux" and App.idled
+	return unless App.idled
 	import "Script.Dev.Entry"
 	return if Entry.getCurrentEntryStatus!.running
 	collectgarbage!
@@ -2847,7 +2847,7 @@ tsSnapshots.pack = (files, root, id, previous) ->
 		if total > remaining
 			-- The response still holds all uncached strings until JSON encoding
 			-- finishes. Reclaim them on a later frame of the idle launcher.
-			if App.platform == "Linux" and App.idled and not tsSnapshots.collecting
+			if App.idled and not tsSnapshots.collecting
 				tsSnapshots.collecting = true
 				Director.systemScheduler\schedule once ->
 					sleep!
