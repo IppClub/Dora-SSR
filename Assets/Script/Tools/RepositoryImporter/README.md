@@ -30,14 +30,22 @@ including repeated clicks. It does not stop the long-lived Agent service: Agent
 work has the same lifetime and execution rules as with other project switches.
 
 Git clones into a unique hidden workspace directory, without fetching repository
-tags or LFS objects, then verifies resources and locates the shallowest Dora init
-entry. An HTTP response or read can wait up to five minutes for data. Local
+tags or LFS objects, then verifies resources and locates the project entry.
+An HTTP response or read can wait up to five minutes for data. Local
 pack indexing and checkout do not use that deadline. The importer restarts the
 shallow clone once after a retryable network failure, using an empty directory.
 Only a verified checkout is moved into its final workspace directory. Unload marks
 the operation canceled; its async continuation waits for Git's terminal status
 before removing the temporary directory. Completed imports have a marker inside
 `.git` and are reused without checkout, pull, or reset.
+
+For a source Godot project, the importer waits for the embedded Godot runtime
+to prepare assets before offering **Test run**. This also applies when a Dora
+entry wraps `project.godot` in the same project root. Reopening the repository
+checks the cache in `.godot/dora-project` again. If preparation fails, the
+checkout remains available for corrections and **Retry**. Animated WebP files
+are kept as source files and reported as skipped because the texture importer
+only supports still images.
 
 After import, a TS/TSX entry without a Lua output is built with its project
 directory as the root. This uses the embedded compiler on Windows, macOS and
@@ -59,6 +67,12 @@ services and temporary project modules exchange TSTL Promises.
 
 Validation:
 
+- Import a fresh Godot repository with a PNG and no `.godot` cache. Check that
+  the cached PNG has a generated `.import` file before **Test run** appears.
+  Repeat with a Dora `init.lua` wrapper and verify that it remains the entry.
+- Include both animated and still WebP files. Only the still image should be
+  converted. A corrupt still image should show an error. Fix it and retry
+  without deleting the checkout. A plain Dora project should skip this stage.
 - `xmake test-suite --case=test_project_links`: production parser and repeated IPC
   activation, including the maximum accepted payload size.
 - `go test ./internal/gitjobs` from `Source/3rdParty/Wa/Source`: LFS opt-out and

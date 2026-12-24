@@ -70,6 +70,17 @@ inline bool is_model_asset(const String &ext) {
 	return ext == ".gltf" || ext == ".glb";
 }
 
+// Godot's texture importer only decodes still WebP images. Animated sources
+// carry the animation flag (bit 1) in the first, extended VP8X chunk.
+inline bool is_animated_webp(const fs::path &path) {
+	std::ifstream stream(path, std::ios::binary);
+	std::array<char, 21> header;
+	return stream.read(header.data(), header.size()) &&
+			std::equal(header.begin(), header.begin() + 4, "RIFF") &&
+			std::equal(header.begin() + 8, header.begin() + 20, "WEBPVP8X\x0a\x00\x00\x00") &&
+			(header[20] & 0x02) != 0;
+}
+
 inline bool is_import_asset(const String &ext) {
 	return is_model_asset(ext) || is_image_asset(ext.trim_prefix(".")) || ext == ".wav" || ext == ".ogg" ||
 			ext == ".mp3" || ext == ".ttf" || ext == ".otf" || ext == ".woff" || ext == ".woff2" || ext == ".fnt";
@@ -472,6 +483,10 @@ struct ProjectImport {
 			const String importer = metadata->get_value("remap", "importer", String());
 			if (importer == "skip" || importer == "keep") {
 				if (!fs::copy_file(source / sidecar, staging / sidecar, error)) return "Cannot copy Godot import settings" ": " + resource_path(relative);
+				continue;
+			}
+			if (ext == ".webp" && is_animated_webp(destination)) {
+				skipped_formats.push_back(resource_path(relative));
 				continue;
 			}
 			if (!supported) {
