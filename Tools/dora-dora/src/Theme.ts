@@ -1,5 +1,7 @@
 import { createTheme } from '@mui/material/styles';
 
+export const appBarHeight = 40;
+
 // eslint-disable-next-line @typescript-eslint/no-namespace
 export namespace Color {
 	export const Background = '#1d1d1d';

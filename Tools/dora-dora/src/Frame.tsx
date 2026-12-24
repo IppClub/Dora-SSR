@@ -14,7 +14,7 @@ import { BsFillFileEarmarkPlayFill, BsFillPlayFill, BsFillStopFill, BsSearch, Bs
 import { GoChecklist } from "react-icons/go";
 import { memo } from 'react';
 import { useTranslation } from 'react-i18next';
-import { theme, Color } from './Theme';
+import { theme, appBarHeight, Color } from './Theme';
 import PackageButton, {type PackageAction} from './WebPackage/PackageButton';
 
 export const Separator = () => <Divider style={{ backgroundColor: Color.Line }} />;
@@ -89,7 +89,7 @@ export const DrawerHeader = styled('div')(({ theme }) => ({
 	display: 'flex',
 	alignItems: 'center',
 	padding: theme.spacing(0),
-	minHeight: 48,
+	minHeight: appBarHeight,
 	justifyContent: 'flex-end',
 }));
 

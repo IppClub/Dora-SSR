@@ -23,7 +23,7 @@ import {
 	AiOutlineCloseCircle,
 } from 'react-icons/ai';
 import { useTranslation } from 'react-i18next';
-import { Color } from './Theme';
+import { appBarHeight, Color } from './Theme';
 import { Tooltip } from '@mui/material';
 
 export type TabStatus = "normal" | "warning" | "error";
@@ -49,11 +49,9 @@ interface StyledTabsProps {
 	value: number | false;
 	scrollButtons?: boolean;
 	onChange?: (event: React.SyntheticEvent, newValue: number) => void;
-	compact?: boolean;
 }
 
-export const StyledTabs = styled((props: StyledTabsProps) => {
-	const { compact: _compact, ...tabsProps } = props;
+export const StyledTabs = styled((tabsProps: StyledTabsProps) => {
 	return <Tabs
 		variant='scrollable'
 		selectionFollowsFocus
@@ -64,9 +62,9 @@ export const StyledTabs = styled((props: StyledTabsProps) => {
 			}
 		}}
 	/>;
-})<{ compact?: boolean }>(({ compact }) => ({
+})({
 	margin: 0,
-	minHeight: compact ? 40 : 48,
+	minHeight: appBarHeight,
 	'& .MuiTabs-indicator': {
 		display: 'flex',
 		justifyContent: 'center',
@@ -77,7 +75,7 @@ export const StyledTabs = styled((props: StyledTabsProps) => {
 		width: '100%',
 		backgroundColor: Color.Theme,
 	},
-}));
+});
 
 interface StyledTabProps {
 	label: string;
@@ -163,9 +161,11 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		fontWeight: theme.typography.fontWeightRegular,
 		fontSize: theme.typography.pxToRem(15),
 		marginRight: theme.spacing(1),
-		minHeight: compact ? 40 : 48,
+		minHeight: appBarHeight,
 		minWidth: 0,
 		maxWidth: `min(240px, calc(100% - ${theme.spacing(1)}))`,
+		paddingTop: 0,
+		paddingBottom: 0,
 		paddingLeft: theme.spacing(compact ? 1 : 1.5),
 		paddingRight: theme.spacing(compact ? 0.5 : 1),
 		color,
@@ -218,7 +218,6 @@ export default memo(function FileTabBar(props: FileTabBarProps) {
 				scrollButtons={items.length > 0}
 				onChange={handleChange}
 				aria-label="styled tabs"
-				compact={compact}
 			>
 				{
 					items.map((item, index) =>

@@ -30,7 +30,7 @@ import * as Service from './Service';
 import { uploadFile } from './UploadFile';
 import { EditorDebounce } from './EditorDebounce';
 import { AppBar, DrawerHeader, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
-import { Color } from './Theme';
+import { appBarHeight, Color } from './Theme';
 import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
 import FileFilter, { FilterOption } from './FileFilter';
@@ -846,7 +846,6 @@ export default function PersistentDrawerLeft() {
 	const compactAgentLayout = compactViewportLayout
 		&& activeLayoutFile !== undefined
 		&& (activeLayoutFile.workspaceView ?? "agent") === "agent";
-	const appBarHeight = compactAgentLayout ? 40 : 48;
 	const statusBarHeight = compactAgentLayout ? 0 : compactViewportLayout ? 36 : 26;
 	const narrowLayout = winSize.width < narrowSplitBreakpoint;
 	const effectiveDrawerWidth = narrowLayout
@@ -5773,8 +5772,8 @@ export default function PersistentDrawerLeft() {
 								onClick={handleDrawerOpen}
 								edge="start"
 								sx={{
-									width: compactAgentLayout ? 32 : 36,
-									height: compactAgentLayout ? 32 : 36,
+									width: compactViewportLayout ? 32 : 36,
+									height: compactViewportLayout ? 32 : 36,
 									borderRadius: 1.5,
 									color: Color.Secondary,
 									backgroundColor: 'transparent',
@@ -5799,7 +5798,7 @@ export default function PersistentDrawerLeft() {
 								onChange={tabBarOnChange}
 								onMenuClick={onTabMenuClick}
 								onTabClose={onTabClose}
-								compact={compactAgentLayout}
+								compact={compactViewportLayout}
 							/>
 						</Box>
 						{compactAgentLayout ? (
@@ -5907,7 +5906,9 @@ export default function PersistentDrawerLeft() {
 							alignItems: 'center',
 							justifyContent: 'space-between',
 							gap: 8,
-							padding: '8px 10px',
+							height: appBarHeight,
+							flexShrink: 0,
+							padding: '0 10px',
 							background: Color.BackgroundDark,
 							borderBottom: `0.5px solid ${Color.Line}`
 						}}>
@@ -5928,21 +5929,26 @@ export default function PersistentDrawerLeft() {
 										<img
 											src={logo}
 											alt="logo"
-											height={32}
+											height={28}
 										/>
 									) : (
-										<div style={{ width: 32, height: 32, overflow: 'hidden' }}>
+										<div style={{ width: 28, height: 28, overflow: 'hidden' }}>
 											<img
 												src={logo}
 												alt="logo"
-												height={32}
+												height={28}
 											/>
 										</div>
 									)}
 								</a>
 							</Tooltip>
 							</EngineUpdate>
-							<Stack direction="row" spacing={1} alignItems="center">
+							<Stack direction="row" spacing={0.75} alignItems="center" sx={{
+								ml: 'auto',
+								flexShrink: 0,
+								'& .MuiIconButton-root': { width: 28, height: 28, p: 0 },
+								'& .MuiSvgIcon-root': { fontSize: 18 },
+							}}>
 								{([
 									["projects", "menu.projects", FormatListBulletedIcon],
 									["explorer", "menu.explorer", AccountTreeIcon],
@@ -5956,7 +5962,7 @@ export default function PersistentDrawerLeft() {
 												border: `1px solid ${leftDockTab === tab ? Color.Theme + "55" : Color.Line}`,
 												borderRadius: 1.5,
 											}}>
-											<Icon fontSize="small" />
+											<Icon />
 										</IconButton>
 									</Tooltip>
 								))}
@@ -5974,7 +5980,7 @@ export default function PersistentDrawerLeft() {
 												},
 											}}
 										>
-											<CloseIcon fontSize="small" />
+											<CloseIcon />
 										</IconButton>
 									</Tooltip>
 								) : null}
@@ -6048,7 +6054,7 @@ export default function PersistentDrawerLeft() {
 								hidden={!active}
 								drawerWidth={0}
 							>
-								<DrawerHeader sx={{ minHeight: compactAgentLayout && active ? appBarHeight : 48 }} />
+								<DrawerHeader />
 								<ProjectWorkspacePanel
 									active={active}
 									compact={compactViewportLayout && active}
@@ -6597,7 +6603,7 @@ export default function PersistentDrawerLeft() {
 				{files.length > 0 ? null :
 					<KeyboardShortcuts
 						left={drawerOpen && !narrowLayout ? drawerWidth : 0}
-						top={48}
+						top={appBarHeight}
 						bottom={statusBarHeight}
 						onGoToFile={() => setOpenFilter(true)}
 						onNewFile={() => {
