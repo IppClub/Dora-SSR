@@ -9,11 +9,15 @@ local URIError = ____lualib.URIError -- 1
 local __TS__New = ____lualib.__TS__New -- 1
 local __TS__AsyncAwaiter = ____lualib.__TS__AsyncAwaiter -- 1
 local __TS__Await = ____lualib.__TS__Await -- 1
+local __TS__ArrayIsArray = ____lualib.__TS__ArrayIsArray -- 1
+local __TS__Promise = ____lualib.__TS__Promise -- 1
 local ____exports = {} -- 1
 local ____Dora = require("Dora") -- 2
 local Content = ____Dora.Content -- 2
 local Director = ____Dora.Director -- 2
+local GodotNode = ____Dora.GodotNode -- 2
 local Path = ____Dora.Path -- 2
+local json = ____Dora.json -- 2
 local ____Git = require("Tools.ResourceDownloader.Git") -- 3
 local runGit = ____Git.runGit -- 3
 local quoteGitArgument = ____Git.quoteGitArgument -- 3
@@ -51,7 +55,7 @@ function ____exports.findEntry(root) -- 26
 	local ____opt_0 = Director:findProjectEntry(root, true, true) -- 26
 	return ____opt_0 and ____opt_0.file -- 27
 end -- 26
-function ____exports.importRepository(repository, operation) -- 41
+local function checkoutRepository(repository, operation) -- 41
 	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 41
 		local ____repository_2 = repository -- 42
 		local url = ____repository_2.url -- 42
@@ -258,4 +262,75 @@ function ____exports.importRepository(repository, operation) -- 41
 		end -- 70
 	end) -- 70
 end -- 41
-return ____exports -- 41
+function ____exports.importRepository(repository, operation) -- 111
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 111
+		local project = __TS__Await(checkoutRepository(repository, operation)) -- 112
+		if operation.canceled then -- 112
+			error( -- 113
+				__TS__New(Error, "Canceled"), -- 113
+				0 -- 113
+			) -- 113
+		end -- 113
+		local entry = Director:findProjectEntry(project.entry, false, true) -- 116
+		if not entry then -- 116
+			return ____awaiter_resolve(nil, project) -- 116
+		end -- 116
+		if entry.kind == "godot" then -- 116
+			if Path:getFilename(entry.file) ~= "project.godot" then -- 116
+				return ____awaiter_resolve(nil, project) -- 116
+			end -- 116
+		elseif entry.kind ~= "dora" or not Content:exist(Path(entry.root, "project.godot")) then -- 116
+			return ____awaiter_resolve(nil, project) -- 116
+		end -- 116
+		operation.phase = "godot" -- 123
+		__TS__Await(__TS__New( -- 124
+			__TS__Promise, -- 124
+			function(____, resolve, reject) -- 124
+				GodotNode:importProjectAsync( -- 125
+					entry.root, -- 125
+					function(available, text) -- 125
+						if operation.canceled then -- 125
+							return reject( -- 126
+								nil, -- 126
+								__TS__New(Error, "Canceled") -- 126
+							) -- 126
+						end -- 126
+						if not available then -- 126
+							return reject( -- 127
+								nil, -- 127
+								__TS__New(Error, text) -- 127
+							) -- 127
+						end -- 127
+						local report, ____error = json.decode(text) -- 128
+						if not report or __TS__ArrayIsArray(report) then -- 128
+							return reject( -- 129
+								nil, -- 129
+								__TS__New(Error, ____error or "Invalid Godot import response.") -- 129
+							) -- 129
+						end -- 129
+						if report.success ~= true then -- 129
+							local ____reject_24 = reject -- 130
+							local ____Error_23 = Error -- 130
+							local ____report_message_22 = report.message -- 130
+							if ____report_message_22 == nil then -- 130
+								____report_message_22 = "Godot asset import failed." -- 130
+							end -- 130
+							return ____reject_24( -- 130
+								nil, -- 130
+								__TS__New(____Error_23, ____report_message_22) -- 130
+							) -- 130
+						end -- 130
+						resolve(nil) -- 131
+					end, -- 125
+					function(completed, total) -- 132
+						if not operation.canceled and total > 0 then -- 132
+							operation.assetProgress = (tostring(completed) .. " / ") .. tostring(total) -- 133
+						end -- 133
+					end -- 132
+				) -- 132
+			end -- 124
+		)) -- 124
+		return ____awaiter_resolve(nil, project) -- 124
+	end) -- 124
+end -- 111
+return ____exports -- 111
