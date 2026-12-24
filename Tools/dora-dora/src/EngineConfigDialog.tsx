@@ -793,7 +793,6 @@ const EngineConfigDialog = ({ open, onClose, tab, onTabChange, workspace }: Engi
 								size="small"
 								type="number"
 								slotProps={{ htmlInput: { min: DEFAULT_CONTEXT_WINDOW, step: 1000 } }}
-								sx={inputStyle}
 							/>}
 						</Stack>
 						{advanced && <>

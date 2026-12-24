@@ -2439,8 +2439,8 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			return success: false, code: "NO_PROJECT_ENTRY", err: "No supported project entry was found." unless project
 			Entry.allClear!
 			runId = Entry.getCurrentEntryStatus!.runId + 1
-			success, err = Entry.enterEntryAsync entryName: "Project", fileName: target, workDir: workDir, projectRoot: workDir, runKind: "project", returnToEditor: req.body.returnToEditor == true
-			if success and not err and req.body.waitForFrame == true
+			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project", returnToEditor: req.body.returnToEditor == true
+			if success and not err and (req.body.waitForFrame == true or project.kind == "godot")
 				import "Script.Dev.RunTransition" as RunTransition
 				success, err = RunTransition.waitForFrameAsync Entry, runId, project.kind == "godot"
 			return :success, target: Path\getName(project.root), :err

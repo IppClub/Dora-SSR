@@ -4,7 +4,8 @@ import FolderOpen from '@mui/icons-material/FolderOpen';
 import Add from '@mui/icons-material/Add';
 import { useTranslation } from 'react-i18next';
 import type { FolderProjectType } from './App';
-import type { EntryLaunchInfo } from './Service';
+import type { EntryLaunchInfo, RecentProjectRecord } from './Service';
+import { getProjectRoot } from './ProjectListPanel';
 import History from '@mui/icons-material/History';
 import Search from '@mui/icons-material/Search';
 import Sort from '@mui/icons-material/Sort';
@@ -32,7 +33,8 @@ interface ProjectHomeProps extends Omit<HomeNavigationProps, 'active'> {
 	onOpenProject: (entry: EntryLaunchInfo) => void;
 	onRunProject: (entry: EntryLaunchInfo) => void;
 	onEnterWorkspace: () => void;
-	projectTypes: FolderProjectType[];
+	projectTypes: readonly FolderProjectType[];
+	recentProjects: RecentProjectRecord[];
 	onNewProject: (projectType?: FolderProjectType) => void;
 	onReload: () => void;
 }
@@ -74,22 +76,21 @@ export default function ProjectHome(props: ProjectHomeProps) {
 		setRecord(next);
 		try { localStorage.setItem(storageKey, JSON.stringify(next)); } catch { /* Browsing works without storage. */ }
 	};
-	const openProject = (project: EntryLaunchInfo) => {
-		saveRecord({ ...record, opened: { ...record.opened, [project.file]: Date.now() } });
-		props.onOpenProject(project);
-	};
+	const openProject = props.onOpenProject;
+	const recent = new Map(props.recentProjects.map(item => [item.projectRoot, item.lastOpenedAt]));
+	const lastOpened = (project: EntryLaunchInfo) => recent.get(getProjectRoot(project)) ?? record.opened[project.file] ?? 0;
 	const byName = (a: EntryLaunchInfo, b: EntryLaunchInfo) => a.name.localeCompare(b.name, i18n.language) || a.file.localeCompare(b.file);
-	const recentProjects = props.projects.filter(project => record.opened[project.file] > 0)
-		.sort((a, b) => record.opened[b.file] - record.opened[a.file] || byName(a, b));
+	const recentProjects = props.projects.filter(project => lastOpened(project) > 0)
+		.sort((a, b) => lastOpened(b) - lastOpened(a) || byName(a, b));
 	const empty = props.projects.length === 0;
 	const resume = recentProjects[0];
 	const projectCovers = new Map(props.projects.map((project, index) => [project, project.banner ?? covers[index % covers.length]]));
 	const projects = props.projects.filter(project => project.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
 		.sort((a, b) => record.sort === 'recent'
-			? (record.opened[b.file] ?? 0) - (record.opened[a.file] ?? 0) || byName(a, b)
+			? lastOpened(b) - lastOpened(a) || byName(a, b)
 			: byName(a, b) * (record.sort === 'name-desc' ? -1 : 1));
 	const openedLabel = (project: EntryLaunchInfo) => t('home.openedInBrowser', {
-		time: new Date(record.opened[project.file]).toLocaleString(i18n.language),
+		time: new Date(lastOpened(project)).toLocaleString(i18n.language),
 	});
 	const [menu, setMenu] = useState<{ anchor: HTMLElement; project: EntryLaunchInfo } | null>(null);
 	const canOpenExternalProject = Info.localAccess && ['Windows', 'macOS', 'Linux'].includes(Info.platform) && isNativeIDE();
@@ -98,7 +99,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 	const metadata = (project: EntryLaunchInfo) => {
 		const ext = /\.([^.\\/]+)$/.exec(project.file)?.[1].toLowerCase();
 		const language = ext === 'lua' ? 'Lua' : ext === 'ts' || ext === 'tsx' ? 'TypeScript' : ext === 'yue' ? 'YueScript' : '';
-		const opened = record.opened[project.file];
+		const opened = lastOpened(project);
 		if (!opened && !language) return null;
 		const minutes = Math.max(0, Math.floor((Date.now() - (opened ?? Date.now())) / 60000));
 		const relative = new Intl.RelativeTimeFormat(i18n.language, { numeric: 'auto' });
@@ -120,7 +121,7 @@ export default function ProjectHome(props: ProjectHomeProps) {
 				<div className="home-actions">
 					{canOpenExternalProject && <Button startIcon={<FolderOpen />} disabled={props.workspaceChanging} onClick={props.onOpenExternalProject}>{t('home.openExternalProject')}</Button>}
 					<Button startIcon={<FolderOpen />} disabled={!props.workspacePath} onClick={props.onEnterWorkspace}>{t('home.enterWorkspace')}</Button>
-					<Button startIcon={<Add />} disabled={!props.workspacePath} onClick={() => props.onNewProject()}>{t('home.newProject')}</Button>
+					<Button data-first-project-new-button="true" startIcon={<Add />} disabled={!props.workspacePath} onClick={() => props.onNewProject()}>{t('home.newProject')}</Button>
 				</div>
 			</div>
 			{props.workspaceError && <Typography role="alert" color="error" sx={{ mb: 3 }}>{t(props.workspaceError)}</Typography>}
