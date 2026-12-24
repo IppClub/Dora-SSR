@@ -264,7 +264,7 @@ local function installPreparedPackage(pending) -- 88
 			return -- 124
 		end -- 124
 		progress = {progress = 1, message = zh and "正在启动安装程序…" or "Starting installer…", source = value.source} -- 126
-		local installPath = platform == "android" and Path(unzipPath, ("dora-ssr-" .. version) .. "-android.apk") or ((platform == "macos-universal" or platform == "macos-arm64") and Path(unzipPath, "Dora.app") or unzipPath) -- 127
+		local installPath = platform == "android" and Path(unzipPath, ("dora-ssr-" .. version) .. "-android.apk") or ((platform == "macos-universal" or platform == "macos-arm64" or platform == "macos-x86_64") and Path(unzipPath, "Dora.app") or unzipPath) -- 127
 		if not Content:exist(installPath) then -- 127
 			phase = "ready" -- 133
 			changed() -- 133

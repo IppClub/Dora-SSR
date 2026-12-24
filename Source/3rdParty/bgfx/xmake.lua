@@ -67,6 +67,8 @@ local function add_bgfx_renderer_config()
         add_defines("BGFX_CONFIG_RENDERER_OPENGLES=30")
     elseif is_plat("linux") and is_arch("arm64", "aarch64") then
         add_defines("BGFX_CONFIG_RENDERER_OPENGLES=30")
+    elseif is_plat("macosx") and is_arch("x86_64") then
+        add_defines("BGFX_CONFIG_RENDERER_OPENGL=33")
     elseif is_plat("macosx", "iphoneos") then
         add_defines("BGFX_CONFIG_RENDERER_METAL=1")
     end
@@ -680,6 +682,9 @@ local function add_bgfx_sources()
     if is_plat("windows") then
         add_files(table.unpack(resolve_sources(BGFX_DIR, bgfx_windows_src)))
     end
+    if is_plat("macosx") and is_arch("x86_64") then
+        add_files(path.join(BGFX_DIR, "src/glcontext_cgl.cpp"), {includedirs = path.join(BGFX_DIR, "../SDL3/include")})
+    end
     if is_plat("macosx", "iphoneos") then
         for _, source in ipairs(bgfx_macos_src) do
             local config
@@ -1135,7 +1140,7 @@ target("shaderc-lib")
             "SHADERC_CONFIG_SPIRV=0"
         )
         add_deps("bx", "fcpp", "glsl_optimizer")
-    elseif is_plat("macosx", "iphoneos") then
+    elseif is_plat("iphoneos") or (is_plat("macosx") and is_arch("arm64")) then
         add_defines(
             "SHADERC_CONFIG_CLI=0",
             "SHADERC_CONFIG_HLSL=0",
@@ -1144,7 +1149,7 @@ target("shaderc-lib")
             "SHADERC_CONFIG_SPIRV=0"
         )
         add_deps("bx", "fcpp", "glslang", "spirv-cross")
-    elseif is_plat("linux", "android") then
+    elseif is_plat("linux", "android", "macosx") then
         add_defines(
             "SHADERC_CONFIG_CLI=0",
             "SHADERC_CONFIG_HLSL=0",

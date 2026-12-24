@@ -12,7 +12,7 @@ end
 
 function ensure(destination, archive_file, spec_path)
     local C = import("common", {rootdir = os.scriptdir()})
-    destination = destination or path.join(C.root(), "build/godot-sdk/accesskit-0.22.3-macos-arm64")
+    destination = destination or path.join(C.root(), "build/godot-sdk/accesskit-0.22.3-macos-universal")
     local spec = C.load(spec_path or path.join(C.root(), "Projects/xmake/godot/macos_accesskit_sdk.json"))
     if os.exists(destination) then verify(destination, spec); return destination end
     os.mkdir(path.directory(destination))

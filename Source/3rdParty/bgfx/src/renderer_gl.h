@@ -21,7 +21,7 @@
 	|| BX_PLATFORM_WINDOWS                              \
 	) )
 
-#define BGFX_USE_GL_DYNAMIC_LIB (0 \
+#define BGFX_USE_GL_DYNAMIC_LIB (BX_PLATFORM_OSX \
 	|| BX_PLATFORM_LINUX           \
 	|| BX_PLATFORM_WINDOWS         \
 	)
@@ -1147,6 +1147,8 @@ typedef uint64_t GLuint64;
 #	include "glcontext_egl.h"
 #elif BGFX_USE_HTML5
 #	include "glcontext_html5.h"
+#elif BX_PLATFORM_OSX
+#	include "glcontext_cgl.h"
 #elif BGFX_USE_WGL
 #	include "glcontext_wgl.h"
 #endif // BGFX_USE_*

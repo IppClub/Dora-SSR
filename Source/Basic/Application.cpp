@@ -975,7 +975,9 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
 	// transient buffers are recycled by bgfx and do not grow across frames.
 	init.limits.transientVbSize = 16 << 20;
 	init.limits.transientIbSize = 4 << 20;
-#if BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID
+#ifdef DORA_MACOS_GL
+	init.type = bgfx::RendererType::OpenGL;
+#elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID
 	if (data.context) {
 		init.type = bgfx::RendererType::OpenGLES;
 	}
@@ -1383,6 +1385,19 @@ int Application::run(MainFunc mainFunc) {
 	Uint64 windowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE;
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	windowFlags |= SDL_WINDOW_HIDDEN;
+#ifdef DORA_MACOS_GL
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+		Error("SDL failed to initialize video! {}", SDL_GetError());
+		return 1;
+	}
+	windowFlags |= SDL_WINDOW_OPENGL;
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#endif
 #if BX_PLATFORM_LINUX
 	// SDL_CreateWindow initializes video lazily, but KMSDRM GL attributes
 	// must be set before that window (and its EGL surface) is created.
@@ -1493,10 +1508,10 @@ int Application::run(MainFunc mainFunc) {
 	}
 #endif // BX_PLATFORM
 
-#if BX_PLATFORM_ANDROID
+#if BX_PLATFORM_ANDROID || defined(DORA_MACOS_GL)
 	_sdlGLContext = SDL_GL_CreateContext(_sdlWindow);
 	if (!_sdlGLContext) {
-		Error("SDL failed to create Android GLES context! {}", SDL_GetError());
+		Error("SDL failed to create GL context! {}", SDL_GetError());
 		SDL_DestroyWindow(_sdlWindow);
 		SDL_Quit();
 		return 1;

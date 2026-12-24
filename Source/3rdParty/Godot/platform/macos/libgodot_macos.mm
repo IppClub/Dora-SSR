@@ -35,7 +35,11 @@
 #include "main/main.h"
 
 #include "os_macos.h"
+#ifdef METAL_ENABLED
 #include "modules/dora_bridge/display_server_dora_metal.h"
+#else
+#include "modules/dora_bridge/gl/display_server_dora_gl.h"
+#endif
 
 static OS_MacOS *os = nullptr;
 
@@ -45,7 +49,11 @@ GDExtensionObjectPtr libgodot_create_godot_instance(int p_argc, char *p_argv[], 
 	ERR_FAIL_COND_V_MSG(instance != nullptr, nullptr, "Only one Godot Instance may be created.");
 
 	uint32_t remaining_args = p_argc - 1;
+#ifdef METAL_ENABLED
 	DisplayServer::register_create_function("dora-metal", DisplayServerDoraMetal::create, DisplayServerDoraMetal::drivers);
+#else
+	DisplayServer::register_create_function("dora-gl", DisplayServerDoraGL::create, DisplayServerDoraGL::drivers);
+#endif
 	os = new OS_MacOS_Headless(p_argv[0], remaining_args, remaining_args > 0 ? &p_argv[1] : nullptr);
 
 	@autoreleasepool {

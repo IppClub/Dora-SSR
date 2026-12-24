@@ -1,4 +1,4 @@
-// Native GL backend: Linux/Android EGL / Windows WGL. The module owns a shared context.
+// Native GL backend: macOS CGL / Linux/Android EGL / Windows WGL. The module owns a shared context.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
 #include "Godot/GodotRuntimeServices.h"
@@ -6,7 +6,7 @@
 #include "Godot/GodotAudio.h"
 #include "Godot/GodotBridgeOutput.h"
 #include "Godot/GodotBridgeIME.h"
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
 #include "Godot/GodotBridgeProject.h"
 #endif
 #include "Godot/GodotFrameRing.h"
@@ -20,6 +20,10 @@
 #include "Other/utf8.h"
 #include <windows.h>
 #include <GL/gl.h>
+#elif BX_PLATFORM_OSX
+#define GL_SILENCE_DEPRECATION
+#include <OpenGL/gl3.h>
+#include <dlfcn.h>
 #else
 #include <GLES3/gl3.h>
 #if !BX_PLATFORM_EMSCRIPTEN
@@ -44,7 +48,7 @@ DoraGodotAudioAPI audioAPI{};
 DoraGodotOutputAPI outputAPI{};
 DoraGodotIMEAPI imeAPI{};
 DoraGodotGLTargetsAPI targetsAPI{};
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
 DoraGodotProjectAPI projectAPI{};
 #endif
 void *library=nullptr,*activeHandle=nullptr;
@@ -90,6 +94,8 @@ bool loadAPI() {
     const char *configured=std::getenv("DORA_GODOT_LIBRARY");
 #if BX_PLATFORM_ANDROID
     std::string path=configured?configured:"libgodot_android.so";
+#elif BX_PLATFORM_OSX
+    std::string path=configured?configured:GodotRuntimeServices::defaultLibraryPath("libdora_godot.dylib");
 #else
     std::string path=configured?configured:GodotRuntimeServices::defaultLibraryPath("libdora_godot.so");
 #endif
@@ -166,7 +172,7 @@ bool loadAPI() {
         loaderError="incompatible or unconfigured Dora/Godot Android platform bridge";return false;
     }
 #endif
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
     projectAPI={};
 #if BX_PLATFORM_WINDOWS
     auto getProject=reinterpret_cast<DoraGodotGetProjectAPI>(GetProcAddress(module,"dora_godot_get_project_api"));
@@ -447,7 +453,7 @@ public:
             activeSession.reset();
         }
         _handle=nullptr; clientReserved=false;
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
         const bool unloaded=!api.open || (projectAPI.get_state && projectAPI.get_state()==DORA_GODOT_PROJECT_UNLOADED);
         std::string reason;
         if (!unloaded) {
@@ -522,7 +528,7 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
         api.shutdown();
         runtimeLog.disconnect(); api={}; glAPI={};
         activeSession.reset(); audioAPI={}; targetsAPI={}; outputAPI={}; imeAPI={};
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
         projectAPI={};
 #endif
     }

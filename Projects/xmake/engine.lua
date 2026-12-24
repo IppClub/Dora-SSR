@@ -218,7 +218,13 @@ target("Dora")
         set_toolchains("xcode", {target_minver = macos_minver})
         add_files(rootpath("Projects/macOS/Dora/Info.plist"), rootpath("Projects/macOS/Dora/Assets.xcassets"))
         add_files(rootpath("Source/Basic/Application.mm"), rootpath("Source/Basic/Content.mm"))
-        add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
+        if is_arch("x86_64") then
+            add_defines("DORA_MACOS_GL")
+            add_files(rootpath("Source/Godot/GodotRuntimeGL.cpp"))
+            add_frameworks("OpenGL")
+        else
+            add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
+        end
         for _, resource in ipairs({"Audio", "Doc", "Font", "Image", "Script", "Shader", "dora-wa", "www"}) do
             add_installfiles(rootpath("Assets/" .. resource .. "/**"), {rootdir = rootpath("Assets")})
         end

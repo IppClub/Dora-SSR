@@ -8,6 +8,12 @@
 
 AtomGit发布脚本和schema同步支持上述四个Windows平台以及Android、macOS arm64；旧版平台仍可校验，但不继续发布32位Windows包。发布脚本更新不代表已发布新稳定清单。下文旧版命名示例作为协议历史保留。
 
+## macOS 分架构发行
+
+正式包为 `macos-arm64`（Metal）和 `macos-x86_64`（OpenGL）。客户端根据随包 Godot 清单选择对应的 ZIP，仅安装匹配架构的 Dora.app。手工构建的 Universal 包不自动替换为单架构包。
+
+GitHub 更新检查按实际发布的文件识别 Intel 包。AtomGit 在同一个签名提交中提供完整的 `stable-split.json` 和兼容旧客户端的 `stable.json`，后者省略 Intel 条目。新版优先读取完整清单，只有文件不存在时才读取旧清单。旧版只有 arm64 的发行包不作为 Intel 的更新候选。
+
 ## 目标
 
 SelfUpdater 不再依赖 IppClub 私有服务器，并恢复可由用户切换的两种完整更新模式：

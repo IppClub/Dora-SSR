@@ -14,6 +14,7 @@ on:
       - 'Projects/xmake/**'
       # Platform-specific code
       - 'Projects/macOS/**'
+      - '.github/scripts/update-macos-cask.rb'
       - '.github/workflows/macos.yml'
   pull_request:
     branches: [ main ]
@@ -26,11 +27,16 @@ on:
       - 'xmake.lua'
       - 'Projects/xmake/**'
       - 'Projects/macOS/**'
+      - '.github/scripts/update-macos-cask.rb'
       - '.github/workflows/macos.yml'
   workflow_dispatch:
 
 jobs:
   build:
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["arm64"]' || '["arm64","x86_64"]') }}
     runs-on: macos-26
     if: "startsWith(github.ref, 'refs/tags/') || (!contains(github.event.head_commit.message, '[skip CI]') && !contains(github.event.head_commit.message, '[skip macOS]'))"
     steps:
@@ -59,12 +65,12 @@ jobs:
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: |
           xmake --version
-          xmake f -y -p macosx -a "$(uname -m)" -m debug
+          xmake f -y -p macosx -a "${{ matrix.arch }}" -m debug
           xmake build Dora
       - name: Check macOS 12 launch compatibility
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: |
-          app="build/macosx/$(uname -m)/debug/Dora.app"
+          app="build/macosx/${{ matrix.arch }}/debug/Dora.app"
           plist_min=$(/usr/libexec/PlistBuddy -c "Print :LSMinimumSystemVersion" "$app/Contents/Info.plist")
           binary_min=$(xcrun otool -l "$app/Contents/MacOS/Dora" | awk '
             $1 == "cmd" && $2 == "LC_BUILD_VERSION" { build_version = 1 }
@@ -78,10 +84,10 @@ jobs:
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: |
           xmake test-suite --case=test_xrt_kqueue_timers
-          xmake test-suite --case=test_http_connection_failure -- --engine "build/macosx/$(uname -m)/debug/Dora"
+          xmake test-suite --case=test_http_connection_failure -- --engine "build/macosx/${{ matrix.arch }}/debug/Dora"
       - name: Test incremental macOS application identity and resources
         if: "!startsWith(github.ref, 'refs/tags/')"
-        run: xmake test-suite --case=test_macos_bundle -- --bundle "build/macosx/$(uname -m)/debug/Dora.app"
+        run: xmake test-suite --case=test_macos_bundle -- --bundle "build/macosx/${{ matrix.arch }}/debug/Dora.app"
       - name: Generate tutorial docs
         if: startsWith(github.ref, 'refs/tags/')
         run: node Docs/scripts/generate-language-docs.js
@@ -94,13 +100,17 @@ jobs:
           cp Tools/dora-wa/wa.mod Assets/dora-wa
           cp -r Tools/dora-wa/vendor Assets/dora-wa
           xmake app-package --platform=macosx --mode=release
-          cp build/package/macosx/arm64/release/dora-ssr-macos-arm64.zip "$GITHUB_WORKSPACE/dora-ssr-${{ github.ref_name }}-macos-arm64.zip"
+          for arch in arm64 x86_64; do
+            cp "build/package/macosx/$arch/release/dora-ssr-macos-$arch.zip" "$GITHUB_WORKSPACE/dora-ssr-${{ github.ref_name }}-macos-$arch.zip"
+          done
       - name: Release
         uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
+          fail_on_unmatched_files: true
           files: |
             dora-ssr-${{ github.ref_name }}-macos-arm64.zip
+            dora-ssr-${{ github.ref_name }}-macos-x86_64.zip
             web-ide-files.zip
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -124,25 +134,16 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         env:
           DORA_VERSION: ${{ github.ref_name }}
-          HOMEBREW_PACKAGE: dora-ssr-${{ github.ref_name }}-macos-arm64.zip
         run: |
           set -euo pipefail
-
-          version="${DORA_VERSION#v}"
-          sha256="$(shasum -a 256 "$HOMEBREW_PACKAGE" | awk '{print $1}')"
-          cask="homebrew-tap/Casks/dora-ssr.rb"
-          cask_path="Casks/dora-ssr.rb"
-
-          DORA_VERSION="$version" DORA_SHA256="$sha256" ruby -0pi -e 'version = ENV.fetch("DORA_VERSION"); sha256 = ENV.fetch("DORA_SHA256"); gsub(/version "[^"]+"/, "version \"#{version}\""); gsub(/sha256 "[a-fA-F0-9]+"/, "sha256 \"#{sha256}\"")' "$cask"
-
-          git -C homebrew-tap diff -- "$cask_path"
-          if git -C homebrew-tap diff --quiet -- "$cask_path"; then
+          ruby .github/scripts/update-macos-cask.rb . homebrew-tap/Casks/dora-ssr.rb
+          if git -C homebrew-tap diff --quiet -- Casks/dora-ssr.rb; then
             echo "Homebrew cask is already up to date."
             exit 0
           fi
 
           git -C homebrew-tap config user.name "github-actions[bot]"
           git -C homebrew-tap config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git -C homebrew-tap add "$cask_path"
+          git -C homebrew-tap add Casks/dora-ssr.rb
           git -C homebrew-tap commit -m "Update Dora SSR to ${DORA_VERSION}"
           git -C homebrew-tap push

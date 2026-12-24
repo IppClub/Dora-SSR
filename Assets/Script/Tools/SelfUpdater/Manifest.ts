@@ -1,10 +1,10 @@
 // @preview-file off
 import { App, Content, json, Path, PlatformType } from "Dora";
 
-export type UpdatePlatform = "android" | "windows-x86" | "macos-universal" | "windows-x64" | "windows-x64-opengl" | "windows-x64-msi" | "windows-x64-opengl-msi" | "macos-arm64";
+export type UpdatePlatform = "android" | "windows-x86" | "macos-universal" | "windows-x64" | "windows-x64-opengl" | "windows-x64-msi" | "windows-x64-opengl-msi" | "macos-arm64" | "macos-x86_64";
 
-export const updatePlatformsForVersion = (version: string): UpdatePlatform[] => compareVersions(version, "v1.10.0") >= 0
-	? ["android", "windows-x64", "windows-x64-opengl", "windows-x64-msi", "windows-x64-opengl-msi", "macos-arm64"]
+export const updatePlatformsForVersion = (version: string, intelMac = false): UpdatePlatform[] => compareVersions(version, "v1.10.0") >= 0
+	? ["android", "windows-x64", "windows-x64-opengl", "windows-x64-msi", "windows-x64-opengl-msi", "macos-arm64", ...(intelMac ? ["macos-x86_64" as const] : [])]
 	: ["android", "windows-x86", "macos-universal"];
 
 export const updatePackageFilename = (version: string, platform: UpdatePlatform): string =>
@@ -128,7 +128,7 @@ export const parseUpdateManifest = (text: string): ManifestParseResult => {
 	if (typeof value.packages !== "object" || value.packages === undefined) {
 		return { message: "update manifest packages are missing" };
 	}
-	const platforms = updatePlatformsForVersion(value.version);
+	const platforms = updatePlatformsForVersion(value.version, value.packages["macos-x86_64"] !== undefined);
 	if (!hasOnlyKeys(value.packages as object, platforms)) {
 		return { message: "update manifest contains unsupported platforms" };
 	}
@@ -156,7 +156,9 @@ export const parseUpdateManifest = (text: string): ManifestParseResult => {
 };
 
 export const loadUpdateManifest = (repoPath: string) => {
-	const file = Path(repoPath, "stable.json");
+	// Releases before the split have only the legacy six-package manifest.
+	const split = Path(repoPath, "stable-split.json");
+	const file = Content.exist(split) ? split : Path(repoPath, "stable.json");
 	if (!Content.exist(file)) return { message: "stable.json is missing" } as ManifestParseResult;
 	return parseUpdateManifest(Content.load(file));
 };
@@ -196,7 +198,11 @@ export const updatePlatformForApp = (): UpdatePlatform | undefined => {
         }
         installedPlatform = windowsUpdatePlatform(backend, msi);
     }
-	if (App.platform === PlatformType.macOS && architectures.includes("arm64")) installedPlatform = "macos-arm64";
+	if (App.platform === PlatformType.macOS && architectures.length === 1) {
+		// A manually built Universal app must not be replaced with a thin app.
+		if (architectures[0] === "arm64") installedPlatform = "macos-arm64";
+		if (architectures[0] === "x86_64" && backend === "cgl") installedPlatform = "macos-x86_64";
+	}
 	return installedPlatform;
 };
 

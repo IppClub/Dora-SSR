@@ -13,7 +13,7 @@ function package_runtime(args)
     assert(C.real(destination) ~= C.real(library), "Output library must differ from input")
     if args["build-target"] then C.choice(args["build-target"], {"template_debug", "template_release"}) end
     local backend = args["graphics-backend"]
-    if backend then C.choice(backend, {"metal", "egl", "wgl", "d3d12", "webgl2"}) end
+    if backend then C.choice(backend, {"metal", "cgl", "metal+cgl", "egl", "wgl", "d3d12", "webgl2"}) end
     local architectures = {}
     for _, arch in ipairs(args.architecture or {}) do architectures[C.choice(arch, {"arm64", "arm32", "x86_64", "x64"})] = true end
     os.mkdir(output); os.tryrm(path.join(output, "manifest.json"))
@@ -39,7 +39,7 @@ function package_runtime(args)
         assert(not table.contains(provenance, basename), "Duplicate dependency provenance")
         C.copy(metadata, path.join(output, basename)); provenance[#provenance + 1] = basename
     end
-    if backend == "metal" and suffix == ".dylib" then
+    if (backend == "metal" or backend == "cgl" or backend == "metal+cgl") and suffix == ".dylib" then
         dependency(path.join(os.scriptdir(), "licenses/accesskit-0.22.3"), "GODOT-ACCESSKIT-NOTICES.txt")
     end
     if args["static-accesskit-sdk"] then
@@ -75,7 +75,7 @@ function package_runtime(args)
         library = name, library_sha256 = C.digest(destination), licenses = licenses,
         scope = "development runtime; platform output validation is recorded separately"}
     local metal = path.join(source, "drivers/metal/rendering_device_driver_metal.cpp")
-    if os.isfile(metal) then
+    if backend == "metal" or backend == "metal+cgl" then
         manifest.metal_driver_source_sha256 = C.digest(metal)
         if C.read(metal):find("// Dora embedded Metal: no asynchronous library compilation past shutdown.", 1, true) then
             manifest.embedded_metal_shader_loading = "lazy"
@@ -85,6 +85,7 @@ function package_runtime(args)
     if #provenance > 0 then manifest.dependency_provenance = provenance end
     manifest.build_target = args["build-target"]
     if not table.empty(architectures) then manifest.architectures = C.keys(architectures) end
+    if backend == "metal+cgl" then manifest.graphics_backends = {arm64 = "metal", x86_64 = "cgl"} end
     manifest.graphics_backend = backend
     C.save(path.join(output, "manifest.json"), M.seal(output, manifest))
     import("verify_package", {rootdir = os.scriptdir()}).verify(output)

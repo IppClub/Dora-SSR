@@ -9,7 +9,7 @@
 #include "GodotAudioQueue.h"
 #include "runtime_timing.h"
 #include "runtime_output.h"
-#if defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED) || defined(ANDROID_ENABLED) || defined(WEB_ENABLED)
+#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED) || defined(ANDROID_ENABLED) || defined(WEB_ENABLED)
 #define DORA_GODOT_GL_PROJECT_LIFECYCLE
 #endif
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
@@ -115,6 +115,8 @@ GDExtensionBool extension_init(GDExtensionInterfaceGetProcAddress,GDExtensionCla
 const char *version() {
 #ifdef WEB_ENABLED
     return "Godot 4.7.2-stable / Dora bridge WebGL2 ABI 1";
+#elif defined(MACOS_ENABLED)
+    return "Godot 4.7.2-stable / Dora bridge CGL ABI 1";
 #elif defined(WINDOWS_ENABLED)
     return "Godot 4.7.2-stable / Dora bridge WGL ABI 1";
 #else
@@ -272,7 +274,9 @@ void *open(const DoraGodotConfig *config) {
         if (!runtime.instance) { runtime.error="LibGodot GL initialization failed"; return nullptr; }
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
         const String cache=OS::get_singleton()->get_cache_path().path_join(
-#ifdef WINDOWS_ENABLED
+#ifdef MACOS_ENABLED
+            "Dora/LibGodot-4.7.2/cgl"
+#elif defined(WINDOWS_ENABLED)
             "Dora/LibGodot-4.7.2/wgl"
 #else
             "Dora/LibGodot-4.7.2/egl"

@@ -10,14 +10,20 @@ local App = ____Dora.App -- 2
 local Content = ____Dora.Content -- 2
 local json = ____Dora.json -- 2
 local Path = ____Dora.Path -- 2
-____exports.updatePlatformsForVersion = function(version) return ____exports.compareVersions(version, "v1.10.0") >= 0 and ({ -- 6
-	"android", -- 7
-	"windows-x64", -- 7
-	"windows-x64-opengl", -- 7
-	"windows-x64-msi", -- 7
-	"windows-x64-opengl-msi", -- 7
-	"macos-arm64" -- 7
-}) or ({"android", "windows-x86", "macos-universal"}) end -- 7
+____exports.updatePlatformsForVersion = function(version, intelMac) -- 6
+	if intelMac == nil then -- 6
+		intelMac = false -- 6
+	end -- 6
+	return ____exports.compareVersions(version, "v1.10.0") >= 0 and ({ -- 6
+		"android", -- 7
+		"windows-x64", -- 7
+		"windows-x64-opengl", -- 7
+		"windows-x64-msi", -- 7
+		"windows-x64-opengl-msi", -- 7
+		"macos-arm64", -- 7
+		table.unpack(intelMac and ({"macos-x86_64"}) or ({})) -- 7
+	}) or ({"android", "windows-x86", "macos-universal"}) -- 7
+end -- 6
 ____exports.updatePackageFilename = function(version, platform) return __TS__StringEndsWith(platform, "-msi") and ((("dora-ssr-" .. version) .. "-") .. string.sub(platform, 1, -5)) .. ".msi" or ((("dora-ssr-" .. version) .. "-") .. platform) .. ".zip" end -- 10
 ____exports.windowsUpdatePlatform = function(backend, msi) return ("windows-x64" .. (backend == "wgl" and "-opengl" or "")) .. (msi and "-msi" or "") end -- 15
 ____exports.isWindowsUpdatePlatform = function(platform) return __TS__StringStartsWith(platform, "windows-x64") end -- 18
@@ -117,7 +123,7 @@ ____exports.parseUpdateManifest = function(text) -- 103
 	if type(value.packages) ~= "table" or value.packages == nil then -- 126
 		return {message = "update manifest packages are missing"} -- 129
 	end -- 129
-	local platforms = ____exports.updatePlatformsForVersion(value.version) -- 131
+	local platforms = ____exports.updatePlatformsForVersion(value.version, value.packages["macos-x86_64"] ~= nil) -- 131
 	if not hasOnlyKeys(value.packages, platforms) then -- 131
 		return {message = "update manifest contains unsupported platforms"} -- 133
 	end -- 133
@@ -139,86 +145,92 @@ ____exports.parseUpdateManifest = function(text) -- 103
 	}} -- 153
 end -- 103
 ____exports.loadUpdateManifest = function(repoPath) -- 158
-	local file = Path(repoPath, "stable.json") -- 159
-	if not Content:exist(file) then -- 159
-		return {message = "stable.json is missing"} -- 160
-	end -- 160
-	return ____exports.parseUpdateManifest(Content:load(file)) -- 161
+	local split = Path(repoPath, "stable-split.json") -- 160
+	local file = Content:exist(split) and split or Path(repoPath, "stable.json") -- 161
+	if not Content:exist(file) then -- 161
+		return {message = "stable.json is missing"} -- 162
+	end -- 162
+	return ____exports.parseUpdateManifest(Content:load(file)) -- 163
 end -- 158
-local installedPlatformChecked = false -- 164
-local installedPlatform -- 165
-____exports.updatePlatformForApp = function() -- 166
-	if installedPlatformChecked then -- 166
-		return installedPlatform -- 167
-	end -- 167
-	installedPlatformChecked = true -- 168
-	repeat -- 168
-		local ____switch42 = App.platform -- 168
-		local ____cond42 = ____switch42 == "Android" -- 168
-		if ____cond42 then -- 168
-			installedPlatform = "android" -- 171
-			return installedPlatform -- 172
-		end -- 172
-		____cond42 = ____cond42 or (____switch42 == "Windows" or ____switch42 == "macOS") -- 172
-		if ____cond42 then -- 172
-			break -- 175
-		end -- 175
-		do -- 175
-			return nil -- 177
+local installedPlatformChecked = false -- 166
+local installedPlatform -- 167
+____exports.updatePlatformForApp = function() -- 168
+	if installedPlatformChecked then -- 168
+		return installedPlatform -- 169
+	end -- 169
+	installedPlatformChecked = true -- 170
+	repeat -- 170
+		local ____switch42 = App.platform -- 170
+		local ____cond42 = ____switch42 == "Android" -- 170
+		if ____cond42 then -- 170
+			installedPlatform = "android" -- 173
+			return installedPlatform -- 174
+		end -- 174
+		____cond42 = ____cond42 or (____switch42 == "Windows" or ____switch42 == "macOS") -- 174
+		if ____cond42 then -- 174
+			break -- 177
 		end -- 177
-	until true -- 177
-	local file = "GodotRuntimeNotices/manifest.json" -- 181
-	if not Content:exist(file) then -- 181
-		return nil -- 182
-	end -- 182
-	local metadata, ____error = json.decode(Content:load(file)) -- 183
-	if ____error ~= nil or type(metadata) ~= "table" or metadata == nil then -- 183
+		do -- 177
+			return nil -- 179
+		end -- 179
+	until true -- 179
+	local file = "GodotRuntimeNotices/manifest.json" -- 183
+	if not Content:exist(file) then -- 183
 		return nil -- 184
 	end -- 184
-	local architectures = metadata.architectures -- 185
-	local backend = metadata.graphics_backend -- 186
-	if not __TS__ArrayIsArray(architectures) then -- 186
-		return nil -- 187
-	end -- 187
-	if App.platform == "Windows" and (__TS__ArrayIncludes(architectures, "x86_64") or __TS__ArrayIncludes(architectures, "x64")) then -- 187
-		if backend ~= "d3d12" and backend ~= "wgl" then -- 187
-			return nil -- 189
-		end -- 189
-		local msi = false -- 190
-		if Content:exist("DoraInstallation.json") then -- 190
-			local installation, err = json.decode(Content:load("DoraInstallation.json")) -- 192
-			if err ~= nil or type(installation) ~= "table" or installation == nil or installation.format ~= "msi" then -- 192
-				return nil -- 194
-			end -- 194
-			msi = true -- 195
-		end -- 195
-		installedPlatform = ____exports.windowsUpdatePlatform(backend, msi) -- 197
-	end -- 197
-	if App.platform == "macOS" and __TS__ArrayIncludes(architectures, "arm64") then -- 197
-		installedPlatform = "macos-arm64" -- 199
+	local metadata, ____error = json.decode(Content:load(file)) -- 185
+	if ____error ~= nil or type(metadata) ~= "table" or metadata == nil then -- 185
+		return nil -- 186
+	end -- 186
+	local architectures = metadata.architectures -- 187
+	local backend = metadata.graphics_backend -- 188
+	if not __TS__ArrayIsArray(architectures) then -- 188
+		return nil -- 189
+	end -- 189
+	if App.platform == "Windows" and (__TS__ArrayIncludes(architectures, "x86_64") or __TS__ArrayIncludes(architectures, "x64")) then -- 189
+		if backend ~= "d3d12" and backend ~= "wgl" then -- 189
+			return nil -- 191
+		end -- 191
+		local msi = false -- 192
+		if Content:exist("DoraInstallation.json") then -- 192
+			local installation, err = json.decode(Content:load("DoraInstallation.json")) -- 194
+			if err ~= nil or type(installation) ~= "table" or installation == nil or installation.format ~= "msi" then -- 194
+				return nil -- 196
+			end -- 196
+			msi = true -- 197
+		end -- 197
+		installedPlatform = ____exports.windowsUpdatePlatform(backend, msi) -- 199
 	end -- 199
-	return installedPlatform -- 200
-end -- 166
-____exports.compareVersions = function(left, right) -- 203
-	local function parse(value) -- 204
-		local major, minor, patch = string.match(value, "^v(%d+)%.(%d+)%.(%d+)$") -- 205
-		return { -- 206
-			tonumber(major) or 0, -- 206
-			tonumber(minor) or 0, -- 206
-			tonumber(patch) or 0 -- 206
-		} -- 206
+	if App.platform == "macOS" and #architectures == 1 then -- 199
+		if architectures[1] == "arm64" then -- 199
+			installedPlatform = "macos-arm64" -- 203
+		end -- 203
+		if architectures[1] == "x86_64" and backend == "cgl" then -- 203
+			installedPlatform = "macos-x86_64" -- 204
+		end -- 204
 	end -- 204
-	local leftParts = parse(left) -- 208
-	local rightParts = parse(right) -- 209
-	do -- 209
-		local i = 0 -- 210
-		while i < 3 do -- 210
-			if leftParts[i + 1] ~= rightParts[i + 1] then -- 210
-				return leftParts[i + 1] < rightParts[i + 1] and -1 or 1 -- 211
-			end -- 211
-			i = i + 1 -- 210
-		end -- 210
+	return installedPlatform -- 206
+end -- 168
+____exports.compareVersions = function(left, right) -- 209
+	local function parse(value) -- 210
+		local major, minor, patch = string.match(value, "^v(%d+)%.(%d+)%.(%d+)$") -- 211
+		return { -- 212
+			tonumber(major) or 0, -- 212
+			tonumber(minor) or 0, -- 212
+			tonumber(patch) or 0 -- 212
+		} -- 212
 	end -- 210
-	return 0 -- 213
-end -- 203
-return ____exports -- 203
+	local leftParts = parse(left) -- 214
+	local rightParts = parse(right) -- 215
+	do -- 215
+		local i = 0 -- 216
+		while i < 3 do -- 216
+			if leftParts[i + 1] ~= rightParts[i + 1] then -- 216
+				return leftParts[i + 1] < rightParts[i + 1] and -1 or 1 -- 217
+			end -- 217
+			i = i + 1 -- 216
+		end -- 216
+	end -- 216
+	return 0 -- 219
+end -- 209
+return ____exports -- 209

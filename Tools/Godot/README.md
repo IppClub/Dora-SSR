@@ -23,7 +23,7 @@ Web PCM 更新（2026-10-29）：宿主与 Godot 运行在同一 window 线程�
 
 ## 默认正式组件（Dora 1.10.0）
 
-Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 为 arm64、Windows 为 x64/WGL，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
+Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 分别输出 arm64 Metal 和 x86_64 OpenGL 两个 ZIP、Windows 为 x64/D3D12，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
 
 Android 的默认 Gradle APK/AAB包含各选定ABI的Godot运行库及vendor Java AAR；原生库按ABI串行构建，正式库采用Release。`xmake web` 默认包含WebGL2桥接和独立Godot JS/WASM。`xmake studio` 同时生成专用Agent引擎和pthread游戏Player，`Studio/pnpm build`也会执行此步骤。Studio准备、打包和Go静态服务均包含Godot资源及通知；Godot内容要求COOP/COEP，普通Dora离线HTML不初始化Godot。
 
@@ -121,7 +121,7 @@ xmake lua Tools/Godot/verify_package.lua /absolute/path/to/runtime-package
 python3 $DORA_TEST_REPO/Test/Godot/tests/package_integrity.py
 ```
 
-macOS Release 运行库使用 `DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh`，由原生 xmake 目标以 `-O3`、Metal、macOS 11 最低版本构建，输出至 `build/godot-runtime/release/package`，日志为 `build-release.log`；默认 Debug 包也使用原生 xmake，启用调试宏/符号并关闭优化，输出至 `build/godot-runtime/package`。`test_macos.sh` 同样接受该变量选择运行库。Release 运行库与 Release Dora 宿主需分别确认，不能仅凭运行库 target 推断宿主构建模式。
+macOS Release 运行库使用 `DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh`，由原生 xmake 目标以 `-O3`、宿主架构对应的后端、macOS 11 最低版本构建，arm64 输出至 `build/godot-runtime/release/package`，指定 `DORA_GODOT_ARCH=x86_64` 时输出至 `build/godot-runtime/x86_64/release/package`，日志为 `build-release.log`；默认 Debug 包也使用原生 xmake，启用调试宏/符号并关闭优化，输出至 `build/godot-runtime/package`。`test_macos.sh` 同样接受该变量选择运行库。Release 运行库与 Release Dora 宿主需分别确认，不能仅凭运行库 target 推断宿主构建模式。
 
 已构建的独立 macOS 测试宿主可直接指定运行库验收：
 
@@ -276,7 +276,7 @@ xmake app-package --platform=macosx --arch=arm64 --mode=release \
   --godot-runtime="$PWD/build/godot-runtime/release/package"
 ```
 
-macOS Godot整合1.0限定Apple Silicon，默认输出arm64包；显式`--without-godot --arch=universal`可构建原有Dora-only universal包。Windows Godot包使用`--arch=x64`，Linux使用与运行库清单一致的`--arch=x86_64`或`--arch=arm64`。未传`--godot-runtime`时，自动构建并打包正式Godot组件。
+macOS 默认分别打包两个架构，产物在 `build/package/macosx/<arch>/<mode>/`。arm64 使用 Metal / Mobile，x86_64 使用 OpenGL 4.1 Core / Compatibility，通过 CGL 共享纹理。需使用 Compatibility 兼容的工程和着色器。`--arch=arm64` 或 `--arch=x86_64` 可单独打包。手动指定 `--arch=universal` 会同时合并主程序和 Godot 运行库，`--without-godot` 可省略 Godot 运行库。Windows Godot包使用`--arch=x64`，Linux使用与运行库清单一致的`--arch=x86_64`或`--arch=arm64`。未传`--godot-runtime`时，自动构建并打包正式Godot组件。
 
 Windows优化运行库使用`xmake lua Tools/Godot/build_windows_runtime.lua --target template_release --arch x86_64`；Linux使用`DORA_GODOT_TARGET=template_release Tools/Godot/build_linux_runtime.sh`。Debug仍是两个入口的默认值，Release应使用独立build目录，避免把旧目标的产物误当成当前包。
 

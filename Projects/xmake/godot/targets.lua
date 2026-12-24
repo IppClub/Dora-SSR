@@ -2,7 +2,10 @@ local godot_root = path.join(os.projectdir(), "Source/3rdParty/Godot")
 local output_root = path.join(os.projectdir(), "build/godot-xmake")
 local windows_backend = get_config("dora_godot_windows_backend") or "d3d12"
 local platform_output_root = output_root
-if is_plat("linux") then
+local mac_gl = is_plat("macosx") and is_arch("x86_64")
+if mac_gl then
+    platform_output_root = path.join(output_root, "macosx", "x86_64")
+elseif is_plat("linux") then
     -- Linux is commonly cross-built for both supported architectures from the
     -- same checkout. Isolate generated sources, objects and libraries so one
     -- architecture cannot replace or satisfy another build's outputs.
@@ -21,7 +24,7 @@ if debug_runtime then
     platform_output_root = path.join(platform_output_root, "debug")
 end
 local generated_root = path.join(output_root, "generated")
-if debug_runtime or is_plat("linux", "mingw", "android", "wasm", "iphoneos") then
+if mac_gl or debug_runtime or is_plat("linux", "mingw", "android", "wasm", "iphoneos") then
     -- Platform profiles must not replace the macOS Metal generated headers
     -- when several targets are built from the same host checkout.
     generated_root = path.join(platform_output_root, "generated")
@@ -101,7 +104,9 @@ target("godot-codegen")
             "lua", path.join(os.projectdir(), "Tools/Godot/generate_xmake_sources.lua"),
             "--output", generated_root
         }
-        if is_plat("macosx") then
+        if mac_gl then
+            table.join2(arguments, {"--disable-module", "webxr"})
+        elseif is_plat("macosx") then
             table.insert(arguments, "--profile")
             table.insert(arguments, path.join(os.projectdir(), "Projects/xmake/godot/template_release_macos.json"))
         elseif is_plat("wasm") then
@@ -186,7 +191,7 @@ for _, stage in ipairs(stages) do
         set_targetdir(path.join(platform_output_root, "lib"))
         add_includedirs(godot_root, generated_root, {public = true})
         add_includedirs(table.unpack(generated_include_dirs))
-        if is_plat("macosx") then
+        if is_plat("macosx") and not mac_gl then
             add_defines("MODULE_GLSLANG_ENABLED")
         end
         set_values("godot.source_roots", stage.source_roots)
@@ -244,16 +249,16 @@ if is_plat("macosx", "linux", "mingw") and has_config("dora_godot_runtime") then
     target_end()
 end
 
-if is_plat("macosx") and is_arch("arm64") and has_config("dora_godot_runtime") then
+if is_plat("macosx") and is_arch("arm64", "x86_64") and has_config("dora_godot_runtime") then
     includes(path.join(os.projectdir(), "Projects/xmake/godot/macos_arm64_sources.lua"))
     target("godot-runtime")
         on_config(function (target)
-            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.22.3-macos-arm64")
+            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.22.3-macos-universal")
             os.vrunv(os.programfile(), {"lua", path.join(os.projectdir(), "Tools/Godot/ensure_accesskit_sdk.lua"), "--output", sdk})
-            target:add("linkdirs", path.join(sdk, "lib/macos/arm64/static"))
+            target:add("linkdirs", path.join(sdk, "lib/macos/" .. target:arch() .. "/static"))
             target:add("syslinks", "accesskit")
-            target:data_add("linkdepfiles", path.join(sdk, "lib/macos/arm64/static/libaccesskit.a"))
-            target:data_add("linkdepfiles", path.join(godot_root, "dora_bridge.exports"))
+            target:data_add("linkdepfiles", path.join(sdk, "lib/macos/" .. target:arch() .. "/static/libaccesskit.a"))
+            target:data_add("linkdepfiles", path.join(godot_root, mac_gl and "dora_bridge_gl.exports" or "dora_bridge.exports"))
         end)
         add_frameworks(
             "ForceFeedback", "Cocoa", "Carbon", "AudioUnit", "CoreAudio", "CoreMIDI",
@@ -262,11 +267,11 @@ if is_plat("macosx") and is_arch("arm64") and has_config("dora_godot_runtime") t
             "Metal", "MetalKit", "AppKit", "ApplicationServices", "CoreFoundation",
             "CoreGraphics", "CoreServices", "CoreText", "Foundation"
         )
-        add_frameworks("MetalFX", {weak = true})
+        if mac_gl then add_frameworks("OpenGL") else add_frameworks("MetalFX", {weak = true}) end
         add_syslinks("z")
         if not debug_runtime then add_shflags("-Wl,-S", "-Wl,-x", {force = true}) end
         add_shflags(
-            "-Wl,-exported_symbols_list," .. path.join(godot_root, "dora_bridge.exports"),
+            "-Wl,-exported_symbols_list," .. path.join(godot_root, mac_gl and "dora_bridge_gl.exports" or "dora_bridge.exports"),
             "-Wl,-dead_strip",
             {force = true}
         )
