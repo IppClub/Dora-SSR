@@ -111,7 +111,7 @@ local READ_FILE_PARAMETERS = {{ -- 117
 	required = true, -- 119
 	minItems = 1, -- 119
 	description = "A required non-empty ordered list of file ranges. For one file, supply a one-element array. There is no artificial item limit.", -- 120
-	items = {type = "object", properties = {path = {type = "string", description = "Workspace or virtual path to read."}, startLine = {type = "number", description = "Starting line; defaults to 1."}, endLine = {type = "number", description = "Inclusive ending line. If omitted, read at most 300 lines from the resolved startLine, capped at EOF."}}, required = {"path"}, additionalProperties = false} -- 121
+	items = {type = "object", properties = {path = {type = "string", description = "Project-relative file, absolute file inside the project, or virtual path to read."}, startLine = {type = "number", description = "Starting line; defaults to 1."}, endLine = {type = "number", description = "Inclusive ending line. If omitted, read at most 300 lines from the resolved startLine, capped at EOF."}}, required = {"path"}, additionalProperties = false} -- 121
 }} -- 121
 local BUILD_PARAMETERS = {{ -- 134
 	name = "paths", -- 135
@@ -119,7 +119,7 @@ local BUILD_PARAMETERS = {{ -- 134
 	required = true, -- 135
 	minItems = 1, -- 135
 	items = {type = "string"}, -- 135
-	description = "A required non-empty ordered list of files or directories to build sequentially. Use '.' for the project root, including when building one target. There is no artificial item limit." -- 135
+	description = "A required non-empty ordered list of files or directories to build sequentially. Use project-relative paths ('.' for the root) or absolute paths within the project. There is no artificial item limit." -- 135
 }} -- 135
 local AGENT_TOOL_DEFINITION_SOURCES = { -- 138
 	{ -- 139
@@ -207,7 +207,7 @@ local AGENT_TOOL_DEFINITION_SOURCES = { -- 138
 		workModes = {"code", "plan"}, -- 239
 		description = "Search text patterns inside files, or enumerate files by name when pattern is omitted.", -- 240
 		parameters = { -- 241
-			{name = "path", type = "string", description = "Workspace directory, workspace file, or exact @dora-doc/... virtual document path to search within."}, -- 242
+			{name = "path", type = "string", description = "Use . for the project root, a project-relative path, an absolute path inside the project, or an exact @dora-doc/... virtual document path."}, -- 242
 			{name = "pattern", type = "string", description = "Content pattern to search for. Omit it to enumerate matching files by `globs` under `path` instead of searching content."}, -- 243
 			{name = "globs", type = "array", items = {type = "string"}, description = "File glob filters. With `pattern` they restrict which files are searched; without `pattern` they select which files are listed."}, -- 244
 			{name = "useRegex", type = "boolean", description = "Set true when pattern is a regular expression."}, -- 245

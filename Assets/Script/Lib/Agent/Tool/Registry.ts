@@ -121,7 +121,7 @@ const READ_FILE_PARAMETERS: AgentToolParameterDefinition[] = [
 		items: {
 			type: "object",
 			properties: {
-				path: { type: "string", description: "Workspace or virtual path to read." },
+				path: { type: "string", description: "Project-relative file, absolute file inside the project, or virtual path to read." },
 				startLine: { type: "number", description: "Starting line; defaults to 1." },
 				endLine: { type: "number", description: "Inclusive ending line. If omitted, read at most 300 lines from the resolved startLine, capped at EOF." },
 			},
@@ -132,7 +132,7 @@ const READ_FILE_PARAMETERS: AgentToolParameterDefinition[] = [
 ];
 
 const BUILD_PARAMETERS: AgentToolParameterDefinition[] = [
-	{ name: "paths", type: "array", required: true, minItems: 1, items: { type: "string" }, description: "A required non-empty ordered list of files or directories to build sequentially. Use '.' for the project root, including when building one target. There is no artificial item limit." },
+	{ name: "paths", type: "array", required: true, minItems: 1, items: { type: "string" }, description: "A required non-empty ordered list of files or directories to build sequentially. Use project-relative paths ('.' for the root) or absolute paths within the project. There is no artificial item limit." },
 ];
 
 const AGENT_TOOL_DEFINITION_SOURCES: AgentToolDefinitionSource[] = [
@@ -239,7 +239,7 @@ const AGENT_TOOL_DEFINITION_SOURCES: AgentToolDefinitionSource[] = [
 		workModes: ["code", "plan"],
 		description: "Search text patterns inside files, or enumerate files by name when pattern is omitted.",
 		parameters: [
-			{ name: "path", type: "string", description: "Workspace directory, workspace file, or exact @dora-doc/... virtual document path to search within." },
+			{ name: "path", type: "string", description: "Use . for the project root, a project-relative path, an absolute path inside the project, or an exact @dora-doc/... virtual document path." },
 			{ name: "pattern", type: "string", description: "Content pattern to search for. Omit it to enumerate matching files by `globs` under `path` instead of searching content." },
 			{ name: "globs", type: "array", items: { type: "string" }, description: "File glob filters. With `pattern` they restrict which files are searched; without `pattern` they select which files are listed." },
 			{ name: "useRegex", type: "boolean", description: "Set true when pattern is a regular expression." },

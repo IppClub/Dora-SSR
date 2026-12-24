@@ -224,12 +224,12 @@ export function isValidWorkDir(workDir: string): boolean {
 	return true;
 }
 
-function isValidSearchPath(path: string): boolean {
-	if (path === "") return true;
-	if (isAbsolutePathLike(path)) return false;
-	const parts = path.split("\\").join("/").split("/");
-	if (parts.indexOf("..") >= 0) return false;
-	return true;
+export const WORKSPACE_PATH_ERROR =
+	"Path must be inside the current project. Use '.' for the project root or a project-relative path without '..'.";
+
+function lookupPathKey(path: string): string {
+	// Preserve the original spelling when joining a Windows path.
+	return App.platform === "Windows" ? path.toLowerCase() : path;
 }
 
 export function resolveWorkspaceFilePath(workDir: string, path: string): string | undefined {
@@ -240,8 +240,8 @@ export function resolveWorkspaceFilePath(workDir: string, path: string): string 
 
 export function resolveWorkspaceSearchPath(workDir: string, path: string): string | undefined {
 	if (!isValidWorkDir(workDir)) return undefined;
-	if (!isValidSearchPath(path)) return undefined;
-	return path === "" ? workDir : Path(workDir, path);
+	const candidate = lookupCandidate(workDir, path);
+	return candidate && Path.resolveWithin(candidate, workDir) !== "" ? candidate : undefined;
 }
 
 export function toWorkspaceRelativePath(workDir: string, path: string): string {
@@ -477,7 +477,7 @@ function readTextOrBinaryMetadata(fullPath: string): ReadFileResult {
 function readWorkspaceFile(workDir: string, path: string, docLanguage?: DoraDocLanguage): ReadFileResult {
 	const engineLog = readEngineLogFile(path);
 	if (engineLog) return engineLog;
-	const fullPath = resolveWorkspaceFilePath(workDir, path);
+	const fullPath = path === "" ? undefined : resolveWorkspaceSearchPath(workDir, path);
 	if (fullPath && Content.exist(fullPath) && !Content.isdir(fullPath)) {
 		return readTextOrBinaryMetadata(fullPath);
 	}
@@ -489,7 +489,7 @@ function readWorkspaceFile(workDir: string, path: string, docLanguage?: DoraDocL
 	if (skillPath) {
 		return readTextOrBinaryMetadata(skillPath);
 	}
-	if (!fullPath) return { success: false, message: "invalid path or workDir" };
+	if (!fullPath) return { success: false, message: WORKSPACE_PATH_ERROR };
 	return { success: false, message: "file not found" };
 }
 
@@ -499,7 +499,7 @@ export function readFileRaw(workDir: string, path: string, docLanguage?: DoraDoc
 
 export function inspectWorkspaceTextTarget(workDir: string, path: string): WorkspaceTextTargetResult {
 	const fullPath = resolveWorkspaceFilePath(workDir, path);
-	if (!fullPath) return { success: false, message: "invalid path or workDir" };
+	if (!fullPath) return { success: false, message: WORKSPACE_PATH_ERROR };
 	if (!Content.exist(fullPath)) return { success: true, exists: false, content: "" };
 	if (Content.isdir(fullPath)) return { success: false, message: "target is a directory" };
 	const attr = inspectReadableFile(fullPath);
@@ -539,12 +539,12 @@ export function listFiles(req: {
 	const root = req.path ?? "";
 	const searchRoot = resolveWorkspaceSearchPath(req.workDir, root);
 	if (searchRoot === undefined) {
-		return { success: false, message: "invalid path or workDir" };
+		return { success: false, message: WORKSPACE_PATH_ERROR };
 	}
 	try {
 		const userGlobs = req.globs !== undefined && req.globs.length > 0 ? req.globs : ["**"];
 		const globs = ensureSafeSearchGlobs(userGlobs);
-		let files = Content.glob(searchRoot, globs, req.preferSourceVariants === false ? {} : extensionLevels);
+		let files = Content.glob(searchRoot, globs, req.preferSourceVariants === false ? {} : extensionLevels, false);
 		files = toWorkspaceRelativeFileList(req.workDir, files);
 		const totalEntries = files.length;
 		const maxEntries = math.max(1, math.floor(req.maxEntries ?? 200));
@@ -700,13 +700,19 @@ export function splitWhitespaceSearchPatterns(pattern: string): string[] {
 	return out;
 }
 
-function mergeSearchFileResultsUnique(resultsList: SearchFilesResult[][]): SearchFilesResult[] {
+function mergeSearchFileResultsUnique(resultsList: SearchFilesResult[][], workDir?: string): SearchFilesResult[] {
 	const merged: SearchFilesResult[] = [];
+	// Native recursive text search can return matches through nested symlinks.
+	const allowed = new Map<string, boolean>();
 	const seen = new Set<string>();
 	for (let i = 0; i < resultsList.length; i++) {
 		const list = resultsList[i];
 		for (let j = 0; j < list.length; j++) {
 			const row = list[j];
+			if (workDir !== undefined) {
+				if (!allowed.has(row.file)) allowed.set(row.file, Path.resolveWithin(row.file, workDir) !== "");
+				if (!allowed.get(row.file)) continue;
+			}
 			const key = `${row.file}:${row.pos}:${row.line}:${row.column}`;
 			if (seen.has(key)) continue;
 			seen.add(key);
@@ -776,12 +782,12 @@ export async function searchFiles(req: {
 	}
 	const resolvedPath = virtualDocPath ?? resolveWorkspaceSearchPath(req.workDir, requestedPath);
 	if (resolvedPath === undefined) {
-		return { success: false, message: "invalid path or workDir" as string };
+		return { success: false, message: WORKSPACE_PATH_ERROR as string };
 	}
 	const searchIsSingleFile = Content.exist(resolvedPath) && !Content.isdir(resolvedPath);
 	const searchRoot = searchIsSingleFile ? Path.getPath(resolvedPath) : resolvedPath;
 	if (searchRoot === "") {
-		return { success: false, message: "invalid path or workDir" as string };
+		return { success: false, message: WORKSPACE_PATH_ERROR as string };
 	}
 	if (req.pattern === "" || req.pattern.trim() === "") {
 		return { success: false, message: "empty pattern" as string };
@@ -810,7 +816,7 @@ export async function searchFiles(req: {
 						req.contentWindow ?? 120
 					));
 				}
-				const results = mergeSearchFileResultsUnique(allResults);
+				const results = mergeSearchFileResultsUnique(allResults, isVirtualDoc ? undefined : req.workDir);
 				const totalResults = results.length;
 				const limit = math.max(1, math.floor(req.limit ?? 20));
 				const offset = math.max(0, math.floor(req.offset ?? 0));
@@ -839,4 +845,23 @@ export async function searchFiles(req: {
 			}
 		}));
 	});
+}
+
+// Keep mutation and checkpoint paths relative. Only lookup tools accept the
+// absolute projectRoot shown in the session and its descendants.
+function lookupCandidate(workDir: string, path: string): string | undefined {
+	const root = workDir.split("\\").join("/");
+	const input = path.split("\\").join("/");
+	if (input.split("/").indexOf("..") >= 0 || input.indexOf("\0") >= 0) return undefined;
+	let relative = input;
+	if (isAbsolutePathLike(input)) {
+		const prefix = root.endsWith("/") ? root : root + "/";
+		const key = lookupPathKey(input);
+		if (key === lookupPathKey(root)) relative = "";
+		else if (key.startsWith(lookupPathKey(prefix))) relative = input.slice(prefix.length);
+		else return undefined;
+	}
+	const parts = relative.split("/").filter(part => part !== "" && part !== ".");
+	if (parts.some(part => part.indexOf(":") >= 0)) return undefined;
+	return parts.length === 0 ? workDir : Path(workDir, parts.join("/"));
 }
