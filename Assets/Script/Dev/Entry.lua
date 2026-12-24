@@ -1378,25 +1378,28 @@ allClear = function() -- 766
 	Director.clearColor = Color(0xff1a1a1a) -- 802
 	teal.clear() -- 803
 	yue.clear() -- 804
-	preserveSystemNode(Director.systemUI) -- 807
-	for _, item in pairs(ubox()) do -- 808
-		local node = tolua.cast(item, "Node") -- 809
-		if node then -- 809
-			if not systemNodes[node] then -- 810
-				node:cleanup() -- 810
-			end -- 810
-		end -- 809
-	end -- 808
+	preserveSystemNode(Director.systemUI) -- 806
+	for _, item in pairs(ubox()) do -- 807
+		local node = tolua.cast(item, "Node") -- 808
+		if node then -- 808
+			if not systemNodes[node] then -- 809
+				node:cleanup() -- 809
+			end -- 809
+		end -- 808
+	end -- 807
+	collectgarbage() -- 810
 	collectgarbage() -- 811
-	collectgarbage() -- 812
-	Wasm:clear() -- 813
-	thread(function() -- 814
-		sleep() -- 815
-		return Cache:removeUnused() -- 816
-	end) -- 814
-	setupEventHandlers() -- 817
-	Content.searchPaths = searchPaths -- 818
-	App.idled = true -- 819
+	Wasm:clear() -- 812
+	thread(function() -- 813
+		sleep() -- 814
+		return Cache:removeUnused() -- 815
+	end) -- 813
+	setupEventHandlers() -- 816
+	Content.searchPaths = searchPaths -- 817
+	App.idled = true -- 818
+	if isDesktop and not isInEntry then -- 819
+		App.fullScreen = config.fullScreen or false -- 819
+	end -- 819
 end -- 766
 _module_0["allClear"] = allClear -- 766
 local clearTempFiles -- 821
@@ -1612,23 +1615,20 @@ setupEventHandlers = function() -- 926
 			config.locale = App.locale -- 944
 			updateLocale() -- 945
 			return teal.clear(true) -- 946
-		elseif "FullScreen" == settingName or "Size" == settingName or "Position" == settingName then -- 947
-			if isDesktop then -- 948
-				if "FullScreen" == settingName then -- 950
-					config.fullScreen = App.fullScreen -- 950
-				elseif "Position" == settingName then -- 951
-					local _obj_0 = App.winPosition -- 951
-					config.winX, config.winY = _obj_0.x, _obj_0.y -- 951
-				elseif "Size" == settingName then -- 952
-					local width, height -- 953
-					do -- 953
-						local _obj_0 = App.winSize -- 953
-						width, height = _obj_0.width, _obj_0.height -- 953
-					end -- 953
-					config.winWidth = width -- 954
-					config.winHeight = height -- 955
-				end -- 949
-			end -- 948
+		elseif "FullScreen" == settingName then -- 947
+			if isDesktop and isInEntry then -- 949
+				config.fullScreen = App.fullScreen -- 949
+			end -- 949
+		elseif "Size" == settingName or "Position" == settingName then -- 950
+			if isDesktop and not App.fullScreen and not config.fullScreen then -- 951
+				if "Position" == settingName then -- 953
+					local _obj_0 = App.winPosition -- 953
+					config.winX, config.winY = _obj_0.x, _obj_0.y -- 953
+				elseif "Size" == settingName then -- 954
+					local _obj_0 = App.winSize -- 955
+					config.winWidth, config.winHeight = _obj_0.width, _obj_0.height -- 955
+				end -- 952
+			end -- 951
 		end -- 940
 	end) -- 940
 	_with_0:onAppWS(function(event) -- 956
