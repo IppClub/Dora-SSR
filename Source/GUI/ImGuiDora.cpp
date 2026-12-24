@@ -12,6 +12,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Audio/Audio.h"
 #include "Basic/Application.h"
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+#include "Basic/WindowsRenderer.h"
+#endif
 #include "Basic/Content.h"
 #include "Basic/Director.h"
 #include "Basic/Scheduler.h"
@@ -561,6 +564,17 @@ void ImGuiDora::showStats(bool* pOpen, uint32_t windowFlags, const std::function
 				}
 				ImGui::EndPopup();
 			}
+#endif
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+			int next = static_cast<int>(WindowsRenderer::load(SharedContent.getAppPath()));
+			static bool saveFailed = false;
+			const char* choices[] = {useChinese ? r_cast<const char*>(u8"自动") : "Auto", "D3D12", "OpenGL"};
+			if (ImGui::Combo(useChinese ? r_cast<const char*>(u8"图形后端") : "Renderer", &next, choices, 3)) {
+				saveFailed = !WindowsRenderer::save(SharedContent.getAppPath(), static_cast<WindowsRenderer::Choice>(next));
+			}
+			if (saveFailed) ImGui::TextUnformatted(useChinese ? r_cast<const char*>(u8"无法保存设置") : "Could not save preference");
+			ImGui::TextDisabled(useChinese ? r_cast<const char*>(u8"当前 %s，修改后重启生效") : "Active %s. Restart to apply.",
+				bgfx::getRendererName(bgfx::getRendererType()));
 #endif
 			bool vsync = SharedView.isVSync();
 			if (ImGui::Checkbox(useChinese ? r_cast<const char*>(u8"垂直同步") : "VSync", &vsync)) {

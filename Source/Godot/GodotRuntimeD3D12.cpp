@@ -2,6 +2,7 @@
 // and deliberately conservative CPU fence waits before bgfx samples a slot.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Godot/GodotRuntimeServices.h"
 #include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
@@ -481,4 +482,10 @@ std::pair<bool,std::string> callGodotD3D12Service(int operation,const std::strin
     });
 }
 void shutdownGodotD3D12Runtime() { /* Native teardown runs through bgfx before its D3D12 device is released. */ }
+
+const GodotRuntime& godotD3D12Runtime() {
+    static const GodotRuntime runtime{createGodotD3D12Session, isGodotD3D12ClientReserved,
+        callGodotD3D12Service, shutdownGodotD3D12Runtime};
+    return runtime;
+}
 NS_DORA_END

@@ -211,12 +211,12 @@ Run these commands from the Dora-SSR repository root after installing the [build
 <TabItem value="windows" label="Windows">
 
 ```sh
-xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=d3d12 --format=both
+xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=dual --format=both
 ```
 
-Windows distribution packages support **x64** only. `--windows-backend=d3d12` is the default; use `--windows-backend=wgl` to create the OpenGL version, whose filename includes `-opengl`. `--format=zip` (the default), `msi`, or `both` selects the output format. MSI packaging requires the WiX CLI and UI extension; the release workflow uses WiX 5.0.2 with `WixToolset.UI.wixext/5.0.2`.
+Windows distribution packages support **x64** only. The default `--windows-backend=dual` bundles both Godot runtimes. Use `d3d12` or `wgl` for a single-backend test build. `--format=zip` (the default), `msi`, or `both` selects the output format. MSI packaging requires the WiX CLI and UI extension; the release workflow uses WiX 5.0.2 with `WixToolset.UI.wixext/5.0.2`.
 
-Outputs are under `build/package/windows/x64/release/d3d12/` or `build/package/windows/x64/release/wgl/`. The MSI installs for the current user, creates a Start menu shortcut, and registers `dora-ssr://` links. The ZIP is portable; `RegisterDoraLinks.cmd` registers those links when needed. Both backends share one MSI product family: installing the other backend replaces the existing installation rather than installing a second copy.
+Outputs are under `build/package/windows/x64/release/dual/`. The MSI installs for the current user, creates a Start menu shortcut and registers `dora-ssr://` links. Run `RegisterDoraLinks.cmd` to register links for the portable ZIP. Keep the DLLs and notices in both the root directory and `OpenGL/`.
 
 </TabItem>
 <TabItem value="macos" label="macOS">

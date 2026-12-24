@@ -10,7 +10,7 @@ function main(target, staging, stage_directory)
         local bundle = not stage_directory and target:data("xcode.bundle.rootdir")
         local assets = stage_directory or (bundle and target:data("xcode.bundle.resourcesdir") or path.join(target:targetdir(), "Assets"))
         local changed = false
-        for _, name in ipairs({"libdora_godot.dylib", "libdora_godot.so", "dora_godot.dll", "GodotRuntimeNotices", "Frameworks/DoraGodot.framework"}) do
+        for _, name in ipairs({"libdora_godot.dylib", "libdora_godot.so", "dora_godot.dll", "OpenGL/dora_godot.dll", "OpenGL/GodotRuntimeNotices", "GodotRuntimeNotices", "Frameworks/DoraGodot.framework"}) do
             local file = path.join(assets, name)
             if os.exists(file) then os.rm(file); changed = true end
         end
@@ -22,7 +22,7 @@ function main(target, staging, stage_directory)
     local runtime = os.getenv("DORA_GODOT_RUNTIME_DIR")
     if runtime and runtime ~= "" then table.join2(args, {"--runtime-package", runtime}) end
     if platform == "windows" then
-        table.join2(args, {"--windows-backend", config.get("dora_godot_windows_backend") or "d3d12"})
+        table.join2(args, {"--windows-backend", config.get("dora_godot_windows_backend") or "dual"})
         if config.get("dora_godot_mesa_libs") then table.join2(args, {"--mesa-libs", config.get("dora_godot_mesa_libs")}) end
     end
     if platform == "ios" then

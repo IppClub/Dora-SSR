@@ -24,7 +24,7 @@ Choose your platform below. For a first project, return to [Quick Start](./10.qu
 </TabItem>
 <TabItem value="windows" label="Windows">
 
-1. Download a Windows **x64** package from the release page. Packages without `-opengl` use **Direct3D 12 (D3D12)**; choose a package with `-opengl` if your graphics hardware or driver cannot run the D3D12 version.
+1. Download a Windows **x64** package from the release page. Dual-backend packages include D3D12 and OpenGL. Automatic mode tries D3D12 first and falls back to OpenGL if initialization fails. Choose a graphics backend in the embedded IDE window settings and restart Dora. For one launch, use `Dora.exe --renderer opengl`, `--renderer d3d12`, or `--renderer auto`.
 
 	<Dropdown
 		label="Download Software"
@@ -35,8 +35,8 @@ Choose your platform below. For a first project, return to [Quick Start](./10.qu
 	]}/>
 
 2. Choose one installation method:
-   - **MSI installer** (`windows-x64.msi` or `windows-x64-opengl.msi`): run the installer, then launch **Dora SSR** from the Start menu. The default installation directory is `%LOCALAPPDATA%\Programs\Dora SSR`.
-   - **Portable ZIP** (`windows-x64.zip` or `windows-x64-opengl.zip`): extract the entire archive into a writable folder, then run `Dora.exe`. Keep the bundled DLLs and resource folders together with the executable.
+   - **MSI installer** (`windows-x64.msi`): run the installer, then launch **Dora SSR** from the Start menu. The default installation directory is `%LOCALAPPDATA%\Programs\Dora SSR`.
+   - **Portable ZIP** (`windows-x64.zip`): extract the entire archive into a writable folder, then run `Dora.exe`. Keep the bundled DLLs and resource folders together with the executable.
 3. Dora SSR automatically opens its built-in Web IDE. Create and edit projects directly in the application window.
 4. Start game development.
 

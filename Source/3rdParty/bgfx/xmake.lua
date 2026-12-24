@@ -60,7 +60,9 @@ end
 local function add_bgfx_renderer_config()
     if is_plat("windows") then
         add_defines("BGFX_CONFIG_RENDERER_DIRECT3D11=1", "BGFX_CONFIG_RENDERER_OPENGL=33")
-        if (get_config("dora_godot_windows_backend") or "d3d12") == "d3d12" then
+        local backend = get_config("dora_godot_windows_backend") or "dual"
+        if backend == "dual" then add_defines("DORA_WINDOWS_DUAL_RENDERER=1") end
+        if backend ~= "wgl" then
             add_defines("BGFX_CONFIG_RENDERER_DIRECT3D12=1", "BGFX_CONFIG_DEBUG_ANNOTATION=0")
         end
     elseif is_plat("android") then

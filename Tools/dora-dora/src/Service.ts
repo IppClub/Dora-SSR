@@ -827,7 +827,10 @@ export const info = (req?: InfoRequest) => {
 	return post<InfoResponse>("/info", { ...req, embedded: isNativeIDE() });
 };
 
+export type WindowsRenderer = "auto" | "d3d12" | "opengl";
 export interface EngineWindowSettings {
+	renderer?: WindowsRenderer;
+	activeRenderer?: string;
 	width: number;
 	height: number;
 	alwaysOnTop: boolean;
@@ -843,6 +846,7 @@ export type EngineSettings = {
 type EngineSettingChange =
 	| {action: "locale"; value: "en" | "zh-Hans"}
 	| {action: "alwaysOnTop" | "fullScreen"; value: boolean}
+	| {action: "renderer"; value: WindowsRenderer}
 	| {action: "windowSize"; width: number; height: number}
 	| {action: "openWorkspace"};
 

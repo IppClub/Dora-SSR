@@ -137,13 +137,8 @@ jobs:
           retention-days: 3
 
   windows:
-    name: Build Windows release (${{ matrix.backend }})
+    name: Build Windows release (D3D12 + OpenGL)
     needs: web-assets
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        backend: [d3d12, wgl]
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v4
@@ -198,15 +193,24 @@ jobs:
           JOBS: '4'
         run: |
           Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
-          xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=${{ matrix.backend }} --format=both
+          xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=dual --format=both
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Legacy clients require both asset names, including when running on
+      # other platforms. Keep aliases until those clients have migrated.
+      - name: Create legacy Windows updater aliases
+        shell: pwsh
+        run: |
+          foreach ($ext in 'zip', 'msi') {
+            $stem = "build/package/windows/x64/release/dual/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64"
+            Copy-Item "$stem.$ext" "$stem-opengl.$ext"
+          }
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
-          name: release-windows-${{ matrix.backend }}
+          name: release-windows-dual
           path: |
-            build/package/windows/x64/release/${{ matrix.backend }}/*.zip
-            build/package/windows/x64/release/${{ matrix.backend }}/*.msi
+            build/package/windows/x64/release/dual/*.zip
+            build/package/windows/x64/release/dual/*.msi
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
@@ -214,7 +218,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-release-failure-${{ matrix.backend }}
+          name: windows-release-failure-dual
           path: |
             build/godot-component/windows/**/build.log
             build/package/windows/**/installer/*.wxs
@@ -411,6 +415,10 @@ jobs:
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-android.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-linux-x86_64.AppImage
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-linux-aarch64.AppImage
+          for ext in zip msi; do
+            stem=release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64
+            cmp "$stem.$ext" "$stem-opengl.$ext"
+          done
           (cd release-assets && sha256sum -- *.zip *.msi *.AppImage) > release-assets/SHA256SUMS
           cat release-assets/SHA256SUMS
 

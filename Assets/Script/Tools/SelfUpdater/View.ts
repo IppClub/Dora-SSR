@@ -2,13 +2,11 @@
 import { App, Color, Node, Vec2 } from "Dora";
 import * as ImGui from "ImGui";
 import { SetCond, WindowFlag, StyleColor, StyleVarNum, StyleVarVec } from "ImGui";
-import { windowsUpdatePlatform } from "Tools/SelfUpdater/Manifest";
 import * as Updater from "Tools/SelfUpdater/Service";
 
 export const createUpdaterPanel = () => {
  const node = Node();
  let confirm = false;
- let backend = Updater.getState().packagePlatform?.includes("-opengl") ? 2 : 1;
  const zh = string.match(App.locale, "^zh")[0] !== undefined;
  if (Updater.getState().phase === "idle") Updater.checkForUpdates();
  node.schedule(() => {
@@ -57,12 +55,6 @@ export const createUpdaterPanel = () => {
      if (ImGui.CollapsingHeader(zh ? "安装选项与校验信息" : "Installation and verification")) {
       ImGui.TextWrapped(zh ? "保留项目与设置。安装前验证文件大小和 SHA-256；AtomGit 同时验证发布签名。" : "Projects and settings are preserved. Size and SHA-256 are checked; AtomGit also verifies release signatures.");
       if (state.platform === "macOS") ImGui.TextWrapped(zh ? "Homebrew 用户也可继续使用 brew upgrade。" : "Homebrew installations can also use brew upgrade.");
-      if (state.windows && state.packagePlatform && !disabled) {
-       const [changed, choice] = ImGui.Combo(zh ? "图形后端" : "Graphics backend", backend, ["D3D12", "OpenGL"]);
-       if (changed) backend = choice;
-       const target = windowsUpdatePlatform(backend === 2 ? "wgl" : "d3d12", state.packagePlatform.endsWith("-msi"));
-       if (target !== state.packagePlatform && state.canDownload && ImGui.Button(zh ? "下载切换版本" : "Download selected backend")) Updater.downloadUpdate(target);
-      }
       if (state.canDownload && state.comparison === 0 && ImGui.Button(zh ? "重新下载安装包" : "Redownload package")) Updater.downloadUpdate();
       if (state.prepared && state.phase !== "installing" && ImGui.Button(zh ? "丢弃安装包" : "Discard package")) { confirm = false; Updater.discardPrepared(); }
      }

@@ -16,7 +16,7 @@ if is_plat("macosx", "iphoneos", "linux", "windows") then
         end)
         on_config(function (target)
             import("core.project.config")
-            if config.get("dora_godot_runtime") and target:is_plat("linux", "windows") then
+            if config.get("dora_godot_runtime") and target:is_plat("linux", "windows") and not (target:is_plat("windows") and config.get("dora_godot_windows_backend") == "dual") then
                 target:set("runenv", "DORA_GODOT_LIBRARY", os.getenv("DORA_GODOT_LIBRARY") or path.absolute(path.join(target:targetdir(), "Assets",
                     target:is_plat("windows") and "dora_godot.dll" or "libdora_godot.so")))
             end

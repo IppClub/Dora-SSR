@@ -48,6 +48,23 @@ function build(args)
         android = {"arm64", "arm32", "x86_64"}, web = {"wasm32"}, ios = {"arm64"}}
     assert(table.contains(supported[platform], arch), "Godot production component does not support " .. platform .. "/" .. arch)
     local device = C.choice(args.device or "simulator", {"simulator", "device"})
+    if platform == "windows" and args["windows-backend"] == "dual" then
+        local results = {}
+        for _, driver in ipairs({"d3d12", "wgl"}) do
+            local single = table.clone(args)
+            single["windows-backend"] = driver
+            single.output = nil
+            if args["runtime-package"] then
+                single["runtime-package"] = path.join(args["runtime-package"], driver, "package")
+            end
+            if driver == "wgl" and args.stage then single.stage = path.join(args.stage, "OpenGL") end
+            results[driver] = build(single)
+        end
+        local result = {platform = platform, arch = arch, graphics_backend = "dual", runtimes = results,
+            staged_changed = results.d3d12.staged_changed or results.wgl.staged_changed}
+        if args.output then C.save(args.output, result) end
+        return result
+    end
     local windows = C.choice(args["windows-backend"] or "d3d12", {"d3d12", "wgl"})
     local jobs = C.number(args.jobs or os.getenv("JOBS") or "2", 1)
     assert(jobs % 1 == 0, "jobs must be an integer")

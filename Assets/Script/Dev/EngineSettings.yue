@@ -5,6 +5,7 @@ export register = (AgentStorage) ->
 	invalidArguments = success: false, message: "invalid arguments"
 
 	do
+		renderer = App.platform == "Windows" and package and package.loaded["dora.windows_renderer"]
 		isDesktop = App.platform in ["Windows", "macOS", "Linux"]
 		isEmbeddedDesktop = (body) -> isDesktop and body.embedded == true
 		windowPresets = {
@@ -25,7 +26,13 @@ export register = (AgentStorage) ->
 					if isEmbeddedDesktop body
 						:width, :height = App.visualSize
 						result.window = {:width, :height, fullScreen: App.fullScreen, alwaysOnTop: App.alwaysOnTop}
+						if renderer
+							result.window.renderer, result.window.activeRenderer = renderer!
 					return result
+				when "renderer"
+					return success: false, code: "UNSUPPORTED_PLATFORM" unless renderer and isEmbeddedDesktop body
+					return invalidArguments unless body.value in ["auto", "d3d12", "opengl"]
+					return success: renderer body.value
 				when "locale"
 					return invalidArguments unless body.value in ["en", "zh-Hans"]
 					App.locale = body.value

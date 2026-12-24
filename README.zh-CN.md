@@ -416,7 +416,7 @@ App.Run(() =>
 
 ### Windows
 
-从[发布页](https://github.com/IppClub/Dora-SSR/releases/latest)下载 Windows **x64** 软件包。不带 `-opengl` 的包使用 **D3D12**；如果显卡或驱动无法运行 D3D12 版，可选择 **OpenGL** 版。
+从[发布页](https://github.com/IppClub/Dora-SSR/releases/latest)下载 Windows **x64** 软件包。双后端包内含 D3D12 和 OpenGL。自动模式优先尝试 D3D12，初始化失败时回退到 OpenGL。可在内置 IDE 的窗口设置中选择图形后端，重启后生效。单次启动可用 `Dora.exe --renderer opengl`、`--renderer d3d12` 或 `--renderer auto`。
 
 - **MSI 安装版**：运行安装程序，再从开始菜单启动 **Dora SSR**（自动注册 `dora-ssr://` 链接协议）。
 - **ZIP 便携版**：将整个压缩包解压到可写目录，再运行 `Dora.exe`，保留随包 DLL 和资源目录。

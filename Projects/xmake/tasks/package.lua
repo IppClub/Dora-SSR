@@ -346,8 +346,13 @@ local function package_windows(mode, arch, api)
         ensure(os.exists(source), "missing Windows package asset: " .. name)
         os.cp(source, path.join(stage, name))
     end
-    stage_godot_runtime(api.godot_runtime, stage, "dora_godot.dll",
-        api.godot_runtime and {"x86_64"} or nil, api)
+    if api.godot_runtime then
+        local args = {"lua", path.join(projectdir, "Tools/Godot/build_component.lua"),
+            "--platform", "windows", "--arch", arch, "--mode", mode,
+            "--windows-backend", backend, "--stage-only", "--stage", stage}
+        if api.godot_override then table.join2(args, {"--runtime-package", api.godot_override}) end
+        os.vrunv(xmake, args, {curdir = projectdir})
+    end
     local shader = "Shader/Love/varying.def.sc"
     ensure(os.isfile(path.join(assets, shader)), "missing Love shader varying definition")
     os.mkdir(path.join(stage, "Shader/Love"))
@@ -375,7 +380,7 @@ task("app-package")
             {nil, "arch", "kv", nil, "Target architecture (macOS: arm64, x86_64 or universal, default: both thin packages; iOS/Linux: arm64 or x86_64; Windows: x64)"},
             {nil, "mode", "kv", "debug", "Build mode: debug or release"},
             {nil, "format", "kv", nil, "Package format: Windows zip/msi/both, Android apk/aab, iOS zip/ipa"},
-            {nil, "windows-backend", "kv", "d3d12", "Windows renderer: d3d12 (default) or wgl"},
+            {nil, "windows-backend", "kv", "dual", "Windows renderer: dual (default), d3d12 or wgl"},
             {nil, "appledev", "kv", "simulator", "iOS SDK: simulator or device"},
             {nil, "profile", "kv", nil, "Web profile: core, dora-preset or custom"},
             {nil, "godot-runtime", "kv", nil, "Override the default built Godot runtime with a verified matching package"},
@@ -410,8 +415,8 @@ task("app-package")
             return
         end
         local format = option.get("format") or (platform == "windows" and "zip" or "apk")
-        local windows_backend = option.get("windows-backend") or "d3d12"
-        assert(windows_backend == "d3d12" or windows_backend == "wgl", "invalid Windows backend")
+        local windows_backend = option.get("windows-backend") or "dual"
+        assert(windows_backend == "dual" or windows_backend == "d3d12" or windows_backend == "wgl", "invalid Windows backend")
         local default_arch = platform == "windows" and "x64" or os.arch()
         local arch = option.get("arch") or default_arch
         local runtime_arch = arch == "x64" and "x86_64" or (arch == "aarch64" and "arm64" or arch)

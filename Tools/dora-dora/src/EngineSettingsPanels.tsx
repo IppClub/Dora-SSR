@@ -177,7 +177,7 @@ function WindowSettings() {
 	useEffect(() => { void refresh(); }, [refresh]);
 
 	const apply = async (
-		change: {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
+		change: {action: "renderer"; value: Service.WindowsRenderer} | {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
 	) => {
 		setBusy(true);
 		setError(null);
@@ -200,6 +200,19 @@ function WindowSettings() {
 	return <Stack spacing={1.5}>
 		<Typography variant="body2" color="text.secondary">{t("settings.nativeWindowDescription")}</Typography>
 		{settings ? <Stack>
+			{settings.renderer && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
+				<Box>
+					<Typography>{t("settings.renderer")}</Typography>
+					<Typography variant="body2" color="text.secondary">{t("settings.rendererHint", {active: settings.activeRenderer})}</Typography>
+				</Box>
+				<TextField select size="small" sx={compactSelectSx} disabled={busy} value={settings.renderer}
+					SelectProps={{inputProps: {"aria-label": t("settings.renderer")}}}
+					onChange={event => void apply({action: "renderer", value: event.target.value as Service.WindowsRenderer})}>
+					<MenuItem value="auto">{t("settings.rendererAuto")}</MenuItem>
+					<MenuItem value="d3d12">D3D12</MenuItem>
+					<MenuItem value="opengl">OpenGL</MenuItem>
+				</TextField>
+			</Stack>}
 			<FormControlLabel label={t("settings.alwaysOnTop")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.alwaysOnTop}
 				onChange={event => void apply({action: "alwaysOnTop", value: event.target.checked})} />} />
 			<FormControlLabel label={t("settings.fullScreen")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.fullScreen}

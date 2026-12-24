@@ -1,4 +1,4 @@
--- Package one x64 backend from a single verified staging directory.
+-- Package an x64 host from a single verified staging directory.
 local C = import("Tools.Godot.common", {rootdir = path.absolute(path.join(os.scriptdir(), "../.."))})
 local UPGRADE = "6C06B597-3476-5181-AFBD-270E98D79035"
 local SCRIPT_EXTENSIONS = { [".lua"] = true, [".ts"] = true, [".tsx"] = true, [".yue"] = true, [".tl"] = true }
@@ -35,21 +35,27 @@ function pe_x64(file)
 end
 function package_windows(stage, output, backend, format, version, mode)
     stage, output = C.real(stage), C.real(output)
-    C.choice(backend, {"d3d12", "wgl"}); C.choice(format, {"zip", "msi", "both"}); mode = C.choice(mode or "release", {"debug", "release"})
+    C.choice(backend, {"dual", "d3d12", "wgl"}); C.choice(format, {"zip", "msi", "both"}); mode = C.choice(mode or "release", {"debug", "release"})
     version = version or C.load(path.join(C.root(), "Tools/dora-dora/package.json")).doraVersion
         or C.read(path.join(C.root(), "Source/Basic/Application.cpp")):match('DORA_VERSION%s+"([%d%.]+)"')
     local normalized, tail = assert(version):gsub("^v", ""):match("^(%d+%.%d+%.%d+)(.*)$")
     assert(normalized and (tail == "" or tail:startswith(".")), "Invalid MSI version"); version = normalized; os.mkdir(output)
     for _, name in ipairs({"Dora.exe", "wa.dll"}) do pe_x64(path.join(stage, name)) end
-    local manifest_file = path.join(stage, "GodotRuntimeNotices/manifest.json")
-    if os.isfile(manifest_file) then
-        pe_x64(path.join(stage, "dora_godot.dll"))
+    local function verify_runtime(root, expected)
+        local manifest_file = path.join(root, "GodotRuntimeNotices/manifest.json")
+        pe_x64(path.join(root, "dora_godot.dll"))
         local manifest = C.load(manifest_file)
-        assert(manifest.graphics_backend == backend and manifest.build_target == "template_" .. mode, "Wrong Godot backend or build mode")
-        assert(C.equal(manifest.architectures, {"x86_64"}) and C.digest(path.join(stage, "dora_godot.dll")) == manifest.library_sha256, "Godot DLL architecture or digest mismatch")
+        assert(manifest.graphics_backend == expected and manifest.build_target == "template_" .. mode, "Wrong Godot backend or build mode")
+        assert(C.equal(manifest.architectures, {"x86_64"}) and C.digest(path.join(root, "dora_godot.dll")) == manifest.library_sha256, "Godot DLL architecture or digest mismatch")
         assert(type(manifest.artifacts) == "table" and not table.empty(manifest.artifacts), "Missing Godot runtime artifact inventory")
         for name, digest in pairs(manifest.artifacts) do if name ~= manifest.library then assert(C.digest(C.safe_file(path.directory(manifest_file), name)) == digest, "Missing or changed runtime artifact: " .. name) end end
-    else assert(not os.exists(path.join(stage, "dora_godot.dll")), "Godot DLL has no runtime manifest") end
+    end
+    if os.isfile(path.join(stage, "GodotRuntimeNotices/manifest.json")) then
+        verify_runtime(stage, backend == "dual" and "d3d12" or backend)
+        if backend == "dual" then verify_runtime(path.join(stage, "OpenGL"), "wgl") end
+    else
+        assert(not os.exists(path.join(stage, "dora_godot.dll")) and not os.exists(path.join(stage, "OpenGL/dora_godot.dll")), "Godot DLL has no runtime manifest")
+    end
     C.save(path.join(stage, "DoraDistribution.json"), {schema = 1, architecture = "x64", backend = backend, version = version})
     assert(not os.exists(path.join(stage, "DoraInstallation.json")), "MSI marker must not be present in portable staging")
     local files, names = {}, {}
@@ -74,7 +80,7 @@ function package_windows(stage, output, backend, format, version, mode)
             ProductCode = uuid("https://dora-ssr.net/msi/" .. version .. "/" .. backend .. "/" .. identity)})
         element(product, "MajorUpgrade", {AllowSameVersionUpgrades = "yes", DowngradeErrorMessage = "A newer Dora SSR version is already installed."})
         element(product, "MediaTemplate", {EmbedCab = "yes", CompressionLevel = "high"})
-        element(product, "Property", {Id = "ARPCOMMENTS", Value = "Dora SSR x64 " .. (backend == "wgl" and "OpenGL" or "D3D12")})
+        element(product, "Property", {Id = "ARPCOMMENTS", Value = "Dora SSR x64 " .. (backend == "dual" and "D3D12 + OpenGL" or backend == "wgl" and "OpenGL" or "D3D12")})
         local localdata = element(product, "StandardDirectory", {Id = "LocalAppDataFolder"})
         local programs = element(localdata, "Directory", {Id = "DoraPrograms", Name = "Programs"})
         local install = element(programs, "Directory", {Id = "INSTALLFOLDER", Name = "Dora SSR"})

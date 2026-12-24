@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Godot/GodotRuntimeServices.h"
 #include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
@@ -510,5 +511,11 @@ void shutdownGodotMetalRuntime() {
     }
     clientReserved=false;
     // ObjC classes and Godot singletons stay loaded until process termination.
+}
+
+const GodotRuntime& godotMetalRuntime() {
+    static const GodotRuntime runtime{createGodotMetalSession, isGodotMetalClientReserved,
+        callGodotMetalService, shutdownGodotMetalRuntime, godotMetalUnsupportedReason};
+    return runtime;
 }
 NS_DORA_END

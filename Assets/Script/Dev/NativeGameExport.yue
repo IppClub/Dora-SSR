@@ -148,6 +148,12 @@ export exportWindows = (root, fileName, title, destination, template) ->
 			unless Content\exist(godot) and not Content\isdir(godot)
 				fail "此项目需要 Godot，请使用包含 Godot 运行库的 Windows 版 Dora 导出", "Use a Windows build of Dora with Godot to export this project."
 			copyFile godot, Path(assets, windowsGodotLibrary)
+			glRoot = Path Path\getPath(exe), "OpenGL"
+			if Content\exist Path(glRoot, windowsGodotLibrary)
+				copyFile Path(glRoot, windowsGodotLibrary), Path(assets, "OpenGL", windowsGodotLibrary)
+				notices = Path glRoot, "GodotRuntimeNotices"
+				for file in *Content\getAllFiles notices
+					copyFile Path(notices, file), Path(assets, "OpenGL", "GodotRuntimeNotices", file)
 		for item in *runtimeRoots
 			src = Path assetRoot, item
 			if Content\isdir src

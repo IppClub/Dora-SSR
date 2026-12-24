@@ -3,6 +3,7 @@
 #include "SDL.h"
 
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Basic/Content.h"
 #include "Basic/Application.h"
 #include "Basic/Director.h"
@@ -28,6 +29,10 @@ std::string GodotRuntimeServices::defaultLibraryPath(const char* filename) {
         auto bundled = Dora::Path::concat({base, filename});
         std::error_code error;
         if (std::filesystem::is_regular_file(std::filesystem::u8path(bundled), error)) return bundled;
+#if BX_PLATFORM_WINDOWS
+        auto staged = Dora::Path::concat({base, "Assets", filename});
+        if (std::filesystem::is_regular_file(std::filesystem::u8path(staged), error)) return staged;
+#endif
     }
     return Dora::Path::concat({SharedContent.getAssetPath(), filename});
 }
@@ -36,33 +41,27 @@ std::string GodotRuntimeServices::defaultLibraryPath(const char* filename) {
 NS_DORA_BEGIN
 
 
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-std::shared_ptr<GodotSession> createGodotMetalSession(GodotNode *node);
-bool isGodotMetalClientReserved();
-void shutdownGodotMetalRuntime();
-std::pair<bool,std::string> callGodotMetalService(int,const std::string &,const std::string &,const std::string &);
-std::string godotMetalUnsupportedReason();
-
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-std::shared_ptr<GodotSession> createGodotD3D12Session(GodotNode *node);
-bool isGodotD3D12ClientReserved();
-void shutdownGodotD3D12Runtime();
-std::pair<bool,std::string> callGodotD3D12Service(int,const std::string &,const std::string &,const std::string &);
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
-bool isGodotGLClientReserved();
-void shutdownGodotGLRuntime();
-std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
-#endif
-#elif defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node);
-bool isGodotGLClientReserved();
-void shutdownGodotGLRuntime();
-std::pair<bool,std::string> callGodotGLService(int,const std::string &,const std::string &,const std::string &);
-#endif
 namespace {
-std::atomic<bool> runtimeShutdownRequired{false};
+const GodotRuntime* activeRuntime() {
+    switch (bgfx::getRendererType()) {
+#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
+        case bgfx::RendererType::Metal: return &godotMetalRuntime();
+#endif
+#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+        case bgfx::RendererType::Direct3D12: return &godotD3D12Runtime();
+#endif
+#if (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
+#if !BX_PLATFORM_WINDOWS
+        case bgfx::RendererType::OpenGLES:
+#endif
+        case bgfx::RendererType::OpenGL: return &godotGLRuntime();
+#endif
+        default: return nullptr;
+    }
+}
+
+// bgfx may have already destroyed the device at final shutdown.
+std::atomic<const GodotRuntime*> runtimeToShutdown{nullptr};
 // Prepared paths belong to a Dora scene. A late import must not configure a
 // project after Stop or another entry has taken ownership of the scene.
 std::map<std::filesystem::path, std::string> preparedGodotProjects;
@@ -192,25 +191,9 @@ void requestHostCursor(const std::shared_ptr<const GodotCursor>& cursor) {
 #endif
 
 std::string GodotNode::getUnsupportedReason() {
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-    if (bgfx::getRendererType()!=bgfx::RendererType::Metal) return "Metal renderer required on Apple platforms";
-    return godotMetalUnsupportedReason();
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    if (bgfx::getRendererType()!=bgfx::RendererType::Direct3D12)
-        return "This Windows host was built for the Godot D3D12 bridge";
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-    if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL)
-        return "This Windows host was built for the Godot WGL bridge";
-#else
-    return "No Windows Godot bridge was compiled into this host";
-#endif
-#elif defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL && bgfx::getRendererType()!=bgfx::RendererType::OpenGLES) return "OpenGL/OpenGLES renderer required";
-#else
-    return "GPU backend is not implemented for this target";
-#endif
-    return {};
+    const auto* runtime = activeRuntime();
+    if (!runtime) return "No Godot bridge for the active renderer";
+    return runtime->unsupportedReason ? runtime->unsupportedReason() : std::string{};
 }
 namespace {
 void callGodotService(int operation,String project,String file,String content,const std::function<void(bool,std::string)> &callback) {
@@ -222,18 +205,10 @@ void callGodotService(int operation,String project,String file,String content,co
 #endif
     const auto reason=GodotNode::getUnsupportedReason();
     if(!reason.empty()) {callback(false,reason);return;}
-    runtimeShutdownRequired=true;
-    SharedApplication.invokeInRender([operation,project=project.toString(),file=file.toString(),content=content.toString(),callback] {
-        std::pair<bool,std::string> result;
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-        result=callGodotMetalService(operation,project,file,content);
-#elif BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-        result=callGodotD3D12Service(operation,project,file,content);
-#elif (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-        result=callGodotGLService(operation,project,file,content);
-#else
-        result={false,"Embedded Godot services are unavailable on this backend"};
-#endif
+    const auto* runtime = activeRuntime();
+    runtimeToShutdown.store(runtime, std::memory_order_release);
+    SharedApplication.invokeInRender([runtime,operation,project=project.toString(),file=file.toString(),content=content.toString(),callback] {
+        auto result = runtime->service(operation,project,file,content);
         SharedApplication.invokeInLogic([callback,result=std::move(result)] {callback(result.first,result.second);});
     });
 
@@ -347,33 +322,7 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
         return nullptr;
     }
 #endif
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-    if (isGodotMetalClientReserved()) return nullptr;
-    if (bgfx::getRendererType()!=bgfx::RendererType::Metal) {
-        Error("GodotNode: Metal renderer required on Apple platforms"); return nullptr;
-    }
-#elif defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    if (isGodotGLClientReserved()) return nullptr;
-    if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL && bgfx::getRendererType()!=bgfx::RendererType::OpenGLES) {
-        Error("GodotNode: OpenGL/OpenGLES renderer required"); return nullptr;
-    }
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    if (isGodotD3D12ClientReserved()) return nullptr;
-    if (bgfx::getRendererType()!=bgfx::RendererType::Direct3D12) {
-        Error("GodotNode: this Windows host requires the D3D12 renderer"); return nullptr;
-    }
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-    if (isGodotGLClientReserved()) return nullptr;
-    if (bgfx::getRendererType()!=bgfx::RendererType::OpenGL) {
-        Error("GodotNode: this Windows host requires the WGL renderer"); return nullptr;
-    }
-#else
-    Error("GodotNode: no Windows Godot bridge was compiled into this host"); return nullptr;
-#endif
-#else
-    Error("GodotNode: native GPU backend is not implemented for this target yet"); return nullptr;
-#endif
+    if (activeRuntime()->clientReserved()) return nullptr;
     return Object::create<GodotNode>(project,sceneFile,width,height,buffers);
 }
 GodotNode::GodotNode(String project, String scene, int width, int height, int buffers)
@@ -505,20 +454,16 @@ vec4 a_color0 : COLOR0;
 }
 
 bool GodotNode::startRuntime() {
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-    _session = createGodotMetalSession(this);
-#elif BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    _session = createGodotD3D12Session(this);
-#elif (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    _session = createGodotGLSession(this);
-#endif
+    const auto* runtime = activeRuntime();
+    if (!runtime) return false;
+    _session = runtime->createSession(this);
     if (!_session) return false;
     if (!_session->start(_project, _scene, _pixelWidth, _pixelHeight, _buffers)) {
         _session->close();
         _session.reset();
         return false;
     }
-    runtimeShutdownRequired.store(true, std::memory_order_release);
+    runtimeToShutdown.store(runtime, std::memory_order_release);
     if (_paused) _session->pause(true);
     setupInput(); scheduleUpdate();
     return true;
@@ -1059,22 +1004,12 @@ void GodotSession::releaseWindowInput() {
     _imeAttached=false;
 }
 bool GodotNode::requiresRuntimeShutdown() noexcept {
-    return runtimeShutdownRequired.load(std::memory_order_acquire);
+    return runtimeToShutdown.load(std::memory_order_acquire) != nullptr;
 }
 void GodotNode::shutdownRuntime() {
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
     applySDLCursor(nullptr);
 #endif
-#if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
-    shutdownGodotMetalRuntime();
-#elif BX_PLATFORM_WINDOWS
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
-    shutdownGodotD3D12Runtime();
-#elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
-    shutdownGodotGLRuntime();
-#endif
-#elif defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
-    shutdownGodotGLRuntime();
-#endif
+    if (const auto* runtime = runtimeToShutdown.exchange(nullptr)) runtime->shutdown();
 }
 NS_DORA_END

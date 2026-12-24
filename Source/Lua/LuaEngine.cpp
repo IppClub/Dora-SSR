@@ -9,6 +9,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Basic/Application.h"
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+#include "Basic/WindowsRenderer.h"
+#endif
 #include "Lua/BuiltinModules.h"
 #include "Lua/LuaEngine.h"
 #if BX_PLATFORM_EMSCRIPTEN
@@ -606,6 +609,19 @@ static int dora_open_bit32(lua_State* L) {
 static int dora_register_builtin_modules(lua_State* L) {
 #if !BX_PLATFORM_EMSCRIPTEN
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+	lua_pushcfunction(L, [](lua_State* state) {
+		if (lua_gettop(state) == 0) {
+			lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::load(SharedContent.getAppPath())));
+			lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
+			return 2;
+		}
+		const auto choice = WindowsRenderer::parse(luaL_checkstring(state, 1));
+		lua_pushboolean(state, choice && WindowsRenderer::save(SharedContent.getAppPath(), *choice));
+		return 1;
+	});
+	lua_setfield(L, -2, "dora.windows_renderer");
+#endif
 	lua_pushcfunction(L, dora_new_game_id);
 	lua_setfield(L, -2, "dora.new_game_id");
 	lua_pushcfunction(L, dora_read_compiler_files);

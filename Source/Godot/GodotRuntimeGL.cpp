@@ -1,6 +1,7 @@
 // Native GL backend: macOS CGL / Linux/Android EGL / Windows WGL. The module owns a shared context.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Godot/GodotRuntimeServices.h"
 #include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
@@ -74,7 +75,12 @@ bool loadAPI() {
         if (!copied || copied>=length) { loaderError="cannot read DORA_GODOT_LIBRARY consistently"; return false; }
         nativePath.resize(copied);
     } else if (GetLastError()==ERROR_ENVVAR_NOT_FOUND) {
-        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath("dora_godot.dll"));
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+        constexpr auto filename = "OpenGL/dora_godot.dll";
+#else
+        constexpr auto filename = "dora_godot.dll";
+#endif
+        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath(filename));
         nativePath.assign(utf16.begin(),utf16.end());
     } else { loaderError="DORA_GODOT_LIBRARY is empty or unreadable"; return false; }
     auto module=LoadLibraryW(nativePath.c_str());
@@ -554,4 +560,10 @@ std::pair<bool,std::string> callGodotGLService(int operation,const std::string &
 #endif
 }
 void shutdownGodotGLRuntime() { /* Native GL teardown runs before the host context is destroyed. */ }
+
+const GodotRuntime& godotGLRuntime() {
+    static const GodotRuntime runtime{createGodotGLSession, isGodotGLClientReserved,
+        callGodotGLService, shutdownGodotGLRuntime};
+    return runtime;
+}
 NS_DORA_END

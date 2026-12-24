@@ -1,12 +1,10 @@
 # SelfUpdater 的 GitHub Release 与 AtomGit LFS 双源方案
 
-## v1.10.0 起的 Windows 发行
+## Windows x64 双后端发行
 
-仅提供x64。`dora-ssr-vX.Y.Z-windows-x64.zip/.msi` 为D3D12默认版，`dora-ssr-vX.Y.Z-windows-x64-opengl.zip/.msi` 为OpenGL兼容版。更新清单平台键为 `windows-x64`、`windows-x64-opengl`、`windows-x64-msi`、`windows-x64-opengl-msi`，MSI文件名不包含末尾的平台键 `-msi`，而使用 `.msi` 扩展名。
+`dora-ssr-vX.Y.Z-windows-x64.zip` 和对应的 MSI 各包含同一个宿主及两套 Godot 运行库。发布工作流为旧客户端保留文件名带 `-opengl` 的兼容副本，上传前用 `cmp` 确认同格式文件内容一致。旧客户端要求清单同时提供四个 Windows 平台键，删除文件名会影响其他平台的更新检查。
 
-普通更新保持当前后端和安装方式，当前后端来自随包Godot清单；仅MSI安装时写入 `DoraInstallation.json`。用户可手动切换到同版本或更新版本的另一后端，安装前提示退出重启。ZIP版仍走文件替换；MSI版在退出Dora后启动Windows Installer，两个后端共用UpgradeCode，支持同版本切换及同版本修复，避免ZIP直接覆盖MSI管理的文件。用户项目和设置保留在用户数据目录。
-
-AtomGit发布脚本和schema同步支持上述四个Windows平台以及Android、macOS arm64；旧版平台仍可校验，但不继续发布32位Windows包。发布脚本更新不代表已发布新稳定清单。下文旧版命名示例作为协议历史保留。
+双后端包的根清单描述 D3D12，`OpenGL/GodotRuntimeNotices/manifest.json` 描述 WGL。新版按根清单和 MSI 安装标志选择 `windows-x64` 或 `windows-x64-msi`，与当前进程的渲染器无关。旧版 WGL 包仍能使用原有的更新键。图形偏好独立保存在应用数据目录的 `renderer.txt`，更新不会覆盖。用户在窗口设置中修改偏好，重启生效。
 
 ## macOS 分架构发行
 

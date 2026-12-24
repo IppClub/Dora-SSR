@@ -625,8 +625,7 @@ Metal 驱动提供。Windows Dora 节点的源码项目与导入 PCK 两组测�
 节点重建、导入纹理、预乘透明度和加法混合，GPU 错误为 0。实际报告位于
 `build/godot-windows/node-source-after-readback/verification.json` 和
 `build/godot-windows/node-pck-results/verification.json`。
-普通 Windows 宿主仍按原有方式选择渲染器；使用 Godot WGL 时必须在进程启动前
-设置 `DORA_GODOT_WINDOWS_GL=1`。新 xmake 构建同时包含 D3D11 和 OpenGL 3.3，
+双后端 Windows 宿主可用 `--renderer opengl` 选择 WGL。构建需要同时启用 D3D12 和 OpenGL 3.3，
 不能复用只包含 D3D11 的旧 bgfx 静态库。Windows shaderc 同时启用 HLSL 和 GLSL，
 以编译节点的透明度处理着色器及其他自定义效果。GLSL 优化器的 C 源文件按 C11
 编译，以保留与 C++ 调用方匹配的 C 符号。渲染器不匹配时，节点构造会直接失败。
@@ -684,10 +683,12 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 测试结果只有在真实 Windows 进程、最终 Dora 截图和 GPU 计数检查
 通过后才写入 `build/godot-runtime/node-windows-results/verification.json`。
 
-### Windows D3D12 单后端与物理机交接包
+### Windows 双后端与物理机验收
 
-Windows 宿主按 xmake 的 `dora_godot_windows_backend` 选项编入对应的 Godot 桥接。
-默认的 `d3d12` 同时启用 bgfx 的 D3D12 渲染器，`wgl` 用于 OpenGL 兼容包。
+`xmake app-package --platform=windows --arch=x64 --mode=release --format=both` 默认生成双后端 ZIP 和 MSI。单后端调试可用 `--windows-backend=d3d12` 或 `--windows-backend=wgl`。直接编译宿主时对应的配置项是 `--dora_godot_windows_backend=dual`。使用预编译组件时，`--godot-runtime` 指向同时包含 `d3d12/package` 和 `wgl/package` 的目录。两者独立校验版本、架构、后端、库哈希及许可证。
+
+双后端版的 D3D12 库位于程序根目录，WGL 库位于 `OpenGL/`，各有一份 `GodotRuntimeNotices`。宿主按启动参数 `--renderer auto|d3d12|opengl`、兼容环境变量 `DORA_GODOT_WINDOWS_GL=1`、已保存偏好的顺序选择。自动模式优先 D3D12。bgfx 创建设备返回失败时只尝试另一条有桥接的路径。引擎启动后，`GodotRuntime` 按实际渲染器统一分派服务、会话和关闭操作。同一进程内不热切换设备。
+
 D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
 初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。
 

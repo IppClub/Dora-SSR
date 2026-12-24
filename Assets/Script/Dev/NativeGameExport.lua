@@ -243,76 +243,86 @@ exportWindows = function(root, fileName, title, destination, template) -- 124
 				fail("此项目需要 Godot，请使用包含 Godot 运行库的 Windows 版 Dora 导出", "Use a Windows build of Dora with Godot to export this project.") -- 149
 			end -- 148
 			copyFile(godot, Path(assets, windowsGodotLibrary)) -- 150
+			local glRoot = Path(Path:getPath(exe), "OpenGL") -- 151
+			if Content:exist(Path(glRoot, windowsGodotLibrary)) then -- 152
+				copyFile(Path(glRoot, windowsGodotLibrary), Path(assets, "OpenGL", windowsGodotLibrary)) -- 153
+				local notices = Path(glRoot, "GodotRuntimeNotices") -- 154
+				local _list_0 = Content:getAllFiles(notices) -- 155
+				for _index_0 = 1, #_list_0 do -- 155
+					local file = _list_0[_index_0] -- 155
+					copyFile(Path(notices, file), Path(assets, "OpenGL", "GodotRuntimeNotices", file)) -- 156
+				end -- 155
+			end -- 152
 		end -- 146
-		for _index_0 = 1, #runtimeRoots do -- 151
-			local item = runtimeRoots[_index_0] -- 151
-			local src = Path(assetRoot, item) -- 152
-			if Content:isdir(src) then -- 153
-				local _list_0 = Content:getAllFiles(src) -- 154
-				for _index_1 = 1, #_list_0 do -- 154
-					local file = _list_0[_index_1] -- 154
-					if item == "Audio" and file == "GeneralUserGS.sf3" then -- 155
-						goto _continue_0 -- 155
-					end -- 155
-					if item == "Image" and file:gsub("\\", "/") == "Mobile/dora-remix-states.png" then -- 156
-						goto _continue_0 -- 156
-					end -- 156
-					copyFile(Path(src, file), Path(assets, item, file)) -- 157
-					::_continue_0:: -- 155
-				end -- 154
-			elseif Content:exist(src) then -- 158
-				copyFile(src, Path(assets, item)) -- 159
-			end -- 153
-		end -- 151
-		copyFile(exe, Path(assets, tostring(name) .. ".exe")) -- 160
-		if not Content:save(Path(assets, "dora-game-id"), id) then -- 161
-			fail("无法写入游戏标识", "Could not write the game ID") -- 162
-		end -- 161
-		if not Content:zipAsync(assets, tempZip) then -- 163
-			fail("无法创建游戏 ZIP", "Could not create the game ZIP") -- 164
-		end -- 163
-		if not Content:exist(archive) and Content:move(tempZip, archive) then -- 165
-			return archive -- 166
-		end -- 165
-		return fail("无法保存游戏 ZIP", "Could not save the game ZIP") -- 167
+		for _index_0 = 1, #runtimeRoots do -- 157
+			local item = runtimeRoots[_index_0] -- 157
+			local src = Path(assetRoot, item) -- 158
+			if Content:isdir(src) then -- 159
+				local _list_0 = Content:getAllFiles(src) -- 160
+				for _index_1 = 1, #_list_0 do -- 160
+					local file = _list_0[_index_1] -- 160
+					if item == "Audio" and file == "GeneralUserGS.sf3" then -- 161
+						goto _continue_0 -- 161
+					end -- 161
+					if item == "Image" and file:gsub("\\", "/") == "Mobile/dora-remix-states.png" then -- 162
+						goto _continue_0 -- 162
+					end -- 162
+					copyFile(Path(src, file), Path(assets, item, file)) -- 163
+					::_continue_0:: -- 161
+				end -- 160
+			elseif Content:exist(src) then -- 164
+				copyFile(src, Path(assets, item)) -- 165
+			end -- 159
+		end -- 157
+		copyFile(exe, Path(assets, tostring(name) .. ".exe")) -- 166
+		if not Content:save(Path(assets, "dora-game-id"), id) then -- 167
+			fail("无法写入游戏标识", "Could not write the game ID") -- 168
+		end -- 167
+		if not Content:zipAsync(assets, tempZip) then -- 169
+			fail("无法创建游戏 ZIP", "Could not create the game ZIP") -- 170
+		end -- 169
+		if not Content:exist(archive) and Content:move(tempZip, archive) then -- 171
+			return archive -- 172
+		end -- 171
+		return fail("无法保存游戏 ZIP", "Could not save the game ZIP") -- 173
 	end) -- 139
-	if Content:exist(stage) then -- 168
-		Content:remove(stage) -- 168
-	end -- 168
-	if Content:exist(tempZip) then -- 169
-		Content:remove(tempZip) -- 169
-	end -- 169
-	if not success then -- 170
-		error(result, 0) -- 170
-	end -- 170
-	return result -- 171
+	if Content:exist(stage) then -- 174
+		Content:remove(stage) -- 174
+	end -- 174
+	if Content:exist(tempZip) then -- 175
+		Content:remove(tempZip) -- 175
+	end -- 175
+	if not success then -- 176
+		error(result, 0) -- 176
+	end -- 176
+	return result -- 177
 end -- 124
 _module_0["exportWindows"] = exportWindows -- 124
-local exportAndroid -- 173
-exportAndroid = function(root, fileName, title, templateOptions) -- 173
-	local dispatch = require("dora.android_game_export") -- 174
-	local stage = Path(Content.appPath, ".native-export", "android-" .. tostring(os.time()) .. "-" .. tostring(App.rand)) -- 175
-	local success, result = pcall(function() -- 176
-		if not Content:mkdir(stage) then -- 177
-			fail("无法创建导出目录", "Could not create the export directory") -- 178
-		end -- 177
-		local useGodot = prepareGame(root, fileName, Path(stage, "assets")) -- 179
-		local hasTemplate = require("dora.android_has_export_template") -- 180
-		if not hasTemplate(useGodot) then -- 181
-			local version = App.version:match("^(%d+%.%d+%.%d+)%.%d+$") -- 182
-			local template = resolveTemplate("android", templateOptions) -- 183
-			copyFile(Path(template, "dora-ssr-v" .. tostring(version) .. "-android.apk"), Path(stage, "template.apk")) -- 184
-		end -- 181
-		if not dispatch(stage, projectId(root), title, useGodot) then -- 185
-			return fail("无法打开 APK 导出", "Could not open APK export") -- 186
-		end -- 185
-	end) -- 176
-	if not success then -- 187
-		if Content:exist(stage) then -- 188
-			Content:remove(stage) -- 188
-		end -- 188
-		return error(result, 0) -- 189
-	end -- 187
-end -- 173
-_module_0["exportAndroid"] = exportAndroid -- 173
+local exportAndroid -- 179
+exportAndroid = function(root, fileName, title, templateOptions) -- 179
+	local dispatch = require("dora.android_game_export") -- 180
+	local stage = Path(Content.appPath, ".native-export", "android-" .. tostring(os.time()) .. "-" .. tostring(App.rand)) -- 181
+	local success, result = pcall(function() -- 182
+		if not Content:mkdir(stage) then -- 183
+			fail("无法创建导出目录", "Could not create the export directory") -- 184
+		end -- 183
+		local useGodot = prepareGame(root, fileName, Path(stage, "assets")) -- 185
+		local hasTemplate = require("dora.android_has_export_template") -- 186
+		if not hasTemplate(useGodot) then -- 187
+			local version = App.version:match("^(%d+%.%d+%.%d+)%.%d+$") -- 188
+			local template = resolveTemplate("android", templateOptions) -- 189
+			copyFile(Path(template, "dora-ssr-v" .. tostring(version) .. "-android.apk"), Path(stage, "template.apk")) -- 190
+		end -- 187
+		if not dispatch(stage, projectId(root), title, useGodot) then -- 191
+			return fail("无法打开 APK 导出", "Could not open APK export") -- 192
+		end -- 191
+	end) -- 182
+	if not success then -- 193
+		if Content:exist(stage) then -- 194
+			Content:remove(stage) -- 194
+		end -- 194
+		return error(result, 0) -- 195
+	end -- 193
+end -- 179
+_module_0["exportAndroid"] = exportAndroid -- 179
 return _module_0 -- 1
