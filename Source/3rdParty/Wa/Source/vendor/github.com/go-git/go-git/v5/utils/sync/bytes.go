@@ -47,5 +47,8 @@ func GetBytesBuffer() *bytes.Buffer {
 
 // PutBytesBuffer puts buf back into its sync.Pool.
 func PutBytesBuffer(buf *bytes.Buffer) {
-	bytesBuffer.Put(buf)
+	// A single large delta must not pin its backing array between Git jobs.
+	if buf.Cap() <= 2<<20 {
+		bytesBuffer.Put(buf)
+	}
 }

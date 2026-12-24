@@ -319,11 +319,15 @@ func (p *Parser) resolveDeltas() error {
 	defer sync.PutBytesBuffer(buf)
 
 	for _, obj := range p.oi {
-		buf.Reset()
-		buf.Grow(int(obj.Length))
-		err := p.get(obj, buf)
-		if err != nil {
-			return err
+		// Ordinary objects and already resolved children have hashes. Only
+		// delta resolution needs the inflated bytes again. Still notify
+		// observers for every entry, including leaf blobs.
+		if obj.IsDelta() || len(obj.Children) != 0 {
+			buf.Reset()
+			buf.Grow(int(obj.Length))
+			if err := p.get(obj, buf); err != nil {
+				return err
+			}
 		}
 
 		if err := p.onInflatedObjectHeader(obj.Type, obj.Length, obj.Offset); err != nil {
@@ -431,7 +435,7 @@ func (p *Parser) get(o *objectInfo, buf *bytes.Buffer) (err error) {
 	//
 	// TODO: improve seekable execution time, so that we can
 	// skip this cache.
-	if len(o.Children) > 0 {
+	if len(o.Children) > 0 && cache.FileSize(buf.Len()) <= cache.DefaultMaxSize {
 		data := make([]byte, buf.Len())
 		copy(data, buf.Bytes())
 		p.cache.Put(o.Offset, data)

@@ -70,6 +70,7 @@ func (o *FSObject) Reader() (io.ReadCloser, error) {
 		// We have a big object
 		h, err := p.objectHeaderAtOffset(o.offset)
 		if err != nil {
+			_ = f.Close()
 			return nil, err
 		}
 

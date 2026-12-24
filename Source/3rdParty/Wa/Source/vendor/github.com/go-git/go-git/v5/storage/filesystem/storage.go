@@ -45,7 +45,8 @@ type Options struct {
 
 // NewStorage returns a new Storage backed by a given `fs.Filesystem` and cache.
 func NewStorage(fs billy.Filesystem, cache cache.Object) *Storage {
-	return NewStorageWithOptions(fs, cache, Options{})
+	// Stream large assets during checkout instead of constructing a MemoryObject.
+	return NewStorageWithOptions(fs, cache, Options{LargeObjectThreshold: 512 << 10})
 }
 
 // NewStorageWithOptions returns a new Storage with extra options,

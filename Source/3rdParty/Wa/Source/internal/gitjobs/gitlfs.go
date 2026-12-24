@@ -206,6 +206,21 @@ func isLFSTracked(matcher gitattributes.Matcher, path string) bool {
 	return ok && attr.IsValueSet() && attr.Value() == "lfs"
 }
 
+// Only pointer-sized blobs can be LFS metadata. Do not load a staged
+// asset just to discover that it still needs to be converted to a pointer.
+func readIndexPointer(repo *git.Repository, path string) ([]byte, error) {
+	blob, err := indexBlob(repo, path)
+	if err != nil || blob.Size >= 1024 {
+		return nil, err
+	}
+	reader, err := blob.Reader()
+	if err != nil {
+		return nil, err
+	}
+	defer reader.Close()
+	return io.ReadAll(io.LimitReader(reader, 1024))
+}
+
 func cleanLFSIndex(repoPath string) ([]string, error) {
 	repo, _, err := openWorktree(repoPath)
 	if err != nil {
@@ -224,7 +239,7 @@ func cleanLFSIndex(repoPath string) ([]string, error) {
 		if !isLFSTracked(matcher, entry.Name) {
 			continue
 		}
-		indexData, err := readIndexFile(repo, entry.Name)
+		indexData, err := readIndexPointer(repo, entry.Name)
 		if err == nil {
 			if _, alreadyPointer := decodeLFSPointer(indexData); alreadyPointer {
 				continue
@@ -288,7 +303,7 @@ func normalizeLFSStatus(repoPath string, status git.Status) error {
 		if fileStatus.Worktree == git.Unmodified || !isLFSTracked(matcher, path) {
 			continue
 		}
-		pointerData, err := readIndexFile(repo, path)
+		pointerData, err := readIndexPointer(repo, path)
 		if err != nil {
 			continue
 		}
@@ -322,7 +337,7 @@ func dehydrateCleanLFSFiles(repoPath string) (map[string]lfsPointer, error) {
 		if !isLFSTracked(matcher, entry.Name) {
 			continue
 		}
-		indexData, err := readIndexFile(repo, entry.Name)
+		indexData, err := readIndexPointer(repo, entry.Name)
 		if err != nil {
 			continue
 		}
