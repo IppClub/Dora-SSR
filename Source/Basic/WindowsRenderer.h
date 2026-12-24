@@ -26,6 +26,10 @@ inline std::optional<Choice> parse(std::string_view value) {
     return std::nullopt;
 }
 
+#if defined(_WIN32) && !defined(DORA_AS_LIB)
+bool restart(Choice choice);
+#endif
+
 inline std::optional<Choice> overrideChoice;
 
 inline bool parseArguments(int argc, char* argv[]) {

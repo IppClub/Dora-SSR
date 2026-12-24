@@ -17,7 +17,12 @@ cases = [
     ("override", "mobile", compat if gl else "forward_plus", compat if gl else "forward_plus"),
     ("fallback", compat if gl else "mobile", "forward_plus" if gl else compat, compat if gl else "mobile"),
 ]
+cases.extend([
+    ("container", "mobile", "auto", compat if gl else "mobile"),
+    ("check", "forward_plus", compat if gl else "mobile", compat if gl else "mobile"),
+])
 if not gl:
+    cases.append(("retained", "mobile", "forward_plus", "mobile"))
     cases.append(("mobile", "forward_plus", "mobile", "mobile"))
 
 for name, project_method, override, expected in cases:
@@ -63,6 +68,30 @@ print("RENDERER START " .. out)
 assert(G.renderingMethod == "auto")
 G.renderingMethod = "{override}"
 assert(G.renderingMethod == "{override}")
+local scenario = "{name}"
+local game = out .. "/game"
+D.thread(function()
+local function service(start)
+    local reply
+    start(function(ok, text)
+        assert(ok and text:match('"success"%s*:%s*true'), text)
+        reply = text
+    end)
+    G.renderingMethod = "auto"
+    while not reply do D.sleep(0.02) end
+    G.renderingMethod = "{override}"
+end
+if scenario == "check" or scenario == "retained" then
+    if scenario == "retained" then G.renderingMethod = "auto" end
+    service(function(done)
+        G:checkCodeAsync(game, game .. "/main.gd", D.Content:load(game .. "/main.gd"), done)
+    end)
+end
+if scenario == "container" or scenario == "check" then
+    service(function(done)
+        G:importProjectAsync(scenario == "container" and out or game, done)
+    end)
+end
 assert(D.Director:beginGameCapture())
 local g = assert(G(out .. "/game", "", 640, 360, 3))
 G.renderingMethod = "auto" -- queued startup must use the original snapshot
@@ -91,6 +120,7 @@ D.Director.ui:schedule(function(dt)
     end
     return false
 end)
+end)
 ''', encoding="utf-8")
     args = [exe, "--asset", work]
     if sys.platform == "win32":
@@ -108,7 +138,7 @@ end)
     assert marker, "Missing per-run log marker"
     (work / "engine.log").write_text(text, encoding="utf-8")
     assert not any(int(n) for n in re.findall(r"gpuErrors=(\d+)", text)), text[-2500:]
-    assert ("[Renderer] Requested" in text) == (name == "fallback"), text[-2500:]
+    assert ("[Renderer] Requested" in text) == (name in ("fallback", "retained") or (gl and name == "container")), text[-2500:]
     if name == "fallback":
         assert "restart Dora" in text
         if sys.platform == "win32":

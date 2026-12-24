@@ -25,7 +25,9 @@ Dora.GodotNode.renderingMethod = "forward_plus"
 
 Only the Windows dual-backend build saves these preferences. Choose the graphics backend and Godot rendering method in the embedded Web IDE's window settings or under **Stats → Misc** in the Classic UI. Both panels share the same settings. Restart Dora after changes. The `--renderer` option overrides the backend for one launch. Scripts can override the saved method by setting `GodotNode.renderingMethod` before the first use of Godot.
 
-Dora keeps the first Godot renderer alive across project switches. If a request conflicts with it, the game continues with the available renderer. A brief notice and the log explain the difference. On Windows, choose D3D12 or OpenGL in the window settings and restart Dora. To switch between Forward+ and Mobile, restart and open the intended project first. Use `RenderingServer.get_current_rendering_method()` in GDScript to check the active method.
+The selected value is your saved preference. The list marks methods that require a different backend. Importing a project, checking code or running a game can initialize Godot. The active mode reads **Not initialized** until then. Dora keeps the initialized renderer across project switches. Use `RenderingServer.get_current_rendering_method()` in GDScript to check the actual method.
+
+If the request conflicts with the active renderer, the game continues and a notice shows both methods. In the dual-backend Windows editor, the notice offers to save the backend and method shown on the button and restart Dora. Save your work first and reopen your project after restarting. Select **Follow project** to let future projects choose the method again.
 
 ## Load an existing project
 

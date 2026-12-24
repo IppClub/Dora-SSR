@@ -78,6 +78,9 @@ inline bool boot(Runtime &runtime, const DoraGodotConfig *config, GDExtensionIni
 		}
 		return false;
 	}
+	// Only report after setup2 succeeded. The disposable project is unloaded,
+	// but its rendering servers survive checks, imports and game switches.
+	DoraGodotLog::renderer(OS::get_singleton()->get_current_rendering_method().utf8().get_data());
 	DoraGodotProject::unload(runtime.instance);
 	return true;
 }

@@ -58,6 +58,7 @@ inline void report(const DoraGodotConfig *config) {
     const String method = requested(config);
     const String active = OS::get_singleton()->get_current_rendering_method();
     const String driver = OS::get_singleton()->get_current_rendering_driver_name();
+    DoraGodotLog::renderer(std::string(active.utf8().get_data()) + "\n" + method.left(48).utf8().get_data());
     print_line(vformat("DORA_GODOT_RENDERER requested=%s active=%s driver=%s", method, active, driver));
     if (method == active) return;
 

@@ -11,6 +11,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Application.h"
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
 #include "Basic/WindowsRenderer.h"
+#include "Godot/GodotRuntime.h"
 #endif
 #include "Lua/BuiltinModules.h"
 #include "Lua/LuaEngine.h"
@@ -613,7 +614,8 @@ static int dora_register_builtin_modules(lua_State* L) {
 	lua_pushcfunction(L, [](lua_State* state) {
 		lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::startupPreference));
 		lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
-		return 2;
+		lua_pushstring(state, activeGodotRenderingMethod());
+		return 3;
 	});
 	lua_setfield(L, -2, "dora.windows_renderer");
 #endif

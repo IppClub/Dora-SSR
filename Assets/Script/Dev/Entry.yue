@@ -936,6 +936,12 @@ export getCurrentEntryStatus = ->
 
 setupEventHandlers = ->
 	with Director.postNode
+		if windowsRenderer
+			\gslot "GodotRendererSwitch", (backend, method) ->
+				return unless (backend == "opengl" and method == "gl_compatibility") or (backend == "d3d12" and method in ["mobile", "forward_plus"])
+				config.windowsRenderer = backend
+				config.godotRenderingMethod = method
+				GodotNode.renderingMethod = method
 		if App.platform == "Windows"
 			\gslot "AppURLHandlerState", (state) ->
 				allEntries.urlHandlerState = state
@@ -1148,13 +1154,20 @@ extraOperations = do
 		zh = useChinese
 		if isDesktop
 			if windowsRenderer
-				_, active = windowsRenderer!
+				_, active, actual = windowsRenderer!
+				gl = active\match "^OpenGL"
+				needs = (backend) -> zh and "（需 #{backend}）" or " (requires #{backend})"
+				rdSuffix = gl and needs("D3D12") or ""
+				glSuffix = gl and "" or needs("OpenGL")
+				labels = [zh and "跟随工程" or "Project", "Forward+", "Mobile", "Compatibility"]
 				if changed, index := ImGui.Combo zh and "图形后端" or "Graphics Backend", choiceIndex(backendValues, config.windowsRenderer), [zh and "自动" or "Auto", "D3D12", "OpenGL"]
 					config.windowsRenderer = backendValues[index]
-				if changed, index := ImGui.Combo zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), [zh and "跟随工程" or "Project", "Forward+", "Mobile", "Compatibility"]
+				if changed, index := ImGui.Combo zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), [labels[1], labels[2] .. rdSuffix, labels[3] .. rdSuffix, labels[4] .. glSuffix]
 					config.godotRenderingMethod = methodValues[index]
 					GodotNode.renderingMethod = config.godotRenderingMethod
-				TextColored descColor, zh and "当前使用 #{active}，修改后重启生效" or "Active: #{active}. Restart Dora to apply."
+				running = actual and labels[choiceIndex methodValues, actual] or (zh and "尚未初始化" or "Not initialized")
+				TextColored descColor, zh and "当前后端 #{active}，Godot 实际模式 #{running}" or "Active backend #{active}, Godot mode #{running}"
+				TextColored descColor, zh and "修改后重启 Dora 生效" or "Restart Dora to apply changes."
 			:alwaysOnTop = config
 			if changed, alwaysOnTop := Checkbox zh and "窗口置顶" or "Always On Top", alwaysOnTop
 				App.alwaysOnTop = alwaysOnTop

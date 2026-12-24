@@ -547,6 +547,7 @@ bool isGodotGLClientReserved() { return clientReserved.load(); }
 std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
     DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    DEFER(runtimeLog.pump());
     auto& config = options.base;
 #if BX_PLATFORM_EMSCRIPTEN
     return callGodotWebService(config,file,content,operation);

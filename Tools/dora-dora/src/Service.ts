@@ -833,6 +833,7 @@ export interface EngineWindowSettings {
 	godotRenderingMethod?: GodotRenderingMethod;
 	renderer?: WindowsRenderer;
 	activeRenderer?: string;
+	activeGodotRenderingMethod?: Exclude<GodotRenderingMethod, "auto">;
 	width: number;
 	height: number;
 	alwaysOnTop: boolean;

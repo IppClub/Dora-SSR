@@ -689,7 +689,9 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 
 双后端版的 D3D12 库位于程序根目录，WGL 库位于 `OpenGL/`，各有一份 `GodotRuntimeNotices`。宿主按启动参数 `--renderer auto|d3d12|opengl`、兼容环境变量 `DORA_GODOT_WINDOWS_GL=1`、已保存偏好的顺序选择。自动模式优先 D3D12。bgfx 创建设备返回失败时只尝试另一条有桥接的路径。引擎启动后，`GodotRuntime` 按实际渲染器统一分派服务、会话和关闭操作。同一进程内不热切换设备。
 
-仅 Windows 双后端版在内嵌 Web IDE 的窗口设置和 Classic UI 的统计面板「杂项」中提供图形后端和 Godot 渲染模式。两处都使用 `dora.db` 的 `Config` 表。启动时只读 `windowsRenderer`，缺少该项时沿用旧版 `renderer.txt` 的值，由 Config 保存。命令行参数不覆盖数据库。脚本启动后用 `godotRenderingMethod` 初始化 `GodotNode.renderingMethod`，脚本可在首次启动 Godot 服务或游戏前覆盖。默认值 `auto` 跟随工程。D3D12 支持 Forward+ 和 Mobile，OpenGL 支持 Compatibility。模式不匹配时继续使用可用模式，并提示重启。
+仅 Windows 双后端版在内嵌 Web IDE 的窗口设置和 Classic UI 的统计面板「杂项」中提供图形后端和 Godot 渲染模式。两处都使用 `dora.db` 的 `Config` 表。启动时只读 `windowsRenderer`，缺少该项时沿用旧版 `renderer.txt` 的值，由 Config 保存。命令行参数不覆盖数据库。脚本启动后用 `godotRenderingMethod` 初始化 `GodotNode.renderingMethod`，脚本可在首次启动 Godot 服务或游戏前覆盖。默认值 `auto` 跟随工程。D3D12 支持 Forward+ 和 Mobile，OpenGL 支持 Compatibility。设置中的选中项是保存的偏好，列表按实际后端标注切换要求。实际模式由桥接库在服务初始化成功或启动游戏时回报，初始化前显示「尚未初始化」。代码检查、导入和运行均在提交请求时读取模式，首次初始化后保留渲染器。导入包含单个最近工程的外层目录时，先定位工程再读取渲染配置。
+
+模式不匹配时继续运行，并按界面语言提示差异。Windows 双后端编辑器中点击提示按钮会通过 Config 保存目标后端和明确的渲染模式，回读成功后启动新进程。新进程等待原进程退出再获取 GUI 锁，保留资源目录，直接进入编辑器。
 
 D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
 初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。

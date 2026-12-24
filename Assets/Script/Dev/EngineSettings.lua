@@ -82,7 +82,7 @@ register = function(AgentStorage) -- 4
 							local Entry = require("Script.Dev.Entry") -- 30
 							local config = Entry.getConfig() -- 31
 							local _ -- 32
-							_, result.window.activeRenderer = renderer() -- 32
+							_, result.window.activeRenderer, result.window.activeGodotRenderingMethod = renderer() -- 32
 							result.window.renderer = config.windowsRenderer -- 33
 							result.window.godotRenderingMethod = config.godotRenderingMethod -- 34
 						end -- 29

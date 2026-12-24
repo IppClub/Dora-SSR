@@ -1604,408 +1604,433 @@ getCurrentEntryStatus = function() -- 923
 	return status -- 935
 end -- 923
 _module_0["getCurrentEntryStatus"] = getCurrentEntryStatus -- 923
-local _anon_func_1 = function(_with_0) -- 993
-	local _val_0 = App.platform -- 993
-	return "Windows" == _val_0 or "macOS" == _val_0 or "Android" == _val_0 -- 993
-end -- 993
+local _anon_func_1 = function(_with_0) -- 999
+	local _val_0 = App.platform -- 999
+	return "Windows" == _val_0 or "macOS" == _val_0 or "Android" == _val_0 -- 999
+end -- 999
 setupEventHandlers = function() -- 937
 	local _with_0 = Director.postNode -- 938
-	if App.platform == "Windows" then -- 939
-		_with_0:gslot("AppURLHandlerState", function(state) -- 940
-			allEntries.urlHandlerState = state -- 941
-			if state == "missing" then -- 942
-				return emit("AppURLHandler", "register") -- 942
-			end -- 942
+	if windowsRenderer then -- 939
+		_with_0:gslot("GodotRendererSwitch", function(backend, method) -- 940
+			if not ((backend == "opengl" and method == "gl_compatibility") or (backend == "d3d12" and ("mobile" == method or "forward_plus" == method))) then -- 941
+				return -- 941
+			end -- 941
+			config.windowsRenderer = backend -- 942
+			config.godotRenderingMethod = method -- 943
+			GodotNode.renderingMethod = method -- 944
 		end) -- 940
-		emit("AppURLHandler", "query") -- 943
 	end -- 939
-	_with_0:onAppEvent(function(eventType) -- 944
-		if "Quit" == eventType then -- 945
-			quit = true -- 946
-			allClear() -- 947
-			return clearTempFiles() -- 948
-		elseif "Shutdown" == eventType then -- 949
-			return stop() -- 950
-		end -- 944
-	end) -- 944
-	_with_0:onAppChange(function(settingName) -- 951
-		if "Theme" == settingName then -- 952
-			config.themeColor = App.themeColor:toARGB() -- 953
-		elseif "Locale" == settingName then -- 954
-			config.locale = App.locale -- 955
-			updateLocale() -- 956
-			return teal.clear(true) -- 957
-		elseif "FullScreen" == settingName then -- 958
-			if isDesktop and isInEntry then -- 960
-				config.fullScreen = App.fullScreen -- 960
-			end -- 960
-		elseif "Size" == settingName or "Position" == settingName then -- 961
-			if isDesktop and not App.fullScreen and not config.fullScreen then -- 962
-				if "Position" == settingName then -- 964
-					local _obj_0 = App.winPosition -- 964
-					config.winX, config.winY = _obj_0.x, _obj_0.y -- 964
-				elseif "Size" == settingName then -- 965
-					local _obj_0 = App.winSize -- 966
-					config.winWidth, config.winHeight = _obj_0.width, _obj_0.height -- 966
-				end -- 963
-			end -- 962
-		end -- 951
-	end) -- 951
-	_with_0:onAppWS(function(event) -- 967
-		if event.type == "Close" then -- 968
-			if HttpServer.wsConnectionCount == 0 then -- 969
-				updateEntries() -- 970
-			end -- 969
-			return -- 971
-		end -- 968
-		if not (event.type == "Receive") then -- 972
-			return -- 972
-		end -- 972
-		local data = json.decode(event.msg) -- 973
-		if not data then -- 974
-			return -- 974
+	if App.platform == "Windows" then -- 945
+		_with_0:gslot("AppURLHandlerState", function(state) -- 946
+			allEntries.urlHandlerState = state -- 947
+			if state == "missing" then -- 948
+				return emit("AppURLHandler", "register") -- 948
+			end -- 948
+		end) -- 946
+		emit("AppURLHandler", "query") -- 949
+	end -- 945
+	_with_0:onAppEvent(function(eventType) -- 950
+		if "Quit" == eventType then -- 951
+			quit = true -- 952
+			allClear() -- 953
+			return clearTempFiles() -- 954
+		elseif "Shutdown" == eventType then -- 955
+			return stop() -- 956
+		end -- 950
+	end) -- 950
+	_with_0:onAppChange(function(settingName) -- 957
+		if "Theme" == settingName then -- 958
+			config.themeColor = App.themeColor:toARGB() -- 959
+		elseif "Locale" == settingName then -- 960
+			config.locale = App.locale -- 961
+			updateLocale() -- 962
+			return teal.clear(true) -- 963
+		elseif "FullScreen" == settingName then -- 964
+			if isDesktop and isInEntry then -- 966
+				config.fullScreen = App.fullScreen -- 966
+			end -- 966
+		elseif "Size" == settingName or "Position" == settingName then -- 967
+			if isDesktop and not App.fullScreen and not config.fullScreen then -- 968
+				if "Position" == settingName then -- 970
+					local _obj_0 = App.winPosition -- 970
+					config.winX, config.winY = _obj_0.x, _obj_0.y -- 970
+				elseif "Size" == settingName then -- 971
+					local _obj_0 = App.winSize -- 972
+					config.winWidth, config.winHeight = _obj_0.width, _obj_0.height -- 972
+				end -- 969
+			end -- 968
+		end -- 957
+	end) -- 957
+	_with_0:onAppWS(function(event) -- 973
+		if event.type == "Close" then -- 974
+			if HttpServer.wsConnectionCount == 0 then -- 975
+				updateEntries() -- 976
+			end -- 975
+			return -- 977
 		end -- 974
-		local _exp_0 = data.name -- 975
-		if "SearchFiles" == _exp_0 then -- 976
-			return handleSearchFiles(data) -- 977
-		elseif "SearchFilesStop" == _exp_0 then -- 978
-			if data.id == nil or data.id == activeSearchId then -- 979
-				activeSearchId = 0 -- 980
-			end -- 979
-		end -- 975
-	end) -- 967
-	_with_0:slot("UpdateEntries", function() -- 981
-		return updateEntries() -- 981
-	end) -- 981
-	_with_0:gslot("RepositoryImport", function(repository) -- 982
-		return Director.systemScheduler:schedule(once(function() -- 983
-			if not (currentEntry and currentEntry.entryName == "RepositoryImporter") then -- 984
-				local importIDE = oldRequire("Dev.ImportIDE") -- 985
-				allEntries.importRestoreIDE = importIDE.getNativeState() == "visible" -- 986
-			end -- 984
-			if mobileMode then -- 989
-				clearMobileUI() -- 989
-			end -- 989
-			allClear() -- 990
-			if _anon_func_1(_with_0) and App.webIDEEnabled then -- 993
-				emit("AppWebView", "/ide/hide", false) -- 993
-			end -- 993
-			return enterEntryAsync({ -- 995
-				entryName = "RepositoryImporter", -- 995
-				fileName = Path(Content.assetPath, "Script", "Tools", "RepositoryImporter"), -- 996
-				runKind = "tool", -- 997
-				argument = repository -- 998
-			}) -- 994
-		end)) -- 983
-	end) -- 982
-	_with_0:gslot("RepositoryImported", function() -- 1000
-		return updateEntries() -- 1000
-	end) -- 1000
-	_with_0:gslot("RepositoryImportRun", function(file, root) -- 1001
-		return Director.systemScheduler:schedule(once(function() -- 1002
-			if not (currentEntry and currentEntry.entryName == "RepositoryImporter") then -- 1003
-				return -- 1003
-			end -- 1003
-			local project -- 1004
-			if file then -- 1004
-				project = Director:findProjectEntry(file, false, true) -- 1004
-			end -- 1004
-			if root then -- 1005
-				project = project or Director:findProjectEntry(root, true, true) -- 1005
-			end -- 1005
-			if project and project.needsBuild then -- 1006
-				project = Director:findProjectEntry(project.root, false) -- 1007
-				if not (project and project.kind == "dora") then -- 1008
-					project = nil -- 1008
-				end -- 1008
-			end -- 1006
-			if not project then -- 1009
-				return Log("Warn", "No runnable project entry was found. Build the project before running.") -- 1009
+		if not (event.type == "Receive") then -- 978
+			return -- 978
+		end -- 978
+		local data = json.decode(event.msg) -- 979
+		if not data then -- 980
+			return -- 980
+		end -- 980
+		local _exp_0 = data.name -- 981
+		if "SearchFiles" == _exp_0 then -- 982
+			return handleSearchFiles(data) -- 983
+		elseif "SearchFilesStop" == _exp_0 then -- 984
+			if data.id == nil or data.id == activeSearchId then -- 985
+				activeSearchId = 0 -- 986
+			end -- 985
+		end -- 981
+	end) -- 973
+	_with_0:slot("UpdateEntries", function() -- 987
+		return updateEntries() -- 987
+	end) -- 987
+	_with_0:gslot("RepositoryImport", function(repository) -- 988
+		return Director.systemScheduler:schedule(once(function() -- 989
+			if not (currentEntry and currentEntry.entryName == "RepositoryImporter") then -- 990
+				local importIDE = oldRequire("Dev.ImportIDE") -- 991
+				allEntries.importRestoreIDE = importIDE.getNativeState() == "visible" -- 992
+			end -- 990
+			if mobileMode then -- 995
+				clearMobileUI() -- 995
+			end -- 995
+			allClear() -- 996
+			if _anon_func_1(_with_0) and App.webIDEEnabled then -- 999
+				emit("AppWebView", "/ide/hide", false) -- 999
+			end -- 999
+			return enterEntryAsync({ -- 1001
+				entryName = "RepositoryImporter", -- 1001
+				fileName = Path(Content.assetPath, "Script", "Tools", "RepositoryImporter"), -- 1002
+				runKind = "tool", -- 1003
+				argument = repository -- 1004
+			}) -- 1000
+		end)) -- 989
+	end) -- 988
+	_with_0:gslot("RepositoryImported", function() -- 1006
+		return updateEntries() -- 1006
+	end) -- 1006
+	_with_0:gslot("RepositoryImportRun", function(file, root) -- 1007
+		return Director.systemScheduler:schedule(once(function() -- 1008
+			if not (currentEntry and currentEntry.entryName == "RepositoryImporter") then -- 1009
+				return -- 1009
 			end -- 1009
-			allEntries.importRestoreIDE = false -- 1010
-			allClear() -- 1011
-			return thread(function() -- 1012
-				return enterEntryAsync({ -- 1012
-					entryName = Path:getName(project.root), -- 1012
-					fileName = project.file, -- 1012
-					workDir = project.root, -- 1012
-					projectRoot = project.root, -- 1012
-					projectKind = project.kind, -- 1012
-					runKind = "project" -- 1012
-				}) -- 1012
-			end) -- 1012
-		end)) -- 1002
-	end) -- 1001
-	_with_0:gslot("RepositoryImportDone", function() -- 1013
-		return Director.systemScheduler:schedule(once(function() -- 1014
-			stop() -- 1015
-			if allEntries.importRestoreIDE then -- 1016
-				allEntries.importRestoreIDE = false -- 1017
-				return emit("AppWebView", "/ide/show", true) -- 1018
-			end -- 1016
-		end)) -- 1014
-	end) -- 1013
-	_with_0:gslot("RepositoryImportReveal", function(file, root) -- 1019
+			local project -- 1010
+			if file then -- 1010
+				project = Director:findProjectEntry(file, false, true) -- 1010
+			end -- 1010
+			if root then -- 1011
+				project = project or Director:findProjectEntry(root, true, true) -- 1011
+			end -- 1011
+			if project and project.needsBuild then -- 1012
+				project = Director:findProjectEntry(project.root, false) -- 1013
+				if not (project and project.kind == "dora") then -- 1014
+					project = nil -- 1014
+				end -- 1014
+			end -- 1012
+			if not project then -- 1015
+				return Log("Warn", "No runnable project entry was found. Build the project before running.") -- 1015
+			end -- 1015
+			allEntries.importRestoreIDE = false -- 1016
+			allClear() -- 1017
+			return thread(function() -- 1018
+				return enterEntryAsync({ -- 1018
+					entryName = Path:getName(project.root), -- 1018
+					fileName = project.file, -- 1018
+					workDir = project.root, -- 1018
+					projectRoot = project.root, -- 1018
+					projectKind = project.kind, -- 1018
+					runKind = "project" -- 1018
+				}) -- 1018
+			end) -- 1018
+		end)) -- 1008
+	end) -- 1007
+	_with_0:gslot("RepositoryImportDone", function() -- 1019
 		return Director.systemScheduler:schedule(once(function() -- 1020
 			stop() -- 1021
-			updateEntries() -- 1022
-			local project = Director:findProjectEntry(root or file, true, true) -- 1023
-			allEntries.importFocusedFile = project and project.file or file -- 1024
-			allEntries.importReveal = true -- 1025
+			if allEntries.importRestoreIDE then -- 1022
+				allEntries.importRestoreIDE = false -- 1023
+				return emit("AppWebView", "/ide/show", true) -- 1024
+			end -- 1022
 		end)) -- 1020
 	end) -- 1019
+	_with_0:gslot("RepositoryImportReveal", function(file, root) -- 1025
+		return Director.systemScheduler:schedule(once(function() -- 1026
+			stop() -- 1027
+			updateEntries() -- 1028
+			local project = Director:findProjectEntry(root or file, true, true) -- 1029
+			allEntries.importFocusedFile = project and project.file or file -- 1030
+			allEntries.importReveal = true -- 1031
+		end)) -- 1026
+	end) -- 1025
 	return _with_0 -- 938
 end -- 937
-setupEventHandlers() -- 1028
-clearTempFiles() -- 1029
-local downloadFile -- 1031
-downloadFile = function(url, target) -- 1031
-	return Director.systemScheduler:schedule(once(function() -- 1031
-		local success = HttpClient:downloadAsync(url, target, 30, function(current, total) -- 1032
-			if quit then -- 1033
-				return true -- 1033
-			end -- 1033
-			emit("AppWS", "Send", json.encode({ -- 1035
-				name = "Download", -- 1035
-				url = url, -- 1035
-				status = "downloading", -- 1035
-				progress = current / total -- 1036
-			})) -- 1034
-			return false -- 1032
-		end) -- 1032
-		return emit("AppWS", "Send", json.encode(success and { -- 1039
-			name = "Download", -- 1039
-			url = url, -- 1039
-			status = "completed", -- 1039
-			progress = 1.0 -- 1040
-		} or { -- 1042
-			name = "Download", -- 1042
-			url = url, -- 1042
-			status = "failed", -- 1042
-			progress = 0.0 -- 1043
-		})) -- 1038
-	end)) -- 1031
-end -- 1031
-_module_0["downloadFile"] = downloadFile -- 1031
-local _anon_func_2 = function(_with_0, err, fontSize, width) -- 1104
-	local label = Label("sarasa-mono-sc-regular", fontSize) -- 1104
-	label.alignment = "Left" -- 1105
-	label.textWidth = width - fontSize -- 1106
-	label.text = err -- 1107
-	return label -- 1104
-end -- 1104
-enterEntryAsync = function(entry) -- 1046
-	allEntries.runId = allEntries.runId + 1 -- 1047
-	local launchRunId = allEntries.runId -- 1048
-	isInEntry = false -- 1049
-	App.idled = false -- 1050
-	emit(Profiler.EventName, "ClearLoader") -- 1051
-	currentEntry = entry -- 1052
-	local file, workDir, kind = entry.fileName, entry.workDir, entry.projectKind -- 1053
-	sleep() -- 1054
-	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1055
-		return false, "superseded" -- 1055
-	end -- 1055
-	local success, failure = xpcall(function() -- 1056
-		if workDir == nil then -- 1057
-			workDir = entry.projectPath or Path:getPath(file) -- 1057
-		end -- 1057
-		if entry.needsBuild then -- 1058
-			local project = assert(Director:findProjectEntry(workDir), "Build the project before starting it.") -- 1059
-			file, workDir, kind = project.file, project.root, project.kind -- 1060
-		end -- 1058
-		local _list_0 = GetProjectSearchPaths(workDir) -- 1061
-		for _index_0 = 1, #_list_0 do -- 1061
-			local directory = _list_0[_index_0] -- 1061
-			Content:insertSearchPath(1, directory) -- 1062
-		end -- 1061
-		if kind and (kind ~= "dora" or Path:getExt(file) == "wasm") then -- 1063
-			local ok, message = Director:runProjectGame(file) -- 1064
-			if not ok then -- 1065
-				error(message or "Could not start the project.") -- 1065
-			end -- 1065
-		else -- 1067
-			local result -- 1067
-			if kind and Path:getExt(file) == "yue" then -- 1067
-				result = dofile(file) -- 1068
-			else -- 1070
-				result = require(file) -- 1070
-			end -- 1067
-			if "function" == type(result) then -- 1071
-				result(entry.argument) -- 1071
-			end -- 1071
-		end -- 1063
-		return nil -- 1072
-	end, function(msg) -- 1072
-		return debug.traceback(msg) -- 1074
-	end) -- 1056
-	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1075
-		return false, "superseded" -- 1075
-	end -- 1075
-	if not success then -- 1076
-		local err = failure -- 1077
-		Log("Error", err) -- 1078
-		allClear() -- 1079
-		local ScrollArea = require("UI.Control.Basic.ScrollArea") -- 1080
-		local viewWidth, viewHeight -- 1081
-		do -- 1081
-			local _obj_0 = View.size -- 1081
-			viewWidth, viewHeight = _obj_0.width, _obj_0.height -- 1081
-		end -- 1081
-		local width, height = viewWidth - 20, viewHeight - 20 -- 1082
-		local fontSize = math.floor(20 * App.devicePixelRatio) -- 1083
-		Director.ui:addChild((function() -- 1084
-			local root = AlignNode() -- 1084
-			do -- 1085
-				local _obj_0 = App.bufferSize -- 1085
-				width, height = _obj_0.width, _obj_0.height -- 1085
-			end -- 1085
-			root:css("width: " .. tostring(width) .. "; height: " .. tostring(height)) -- 1086
-			root:onAppChange(function(settingName) -- 1087
-				if settingName == "Size" then -- 1087
-					do -- 1088
-						local _obj_0 = App.bufferSize -- 1088
-						width, height = _obj_0.width, _obj_0.height -- 1088
-					end -- 1088
-					return root:css("width: " .. tostring(width) .. "; height: " .. tostring(height)) -- 1089
-				end -- 1087
-			end) -- 1087
-			root:addChild((function() -- 1090
-				local _with_0 = ScrollArea({ -- 1091
-					width = width, -- 1091
-					height = height, -- 1092
-					paddingX = 0, -- 1093
-					paddingY = 50, -- 1094
-					viewWidth = height, -- 1095
-					viewHeight = height -- 1096
-				}) -- 1090
-				root:onAlignLayout(function(w, h) -- 1098
-					_with_0.position = Vec2(w / 2, h / 2) -- 1099
-					w = w - 20 -- 1100
-					h = h - 20 -- 1101
-					_with_0.view.children.first.textWidth = w - fontSize -- 1102
-					return _with_0:adjustSizeWithAlign("Auto", 10, Size(w, h)) -- 1103
-				end) -- 1098
-				_with_0.view:addChild(_anon_func_2(_with_0, err, fontSize, width)) -- 1104
-				return _with_0 -- 1090
-			end)()) -- 1090
-			return root -- 1084
-		end)()) -- 1084
-	end -- 1076
-	return success, failure -- 1108
-end -- 1046
-_module_0["enterEntryAsync"] = enterEntryAsync -- 1046
-local enterDemoEntry -- 1110
-enterDemoEntry = function(entry) -- 1110
-	return thread(function() -- 1110
-		return enterEntryAsync(entry) -- 1110
-	end) -- 1110
+setupEventHandlers() -- 1034
+clearTempFiles() -- 1035
+local downloadFile -- 1037
+downloadFile = function(url, target) -- 1037
+	return Director.systemScheduler:schedule(once(function() -- 1037
+		local success = HttpClient:downloadAsync(url, target, 30, function(current, total) -- 1038
+			if quit then -- 1039
+				return true -- 1039
+			end -- 1039
+			emit("AppWS", "Send", json.encode({ -- 1041
+				name = "Download", -- 1041
+				url = url, -- 1041
+				status = "downloading", -- 1041
+				progress = current / total -- 1042
+			})) -- 1040
+			return false -- 1038
+		end) -- 1038
+		return emit("AppWS", "Send", json.encode(success and { -- 1045
+			name = "Download", -- 1045
+			url = url, -- 1045
+			status = "completed", -- 1045
+			progress = 1.0 -- 1046
+		} or { -- 1048
+			name = "Download", -- 1048
+			url = url, -- 1048
+			status = "failed", -- 1048
+			progress = 0.0 -- 1049
+		})) -- 1044
+	end)) -- 1037
+end -- 1037
+_module_0["downloadFile"] = downloadFile -- 1037
+local _anon_func_2 = function(_with_0, err, fontSize, width) -- 1110
+	local label = Label("sarasa-mono-sc-regular", fontSize) -- 1110
+	label.alignment = "Left" -- 1111
+	label.textWidth = width - fontSize -- 1112
+	label.text = err -- 1113
+	return label -- 1110
 end -- 1110
-local reloadCurrentEntry -- 1112
-reloadCurrentEntry = function() -- 1112
-	if currentEntry then -- 1113
-		allClear() -- 1114
-		return enterDemoEntry(currentEntry) -- 1115
-	end -- 1113
-end -- 1112
-Director.clearColor = Color(0xff1a1a1a) -- 1117
-local descColor = Color(0xffa1a1a1) -- 1118
-local extraOperations -- 1121
-do -- 1121
-	local BeginDisabled, BeginPopup, BeginPopupModal = ImGui.BeginDisabled, ImGui.BeginPopup, ImGui.BeginPopupModal -- 1122
-	local BeginTooltip, Button, Checkbox = ImGui.BeginTooltip, ImGui.Button, ImGui.Checkbox -- 1123
-	local CloseCurrentPopup, IsItemHovered, OpenPopup = ImGui.CloseCurrentPopup, ImGui.IsItemHovered, ImGui.OpenPopup -- 1124
-	local PushStyleVar, PushTextWrapPos, SameLine = ImGui.PushStyleVar, ImGui.PushTextWrapPos, ImGui.SameLine -- 1125
-	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText -- 1126
-	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text -- 1127
-	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode -- 1128
-	local backendValues = { -- 1129
-		"auto", -- 1129
-		"d3d12", -- 1129
-		"opengl" -- 1129
-	} -- 1129
-	local methodValues = { -- 1130
-		"auto", -- 1130
-		"forward_plus", -- 1130
-		"mobile", -- 1130
-		"gl_compatibility" -- 1130
-	} -- 1130
-	local choiceIndex -- 1131
-	choiceIndex = function(values, value) -- 1131
-		for i, item in ipairs(values) do -- 1132
-			if item == value then -- 1133
-				return i -- 1133
-			end -- 1133
-		end -- 1132
-		return 1 -- 1134
-	end -- 1131
-	local renderAgentStorage = require("Script.Dev.AgentStoragePanel") -- 1135
-	local isOSSLicenseExist = Content:exist("LICENSES") -- 1136
-	local ossLicenses = nil -- 1137
-	local ossLicensePopup = tostring(useChinese and '开源协议' or 'OSS Licenses') .. "##ossLicenses" -- 1138
-	local workspaceState = { -- 1139
-		failedSetFolder = false, -- 1139
-		copyPathFeedbackUntil = 0 -- 1139
-	} -- 1139
-	local statusFlags = { -- 1140
-		"NoResize", -- 1140
-		"NoMove", -- 1140
-		"NoCollapse", -- 1140
-		"AlwaysAutoResize", -- 1140
-		"NoSavedSettings" -- 1140
-	} -- 1140
-	extraOperations = function() -- 1147
-		local zh = useChinese -- 1148
-		if isDesktop then -- 1149
-			if windowsRenderer then -- 1150
-				local _, active = windowsRenderer() -- 1151
-				do -- 1152
-					local changed, index = ImGui.Combo(zh and "图形后端" or "Graphics Backend", choiceIndex(backendValues, config.windowsRenderer), { -- 1152
-						zh and "自动" or "Auto", -- 1152
-						"D3D12", -- 1152
-						"OpenGL" -- 1152
-					}) -- 1152
-					if changed then -- 1152
-						config.windowsRenderer = backendValues[index] -- 1153
-					end -- 1152
-				end -- 1152
-				do -- 1154
-					local changed, index = ImGui.Combo(zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), { -- 1154
-						zh and "跟随工程" or "Project", -- 1154
-						"Forward+", -- 1154
-						"Mobile", -- 1154
-						"Compatibility" -- 1154
-					}) -- 1154
-					if changed then -- 1154
-						config.godotRenderingMethod = methodValues[index] -- 1155
-						GodotNode.renderingMethod = config.godotRenderingMethod -- 1156
-					end -- 1154
-				end -- 1154
-				TextColored(descColor, zh and "当前使用 " .. tostring(active) .. "，修改后重启生效" or "Active: " .. tostring(active) .. ". Restart Dora to apply.") -- 1157
-			end -- 1150
-			local alwaysOnTop = config.alwaysOnTop -- 1158
-			do -- 1159
-				local changed -- 1159
-				changed, alwaysOnTop = Checkbox(zh and "窗口置顶" or "Always On Top", alwaysOnTop) -- 1159
-				if changed then -- 1159
-					App.alwaysOnTop = alwaysOnTop -- 1160
-					config.alwaysOnTop = alwaysOnTop -- 1161
+enterEntryAsync = function(entry) -- 1052
+	allEntries.runId = allEntries.runId + 1 -- 1053
+	local launchRunId = allEntries.runId -- 1054
+	isInEntry = false -- 1055
+	App.idled = false -- 1056
+	emit(Profiler.EventName, "ClearLoader") -- 1057
+	currentEntry = entry -- 1058
+	local file, workDir, kind = entry.fileName, entry.workDir, entry.projectKind -- 1059
+	sleep() -- 1060
+	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1061
+		return false, "superseded" -- 1061
+	end -- 1061
+	local success, failure = xpcall(function() -- 1062
+		if workDir == nil then -- 1063
+			workDir = entry.projectPath or Path:getPath(file) -- 1063
+		end -- 1063
+		if entry.needsBuild then -- 1064
+			local project = assert(Director:findProjectEntry(workDir), "Build the project before starting it.") -- 1065
+			file, workDir, kind = project.file, project.root, project.kind -- 1066
+		end -- 1064
+		local _list_0 = GetProjectSearchPaths(workDir) -- 1067
+		for _index_0 = 1, #_list_0 do -- 1067
+			local directory = _list_0[_index_0] -- 1067
+			Content:insertSearchPath(1, directory) -- 1068
+		end -- 1067
+		if kind and (kind ~= "dora" or Path:getExt(file) == "wasm") then -- 1069
+			local ok, message = Director:runProjectGame(file) -- 1070
+			if not ok then -- 1071
+				error(message or "Could not start the project.") -- 1071
+			end -- 1071
+		else -- 1073
+			local result -- 1073
+			if kind and Path:getExt(file) == "yue" then -- 1073
+				result = dofile(file) -- 1074
+			else -- 1076
+				result = require(file) -- 1076
+			end -- 1073
+			if "function" == type(result) then -- 1077
+				result(entry.argument) -- 1077
+			end -- 1077
+		end -- 1069
+		return nil -- 1078
+	end, function(msg) -- 1078
+		return debug.traceback(msg) -- 1080
+	end) -- 1062
+	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1081
+		return false, "superseded" -- 1081
+	end -- 1081
+	if not success then -- 1082
+		local err = failure -- 1083
+		Log("Error", err) -- 1084
+		allClear() -- 1085
+		local ScrollArea = require("UI.Control.Basic.ScrollArea") -- 1086
+		local viewWidth, viewHeight -- 1087
+		do -- 1087
+			local _obj_0 = View.size -- 1087
+			viewWidth, viewHeight = _obj_0.width, _obj_0.height -- 1087
+		end -- 1087
+		local width, height = viewWidth - 20, viewHeight - 20 -- 1088
+		local fontSize = math.floor(20 * App.devicePixelRatio) -- 1089
+		Director.ui:addChild((function() -- 1090
+			local root = AlignNode() -- 1090
+			do -- 1091
+				local _obj_0 = App.bufferSize -- 1091
+				width, height = _obj_0.width, _obj_0.height -- 1091
+			end -- 1091
+			root:css("width: " .. tostring(width) .. "; height: " .. tostring(height)) -- 1092
+			root:onAppChange(function(settingName) -- 1093
+				if settingName == "Size" then -- 1093
+					do -- 1094
+						local _obj_0 = App.bufferSize -- 1094
+						width, height = _obj_0.width, _obj_0.height -- 1094
+					end -- 1094
+					return root:css("width: " .. tostring(width) .. "; height: " .. tostring(height)) -- 1095
+				end -- 1093
+			end) -- 1093
+			root:addChild((function() -- 1096
+				local _with_0 = ScrollArea({ -- 1097
+					width = width, -- 1097
+					height = height, -- 1098
+					paddingX = 0, -- 1099
+					paddingY = 50, -- 1100
+					viewWidth = height, -- 1101
+					viewHeight = height -- 1102
+				}) -- 1096
+				root:onAlignLayout(function(w, h) -- 1104
+					_with_0.position = Vec2(w / 2, h / 2) -- 1105
+					w = w - 20 -- 1106
+					h = h - 20 -- 1107
+					_with_0.view.children.first.textWidth = w - fontSize -- 1108
+					return _with_0:adjustSizeWithAlign("Auto", 10, Size(w, h)) -- 1109
+				end) -- 1104
+				_with_0.view:addChild(_anon_func_2(_with_0, err, fontSize, width)) -- 1110
+				return _with_0 -- 1096
+			end)()) -- 1096
+			return root -- 1090
+		end)()) -- 1090
+	end -- 1082
+	return success, failure -- 1114
+end -- 1052
+_module_0["enterEntryAsync"] = enterEntryAsync -- 1052
+local enterDemoEntry -- 1116
+enterDemoEntry = function(entry) -- 1116
+	return thread(function() -- 1116
+		return enterEntryAsync(entry) -- 1116
+	end) -- 1116
+end -- 1116
+local reloadCurrentEntry -- 1118
+reloadCurrentEntry = function() -- 1118
+	if currentEntry then -- 1119
+		allClear() -- 1120
+		return enterDemoEntry(currentEntry) -- 1121
+	end -- 1119
+end -- 1118
+Director.clearColor = Color(0xff1a1a1a) -- 1123
+local descColor = Color(0xffa1a1a1) -- 1124
+local extraOperations -- 1127
+do -- 1127
+	local BeginDisabled, BeginPopup, BeginPopupModal = ImGui.BeginDisabled, ImGui.BeginPopup, ImGui.BeginPopupModal -- 1128
+	local BeginTooltip, Button, Checkbox = ImGui.BeginTooltip, ImGui.Button, ImGui.Checkbox -- 1129
+	local CloseCurrentPopup, IsItemHovered, OpenPopup = ImGui.CloseCurrentPopup, ImGui.IsItemHovered, ImGui.OpenPopup -- 1130
+	local PushStyleVar, PushTextWrapPos, SameLine = ImGui.PushStyleVar, ImGui.PushTextWrapPos, ImGui.SameLine -- 1131
+	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText -- 1132
+	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text -- 1133
+	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode -- 1134
+	local backendValues = { -- 1135
+		"auto", -- 1135
+		"d3d12", -- 1135
+		"opengl" -- 1135
+	} -- 1135
+	local methodValues = { -- 1136
+		"auto", -- 1136
+		"forward_plus", -- 1136
+		"mobile", -- 1136
+		"gl_compatibility" -- 1136
+	} -- 1136
+	local choiceIndex -- 1137
+	choiceIndex = function(values, value) -- 1137
+		for i, item in ipairs(values) do -- 1138
+			if item == value then -- 1139
+				return i -- 1139
+			end -- 1139
+		end -- 1138
+		return 1 -- 1140
+	end -- 1137
+	local renderAgentStorage = require("Script.Dev.AgentStoragePanel") -- 1141
+	local isOSSLicenseExist = Content:exist("LICENSES") -- 1142
+	local ossLicenses = nil -- 1143
+	local ossLicensePopup = tostring(useChinese and '开源协议' or 'OSS Licenses') .. "##ossLicenses" -- 1144
+	local workspaceState = { -- 1145
+		failedSetFolder = false, -- 1145
+		copyPathFeedbackUntil = 0 -- 1145
+	} -- 1145
+	local statusFlags = { -- 1146
+		"NoResize", -- 1146
+		"NoMove", -- 1146
+		"NoCollapse", -- 1146
+		"AlwaysAutoResize", -- 1146
+		"NoSavedSettings" -- 1146
+	} -- 1146
+	extraOperations = function() -- 1153
+		local zh = useChinese -- 1154
+		if isDesktop then -- 1155
+			if windowsRenderer then -- 1156
+				local _, active, actual = windowsRenderer() -- 1157
+				local gl = active:match("^OpenGL") -- 1158
+				local needs -- 1159
+				needs = function(backend) -- 1159
+					return zh and "（需 " .. tostring(backend) .. "）" or " (requires " .. tostring(backend) .. ")" -- 1159
 				end -- 1159
-			end -- 1159
-			local virtualGamepadEnabled = Controller.virtualGamepadEnabled -- 1162
-			do -- 1163
-				local changed -- 1163
-				changed, virtualGamepadEnabled = Checkbox(zh and "键盘模拟手柄" or "Keyboard as Gamepad", virtualGamepadEnabled) -- 1163
-				if changed then -- 1163
-					Controller.virtualGamepadEnabled = virtualGamepadEnabled -- 1164
-					config.virtualGamepadEnabled = virtualGamepadEnabled -- 1165
+				local rdSuffix = gl and needs("D3D12") or "" -- 1160
+				local glSuffix = gl and "" or needs("OpenGL") -- 1161
+				local labels = { -- 1162
+					zh and "跟随工程" or "Project", -- 1162
+					"Forward+", -- 1162
+					"Mobile", -- 1162
+					"Compatibility" -- 1162
+				} -- 1162
+				do -- 1163
+					local changed, index = ImGui.Combo(zh and "图形后端" or "Graphics Backend", choiceIndex(backendValues, config.windowsRenderer), { -- 1163
+						zh and "自动" or "Auto", -- 1163
+						"D3D12", -- 1163
+						"OpenGL" -- 1163
+					}) -- 1163
+					if changed then -- 1163
+						config.windowsRenderer = backendValues[index] -- 1164
+					end -- 1163
 				end -- 1163
-			end -- 1163
-			SameLine() -- 1166
-			TextColored(descColor, "(?)") -- 1167
-			if IsItemHovered() then -- 1168
-				BeginTooltip(function() -- 1169
-					return PushTextWrapPos(360, function() -- 1170
+				do -- 1165
+					local changed, index = ImGui.Combo(zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), { -- 1165
+						labels[1], -- 1165
+						labels[2] .. rdSuffix, -- 1165
+						labels[3] .. rdSuffix, -- 1165
+						labels[4] .. glSuffix -- 1165
+					}) -- 1165
+					if changed then -- 1165
+						config.godotRenderingMethod = methodValues[index] -- 1166
+						GodotNode.renderingMethod = config.godotRenderingMethod -- 1167
+					end -- 1165
+				end -- 1165
+				local running = actual and labels[choiceIndex(methodValues, actual)] or (zh and "尚未初始化" or "Not initialized") -- 1168
+				TextColored(descColor, zh and "当前后端 " .. tostring(active) .. "，Godot 实际模式 " .. tostring(running) or "Active backend " .. tostring(active) .. ", Godot mode " .. tostring(running)) -- 1169
+				TextColored(descColor, zh and "修改后重启 Dora 生效" or "Restart Dora to apply changes.") -- 1170
+			end -- 1156
+			local alwaysOnTop = config.alwaysOnTop -- 1171
+			do -- 1172
+				local changed -- 1172
+				changed, alwaysOnTop = Checkbox(zh and "窗口置顶" or "Always On Top", alwaysOnTop) -- 1172
+				if changed then -- 1172
+					App.alwaysOnTop = alwaysOnTop -- 1173
+					config.alwaysOnTop = alwaysOnTop -- 1174
+				end -- 1172
+			end -- 1172
+			local virtualGamepadEnabled = Controller.virtualGamepadEnabled -- 1175
+			do -- 1176
+				local changed -- 1176
+				changed, virtualGamepadEnabled = Checkbox(zh and "键盘模拟手柄" or "Keyboard as Gamepad", virtualGamepadEnabled) -- 1176
+				if changed then -- 1176
+					Controller.virtualGamepadEnabled = virtualGamepadEnabled -- 1177
+					config.virtualGamepadEnabled = virtualGamepadEnabled -- 1178
+				end -- 1176
+			end -- 1176
+			SameLine() -- 1179
+			TextColored(descColor, "(?)") -- 1180
+			if IsItemHovered() then -- 1181
+				BeginTooltip(function() -- 1182
+					return PushTextWrapPos(360, function() -- 1183
 						return Text(zh and [[键盘映射：
 方向键 / WASD → 十字键
 J / K / U / I → A / B / X / Y
@@ -2020,1542 +2045,1542 @@ Tab / Ctrl → Back
 Q / E → LB / RB
 Enter → Start
 
-When enabled, regular key and text input events are suppressed; mapped keys are delivered only as virtual gamepad input.]]) -- 1171
-					end) -- 1170
-				end) -- 1169
-			end -- 1168
-		end -- 1149
-		local showPreview, webIDETourCompleted = config.showPreview, config.webIDETourCompleted -- 1186
-		do -- 1190
-			local changed -- 1190
-			changed, showPreview = Checkbox(zh and "显示预览图" or "Show Preview", showPreview) -- 1190
-			if changed then -- 1190
-				config.showPreview = showPreview -- 1191
-				updateEntries() -- 1192
-				if not showPreview then -- 1193
-					thread(function() -- 1194
-						collectgarbage() -- 1195
-						return Cache:removeUnused("Texture") -- 1196
-					end) -- 1194
-				end -- 1193
-			end -- 1190
-		end -- 1190
-		if App.platform == "Android" or App.platform == "macOS" or App.platform == "Windows" then -- 1197
-			local changed, webIDEEnabled = Checkbox(zh and "内嵌 Web IDE" or "Embedded Web IDE", App.webIDEEnabled) -- 1198
-			if changed then -- 1198
-				config.webIDEEnabled = webIDEEnabled -- 1199
-				App.webIDEEnabled = webIDEEnabled -- 1200
-			end -- 1198
-		end -- 1197
-		do -- 1201
-			local themeColor = App.themeColor -- 1202
-			local writablePath = config.writablePath -- 1203
-			SeparatorText(zh and "工作目录" or "Workspace") -- 1204
-			PushTextWrapPos(400, function() -- 1205
-				return TextColored(themeColor, writablePath) -- 1206
-			end) -- 1205
-			if not isDesktop then -- 1207
-				goto skipSetting -- 1207
-			end -- 1207
-			if Button(zh and "复制路径" or "Copy Path") then -- 1208
-				App:setClipboardText(writablePath) -- 1209
-				workspaceState.copyPathFeedbackUntil = App.runningTime + 2 -- 1210
-			end -- 1208
-			SameLine() -- 1211
-			if Button(zh and "打开文件夹" or "Open Folder") then -- 1212
-				if Content:exist(writablePath) and Content:isdir(writablePath) then -- 1213
-					workspaceState.missingWorkspace = nil -- 1214
-					if App.platform == "Windows" then -- 1215
-						App:openURL(writablePath) -- 1216
-					else -- 1218
-						local encodedPath = writablePath:gsub("[^A-Za-z0-9/._~-]", function(char) -- 1218
-							return string.format("%%%02X", char:byte()) -- 1218
-						end) -- 1218
-						App:openURL("file://" .. encodedPath) -- 1219
-					end -- 1215
-				else -- 1221
-					workspaceState.missingWorkspace = writablePath -- 1221
-				end -- 1213
-			end -- 1212
-			if App.runningTime < workspaceState.copyPathFeedbackUntil then -- 1222
-				Text(zh and "已请求复制路径" or "Path copy requested") -- 1223
-			end -- 1222
-			if workspaceState.missingWorkspace ~= writablePath then -- 1224
-				workspaceState.missingWorkspace = nil -- 1224
-			end -- 1224
-			if workspaceState.missingWorkspace then -- 1225
-				TextWrapped(zh and "工作目录不存在或不是文件夹" or "The workspace does not exist or is not a folder") -- 1226
+When enabled, regular key and text input events are suppressed; mapped keys are delivered only as virtual gamepad input.]]) -- 1184
+					end) -- 1183
+				end) -- 1182
+			end -- 1181
+		end -- 1155
+		local showPreview, webIDETourCompleted = config.showPreview, config.webIDETourCompleted -- 1199
+		do -- 1203
+			local changed -- 1203
+			changed, showPreview = Checkbox(zh and "显示预览图" or "Show Preview", showPreview) -- 1203
+			if changed then -- 1203
+				config.showPreview = showPreview -- 1204
+				updateEntries() -- 1205
+				if not showPreview then -- 1206
+					thread(function() -- 1207
+						collectgarbage() -- 1208
+						return Cache:removeUnused("Texture") -- 1209
+					end) -- 1207
+				end -- 1206
+			end -- 1203
+		end -- 1203
+		if App.platform == "Android" or App.platform == "macOS" or App.platform == "Windows" then -- 1210
+			local changed, webIDEEnabled = Checkbox(zh and "内嵌 Web IDE" or "Embedded Web IDE", App.webIDEEnabled) -- 1211
+			if changed then -- 1211
+				config.webIDEEnabled = webIDEEnabled -- 1212
+				App.webIDEEnabled = webIDEEnabled -- 1213
+			end -- 1211
+		end -- 1210
+		do -- 1214
+			local themeColor = App.themeColor -- 1215
+			local writablePath = config.writablePath -- 1216
+			SeparatorText(zh and "工作目录" or "Workspace") -- 1217
+			PushTextWrapPos(400, function() -- 1218
+				return TextColored(themeColor, writablePath) -- 1219
+			end) -- 1218
+			if not isDesktop then -- 1220
+				goto skipSetting -- 1220
+			end -- 1220
+			if Button(zh and "复制路径" or "Copy Path") then -- 1221
+				App:setClipboardText(writablePath) -- 1222
+				workspaceState.copyPathFeedbackUntil = App.runningTime + 2 -- 1223
+			end -- 1221
+			SameLine() -- 1224
+			if Button(zh and "打开文件夹" or "Open Folder") then -- 1225
+				if Content:exist(writablePath) and Content:isdir(writablePath) then -- 1226
+					workspaceState.missingWorkspace = nil -- 1227
+					if App.platform == "Windows" then -- 1228
+						App:openURL(writablePath) -- 1229
+					else -- 1231
+						local encodedPath = writablePath:gsub("[^A-Za-z0-9/._~-]", function(char) -- 1231
+							return string.format("%%%02X", char:byte()) -- 1231
+						end) -- 1231
+						App:openURL("file://" .. encodedPath) -- 1232
+					end -- 1228
+				else -- 1234
+					workspaceState.missingWorkspace = writablePath -- 1234
+				end -- 1226
 			end -- 1225
-			local popupName = tostring(zh and '工作目录错误' or 'Invalid Workspace Path') .. "##failedSetFolder" -- 1227
-			if Button(zh and "改变目录" or "Set Folder") then -- 1228
-				chooseWorkspace(function(result) -- 1229
-					if result.code == "INVALID_WORKSPACE" then -- 1230
-						workspaceState.failedSetFolder = true -- 1230
-					end -- 1230
-				end) -- 1229
-			end -- 1228
-			if workspaceState.failedSetFolder then -- 1231
-				workspaceState.failedSetFolder = false -- 1232
-				OpenPopup(popupName) -- 1233
-			end -- 1231
-			SetNextWindowPosCenter("Always", Vec2(0.5, 0.5)) -- 1234
-			BeginPopupModal(popupName, statusFlags, function() -- 1235
-				TextWrapped(zh and "工作目录不能包含引擎内置资源目录" or "Built-in assets path should not be under the workspace path") -- 1236
-				if Button(tostring(zh and '确认' or 'Confirm') .. "##closeErrorPopup", Vec2(240, 30)) then -- 1237
-					return CloseCurrentPopup() -- 1238
-				end -- 1237
-			end) -- 1235
-			SameLine() -- 1239
-			if Button(zh and "使用默认" or "Use Default") then -- 1240
-				setWorkspace(Content.appPath) -- 1241
-			end -- 1240
-			Separator() -- 1242
-			::skipSetting:: -- 1243
-		end -- 1201
-		renderAgentStorage(zh) -- 1244
-		if isOSSLicenseExist then -- 1245
-			if Button(zh and '开源协议' or 'OSS Licenses') then -- 1246
-				if not ossLicenses then -- 1247
-					local licenseText = Content:load("LICENSES") -- 1248
-					if licenseText then -- 1248
-						local GSplit -- 1249
-						do -- 1249
-							local _obj_0 = require("Utils") -- 1249
-							GSplit = _obj_0.GSplit -- 1249
-						end -- 1249
-						ossLicenses = { } -- 1250
-						licenseText = licenseText:gsub("\r\n", "\n") -- 1251
-						for license in GSplit(licenseText, "\n--------\n", true) do -- 1252
-							local name, text = license:match("[%s\n]*([^\n]*)[\n]*(.*)") -- 1253
-							if name then -- 1253
-								ossLicenses[#ossLicenses + 1] = { -- 1254
-									name, -- 1254
-									text -- 1254
-								} -- 1254
-							end -- 1253
-						end -- 1252
-					end -- 1248
-				end -- 1247
-				if ossLicenses then -- 1255
-					OpenPopup(ossLicensePopup) -- 1255
-				end -- 1255
-			end -- 1246
-			local width, height, themeColor = App.visualSize.width, App.visualSize.height, App.themeColor -- 1256
-			SetNextWindowPosCenter("Appearing", Vec2(0.5, 0.5)) -- 1257
-			SetNextWindowSize(Vec2(math.min(width * 0.8, 750), height * 0.8), "Appearing") -- 1258
-			PushStyleVar("WindowPadding", Vec2(20, 10), function() -- 1259
-				return BeginPopupModal(ossLicensePopup, true, { -- 1262
-					"NoSavedSettings" -- 1262
-				}, function() -- 1263
-					for _index_0 = 1, #ossLicenses do -- 1264
-						local _des_0 = ossLicenses[_index_0] -- 1264
-						local firstLine, text = _des_0[1], _des_0[2] -- 1264
-						local name, license = firstLine:match("(.+): (.+)") -- 1266
-						if name then -- 1266
-							TextColored(themeColor, name) -- 1267
-							SameLine() -- 1268
-							TreeNode(tostring(license) .. "##" .. tostring(name), function() -- 1269
-								return TextWrapped(text) -- 1269
-							end) -- 1269
-						end -- 1266
-					end -- 1264
-				end) -- 1259
-			end) -- 1259
-		end -- 1245
-		if not App.debugging then -- 1272
-			return -- 1272
-		end -- 1272
-		return TreeNode(zh and "开发操作" or "Development", function() -- 1273
-			if Button(zh and "脚本编译测试" or "Script Build Test") then -- 1274
-				OpenPopup("build") -- 1274
-			end -- 1274
-			PushStyleVar("WindowPadding", Vec2(10, 10), function() -- 1275
-				return BeginPopup("build", function() -- 1275
-					if Selectable(zh and "编译" or "Compile") then -- 1276
-						doCompile(false) -- 1276
-					end -- 1276
-					Separator() -- 1277
-					if Selectable(zh and "压缩" or "Minify") then -- 1278
-						doCompile(true) -- 1278
-					end -- 1278
-					Separator() -- 1279
-					if Selectable(zh and "清理" or "Clean") then -- 1280
-						return doClean() -- 1280
-					end -- 1280
-				end) -- 1275
-			end) -- 1275
-			if isInEntry then -- 1281
-				if waitForWebStart then -- 1282
-					BeginDisabled(function() -- 1283
-						return Button(zh and "重载开发程序(Ctrl+Z)" or "Reload Dev Entry(Ctrl+Z)") -- 1283
-					end) -- 1283
-				elseif Button(zh and "重载开发程序(Ctrl+Z)" or "Reload Dev Entry(Ctrl+Z)") then -- 1284
-					reloadDevEntry() -- 1285
-				end -- 1282
-			end -- 1281
-			do -- 1286
-				local changed -- 1286
-				changed, scaleContent = Checkbox(string.format("%.1fx " .. tostring(zh and '屏幕缩放' or 'Screen'), screenScale), scaleContent) -- 1286
-				if changed then -- 1286
-					View.scale = scaleContent and screenScale or 1 -- 1287
-				end -- 1286
-			end -- 1286
-			do -- 1288
-				local changed -- 1288
-				changed, engineDev = Checkbox(zh and '引擎开发模式' or 'Engine Dev Mode', engineDev) -- 1288
-				if changed then -- 1288
-					config.engineDev = engineDev -- 1289
-				end -- 1288
-			end -- 1288
-			do -- 1290
-				local changed -- 1290
-				changed, webIDETourCompleted = Checkbox(zh and "导览已完成" or "User Tour Done", webIDETourCompleted) -- 1290
-				if changed then -- 1290
-					config.webIDETourCompleted = webIDETourCompleted -- 1291
-				end -- 1290
-			end -- 1290
-			if testingThread then -- 1292
-				return BeginDisabled(function() -- 1293
-					return Button(zh and "开始自动测试" or "Test automatically") -- 1293
-				end) -- 1293
-			elseif Button(zh and "开始自动测试" or "Test automatically") then -- 1294
-				testingThread = thread(function() -- 1295
-					local _ <close> = setmetatable({ }, { -- 1296
-						__close = function() -- 1296
-							allClear() -- 1297
-							testingThread = nil -- 1298
-							isInEntry = true -- 1299
-							currentEntry = nil -- 1300
-							return print("Testing done!") -- 1301
-						end -- 1296
-					}) -- 1296
-					for _, entry in ipairs(allEntries) do -- 1302
-						allClear() -- 1303
-						print("Start " .. tostring(entry.entryName)) -- 1304
-						enterDemoEntry(entry) -- 1305
-						sleep(2) -- 1306
-						print("Stop " .. tostring(entry.entryName)) -- 1307
-					end -- 1302
-				end) -- 1295
-			end -- 1292
-		end) -- 1273
-	end -- 1147
-end -- 1121
-local icon = Path(Content.assetPath, "Script", "Dev", "icon_s.png") -- 1309
-local iconTex = nil -- 1310
-Director.systemScheduler:schedule(once(function() -- 1311
-	if Cache:loadAsync(icon) then -- 1311
-		iconTex = Texture2D(icon) -- 1311
-	end -- 1311
-end)) -- 1311
-local webStatus = nil -- 1313
-local urlClicked = nil -- 1314
-local authCode = string.format("%06d", math.random(0, 999999)) -- 1316
-local authCodeExpiresAt = os.time() + 30.0 -- 1318
-local invalidateAuthCode -- 1319
-invalidateAuthCode = function() -- 1319
-	authCode = string.format("%06d", math.random(0, 999999)) -- 1320
-	authCodeExpiresAt = os.time() + 30.0 -- 1321
-end -- 1319
-_module_0["invalidateAuthCode"] = invalidateAuthCode -- 1319
-local getAuthCode -- 1322
-getAuthCode = function() -- 1322
-	if os.time() >= authCodeExpiresAt then -- 1323
-		invalidateAuthCode() -- 1323
-	end -- 1323
-	return authCode -- 1324
-end -- 1322
-_module_0["getAuthCode"] = getAuthCode -- 1322
-local AuthSession -- 1326
-do -- 1326
-	local pending = nil -- 1327
-	local session = nil -- 1328
-	AuthSession = { -- 1330
-		beginPending = function(sessionId, confirmCode, expiresAt, ttl) -- 1330
-			pending = { -- 1332
-				sessionId = sessionId, -- 1332
-				confirmCode = confirmCode, -- 1333
-				expiresAt = expiresAt, -- 1334
-				ttl = ttl, -- 1335
-				approved = false -- 1336
-			} -- 1331
-		end, -- 1330
-		getPending = function() -- 1338
-			return pending -- 1338
-		end, -- 1338
-		approvePending = function(sessionId) -- 1340
-			if pending and pending.sessionId == sessionId and not pending.approved and os.time() < pending.expiresAt then -- 1341
-				pending.approved = true -- 1342
-				return true -- 1343
-			end -- 1341
-			return false -- 1344
-		end, -- 1340
-		clearPending = function() -- 1346
-			pending = nil -- 1346
-		end, -- 1346
-		setSession = function(sessionId, sessionSecret) -- 1348
-			session = { -- 1350
-				sessionId = sessionId, -- 1350
-				sessionSecret = sessionSecret -- 1351
-			} -- 1349
-		end, -- 1348
-		getSession = function() -- 1353
-			return session -- 1353
-		end -- 1353
-	} -- 1329
-end -- 1326
-_module_0["AuthSession"] = AuthSession -- 1326
-local transparant = Color(0x0) -- 1356
-local windowFlags = { -- 1357
-	"NoTitleBar", -- 1357
-	"NoResize", -- 1357
-	"NoMove", -- 1357
-	"NoCollapse", -- 1357
-	"NoSavedSettings", -- 1357
-	"NoFocusOnAppearing", -- 1357
-	"NoBringToFrontOnFocus" -- 1357
-} -- 1357
-local statusFlags = { -- 1366
-	"NoTitleBar", -- 1366
-	"NoResize", -- 1366
-	"NoMove", -- 1366
-	"NoCollapse", -- 1366
-	"AlwaysAutoResize", -- 1366
-	"NoSavedSettings" -- 1366
-} -- 1366
-local displayWindowFlags = { -- 1374
-	"NoDecoration", -- 1374
-	"NoSavedSettings", -- 1374
-	"NoMove", -- 1374
-	"NoScrollWithMouse", -- 1374
-	"AlwaysAutoResize", -- 1374
-	"NoFocusOnAppearing" -- 1374
-} -- 1374
-local shutdownEngine -- 1382
-shutdownEngine = function() -- 1382
-	allClear() -- 1383
-	App.devMode = false -- 1384
-	return App:shutdown() -- 1385
-end -- 1382
-local _anon_func_3 = function(allEntries, currentIndex) -- 1446
-	if currentIndex > 1 then -- 1446
-		return allEntries[currentIndex - 1] -- 1447
-	else -- 1449
-		return allEntries[#allEntries] -- 1449
-	end -- 1446
-end -- 1446
-local _anon_func_4 = function(allEntries, currentIndex) -- 1453
-	if currentIndex < #allEntries then -- 1453
-		return allEntries[currentIndex + 1] -- 1454
-	else -- 1456
-		return allEntries[1] -- 1456
-	end -- 1453
-end -- 1453
-local _anon_func_5 = function(allEntries) -- 1496
-	local _val_0 = allEntries.urlHandlerState -- 1496
-	return "other" == _val_0 or "error" == _val_0 -- 1496
-end -- 1496
-do -- 1388
-	local gamepadInputWindowFlags = { -- 1389
-		"NoDecoration", -- 1389
-		"NoSavedSettings", -- 1389
-		"NoMove", -- 1389
-		"NoScrollbar", -- 1389
-		"NoScrollWithMouse", -- 1389
-		"NoFocusOnAppearing", -- 1389
-		"NoBringToFrontOnFocus" -- 1389
-	} -- 1389
-	local initFooter = true -- 1398
-	local gamepadInputFocused = false -- 1399
-	footerWindow = threadLoop(function() -- 1400
-		local Begin, BeginDisabled, BeginTooltip = ImGui.Begin, ImGui.BeginDisabled, ImGui.BeginTooltip -- 1401
-		local Button, Checkbox, ImageButton = ImGui.Button, ImGui.Checkbox, ImGui.ImageButton -- 1402
-		local IsItemHovered, PushStyleColor, PushStyleVar = ImGui.IsItemHovered, ImGui.PushStyleColor, ImGui.PushStyleVar -- 1403
-		local PushTextWrapPos, SameLine, Separator = ImGui.PushTextWrapPos, ImGui.SameLine, ImGui.Separator -- 1404
-		local SetNextWindowBgAlpha, SetNextWindowPos, SetNextWindowSize = ImGui.SetNextWindowBgAlpha, ImGui.SetNextWindowPos, ImGui.SetNextWindowSize -- 1405
-		local SetWindowFocus, ShowConsole, ShowStats = ImGui.SetWindowFocus, ImGui.ShowConsole, ImGui.ShowStats -- 1406
-		local Text, TextColored = ImGui.Text, ImGui.TextColored -- 1407
-		if mobileMode then -- 1408
-			return -- 1408
-		end -- 1408
-		local zh = useChinese -- 1409
-		if HttpServer.wsConnectionCount > 0 then -- 1410
-			return -- 1411
-		end -- 1410
-		if isInEntry and Keyboard:isKeyDown("Escape") then -- 1412
-			if App.platform == "Emscripten" then -- 1413
-				stop() -- 1415
-			else -- 1417
-				shutdownEngine() -- 1417
-			end -- 1413
-		end -- 1412
-		do -- 1418
-			local ctrl = Keyboard:isKeyPressed("LCtrl") -- 1419
-			if ctrl and Keyboard:isKeyDown("Q") then -- 1420
-				stop() -- 1421
-			end -- 1420
-			if ctrl and Keyboard:isKeyDown("Z") then -- 1422
-				reloadCurrentEntry() -- 1423
-			end -- 1422
-			if ctrl and Keyboard:isKeyDown(",") then -- 1424
-				if showFooter then -- 1425
-					showStats = not showStats -- 1425
-				else -- 1425
-					showStats = true -- 1425
-				end -- 1425
-				showFooter = true -- 1426
-				config.showFooter = showFooter -- 1427
-				config.showStats = showStats -- 1428
-			end -- 1424
-			if ctrl and Keyboard:isKeyDown(".") then -- 1429
-				if showFooter then -- 1430
-					showConsole = not showConsole -- 1430
-				else -- 1430
-					showConsole = true -- 1430
-				end -- 1430
-				showFooter = true -- 1431
-				config.showFooter = showFooter -- 1432
-				config.showConsole = showConsole -- 1433
-			end -- 1429
-			if ctrl and Keyboard:isKeyDown("/") then -- 1434
-				showFooter = not showFooter -- 1435
-				config.showFooter = showFooter -- 1436
-			end -- 1434
-			local left = ctrl and Keyboard:isKeyDown("Left") -- 1437
-			local right = ctrl and Keyboard:isKeyDown("Right") -- 1438
-			local currentIndex = nil -- 1439
-			for i, entry in ipairs(allEntries) do -- 1440
-				if currentEntry == entry then -- 1441
-					currentIndex = i -- 1442
-				end -- 1441
-			end -- 1440
-			if left then -- 1443
-				allClear() -- 1444
-				if currentIndex == nil then -- 1445
-					currentIndex = #allEntries + 1 -- 1445
-				end -- 1445
-				enterDemoEntry(_anon_func_3(allEntries, currentIndex)) -- 1446
-			end -- 1443
-			if right then -- 1450
-				allClear() -- 1451
-				if currentIndex == nil then -- 1452
-					currentIndex = 0 -- 1452
-				end -- 1452
-				enterDemoEntry(_anon_func_4(allEntries, currentIndex)) -- 1453
-			end -- 1450
-		end -- 1418
-		if not showEntry then -- 1457
-			return -- 1457
-		end -- 1457
-		if isInEntry and not waitForWebStart and Keyboard:isKeyPressed("LCtrl") and Keyboard:isKeyDown("Z") then -- 1459
-			reloadDevEntry() -- 1463
-		end -- 1459
-		if initFooter then -- 1464
-			initFooter = false -- 1465
-		end -- 1464
-		local width, height -- 1467
-		do -- 1467
-			local _obj_0 = App.visualSize -- 1467
-			width, height = _obj_0.width, _obj_0.height -- 1467
-		end -- 1467
-		if isInEntry then -- 1468
-			gamepadInputFocused = false -- 1469
-		else -- 1471
-			SetNextWindowBgAlpha(0.0) -- 1471
-			SetNextWindowSize(Vec2(1, 1), "Always") -- 1472
-			SetNextWindowPos(Vec2.zero, "Always") -- 1473
-			PushStyleVar("WindowPadding", Vec2.zero, function() -- 1474
-				return PushStyleVar("WindowMinSize", Vec2(1, 1), function() -- 1475
-					return Begin("DoraGamepadInput", gamepadInputWindowFlags, function() -- 1476
-						if not gamepadInputFocused then -- 1477
-							SetWindowFocus("DoraGamepadInput") -- 1478
-							gamepadInputFocused = true -- 1479
-						end -- 1477
-					end) -- 1476
-				end) -- 1475
-			end) -- 1474
-		end -- 1468
-		if isInEntry or showFooter then -- 1481
-			SetNextWindowSize(Vec2(width, 50)) -- 1482
-			SetNextWindowPos(Vec2(0, height - 50)) -- 1483
-			PushStyleVar("WindowPadding", Vec2(10, 0), function() -- 1484
-				return PushStyleVar("WindowRounding", 0, function() -- 1485
-					return Begin("Footer", windowFlags, function() -- 1486
-						Separator() -- 1487
-						if iconTex then -- 1488
-							if ImageButton("sideBtn", icon, Vec2(20, 20)) then -- 1489
-								showStats = not showStats -- 1490
-								config.showStats = showStats -- 1491
-							end -- 1489
-							SameLine() -- 1492
-						end -- 1488
-						if Button(">_", Vec2(30, 30)) then -- 1493
-							showConsole = not showConsole -- 1494
-							config.showConsole = showConsole -- 1495
-						end -- 1493
-						if App.platform == "Windows" and _anon_func_5(allEntries) then -- 1496
-							SameLine() -- 1497
-							if Button(zh and "注册浏览器链接" or "Register browser links") then -- 1498
-								emit("AppURLHandler", "register") -- 1499
-							end -- 1498
-						end -- 1496
-						if isInEntry and updateState.available then -- 1500
-							SameLine() -- 1501
-							if ImGui.Button(zh and "更新可用" or "Update") then -- 1502
-								allClear() -- 1503
-								enterDemoEntry({ -- 1505
-									entryName = "SelfUpdater", -- 1505
-									fileName = Path(Content.assetPath, "Script", "Tools", "SelfUpdater") -- 1506
-								}) -- 1504
-							end -- 1502
-						end -- 1500
-						if not isInEntry then -- 1507
-							SameLine() -- 1508
-							local back = Button(zh and "退出" or "Quit", Vec2(70, 30)) -- 1509
-							local currentIndex = nil -- 1510
-							for i, entry in ipairs(allEntries) do -- 1511
-								if currentEntry == entry then -- 1512
-									currentIndex = i -- 1513
-								end -- 1512
-							end -- 1511
-							if currentIndex then -- 1514
-								if currentIndex > 1 then -- 1515
-									SameLine() -- 1516
-									if Button("<<", Vec2(30, 30)) then -- 1517
-										allClear() -- 1518
-										enterDemoEntry(allEntries[currentIndex - 1]) -- 1519
-									end -- 1517
-								end -- 1515
-								if currentIndex < #allEntries then -- 1520
-									SameLine() -- 1521
-									if Button(">>", Vec2(30, 30)) then -- 1522
-										allClear() -- 1523
-										enterDemoEntry(allEntries[currentIndex + 1]) -- 1524
-									end -- 1522
-								end -- 1520
-							end -- 1514
-							SameLine() -- 1525
-							if Button(zh and "刷新" or "Reload", Vec2(70, 30)) then -- 1526
-								reloadCurrentEntry() -- 1527
-							end -- 1526
-							if back then -- 1528
-								allClear() -- 1529
-								isInEntry = true -- 1530
-								currentEntry = nil -- 1531
-							end -- 1528
-						end -- 1507
-					end) -- 1486
-				end) -- 1485
-			end) -- 1484
+			if App.runningTime < workspaceState.copyPathFeedbackUntil then -- 1235
+				Text(zh and "已请求复制路径" or "Path copy requested") -- 1236
+			end -- 1235
+			if workspaceState.missingWorkspace ~= writablePath then -- 1237
+				workspaceState.missingWorkspace = nil -- 1237
+			end -- 1237
+			if workspaceState.missingWorkspace then -- 1238
+				TextWrapped(zh and "工作目录不存在或不是文件夹" or "The workspace does not exist or is not a folder") -- 1239
+			end -- 1238
+			local popupName = tostring(zh and '工作目录错误' or 'Invalid Workspace Path') .. "##failedSetFolder" -- 1240
+			if Button(zh and "改变目录" or "Set Folder") then -- 1241
+				chooseWorkspace(function(result) -- 1242
+					if result.code == "INVALID_WORKSPACE" then -- 1243
+						workspaceState.failedSetFolder = true -- 1243
+					end -- 1243
+				end) -- 1242
+			end -- 1241
+			if workspaceState.failedSetFolder then -- 1244
+				workspaceState.failedSetFolder = false -- 1245
+				OpenPopup(popupName) -- 1246
+			end -- 1244
+			SetNextWindowPosCenter("Always", Vec2(0.5, 0.5)) -- 1247
+			BeginPopupModal(popupName, statusFlags, function() -- 1248
+				TextWrapped(zh and "工作目录不能包含引擎内置资源目录" or "Built-in assets path should not be under the workspace path") -- 1249
+				if Button(tostring(zh and '确认' or 'Confirm') .. "##closeErrorPopup", Vec2(240, 30)) then -- 1250
+					return CloseCurrentPopup() -- 1251
+				end -- 1250
+			end) -- 1248
+			SameLine() -- 1252
+			if Button(zh and "使用默认" or "Use Default") then -- 1253
+				setWorkspace(Content.appPath) -- 1254
+			end -- 1253
+			Separator() -- 1255
+			::skipSetting:: -- 1256
+		end -- 1214
+		renderAgentStorage(zh) -- 1257
+		if isOSSLicenseExist then -- 1258
+			if Button(zh and '开源协议' or 'OSS Licenses') then -- 1259
+				if not ossLicenses then -- 1260
+					local licenseText = Content:load("LICENSES") -- 1261
+					if licenseText then -- 1261
+						local GSplit -- 1262
+						do -- 1262
+							local _obj_0 = require("Utils") -- 1262
+							GSplit = _obj_0.GSplit -- 1262
+						end -- 1262
+						ossLicenses = { } -- 1263
+						licenseText = licenseText:gsub("\r\n", "\n") -- 1264
+						for license in GSplit(licenseText, "\n--------\n", true) do -- 1265
+							local name, text = license:match("[%s\n]*([^\n]*)[\n]*(.*)") -- 1266
+							if name then -- 1266
+								ossLicenses[#ossLicenses + 1] = { -- 1267
+									name, -- 1267
+									text -- 1267
+								} -- 1267
+							end -- 1266
+						end -- 1265
+					end -- 1261
+				end -- 1260
+				if ossLicenses then -- 1268
+					OpenPopup(ossLicensePopup) -- 1268
+				end -- 1268
+			end -- 1259
+			local width, height, themeColor = App.visualSize.width, App.visualSize.height, App.themeColor -- 1269
+			SetNextWindowPosCenter("Appearing", Vec2(0.5, 0.5)) -- 1270
+			SetNextWindowSize(Vec2(math.min(width * 0.8, 750), height * 0.8), "Appearing") -- 1271
+			PushStyleVar("WindowPadding", Vec2(20, 10), function() -- 1272
+				return BeginPopupModal(ossLicensePopup, true, { -- 1275
+					"NoSavedSettings" -- 1275
+				}, function() -- 1276
+					for _index_0 = 1, #ossLicenses do -- 1277
+						local _des_0 = ossLicenses[_index_0] -- 1277
+						local firstLine, text = _des_0[1], _des_0[2] -- 1277
+						local name, license = firstLine:match("(.+): (.+)") -- 1279
+						if name then -- 1279
+							TextColored(themeColor, name) -- 1280
+							SameLine() -- 1281
+							TreeNode(tostring(license) .. "##" .. tostring(name), function() -- 1282
+								return TextWrapped(text) -- 1282
+							end) -- 1282
+						end -- 1279
+					end -- 1277
+				end) -- 1272
+			end) -- 1272
+		end -- 1258
+		if not App.debugging then -- 1285
+			return -- 1285
+		end -- 1285
+		return TreeNode(zh and "开发操作" or "Development", function() -- 1286
+			if Button(zh and "脚本编译测试" or "Script Build Test") then -- 1287
+				OpenPopup("build") -- 1287
+			end -- 1287
+			PushStyleVar("WindowPadding", Vec2(10, 10), function() -- 1288
+				return BeginPopup("build", function() -- 1288
+					if Selectable(zh and "编译" or "Compile") then -- 1289
+						doCompile(false) -- 1289
+					end -- 1289
+					Separator() -- 1290
+					if Selectable(zh and "压缩" or "Minify") then -- 1291
+						doCompile(true) -- 1291
+					end -- 1291
+					Separator() -- 1292
+					if Selectable(zh and "清理" or "Clean") then -- 1293
+						return doClean() -- 1293
+					end -- 1293
+				end) -- 1288
+			end) -- 1288
+			if isInEntry then -- 1294
+				if waitForWebStart then -- 1295
+					BeginDisabled(function() -- 1296
+						return Button(zh and "重载开发程序(Ctrl+Z)" or "Reload Dev Entry(Ctrl+Z)") -- 1296
+					end) -- 1296
+				elseif Button(zh and "重载开发程序(Ctrl+Z)" or "Reload Dev Entry(Ctrl+Z)") then -- 1297
+					reloadDevEntry() -- 1298
+				end -- 1295
+			end -- 1294
+			do -- 1299
+				local changed -- 1299
+				changed, scaleContent = Checkbox(string.format("%.1fx " .. tostring(zh and '屏幕缩放' or 'Screen'), screenScale), scaleContent) -- 1299
+				if changed then -- 1299
+					View.scale = scaleContent and screenScale or 1 -- 1300
+				end -- 1299
+			end -- 1299
+			do -- 1301
+				local changed -- 1301
+				changed, engineDev = Checkbox(zh and '引擎开发模式' or 'Engine Dev Mode', engineDev) -- 1301
+				if changed then -- 1301
+					config.engineDev = engineDev -- 1302
+				end -- 1301
+			end -- 1301
+			do -- 1303
+				local changed -- 1303
+				changed, webIDETourCompleted = Checkbox(zh and "导览已完成" or "User Tour Done", webIDETourCompleted) -- 1303
+				if changed then -- 1303
+					config.webIDETourCompleted = webIDETourCompleted -- 1304
+				end -- 1303
+			end -- 1303
+			if testingThread then -- 1305
+				return BeginDisabled(function() -- 1306
+					return Button(zh and "开始自动测试" or "Test automatically") -- 1306
+				end) -- 1306
+			elseif Button(zh and "开始自动测试" or "Test automatically") then -- 1307
+				testingThread = thread(function() -- 1308
+					local _ <close> = setmetatable({ }, { -- 1309
+						__close = function() -- 1309
+							allClear() -- 1310
+							testingThread = nil -- 1311
+							isInEntry = true -- 1312
+							currentEntry = nil -- 1313
+							return print("Testing done!") -- 1314
+						end -- 1309
+					}) -- 1309
+					for _, entry in ipairs(allEntries) do -- 1315
+						allClear() -- 1316
+						print("Start " .. tostring(entry.entryName)) -- 1317
+						enterDemoEntry(entry) -- 1318
+						sleep(2) -- 1319
+						print("Stop " .. tostring(entry.entryName)) -- 1320
+					end -- 1315
+				end) -- 1308
+			end -- 1305
+		end) -- 1286
+	end -- 1153
+end -- 1127
+local icon = Path(Content.assetPath, "Script", "Dev", "icon_s.png") -- 1322
+local iconTex = nil -- 1323
+Director.systemScheduler:schedule(once(function() -- 1324
+	if Cache:loadAsync(icon) then -- 1324
+		iconTex = Texture2D(icon) -- 1324
+	end -- 1324
+end)) -- 1324
+local webStatus = nil -- 1326
+local urlClicked = nil -- 1327
+local authCode = string.format("%06d", math.random(0, 999999)) -- 1329
+local authCodeExpiresAt = os.time() + 30.0 -- 1331
+local invalidateAuthCode -- 1332
+invalidateAuthCode = function() -- 1332
+	authCode = string.format("%06d", math.random(0, 999999)) -- 1333
+	authCodeExpiresAt = os.time() + 30.0 -- 1334
+end -- 1332
+_module_0["invalidateAuthCode"] = invalidateAuthCode -- 1332
+local getAuthCode -- 1335
+getAuthCode = function() -- 1335
+	if os.time() >= authCodeExpiresAt then -- 1336
+		invalidateAuthCode() -- 1336
+	end -- 1336
+	return authCode -- 1337
+end -- 1335
+_module_0["getAuthCode"] = getAuthCode -- 1335
+local AuthSession -- 1339
+do -- 1339
+	local pending = nil -- 1340
+	local session = nil -- 1341
+	AuthSession = { -- 1343
+		beginPending = function(sessionId, confirmCode, expiresAt, ttl) -- 1343
+			pending = { -- 1345
+				sessionId = sessionId, -- 1345
+				confirmCode = confirmCode, -- 1346
+				expiresAt = expiresAt, -- 1347
+				ttl = ttl, -- 1348
+				approved = false -- 1349
+			} -- 1344
+		end, -- 1343
+		getPending = function() -- 1351
+			return pending -- 1351
+		end, -- 1351
+		approvePending = function(sessionId) -- 1353
+			if pending and pending.sessionId == sessionId and not pending.approved and os.time() < pending.expiresAt then -- 1354
+				pending.approved = true -- 1355
+				return true -- 1356
+			end -- 1354
+			return false -- 1357
+		end, -- 1353
+		clearPending = function() -- 1359
+			pending = nil -- 1359
+		end, -- 1359
+		setSession = function(sessionId, sessionSecret) -- 1361
+			session = { -- 1363
+				sessionId = sessionId, -- 1363
+				sessionSecret = sessionSecret -- 1364
+			} -- 1362
+		end, -- 1361
+		getSession = function() -- 1366
+			return session -- 1366
+		end -- 1366
+	} -- 1342
+end -- 1339
+_module_0["AuthSession"] = AuthSession -- 1339
+local transparant = Color(0x0) -- 1369
+local windowFlags = { -- 1370
+	"NoTitleBar", -- 1370
+	"NoResize", -- 1370
+	"NoMove", -- 1370
+	"NoCollapse", -- 1370
+	"NoSavedSettings", -- 1370
+	"NoFocusOnAppearing", -- 1370
+	"NoBringToFrontOnFocus" -- 1370
+} -- 1370
+local statusFlags = { -- 1379
+	"NoTitleBar", -- 1379
+	"NoResize", -- 1379
+	"NoMove", -- 1379
+	"NoCollapse", -- 1379
+	"AlwaysAutoResize", -- 1379
+	"NoSavedSettings" -- 1379
+} -- 1379
+local displayWindowFlags = { -- 1387
+	"NoDecoration", -- 1387
+	"NoSavedSettings", -- 1387
+	"NoMove", -- 1387
+	"NoScrollWithMouse", -- 1387
+	"AlwaysAutoResize", -- 1387
+	"NoFocusOnAppearing" -- 1387
+} -- 1387
+local shutdownEngine -- 1395
+shutdownEngine = function() -- 1395
+	allClear() -- 1396
+	App.devMode = false -- 1397
+	return App:shutdown() -- 1398
+end -- 1395
+local _anon_func_3 = function(allEntries, currentIndex) -- 1459
+	if currentIndex > 1 then -- 1459
+		return allEntries[currentIndex - 1] -- 1460
+	else -- 1462
+		return allEntries[#allEntries] -- 1462
+	end -- 1459
+end -- 1459
+local _anon_func_4 = function(allEntries, currentIndex) -- 1466
+	if currentIndex < #allEntries then -- 1466
+		return allEntries[currentIndex + 1] -- 1467
+	else -- 1469
+		return allEntries[1] -- 1469
+	end -- 1466
+end -- 1466
+local _anon_func_5 = function(allEntries) -- 1509
+	local _val_0 = allEntries.urlHandlerState -- 1509
+	return "other" == _val_0 or "error" == _val_0 -- 1509
+end -- 1509
+do -- 1401
+	local gamepadInputWindowFlags = { -- 1402
+		"NoDecoration", -- 1402
+		"NoSavedSettings", -- 1402
+		"NoMove", -- 1402
+		"NoScrollbar", -- 1402
+		"NoScrollWithMouse", -- 1402
+		"NoFocusOnAppearing", -- 1402
+		"NoBringToFrontOnFocus" -- 1402
+	} -- 1402
+	local initFooter = true -- 1411
+	local gamepadInputFocused = false -- 1412
+	footerWindow = threadLoop(function() -- 1413
+		local Begin, BeginDisabled, BeginTooltip = ImGui.Begin, ImGui.BeginDisabled, ImGui.BeginTooltip -- 1414
+		local Button, Checkbox, ImageButton = ImGui.Button, ImGui.Checkbox, ImGui.ImageButton -- 1415
+		local IsItemHovered, PushStyleColor, PushStyleVar = ImGui.IsItemHovered, ImGui.PushStyleColor, ImGui.PushStyleVar -- 1416
+		local PushTextWrapPos, SameLine, Separator = ImGui.PushTextWrapPos, ImGui.SameLine, ImGui.Separator -- 1417
+		local SetNextWindowBgAlpha, SetNextWindowPos, SetNextWindowSize = ImGui.SetNextWindowBgAlpha, ImGui.SetNextWindowPos, ImGui.SetNextWindowSize -- 1418
+		local SetWindowFocus, ShowConsole, ShowStats = ImGui.SetWindowFocus, ImGui.ShowConsole, ImGui.ShowStats -- 1419
+		local Text, TextColored = ImGui.Text, ImGui.TextColored -- 1420
+		if mobileMode then -- 1421
+			return -- 1421
+		end -- 1421
+		local zh = useChinese -- 1422
+		if HttpServer.wsConnectionCount > 0 then -- 1423
+			return -- 1424
+		end -- 1423
+		if isInEntry and Keyboard:isKeyDown("Escape") then -- 1425
+			if App.platform == "Emscripten" then -- 1426
+				stop() -- 1428
+			else -- 1430
+				shutdownEngine() -- 1430
+			end -- 1426
+		end -- 1425
+		do -- 1431
+			local ctrl = Keyboard:isKeyPressed("LCtrl") -- 1432
+			if ctrl and Keyboard:isKeyDown("Q") then -- 1433
+				stop() -- 1434
+			end -- 1433
+			if ctrl and Keyboard:isKeyDown("Z") then -- 1435
+				reloadCurrentEntry() -- 1436
+			end -- 1435
+			if ctrl and Keyboard:isKeyDown(",") then -- 1437
+				if showFooter then -- 1438
+					showStats = not showStats -- 1438
+				else -- 1438
+					showStats = true -- 1438
+				end -- 1438
+				showFooter = true -- 1439
+				config.showFooter = showFooter -- 1440
+				config.showStats = showStats -- 1441
+			end -- 1437
+			if ctrl and Keyboard:isKeyDown(".") then -- 1442
+				if showFooter then -- 1443
+					showConsole = not showConsole -- 1443
+				else -- 1443
+					showConsole = true -- 1443
+				end -- 1443
+				showFooter = true -- 1444
+				config.showFooter = showFooter -- 1445
+				config.showConsole = showConsole -- 1446
+			end -- 1442
+			if ctrl and Keyboard:isKeyDown("/") then -- 1447
+				showFooter = not showFooter -- 1448
+				config.showFooter = showFooter -- 1449
+			end -- 1447
+			local left = ctrl and Keyboard:isKeyDown("Left") -- 1450
+			local right = ctrl and Keyboard:isKeyDown("Right") -- 1451
+			local currentIndex = nil -- 1452
+			for i, entry in ipairs(allEntries) do -- 1453
+				if currentEntry == entry then -- 1454
+					currentIndex = i -- 1455
+				end -- 1454
+			end -- 1453
+			if left then -- 1456
+				allClear() -- 1457
+				if currentIndex == nil then -- 1458
+					currentIndex = #allEntries + 1 -- 1458
+				end -- 1458
+				enterDemoEntry(_anon_func_3(allEntries, currentIndex)) -- 1459
+			end -- 1456
+			if right then -- 1463
+				allClear() -- 1464
+				if currentIndex == nil then -- 1465
+					currentIndex = 0 -- 1465
+				end -- 1465
+				enterDemoEntry(_anon_func_4(allEntries, currentIndex)) -- 1466
+			end -- 1463
+		end -- 1431
+		if not showEntry then -- 1470
+			return -- 1470
+		end -- 1470
+		if isInEntry and not waitForWebStart and Keyboard:isKeyPressed("LCtrl") and Keyboard:isKeyDown("Z") then -- 1472
+			reloadDevEntry() -- 1476
+		end -- 1472
+		if initFooter then -- 1477
+			initFooter = false -- 1478
+		end -- 1477
+		local width, height -- 1480
+		do -- 1480
+			local _obj_0 = App.visualSize -- 1480
+			width, height = _obj_0.width, _obj_0.height -- 1480
+		end -- 1480
+		if isInEntry then -- 1481
+			gamepadInputFocused = false -- 1482
+		else -- 1484
+			SetNextWindowBgAlpha(0.0) -- 1484
+			SetNextWindowSize(Vec2(1, 1), "Always") -- 1485
+			SetNextWindowPos(Vec2.zero, "Always") -- 1486
+			PushStyleVar("WindowPadding", Vec2.zero, function() -- 1487
+				return PushStyleVar("WindowMinSize", Vec2(1, 1), function() -- 1488
+					return Begin("DoraGamepadInput", gamepadInputWindowFlags, function() -- 1489
+						if not gamepadInputFocused then -- 1490
+							SetWindowFocus("DoraGamepadInput") -- 1491
+							gamepadInputFocused = true -- 1492
+						end -- 1490
+					end) -- 1489
+				end) -- 1488
+			end) -- 1487
 		end -- 1481
-		if isInEntry then -- 1533
-			local showURL = true -- 1534
-			local webIDEWidth -- 1535
-			do -- 1535
-				local base -- 1536
-				if updateState.available then -- 1536
-					base = 460 -- 1536
-				else -- 1536
-					base = 360 -- 1536
-				end -- 1536
-				local extra = 35 -- 1537
-				webIDEWidth = base + extra -- 1538
-			end -- 1535
-			if width < webIDEWidth then -- 1539
-				showURL = false -- 1539
-			end -- 1539
-			SetNextWindowBgAlpha(0.0) -- 1540
-			SetNextWindowPos(Vec2(width, height - 50), "Always", Vec2(1, 0)) -- 1541
-			Begin("Web IDE", displayWindowFlags, function() -- 1542
-				local pending = AuthSession.getPending() -- 1543
-				if pending and os.time() >= pending.expiresAt then -- 1544
-					pending = nil -- 1544
-				end -- 1544
-				local hovered = false -- 1545
-				if not pending and showURL then -- 1546
-					do -- 1547
-						local url -- 1547
-						if webStatus ~= nil then -- 1547
-							url = webStatus.url -- 1547
-						end -- 1547
-						if url then -- 1547
-							if isDesktop and not config.fullScreen then -- 1548
-								if urlClicked then -- 1549
-									BeginDisabled(function() -- 1550
-										return Button(url) -- 1550
-									end) -- 1550
-								elseif Button(url) then -- 1551
-									urlClicked = once(function() -- 1552
-										return sleep(5) -- 1552
-									end) -- 1552
-									App:openURL("http://localhost:8866") -- 1553
-								end -- 1549
-							else -- 1555
-								TextColored(descColor, url) -- 1555
-							end -- 1548
-						else -- 1557
-							TextColored(descColor, zh and '不可用' or 'not available') -- 1557
-						end -- 1547
-					end -- 1547
-					hovered = IsItemHovered() -- 1558
-				else -- 1560
-					TextColored(descColor, "(?)") -- 1560
-					hovered = IsItemHovered() -- 1561
-				end -- 1546
-				SameLine() -- 1562
-				local themeColor = App.themeColor -- 1563
-				if pending then -- 1564
-					if not pending.approved then -- 1565
-						local remaining = math.max(0, pending.expiresAt - os.time()) -- 1566
-						local ttl = pending.ttl or 1 -- 1567
-						PushStyleColor("Text", themeColor, function() -- 1568
-							ImGui.ProgressBar(remaining / ttl, Vec2(40, 30), pending.confirmCode) -- 1569
-							hovered = hovered or IsItemHovered() -- 1570
-						end) -- 1568
-						SameLine() -- 1571
-						if Button(zh and "确认" or "Approve", Vec2(70, 30)) then -- 1572
-							AuthSession.approvePending(pending.sessionId) -- 1573
-						end -- 1572
-						if hovered then -- 1574
-							return BeginTooltip(function() -- 1575
-								return PushTextWrapPos(280, function() -- 1576
-									return Text(zh and 'Web IDE 正在等待确认，请核对浏览器中的会话码并点击确认' or 'Web IDE is waiting for confirmation. Match the session code in the browser and click approve.') -- 1577
-								end) -- 1576
-							end) -- 1575
-						end -- 1574
-					end -- 1565
-				else -- 1579
-					PushStyleColor("Text", themeColor, function() -- 1579
-						local code = getAuthCode() -- 1580
-						local remaining = math.max(0, authCodeExpiresAt - os.time()) -- 1581
-						ImGui.ProgressBar(remaining / 30.0, Vec2(60, 30), code) -- 1582
-						hovered = hovered or IsItemHovered() -- 1583
-					end) -- 1579
-					if hovered then -- 1584
-						return BeginTooltip(function() -- 1585
-							return PushTextWrapPos(280, function() -- 1586
-								local url -- 1587
-								if webStatus ~= nil then -- 1587
-									url = webStatus.url -- 1587
-								end -- 1587
-								if url then -- 1587
-									local address -- 1588
-									if showURL then -- 1588
-										address = "Web IDE" -- 1588
-									else -- 1588
-										address = url -- 1588
-									end -- 1588
-									return Text(zh and "本机同源访问无需认证；其他设备或跨域访问 " .. tostring(address) .. " 时输入后面的 PIN 码（仅用于一次认证）" or "Local same-origin access needs no authentication. For another device or cross-origin access to " .. tostring(address) .. ", enter the one-time PIN below") -- 1589
-								else -- 1591
-									return Text(zh and 'Web IDE 不可用' or 'Web IDE not available') -- 1591
-								end -- 1587
-							end) -- 1586
-						end) -- 1585
-					end -- 1584
-				end -- 1564
-			end) -- 1542
-		end -- 1533
-		if not isInEntry then -- 1592
-			SetNextWindowSize(Vec2(50, 50)) -- 1593
-			SetNextWindowPos(Vec2(width - 50, height - 50)) -- 1594
-			PushStyleColor("WindowBg", transparant, function() -- 1595
-				return Begin("Show", displayWindowFlags, function() -- 1595
-					if width >= 370 then -- 1596
-						local changed -- 1597
-						changed, showFooter = Checkbox("##dev", showFooter) -- 1597
-						if changed then -- 1597
-							config.showFooter = showFooter -- 1598
-						end -- 1597
-					end -- 1596
-				end) -- 1595
-			end) -- 1595
-		end -- 1592
-		if isInEntry or showFooter then -- 1600
-			if showStats then -- 1601
-				PushStyleVar("WindowRounding", 0, function() -- 1602
-					SetNextWindowPos(Vec2(0, 0), "Always") -- 1603
-					SetNextWindowSize(Vec2(0, height - 50)) -- 1604
-					showStats = ShowStats(showStats, statusFlags, extraOperations) -- 1605
-					config.showStats = showStats -- 1606
-				end) -- 1602
-			end -- 1601
-			if showConsole then -- 1607
-				SetNextWindowPos(Vec2(width - 425, height - 375), "FirstUseEver") -- 1608
-				return PushStyleVar("WindowRounding", 6, function() -- 1609
-					return ShowConsole() -- 1610
-				end) -- 1609
-			end -- 1607
-		end -- 1600
-	end) -- 1400
-end -- 1388
-do -- 1613
-	local MaxWidth <const> = 960 -- 1614
-	local checkIdle -- 1619
-	if (function() -- 1619
-		local _val_0 = App.platform -- 1619
-		return not ("Web" == _val_0 or "Emscripten" == _val_0) -- 1619
-	end)() then -- 1619
-		local lastInput, lastPos, lastScroll = 0, nil, nil -- 1620
-		checkIdle = function() -- 1621
-			local now = App.runningTime -- 1622
-			local pos, scroll = ImGui.GetMousePos(), ImGui.GetScrollY() -- 1623
-			local pending = AuthSession.getPending() -- 1624
-			if pos ~= lastPos or scroll ~= lastScroll or ImGui.IsAnyItemActive() or ImGui.IsMouseDown(0) or ImGui.IsMouseDown(1) or ImGui.IsMouseDown(2) or showStats or showConsole or building or testingThread or (pending and os.time() < pending.expiresAt) then -- 1625
-				lastInput = now -- 1629
-			end -- 1625
-			lastPos, lastScroll = pos, scroll -- 1630
-			if now - lastInput >= 3 and isInEntry and not mobileMode then -- 1631
-				return emit("AppWebIDEIdle") -- 1632
-			end -- 1631
-		end -- 1621
-	end -- 1619
-	local toolOpen = false -- 1634
-	local filterText = nil -- 1635
-	allEntries.anyEntryMatched = false -- 1636
-	allEntries.match = function(name) -- 1637
-		local res = not filterText or name:lower():match(filterText) -- 1638
-		if res then -- 1639
-			allEntries.anyEntryMatched = true -- 1639
-		end -- 1639
-		return res -- 1640
-	end -- 1637
-	allEntries.thinSep = function() -- 1642
-		return ImGui.PushStyleVar("SeparatorTextBorderSize", 1, function() -- 1642
-			return ImGui.SeparatorText("") -- 1642
-		end) -- 1642
-	end -- 1642
-	entryWindow = threadLoop(function() -- 1644
-		local Begin, Button, Columns = ImGui.Begin, ImGui.Button, ImGui.Columns -- 1645
-		local Dummy, GetColumnWidth, Image = ImGui.Dummy, ImGui.GetColumnWidth, ImGui.Image -- 1646
-		local InputText, NextColumn, PushID = ImGui.InputText, ImGui.NextColumn, ImGui.PushID -- 1647
-		local PushStyleColor, PushStyleVar, SameLine = ImGui.PushStyleColor, ImGui.PushStyleVar, ImGui.SameLine -- 1648
-		local ScrollWhenDraggingOnVoid, Separator = ImGui.ScrollWhenDraggingOnVoid, ImGui.Separator -- 1649
-		local SetNextItemOpen, SetNextItemWidth, SetNextWindowBgAlpha = ImGui.SetNextItemOpen, ImGui.SetNextItemWidth, ImGui.SetNextWindowBgAlpha -- 1650
-		local SetNextWindowPos, SetNextWindowSize, Text = ImGui.SetNextWindowPos, ImGui.SetNextWindowSize, ImGui.Text -- 1651
-		local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode -- 1652
-		local connected = syncWebIDEControl() -- 1653
-		if not connected and not mobileMode and isInEntry and not testingThread then -- 1655
-			if not allEntries.pendingPackagePath then -- 1656
-				local path = App:takeReceivedFile() -- 1657
-				if path ~= "" then -- 1658
-					allEntries.pendingPackagePath = path -- 1658
-				end -- 1658
-			end -- 1656
-			if allEntries.pendingPackagePath then -- 1659
-				allEntries.mobileControl.pendingUIMode = true -- 1659
-			end -- 1659
-		end -- 1655
-		if (allEntries.mobileControl.pendingUIMode ~= nil) then -- 1661
-			local nextMode = allEntries.mobileControl.pendingUIMode -- 1662
-			allEntries.mobileControl.pendingUIMode = nil -- 1663
-			applyUIMode(nextMode) -- 1664
-		end -- 1661
-		if mobileMode and not connected then -- 1665
-			if allEntries.importReveal and feedHost and feedHost.visible then -- 1666
-				local _list_0 = getMobileFeedEntries() -- 1667
-				for _index_0 = 1, #_list_0 do -- 1667
-					local entry = _list_0[_index_0] -- 1667
-					if entry.fileName == allEntries.importFocusedFile then -- 1668
-						feedHost:emit("RestoreFeedEntry", entry) -- 1669
-						allEntries.importReveal = false -- 1670
-						break -- 1671
-					end -- 1668
-				end -- 1667
-			end -- 1666
-			if isInEntry and not feedHost then -- 1672
-				applyUIMode(true) -- 1672
+		if isInEntry or showFooter then -- 1494
+			SetNextWindowSize(Vec2(width, 50)) -- 1495
+			SetNextWindowPos(Vec2(0, height - 50)) -- 1496
+			PushStyleVar("WindowPadding", Vec2(10, 0), function() -- 1497
+				return PushStyleVar("WindowRounding", 0, function() -- 1498
+					return Begin("Footer", windowFlags, function() -- 1499
+						Separator() -- 1500
+						if iconTex then -- 1501
+							if ImageButton("sideBtn", icon, Vec2(20, 20)) then -- 1502
+								showStats = not showStats -- 1503
+								config.showStats = showStats -- 1504
+							end -- 1502
+							SameLine() -- 1505
+						end -- 1501
+						if Button(">_", Vec2(30, 30)) then -- 1506
+							showConsole = not showConsole -- 1507
+							config.showConsole = showConsole -- 1508
+						end -- 1506
+						if App.platform == "Windows" and _anon_func_5(allEntries) then -- 1509
+							SameLine() -- 1510
+							if Button(zh and "注册浏览器链接" or "Register browser links") then -- 1511
+								emit("AppURLHandler", "register") -- 1512
+							end -- 1511
+						end -- 1509
+						if isInEntry and updateState.available then -- 1513
+							SameLine() -- 1514
+							if ImGui.Button(zh and "更新可用" or "Update") then -- 1515
+								allClear() -- 1516
+								enterDemoEntry({ -- 1518
+									entryName = "SelfUpdater", -- 1518
+									fileName = Path(Content.assetPath, "Script", "Tools", "SelfUpdater") -- 1519
+								}) -- 1517
+							end -- 1515
+						end -- 1513
+						if not isInEntry then -- 1520
+							SameLine() -- 1521
+							local back = Button(zh and "退出" or "Quit", Vec2(70, 30)) -- 1522
+							local currentIndex = nil -- 1523
+							for i, entry in ipairs(allEntries) do -- 1524
+								if currentEntry == entry then -- 1525
+									currentIndex = i -- 1526
+								end -- 1525
+							end -- 1524
+							if currentIndex then -- 1527
+								if currentIndex > 1 then -- 1528
+									SameLine() -- 1529
+									if Button("<<", Vec2(30, 30)) then -- 1530
+										allClear() -- 1531
+										enterDemoEntry(allEntries[currentIndex - 1]) -- 1532
+									end -- 1530
+								end -- 1528
+								if currentIndex < #allEntries then -- 1533
+									SameLine() -- 1534
+									if Button(">>", Vec2(30, 30)) then -- 1535
+										allClear() -- 1536
+										enterDemoEntry(allEntries[currentIndex + 1]) -- 1537
+									end -- 1535
+								end -- 1533
+							end -- 1527
+							SameLine() -- 1538
+							if Button(zh and "刷新" or "Reload", Vec2(70, 30)) then -- 1539
+								reloadCurrentEntry() -- 1540
+							end -- 1539
+							if back then -- 1541
+								allClear() -- 1542
+								isInEntry = true -- 1543
+								currentEntry = nil -- 1544
+							end -- 1541
+						end -- 1520
+					end) -- 1499
+				end) -- 1498
+			end) -- 1497
+		end -- 1494
+		if isInEntry then -- 1546
+			local showURL = true -- 1547
+			local webIDEWidth -- 1548
+			do -- 1548
+				local base -- 1549
+				if updateState.available then -- 1549
+					base = 460 -- 1549
+				else -- 1549
+					base = 360 -- 1549
+				end -- 1549
+				local extra = 35 -- 1550
+				webIDEWidth = base + extra -- 1551
+			end -- 1548
+			if width < webIDEWidth then -- 1552
+				showURL = false -- 1552
+			end -- 1552
+			SetNextWindowBgAlpha(0.0) -- 1553
+			SetNextWindowPos(Vec2(width, height - 50), "Always", Vec2(1, 0)) -- 1554
+			Begin("Web IDE", displayWindowFlags, function() -- 1555
+				local pending = AuthSession.getPending() -- 1556
+				if pending and os.time() >= pending.expiresAt then -- 1557
+					pending = nil -- 1557
+				end -- 1557
+				local hovered = false -- 1558
+				if not pending and showURL then -- 1559
+					do -- 1560
+						local url -- 1560
+						if webStatus ~= nil then -- 1560
+							url = webStatus.url -- 1560
+						end -- 1560
+						if url then -- 1560
+							if isDesktop and not config.fullScreen then -- 1561
+								if urlClicked then -- 1562
+									BeginDisabled(function() -- 1563
+										return Button(url) -- 1563
+									end) -- 1563
+								elseif Button(url) then -- 1564
+									urlClicked = once(function() -- 1565
+										return sleep(5) -- 1565
+									end) -- 1565
+									App:openURL("http://localhost:8866") -- 1566
+								end -- 1562
+							else -- 1568
+								TextColored(descColor, url) -- 1568
+							end -- 1561
+						else -- 1570
+							TextColored(descColor, zh and '不可用' or 'not available') -- 1570
+						end -- 1560
+					end -- 1560
+					hovered = IsItemHovered() -- 1571
+				else -- 1573
+					TextColored(descColor, "(?)") -- 1573
+					hovered = IsItemHovered() -- 1574
+				end -- 1559
+				SameLine() -- 1575
+				local themeColor = App.themeColor -- 1576
+				if pending then -- 1577
+					if not pending.approved then -- 1578
+						local remaining = math.max(0, pending.expiresAt - os.time()) -- 1579
+						local ttl = pending.ttl or 1 -- 1580
+						PushStyleColor("Text", themeColor, function() -- 1581
+							ImGui.ProgressBar(remaining / ttl, Vec2(40, 30), pending.confirmCode) -- 1582
+							hovered = hovered or IsItemHovered() -- 1583
+						end) -- 1581
+						SameLine() -- 1584
+						if Button(zh and "确认" or "Approve", Vec2(70, 30)) then -- 1585
+							AuthSession.approvePending(pending.sessionId) -- 1586
+						end -- 1585
+						if hovered then -- 1587
+							return BeginTooltip(function() -- 1588
+								return PushTextWrapPos(280, function() -- 1589
+									return Text(zh and 'Web IDE 正在等待确认，请核对浏览器中的会话码并点击确认' or 'Web IDE is waiting for confirmation. Match the session code in the browser and click approve.') -- 1590
+								end) -- 1589
+							end) -- 1588
+						end -- 1587
+					end -- 1578
+				else -- 1592
+					PushStyleColor("Text", themeColor, function() -- 1592
+						local code = getAuthCode() -- 1593
+						local remaining = math.max(0, authCodeExpiresAt - os.time()) -- 1594
+						ImGui.ProgressBar(remaining / 30.0, Vec2(60, 30), code) -- 1595
+						hovered = hovered or IsItemHovered() -- 1596
+					end) -- 1592
+					if hovered then -- 1597
+						return BeginTooltip(function() -- 1598
+							return PushTextWrapPos(280, function() -- 1599
+								local url -- 1600
+								if webStatus ~= nil then -- 1600
+									url = webStatus.url -- 1600
+								end -- 1600
+								if url then -- 1600
+									local address -- 1601
+									if showURL then -- 1601
+										address = "Web IDE" -- 1601
+									else -- 1601
+										address = url -- 1601
+									end -- 1601
+									return Text(zh and "本机同源访问无需认证；其他设备或跨域访问 " .. tostring(address) .. " 时输入后面的 PIN 码（仅用于一次认证）" or "Local same-origin access needs no authentication. For another device or cross-origin access to " .. tostring(address) .. ", enter the one-time PIN below") -- 1602
+								else -- 1604
+									return Text(zh and 'Web IDE 不可用' or 'Web IDE not available') -- 1604
+								end -- 1600
+							end) -- 1599
+						end) -- 1598
+					end -- 1597
+				end -- 1577
+			end) -- 1555
+		end -- 1546
+		if not isInEntry then -- 1605
+			SetNextWindowSize(Vec2(50, 50)) -- 1606
+			SetNextWindowPos(Vec2(width - 50, height - 50)) -- 1607
+			PushStyleColor("WindowBg", transparant, function() -- 1608
+				return Begin("Show", displayWindowFlags, function() -- 1608
+					if width >= 370 then -- 1609
+						local changed -- 1610
+						changed, showFooter = Checkbox("##dev", showFooter) -- 1610
+						if changed then -- 1610
+							config.showFooter = showFooter -- 1611
+						end -- 1610
+					end -- 1609
+				end) -- 1608
+			end) -- 1608
+		end -- 1605
+		if isInEntry or showFooter then -- 1613
+			if showStats then -- 1614
+				PushStyleVar("WindowRounding", 0, function() -- 1615
+					SetNextWindowPos(Vec2(0, 0), "Always") -- 1616
+					SetNextWindowSize(Vec2(0, height - 50)) -- 1617
+					showStats = ShowStats(showStats, statusFlags, extraOperations) -- 1618
+					config.showStats = showStats -- 1619
+				end) -- 1615
+			end -- 1614
+			if showConsole then -- 1620
+				SetNextWindowPos(Vec2(width - 425, height - 375), "FirstUseEver") -- 1621
+				return PushStyleVar("WindowRounding", 6, function() -- 1622
+					return ShowConsole() -- 1623
+				end) -- 1622
+			end -- 1620
+		end -- 1613
+	end) -- 1413
+end -- 1401
+do -- 1626
+	local MaxWidth <const> = 960 -- 1627
+	local checkIdle -- 1632
+	if (function() -- 1632
+		local _val_0 = App.platform -- 1632
+		return not ("Web" == _val_0 or "Emscripten" == _val_0) -- 1632
+	end)() then -- 1632
+		local lastInput, lastPos, lastScroll = 0, nil, nil -- 1633
+		checkIdle = function() -- 1634
+			local now = App.runningTime -- 1635
+			local pos, scroll = ImGui.GetMousePos(), ImGui.GetScrollY() -- 1636
+			local pending = AuthSession.getPending() -- 1637
+			if pos ~= lastPos or scroll ~= lastScroll or ImGui.IsAnyItemActive() or ImGui.IsMouseDown(0) or ImGui.IsMouseDown(1) or ImGui.IsMouseDown(2) or showStats or showConsole or building or testingThread or (pending and os.time() < pending.expiresAt) then -- 1638
+				lastInput = now -- 1642
+			end -- 1638
+			lastPos, lastScroll = pos, scroll -- 1643
+			if now - lastInput >= 3 and isInEntry and not mobileMode then -- 1644
+				return emit("AppWebIDEIdle") -- 1645
+			end -- 1644
+		end -- 1634
+	end -- 1632
+	local toolOpen = false -- 1647
+	local filterText = nil -- 1648
+	allEntries.anyEntryMatched = false -- 1649
+	allEntries.match = function(name) -- 1650
+		local res = not filterText or name:lower():match(filterText) -- 1651
+		if res then -- 1652
+			allEntries.anyEntryMatched = true -- 1652
+		end -- 1652
+		return res -- 1653
+	end -- 1650
+	allEntries.thinSep = function() -- 1655
+		return ImGui.PushStyleVar("SeparatorTextBorderSize", 1, function() -- 1655
+			return ImGui.SeparatorText("") -- 1655
+		end) -- 1655
+	end -- 1655
+	entryWindow = threadLoop(function() -- 1657
+		local Begin, Button, Columns = ImGui.Begin, ImGui.Button, ImGui.Columns -- 1658
+		local Dummy, GetColumnWidth, Image = ImGui.Dummy, ImGui.GetColumnWidth, ImGui.Image -- 1659
+		local InputText, NextColumn, PushID = ImGui.InputText, ImGui.NextColumn, ImGui.PushID -- 1660
+		local PushStyleColor, PushStyleVar, SameLine = ImGui.PushStyleColor, ImGui.PushStyleVar, ImGui.SameLine -- 1661
+		local ScrollWhenDraggingOnVoid, Separator = ImGui.ScrollWhenDraggingOnVoid, ImGui.Separator -- 1662
+		local SetNextItemOpen, SetNextItemWidth, SetNextWindowBgAlpha = ImGui.SetNextItemOpen, ImGui.SetNextItemWidth, ImGui.SetNextWindowBgAlpha -- 1663
+		local SetNextWindowPos, SetNextWindowSize, Text = ImGui.SetNextWindowPos, ImGui.SetNextWindowSize, ImGui.Text -- 1664
+		local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode -- 1665
+		local connected = syncWebIDEControl() -- 1666
+		if not connected and not mobileMode and isInEntry and not testingThread then -- 1668
+			if not allEntries.pendingPackagePath then -- 1669
+				local path = App:takeReceivedFile() -- 1670
+				if path ~= "" then -- 1671
+					allEntries.pendingPackagePath = path -- 1671
+				end -- 1671
+			end -- 1669
+			if allEntries.pendingPackagePath then -- 1672
+				allEntries.mobileControl.pendingUIMode = true -- 1672
 			end -- 1672
-			return -- 1673
-		end -- 1665
-		if App.fpsLimited ~= config.fpsLimited then -- 1674
-			config.fpsLimited = App.fpsLimited -- 1675
+		end -- 1668
+		if (allEntries.mobileControl.pendingUIMode ~= nil) then -- 1674
+			local nextMode = allEntries.mobileControl.pendingUIMode -- 1675
+			allEntries.mobileControl.pendingUIMode = nil -- 1676
+			applyUIMode(nextMode) -- 1677
 		end -- 1674
-		if App.targetFPS ~= config.targetFPS then -- 1676
-			config.targetFPS = App.targetFPS -- 1677
-		end -- 1676
-		if View.vsync ~= config.vsync then -- 1678
-			config.vsync = View.vsync -- 1679
+		if mobileMode and not connected then -- 1678
+			if allEntries.importReveal and feedHost and feedHost.visible then -- 1679
+				local _list_0 = getMobileFeedEntries() -- 1680
+				for _index_0 = 1, #_list_0 do -- 1680
+					local entry = _list_0[_index_0] -- 1680
+					if entry.fileName == allEntries.importFocusedFile then -- 1681
+						feedHost:emit("RestoreFeedEntry", entry) -- 1682
+						allEntries.importReveal = false -- 1683
+						break -- 1684
+					end -- 1681
+				end -- 1680
+			end -- 1679
+			if isInEntry and not feedHost then -- 1685
+				applyUIMode(true) -- 1685
+			end -- 1685
+			return -- 1686
 		end -- 1678
-		if Director.scheduler.fixedFPS ~= config.fixedFPS then -- 1680
-			config.fixedFPS = Director.scheduler.fixedFPS -- 1681
-		end -- 1680
-		if Director.profilerSending ~= config.webProfiler then -- 1682
-			config.webProfiler = Director.profilerSending -- 1683
-		end -- 1682
-		if urlClicked then -- 1684
-			local _, result = coroutine.resume(urlClicked) -- 1685
-			if result then -- 1686
-				coroutine.close(urlClicked) -- 1687
-				urlClicked = nil -- 1688
-			end -- 1686
-		end -- 1684
-		if not isInEntry then -- 1689
-			return -- 1689
+		if App.fpsLimited ~= config.fpsLimited then -- 1687
+			config.fpsLimited = App.fpsLimited -- 1688
+		end -- 1687
+		if App.targetFPS ~= config.targetFPS then -- 1689
+			config.targetFPS = App.targetFPS -- 1690
 		end -- 1689
-		local zh = useChinese -- 1690
-		local themeColor = App.themeColor -- 1691
-		if connected then -- 1692
-			if checkIdle then -- 1693
-				emit("AppWebIDEIdle") -- 1693
-			end -- 1693
-			local width, height -- 1694
-			do -- 1694
-				local _obj_0 = App.visualSize -- 1694
-				width, height = _obj_0.width, _obj_0.height -- 1694
-			end -- 1694
-			SetNextWindowBgAlpha(0.5) -- 1695
-			SetNextWindowPos(Vec2(width / 2, height / 2), "Always", Vec2(0.5, 0.5)) -- 1696
-			Begin("Web IDE Connected", displayWindowFlags, function() -- 1697
-				Separator() -- 1698
-				TextColored(themeColor, tostring(zh and 'Web IDE 已连接 ……' or 'Web IDE connected ...')) -- 1699
-				if iconTex then -- 1700
-					Image(icon, Vec2(24, 24)) -- 1701
-					SameLine() -- 1702
-				end -- 1700
-				local slogon = zh and 'Dora 启动！' or 'Dora Start!' -- 1703
-				TextColored(descColor, slogon) -- 1704
-				return Separator() -- 1705
-			end) -- 1697
-			return -- 1706
-		end -- 1692
-		if not showEntry then -- 1707
-			return -- 1707
-		end -- 1707
-		local fullWidth, height -- 1708
-		do -- 1708
-			local _obj_0 = App.visualSize -- 1708
-			fullWidth, height = _obj_0.width, _obj_0.height -- 1708
-		end -- 1708
-		local width = math.min(MaxWidth, fullWidth) -- 1709
-		local paddingX = math.max(10, fullWidth / 2 - width / 2 - 10) -- 1710
-		local maxColumns = math.max(math.floor(width / 200), 1) -- 1711
-		SetNextWindowPos(Vec2.zero) -- 1712
-		SetNextWindowBgAlpha(0) -- 1713
-		SetNextWindowSize(Vec2(fullWidth, 51)) -- 1714
-		do -- 1715
-			PushStyleVar("WindowPadding", Vec2(10, 0), function() -- 1716
-				return Begin("Dora Dev", windowFlags, function() -- 1717
-					Dummy(Vec2(fullWidth - 20, 0)) -- 1718
-					TextColored(themeColor, "Dora SSR " .. tostring(zh and '开发' or 'Dev')) -- 1719
-					SameLine() -- 1720
-					if Button(zh and "Go 模式" or "Go Mode") then -- 1721
-						setUIMode("mobile") -- 1722
-					end -- 1721
-					if fullWidth >= 540 then -- 1723
-						SameLine() -- 1724
-						Dummy(Vec2(fullWidth - 540, 0)) -- 1725
-						SameLine() -- 1726
-						SetNextItemWidth(zh and -95 or -140) -- 1727
-						if InputText(zh and '筛选' or 'Filter', filterBuf, { -- 1728
-							"AutoSelectAll" -- 1728
-						}) then -- 1728
-							config.filter = filterBuf.text -- 1729
-							allEntries.importFocusedFile = nil -- 1730
-							allEntries.importReveal = false -- 1731
-						end -- 1728
-						SameLine() -- 1732
-						if Button(zh and '下载' or 'Download') then -- 1733
-							ImGui.OpenPopup("project-download") -- 1733
-						end -- 1733
-						ImGui.BeginPopup("project-download", function() -- 1734
-							if ImGui.Selectable(zh and "从 Git 仓库导入…" or "Import Git repository…") then -- 1735
-								emit("RepositoryImport", nil) -- 1736
-							end -- 1735
-							if ImGui.Selectable(zh and "浏览资源目录…" or "Browse resource catalog…") then -- 1737
-								allClear() -- 1738
-								return enterDemoEntry({ -- 1740
-									entryName = "ResourceDownloader", -- 1740
-									fileName = Path(Content.assetPath, "Script", "Tools", "ResourceDownloader") -- 1741
-								}) -- 1739
-							end -- 1737
-						end) -- 1734
-					end -- 1723
-					return Separator() -- 1742
-				end) -- 1717
-			end) -- 1716
-		end -- 1715
-		allEntries.anyEntryMatched = false -- 1744
-		SetNextWindowPos(Vec2(0, 50)) -- 1745
-		SetNextWindowSize(Vec2(fullWidth, height - 100)) -- 1746
-		local scrollbarSize <const> = 25 -- 1748
-		ImGui.SetNextWindowContentSize(Vec2(math.max(1, fullWidth - paddingX * 2 - scrollbarSize), 0)) -- 1749
-		do -- 1750
-			return PushStyleColor("WindowBg", transparant, function() -- 1751
-				return PushStyleVar("WindowPadding", Vec2(paddingX, 10), function() -- 1752
-					return PushStyleVar("ScrollbarSize", scrollbarSize, function() -- 1753
-						return PushStyleVar("Alpha", 1, function() -- 1754
-							return Begin("Content", windowFlags, function() -- 1755
-								local DemoViewWidth <const> = 220 -- 1756
-								filterText = filterBuf.text:match("[^%%%.%[]+") -- 1757
-								if filterText then -- 1758
-									filterText = filterText:lower() -- 1758
-								end -- 1758
-								if App.platform == "Emscripten" then -- 1759
-									Dora.globals.webProjects.draw(zh, themeColor) -- 1760
-									allEntries.anyEntryMatched = true -- 1761
-								end -- 1759
-								if #gamesInDev > 0 then -- 1762
-									local columns = math.max(math.floor(width / DemoViewWidth), 1) -- 1763
-									Columns(columns, false) -- 1764
-									local realViewWidth = GetColumnWidth() - 50 -- 1765
-									for _index_0 = 1, #gamesInDev do -- 1766
-										local game = gamesInDev[_index_0] -- 1766
-										local gameName, fileName, examples, tests, bannerFile, bannerTex = game.entryName, game.fileName, game.examples, game.tests, game.bannerFile, game.bannerTex -- 1767
-										local displayName = getEntryTitle(game) -- 1775
-										if allEntries.match(displayName) or allEntries.importFocusedFile == fileName then -- 1776
-											allEntries.anyEntryMatched = true -- 1777
-											TextColored(themeColor, zh and "项目：" or "Project:") -- 1778
-											SameLine() -- 1779
-											if allEntries.importFocusedFile == fileName then -- 1780
-												PushStyleColor("Text", themeColor, function() -- 1781
-													return TextWrapped(displayName) -- 1781
-												end) -- 1781
-											else -- 1783
-												TextWrapped(displayName) -- 1783
-											end -- 1780
-											if allEntries.importFocusedFile == fileName and allEntries.importReveal then -- 1784
-												ImGui.SetScrollHereY(0.5) -- 1785
-												allEntries.importReveal = false -- 1786
-											end -- 1784
-											if columns > 1 then -- 1787
-												if bannerFile and bannerTex then -- 1788
-													local texWidth, texHeight = bannerTex.width, bannerTex.height -- 1789
-													local displayWidth <const> = realViewWidth -- 1790
-													texHeight = displayWidth * texHeight / texWidth -- 1791
-													texWidth = displayWidth -- 1792
-													Dummy(Vec2.zero) -- 1793
-													SameLine() -- 1794
-													Image(bannerFile, Vec2(texWidth + 10, texHeight)) -- 1795
-												end -- 1788
-											else -- 1797
-												if bannerFile and bannerTex then -- 1797
-													local texWidth, texHeight = bannerTex.width, bannerTex.height -- 1798
-													local displayWidth = (fullWidth / 2 - paddingX) * 2 - 35 -- 1799
-													local sizing = 0.8 -- 1800
-													texHeight = displayWidth * sizing * texHeight / texWidth -- 1801
-													texWidth = displayWidth * sizing -- 1802
-													if texWidth > 500 then -- 1803
-														sizing = 0.6 -- 1804
-														texHeight = displayWidth * sizing * texHeight / texWidth -- 1805
-														texWidth = displayWidth * sizing -- 1806
-													end -- 1803
-													local padding = displayWidth * (1 - sizing) / 2 - 10 -- 1807
-													Dummy(Vec2(padding, 0)) -- 1808
-													SameLine() -- 1809
-													Image(bannerFile, Vec2(texWidth, texHeight)) -- 1810
-												end -- 1797
-											end -- 1787
-											if game.needsBuild then -- 1811
-												ImGui.TextDisabled(zh and "请先在 IDE 中编译项目" or "Build in the IDE first") -- 1812
-											elseif Button(tostring(zh and "开始测试" or "Game Test") .. "##" .. tostring(fileName), Vec2(-1, 40)) then -- 1813
-												enterDemoEntry(game) -- 1814
-											end -- 1811
-											if #tests == 0 and #examples == 0 then -- 1815
-												allEntries.thinSep() -- 1816
-											end -- 1815
-											NextColumn() -- 1817
-										end -- 1776
-										local showSep = false -- 1818
-										if #examples > 0 then -- 1819
-											local showExample = false -- 1820
-											for _index_1 = 1, #examples do -- 1821
-												local _des_0 = examples[_index_1] -- 1821
-												local entryName = _des_0.entryName -- 1821
-												if allEntries.match(entryName) then -- 1822
-													showExample = true -- 1822
-													break -- 1822
-												end -- 1822
-											end -- 1821
-											if showExample then -- 1823
-												showSep = true -- 1824
-												Columns(1, false) -- 1825
-												TextColored(themeColor, zh and "示例：" or "Example:") -- 1826
-												SameLine() -- 1827
-												local opened -- 1828
-												if (filterText ~= nil) then -- 1828
-													opened = showExample -- 1828
-												else -- 1828
-													opened = false -- 1828
-												end -- 1828
-												if game.exampleOpen == nil then -- 1829
-													game.exampleOpen = opened -- 1829
-												end -- 1829
-												SetNextItemOpen(game.exampleOpen) -- 1830
-												TreeNode(tostring(gameName) .. "##example-" .. tostring(fileName), function() -- 1831
-													return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1832
-														Columns(maxColumns, false) -- 1833
-														for _index_1 = 1, #examples do -- 1834
-															local example = examples[_index_1] -- 1834
-															local entryName = example.entryName -- 1835
-															if not allEntries.match(entryName) then -- 1836
-																goto _continue_0 -- 1836
-															end -- 1836
-															PushID(tostring(gameName) .. " " .. tostring(entryName) .. " example", function() -- 1837
-																if Button(entryName, Vec2(-1, 40)) then -- 1838
-																	enterDemoEntry(example) -- 1839
-																end -- 1838
-																return NextColumn() -- 1840
-															end) -- 1837
-															opened = true -- 1841
-															::_continue_0:: -- 1835
-														end -- 1834
-													end) -- 1832
-												end) -- 1831
-												game.exampleOpen = opened -- 1842
-											end -- 1823
-										end -- 1819
-										if #tests > 0 then -- 1843
-											local showTest = false -- 1844
-											for _index_1 = 1, #tests do -- 1845
-												local _des_0 = tests[_index_1] -- 1845
-												local entryName = _des_0.entryName -- 1845
-												if allEntries.match(entryName) then -- 1846
-													showTest = true -- 1846
-													break -- 1846
-												end -- 1846
-											end -- 1845
-											if showTest then -- 1847
-												showSep = true -- 1848
-												Columns(1, false) -- 1849
-												TextColored(themeColor, zh and "测试：" or "Test:") -- 1850
-												SameLine() -- 1851
-												local opened -- 1852
-												if (filterText ~= nil) then -- 1852
-													opened = showTest -- 1852
-												else -- 1852
-													opened = false -- 1852
-												end -- 1852
-												if game.testOpen == nil then -- 1853
-													game.testOpen = opened -- 1853
-												end -- 1853
-												SetNextItemOpen(game.testOpen) -- 1854
-												TreeNode(tostring(gameName) .. "##test-" .. tostring(fileName), function() -- 1855
-													return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1856
-														Columns(maxColumns, false) -- 1857
-														for _index_1 = 1, #tests do -- 1858
-															local test = tests[_index_1] -- 1858
-															local entryName = test.entryName -- 1859
-															if not allEntries.match(entryName) then -- 1860
-																goto _continue_0 -- 1860
-															end -- 1860
-															PushID(tostring(gameName) .. " " .. tostring(entryName) .. " test", function() -- 1861
-																if Button(entryName, Vec2(-1, 40)) then -- 1862
-																	enterDemoEntry(test) -- 1863
-																end -- 1862
-																return NextColumn() -- 1864
-															end) -- 1861
-															opened = true -- 1865
-															::_continue_0:: -- 1859
-														end -- 1858
-													end) -- 1856
-												end) -- 1855
-												game.testOpen = opened -- 1866
-											end -- 1847
-										end -- 1843
-										if showSep then -- 1867
-											Columns(1, false) -- 1868
-											allEntries.thinSep() -- 1869
-											Columns(columns, false) -- 1870
-										end -- 1867
-									end -- 1766
-								end -- 1762
-								if #doraTools > 0 then -- 1871
-									local showTool = false -- 1872
-									for _index_0 = 1, #doraTools do -- 1873
-										local tool = doraTools[_index_0] -- 1873
-										local displayName = getEntryTitle(tool) -- 1874
-										if allEntries.match(displayName) then -- 1875
-											showTool = true -- 1875
-											break -- 1875
-										end -- 1875
-									end -- 1873
-									if not showTool then -- 1876
-										goto endEntry -- 1876
-									end -- 1876
-									Columns(1, false) -- 1877
-									TextColored(themeColor, "Dora SSR:") -- 1878
-									SameLine() -- 1879
-									Text(zh and "开发支持" or "Development Support") -- 1880
-									Separator() -- 1881
-									if #doraTools > 0 then -- 1882
-										local opened -- 1883
-										if (filterText ~= nil) then -- 1883
-											opened = showTool -- 1883
-										else -- 1883
-											opened = false -- 1883
-										end -- 1883
-										SetNextItemOpen(toolOpen) -- 1884
-										TreeNode(zh and "引擎工具" or "Engine Tools", function() -- 1885
-											return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1886
-												Columns(maxColumns, false) -- 1887
-												for _index_0 = 1, #doraTools do -- 1888
-													local tool = doraTools[_index_0] -- 1888
-													local displayName = getEntryTitle(tool) -- 1889
-													if not allEntries.match(displayName) then -- 1890
-														goto _continue_0 -- 1890
-													end -- 1890
-													if Button(displayName, Vec2(-1, 40)) then -- 1891
-														enterDemoEntry(tool) -- 1892
-													end -- 1891
-													NextColumn() -- 1893
-													::_continue_0:: -- 1889
-												end -- 1888
-												Columns(1, false) -- 1894
-												opened = true -- 1895
-											end) -- 1886
-										end) -- 1885
-										toolOpen = opened -- 1896
-									end -- 1882
-								end -- 1871
-								::endEntry:: -- 1897
-								if not allEntries.anyEntryMatched then -- 1898
-									SetNextWindowBgAlpha(0) -- 1899
-									SetNextWindowPos(Vec2(fullWidth / 2, height / 2), "Always", Vec2(0.5, 0.5)) -- 1900
-									Begin("Entries Not Found", displayWindowFlags, function() -- 1901
-										Separator() -- 1902
-										TextColored(themeColor, zh and "多萝：" or "Dora:") -- 1903
-										TextColored(descColor, zh and '别担心，改变一些咒语，我们会找到新的冒险～' or 'Don\'t worry, more magic words and we\'ll find a new adventure!') -- 1904
-										return Separator() -- 1905
-									end) -- 1901
-								end -- 1898
-								Columns(1, false) -- 1906
-								Dummy(Vec2(100, 80)) -- 1907
-								ScrollWhenDraggingOnVoid() -- 1908
-								if checkIdle then -- 1909
-									return checkIdle() -- 1909
-								end -- 1909
-							end) -- 1755
-						end) -- 1754
-					end) -- 1753
-				end) -- 1752
-			end) -- 1751
-		end -- 1750
-	end) -- 1644
-end -- 1613
-if not (App.platform == "Emscripten") then -- 1914
-	local sceneModuleCache = moduleCache -- 1915
-	moduleCache = { } -- 1916
-	webStatus = oldRequire("Script.Dev.WebServer") -- 1917
-	moduleCache = sceneModuleCache -- 1918
-	if (App.platform == "Windows" or App.platform == "macOS") and App.webIDEEnabled then -- 1919
-		thread(function() -- 1920
-			wait(function() -- 1921
-				return webStatus.url ~= nil or not App.webIDEEnabled -- 1921
-			end) -- 1921
-			if App.webIDEEnabled then -- 1922
-				return emit("AppWebView", "/ide/show", true) -- 1922
-			end -- 1922
-		end) -- 1920
-	end -- 1919
-end -- 1914
-local _anon_func_6 = function(saved) -- 1945
-	local _val_0 = saved.kind -- 1945
-	return "local" == _val_0 or "discover" == _val_0 -- 1945
-end -- 1945
-local _anon_func_7 = function(saved) -- 1949
-	local _val_0 = saved.activeTab -- 1949
-	return "local" == _val_0 or "discover" == _val_0 -- 1949
-end -- 1949
-local _anon_func_8 = function(webStatus) -- 2147
-	if webStatus ~= nil then -- 2147
-		return webStatus.url -- 2147
-	end -- 2147
-	return nil -- 2147
-end -- 2147
-startMobileUI = function() -- 1924
-	local mobileFeed = oldRequire("Script.Dev.Mobile.Feed") -- 1925
-	local mobileCatalog = oldRequire("Script.Dev.Mobile.MobileCatalog") -- 1926
-	local projectCreate = oldRequire("Script.Dev.Mobile.ProjectCreate") -- 1927
-	local getMobileFeedResources -- 1928
-	do -- 1928
-		local _obj_0 = require("Script.Tools.ResourceDownloader.Catalog") -- 1928
-		getMobileFeedResources = _obj_0.getMobileFeedResources -- 1928
-	end -- 1928
-	local loadCachedCatalog -- 1929
-	do -- 1929
-		local _obj_0 = require("Script.Tools.ResourceDownloader.CatalogSync") -- 1929
-		loadCachedCatalog = _obj_0.loadCachedCatalog -- 1929
-	end -- 1929
-	local getResourceInstallPath, getInstalledCatalogResource -- 1930
-	do -- 1930
-		local _obj_0 = require("Script.Tools.ResourceDownloader.GitInstaller") -- 1930
-		getResourceInstallPath, getInstalledCatalogResource = _obj_0.getResourceInstallPath, _obj_0.getInstalledCatalogResource -- 1930
-	end -- 1930
-	local lifecycle = oldRequire("Script.Dev.Mobile.Lifecycle") -- 1931
-	local playOverlay = oldRequire("Script.Dev.Mobile.PlayOverlay") -- 1932
-	local feedOptions = nil -- 1933
-	local mobileLaunchErrors = { } -- 1934
-	local withMobileLaunchErrors -- 1935
-	withMobileLaunchErrors = function(items) -- 1935
-		for _index_0 = 1, #items do -- 1936
-			local item = items[_index_0] -- 1936
-			item.launchError = mobileLaunchErrors[item.id] -- 1937
-		end -- 1936
-		return items -- 1938
-	end -- 1935
-	local rememberedMobileFeedData = config.mobileFeedCurrentCard -- 1939
-	local loadRememberedMobileFeedState -- 1940
-	loadRememberedMobileFeedState = function() -- 1940
-		local raw = rememberedMobileFeedData -- 1941
-		if not (type(raw) == "string" and raw ~= "") then -- 1942
-			return -- 1942
-		end -- 1942
-		local ok, saved = pcall(json.decode, raw) -- 1943
-		if not (ok and type(saved) == "table") then -- 1944
-			return -- 1944
-		end -- 1944
-		if type(saved.id) == "string" and _anon_func_6(saved) then -- 1945
-			local state = { -- 1946
-				activeTab = saved.kind -- 1946
-			} -- 1946
-			state[saved.kind] = saved -- 1947
-			return state -- 1948
-		end -- 1945
-		local state = { -- 1949
-			activeTab = _anon_func_7(saved) and saved.activeTab or "local" -- 1949
-		} -- 1949
-		local _list_0 = { -- 1950
-			"local", -- 1950
-			"discover" -- 1950
-		} -- 1950
-		for _index_0 = 1, #_list_0 do -- 1950
-			local kind = _list_0[_index_0] -- 1950
-			local entry = saved[kind] -- 1951
-			if type(entry) == "table" and type(entry.id) == "string" and entry.kind == kind then -- 1952
-				state[kind] = entry -- 1952
-			end -- 1952
-		end -- 1950
-		return state -- 1953
-	end -- 1940
-	local rememberedMobileFeedState = loadRememberedMobileFeedState() or { -- 1954
-		activeTab = "local" -- 1954
-	} -- 1954
-	local rememberMobileFeedEntry -- 1955
-	rememberMobileFeedEntry = function(entry) -- 1955
-		rememberedMobileFeedState.activeTab = entry.kind -- 1956
-		rememberedMobileFeedState[entry.kind] = { -- 1958
-			id = entry.id, -- 1958
-			kind = entry.kind, -- 1959
-			workDir = entry.workDir, -- 1960
-			fileName = entry.fileName -- 1961
-		} -- 1957
-		rememberedMobileFeedData = json.encode(rememberedMobileFeedState) -- 1963
-		rawset(config, getmetatable(config).mobileFeedCurrentCard, rememberedMobileFeedData) -- 1964
-		local data = rememberedMobileFeedData -- 1965
-		return thread(function() -- 1966
-			return DB:execAsync("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileFeedCurrentCard', NULL, ?, NULL)", { -- 1966
-				{ -- 1966
-					data -- 1966
-				} -- 1966
-			}) -- 1966
-		end) -- 1966
-	end -- 1955
-	local restartMobileFeed -- 1967
-	restartMobileFeed = function(entry) -- 1967
-		if feedHost then -- 1968
-			feedHost:removeFromParent(true) -- 1968
-		end -- 1968
-		feedOptions.initialEntry = entry or rememberedMobileFeedState[rememberedMobileFeedState.activeTab] -- 1969
-		local initialEntries = { } -- 1970
-		initialEntries["local"] = rememberedMobileFeedState["local"] -- 1971
-		initialEntries["discover"] = rememberedMobileFeedState["discover"] -- 1972
-		feedOptions.initialEntries = initialEntries -- 1973
-		feedHost = trackMobileHost(mobileFeed.startMobileFeed(feedOptions)) -- 1974
-	end -- 1967
-	local startMobilePlay -- 1975
-	startMobilePlay = function(entry, resumeRemix) -- 1975
-		if resumeRemix == nil then -- 1975
-			resumeRemix = false -- 1975
-		end -- 1975
-		if HttpServer.wsConnectionCount > 0 then -- 1976
-			return -- 1976
-		end -- 1976
-		if entry.needsBuild and not Director:findProjectEntry(entry.launchDir or entry.workDir) then -- 1977
-			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing." -- 1978
-			if resumeRemix and remixHost and remixHost.parent then -- 1979
-				remixHost.visible = true -- 1980
-				remixHost:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 1981
-			else -- 1983
-				restartMobileFeed(entry) -- 1983
-			end -- 1979
-			return -- 1984
-		end -- 1977
-		local originFeed = feedHost -- 1985
-		local originRemix = resumeRemix and remixHost or nil -- 1986
-		if originRemix then -- 1987
-			originRemix.visible = false -- 1988
-		else -- 1990
-			if remixHost then -- 1990
-				remixHost:removeFromParent(true) -- 1990
-			end -- 1990
-			remixHost = nil -- 1991
-		end -- 1987
-		mobileLaunchErrors[entry.id] = nil -- 1992
-		entry.launchError = nil -- 1993
-		local playActive = true -- 1994
-		local playHost = nil -- 1995
-		local restoreMobileFeed -- 1996
-		restoreMobileFeed = function() -- 1996
-			if not playActive then -- 1997
-				return -- 1997
-			end -- 1997
-			playActive = false -- 1998
-			if playHost and playHost.parent then -- 2000
-				playHost:removeFromParent(true) -- 2000
-			end -- 2000
-			playHost = nil -- 2001
-			if not isInEntry then -- 2002
-				allClear() -- 2002
-			end -- 2002
-			isInEntry = true -- 2003
-			currentEntry = nil -- 2004
-			if originRemix and originRemix.parent and mobileMode then -- 2005
-				originRemix.visible = true -- 2006
-				return originRemix:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 2007
-			else -- 2009
-				return restartMobileFeed(entry) -- 2009
-			end -- 2005
-		end -- 1996
-		playHost = trackMobileHost(playOverlay.startMobilePlayOverlay({ -- 2011
-			onExit = function() -- 2011
-				return restoreMobileFeed() -- 2011
-			end, -- 2011
-			onRuntimeError = function() -- 2012
-				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again." -- 2013
-				return restoreMobileFeed() -- 2014
-			end -- 2012
-		})) -- 2010
-		return thread(function() -- 2016
-			local launchEntry -- 2020
-			if entry.projectKind then -- 2020
-				launchEntry = { -- 2021
-					fileName = entry.fileName, -- 2021
-					workDir = entry.launchDir, -- 2021
-					projectKind = entry.projectKind, -- 2021
-					needsBuild = entry.needsBuild -- 2021
-				} -- 2021
-			else -- 2023
-				launchEntry = lifecycle.resolveMobileLaunchEntry(entry) -- 2023
-			end -- 2020
-			local runId = allEntries.runId + 1 -- 2024
-			local success, err = enterEntryAsync(launchEntry) -- 2025
-			if not playActive then -- 2026
-				return -- 2026
-			end -- 2026
-			if success and not err then -- 2027
-				local transition = oldRequire("Script.Dev.RunTransition") -- 2028
-				success, err = transition.waitForFrameAsync({ -- 2029
-					getCurrentEntryStatus = getCurrentEntryStatus -- 2029
-				}, runId) -- 2029
-			end -- 2027
-			if not playActive then -- 2030
-				return -- 2030
-			end -- 2030
-			if success and not err then -- 2031
-				if originFeed and originFeed.parent then -- 2032
-					originFeed.visible = false -- 2032
-				end -- 2032
-				return -- 2033
-			end -- 2031
-			mobileLaunchErrors[entry.id] = err or (useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again.") -- 2034
-			return restoreMobileFeed() -- 2035
-		end) -- 2016
-	end -- 1975
-	feedOptions = { -- 2037
-		takeReceivedFile = function() -- 2037
-			if allEntries.pendingPackagePath then -- 2038
-				local path = allEntries.pendingPackagePath -- 2039
-				allEntries.pendingPackagePath = nil -- 2040
-				return path -- 2041
-			end -- 2038
-			return App:takeReceivedFile() -- 2042
-		end, -- 2037
-		onSwitchMode = function() -- 2043
-			if HttpServer.wsConnectionCount == 0 then -- 2043
-				allEntries.mobileControl.pendingUIMode = false -- 2043
+		if View.vsync ~= config.vsync then -- 1691
+			config.vsync = View.vsync -- 1692
+		end -- 1691
+		if Director.scheduler.fixedFPS ~= config.fixedFPS then -- 1693
+			config.fixedFPS = Director.scheduler.fixedFPS -- 1694
+		end -- 1693
+		if Director.profilerSending ~= config.webProfiler then -- 1695
+			config.webProfiler = Director.profilerSending -- 1696
+		end -- 1695
+		if urlClicked then -- 1697
+			local _, result = coroutine.resume(urlClicked) -- 1698
+			if result then -- 1699
+				coroutine.close(urlClicked) -- 1700
+				urlClicked = nil -- 1701
+			end -- 1699
+		end -- 1697
+		if not isInEntry then -- 1702
+			return -- 1702
+		end -- 1702
+		local zh = useChinese -- 1703
+		local themeColor = App.themeColor -- 1704
+		if connected then -- 1705
+			if checkIdle then -- 1706
+				emit("AppWebIDEIdle") -- 1706
+			end -- 1706
+			local width, height -- 1707
+			do -- 1707
+				local _obj_0 = App.visualSize -- 1707
+				width, height = _obj_0.width, _obj_0.height -- 1707
+			end -- 1707
+			SetNextWindowBgAlpha(0.5) -- 1708
+			SetNextWindowPos(Vec2(width / 2, height / 2), "Always", Vec2(0.5, 0.5)) -- 1709
+			Begin("Web IDE Connected", displayWindowFlags, function() -- 1710
+				Separator() -- 1711
+				TextColored(themeColor, tostring(zh and 'Web IDE 已连接 ……' or 'Web IDE connected ...')) -- 1712
+				if iconTex then -- 1713
+					Image(icon, Vec2(24, 24)) -- 1714
+					SameLine() -- 1715
+				end -- 1713
+				local slogon = zh and 'Dora 启动！' or 'Dora Start!' -- 1716
+				TextColored(descColor, slogon) -- 1717
+				return Separator() -- 1718
+			end) -- 1710
+			return -- 1719
+		end -- 1705
+		if not showEntry then -- 1720
+			return -- 1720
+		end -- 1720
+		local fullWidth, height -- 1721
+		do -- 1721
+			local _obj_0 = App.visualSize -- 1721
+			fullWidth, height = _obj_0.width, _obj_0.height -- 1721
+		end -- 1721
+		local width = math.min(MaxWidth, fullWidth) -- 1722
+		local paddingX = math.max(10, fullWidth / 2 - width / 2 - 10) -- 1723
+		local maxColumns = math.max(math.floor(width / 200), 1) -- 1724
+		SetNextWindowPos(Vec2.zero) -- 1725
+		SetNextWindowBgAlpha(0) -- 1726
+		SetNextWindowSize(Vec2(fullWidth, 51)) -- 1727
+		do -- 1728
+			PushStyleVar("WindowPadding", Vec2(10, 0), function() -- 1729
+				return Begin("Dora Dev", windowFlags, function() -- 1730
+					Dummy(Vec2(fullWidth - 20, 0)) -- 1731
+					TextColored(themeColor, "Dora SSR " .. tostring(zh and '开发' or 'Dev')) -- 1732
+					SameLine() -- 1733
+					if Button(zh and "Go 模式" or "Go Mode") then -- 1734
+						setUIMode("mobile") -- 1735
+					end -- 1734
+					if fullWidth >= 540 then -- 1736
+						SameLine() -- 1737
+						Dummy(Vec2(fullWidth - 540, 0)) -- 1738
+						SameLine() -- 1739
+						SetNextItemWidth(zh and -95 or -140) -- 1740
+						if InputText(zh and '筛选' or 'Filter', filterBuf, { -- 1741
+							"AutoSelectAll" -- 1741
+						}) then -- 1741
+							config.filter = filterBuf.text -- 1742
+							allEntries.importFocusedFile = nil -- 1743
+							allEntries.importReveal = false -- 1744
+						end -- 1741
+						SameLine() -- 1745
+						if Button(zh and '下载' or 'Download') then -- 1746
+							ImGui.OpenPopup("project-download") -- 1746
+						end -- 1746
+						ImGui.BeginPopup("project-download", function() -- 1747
+							if ImGui.Selectable(zh and "从 Git 仓库导入…" or "Import Git repository…") then -- 1748
+								emit("RepositoryImport", nil) -- 1749
+							end -- 1748
+							if ImGui.Selectable(zh and "浏览资源目录…" or "Browse resource catalog…") then -- 1750
+								allClear() -- 1751
+								return enterDemoEntry({ -- 1753
+									entryName = "ResourceDownloader", -- 1753
+									fileName = Path(Content.assetPath, "Script", "Tools", "ResourceDownloader") -- 1754
+								}) -- 1752
+							end -- 1750
+						end) -- 1747
+					end -- 1736
+					return Separator() -- 1755
+				end) -- 1730
+			end) -- 1729
+		end -- 1728
+		allEntries.anyEntryMatched = false -- 1757
+		SetNextWindowPos(Vec2(0, 50)) -- 1758
+		SetNextWindowSize(Vec2(fullWidth, height - 100)) -- 1759
+		local scrollbarSize <const> = 25 -- 1761
+		ImGui.SetNextWindowContentSize(Vec2(math.max(1, fullWidth - paddingX * 2 - scrollbarSize), 0)) -- 1762
+		do -- 1763
+			return PushStyleColor("WindowBg", transparant, function() -- 1764
+				return PushStyleVar("WindowPadding", Vec2(paddingX, 10), function() -- 1765
+					return PushStyleVar("ScrollbarSize", scrollbarSize, function() -- 1766
+						return PushStyleVar("Alpha", 1, function() -- 1767
+							return Begin("Content", windowFlags, function() -- 1768
+								local DemoViewWidth <const> = 220 -- 1769
+								filterText = filterBuf.text:match("[^%%%.%[]+") -- 1770
+								if filterText then -- 1771
+									filterText = filterText:lower() -- 1771
+								end -- 1771
+								if App.platform == "Emscripten" then -- 1772
+									Dora.globals.webProjects.draw(zh, themeColor) -- 1773
+									allEntries.anyEntryMatched = true -- 1774
+								end -- 1772
+								if #gamesInDev > 0 then -- 1775
+									local columns = math.max(math.floor(width / DemoViewWidth), 1) -- 1776
+									Columns(columns, false) -- 1777
+									local realViewWidth = GetColumnWidth() - 50 -- 1778
+									for _index_0 = 1, #gamesInDev do -- 1779
+										local game = gamesInDev[_index_0] -- 1779
+										local gameName, fileName, examples, tests, bannerFile, bannerTex = game.entryName, game.fileName, game.examples, game.tests, game.bannerFile, game.bannerTex -- 1780
+										local displayName = getEntryTitle(game) -- 1788
+										if allEntries.match(displayName) or allEntries.importFocusedFile == fileName then -- 1789
+											allEntries.anyEntryMatched = true -- 1790
+											TextColored(themeColor, zh and "项目：" or "Project:") -- 1791
+											SameLine() -- 1792
+											if allEntries.importFocusedFile == fileName then -- 1793
+												PushStyleColor("Text", themeColor, function() -- 1794
+													return TextWrapped(displayName) -- 1794
+												end) -- 1794
+											else -- 1796
+												TextWrapped(displayName) -- 1796
+											end -- 1793
+											if allEntries.importFocusedFile == fileName and allEntries.importReveal then -- 1797
+												ImGui.SetScrollHereY(0.5) -- 1798
+												allEntries.importReveal = false -- 1799
+											end -- 1797
+											if columns > 1 then -- 1800
+												if bannerFile and bannerTex then -- 1801
+													local texWidth, texHeight = bannerTex.width, bannerTex.height -- 1802
+													local displayWidth <const> = realViewWidth -- 1803
+													texHeight = displayWidth * texHeight / texWidth -- 1804
+													texWidth = displayWidth -- 1805
+													Dummy(Vec2.zero) -- 1806
+													SameLine() -- 1807
+													Image(bannerFile, Vec2(texWidth + 10, texHeight)) -- 1808
+												end -- 1801
+											else -- 1810
+												if bannerFile and bannerTex then -- 1810
+													local texWidth, texHeight = bannerTex.width, bannerTex.height -- 1811
+													local displayWidth = (fullWidth / 2 - paddingX) * 2 - 35 -- 1812
+													local sizing = 0.8 -- 1813
+													texHeight = displayWidth * sizing * texHeight / texWidth -- 1814
+													texWidth = displayWidth * sizing -- 1815
+													if texWidth > 500 then -- 1816
+														sizing = 0.6 -- 1817
+														texHeight = displayWidth * sizing * texHeight / texWidth -- 1818
+														texWidth = displayWidth * sizing -- 1819
+													end -- 1816
+													local padding = displayWidth * (1 - sizing) / 2 - 10 -- 1820
+													Dummy(Vec2(padding, 0)) -- 1821
+													SameLine() -- 1822
+													Image(bannerFile, Vec2(texWidth, texHeight)) -- 1823
+												end -- 1810
+											end -- 1800
+											if game.needsBuild then -- 1824
+												ImGui.TextDisabled(zh and "请先在 IDE 中编译项目" or "Build in the IDE first") -- 1825
+											elseif Button(tostring(zh and "开始测试" or "Game Test") .. "##" .. tostring(fileName), Vec2(-1, 40)) then -- 1826
+												enterDemoEntry(game) -- 1827
+											end -- 1824
+											if #tests == 0 and #examples == 0 then -- 1828
+												allEntries.thinSep() -- 1829
+											end -- 1828
+											NextColumn() -- 1830
+										end -- 1789
+										local showSep = false -- 1831
+										if #examples > 0 then -- 1832
+											local showExample = false -- 1833
+											for _index_1 = 1, #examples do -- 1834
+												local _des_0 = examples[_index_1] -- 1834
+												local entryName = _des_0.entryName -- 1834
+												if allEntries.match(entryName) then -- 1835
+													showExample = true -- 1835
+													break -- 1835
+												end -- 1835
+											end -- 1834
+											if showExample then -- 1836
+												showSep = true -- 1837
+												Columns(1, false) -- 1838
+												TextColored(themeColor, zh and "示例：" or "Example:") -- 1839
+												SameLine() -- 1840
+												local opened -- 1841
+												if (filterText ~= nil) then -- 1841
+													opened = showExample -- 1841
+												else -- 1841
+													opened = false -- 1841
+												end -- 1841
+												if game.exampleOpen == nil then -- 1842
+													game.exampleOpen = opened -- 1842
+												end -- 1842
+												SetNextItemOpen(game.exampleOpen) -- 1843
+												TreeNode(tostring(gameName) .. "##example-" .. tostring(fileName), function() -- 1844
+													return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1845
+														Columns(maxColumns, false) -- 1846
+														for _index_1 = 1, #examples do -- 1847
+															local example = examples[_index_1] -- 1847
+															local entryName = example.entryName -- 1848
+															if not allEntries.match(entryName) then -- 1849
+																goto _continue_0 -- 1849
+															end -- 1849
+															PushID(tostring(gameName) .. " " .. tostring(entryName) .. " example", function() -- 1850
+																if Button(entryName, Vec2(-1, 40)) then -- 1851
+																	enterDemoEntry(example) -- 1852
+																end -- 1851
+																return NextColumn() -- 1853
+															end) -- 1850
+															opened = true -- 1854
+															::_continue_0:: -- 1848
+														end -- 1847
+													end) -- 1845
+												end) -- 1844
+												game.exampleOpen = opened -- 1855
+											end -- 1836
+										end -- 1832
+										if #tests > 0 then -- 1856
+											local showTest = false -- 1857
+											for _index_1 = 1, #tests do -- 1858
+												local _des_0 = tests[_index_1] -- 1858
+												local entryName = _des_0.entryName -- 1858
+												if allEntries.match(entryName) then -- 1859
+													showTest = true -- 1859
+													break -- 1859
+												end -- 1859
+											end -- 1858
+											if showTest then -- 1860
+												showSep = true -- 1861
+												Columns(1, false) -- 1862
+												TextColored(themeColor, zh and "测试：" or "Test:") -- 1863
+												SameLine() -- 1864
+												local opened -- 1865
+												if (filterText ~= nil) then -- 1865
+													opened = showTest -- 1865
+												else -- 1865
+													opened = false -- 1865
+												end -- 1865
+												if game.testOpen == nil then -- 1866
+													game.testOpen = opened -- 1866
+												end -- 1866
+												SetNextItemOpen(game.testOpen) -- 1867
+												TreeNode(tostring(gameName) .. "##test-" .. tostring(fileName), function() -- 1868
+													return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1869
+														Columns(maxColumns, false) -- 1870
+														for _index_1 = 1, #tests do -- 1871
+															local test = tests[_index_1] -- 1871
+															local entryName = test.entryName -- 1872
+															if not allEntries.match(entryName) then -- 1873
+																goto _continue_0 -- 1873
+															end -- 1873
+															PushID(tostring(gameName) .. " " .. tostring(entryName) .. " test", function() -- 1874
+																if Button(entryName, Vec2(-1, 40)) then -- 1875
+																	enterDemoEntry(test) -- 1876
+																end -- 1875
+																return NextColumn() -- 1877
+															end) -- 1874
+															opened = true -- 1878
+															::_continue_0:: -- 1872
+														end -- 1871
+													end) -- 1869
+												end) -- 1868
+												game.testOpen = opened -- 1879
+											end -- 1860
+										end -- 1856
+										if showSep then -- 1880
+											Columns(1, false) -- 1881
+											allEntries.thinSep() -- 1882
+											Columns(columns, false) -- 1883
+										end -- 1880
+									end -- 1779
+								end -- 1775
+								if #doraTools > 0 then -- 1884
+									local showTool = false -- 1885
+									for _index_0 = 1, #doraTools do -- 1886
+										local tool = doraTools[_index_0] -- 1886
+										local displayName = getEntryTitle(tool) -- 1887
+										if allEntries.match(displayName) then -- 1888
+											showTool = true -- 1888
+											break -- 1888
+										end -- 1888
+									end -- 1886
+									if not showTool then -- 1889
+										goto endEntry -- 1889
+									end -- 1889
+									Columns(1, false) -- 1890
+									TextColored(themeColor, "Dora SSR:") -- 1891
+									SameLine() -- 1892
+									Text(zh and "开发支持" or "Development Support") -- 1893
+									Separator() -- 1894
+									if #doraTools > 0 then -- 1895
+										local opened -- 1896
+										if (filterText ~= nil) then -- 1896
+											opened = showTool -- 1896
+										else -- 1896
+											opened = false -- 1896
+										end -- 1896
+										SetNextItemOpen(toolOpen) -- 1897
+										TreeNode(zh and "引擎工具" or "Engine Tools", function() -- 1898
+											return PushStyleVar("ItemSpacing", Vec2(20, 10), function() -- 1899
+												Columns(maxColumns, false) -- 1900
+												for _index_0 = 1, #doraTools do -- 1901
+													local tool = doraTools[_index_0] -- 1901
+													local displayName = getEntryTitle(tool) -- 1902
+													if not allEntries.match(displayName) then -- 1903
+														goto _continue_0 -- 1903
+													end -- 1903
+													if Button(displayName, Vec2(-1, 40)) then -- 1904
+														enterDemoEntry(tool) -- 1905
+													end -- 1904
+													NextColumn() -- 1906
+													::_continue_0:: -- 1902
+												end -- 1901
+												Columns(1, false) -- 1907
+												opened = true -- 1908
+											end) -- 1899
+										end) -- 1898
+										toolOpen = opened -- 1909
+									end -- 1895
+								end -- 1884
+								::endEntry:: -- 1910
+								if not allEntries.anyEntryMatched then -- 1911
+									SetNextWindowBgAlpha(0) -- 1912
+									SetNextWindowPos(Vec2(fullWidth / 2, height / 2), "Always", Vec2(0.5, 0.5)) -- 1913
+									Begin("Entries Not Found", displayWindowFlags, function() -- 1914
+										Separator() -- 1915
+										TextColored(themeColor, zh and "多萝：" or "Dora:") -- 1916
+										TextColored(descColor, zh and '别担心，改变一些咒语，我们会找到新的冒险～' or 'Don\'t worry, more magic words and we\'ll find a new adventure!') -- 1917
+										return Separator() -- 1918
+									end) -- 1914
+								end -- 1911
+								Columns(1, false) -- 1919
+								Dummy(Vec2(100, 80)) -- 1920
+								ScrollWhenDraggingOnVoid() -- 1921
+								if checkIdle then -- 1922
+									return checkIdle() -- 1922
+								end -- 1922
+							end) -- 1768
+						end) -- 1767
+					end) -- 1766
+				end) -- 1765
+			end) -- 1764
+		end -- 1763
+	end) -- 1657
+end -- 1626
+if not (App.platform == "Emscripten") then -- 1927
+	local sceneModuleCache = moduleCache -- 1928
+	moduleCache = { } -- 1929
+	webStatus = oldRequire("Script.Dev.WebServer") -- 1930
+	moduleCache = sceneModuleCache -- 1931
+	if (App.platform == "Windows" or App.platform == "macOS") and App.webIDEEnabled then -- 1932
+		thread(function() -- 1933
+			wait(function() -- 1934
+				return webStatus.url ~= nil or not App.webIDEEnabled -- 1934
+			end) -- 1934
+			if App.webIDEEnabled then -- 1935
+				return emit("AppWebView", "/ide/show", true) -- 1935
+			end -- 1935
+		end) -- 1933
+	end -- 1932
+end -- 1927
+local _anon_func_6 = function(saved) -- 1958
+	local _val_0 = saved.kind -- 1958
+	return "local" == _val_0 or "discover" == _val_0 -- 1958
+end -- 1958
+local _anon_func_7 = function(saved) -- 1962
+	local _val_0 = saved.activeTab -- 1962
+	return "local" == _val_0 or "discover" == _val_0 -- 1962
+end -- 1962
+local _anon_func_8 = function(webStatus) -- 2160
+	if webStatus ~= nil then -- 2160
+		return webStatus.url -- 2160
+	end -- 2160
+	return nil -- 2160
+end -- 2160
+startMobileUI = function() -- 1937
+	local mobileFeed = oldRequire("Script.Dev.Mobile.Feed") -- 1938
+	local mobileCatalog = oldRequire("Script.Dev.Mobile.MobileCatalog") -- 1939
+	local projectCreate = oldRequire("Script.Dev.Mobile.ProjectCreate") -- 1940
+	local getMobileFeedResources -- 1941
+	do -- 1941
+		local _obj_0 = require("Script.Tools.ResourceDownloader.Catalog") -- 1941
+		getMobileFeedResources = _obj_0.getMobileFeedResources -- 1941
+	end -- 1941
+	local loadCachedCatalog -- 1942
+	do -- 1942
+		local _obj_0 = require("Script.Tools.ResourceDownloader.CatalogSync") -- 1942
+		loadCachedCatalog = _obj_0.loadCachedCatalog -- 1942
+	end -- 1942
+	local getResourceInstallPath, getInstalledCatalogResource -- 1943
+	do -- 1943
+		local _obj_0 = require("Script.Tools.ResourceDownloader.GitInstaller") -- 1943
+		getResourceInstallPath, getInstalledCatalogResource = _obj_0.getResourceInstallPath, _obj_0.getInstalledCatalogResource -- 1943
+	end -- 1943
+	local lifecycle = oldRequire("Script.Dev.Mobile.Lifecycle") -- 1944
+	local playOverlay = oldRequire("Script.Dev.Mobile.PlayOverlay") -- 1945
+	local feedOptions = nil -- 1946
+	local mobileLaunchErrors = { } -- 1947
+	local withMobileLaunchErrors -- 1948
+	withMobileLaunchErrors = function(items) -- 1948
+		for _index_0 = 1, #items do -- 1949
+			local item = items[_index_0] -- 1949
+			item.launchError = mobileLaunchErrors[item.id] -- 1950
+		end -- 1949
+		return items -- 1951
+	end -- 1948
+	local rememberedMobileFeedData = config.mobileFeedCurrentCard -- 1952
+	local loadRememberedMobileFeedState -- 1953
+	loadRememberedMobileFeedState = function() -- 1953
+		local raw = rememberedMobileFeedData -- 1954
+		if not (type(raw) == "string" and raw ~= "") then -- 1955
+			return -- 1955
+		end -- 1955
+		local ok, saved = pcall(json.decode, raw) -- 1956
+		if not (ok and type(saved) == "table") then -- 1957
+			return -- 1957
+		end -- 1957
+		if type(saved.id) == "string" and _anon_func_6(saved) then -- 1958
+			local state = { -- 1959
+				activeTab = saved.kind -- 1959
+			} -- 1959
+			state[saved.kind] = saved -- 1960
+			return state -- 1961
+		end -- 1958
+		local state = { -- 1962
+			activeTab = _anon_func_7(saved) and saved.activeTab or "local" -- 1962
+		} -- 1962
+		local _list_0 = { -- 1963
+			"local", -- 1963
+			"discover" -- 1963
+		} -- 1963
+		for _index_0 = 1, #_list_0 do -- 1963
+			local kind = _list_0[_index_0] -- 1963
+			local entry = saved[kind] -- 1964
+			if type(entry) == "table" and type(entry.id) == "string" and entry.kind == kind then -- 1965
+				state[kind] = entry -- 1965
+			end -- 1965
+		end -- 1963
+		return state -- 1966
+	end -- 1953
+	local rememberedMobileFeedState = loadRememberedMobileFeedState() or { -- 1967
+		activeTab = "local" -- 1967
+	} -- 1967
+	local rememberMobileFeedEntry -- 1968
+	rememberMobileFeedEntry = function(entry) -- 1968
+		rememberedMobileFeedState.activeTab = entry.kind -- 1969
+		rememberedMobileFeedState[entry.kind] = { -- 1971
+			id = entry.id, -- 1971
+			kind = entry.kind, -- 1972
+			workDir = entry.workDir, -- 1973
+			fileName = entry.fileName -- 1974
+		} -- 1970
+		rememberedMobileFeedData = json.encode(rememberedMobileFeedState) -- 1976
+		rawset(config, getmetatable(config).mobileFeedCurrentCard, rememberedMobileFeedData) -- 1977
+		local data = rememberedMobileFeedData -- 1978
+		return thread(function() -- 1979
+			return DB:execAsync("insert or replace into Config(name, value_num, value_str, value_bool) values('mobileFeedCurrentCard', NULL, ?, NULL)", { -- 1979
+				{ -- 1979
+					data -- 1979
+				} -- 1979
+			}) -- 1979
+		end) -- 1979
+	end -- 1968
+	local restartMobileFeed -- 1980
+	restartMobileFeed = function(entry) -- 1980
+		if feedHost then -- 1981
+			feedHost:removeFromParent(true) -- 1981
+		end -- 1981
+		feedOptions.initialEntry = entry or rememberedMobileFeedState[rememberedMobileFeedState.activeTab] -- 1982
+		local initialEntries = { } -- 1983
+		initialEntries["local"] = rememberedMobileFeedState["local"] -- 1984
+		initialEntries["discover"] = rememberedMobileFeedState["discover"] -- 1985
+		feedOptions.initialEntries = initialEntries -- 1986
+		feedHost = trackMobileHost(mobileFeed.startMobileFeed(feedOptions)) -- 1987
+	end -- 1980
+	local startMobilePlay -- 1988
+	startMobilePlay = function(entry, resumeRemix) -- 1988
+		if resumeRemix == nil then -- 1988
+			resumeRemix = false -- 1988
+		end -- 1988
+		if HttpServer.wsConnectionCount > 0 then -- 1989
+			return -- 1989
+		end -- 1989
+		if entry.needsBuild and not Director:findProjectEntry(entry.launchDir or entry.workDir) then -- 1990
+			mobileLaunchErrors[entry.id] = useChinese and "请先编译项目入口，再试玩。" or "Build the project entry before playing." -- 1991
+			if resumeRemix and remixHost and remixHost.parent then -- 1992
+				remixHost.visible = true -- 1993
+				remixHost:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 1994
+			else -- 1996
+				restartMobileFeed(entry) -- 1996
+			end -- 1992
+			return -- 1997
+		end -- 1990
+		local originFeed = feedHost -- 1998
+		local originRemix = resumeRemix and remixHost or nil -- 1999
+		if originRemix then -- 2000
+			originRemix.visible = false -- 2001
+		else -- 2003
+			if remixHost then -- 2003
+				remixHost:removeFromParent(true) -- 2003
+			end -- 2003
+			remixHost = nil -- 2004
+		end -- 2000
+		mobileLaunchErrors[entry.id] = nil -- 2005
+		entry.launchError = nil -- 2006
+		local playActive = true -- 2007
+		local playHost = nil -- 2008
+		local restoreMobileFeed -- 2009
+		restoreMobileFeed = function() -- 2009
+			if not playActive then -- 2010
+				return -- 2010
+			end -- 2010
+			playActive = false -- 2011
+			if playHost and playHost.parent then -- 2013
+				playHost:removeFromParent(true) -- 2013
+			end -- 2013
+			playHost = nil -- 2014
+			if not isInEntry then -- 2015
+				allClear() -- 2015
+			end -- 2015
+			isInEntry = true -- 2016
+			currentEntry = nil -- 2017
+			if originRemix and originRemix.parent and mobileMode then -- 2018
+				originRemix.visible = true -- 2019
+				return originRemix:emit("ResumePreview", mobileLaunchErrors[entry.id]) -- 2020
+			else -- 2022
+				return restartMobileFeed(entry) -- 2022
+			end -- 2018
+		end -- 2009
+		playHost = trackMobileHost(playOverlay.startMobilePlayOverlay({ -- 2024
+			onExit = function() -- 2024
+				return restoreMobileFeed() -- 2024
+			end, -- 2024
+			onRuntimeError = function() -- 2025
+				mobileLaunchErrors[entry.id] = useChinese and "作品运行异常，请修改后重试。" or "The game stopped after a runtime error. Fix it and try again." -- 2026
+				return restoreMobileFeed() -- 2027
+			end -- 2025
+		})) -- 2023
+		return thread(function() -- 2029
+			local launchEntry -- 2033
+			if entry.projectKind then -- 2033
+				launchEntry = { -- 2034
+					fileName = entry.fileName, -- 2034
+					workDir = entry.launchDir, -- 2034
+					projectKind = entry.projectKind, -- 2034
+					needsBuild = entry.needsBuild -- 2034
+				} -- 2034
+			else -- 2036
+				launchEntry = lifecycle.resolveMobileLaunchEntry(entry) -- 2036
+			end -- 2033
+			local runId = allEntries.runId + 1 -- 2037
+			local success, err = enterEntryAsync(launchEntry) -- 2038
+			if not playActive then -- 2039
+				return -- 2039
+			end -- 2039
+			if success and not err then -- 2040
+				local transition = oldRequire("Script.Dev.RunTransition") -- 2041
+				success, err = transition.waitForFrameAsync({ -- 2042
+					getCurrentEntryStatus = getCurrentEntryStatus -- 2042
+				}, runId) -- 2042
+			end -- 2040
+			if not playActive then -- 2043
+				return -- 2043
 			end -- 2043
-		end, -- 2043
-		onShutdown = shutdownEngine, -- 2044
-		deleteProject = function(entry) -- 2045
-			if not (HttpServer.wsConnectionCount == 0 and entry.kind == "local") then -- 2046
-				return false -- 2046
-			end -- 2046
-			for _index_0 = 1, #gamesInDev do -- 2048
-				local game = gamesInDev[_index_0] -- 2048
-				local path = game.projectPath -- 2049
-				if not (path == entry.workDir and game.fileName == entry.fileName) then -- 2050
-					goto _continue_0 -- 2050
-				end -- 2050
-				local root = Path:resolveWithin(Content.writablePath, Content.writablePath) -- 2051
-				local resolved = Path:resolveWithin(path, Content.writablePath) -- 2052
-				if resolved == "" or resolved == root or not Content:isdir(path) then -- 2053
-					return false -- 2053
-				end -- 2053
-				if Path:resolveWithin(resolved, Content.assetPath) ~= "" then -- 2054
-					return false -- 2054
-				end -- 2054
-				local trash = Path(Content.writablePath, ".trash") -- 2055
-				local target = Path(trash, tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999)) .. "-" .. tostring(Path:getFilename(path))) -- 2057
-				if Path:resolveWithin(target, Content.writablePath) == "" then -- 2058
-					return false -- 2058
-				end -- 2058
-				if not (Content:isdir(trash) or Content:mkdir(trash)) then -- 2059
-					return false -- 2059
-				end -- 2059
-				if Content:exist(target) then -- 2060
-					return false -- 2060
-				end -- 2060
-				if not Content:move(path, target) then -- 2061
-					return false -- 2061
-				end -- 2061
-				updateEntries() -- 2062
-				do -- 2063
-					return true -- 2063
+			if success and not err then -- 2044
+				if originFeed and originFeed.parent then -- 2045
+					originFeed.visible = false -- 2045
+				end -- 2045
+				return -- 2046
+			end -- 2044
+			mobileLaunchErrors[entry.id] = err or (useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again.") -- 2047
+			return restoreMobileFeed() -- 2048
+		end) -- 2029
+	end -- 1988
+	feedOptions = { -- 2050
+		takeReceivedFile = function() -- 2050
+			if allEntries.pendingPackagePath then -- 2051
+				local path = allEntries.pendingPackagePath -- 2052
+				allEntries.pendingPackagePath = nil -- 2053
+				return path -- 2054
+			end -- 2051
+			return App:takeReceivedFile() -- 2055
+		end, -- 2050
+		onSwitchMode = function() -- 2056
+			if HttpServer.wsConnectionCount == 0 then -- 2056
+				allEntries.mobileControl.pendingUIMode = false -- 2056
+			end -- 2056
+		end, -- 2056
+		onShutdown = shutdownEngine, -- 2057
+		deleteProject = function(entry) -- 2058
+			if not (HttpServer.wsConnectionCount == 0 and entry.kind == "local") then -- 2059
+				return false -- 2059
+			end -- 2059
+			for _index_0 = 1, #gamesInDev do -- 2061
+				local game = gamesInDev[_index_0] -- 2061
+				local path = game.projectPath -- 2062
+				if not (path == entry.workDir and game.fileName == entry.fileName) then -- 2063
+					goto _continue_0 -- 2063
 				end -- 2063
-				::_continue_0:: -- 2049
-			end -- 2048
-			return false -- 2064
-		end, -- 2045
-		onCurrentEntryChanged = rememberMobileFeedEntry, -- 2065
-		getLocalEntries = function(importedProjectPath) -- 2066
-			local dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath -- 2067
-			feedOptions.dirtyProjectPath = nil -- 2068
-			local items = withMobileLaunchErrors(getMobileFeedEntries(false, dirtyProjectPath)) -- 2069
-			local cached = loadCachedCatalog() -- 2070
-			if cached.success and cached.snapshot then -- 2071
-				for _index_0 = 1, #items do -- 2072
-					local entry = items[_index_0] -- 2072
-					local resource = getInstalledCatalogResource(entry.workDir, cached.snapshot.catalog.resources) -- 2073
-					if resource then -- 2074
-						entry.resource = resource -- 2075
-						entry.catalogCommit = cached.snapshot.commit -- 2076
-					end -- 2074
+				local root = Path:resolveWithin(Content.writablePath, Content.writablePath) -- 2064
+				local resolved = Path:resolveWithin(path, Content.writablePath) -- 2065
+				if resolved == "" or resolved == root or not Content:isdir(path) then -- 2066
+					return false -- 2066
+				end -- 2066
+				if Path:resolveWithin(resolved, Content.assetPath) ~= "" then -- 2067
+					return false -- 2067
+				end -- 2067
+				local trash = Path(Content.writablePath, ".trash") -- 2068
+				local target = Path(trash, tostring(os.time()) .. "-" .. tostring(math.random(100000, 999999)) .. "-" .. tostring(Path:getFilename(path))) -- 2070
+				if Path:resolveWithin(target, Content.writablePath) == "" then -- 2071
+					return false -- 2071
+				end -- 2071
+				if not (Content:isdir(trash) or Content:mkdir(trash)) then -- 2072
+					return false -- 2072
 				end -- 2072
-			end -- 2071
-			return items -- 2077
-		end, -- 2066
-		syncDiscover = function(onProgress, onDone, force) -- 2078
-			return mobileCatalog.syncMobileCatalog(onProgress, onDone, nil, force) -- 2078
-		end, -- 2078
-		getDiscoverEntries = function() -- 2079
-			local cached = loadCachedCatalog() -- 2080
-			if not (cached.success and cached.snapshot) then -- 2081
-				return { } -- 2081
-			end -- 2081
-			local items = { } -- 2082
-			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 2083
-			for _index_0 = 1, #_list_0 do -- 2083
-				local resource = _list_0[_index_0] -- 2083
-				local installed = lifecycle.isMobileResourceReady(resource) -- 2084
-				local installPath = getResourceInstallPath(resource.id) -- 2085
-				local importOnly = resource.entrypoints[1] and Path:getFilename(resource.entrypoints[1].path) == "project.godot" -- 2086
-				items[#items + 1] = { -- 2088
-					id = resource.id, -- 2088
-					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2089
-					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2090
-					kind = "discover", -- 2091
-					bannerFile = resource.bannerPath, -- 2092
-					webPlayUrl = not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2093
-					sourceUrl = resource.versions[1].sources[1].url, -- 2094
-					workDir = installed and installPath or nil, -- 2095
-					fileName = installed and lifecycle.mobileEntrypointPath(installPath, resource.entrypoints[1].path) or nil, -- 2096
-					installed = installed, -- 2097
-					importOnly = importOnly, -- 2098
-					resource = resource, -- 2099
-					catalogCommit = cached.snapshot.commit, -- 2100
-					launchError = mobileLaunchErrors[resource.id] -- 2101
-				} -- 2087
-			end -- 2083
-			return items -- 2103
+				if Content:exist(target) then -- 2073
+					return false -- 2073
+				end -- 2073
+				if not Content:move(path, target) then -- 2074
+					return false -- 2074
+				end -- 2074
+				updateEntries() -- 2075
+				do -- 2076
+					return true -- 2076
+				end -- 2076
+				::_continue_0:: -- 2062
+			end -- 2061
+			return false -- 2077
+		end, -- 2058
+		onCurrentEntryChanged = rememberMobileFeedEntry, -- 2078
+		getLocalEntries = function(importedProjectPath) -- 2079
+			local dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath -- 2080
+			feedOptions.dirtyProjectPath = nil -- 2081
+			local items = withMobileLaunchErrors(getMobileFeedEntries(false, dirtyProjectPath)) -- 2082
+			local cached = loadCachedCatalog() -- 2083
+			if cached.success and cached.snapshot then -- 2084
+				for _index_0 = 1, #items do -- 2085
+					local entry = items[_index_0] -- 2085
+					local resource = getInstalledCatalogResource(entry.workDir, cached.snapshot.catalog.resources) -- 2086
+					if resource then -- 2087
+						entry.resource = resource -- 2088
+						entry.catalogCommit = cached.snapshot.commit -- 2089
+					end -- 2087
+				end -- 2085
+			end -- 2084
+			return items -- 2090
 		end, -- 2079
-		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2104
-			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2105
-				return onDone(result.success, result.entry, result.message, result.repairable) -- 2106
-			end), repairIncomplete, isCanceled) -- 2105
-		end, -- 2104
-		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2108
-			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2109
-				return onDone(result.success, result.entry, result.message, result.forceable) -- 2110
-			end), isCanceled) -- 2109
-		end, -- 2108
-		createProject = function(name, language) -- 2112
-			local result = projectCreate.createMobileProject(name, language) -- 2113
-			if not result.success then -- 2114
-				return result -- 2114
-			end -- 2114
-			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2115
-			for _index_0 = 1, #_list_0 do -- 2115
-				local entry = _list_0[_index_0] -- 2115
-				if entry.workDir == result.workDir then -- 2116
-					return { -- 2117
-						success = true, -- 2117
-						entry = entry -- 2117
-					} -- 2117
-				end -- 2116
-			end -- 2115
-			return { -- 2118
-				success = false, -- 2118
-				error = "created-project-not-found" -- 2118
-			} -- 2118
-		end, -- 2112
-		onPlay = function(entry) -- 2119
-			return startMobilePlay(entry) -- 2119
-		end, -- 2119
-		onRemix = function(entry, createProject) -- 2120
-			if HttpServer.wsConnectionCount > 0 then -- 2121
-				return -- 2121
-			end -- 2121
-			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2122
-			local originFeed = feedHost -- 2123
-			feedHost.visible = false -- 2124
-			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2126
-				entry = entry, -- 2126
-				createProject = createProject, -- 2127
-				onProjectChanged = function(current) -- 2128
-					feedOptions.dirtyProjectPath = current.workDir -- 2128
-				end, -- 2128
-				onBack = function() -- 2129
-					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2130
-						if entry.workDir then -- 2131
-							originFeed:emit("RestoreFeedEntry", entry) -- 2131
-						end -- 2131
-						originFeed.visible = true -- 2132
-					end -- 2130
-				end, -- 2129
-				onPlay = function(current) -- 2133
-					return startMobilePlay(current, true) -- 2133
-				end -- 2133
-			})) -- 2125
-		end -- 2120
-	} -- 2036
-	if not (App.platform == "Emscripten") then -- 2136
-		feedOptions.onOpenWebIDE = function() -- 2137
-			if HttpServer.wsConnectionCount > 0 then -- 2138
-				return -- 2138
-			end -- 2138
-			local panel = oldRequire("Script.Dev.Mobile.WebIDEPanel") -- 2139
-			return trackMobileHost(panel.startMobileWebIDE({ -- 2141
-				getState = function() -- 2141
-					local code = getAuthCode() -- 2142
-					local now = os.time() -- 2143
-					local pending = AuthSession.getPending() -- 2144
-					if pending and now >= pending.expiresAt then -- 2145
-						pending = nil -- 2145
-					end -- 2145
-					return { -- 2147
-						url = _anon_func_8(webStatus), -- 2147
-						pin = code, -- 2148
-						expiresIn = math.max(0, authCodeExpiresAt - now), -- 2149
-						pending = pending -- 2150
-					} -- 2146
+		syncDiscover = function(onProgress, onDone, force) -- 2091
+			return mobileCatalog.syncMobileCatalog(onProgress, onDone, nil, force) -- 2091
+		end, -- 2091
+		getDiscoverEntries = function() -- 2092
+			local cached = loadCachedCatalog() -- 2093
+			if not (cached.success and cached.snapshot) then -- 2094
+				return { } -- 2094
+			end -- 2094
+			local items = { } -- 2095
+			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 2096
+			for _index_0 = 1, #_list_0 do -- 2096
+				local resource = _list_0[_index_0] -- 2096
+				local installed = lifecycle.isMobileResourceReady(resource) -- 2097
+				local installPath = getResourceInstallPath(resource.id) -- 2098
+				local importOnly = resource.entrypoints[1] and Path:getFilename(resource.entrypoints[1].path) == "project.godot" -- 2099
+				items[#items + 1] = { -- 2101
+					id = resource.id, -- 2101
+					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2102
+					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2103
+					kind = "discover", -- 2104
+					bannerFile = resource.bannerPath, -- 2105
+					webPlayUrl = not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2106
+					sourceUrl = resource.versions[1].sources[1].url, -- 2107
+					workDir = installed and installPath or nil, -- 2108
+					fileName = installed and lifecycle.mobileEntrypointPath(installPath, resource.entrypoints[1].path) or nil, -- 2109
+					installed = installed, -- 2110
+					importOnly = importOnly, -- 2111
+					resource = resource, -- 2112
+					catalogCommit = cached.snapshot.commit, -- 2113
+					launchError = mobileLaunchErrors[resource.id] -- 2114
+				} -- 2100
+			end -- 2096
+			return items -- 2116
+		end, -- 2092
+		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2117
+			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2118
+				return onDone(result.success, result.entry, result.message, result.repairable) -- 2119
+			end), repairIncomplete, isCanceled) -- 2118
+		end, -- 2117
+		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2121
+			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2122
+				return onDone(result.success, result.entry, result.message, result.forceable) -- 2123
+			end), isCanceled) -- 2122
+		end, -- 2121
+		createProject = function(name, language) -- 2125
+			local result = projectCreate.createMobileProject(name, language) -- 2126
+			if not result.success then -- 2127
+				return result -- 2127
+			end -- 2127
+			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2128
+			for _index_0 = 1, #_list_0 do -- 2128
+				local entry = _list_0[_index_0] -- 2128
+				if entry.workDir == result.workDir then -- 2129
+					return { -- 2130
+						success = true, -- 2130
+						entry = entry -- 2130
+					} -- 2130
+				end -- 2129
+			end -- 2128
+			return { -- 2131
+				success = false, -- 2131
+				error = "created-project-not-found" -- 2131
+			} -- 2131
+		end, -- 2125
+		onPlay = function(entry) -- 2132
+			return startMobilePlay(entry) -- 2132
+		end, -- 2132
+		onRemix = function(entry, createProject) -- 2133
+			if HttpServer.wsConnectionCount > 0 then -- 2134
+				return -- 2134
+			end -- 2134
+			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2135
+			local originFeed = feedHost -- 2136
+			feedHost.visible = false -- 2137
+			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2139
+				entry = entry, -- 2139
+				createProject = createProject, -- 2140
+				onProjectChanged = function(current) -- 2141
+					feedOptions.dirtyProjectPath = current.workDir -- 2141
 				end, -- 2141
-				approve = AuthSession.approvePending -- 2152
-			})) -- 2140
-		end -- 2137
-	end -- 2136
-	return restartMobileFeed() -- 2154
-end -- 1924
-if mobileMode then -- 2156
-	applyUIMode(true) -- 2156
-end -- 2156
+				onBack = function() -- 2142
+					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2143
+						if entry.workDir then -- 2144
+							originFeed:emit("RestoreFeedEntry", entry) -- 2144
+						end -- 2144
+						originFeed.visible = true -- 2145
+					end -- 2143
+				end, -- 2142
+				onPlay = function(current) -- 2146
+					return startMobilePlay(current, true) -- 2146
+				end -- 2146
+			})) -- 2138
+		end -- 2133
+	} -- 2049
+	if not (App.platform == "Emscripten") then -- 2149
+		feedOptions.onOpenWebIDE = function() -- 2150
+			if HttpServer.wsConnectionCount > 0 then -- 2151
+				return -- 2151
+			end -- 2151
+			local panel = oldRequire("Script.Dev.Mobile.WebIDEPanel") -- 2152
+			return trackMobileHost(panel.startMobileWebIDE({ -- 2154
+				getState = function() -- 2154
+					local code = getAuthCode() -- 2155
+					local now = os.time() -- 2156
+					local pending = AuthSession.getPending() -- 2157
+					if pending and now >= pending.expiresAt then -- 2158
+						pending = nil -- 2158
+					end -- 2158
+					return { -- 2160
+						url = _anon_func_8(webStatus), -- 2160
+						pin = code, -- 2161
+						expiresIn = math.max(0, authCodeExpiresAt - now), -- 2162
+						pending = pending -- 2163
+					} -- 2159
+				end, -- 2154
+				approve = AuthSession.approvePending -- 2165
+			})) -- 2153
+		end -- 2150
+	end -- 2149
+	return restartMobileFeed() -- 2167
+end -- 1937
+if mobileMode then -- 2169
+	applyUIMode(true) -- 2169
+end -- 2169
 return _module_0 -- 1

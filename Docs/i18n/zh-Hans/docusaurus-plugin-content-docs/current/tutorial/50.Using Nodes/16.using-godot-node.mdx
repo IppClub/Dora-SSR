@@ -25,7 +25,9 @@ Dora.GodotNode.renderingMethod = "forward_plus"
 
 仅 Windows 双后端版支持保存这两项偏好。可以在内嵌 Web IDE 的「窗口」设置或 Classic UI 的「统计 → 杂项」中选择图形后端和 Godot 渲染模式。两个界面共用同一份配置，修改后请重启 Dora。启动参数 `--renderer` 仅覆盖本次启动的图形后端。脚本可以在首次使用 Godot 前设置 `GodotNode.renderingMethod`，覆盖保存的模式。
 
-切换工程时，Dora 会保留首次初始化的 Godot 渲染器。如果请求与实际模式不符，游戏会继续使用可用的渲染模式，界面会短暂提示差异，并在日志中保留记录。Windows 用户可以在窗口设置中选择 D3D12 或 OpenGL 后重启 Dora。切换 Forward+ 和 Mobile 时，请重启 Dora 并先打开目标工程。在 GDScript 中调用 `RenderingServer.get_current_rendering_method()` 可以查看实际模式。
+设置中的选中项是保存的偏好。模式列表会根据当前实际后端标出需要切换后端的选项。首次导入工程、检查代码或运行游戏都可能初始化 Godot。初始化前，实际模式显示为「尚未初始化」。初始化后，即使切换工程，Dora 也会保留这个渲染器。可以在 GDScript 中用 `RenderingServer.get_current_rendering_method()` 核对实际模式。
+
+请求的模式不可用时，游戏继续运行，提示会显示请求模式和实际模式。Windows 双后端编辑器的提示按钮会保存按钮上标明的后端和模式，然后重启 Dora。请先保存工作，重启后重新打开工程。如果希望后续工程自行选择模式，请将设置改回「跟随工程」。
 
 ## 加载已有工程
 

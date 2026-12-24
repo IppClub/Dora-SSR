@@ -195,6 +195,14 @@ function WindowSettings() {
 			setBusy(false);
 		}
 	};
+	const gl = settings?.activeRenderer?.startsWith("OpenGL");
+	const methods = {
+		auto: t("settings.followProject"),
+		forward_plus: "Forward+",
+		mobile: "Mobile",
+		gl_compatibility: "Compatibility",
+	};
+	const actual = settings?.activeGodotRenderingMethod;
 	const size = settings ? `${settings.width}×${settings.height}` : "";
 	const isPreset = windowSizes.some(([width, height]) => size === `${width}×${height}`);
 	return <Stack spacing={1.5}>
@@ -216,15 +224,18 @@ function WindowSettings() {
 			{Info.platform === "Windows" && settings.godotRenderingMethod && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
 				<Box sx={{flex: "1 1 240px"}}>
 					<Typography id="godot-rendering-method-label">{t("settings.godotRenderingMethod")}</Typography>
-					<Typography variant="body2" color="text.secondary">{t("settings.godotRenderingHint")}</Typography>
+					<Typography variant="body2" color="text.secondary">{t("settings.godotRenderingHint", {method: actual ? methods[actual] : t("settings.godotNotInitialized")})}</Typography>
 				</Box>
 				<TextField select size="small" sx={compactSelectSx} disabled={busy} value={settings.godotRenderingMethod}
-					slotProps={{select: {labelId: "godot-rendering-method-label"}}}
+					slotProps={{select: {labelId: "godot-rendering-method-label", renderValue: value => methods[value as Service.GodotRenderingMethod]}}}
 					onChange={event => void apply({action: "godotRenderingMethod", value: event.target.value as Service.GodotRenderingMethod})}>
-					<MenuItem value="auto">{t("settings.followProject")}</MenuItem>
-					<MenuItem value="forward_plus">Forward+</MenuItem>
-					<MenuItem value="mobile">Mobile</MenuItem>
-					<MenuItem value="gl_compatibility">Compatibility</MenuItem>
+					{Object.entries(methods).map(([value, label]) => {
+						const needsGL = value === "gl_compatibility";
+						const unavailable = value !== "auto" && gl !== needsGL;
+						return <MenuItem key={value} value={value}>
+							{unavailable ? t("settings.requiresRenderer", {label, backend: needsGL ? "OpenGL" : "D3D12"}) : label}
+						</MenuItem>;
+					})}
 				</TextField>
 			</Stack>}
 			<FormControlLabel label={t("settings.alwaysOnTop")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.alwaysOnTop}

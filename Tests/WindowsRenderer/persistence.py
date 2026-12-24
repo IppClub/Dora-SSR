@@ -58,6 +58,12 @@ def saved():
                                "('windowsRenderer','godotRenderingMethod')"))
 
 
+project = work / "game"
+project.mkdir()
+(project / "project.godot").write_text('config_version=5\n[rendering]\nrenderer/rendering_method="mobile"\n')
+(project / "test.gd").write_text("extends Node\n")
+
+
 def launch(name, backend, method, active, new=None, args=()):
     with socket.socket() as sock:
         assert sock.connect_ex(("127.0.0.1", 8866)) != 0, "Close the running Dora editor first"
@@ -77,6 +83,11 @@ def launch(name, backend, method, active, new=None, args=()):
                 assert not post(action=action, embedded=True, value="invalid")["success"]
                 assert not post(action=action, embedded=False, value="auto")["success"]
             wait_for(lambda: saved() == {"windowsRenderer": backend, "godotRenderingMethod": method}, process)
+            assert not state.get("activeGodotRenderingMethod")
+            check = f'GodotNode\\checkCodeAsync "{project.as_posix()}", "{project.as_posix()}/test.gd", "extends Node", -> nil'
+            assert post("command", code=check, log=False)["success"]
+            actual = "gl_compatibility" if active == "OpenGL" else "forward_plus" if method == "forward_plus" else "mobile"
+            wait_for(lambda: post(action="read", embedded=True)["window"].get("activeGodotRenderingMethod") == actual, process)
             if new:
                 backend, method = new
                 # Hold a second reader across a write, as a concurrent settings check can do.
@@ -91,6 +102,7 @@ def launch(name, backend, method, active, new=None, args=()):
                     assert post(action=action, value=value, embedded=True)["success"]
                 wait_for(lambda: saved() == {"windowsRenderer": backend, "godotRenderingMethod": method}, process)
                 assert post(action="read", embedded=True)["window"]["activeRenderer"] == state["activeRenderer"]
+            assert post(action="read", embedded=True)["window"]["activeGodotRenderingMethod"] == actual
             probe = work / (name + ".txt")
             assert post("command", code=f'Content\\save "{probe.as_posix()}", GodotNode.renderingMethod', log=False)["success"]
             wait_for(probe.is_file, process)

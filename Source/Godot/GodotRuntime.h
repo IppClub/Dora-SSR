@@ -7,7 +7,8 @@
 NS_DORA_BEGIN
 class GodotNode;
 class GodotSession;
-void showGodotRendererNotice(std::string message);
+void showGodotRendererNotice(std::string active, std::string requested);
+const char* activeGodotRenderingMethod();
 
 // The host device lives for the process. Services and sessions must share
 // the same bridge, including when bgfx selected a fallback at startup.

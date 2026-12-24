@@ -478,6 +478,7 @@ bool isGodotD3D12ClientReserved() { return clientReserved.load(); }
 std::pair<bool,std::string> callGodotD3D12Service(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
     DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_D3D12,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    DEFER(runtimeLog.pump());
     auto& config = options.base;
     return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
         return GetProcAddress(library,name);

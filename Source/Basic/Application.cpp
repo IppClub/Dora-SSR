@@ -436,6 +436,28 @@ static void setAndroidAppWebView(const std::string& path, bool visible) {
 
 NS_DORA_BEGIN
 
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND) && !defined(DORA_AS_LIB)
+bool WindowsRenderer::restart(Choice choice) {
+    std::wstring executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!length || length >= executable.size()) return false;
+    executable.resize(length);
+    // Only replay the asset root and the chosen backend, never a project URL.
+    auto assets = std::filesystem::u8path(SharedContent.getAssetPath()) / ".";
+    std::wstring command = L"\"" + executable + L"\" --renderer-restart-parent=" + std::to_wstring(GetCurrentProcessId())
+        + L" --renderer " + (choice == Choice::OpenGL ? L"opengl" : L"d3d12") + L" --asset \"" + assets.wstring() + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)) return false;
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    SharedApplication.setDevMode(false);
+    SharedApplication.shutdown();
+    return true;
+}
+#endif
+
 void notifyIDEInputFocus(bool ideFocused) {
 	SharedApplication.invokeInLogic([ideFocused]() {
 		SDL_Event event{};
@@ -2962,6 +2984,18 @@ extern "C" int dora_libgodot_metal_probe_finish();
 namespace {
 int runGuiApplication(int argc, char* argv[]) {
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+    // The old editor still owns the GUI lock when it creates this process.
+    constexpr std::string_view prefix = "--renderer-restart-parent=";
+    if (argc > 1 && std::string_view(argv[1]).substr(0, prefix.size()) == prefix) {
+        char* end = nullptr;
+        const DWORD pid = std::strtoul(argv[1] + prefix.size(), &end, 10);
+        if (!pid || *end || pid == GetCurrentProcessId()) return 1;
+        if (HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+            const DWORD result = WaitForSingleObject(parent, 30000);
+            CloseHandle(parent);
+            if (result != WAIT_OBJECT_0) return 1;
+        }
+    }
     if (!Dora::WindowsRenderer::parseArguments(argc, argv)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Dora SSR",
             "Expected --renderer auto, d3d12 or opengl.", nullptr);

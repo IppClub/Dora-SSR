@@ -8,7 +8,8 @@
 namespace Dora {
 // Owner/render-thread bridge shared by Metal, GL, D3D12 and the Web thunks.
 class GodotRuntimeLog {
-    using Notice = void (*)(std::string);
+    using Notice = void (*)(std::string, std::string);
+    bool _hasRendererStatus = false;
     Notice _notice;
     DoraGodotLogAPI _api{};
     std::deque<std::string> _errors;
@@ -20,7 +21,7 @@ public:
         if (getter && getter(DORA_GODOT_LOG_ABI_VERSION, &api) && api.size >= sizeof(api)
             && api.abi_version == DORA_GODOT_LOG_ABI_VERSION && api.set_enabled && api.pop) connect(api);
     }
-    void connect(DoraGodotLogAPI api) { _api = api; _api.set_enabled(1); }
+    void connect(DoraGodotLogAPI api) { _api = api; _hasRendererStatus = false; _api.set_enabled(_notice ? DORA_GODOT_LOG_WITH_RENDERER : 1); }
     void beginProject() { pump(); _errors.clear(); }
     void pump() {
         if (!_api.pop) return; // Older libraries retain lastError behavior.
@@ -28,11 +29,16 @@ public:
             uint32_t level = 0;
             const char *text = _api.pop(&level);
             if (!text) break;
-            if (level == DORA_GODOT_LOG_WARNING) {
+            if (level == DORA_GODOT_LOG_RENDERER) {
+                _hasRendererStatus = true;
+                const std::string status(text);
+                const auto split = status.find('\n');
+                if (_notice) _notice(status.substr(0, split), split == std::string::npos ? "" : status.substr(split + 1));
+            } else if (level == DORA_GODOT_LOG_WARNING) {
                 Warn("[Godot] {}", text);
                 constexpr std::string_view prefix = "[Renderer] ";
-                if (_notice && std::string_view(text).substr(0, prefix.size()) == prefix)
-                    _notice(text + prefix.size());
+                if (_notice && !_hasRendererStatus && std::string_view(text).substr(0, prefix.size()) == prefix)
+                    _notice({}, text + prefix.size());
             } else {
                 Error("[Godot] {}", text);
                 if (_errors.size() == 128) _errors.pop_front();

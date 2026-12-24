@@ -6,6 +6,11 @@
 #include "Godot/GodotNode.h"
 #include "Godot/GodotRuntime.h"
 #include "Basic/Content.h"
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND) && !defined(DORA_AS_LIB)
+#include "Basic/Database.h"
+#include "Basic/WindowsRenderer.h"
+#define DORA_GODOT_RENDERER_RESTART
+#endif
 #include "Basic/Application.h"
 #include "Basic/Director.h"
 #include "Basic/Scheduler.h"
@@ -193,27 +198,113 @@ void requestHostCursor(const std::shared_ptr<const GodotCursor>& cursor) {
 }
 #endif
 
-// Render-thread warnings are advisory. Never take focus or block the game.
-void showGodotRendererNotice(std::string message) {
-    SharedApplication.invokeInLogic([message = std::move(message)] {
+namespace {
+std::string actualRenderingMethod;
+unsigned noticeGeneration = 0;
+
+std::string methodLabel(const std::string& method) {
+    if (method == "forward_plus") return "Forward+";
+    if (method == "mobile") return "Mobile";
+    if (method == "gl_compatibility") return "Compatibility";
+    return method;
+}
+
+#ifdef DORA_GODOT_RENDERER_RESTART
+struct RendererRestart {
+    bool checking = false;
+    bool saved = false;
+    double retry = 0;
+    double timeout = 3;
+
+    // Config flushes asynchronously. Confirm both committed values before
+    // handing off to a child process, without blocking a game frame.
+    void check(const std::shared_ptr<RendererRestart>& self, std::string backend, std::string method) {
+        checking = true;
+        SharedDB.queryAsync("SELECT value_str FROM Config WHERE name IN ('windowsRenderer','godotRenderingMethod') ORDER BY name"_slice,
+            {}, false, [self, backend, method](std::optional<DB::Rows>& rows) {
+                self->checking = false;
+                self->saved = rows && rows->size() == 2 && rows->front().front() == DB::Col(method)
+                    && rows->back().front() == DB::Col(backend);
+            });
+    }
+};
+#endif
+}
+
+const char* activeGodotRenderingMethod() {
+    return actualRenderingMethod.empty() ? nullptr : actualRenderingMethod.c_str();
+}
+
+// Status arrives on the render thread. Keep all editor state on the logic thread.
+void showGodotRendererNotice(std::string active, std::string requested) {
+    SharedApplication.invokeInLogic([active = std::move(active), requested = std::move(requested)] {
+        if (!active.empty()) actualRenderingMethod = active;
+        const auto generation = ++noticeGeneration;
+        if (requested.empty() || requested == active) return;
+        const bool zh = SharedApplication.getLocale().compare(0, 2, "zh") == 0;
+        const bool gl = requested == "gl_compatibility";
+        const bool known = gl || requested == "forward_plus" || requested == "mobile";
+        const bool sameBackend = (active == "gl_compatibility") == gl;
+        std::string action;
+        std::string message = active.empty() ? requested : fmt::format(
+            fmt::runtime(zh ? "请求使用 {}，游戏正以 {} 运行。" : "Requested {}. The game is running in {}."),
+            methodLabel(requested), methodLabel(active));
+        if (!active.empty()) {
+            if (!known) message += zh ? "请检查工程的渲染模式。" : " Check the project rendering method.";
+            else if (sameBackend) message += zh ? "请重启 Dora 并先打开此工程。" : " Restart Dora and open this project first.";
+            else message += zh ? "请切换到支持该模式的后端并重启 Dora。" : " Switch to a compatible backend and restart Dora.";
+        }
+#ifdef DORA_GODOT_RENDERER_RESTART
+        const std::string backend = gl ? "opengl" : "d3d12";
+        if (known && !active.empty() && SharedApplication.isDevMode()) {
+            action = fmt::format(fmt::runtime(zh ? "保存 {} / {} 并重启 Dora" : "Save {} / {} and restart Dora"),
+                gl ? "OpenGL" : "D3D12", methodLabel(requested));
+        }
+        std::shared_ptr<RendererRestart> pending;
+#endif
         auto* notice = Node::create(false);
         SharedDirector.getUI()->addChild(notice);
-        notice->schedule([notice, message, remaining = 8.0](double dt) mutable {
+        notice->schedule([=, remaining = 12.0](double dt) mutable {
             remaining -= dt;
-            if (remaining <= 0) {
+            if (generation != noticeGeneration || remaining <= 0) {
                 notice->removeFromParent();
                 return true;
             }
+#ifdef DORA_GODOT_RENDERER_RESTART
+            if (pending) {
+                pending->timeout -= dt;
+                pending->retry -= dt;
+                if (pending->saved || pending->timeout <= 0) {
+                    if (pending->saved && WindowsRenderer::restart(*WindowsRenderer::parse(backend))) {
+                        notice->removeFromParent();
+                        return true;
+                    }
+                    message = zh ? "无法保存设置或重启 Dora，请在设置中检查后重试。" : "Could not save settings or restart Dora. Check Settings and retry.";
+                    pending.reset();
+                } else if (!pending->checking && pending->retry <= 0) {
+                    pending->retry = 0.1;
+                    pending->check(pending, backend, requested);
+                }
+            }
+#endif
             const auto* viewport = ImGui::GetMainViewport();
             const float width = std::clamp(viewport->WorkSize.x - 24.0f, 80.0f, 480.0f);
             ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - 12.0f,
                 viewport->WorkPos.y + 12.0f}, ImGuiCond_Always, {1.0f, 0.0f});
             ImGui::SetNextWindowSize({width, 0.0f});
             if (ImGui::Begin("##GodotRendererNotice", nullptr, ImGuiWindowFlags_NoDecoration |
-                ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoFocusOnAppearing |
+                (action.empty() ? ImGuiWindowFlags_NoMouseInputs : 0) |
                 ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
                 ImGui::TextUnformatted("Godot");
                 ImGui::TextWrapped("%s", message.c_str());
+#ifdef DORA_GODOT_RENDERER_RESTART
+                if (!action.empty() && !pending && ImGui::Button(action.c_str())) {
+                    pending = std::make_shared<RendererRestart>();
+                    remaining = 10;
+                    Event::send("GodotRendererSwitch"_slice, backend, requested);
+                }
+#endif
             }
             ImGui::End();
             return false;
@@ -273,10 +364,10 @@ void GodotNode::importAssetAsync(String project,String file,String options,const
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 namespace {
 void importProject(String directory, const std::function<void(bool, std::string)>& callback,
-    const GodotNode::ImportProgress& progress, bool forRuntime, std::function<bool()> cancelled = {}) {
+    const GodotNode::ImportProgress& progress, bool forRuntime, const char* method, std::function<bool()> cancelled = {}) {
     auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
         SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration, forRuntime, std::move(cancelled)});
-    SharedDirector.getSystemScheduler()->schedule([request,method=renderingMethod](double) {
+    SharedDirector.getSystemScheduler()->schedule([request,method](double) {
         if (request->finished) return true;
         if (request->waiting) return false;
         const bool cancelled = request->isCancelled();
@@ -333,7 +424,7 @@ void importProject(String directory, const std::function<void(bool, std::string)
 
 void GodotNode::importProjectAsync(String directory, const std::function<void(bool, std::string)>& callback, const ImportProgress& progress) {
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
-    importProject(directory, callback, progress, false);
+    importProject(directory, callback, progress, false, renderingMethod);
 #else
     DORA_UNUSED_PARAM(progress);
     callback(false, "This Dora build does not include the Web Godot runtime");
@@ -469,7 +560,7 @@ vec4 a_color0 : COLOR0;
                 target->_lastError = "Could not start the Godot runtime";
                 LogError(fmt::format("GodotNode: {}", target->_lastError));
             }
-        }, {}, true, [cancelled] { return *cancelled; });
+        }, {}, true, _requestedMethod, [cancelled] { return *cancelled; });
         initialized = true;
         return true;
     }

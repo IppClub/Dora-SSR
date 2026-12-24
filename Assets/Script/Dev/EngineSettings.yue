@@ -29,7 +29,7 @@ export register = (AgentStorage) ->
 						if renderer
 							import "Script.Dev.Entry"
 							config = Entry.getConfig!
-							_, result.window.activeRenderer = renderer!
+							_, result.window.activeRenderer, result.window.activeGodotRenderingMethod = renderer!
 							result.window.renderer = config.windowsRenderer
 							result.window.godotRenderingMethod = config.godotRenderingMethod
 					return result
