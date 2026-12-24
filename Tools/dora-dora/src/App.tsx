@@ -759,7 +759,7 @@ export default function PersistentDrawerLeft() {
 	const alertTimersRef = useRef(new Map<string, number>());
 	const [isWaSaving, setIsWaSaving] = useState(false);
 	const [drawerOpen, setDrawerOpen] = useState(() => window.innerWidth >= narrowSplitBreakpoint);
-	const [tabIndex, setTabIndex] = useState<number | null>(null);
+	const [activeIndex, setTabIndex] = useState<number | null>(null);
 	const [files, setFiles] = useState<EditingFile[]>([]);
 
 	const [treeData, setTreeData] = useState<TreeDataType[]>([]);
@@ -767,6 +767,8 @@ export default function PersistentDrawerLeft() {
 	const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
 	const [treeScrollRequest, setTreeScrollRequest] = useState(0);
 	const [viewRoot, setViewRoot] = useState<string | null>(null);
+	const tabIndex = activeIndex !== null && files[activeIndex] && (!viewRoot || isChildFolder(files[activeIndex].key, viewRoot))
+		? activeIndex : null;
 	const [fileViewRoot, setFileViewRoot] = useState<string | null>(null);
 	const [selectedNode, setSelectedNode] = useState<TreeDataType | null>(null);
 	const [audioPreview, setAudioPreview] = useState<AudioPreviewState | null>(null);
@@ -1545,9 +1547,14 @@ export default function PersistentDrawerLeft() {
 		}
 	}, [files, revealTreeNode, tabIndex]);
 
-	const tabBarOnChange = useCallback((newValue: number) => {
-		switchTab(newValue, files[newValue]);
-	}, [switchTab, files]);
+	// Keep editors mounted. Only the tab bar and its commands use project-local indices.
+	const visibleTabs = useMemo(() => viewRoot
+		? files.filter(file => isChildFolder(file.key, viewRoot))
+		: files, [files, viewRoot]);
+	const tabBarOnChange = useCallback((index: number) => {
+		const file = visibleTabs[index];
+		if (file) void switchTab(files.indexOf(file), file);
+	}, [switchTab, files, visibleTabs]);
 
 	const currentFile = tabIndex !== null ? files.at(tabIndex) : undefined;
 	const currentFileKey = currentFile?.key;
@@ -1693,7 +1700,7 @@ export default function PersistentDrawerLeft() {
 				...(options?.initialPrompt !== undefined ? {agentInitialPrompt: options.initialPrompt} : {}),
 				workspaceView: "agent",
 			};
-			setFiles(prev => prev.map((file, index) => index === existingIndex ? updatedFile : file));
+			setFiles(prev => prev.map(file => file.key === tabKey ? updatedFile : file));
 			if (!options?.split) switchTab(existingIndex, updatedFile);
 			return true;
 		}
@@ -3117,6 +3124,7 @@ export default function PersistentDrawerLeft() {
 	const enterFileWorkspace = useCallback(async (directory: string, openFolderTab = true) => {
 		switchWorkspace(false);
 		setViewRoot(directory);
+		setTabIndex(null);
 		if (!isChildFolder(directory, assetPath)) setFileViewRoot(directory);
 		setCheckedKeys([]);
 		setSelectedKeys([directory]);
@@ -3394,7 +3402,7 @@ export default function PersistentDrawerLeft() {
 			return false;
 		}
 		isSaving = true;
-		const filesToSave = files.filter(file => file.contentModified !== null);
+		const filesToSave = visibleTabs.filter(file => file.contentModified !== null);
 		try {
 			const filesChanged = await Promise.all(filesToSave.map(file => {
 				return saveFileInTab(file, false);
@@ -3411,71 +3419,36 @@ export default function PersistentDrawerLeft() {
 			isSaving = false;
 			return false;
 		}
-	}, [saveFileInTab, files]);
+	}, [saveFileInTab, visibleTabs]);
 
-	const closeCurrentTab = useCallback(() => {
-		if (tabIndex !== null) {
-			let currentIndex = tabIndex;
-			const closeTab = () => {
-				const newFiles = files.filter((_, index) => index !== currentIndex);
-				if (newFiles.length === 0) {
-					switchTab(null);
-				} else {
-					if (currentIndex >= newFiles.length) {
-						currentIndex = newFiles.length - 1;
-					}
-					switchTab(currentIndex, newFiles[currentIndex]);
-				}
-				setFiles(newFiles);
-			};
-			if (files[tabIndex].contentModified !== null) {
-				setPopupInfo({
-					title: t("popup.closingTab"),
-					msg: t("popup.closingNoSave"),
-					cancelable: true,
-					confirmed: closeTab,
-				});
+	const closeTabs = useCallback((targets: EditingFile[]) => {
+		if (!targets.length) return;
+		const closing = new Set(targets);
+		const close = () => {
+			const remaining = files.filter(file => !closing.has(file));
+			setFiles(remaining);
+			if (!currentFile) return;
+			if (!closing.has(currentFile)) {
+				setTabIndex(remaining.indexOf(currentFile));
 				return;
 			}
-			setTimeout(closeTab, 10);
-		}
-	}, [switchTab, t, files, tabIndex]);
-
-	const closeAllTabs = useCallback(() => {
-		const closeTabs = () => {
-			setFiles([]);
-			switchTab(null);
+			const tabs = visibleTabs.filter(file => !closing.has(file));
+			const next = tabs[Math.min(visibleTabs.indexOf(currentFile), tabs.length - 1)];
+			void switchTab(next ? remaining.indexOf(next) : null, next);
 		};
-		if (contentModified) {
+		if (targets.some(file => file.contentModified !== null)) {
 			setPopupInfo({
 				title: t("popup.closingTab"),
 				msg: t("popup.closingNoSave"),
 				cancelable: true,
-				confirmed: closeTabs,
+				confirmed: close,
 			});
-			return;
-		}
-		closeTabs();
-	}, [switchTab, t]);
+		} else close();
+	}, [currentFile, files, switchTab, t, visibleTabs]);
 
-	const closeOtherTabs = useCallback(() => {
-		const closeTabs = () => {
-			const newFiles = files.filter((_, index) => index === tabIndex);
-			setFiles(newFiles);
-			switchTab(0, newFiles[0]);
-		};
-		const otherModified = files.filter((_, index) => index !== tabIndex).find((file) => file.contentModified !== null) !== undefined;
-		if (otherModified) {
-			setPopupInfo({
-				title: t("popup.closingTab"),
-				msg: t("popup.closingNoSave"),
-				cancelable: true,
-				confirmed: closeTabs,
-			});
-			return;
-		}
-		closeTabs();
-	}, [files, switchTab, t, tabIndex]);
+	const onTabClose = useCallback((key: string) => {
+		closeTabs(visibleTabs.filter(file => file.key === key));
+	}, [closeTabs, visibleTabs]);
 
 	const handleAlertClose = () => {
 		if (popupInfo?.confirmed !== undefined) {
@@ -4453,10 +4426,13 @@ export default function PersistentDrawerLeft() {
 					if (!folder) updateCachedFileSearch(newFile, true);
 					void loadEntries(true);
 					await refreshTreeDirectory(dir, true);
+					if (initFile !== null) await loadEntries(true);
 					if (initFile !== null && fileInfo.homeProject) {
-						if (!callbacks?.keepOpen) await enterFileWorkspace(newFile);
-						callbacks?.onCreated?.(initFile);
-						return;
+						if (callbacks?.keepOpen) {
+							callbacks.onCreated?.(initFile);
+							return;
+						}
+						await enterFileWorkspace(newFile, false);
 					}
 					if (initFile !== null && await openAgentSessionTab(newFile, true)) {
 						callbacks?.onCreated?.(initFile);
@@ -5128,46 +5104,11 @@ export default function PersistentDrawerLeft() {
 		switch (event) {
 			case "Save": saveCurrentTab(); break;
 			case "SaveAll": saveAllTabs(); break;
-			case "Close": closeCurrentTab(); break;
-			case "CloseAll": closeAllTabs(); break;
-			case "CloseOthers": closeOtherTabs(); break;
+			case "Close": if (currentFile) onTabClose(currentFile.key); break;
+			case "CloseAll": closeTabs(visibleTabs); break;
+			case "CloseOthers": closeTabs(visibleTabs.filter(file => file !== currentFile)); break;
 		}
-	}, [saveCurrentTab, saveAllTabs, closeCurrentTab, closeAllTabs, closeOtherTabs]);
-
-	const onTabClose = useCallback((key: string) => {
-		let targetIndex = files.findIndex(f => f.key === key);
-		if (targetIndex !== -1 && tabIndex !== null) {
-			const isCurrent = tabIndex === targetIndex;
-			const closeTab = () => {
-				const newFiles = files.filter((_, index) => index !== targetIndex);
-				setFiles(newFiles);
-				if (isCurrent) {
-					if (newFiles.length === 0) {
-						switchTab(null);
-					} else {
-						if (targetIndex >= newFiles.length) {
-							targetIndex = newFiles.length - 1;
-						}
-						switchTab(targetIndex, newFiles[targetIndex]);
-					}
-				} else {
-					if (targetIndex < tabIndex) {
-						setTabIndex(tabIndex - 1);
-					}
-				}
-			};
-			if (files[targetIndex].contentModified !== null) {
-				setPopupInfo({
-					title: t("popup.closingTab"),
-					msg: t("popup.closingNoSave"),
-					cancelable: true,
-					confirmed: closeTab,
-				});
-				return;
-			}
-			setTimeout(closeTab, 10);
-		}
-	}, [switchTab, t, files, tabIndex]);
+	}, [saveCurrentTab, saveAllTabs, currentFile, onTabClose, closeTabs, visibleTabs]);
 
 	const onKeyDown = (event: KeyboardEvent) => {
 		if (event.isComposing || event.keyCode === 229) return;
@@ -5218,9 +5159,9 @@ export default function PersistentDrawerLeft() {
 				}
 				case 'W': case 'w': {
 					if (event.shiftKey) {
-						closeAllTabs();
+						onTabMenuClick("CloseAll");
 					} else {
-						closeCurrentTab();
+						onTabMenuClick("Close");
 					}
 					break;
 				}
@@ -5253,8 +5194,8 @@ export default function PersistentDrawerLeft() {
 				}
 				default: {
 					const index = Number.parseInt(event.key);
-					if (!Number.isNaN(index) && index >= 1 && index <= 9 && index <= files.length) {
-						switchTab(index - 1);
+					if (index >= 1 && index <= 9) {
+						tabBarOnChange(index - 1);
 					}
 					break;
 				}
@@ -6232,8 +6173,8 @@ export default function PersistentDrawerLeft() {
 						: undefined}
 					tabs={<>
 						<FileTabBar
-								index={tabIndex}
-								items={files.map(file => (
+								index={currentFile ? visibleTabs.indexOf(currentFile) : null}
+								items={visibleTabs.map(file => (
 									file.agentSessionId !== undefined && file.key === writablePath
 										? { ...file, title: t("tree.assets") }
 										: file
@@ -6782,7 +6723,7 @@ export default function PersistentDrawerLeft() {
 					})
 				}
 				</>
-				{files.length > 0 ? null :
+				{visibleTabs.length > 0 ? null :
 					<KeyboardShortcuts
 						left={0}
 						top={0}
