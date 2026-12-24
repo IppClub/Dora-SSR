@@ -1,5 +1,5 @@
 -- Run with Lua 5.4 from the repository root.
-local saved = "auto"
+local config = {windowsRenderer = "auto", godotRenderingMethod = "auto"}
 local function settings(platform)
     local routes = {}
     Dora = setmetatable({
@@ -8,10 +8,13 @@ local function settings(platform)
             post = function(_, route, callback) routes[route] = callback end,
             postSchedule = function() end
         },
-        package = {loaded = {["dora.windows_renderer"] = function(value)
-            if not value then return saved, "Direct3D 12" end
-            saved = value
-            return true
+        GodotNode = {},
+        require = function(name)
+            assert(platform == "Windows" and name == "Script.Dev.Entry")
+            return {getConfig = function() return config end}
+        end,
+        package = {loaded = {["dora.windows_renderer"] = function()
+            return "auto", "Direct3D 12"
         end}}
     }, {__index = _G})
     dofile("Assets/Script/Dev/EngineSettings.lua").register({})
@@ -27,6 +30,20 @@ assert(win("read", nil, true).window.renderer == "auto")
 assert(win("renderer", "opengl", true).success)
 local window = win("read", nil, true).window
 assert(window.renderer == "opengl" and window.activeRenderer == "Direct3D 12")
-local mac = settings("macOS")
-assert(not mac("renderer", "auto", true).success)
-assert(not mac("read", nil, true).window.renderer)
+assert(config.windowsRenderer == "opengl")
+assert(not win("godotRenderingMethod", "mobile", false).success)
+assert(not win("godotRenderingMethod", "opengl", true).success)
+for _, method in ipairs({"mobile", "forward_plus", "gl_compatibility", "auto"}) do
+    assert(win("godotRenderingMethod", method, true).success)
+    assert(config.godotRenderingMethod == method and Dora.GodotNode.renderingMethod == method)
+    assert(win("read", nil, true).window.godotRenderingMethod == method)
+end
+for _, platform in ipairs({"macOS", "Linux", "Emscripten", "Android", "iOS"}) do
+    local other = settings(platform)
+    assert(not other("renderer", "auto", true).success)
+    assert(not other("godotRenderingMethod", "mobile", true).success)
+    local state = other("read", nil, true).window
+    assert(not state or (not state.renderer and not state.godotRenderingMethod))
+    assert(not Dora.GodotNode.renderingMethod)
+end
+assert(config.windowsRenderer == "opengl" and config.godotRenderingMethod == "auto")

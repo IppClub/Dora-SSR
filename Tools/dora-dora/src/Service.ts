@@ -828,7 +828,9 @@ export const info = (req?: InfoRequest) => {
 };
 
 export type WindowsRenderer = "auto" | "d3d12" | "opengl";
+export type GodotRenderingMethod = "auto" | "forward_plus" | "mobile" | "gl_compatibility";
 export interface EngineWindowSettings {
+	godotRenderingMethod?: GodotRenderingMethod;
 	renderer?: WindowsRenderer;
 	activeRenderer?: string;
 	width: number;
@@ -847,6 +849,7 @@ type EngineSettingChange =
 	| {action: "locale"; value: "en" | "zh-Hans"}
 	| {action: "alwaysOnTop" | "fullScreen"; value: boolean}
 	| {action: "renderer"; value: WindowsRenderer}
+	| {action: "godotRenderingMethod"; value: GodotRenderingMethod}
 	| {action: "windowSize"; width: number; height: number}
 	| {action: "openWorkspace"};
 

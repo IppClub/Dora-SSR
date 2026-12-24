@@ -611,14 +611,9 @@ static int dora_register_builtin_modules(lua_State* L) {
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
 	lua_pushcfunction(L, [](lua_State* state) {
-		if (lua_gettop(state) == 0) {
-			lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::load(SharedContent.getAppPath())));
-			lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
-			return 2;
-		}
-		const auto choice = WindowsRenderer::parse(luaL_checkstring(state, 1));
-		lua_pushboolean(state, choice && WindowsRenderer::save(SharedContent.getAppPath(), *choice));
-		return 1;
+		lua_pushstring(state, WindowsRenderer::name(WindowsRenderer::startupPreference));
+		lua_pushstring(state, bgfx::getRendererName(bgfx::getRendererType()));
+		return 2;
 	});
 	lua_setfield(L, -2, "dora.windows_renderer");
 #endif

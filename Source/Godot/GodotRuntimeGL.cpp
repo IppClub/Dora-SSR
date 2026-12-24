@@ -55,7 +55,7 @@ DoraGodotProjectAPI projectAPI{};
 void *library=nullptr,*activeHandle=nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
-GodotRuntimeLog runtimeLog;
+GodotRuntimeLog runtimeLog{showGodotRendererNotice};
 void encodeFrame(bgfx::RendererType::Enum,uint32_t,void *,bool,void *);
 void shutdownInterop(bgfx::RendererType::Enum,void *);
 bool loadAPI() {
@@ -248,14 +248,15 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
         const std::vector<bgfx::TextureHandle> &handles) {
         auto self=shared_from_this();
         if (self->_closing) return;
-        DoraGodotConfig config{sizeof(config),
+        DoraGodotRendererConfig options{{sizeof(options),
 #if BX_PLATFORM_EMSCRIPTEN
             DORA_GODOT_WEBGL2,
 #else
             DORA_GODOT_OPENGL,
 #endif
             (uint32_t)width,(uint32_t)height,(uint32_t)buffers,
-            project.c_str(),scene.c_str(),bgfx::getInternalData()->context};
+            project.c_str(),scene.c_str(),bgfx::getInternalData()->context}, _requestedMethod};
+        auto& config = options.base;
         runtimeLog.beginProject();
         self->_handle=api.open(&config);
         if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
@@ -543,9 +544,10 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
 }
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node) { return std::make_shared<GLSession>(node); }
 bool isGodotGLClientReserved() { return clientReserved.load(); }
-std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content) {
+std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
-    DoraGodotConfig config{sizeof(config),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    auto& config = options.base;
 #if BX_PLATFORM_EMSCRIPTEN
     return callGodotWebService(config,file,content,operation);
 #else

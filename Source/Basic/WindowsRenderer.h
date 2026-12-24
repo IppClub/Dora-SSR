@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license.
 #pragma once
 
+#include "sqlite3.h"
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -44,28 +45,31 @@ inline bool parseArguments(int argc, char* argv[]) {
     return true;
 }
 
-inline std::filesystem::path settingsFile(const std::string& directory) {
-    return std::filesystem::u8path(directory) / "renderer.txt";
-}
-
-// The native panel and the embedded IDE edit the same next-launch preference.
-inline std::optional<Choice> preference;
+// bgfx starts before Lua and the logic-thread DB worker. Read the same Config
+// row without creating a database. Entry owns all writes through Config.
+inline Choice startupPreference = Choice::Auto;
 
 inline Choice load(const std::string& directory) {
-    if (preference) return *preference;
-    std::ifstream input(settingsFile(directory));
+    auto root = std::filesystem::u8path(directory);
+    const auto file = (root / "dora.db").u8string();
+    sqlite3* db = nullptr;
+    std::optional<Choice> saved;
+    if (sqlite3_open_v2(reinterpret_cast<const char*>(file.c_str()), &db, SQLITE_OPEN_READONLY, nullptr) == SQLITE_OK) {
+        sqlite3_busy_timeout(db, 500);
+        sqlite3_stmt* statement = nullptr;
+        const char* sql = "SELECT value_str FROM Config WHERE name='windowsRenderer'";
+        if (sqlite3_prepare_v2(db, sql, -1, &statement, nullptr) == SQLITE_OK && sqlite3_step(statement) == SQLITE_ROW) {
+            const auto* value = sqlite3_column_text(statement, 0);
+            saved = value ? parse(reinterpret_cast<const char*>(value)).value_or(Choice::Auto) : Choice::Auto;
+        }
+        sqlite3_finalize(statement);
+    }
+    if (db) sqlite3_close(db);
+    if (saved) return *saved;
+    // One-way migration: Entry seeds missing rows from the old preference.
+    std::ifstream legacy(root / "renderer.txt");
     std::string value;
-    input >> value;
-    preference = parse(value).value_or(Choice::Auto);
-    return *preference;
-}
-
-inline bool save(const std::string& directory, Choice value) {
-    std::ofstream output(settingsFile(directory));
-    output << name(value) << '\n';
-    output.close();
-    if (!output.good()) return false;
-    preference = value;
-    return true;
+    legacy >> value;
+    return parse(value).value_or(Choice::Auto);
 }
 } // namespace Dora::WindowsRenderer

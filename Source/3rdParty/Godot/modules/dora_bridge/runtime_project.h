@@ -1,6 +1,7 @@
 // Project lifetime boundary. Engine/renderer/device lifetime is unchanged.
 #pragma once
 #include "runtime_diagnostics.h"
+#include "runtime_renderer.h"
 #include "core/config/engine.h"
 #include "core/core_bind.h"
 #include "core/os/os.h"

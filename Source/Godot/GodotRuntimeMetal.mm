@@ -46,7 +46,7 @@ DoraGodotMetalTargetsAPI metalTargetsAPI{};
 void *library = nullptr, *activeHandle = nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
-GodotRuntimeLog runtimeLog;
+GodotRuntimeLog runtimeLog{showGodotRendererNotice};
 void encodeFrame(bgfx::RendererType::Enum, uint32_t, void *, bool, void *);
 bool loadAPI() {
     if (api.open) return true;
@@ -169,8 +169,9 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
         @autoreleasepool {
             if (self->_closing) return;
             self->traceStartup("boot dispatched", self->_startupTime);
-            DoraGodotConfig config{sizeof(config),DORA_GODOT_METAL,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,
-                project.c_str(),scene.c_str(),bgfx::getInternalData()->context};
+            DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_METAL,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,
+                project.c_str(),scene.c_str(),bgfx::getInternalData()->context}, self->_requestedMethod};
+            auto& config = options.base;
             runtimeLog.beginProject();
             auto phase = StartupClock::now();
             self->_handle=api.open(&config);
@@ -487,9 +488,10 @@ void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *native,b
 }
 std::shared_ptr<GodotSession> createGodotMetalSession(GodotNode *node) { return std::make_shared<MetalSession>(node); }
 bool isGodotMetalClientReserved() { return clientReserved.load(); }
-std::pair<bool,std::string> callGodotMetalService(int operation,const std::string &project,const std::string &file,const std::string &content) {
+std::pair<bool,std::string> callGodotMetalService(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
-    DoraGodotConfig config{sizeof(config),DORA_GODOT_METAL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_METAL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    auto& config = options.base;
     return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
         return dlsym(library,name);
     });

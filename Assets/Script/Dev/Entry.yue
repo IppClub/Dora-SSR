@@ -65,6 +65,8 @@ config = Config(
 	"vsync"
 	"fullScreen"
 	"alwaysOnTop"
+	"windowsRenderer"
+	"godotRenderingMethod"
 	"virtualGamepadEnabled"
 	"winX"
 	"winY"
@@ -98,6 +100,14 @@ config = Config(
 	"webIDEEnabled"
 )
 config\load!
+
+windowsRenderer = App.platform == "Windows" and package.loaded["dora.windows_renderer"]
+if windowsRenderer
+	unless config.windowsRenderer in ["auto", "d3d12", "opengl"]
+		config.windowsRenderer = windowsRenderer!
+	unless config.godotRenderingMethod in ["auto", "forward_plus", "mobile", "gl_compatibility"]
+		config.godotRenderingMethod = "auto"
+	GodotNode.renderingMethod = config.godotRenderingMethod
 
 -- This connection registry outlives project unloads, like the WebServer.
 oldRequire "Dev.ImportIDE"
@@ -787,6 +797,7 @@ export allClear = ->
 		package.loaded[module] = nil
 	moduleCache = []
 	Director\cleanup!
+	GodotNode.renderingMethod = config.godotRenderingMethod if windowsRenderer
 	Entity\clear!
 	Platformer.Data\clear!
 	Platformer.UnitAction\clear!
@@ -1115,6 +1126,12 @@ extraOperations = do
 	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText
 	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text
 	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
+	backendValues = ["auto", "d3d12", "opengl"]
+	methodValues = ["auto", "forward_plus", "mobile", "gl_compatibility"]
+	choiceIndex = (values, value) ->
+		for i, item in ipairs values
+			return i if item == value
+		1
 	renderAgentStorage = require "Script.Dev.AgentStoragePanel"
 	isOSSLicenseExist = Content\exist "LICENSES"
 	ossLicenses = nil
@@ -1130,6 +1147,14 @@ extraOperations = do
 	->
 		zh = useChinese
 		if isDesktop
+			if windowsRenderer
+				_, active = windowsRenderer!
+				if changed, index := ImGui.Combo zh and "图形后端" or "Graphics Backend", choiceIndex(backendValues, config.windowsRenderer), [zh and "自动" or "Auto", "D3D12", "OpenGL"]
+					config.windowsRenderer = backendValues[index]
+				if changed, index := ImGui.Combo zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), [zh and "跟随工程" or "Project", "Forward+", "Mobile", "Compatibility"]
+					config.godotRenderingMethod = methodValues[index]
+					GodotNode.renderingMethod = config.godotRenderingMethod
+				TextColored descColor, zh and "当前使用 #{active}，修改后重启生效" or "Active: #{active}. Restart Dora to apply."
 			:alwaysOnTop = config
 			if changed, alwaysOnTop := Checkbox zh and "窗口置顶" or "Always On Top", alwaysOnTop
 				App.alwaysOnTop = alwaysOnTop

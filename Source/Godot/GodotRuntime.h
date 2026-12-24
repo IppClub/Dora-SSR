@@ -7,13 +7,14 @@
 NS_DORA_BEGIN
 class GodotNode;
 class GodotSession;
+void showGodotRendererNotice(std::string message);
 
 // The host device lives for the process. Services and sessions must share
 // the same bridge, including when bgfx selected a fallback at startup.
 struct GodotRuntime {
     std::shared_ptr<GodotSession> (*createSession)(GodotNode*);
     bool (*clientReserved)();
-    std::pair<bool, std::string> (*service)(int, const std::string&, const std::string&, const std::string&);
+    std::pair<bool, std::string> (*service)(int, const std::string&, const std::string&, const std::string&, const char*);
     void (*shutdown)();
     std::string (*unsupportedReason)() = nullptr;
 };

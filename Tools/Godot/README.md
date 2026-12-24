@@ -23,7 +23,7 @@ Web PCM 更新（2026-10-29）：宿主与 Godot 运行在同一 window 线程�
 
 ## 默认正式组件（Dora 1.10.0）
 
-Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 分别输出 arm64 Metal 和 x86_64 OpenGL 两个 ZIP、Windows 为 x64/D3D12，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
+Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 分别输出 arm64 Metal 和 x86_64 OpenGL 两个 ZIP、Windows 为 x64 双后端（D3D12 和 OpenGL），Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
 
 Android 的默认 Gradle APK/AAB包含各选定ABI的Godot运行库及vendor Java AAR；原生库按ABI串行构建，正式库采用Release。`xmake web` 默认包含WebGL2桥接和独立Godot JS/WASM。`xmake studio` 同时生成专用Agent引擎和pthread游戏Player，`Studio/pnpm build`也会执行此步骤。Studio准备、打包和Go静态服务均包含Godot资源及通知；Godot内容要求COOP/COEP，普通Dora离线HTML不初始化Godot。
 
@@ -688,6 +688,8 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 `xmake app-package --platform=windows --arch=x64 --mode=release --format=both` 默认生成双后端 ZIP 和 MSI。单后端调试可用 `--windows-backend=d3d12` 或 `--windows-backend=wgl`。直接编译宿主时对应的配置项是 `--dora_godot_windows_backend=dual`。使用预编译组件时，`--godot-runtime` 指向同时包含 `d3d12/package` 和 `wgl/package` 的目录。两者独立校验版本、架构、后端、库哈希及许可证。
 
 双后端版的 D3D12 库位于程序根目录，WGL 库位于 `OpenGL/`，各有一份 `GodotRuntimeNotices`。宿主按启动参数 `--renderer auto|d3d12|opengl`、兼容环境变量 `DORA_GODOT_WINDOWS_GL=1`、已保存偏好的顺序选择。自动模式优先 D3D12。bgfx 创建设备返回失败时只尝试另一条有桥接的路径。引擎启动后，`GodotRuntime` 按实际渲染器统一分派服务、会话和关闭操作。同一进程内不热切换设备。
+
+仅 Windows 双后端版在内嵌 Web IDE 的窗口设置和 Classic UI 的统计面板「杂项」中提供图形后端和 Godot 渲染模式。两处都使用 `dora.db` 的 `Config` 表。启动时只读 `windowsRenderer`，缺少该项时沿用旧版 `renderer.txt` 的值，由 Config 保存。命令行参数不覆盖数据库。脚本启动后用 `godotRenderingMethod` 初始化 `GodotNode.renderingMethod`，脚本可在首次启动 Godot 服务或游戏前覆盖。默认值 `auto` 跟随工程。D3D12 支持 Forward+ 和 Mobile，OpenGL 支持 Compatibility。模式不匹配时继续使用可用模式，并提示重启。
 
 D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
 初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。

@@ -6,6 +6,16 @@
 
 Before loading a source project, the node checks its import outputs. If supported assets need importing, Dora prepares or repairs a runnable copy in `.godot/dora-project/` without changing the source files. Watch `running` and `lastError` for the asynchronous startup result. The project directory must be writable when import is needed. Exported `.pck` files load directly.
 
+## renderingMethod
+
+```tl
+renderingMethod: string
+```
+
+Set this static property before the first Godot operation, including imports, code checks and scene inspection. The default `"auto"` follows the project's `rendering/renderer/rendering_method` with platform overrides. Use `"forward_plus"`, `"mobile"` or `"gl_compatibility"` to override it. Reading the property returns the request. Each new node captures it before asynchronous startup.
+
+Metal and D3D12 support Forward+ and Mobile. OpenGL uses Compatibility. Dora keeps the available renderer and displays a temporary notice if the request cannot be honored. The setting does not change the host graphics API or edit project files.
+
 ## getUnsupportedReason
 
 ```tl

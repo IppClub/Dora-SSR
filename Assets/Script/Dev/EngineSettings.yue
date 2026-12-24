@@ -27,12 +27,24 @@ export register = (AgentStorage) ->
 						:width, :height = App.visualSize
 						result.window = {:width, :height, fullScreen: App.fullScreen, alwaysOnTop: App.alwaysOnTop}
 						if renderer
-							result.window.renderer, result.window.activeRenderer = renderer!
+							import "Script.Dev.Entry"
+							config = Entry.getConfig!
+							_, result.window.activeRenderer = renderer!
+							result.window.renderer = config.windowsRenderer
+							result.window.godotRenderingMethod = config.godotRenderingMethod
 					return result
-				when "renderer"
+				when "renderer", "godotRenderingMethod"
 					return success: false, code: "UNSUPPORTED_PLATFORM" unless renderer and isEmbeddedDesktop body
-					return invalidArguments unless body.value in ["auto", "d3d12", "opengl"]
-					return success: renderer body.value
+					import "Script.Dev.Entry"
+					config = Entry.getConfig!
+					if body.action == "renderer"
+						return invalidArguments unless body.value in ["auto", "d3d12", "opengl"]
+						config.windowsRenderer = body.value
+					else
+						return invalidArguments unless body.value in ["auto", "forward_plus", "mobile", "gl_compatibility"]
+						config.godotRenderingMethod = body.value
+						GodotNode.renderingMethod = body.value
+					return success: true
 				when "locale"
 					return invalidArguments unless body.value in ["en", "zh-Hans"]
 					App.locale = body.value

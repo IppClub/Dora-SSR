@@ -77,10 +77,10 @@ EMSCRIPTEN_KEEPALIVE const char *dora_web_check(const char *project,const char *
     DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,1,1,2,project,"",(void*)(uintptr_t)emscripten_webgl_get_current_context()};
     return checks.check(&config,file,source);
 }
-EMSCRIPTEN_KEEPALIVE int dora_web_open(const char *project,const char *scene,int width,int height,int buffers){
+EMSCRIPTEN_KEEPALIVE int dora_web_open(const char *project,const char *scene,int width,int height,int buffers,const char *method){
     if(runtime || !load())return 0;
-    DoraGodotConfig config{sizeof(config),DORA_GODOT_WEBGL2,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,project,scene,(void*)(uintptr_t)emscripten_webgl_get_current_context()};
-    runtime=api.open(&config);return runtime!=nullptr;
+    DoraGodotRendererConfig config{{sizeof(config),DORA_GODOT_WEBGL2,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,project,scene,(void*)(uintptr_t)emscripten_webgl_get_current_context()},method};
+    runtime=api.open(&config.base);return runtime!=nullptr;
 }
 EMSCRIPTEN_KEEPALIVE const char *dora_web_error(){return api.last_error?api.last_error(runtime):"Web bridge API is unavailable";}
 EMSCRIPTEN_KEEPALIVE const char *dora_web_version(){return api.version?api.version():"Web bridge API is unavailable";}

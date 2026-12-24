@@ -1614,6 +1614,7 @@ class TIC80Node : public Sprite
 
 class GodotNode : public Sprite
 {
+    static tolua_property__common String renderingMethod;
     static std::string getUnsupportedReason();
     static void checkCodeAsync(String project, String file, String content, tolua_function_void callback);
     static void importAssetAsync(String project, String file, String options, tolua_function_void callback);

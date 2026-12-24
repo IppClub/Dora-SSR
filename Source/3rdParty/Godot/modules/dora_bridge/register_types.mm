@@ -133,7 +133,7 @@ void drain() {
 bool boot_check(const DoraGodotConfig *config) {
     if(!prepare_audio()) return false;
     runtime.project=config->project_path;
-    if(!DoraGodotServiceBoot::boot(runtime,extension_init,"dora-metal","metal","mobile")) return false;
+    if(!DoraGodotServiceBoot::boot(runtime,config,extension_init,"dora-metal","metal","mobile")) return false;
     return true;
 }
 const char *check_code(const DoraGodotConfig *config,const char *file,const char *source) {
@@ -191,6 +191,7 @@ void *open(const DoraGodotConfig *config) {
             (char*)"--disable-render-loop", (char*)"--disable-crash-handler", (char*)"--resolution", (char*)resolution.c_str()};
         runtime.instance = (GodotInstance*)libgodot_create_godot_instance(sizeof(args)/sizeof(args[0]), args, extension_init);
         if (!runtime.instance) { runtime.error = "LibGodot initialization failed"; return nullptr; }
+        DoraGodotRenderer::select_method(config);
         trace("create LibGodot instance");
         if (runtime.supports_project_unload) {
             // Renderer/ShaderRD objects survive projects. A relative user://
@@ -231,6 +232,7 @@ void *open(const DoraGodotConfig *config) {
     }
     trace("load scene tree");
     if (runtime.supports_project_unload) print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d", uint64_t(runtime.instance->get_instance_id()), uint64_t(runtime.tree->get_instance_id())));
+    DoraGodotRenderer::report(config);
     runtime.tree->set_pause(false);
     runtime.root->set_disable_input(false);
     for (int i = 0; i < 3; ++i) {

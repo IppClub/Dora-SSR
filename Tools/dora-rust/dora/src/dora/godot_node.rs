@@ -8,6 +8,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern "C" {
 	fn godotnode_type() -> i32;
+	fn godotnode_set_rendering_method(val: i64);
+	fn godotnode_get_rendering_method() -> i64;
 	fn godotnode_get_unsupported_reason() -> i64;
 	fn godotnode_get_project_path(slf: i64) -> i64;
 	fn godotnode_get_scene_file(slf: i64) -> i64;
@@ -40,6 +42,14 @@ impl GodotNode {
 				_ => Some(Box::new(GodotNode { raw: raw }))
 			}
 		})
+	}
+	/// Sets Requested scene renderer: auto (project settings), forward_plus, mobile or gl_compatibility. Set before the first Godot operation.
+	pub fn set_rendering_method(val: &str) {
+		unsafe { godotnode_set_rendering_method(crate::dora::from_string(val)) };
+	}
+	/// Gets Requested scene renderer: auto (project settings), forward_plus, mobile or gl_compatibility. Set before the first Godot operation.
+	pub fn get_rendering_method() -> String {
+		return unsafe { crate::dora::to_string(godotnode_get_rendering_method()) };
 	}
 	/// Empty when the current GPU/backend supports GodotNode; does not load the runtime library.
 	pub fn get_unsupported_reason() -> String {

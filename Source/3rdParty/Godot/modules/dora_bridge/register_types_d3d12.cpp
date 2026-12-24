@@ -215,7 +215,7 @@ bool boot_check(const DoraGodotConfig *config) {
     dora_godot_d3d12_set_host_adapter(static_cast<ID3D12Device *>(config->native_device)->GetAdapterLuid());
     if(!prepare_audio()) return false;
     runtime.project=config->project_path;
-    return DoraGodotServiceBoot::boot(runtime,extension_init,"dora-d3d12","d3d12","mobile");
+    return DoraGodotServiceBoot::boot(runtime,config,extension_init,"dora-d3d12","d3d12","mobile");
 }
 const char *check_code(const DoraGodotConfig *config,const char *file,const char *source) {
     if(!config || config->backend!=DORA_GODOT_D3D12 || !config->native_device) return DoraGodotCodeCheck::failure(file,"Invalid D3D12 compiler configuration");
@@ -256,6 +256,7 @@ void *open(const DoraGodotConfig *config) {
             (char*)"--disable-render-loop",(char*)"--disable-crash-handler",(char*)"--resolution",(char*)resolution.c_str()};
         runtime.instance=(GodotInstance*)libgodot_create_godot_instance(sizeof(args)/sizeof(args[0]),args,extension_init);
         if (!runtime.instance) { runtime.error="LibGodot D3D12 initialization failed";return nullptr; }
+        DoraGodotRenderer::select_method(config);
         if(!configure_project(runtime.error)) return nullptr;
         if (!runtime.scene.empty()) ProjectSettings::get_singleton()->set("application/run/main_scene",String::utf8(runtime.scene.c_str()));
         if (!DoraGodotProject::start(runtime.instance)) { runtime.error="Godot D3D12 project startup failed";return nullptr; }
@@ -274,6 +275,7 @@ void *open(const DoraGodotConfig *config) {
         runtime.tree=Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());runtime.root=runtime.tree->get_root();
     }
     if(!runtime.device && !prepare_device(config->native_device)) return nullptr;
+    DoraGodotRenderer::report(config);
     runtime.tree->set_pause(false);runtime.root->set_disable_input(false);
     // Give the scene its startup iterations. Draw only after a host texture
     // has been imported and bound as the output target.

@@ -992,8 +992,9 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
     using WindowsRenderer::Choice;
     const auto* legacyGL = std::getenv("DORA_GODOT_WINDOWS_GL");
+    WindowsRenderer::startupPreference = WindowsRenderer::load(SharedContent.getAppPath());
     const auto choice = WindowsRenderer::overrideChoice.value_or(
-        legacyGL && std::strcmp(legacyGL, "1") == 0 ? Choice::OpenGL : WindowsRenderer::load(SharedContent.getAppPath()));
+        legacyGL && std::strcmp(legacyGL, "1") == 0 ? Choice::OpenGL : WindowsRenderer::startupPreference);
     init.type = choice == Choice::OpenGL ? bgfx::RendererType::OpenGL : bgfx::RendererType::Direct3D12;
     const auto requested = init.type;
     // A partially installed package should still open with the surviving bridge.

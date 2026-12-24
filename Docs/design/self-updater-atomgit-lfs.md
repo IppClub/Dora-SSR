@@ -4,7 +4,7 @@
 
 `dora-ssr-vX.Y.Z-windows-x64.zip` 和对应的 MSI 各包含同一个宿主及两套 Godot 运行库。发布工作流为旧客户端保留文件名带 `-opengl` 的兼容副本，上传前用 `cmp` 确认同格式文件内容一致。旧客户端要求清单同时提供四个 Windows 平台键，删除文件名会影响其他平台的更新检查。
 
-双后端包的根清单描述 D3D12，`OpenGL/GodotRuntimeNotices/manifest.json` 描述 WGL。新版按根清单和 MSI 安装标志选择 `windows-x64` 或 `windows-x64-msi`，与当前进程的渲染器无关。旧版 WGL 包仍能使用原有的更新键。图形偏好独立保存在应用数据目录的 `renderer.txt`，更新不会覆盖。用户在窗口设置中修改偏好，重启生效。
+双后端包的根清单描述 D3D12，`OpenGL/GodotRuntimeNotices/manifest.json` 描述 WGL。新版按根清单和 MSI 安装标志选择 `windows-x64` 或 `windows-x64-msi`，与当前进程的渲染器无关。旧版 WGL 包仍能使用原有的更新键。Windows 双后端包使用 `dora.db` 的 `Config` 表保存 `windowsRenderer` 和 `godotRenderingMethod`。仅在缺少后端配置时读取旧版 `renderer.txt` 作为初始值。内嵌前端窗口设置与 Classic UI 共用这些配置，重启后生效。
 
 ## macOS 分架构发行
 

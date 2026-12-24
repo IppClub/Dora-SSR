@@ -1,6 +1,7 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
 #include "Const/Header.h"
 #include "SDL.h"
+#include "imgui.h"
 
 #include "Godot/GodotNode.h"
 #include "Godot/GodotRuntime.h"
@@ -42,6 +43,8 @@ NS_DORA_BEGIN
 
 
 namespace {
+// Logic-thread setting. Snapshot the literal before dispatching asynchronous work.
+const char* renderingMethod = "auto";
 const GodotRuntime* activeRuntime() {
     switch (bgfx::getRendererType()) {
 #if (BX_PLATFORM_OSX && !defined(DORA_MACOS_GL)) || BX_PLATFORM_IOS
@@ -190,13 +193,55 @@ void requestHostCursor(const std::shared_ptr<const GodotCursor>& cursor) {
 }
 #endif
 
+// Render-thread warnings are advisory. Never take focus or block the game.
+void showGodotRendererNotice(std::string message) {
+    SharedApplication.invokeInLogic([message = std::move(message)] {
+        auto* notice = Node::create(false);
+        SharedDirector.getUI()->addChild(notice);
+        notice->schedule([notice, message, remaining = 8.0](double dt) mutable {
+            remaining -= dt;
+            if (remaining <= 0) {
+                notice->removeFromParent();
+                return true;
+            }
+            const auto* viewport = ImGui::GetMainViewport();
+            const float width = std::clamp(viewport->WorkSize.x - 24.0f, 80.0f, 480.0f);
+            ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - 12.0f,
+                viewport->WorkPos.y + 12.0f}, ImGuiCond_Always, {1.0f, 0.0f});
+            ImGui::SetNextWindowSize({width, 0.0f});
+            if (ImGui::Begin("##GodotRendererNotice", nullptr, ImGuiWindowFlags_NoDecoration |
+                ImGuiWindowFlags_NoInputs | ImGuiWindowFlags_NoFocusOnAppearing |
+                ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextUnformatted("Godot");
+                ImGui::TextWrapped("%s", message.c_str());
+            }
+            ImGui::End();
+            return false;
+        });
+    });
+}
+
+String GodotNode::getRenderingMethod() {
+    return renderingMethod;
+}
+
+void GodotNode::setRenderingMethod(String method) {
+    for (auto value : {"auto", "forward_plus", "mobile", "gl_compatibility"}) {
+        if (method == Slice(value)) {
+            renderingMethod = value;
+            return;
+        }
+    }
+    Warn("GodotNode.renderingMethod expects auto, forward_plus, mobile or gl_compatibility");
+}
+
 std::string GodotNode::getUnsupportedReason() {
     const auto* runtime = activeRuntime();
     if (!runtime) return "No Godot bridge for the active renderer";
     return runtime->unsupportedReason ? runtime->unsupportedReason() : std::string{};
 }
 namespace {
-void callGodotService(int operation,String project,String file,String content,const std::function<void(bool,std::string)> &callback) {
+void callGodotService(int operation,String project,String file,String content,const std::function<void(bool,std::string)> &callback, const char* method = renderingMethod) {
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
     if (!activeProjectImport.expired() && operation != GodotRuntimeServices::ImportProject) {
         callback(false, "A Godot project import is in progress");
@@ -207,8 +252,8 @@ void callGodotService(int operation,String project,String file,String content,co
     if(!reason.empty()) {callback(false,reason);return;}
     const auto* runtime = activeRuntime();
     runtimeToShutdown.store(runtime, std::memory_order_release);
-    SharedApplication.invokeInRender([runtime,operation,project=project.toString(),file=file.toString(),content=content.toString(),callback] {
-        auto result = runtime->service(operation,project,file,content);
+    SharedApplication.invokeInRender([runtime,operation,method,project=project.toString(),file=file.toString(),content=content.toString(),callback] {
+        auto result = runtime->service(operation,project,file,content,method);
         SharedApplication.invokeInLogic([callback,result=std::move(result)] {callback(result.first,result.second);});
     });
 
@@ -231,7 +276,7 @@ void importProject(String directory, const std::function<void(bool, std::string)
     const GodotNode::ImportProgress& progress, bool forRuntime, std::function<bool()> cancelled = {}) {
     auto request = std::make_shared<ProjectImportRequest>(ProjectImportRequest{
         SharedContent.getFullPath(directory), callback, progress, preparedGodotGeneration, forRuntime, std::move(cancelled)});
-    SharedDirector.getSystemScheduler()->schedule([request](double) {
+    SharedDirector.getSystemScheduler()->schedule([request,method=renderingMethod](double) {
         if (request->finished) return true;
         if (request->waiting) return false;
         const bool cancelled = request->isCancelled();
@@ -279,7 +324,7 @@ void importProject(String directory, const std::function<void(bool, std::string)
                 }
                 if (current) request->callback(available, std::move(reply));
                 else request->callback(false, "Godot project import cancelled");
-            });
+            }, method);
         return false;
     });
 }
@@ -296,6 +341,7 @@ void GodotNode::importProjectAsync(String directory, const std::function<void(bo
 }
 
 void GodotNode::clearPreparedProjects() {
+    renderingMethod = "auto";
     ++preparedGodotGeneration;
     preparedGodotProjects.clear();
 }
@@ -326,7 +372,7 @@ GodotNode *GodotNode::create(String projectPath, String sceneFile, int width, in
     return Object::create<GodotNode>(project,sceneFile,width,height,buffers);
 }
 GodotNode::GodotNode(String project, String scene, int width, int height, int buffers)
-    : _project(project.toString()), _scene(scene.toString()), _pixelWidth(width), _pixelHeight(height), _buffers(buffers) {}
+    : _project(project.toString()), _scene(scene.toString()), _requestedMethod(renderingMethod), _pixelWidth(width), _pixelHeight(height), _buffers(buffers) {}
 GodotNode::~GodotNode() {
     if (_projectStartCancelled) *_projectStartCancelled = true;
     setMouseCaptured(false);

@@ -177,7 +177,7 @@ function WindowSettings() {
 	useEffect(() => { void refresh(); }, [refresh]);
 
 	const apply = async (
-		change: {action: "renderer"; value: Service.WindowsRenderer} | {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
+		change: {action: "godotRenderingMethod"; value: Service.GodotRenderingMethod} | {action: "renderer"; value: Service.WindowsRenderer} | {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
 	) => {
 		setBusy(true);
 		setError(null);
@@ -200,7 +200,7 @@ function WindowSettings() {
 	return <Stack spacing={1.5}>
 		<Typography variant="body2" color="text.secondary">{t("settings.nativeWindowDescription")}</Typography>
 		{settings ? <Stack>
-			{settings.renderer && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
+			{Info.platform === "Windows" && settings.renderer && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
 				<Box>
 					<Typography>{t("settings.renderer")}</Typography>
 					<Typography variant="body2" color="text.secondary">{t("settings.rendererHint", {active: settings.activeRenderer})}</Typography>
@@ -211,6 +211,20 @@ function WindowSettings() {
 					<MenuItem value="auto">{t("settings.rendererAuto")}</MenuItem>
 					<MenuItem value="d3d12">D3D12</MenuItem>
 					<MenuItem value="opengl">OpenGL</MenuItem>
+				</TextField>
+			</Stack>}
+			{Info.platform === "Windows" && settings.godotRenderingMethod && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
+				<Box sx={{flex: "1 1 240px"}}>
+					<Typography id="godot-rendering-method-label">{t("settings.godotRenderingMethod")}</Typography>
+					<Typography variant="body2" color="text.secondary">{t("settings.godotRenderingHint")}</Typography>
+				</Box>
+				<TextField select size="small" sx={compactSelectSx} disabled={busy} value={settings.godotRenderingMethod}
+					slotProps={{select: {labelId: "godot-rendering-method-label"}}}
+					onChange={event => void apply({action: "godotRenderingMethod", value: event.target.value as Service.GodotRenderingMethod})}>
+					<MenuItem value="auto">{t("settings.followProject")}</MenuItem>
+					<MenuItem value="forward_plus">Forward+</MenuItem>
+					<MenuItem value="mobile">Mobile</MenuItem>
+					<MenuItem value="gl_compatibility">Compatibility</MenuItem>
 				</TextField>
 			</Stack>}
 			<FormControlLabel label={t("settings.alwaysOnTop")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.alwaysOnTop}

@@ -8,6 +8,25 @@
 2. Select the project directory and click **Run**. You should see the Godot scene in the Dora window. The templates draw their own graphics, so they can run before importing any assets.
 3. Open `init.ts` to see how Dora creates the node. Godot reads `project.godot`, loads `main.tscn`, and runs `main.gd` in its own scene tree. To edit the scene visually, open `project.godot` in the Godot editor.
 
+## Choose a Godot rendering method
+
+By default, Dora follows the project's rendering method. To request a different one, set the static property before creating a node or using an embedded Godot service.
+
+```lua
+Dora.GodotNode.renderingMethod = "forward_plus"
+```
+
+| Value | Requested rendering method |
+| --- | --- |
+| `auto` | Project settings, including platform overrides |
+| `forward_plus` | Forward+ on Metal or D3D12 |
+| `mobile` | Mobile on Metal or D3D12 |
+| `gl_compatibility` | Compatibility on OpenGL |
+
+Only the Windows dual-backend build saves these preferences. Choose the graphics backend and Godot rendering method in the embedded Web IDE's window settings or under **Stats → Misc** in the Classic UI. Both panels share the same settings. Restart Dora after changes. The `--renderer` option overrides the backend for one launch. Scripts can override the saved method by setting `GodotNode.renderingMethod` before the first use of Godot.
+
+Dora keeps the first Godot renderer alive across project switches. If a request conflicts with it, the game continues with the available renderer. A brief notice and the log explain the difference. On Windows, choose D3D12 or OpenGL in the window settings and restart Dora. To switch between Forward+ and Mobile, restart and open the intended project first. Use `RenderingServer.get_current_rendering_method()` in GDScript to check the active method.
+
 ## Load an existing project
 
 Create a Lua project in the desktop Dora Web IDE. Copy a Godot source project into a `GodotGame` subdirectory, keeping its scenes, scripts, assets and import metadata in their original locations. Set the main scene in `project.godot`. A fresh clone with no `.godot` cache is enough for assets supported by Dora's built-in importers. Stop any Godot game already running in Dora before importing.

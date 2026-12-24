@@ -186,7 +186,7 @@ bool boot_check(const DoraGodotConfig *config) {
     DisplayServerDoraGL::transport=runtime.transport;DisplayServerDoraGL::desktop=dora_gl_desktop(runtime.transport);
     if(!prepare_audio()) return false;
     runtime.project=config->project_path;
-    return DoraGodotServiceBoot::boot(runtime,extension_init,"dora-gl",DisplayServerDoraGL::desktop?"opengl3":"opengl3_es","gl_compatibility");
+    return DoraGodotServiceBoot::boot(runtime,config,extension_init,"dora-gl",DisplayServerDoraGL::desktop?"opengl3":"opengl3_es","gl_compatibility");
 }
 const char *check_code(const DoraGodotConfig *config,const char *file,const char *source) {
     if(!config || config->size<sizeof(*config) || !config->project_path || !config->native_device) return DoraGodotCodeCheck::failure(file,"Invalid GL compiler configuration");
@@ -272,6 +272,7 @@ void *open(const DoraGodotConfig *config) {
             (char*)"--resolution",(char*)resolution.c_str()};
         runtime.instance=(GodotInstance*)libgodot_create_godot_instance(sizeof(args)/sizeof(args[0]),args,extension_init);
         if (!runtime.instance) { runtime.error="LibGodot GL initialization failed"; return nullptr; }
+        DoraGodotRenderer::select_method(config);
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
         const String cache=OS::get_singleton()->get_cache_path().path_join(
 #ifdef MACOS_ENABLED
@@ -327,6 +328,7 @@ void *open(const DoraGodotConfig *config) {
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
     print_line(vformat("DORA_GODOT_PROJECT_ID instance=%d tree=%d",uint64_t(runtime.instance->get_instance_id()),uint64_t(runtime.tree->get_instance_id())));
 #endif
+    DoraGodotRenderer::report(config);
     runtime.tree->set_pause(false);
     runtime.root->set_disable_input(false);
     for (int i=0;i<3;++i) { runtime.instance->iteration(); if (!draw()) { runtime.error="Godot warmup draw failed"; return nullptr; } }

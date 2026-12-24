@@ -9011,6 +9011,8 @@ class GodotNode extends Sprite {
 }
 export namespace GodotNode { export type Type = GodotNode; }
 interface GodotNodeClass {
+    /** Requested rendering method. Set before the first Godot operation. Auto follows the project. Incompatible requests keep the available renderer and show a warning. */
+    renderingMethod: "auto" | "forward_plus" | "mobile" | "gl_compatibility";
     /** Checks in-memory GDScript or text resources using the bundled runtime; never launches an external editor or runs a scene. Callback returns host availability and a JSON check result (or host error). */
     checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */
