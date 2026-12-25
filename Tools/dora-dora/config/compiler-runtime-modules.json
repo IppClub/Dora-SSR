@@ -218,7 +218,8 @@
   ],
   "android": [
     "dora.android_game_export",
-    "dora.android_has_export_template"
+    "dora.android_has_export_template",
+    "dora.android_renderer"
   ],
   "love": [
     "love",

@@ -93,20 +93,6 @@ inline void register_source_uids() {
     scan(scan,"res://");
 }
 
-// A project can allocate Nodes without ever parenting them (e.g. object
-// pools). SceneTree::finalize cannot own those Nodes. Keep the pre-project
-// identities so teardown never treats process-owned Nodes as project garbage.
-inline std::set<uint64_t> preserved_nodes;
-inline bool node_boundary_active=false;
-inline void begin_node_boundary() {
-    preserved_nodes.clear();
-    ObjectDB::debug_objects([](Object *object, void *state) {
-        if (Object::cast_to<Node>(object)) {
-            static_cast<std::set<uint64_t> *>(state)->insert(uint64_t(object->get_instance_id()));
-        }
-    }, &preserved_nodes);
-    node_boundary_active=true;
-}
 // Only remove devices registered by this bridge. Godot may outlive the project.
 inline std::set<int> host_controllers;
 inline void controller_connection(int id, bool connected, const char *name) {
@@ -142,6 +128,21 @@ inline void prepare_controllers(const DoraGodotConfig *config) {
     };
     bind_default(SNAME("ui_accept"), JoyButton::A);
     bind_default(SNAME("ui_cancel"), JoyButton::B);
+}
+
+// A project can allocate Nodes without ever parenting them (e.g. object
+// pools). SceneTree::finalize cannot own those Nodes. Keep the pre-project
+// identities so teardown never treats process-owned Nodes as project garbage.
+inline std::set<uint64_t> preserved_nodes;
+inline bool node_boundary_active=false;
+inline void begin_node_boundary() {
+    preserved_nodes.clear();
+    ObjectDB::debug_objects([](Object *object, void *state) {
+        if (Object::cast_to<Node>(object)) {
+            static_cast<std::set<uint64_t> *>(state)->insert(uint64_t(object->get_instance_id()));
+        }
+    }, &preserved_nodes);
+    node_boundary_active=true;
 }
 inline bool start(GodotInstance *instance, const DoraGodotConfig *config, const std::function<void(const char *)> &trace = {}) {
     DoraGodotDiagnostics::begin();

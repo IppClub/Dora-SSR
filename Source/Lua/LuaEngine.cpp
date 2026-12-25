@@ -662,6 +662,10 @@ static int dora_register_builtin_modules(lua_State* L) {
 #if !BX_PLATFORM_EMSCRIPTEN
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
 #if BX_PLATFORM_ANDROID
+	lua_pushcfunction(L, doraAndroidExportGame);
+	lua_setfield(L, -2, "dora.android_game_export");
+	lua_pushcfunction(L, doraAndroidHasExportTemplate);
+	lua_setfield(L, -2, "dora.android_has_export_template");
 	lua_pushcfunction(L, dora_android_renderer);
 	lua_setfield(L, -2, "dora.android_renderer");
 #endif
@@ -681,14 +685,6 @@ static int dora_register_builtin_modules(lua_State* L) {
 	});
 	lua_setfield(L, -2, "dora.trim_compiler_cache");
 #endif
-	lua_pop(L, 1);
-#endif
-#if BX_PLATFORM_ANDROID
-	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
-	lua_pushcfunction(L, doraAndroidExportGame);
-	lua_setfield(L, -2, "dora.android_game_export");
-	lua_pushcfunction(L, doraAndroidHasExportTemplate);
-	lua_setfield(L, -2, "dora.android_has_export_template");
 	lua_pop(L, 1);
 #endif
 #define DORA_LUA_MODULE(name, loader, global) \
