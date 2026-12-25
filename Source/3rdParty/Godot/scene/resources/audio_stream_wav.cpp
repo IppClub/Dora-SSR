@@ -243,15 +243,23 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 		len /= 2;
 	}
 
-	int64_t loop_begin = base->loop_begin;
-	int64_t loop_end = base->loop_end;
-	int64_t begin_limit = (base->loop_mode != AudioStreamWAV::LOOP_DISABLED) ? loop_begin : 0;
-	int64_t end_limit = (base->loop_mode != AudioStreamWAV::LOOP_DISABLED) ? loop_end : len - 1;
+	AudioStreamWAV::LoopMode loop_format = base->loop_mode;
+	const int64_t loop_begin = MAX(base->loop_begin, 0);
+	const int64_t loop_end = MIN(base->loop_end, int64_t(len));
+	if (loop_begin >= loop_end) {
+		loop_format = AudioStreamWAV::LOOP_DISABLED;
+	} else if (loop_format == AudioStreamWAV::LOOP_PINGPONG && loop_end - loop_begin == 1) {
+		loop_format = AudioStreamWAV::LOOP_FORWARD;
+	}
+
+	// The mixer counts the limit itself, but loop_end is the first frame outside the loop.
+	const int64_t begin_limit = (loop_format != AudioStreamWAV::LOOP_DISABLED) ? loop_begin : 0;
+	const int64_t end_limit = (loop_format != AudioStreamWAV::LOOP_DISABLED) ? loop_end - 1 : int64_t(len) - 1;
 	bool is_stereo = base->stereo;
 
 	int32_t todo = p_frames;
 
-	if (base->loop_mode == AudioStreamWAV::LOOP_BACKWARD) {
+	if (loop_format == AudioStreamWAV::LOOP_BACKWARD) {
 		sign = -1;
 	}
 
@@ -259,7 +267,6 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 
 	//looping
 
-	AudioStreamWAV::LoopMode loop_format = base->loop_mode;
 	AudioStreamWAV::Format format = base->format;
 
 	/* audio data */
@@ -276,9 +283,6 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 	}
 
 	while (todo > 0) {
-		int64_t limit = 0;
-		int32_t target = 0, aux = 0;
-
 		/** LOOP CHECKING **/
 
 		if (increment < 0) {
@@ -309,7 +313,7 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 
 				if (loop_format == AudioStreamWAV::LOOP_PINGPONG) {
 					/* bounce ping pong */
-					offset = loop_end - (offset - loop_end);
+					offset = end_limit - 1;
 					increment = -increment;
 					sign *= -1;
 				} else {
@@ -323,7 +327,7 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 						}
 						offset = loop_begin;
 					} else {
-						offset = loop_begin + (offset - loop_end);
+						offset = loop_begin + (offset - loop_end) % (loop_end - loop_begin);
 					}
 				}
 			} else {
@@ -338,14 +342,14 @@ int AudioStreamPlaybackWAV::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 		/** MIXCOUNT COMPUTING **/
 
 		/* next possible limit (looppoints or sample begin/end */
-		limit = (increment < 0) ? begin_limit : end_limit;
+		const int64_t limit = (increment < 0) ? begin_limit : end_limit;
 
 		/* compute what is shorter, the todo or the limit? */
-		aux = (limit - offset) / increment + 1;
-		target = (aux < todo) ? aux : todo; /* mix target is the shorter buffer */
+		const int64_t available = (limit - offset) / increment + 1;
+		const int32_t target = MIN(available, todo);
 
 		/* check just in case */
-		if (target <= 0) {
+		if (target <= 0 || offset < 0 || uint64_t(offset) >= len) {
 			active = false;
 			break;
 		}

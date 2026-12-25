@@ -37,6 +37,7 @@ TEST_FORCE_LINK(test_audio_stream_wav)
 #include "core/math/math_defs.h"
 #include "core/math/math_funcs.h"
 #include "scene/resources/audio_stream_wav.h"
+#include "servers/audio/audio_server.h"
 #include "tests/test_utils.h"
 
 namespace TestAudioStreamWAV {
@@ -174,6 +175,38 @@ TEST_CASE("[Audio][AudioStreamWAV] Stereo PCM8 format") {
 
 TEST_CASE("[Audio][AudioStreamWAV] Stereo PCM16 format") {
 	run_test("test_pcm16_stereo.wav", AudioStreamWAV::FORMAT_16_BITS, true, WAV_RATE, WAV_COUNT);
+}
+
+TEST_CASE("[Audio][AudioStreamWAV] Forward loop excludes its end even inside a mix block") {
+	// A three-frame loop crosses the resampler's block boundary. The fourth
+	// frame is either absent or a sentinel that must never reach the output.
+	for (int frames : { 4, 3 }) {
+		Ref<AudioStreamWAV> stream;
+		stream.instantiate();
+		stream->set_format(AudioStreamWAV::FORMAT_16_BITS);
+		stream->set_mix_rate(AudioServer::get_singleton()->get_mix_rate());
+		Vector<uint8_t> data;
+		data.resize(frames * 2);
+		for (int i = 0; i < frames; i++) {
+			encode_uint16((i + 1) * 1000, data.ptrw() + i * 2);
+		}
+		stream->set_data(data);
+		stream->set_loop_end(3);
+		stream->set_loop_mode(AudioStreamWAV::LOOP_FORWARD);
+		Ref<AudioStreamPlayback> playback = stream->instantiate_playback();
+		playback->start();
+		const Vector<AudioFrame> mixed = playback->mix_audio(1.0f, 512);
+		REQUIRE(mixed.size() == 512);
+		int index = 0;
+		for (const AudioFrame &frame : mixed) {
+			if (index == 0 && frame.left == 0.0f) {
+				continue; // Initial resampler history.
+			}
+			CHECK(Math::round(frame.left * 32767.0f) == (index % 3 + 1) * 1000);
+			index++;
+		}
+		CHECK(index >= 500);
+	}
 }
 
 TEST_CASE("[Audio][AudioStreamWAV] Alternate mix rate") {
