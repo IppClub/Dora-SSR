@@ -17,7 +17,7 @@ local targets = {
 	["mobile-feed-delete"] = true, ["mobile-feed-delete-cancel"] = true, ["mobile-feed-delete-accept"] = true,
 	["mobile-feed-sync"] = true, ["mobile-feed-sync-cancel"] = true, ["mobile-feed-sync-force"] = true,
 	["mobile-feed-create"] = true, ["mobile-feed-settings"] = true, ["mobile-feed-index"] = true,
-	["mobile-feed-scene-toggle"] = true, ["mobile-feed-empty-index"] = true,
+	["mobile-feed-filter"] = true, ["mobile-feed-scene-toggle"] = true, ["mobile-feed-empty-index"] = true,
 	["mobile-empty-new"] = true, ["mobile-empty-import"] = true, ["mobile-feed-download-cancel"] = true,
 	["mobile-agent-config"] = true, ["mobile-feed-index-menu"] = true, ["mobile-feed-import"] = true,
 	["mobile-engine-update"] = true, ["mobile-ui-mode-switch"] = true, ["mobile-web-ide"] = true,
@@ -148,7 +148,7 @@ function exports.attachGamepad(host, options)
 	local selectedTag = options.initialTag
 	local selectedByScope = {}
 	local scope = host.tag
-	local active, background = false, false
+	local active, background = options.initiallyActive == true, false
 	local focusElapsed = 0
 	local focusNode, focusOrigin, focusX, focusY, focusSize
 	local controllerId = 0
@@ -210,7 +210,7 @@ function exports.attachGamepad(host, options)
 		ring.tag = "mobile-gamepad-focus:" .. item.tag
 		ring.visible = true
 		local corners = {}
-		local radius = math.min(17, item.height / 2, item.width / 2)
+		local radius = math.min(options.compactFocus and 13 or 17, item.height / 2, item.width / 2)
 		for i, center in ipairs({Vec2(item.width + 3 - radius, item.height + 3 - radius),
 			Vec2(-3 + radius, item.height + 3 - radius), Vec2(-3 + radius, -3 + radius),
 			Vec2(item.width + 3 - radius, -3 + radius)}) do
@@ -220,7 +220,7 @@ function exports.attachGamepad(host, options)
 				corners[#corners + 1] = control:convertToNodeSpace(item:convertToWorldSpace(p))
 			end
 		end
-		ring:drawPolygon(corners, Color(0x00000000), 2, Color(0xffffcc33))
+		ring:drawPolygon(corners, Color(0x00000000), options.compactFocus and 1 or 2, Color(0xffffcc33))
 	end
 	state.select = function(tag) selectedTag = tag; draw(true) end
 	local function move(button)

@@ -28,7 +28,7 @@ import { createTextInput } from "Dev/Mobile/TextInput";
 import { MobileButton, MobileChoiceButton, MobileNewButton, MobilePanelSurface } from "Dev/Mobile/Controls";
 import { GoIcon, roundedRectVerts, RoundedStencil, SceneSurface as RoundedSurface, VerticalGradient } from "Dev/Mobile/Visual";
 import { startPackagePanel } from "Dev/Mobile/PackagePanel";
-import { ProjectIndex } from "Dev/Mobile/ProjectIndex";
+import { ProjectIndex, createFilterButton } from "Dev/Mobile/ProjectIndex";
 import { normalizeMobileProjectName, type MobileProjectLanguage } from "Dev/Mobile/ProjectCreate";
 import type { ResourceInfo } from "Tools/ResourceDownloader/Catalog";
 import * as Updater from "Tools/SelfUpdater/Service";
@@ -46,6 +46,7 @@ interface MobileFeedOptions {
 	initialEntries?: { local?: FeedEntry; discover?: FeedEntry };
 	getLocalEntries: (this: void, dirtyProjectPath?: string) => FeedEntry[];
 	takeReceivedFile?: (this: void) => string;
+	getDefaultTag?: (this: void) => string | undefined;
 	getDiscoverEntries: (this: void) => FeedEntry[];
 	syncDiscover?: (
 		this: void,
@@ -140,27 +141,47 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	// Negative values address pages of the selected tags only (-1 is the first).
 	let tagPage = 0;
 	let tagFocus = "";
+	let tagGamepad = false;
 	let catalogEntries: FeedEntry[] = [];
 	let filters: string[] = [];
+	const byTag = new Map<string, FeedEntry[]>();
+	const matching = (tags: string[]) => {
+		// Each bucket retains feed order. Only intersect the smallest bucket.
+		let candidates = catalogEntries;
+		for (const tag of tags) {
+			const bucket = byTag.get(tag);
+			if (!bucket) return [];
+			if (bucket.length <= candidates.length) candidates = bucket;
+		}
+		return tags.length <= 1 ? candidates : filterDiscoverGames(candidates, tags);
+	};
 	const getDiscoverEntries = () => {
 		catalogEntries = options.getDiscoverEntries();
+		byTag.clear();
 		filters = [];
 		for (const entry of catalogEntries) {
 			for (const tag of entry.tags ?? []) {
-				if (filters.indexOf(tag) < 0) filters.push(tag);
+				let bucket = byTag.get(tag);
+				if (!bucket) {
+					bucket = [];
+					byTag.set(tag, bucket);
+					filters.push(tag);
+				}
+				bucket.push(entry);
 			}
 		}
 		if (filters.length === 0) return catalogEntries;
-		const priority = ["mobile-feed", "ktr-2026", "gamepad", "touch"];
-		filters = priority.filter(tag => filters.indexOf(tag) >= 0)
+		const recommended = options.getDefaultTag?.() ?? "";
+		const priority = ["mobile-feed", recommended, "gamepad", "touch"];
+		filters = priority.filter((tag, i) => byTag.has(tag) && priority.indexOf(tag) === i)
 			.concat(filters.filter(tag => priority.indexOf(tag) < 0).sort());
-		filterTags = filters.filter(tag => filterTags.indexOf(tag) >= 0);
-		if (filterTags.length === 0) filterTags = [filters[0]];
+		filterTags = filterTags.filter(tag => byTag.has(tag));
+		if (filterTags.length === 0) filterTags = [byTag.has(recommended) ? recommended : filters[0]];
 		if (draft) {
 			draft = draft.filter(tag => filters.indexOf(tag) >= 0);
 			if (draft.length === 0) draft = filterTags.slice();
 		}
-		return filterDiscoverGames(catalogEntries, filterTags);
+		return matching(filterTags);
 	};
 	const onPlay = options.onPlay;
 	const onRemix = options.onRemix;
@@ -197,6 +218,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let settingsOpen = false;
 	let createOpen = false;
 	let projectIndexOpen = false;
+	let quickFilter = false;
 	const indexSortCaches: Record<FeedTab, FeedProjectSortCache> = { local: {}, discover: {} };
 	let createName = "";
 	let createLanguage: MobileProjectLanguage = "typescript";
@@ -241,7 +263,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	let discover = getDiscoverEntries();
 	let local = getLocalEntries();
 
-	const initialLocation = resolveFeedLocation(local, discover, returnEntry);
+	const initialLocation = returnEntry?.kind === "discover" && discover.length === 0 && catalogEntries.length > 0
+		? { tab: "discover" as const, index: 0 } : resolveFeedLocation(local, discover, returnEntry);
 	tab = initialLocation.tab;
 	index = initialLocation.index;
 
@@ -289,7 +312,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const current = () => entries()[normalizeFeedIndex(index, entries().length)];
 	let rememberedEntryKey = "";
 	const rememberCurrent = () => {
-		const item = current();
+		// A valid intersection can be empty. Persist its tags without changing the last card.
+		const item = current() ?? (tab === "discover" && catalogEntries.length > 0
+			? { ...(rememberedEntries.discover ?? catalogEntries[0]) } : undefined);
 		if (item === undefined || !options.onCurrentEntryChanged) return;
 		item.filterTags = tab === "discover" ? filterTags : undefined;
 		const key = `${item.filterTags?.join(",") ?? ""}\n${item.kind}\n${item.id}\n${item.workDir ?? ""}\n${item.fileName ?? ""}`;
@@ -333,10 +358,20 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		render();
 		createInput.deferFocus();
 	};
-	const openProjectIndex = () => {
+	const dismissFilters = () => {
+		draft = undefined;
+		if (quickFilter) projectIndexOpen = false;
+		quickFilter = false;
+	};
+	const openProjectIndex = (quick = false, gamepad = false) => {
 		if (preparing || transitioning || createOpen || syncConfirmation || managementOpen || HttpServer.wsConnectionCount > 0) return;
 		if (tab === "local") local = getLocalEntries();
-		draft = undefined;
+		quickFilter = quick && tab === "discover" && filters.length > 1;
+		draft = quickFilter ? filterTags.slice() : undefined;
+		tagPage = 0;
+		tagFocus = "mobile-filter-0";
+		tagGamepad = gamepad;
+		cancelGuide();
 		projectIndexOpen = true;
 		render();
 	};
@@ -781,6 +816,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const left = safe.left;
 		const bottom = safe.bottom;
 		const usableWidth = safe.width;
+		const showFilter = tab === "discover" && filters.length > 1;
+		const compactFilter = usableWidth < (zh ? 410 : 446);
+		const compactCreate = showFilter && usableWidth < (zh ? 348 : 390);
 		const usableHeight = safe.height;
 		const wide = usableWidth >= 760;
 		const compact = !wide && usableHeight < 700;
@@ -831,7 +869,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const settingsActions: {tag: string; icon: Parameters<typeof GoIcon>[0]["name"]; text: string; run: (this: void) => void}[] = [
 			{ tag: "mobile-agent-config", icon: "settings" as const, text: zh ? "Agent 配置" : "Agent settings", run: openAgentConfig },
 			...(options.onOpenWebIDE ? [{ tag: "mobile-web-ide", icon: "code" as const, text: "Web IDE", run: options.onOpenWebIDE }] : []),
-			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: openProjectIndex },
+			{ tag: "mobile-feed-index-menu", icon: "files" as const, text: zh ? "作品目录" : "Game index", run: () => openProjectIndex() },
 			{ tag: "mobile-feed-import", icon: "plus" as const, text: zh ? "导入作品包" : "Import package", run: () => openPackage("add", undefined, true) },
 			{ tag: "mobile-engine-update", icon: "up" as const, text: updateAvailable ? (zh ? "引擎更新" : "Engine update") : (zh ? "检查更新" : "Check for updates"), run: openUpdate },
 			...(options.onSwitchMode ? [{ tag: "mobile-ui-mode-switch", icon: "exit" as const, text: zh ? "退出 Go 模式" : "Exit Go mode", run: switchMode }] : []),
@@ -1004,7 +1042,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						}
 					}} />
 				</node>
-				<node visible={!projectIndexOpen} order={2}>
+				<node visible={!projectIndexOpen || quickFilter} order={2}>
 					<node
 						order={100}
 						width={width}
@@ -1066,7 +1104,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 													touchEnabled={activePage}
 													swallowTouches={true}
 													onMount={pressFeedback}
-													onTapped={openProjectIndex}
+													onTapped={() => openProjectIndex()}
 												>
 													<label
 														x={40}
@@ -1184,8 +1222,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 											(prepareStatus !== ""
 												? prepareStatus
 												: zh
-												? "方向键选择 · L2/R2 翻卡"
-												: "D-pad: Select · L2/R2: Browse")
+												? (showFilter ? "Y 筛选 · L2/R2 翻卡" : "方向键选择 · L2/R2 翻卡")
+												: (showFilter ? "Y: Filter · L2/R2: Browse" : "D-pad: Select · L2/R2: Browse"))
 										}
 										textWidth={infoWidth}
 										alignment={TextAlign.Left}
@@ -1260,7 +1298,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							tag="mobile-feed-scene-toggle"
 							x={left + 20}
 							y={bottom + usableHeight - 58}
-							width={140}
+							width={showFilter ? (zh ? 108 : 140) : 140}
 							height={40}
 							anchorX={0}
 							anchorY={0}
@@ -1296,7 +1334,16 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								alignment={TextAlign.Left}
 							/>
 						</node>
-						{options.createProject ? (
+						{showFilter ? (
+							<custom-node tag="mobile-feed-filter"
+								x={left + usableWidth - 64 - (options.createProject ? (compactCreate ? 48 : 86) : 0) - (compactFilter ? 48 : 100)}
+								y={bottom + usableHeight - 59} width={compactFilter ? 48 : 100} height={42}
+								onCreate={() => createFilterButton("mobile-feed-filter", filterTags, zh, compactFilter, () => openProjectIndex(true))} />
+						) : undefined}
+						{options.createProject && compactCreate ? (
+							<MobileButton tag="mobile-feed-create" x={left + usableWidth - 102} y={bottom + usableHeight - 54}
+								width={38} height={32} icon="plus" text="" onTapped={openCreate} />
+						) : options.createProject ? (
 							<MobileNewButton
 								tag="mobile-feed-create"
 								x={left + usableWidth - 140}
@@ -1616,11 +1663,15 @@ export function startMobileFeed(options: MobileFeedOptions) {
 						tags={tab === "discover" ? filters : undefined}
 						selected={filterTags}
 						draft={draft}
+						dialogOnly={quickFilter}
 						page={tagPage}
 						focus={tagFocus}
-						matches={draft ? filterDiscoverGames(catalogEntries, draft).length : 0}
-						onEdit={(tags, page, focus) => {
-							draft = tags;
+						gamepad={tagGamepad}
+						matches={draft ? matching(draft).length : 0}
+						onEdit={(tags, page, focus, gamepad) => {
+							tagGamepad = gamepad === true;
+							if (tags === undefined) dismissFilters();
+							else draft = tags;
 							tagPage = page;
 							tagFocus = focus;
 							render();
@@ -1629,8 +1680,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 							if (tags.length === 0) return;
 							const previous = current();
 							filterTags = tags;
-							draft = undefined;
-							discover = filterDiscoverGames(catalogEntries, tags);
+							dismissFilters();
+							discover = matching(tags);
 							index = math.max(0, discover.findIndex(item => item.id === previous?.id));
 							render();
 						}}
@@ -1772,7 +1823,7 @@ onBack: () => {
 	else if (deleteConfirmation && managementOpen) cancelDelete();
 	else if (managementOpen) closeManagement();
 	else if (syncConfirmation) dismissSyncConfirmation();
-	else if (draft) { draft = undefined; render(); }
+	else if (draft) { dismissFilters(); render(); }
 	else if (projectIndexOpen) { projectIndexOpen = false; render(); }
 	else if (createInput.isFocused()) blurCreateInput();
 	else if (createOpen) closeCreate();
@@ -1806,7 +1857,8 @@ onButton: (button) => {
 			commit("remix");
 			return true;
 		case "y":
-			findGamepadNode(host, "mobile-feed-create")?.emit("Tapped");
+			if (tab === "discover" && filters.length > 1) openProjectIndex(true, true);
+			else findGamepadNode(host, "mobile-feed-create")?.emit("Tapped");
 			return true;
 		case "start":
 			openProjectIndex();
@@ -1843,7 +1895,7 @@ if (event === "BackButton") {
 	else if (settingsOpen) {
 		closeSettings();
 	} else if (draft) {
-		draft = undefined;
+		dismissFilters();
 		render();
 	} else if (projectIndexOpen) {
 		projectIndexOpen = false;

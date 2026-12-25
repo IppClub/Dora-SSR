@@ -45,6 +45,7 @@ export interface CatalogSyncResult {
 }
 
 export interface CatalogSyncOptions {
+	mobile?: boolean;
 	force?: boolean;
 	remotes?: string[];
 	onStatus?: (status: CatalogSyncStatus) => void;
@@ -113,13 +114,21 @@ const snapshotFrom = (
 	};
 };
 
-export const loadCachedCatalog = (): CatalogSyncResult => {
+// Only Go treats the decoded snapshot as read-only. The desktop downloader
+// mutates selectedVersion, so it must keep getting independent objects.
+let mobileCache: { path: string; snapshot: CatalogSnapshot } | undefined;
+export const loadCachedCatalog = (mobile = false): CatalogSyncResult => {
 	const state = readState();
 	const path = repoPath();
 	if (!state || !Content.isdir(path)) {
 		return { success: false, message: "no catalog cache is available" };
 	}
+	if (mobile && mobileCache?.path === path && mobileCache.snapshot.commit === state.commit
+		&& mobileCache.snapshot.syncedAt === state.syncedAt && mobileCache.snapshot.source === state.source) {
+		return { success: true, usedCache: true, snapshot: mobileCache.snapshot };
+	}
 	const result = snapshotFrom(path, state);
+	if (mobile && result.snapshot) mobileCache = { path, snapshot: result.snapshot };
 	if (result.success) result.usedCache = true;
 	return result;
 };
@@ -129,7 +138,7 @@ export const syncCatalog = async (options: CatalogSyncOptions = {}): Promise<Cat
 		? options.remotes
 		: CATALOG_REMOTES;
 	const existingState = readState();
-	const cached = loadCachedCatalog();
+	const cached = loadCachedCatalog(options.mobile);
 	if (!options.force
 		&& cached.success
 		&& existingState
@@ -213,8 +222,9 @@ export const syncCatalog = async (options: CatalogSyncOptions = {}): Promise<Cat
 			continue;
 		}
 		if (Content.exist(backupPath)) Content.remove(backupPath);
+		mobileCache = undefined;
 		emitStatus(options, 1, "Catalog is ready", source);
-		return snapshotFrom(currentPath, candidateState);
+		return loadCachedCatalog(options.mobile);
 	}
 	if (cached.success) {
 		cached.message = lastMessage;

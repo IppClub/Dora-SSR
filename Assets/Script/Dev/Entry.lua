@@ -3239,12 +3239,12 @@ local _anon_func_7 = function(saved) -- 1990
 	local _val_0 = saved.activeTab -- 1990
 	return "local" == _val_0 or "discover" == _val_0 -- 1990
 end -- 1990
-local _anon_func_8 = function(webStatus) -- 2191
-	if webStatus ~= nil then -- 2191
-		return webStatus.url -- 2191
-	end -- 2191
-	return nil -- 2191
-end -- 2191
+local _anon_func_8 = function(webStatus) -- 2198
+	if webStatus ~= nil then -- 2198
+		return webStatus.url -- 2198
+	end -- 2198
+	return nil -- 2198
+end -- 2198
 startMobileUI = function() -- 1965
 	local mobileFeed = oldRequire("Script.Dev.Mobile.Feed") -- 1966
 	local mobileCatalog = oldRequire("Script.Dev.Mobile.MobileCatalog") -- 1967
@@ -3505,7 +3505,7 @@ startMobileUI = function() -- 1965
 			local dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath -- 2109
 			feedOptions.dirtyProjectPath = nil -- 2110
 			local items = withMobileLaunchErrors(getMobileFeedEntries(false, dirtyProjectPath)) -- 2111
-			local cached = loadCachedCatalog() -- 2112
+			local cached = loadCachedCatalog(true) -- 2112
 			if cached.success and cached.snapshot then -- 2113
 				for _index_0 = 1, #items do -- 2114
 					local entry = items[_index_0] -- 2114
@@ -3521,127 +3521,140 @@ startMobileUI = function() -- 1965
 		syncDiscover = function(onProgress, onDone, force) -- 2120
 			return mobileCatalog.syncMobileCatalog(onProgress, onDone, nil, force) -- 2120
 		end, -- 2120
-		getDiscoverEntries = function() -- 2121
-			local cached = loadCachedCatalog() -- 2122
-			if not (cached.success and cached.snapshot) then -- 2123
-				return { } -- 2123
-			end -- 2123
-			local items = { } -- 2124
-			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 2125
-			for _index_0 = 1, #_list_0 do -- 2125
-				local resource = _list_0[_index_0] -- 2125
-				local installed = lifecycle.isMobileResourceReady(resource) -- 2126
-				local installPath = getResourceInstallPath(resource.id) -- 2127
-				local first = resource.entrypoints[1] -- 2128
-				local importOnly = first and not resource.runnable and Path:getFilename(first.path) == "project.godot" -- 2129
-				items[#items + 1] = { -- 2131
-					id = resource.id, -- 2131
-					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2132
-					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2133
-					kind = "discover", -- 2134
-					bannerFile = resource.bannerPath, -- 2135
-					webPlayUrl = not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2136
-					sourceUrl = resource.versions[1].sources[1].url, -- 2137
-					workDir = installed and installPath or nil, -- 2138
-					fileName = installed and lifecycle.mobileEntrypointPath(installPath, first.path) or nil, -- 2139
-					installed = installed, -- 2140
-					importOnly = importOnly, -- 2141
-					tags = resource.tags, -- 2142
-					resource = resource, -- 2143
-					catalogCommit = cached.snapshot.commit, -- 2144
-					launchError = mobileLaunchErrors[resource.id] -- 2145
-				} -- 2130
-			end -- 2125
-			return items -- 2147
+		getDefaultTag = function() -- 2121
+			return feedOptions.defaultTag -- 2121
 		end, -- 2121
-		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2148
-			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2149
-				return onDone(result.success, result.entry, result.message, result.repairable) -- 2150
-			end), repairIncomplete, isCanceled) -- 2149
-		end, -- 2148
-		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2152
-			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2153
-				return onDone(result.success, result.entry, result.message, result.forceable) -- 2154
-			end), isCanceled) -- 2153
-		end, -- 2152
-		createProject = function(name, language) -- 2156
-			local result = projectCreate.createMobileProject(name, language) -- 2157
-			if not result.success then -- 2158
-				return result -- 2158
-			end -- 2158
-			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2159
-			for _index_0 = 1, #_list_0 do -- 2159
-				local entry = _list_0[_index_0] -- 2159
-				if entry.workDir == result.workDir then -- 2160
-					return { -- 2161
-						success = true, -- 2161
-						entry = entry -- 2161
-					} -- 2161
-				end -- 2160
-			end -- 2159
-			return { -- 2162
-				success = false, -- 2162
-				error = "created-project-not-found" -- 2162
-			} -- 2162
-		end, -- 2156
-		onPlay = function(entry) -- 2163
-			return startMobilePlay(entry) -- 2163
-		end, -- 2163
-		onRemix = function(entry, createProject) -- 2164
-			if HttpServer.wsConnectionCount > 0 then -- 2165
-				return -- 2165
+		getDiscoverEntries = function() -- 2122
+			local cached = loadCachedCatalog(true) -- 2123
+			if not (cached.success and cached.snapshot) then -- 2124
+				return { } -- 2124
+			end -- 2124
+			feedOptions.defaultTag = cached.snapshot.catalog.defaultTag -- 2125
+			local download = Path(Content.writablePath, "Download") -- 2126
+			local installedIds = { } -- 2127
+			if Content:isdir(download) then -- 2128
+				local _list_0 = Content:getDirs(download) -- 2129
+				for _index_0 = 1, #_list_0 do -- 2129
+					local id = _list_0[_index_0] -- 2129
+					installedIds[id] = true -- 2130
+				end -- 2129
+			end -- 2128
+			local items = { } -- 2131
+			local _list_0 = getMobileFeedResources(cached.snapshot.catalog.resources) -- 2132
+			for _index_0 = 1, #_list_0 do -- 2132
+				local resource = _list_0[_index_0] -- 2132
+				local installed = installedIds[resource.id] and lifecycle.isMobileResourceReady(resource) or false -- 2133
+				local installPath = installed and getResourceInstallPath(resource.id) -- 2134
+				local first = resource.entrypoints[1] -- 2135
+				local importOnly = first and not resource.runnable and Path:getFilename(first.path) == "project.godot" -- 2136
+				items[#items + 1] = { -- 2138
+					id = resource.id, -- 2138
+					title = resource.title[useChinese and "zh-Hans" or "en"], -- 2139
+					description = resource.description[useChinese and "zh-Hans" or "en"], -- 2140
+					kind = "discover", -- 2141
+					bannerFile = resource.bannerPath, -- 2142
+					webPlayUrl = not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil, -- 2143
+					sourceUrl = resource.versions[1].sources[1].url, -- 2144
+					workDir = installed and installPath or nil, -- 2145
+					fileName = installed and lifecycle.mobileEntrypointPath(installPath, first.path) or nil, -- 2146
+					installed = installed, -- 2147
+					importOnly = importOnly, -- 2148
+					tags = resource.tags, -- 2149
+					resource = resource, -- 2150
+					catalogCommit = cached.snapshot.commit, -- 2151
+					launchError = mobileLaunchErrors[resource.id] -- 2152
+				} -- 2137
+			end -- 2132
+			return items -- 2154
+		end, -- 2122
+		prepare = function(entry, repairIncomplete, onProgress, onDone, isCanceled) -- 2155
+			return lifecycle.prepareMobileResource(entry.resource, entry.catalogCommit, onProgress, (function(result) -- 2156
+				return onDone(result.success, result.entry, result.message, result.repairable) -- 2157
+			end), repairIncomplete, isCanceled) -- 2156
+		end, -- 2155
+		sync = function(entry, force, onProgress, onDone, isCanceled) -- 2159
+			return lifecycle.syncMobileResource(entry.resource.id, force, onProgress, (function(result) -- 2160
+				return onDone(result.success, result.entry, result.message, result.forceable) -- 2161
+			end), isCanceled) -- 2160
+		end, -- 2159
+		createProject = function(name, language) -- 2163
+			local result = projectCreate.createMobileProject(name, language) -- 2164
+			if not result.success then -- 2165
+				return result -- 2165
 			end -- 2165
-			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2166
-			local originFeed = feedHost -- 2167
-			feedHost.visible = false -- 2168
-			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2170
-				entry = entry, -- 2170
-				createProject = createProject, -- 2171
-				onProjectChanged = function(current) -- 2172
-					feedOptions.dirtyProjectPath = current.workDir -- 2172
-				end, -- 2172
-				onBack = function() -- 2173
-					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2174
-						if entry.workDir then -- 2175
-							originFeed:emit("RestoreFeedEntry", entry) -- 2175
-						end -- 2175
-						originFeed.visible = true -- 2176
-					end -- 2174
-				end, -- 2173
-				onPlay = function(current) -- 2177
-					return startMobilePlay(current, true) -- 2177
-				end -- 2177
-			})) -- 2169
-		end -- 2164
+			local _list_0 = getMobileFeedEntries(false, result.workDir) -- 2166
+			for _index_0 = 1, #_list_0 do -- 2166
+				local entry = _list_0[_index_0] -- 2166
+				if entry.workDir == result.workDir then -- 2167
+					return { -- 2168
+						success = true, -- 2168
+						entry = entry -- 2168
+					} -- 2168
+				end -- 2167
+			end -- 2166
+			return { -- 2169
+				success = false, -- 2169
+				error = "created-project-not-found" -- 2169
+			} -- 2169
+		end, -- 2163
+		onPlay = function(entry) -- 2170
+			return startMobilePlay(entry) -- 2170
+		end, -- 2170
+		onRemix = function(entry, createProject) -- 2171
+			if HttpServer.wsConnectionCount > 0 then -- 2172
+				return -- 2172
+			end -- 2172
+			local remix = oldRequire("Script.Dev.Mobile.Remix") -- 2173
+			local originFeed = feedHost -- 2174
+			feedHost.visible = false -- 2175
+			remixHost = trackMobileHost(remix.startMobileRemix({ -- 2177
+				entry = entry, -- 2177
+				createProject = createProject, -- 2178
+				onProjectChanged = function(current) -- 2179
+					feedOptions.dirtyProjectPath = current.workDir -- 2179
+				end, -- 2179
+				onBack = function() -- 2180
+					if mobileMode and feedHost == originFeed and originFeed.parent then -- 2181
+						if entry.workDir then -- 2182
+							originFeed:emit("RestoreFeedEntry", entry) -- 2182
+						end -- 2182
+						originFeed.visible = true -- 2183
+					end -- 2181
+				end, -- 2180
+				onPlay = function(current) -- 2184
+					return startMobilePlay(current, true) -- 2184
+				end -- 2184
+			})) -- 2176
+		end -- 2171
 	} -- 2078
-	if not (App.platform == "Emscripten") then -- 2180
-		feedOptions.onOpenWebIDE = function() -- 2181
-			if HttpServer.wsConnectionCount > 0 then -- 2182
-				return -- 2182
-			end -- 2182
-			local panel = oldRequire("Script.Dev.Mobile.WebIDEPanel") -- 2183
-			return trackMobileHost(panel.startMobileWebIDE({ -- 2185
-				getState = function() -- 2185
-					local code = getAuthCode() -- 2186
-					local now = os.time() -- 2187
-					local pending = AuthSession.getPending() -- 2188
-					if pending and now >= pending.expiresAt then -- 2189
-						pending = nil -- 2189
-					end -- 2189
-					return { -- 2191
-						url = _anon_func_8(webStatus), -- 2191
-						pin = code, -- 2192
-						expiresIn = math.max(0, authCodeExpiresAt - now), -- 2193
-						pending = pending -- 2194
-					} -- 2190
-				end, -- 2185
-				approve = AuthSession.approvePending -- 2196
-			})) -- 2184
-		end -- 2181
-	end -- 2180
-	return restartMobileFeed() -- 2198
+	if not (App.platform == "Emscripten") then -- 2187
+		feedOptions.onOpenWebIDE = function() -- 2188
+			if HttpServer.wsConnectionCount > 0 then -- 2189
+				return -- 2189
+			end -- 2189
+			local panel = oldRequire("Script.Dev.Mobile.WebIDEPanel") -- 2190
+			return trackMobileHost(panel.startMobileWebIDE({ -- 2192
+				getState = function() -- 2192
+					local code = getAuthCode() -- 2193
+					local now = os.time() -- 2194
+					local pending = AuthSession.getPending() -- 2195
+					if pending and now >= pending.expiresAt then -- 2196
+						pending = nil -- 2196
+					end -- 2196
+					return { -- 2198
+						url = _anon_func_8(webStatus), -- 2198
+						pin = code, -- 2199
+						expiresIn = math.max(0, authCodeExpiresAt - now), -- 2200
+						pending = pending -- 2201
+					} -- 2197
+				end, -- 2192
+				approve = AuthSession.approvePending -- 2203
+			})) -- 2191
+		end -- 2188
+	end -- 2187
+	return restartMobileFeed() -- 2205
 end -- 1965
-if mobileMode then -- 2200
-	applyUIMode(true) -- 2200
-end -- 2200
+if mobileMode then -- 2207
+	applyUIMode(true) -- 2207
+end -- 2207
 return _module_0 -- 1

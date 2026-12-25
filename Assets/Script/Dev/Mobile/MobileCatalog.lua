@@ -1,4 +1,4 @@
--- [yue]: Dev/Mobile/MobileCatalog.yue
+-- [yue]: Script/Dev/Mobile/MobileCatalog.yue
 local _module_0 = { } -- 1
 local catalogSync = require("Script.Tools.ResourceDownloader.CatalogSync") -- 1
 local syncMobileCatalog -- 3
@@ -12,6 +12,7 @@ syncMobileCatalog = function(onProgress, onDone, operation, force) -- 3
 	local success, err = pcall(function() -- 4
 		local promise = operation({ -- 5
 			force = force, -- 5
+			mobile = true, -- 5
 			onStatus = function(self, status) -- 5
 				return onProgress(status.message) -- 5
 			end -- 5

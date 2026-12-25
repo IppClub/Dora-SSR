@@ -2109,7 +2109,7 @@ startMobileUI = ->
 			dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath
 			feedOptions.dirtyProjectPath = nil
 			items = withMobileLaunchErrors getMobileFeedEntries false, dirtyProjectPath
-			cached = loadCachedCatalog!
+			cached = loadCachedCatalog true
 			if cached.success and cached.snapshot
 				for entry in *items
 					resource = getInstalledCatalogResource entry.workDir, cached.snapshot.catalog.resources
@@ -2118,13 +2118,20 @@ startMobileUI = ->
 						entry.catalogCommit = cached.snapshot.commit
 			items
 		syncDiscover: (onProgress, onDone, force) -> mobileCatalog.syncMobileCatalog onProgress, onDone, nil, force
+		getDefaultTag: -> feedOptions.defaultTag
 		getDiscoverEntries: ->
-			cached = loadCachedCatalog!
+			cached = loadCachedCatalog true
 			return [] unless cached.success and cached.snapshot
+			feedOptions.defaultTag = cached.snapshot.catalog.defaultTag
+			download = Path Content.writablePath, "Download"
+			installedIds = {}
+			if Content\isdir download
+				for id in *Content\getDirs download
+					installedIds[id] = true
 			items = []
 			for resource in *getMobileFeedResources cached.snapshot.catalog.resources
-				installed = lifecycle.isMobileResourceReady resource
-				installPath = getResourceInstallPath resource.id
+				installed = installedIds[resource.id] and lifecycle.isMobileResourceReady(resource) or false
+				installPath = installed and getResourceInstallPath resource.id
 				first = resource.entrypoints[1]
 				importOnly = first and not resource.runnable and Path\getFilename(first.path) == "project.godot"
 				items[] = {

@@ -6,6 +6,8 @@ export function selectGamepadNode(this: void, host: Node.Type, tag: string): boo
 /** Go UI focus routing. The last visible attached screen owns controller input. */
 export function attachGamepad(this: void, host: Node.Type, options: {
 	initialTag?: string;
+	initiallyActive?: boolean;
+	compactFocus?: boolean;
 	isEnabled?(this: void): boolean;
 	onBack(this: void): void;
 	onButton?(this: void, button: ButtonName, controllerId: number): boolean;

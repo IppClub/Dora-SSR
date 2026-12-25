@@ -30,7 +30,7 @@ function ellipsize(text: string, limit: number) {
 function addLabel(parent: Node.Type, text: string, size: number, color: number, x: number, y: number, anchor = Vec2(0, 0.5)) {
 	const label = Label(fontName, size, true)!;
 	label.text = text; label.color3 = Color3(color); label.position = Vec2(x, y); label.anchor = anchor;
-	label.renderOrder = 15002;
+	label.renderOrder = math.max(15000, parent.renderOrder) + 2;
 	label.addTo(parent);
 	return label;
 }
@@ -53,6 +53,37 @@ function roundedVerts(x: number, y: number, width: number, height: number, radiu
 	return verts;
 }
 
+// Both entry points use the same funnel, count and touch target.
+export function createFilterButton(tag: string, selected: string[], zh: boolean, compact: boolean, tap: () => void) {
+	const count = selected.filter(value => value !== "mobile-feed").length;
+	const active = count > 0;
+	const width = compact ? 48 : 100;
+	const node = Node();
+	node.tag = tag;
+	node.size = Size(width, 42);
+	node.anchor = Vec2.zero;
+	node.touchEnabled = true;
+	node.swallowTouches = true;
+	node.renderGroup = true;
+	pressFeedback(node);
+	node.onTapped(tap);
+	const ink = active ? goTheme.brand : goTheme.buttonText;
+	const bg = DrawNode();
+	bg.drawPolygon(roundedVerts(0, 4, width, 34, goTheme.radius), Color(active ? goTheme.selected : goTheme.button),
+		goTheme.borderWidth / 2, Color(active ? goTheme.selected : goTheme.buttonBorder));
+	const x = compact ? 14 : 17;
+	for (const [offset, half] of [[5, 8], [0, 5], [-5, 2]]) {
+		bg.drawSegment(Vec2(x - half, 21 + offset), Vec2(x + half, 21 + offset), 0.9, Color(ink));
+	}
+	bg.addTo(node);
+	if (!compact) addLabel(node, zh ? "筛选" : "Filter", 12, ink, 49, 21, Vec2(0.5, 0.5));
+	const badgeX = width - (compact ? 13 : 16);
+	bg.drawDot(Vec2(badgeX, 21), 10, Color(active ? goTheme.brand : goTheme.border));
+	addLabel(node, active ? tostring(count) : (zh ? "全" : "All"), count > 99 ? 9 : 11,
+		active ? goTheme.onAccent : goTheme.buttonText, badgeX, 21, Vec2(0.5, 0.5));
+	return node;
+}
+
 export function ProjectIndex(props: {
 	entries: FeedEntry[];
 	sortCache?: FeedProjectSortCache;
@@ -61,8 +92,10 @@ export function ProjectIndex(props: {
 	draft?: string[];
 	page: number;
 	focus: string;
+	gamepad: boolean;
+	dialogOnly?: boolean;
 	matches: number;
-	onEdit(tags: string[] | undefined, page: number, focus: string): void;
+	onEdit(tags: string[] | undefined, page: number, focus: string, gamepad?: boolean): void;
 	onApply(tags: string[]): void;
 	kind?: "local" | "discover";
 	current?: FeedEntry;
@@ -93,88 +126,172 @@ export function ProjectIndex(props: {
 		const tags = props.tags ?? [];
 		const showTags = tags.length > 1;
 		const headerHeight = showTags && props.width < 390 ? 110 : 72;
-		const openFilter = () => props.onEdit(props.selected.slice(), 0, "mobile-filter-0");
-		const chip = (id: string, title: string, x: number, y: number, width: number, active: boolean, tap: () => void) => {
-			const button = Node();
-			button.tag = id;
-			button.anchor = Vec2.zero;
-			button.position = Vec2(x, y - 21);
-			button.size = Size(width, 42);
-			button.touchEnabled = true;
-			button.swallowTouches = true;
-			pressFeedback(button);
-			button.onTapped(tap);
-			button.addTo(root);
-			const border = DrawNode();
-			border.renderOrder = 15001;
-			border.drawPolygon(roundedVerts(1, 2, width - 2, 38, 12), Color(0), active ? 2 : 1, Color(active ? goTheme.brand : goTheme.border));
-			border.addTo(button);
-			const label = addLabel(button, title, 13, active ? goTheme.brand : goTheme.text, width / 2, 21, Vec2(0.5, 0.5));
+		const openFilter = (gamepad = false) => props.onEdit(props.selected.slice(), 0, "mobile-filter-0", gamepad);
+		const button = (parent: Node.Type, id: string, title: string, x: number, y: number, width: number,
+			tap: () => void, style: "normal" | "selected" | "primary" | "toggle" = "normal", height = 40) => {
+			const node = Node();
+			node.tag = id;
+			node.anchor = Vec2.zero;
+			node.position = Vec2(x, y - height / 2);
+			node.size = Size(width, height);
+			node.touchEnabled = true;
+			node.swallowTouches = true;
+			pressFeedback(node);
+			node.onTapped(tap);
+			node.renderOrder = parent.renderOrder;
+			node.addTo(parent);
+			const primary = style === "primary";
+			const checked = style === "selected";
+			const highlighted = checked || style === "toggle";
+			const bg = DrawNode();
+			bg.renderOrder = parent.renderOrder + 1;
+			bg.drawPolygon(roundedVerts(0, 0, width, height, goTheme.radius),
+				Color(primary ? goTheme.brand : highlighted ? goTheme.selected : goTheme.button),
+				goTheme.borderWidth / 2, Color(primary ? goTheme.brand : highlighted ? goTheme.selected : goTheme.buttonBorder));
+			if (checked) {
+				const mid = height / 2;
+				bg.drawSegment(Vec2(12, mid), Vec2(16, mid - 4), 1, Color(goTheme.brand));
+				bg.drawSegment(Vec2(16, mid - 4), Vec2(23, mid + 4), 1, Color(goTheme.brand));
+			}
+			bg.addTo(node);
+			const label = addLabel(node, title, 13, primary ? goTheme.onAccent : highlighted ? goTheme.brand : goTheme.buttonText,
+				width / 2 + (checked ? 8 : 0), height / 2, Vec2(0.5, 0.5));
 			const length = utf8.len(title)[0] ?? 0;
-			for (let limit = length; limit > 3 && label.width > width - 14; limit--) label.text = ellipsize(title, limit - 1);
+			for (let limit = length; limit > 3 && label.width > width - (checked ? 40 : 14); limit--) label.text = ellipsize(title, limit - 1);
+			return label;
 		};
-		const draft = props.draft;
-		if (showTags && draft) {
+		const showFilter = (draft: string[]) => {
 			const zh = props.zh;
-			const cols = math.max(1, math.floor((props.width - 24) / 145));
-			const rows = math.max(1, math.floor((props.height - 164) / 48));
-			const perPage = cols * rows;
-
+			const overlay = Node();
+			overlay.tag = "mobile-tag-dialog";
+			overlay.size = root.size;
+			overlay.anchor = Vec2.zero;
+			overlay.order = 16000;
+			overlay.renderOrder = 16000;
+			overlay.touchEnabled = true;
+			overlay.swallowTouches = true;
+			overlay.addTo(root);
+			const width = math.min(560, props.width - 24);
+			const padding = width < 360 ? 12 : 20;
+			const inner = width - padding * 2;
+			const gap = 10;
+			const cols = math.max(1, math.floor((inner + gap) / 138));
+			const cell = (inner + gap) / cols;
 			const selectedOnly = props.page < 0;
 			const visible = selectedOnly ? draft : tags;
+			const compact = props.height < 380;
+			const top = compact ? 62 : 82;
+			const bottom = compact ? 60 : 76;
+			const step = compact ? 46 : 50;
+			const available = props.height - 20 - top - bottom;
+			const pages = tags.length > cols * math.max(1, math.floor(available / step));
+			const pager = pages ? 44 : 0;
+			const rows = math.min(math.ceil(tags.length / cols), math.max(1, math.floor((available - pager) / step)));
+			const height = top + rows * step + pager + bottom;
+			const perPage = cols * rows;
 			const last = math.ceil(visible.length / perPage) - 1;
 			const page = math.min(selectedOnly ? -props.page - 1 : props.page, last);
 			const pageKey = (value: number) => selectedOnly ? -value - 1 : value;
 			const pageTags = visible.slice(page * perPage, (page + 1) * perPage);
-			const width = (props.width - 24) / cols;
-			const change = (step: number) => props.onEdit(draft, pageKey((page + last + 1 + step) % (last + 1)), "mobile-filter-0");
+			const panel = Node();
+			panel.anchor = Vec2.zero;
+			panel.position = Vec2((props.width - width) / 2, (props.height - height) / 2);
+			panel.size = Size(width, height);
+			panel.renderOrder = overlay.renderOrder;
+			panel.addTo(overlay);
+			const surface = DrawNode();
+			surface.renderOrder = panel.renderOrder;
+			surface.drawPolygon(roundedVerts(-panel.x, -panel.y, props.width, props.height, 0), Color(goTheme.scrim), 0, Color(0));
+			surface.drawPolygon(roundedVerts(0, 0, width, height, 16), Color(goTheme.panel), goTheme.borderWidth / 2, Color(goTheme.border));
+			surface.addTo(panel);
+			let usingPad = false;
+			const edit = (values: string[], nextPage: number, focus: string) => props.onEdit(values, nextPage, focus, usingPad);
+			const change = (delta: number) => {
+				if (last > 0) edit(draft, pageKey((page + last + 1 + delta) % (last + 1)), "mobile-filter-0");
+			};
 			const cancel = () => props.onEdit(undefined, 0, "");
 			const apply = () => props.onApply(draft);
-			const reset = () => props.onEdit([tags[0]], 0, "mobile-filter-0");
+			const reset = () => edit([tags[0]], 0, "mobile-filter-0");
 			const labels: Record<string, string> = {
-				"mobile-feed": zh ? "全部发现作品" : "All games",
+				"mobile-feed": zh ? "全部作品" : "All games",
 				"ktr-2026": zh ? "KTR 掌机赛道" : "KTR 2026",
 				"minigame-2026": zh ? "2026 社区小游戏" : "Minigames 2026",
 				gamepad: zh ? "手柄" : "Gamepad",
 				touch: zh ? "触屏" : "Touch",
+				dora: "Dora", godot: "Godot", love2d: "LÖVE",
 			};
-			addLabel(root, zh ? `已选 ${draft.length} · 匹配 ${props.matches} 款` : `${draft.length} selected · ${props.matches} games`, 17, goTheme.text, 16, props.height - 24);
-			addLabel(root, zh ? "至少选一项，作品须符合全部所选标签" : "Pick at least one. All must match.", 12, goTheme.muted, 16, props.height - 50);
-			if (tags.length > perPage) chip("mobile-filter-selected", selectedOnly ? (zh ? "看全部" : "All tags") : (zh ? "看已选" : "Selected"),
-				props.width - 110, props.height - 23, 98, selectedOnly, () => props.onEdit(draft, selectedOnly ? 0 : -1, "mobile-filter-0"));
+			const titleY = height - (compact ? 20 : 28);
+			addLabel(panel, zh ? "筛选作品" : "Filter games", 18, goTheme.text, padding, titleY);
+			const count = zh ? `已选 ${draft.length} · 匹配 ${props.matches} 款` : `${draft.length} selected · ${props.matches} games`;
+			const summary = inner >= 400 ? count + (zh ? "  ·  同时满足所选标签" : "  ·  Match all tags") : count;
+			const status = addLabel(panel, summary, 12, props.matches === 0 ? goTheme.brand : goTheme.muted, padding, height - top + 17);
+			if (pages) button(panel, "mobile-filter-selected", selectedOnly ? (zh ? "看全部" : "All tags") : (zh ? "看已选" : "Selected"),
+				width - padding - 86, titleY, 86, () => edit(draft, selectedOnly ? 0 : -1, "mobile-filter-0"), selectedOnly ? "toggle" : "normal", 32);
 			pageTags.forEach((tag, i) => {
 				const active = draft.indexOf(tag) >= 0;
 				const id = `mobile-filter-${i}`;
-				chip(id, (active ? "✓ " : "") + (labels[tag] ?? tag), 12 + i % cols * width,
-					props.height - 86 - math.floor(i / cols) * 48, width - 6, active, () => {
-						if (active && draft.length === 1) return;
+				button(panel, id, labels[tag] ?? tag, padding + i % cols * cell,
+					height - top - (math.floor(i / cols) + 0.5) * step, cell - gap, () => {
+						if (active && draft.length === 1) {
+							status.text = zh ? "请至少保留一个标签" : "Keep at least one tag";
+							status.color3 = Color3(goTheme.brand);
+							let remaining = 1.4;
+							status.schedule(dt => {
+								remaining -= dt;
+								if (remaining > 0) return false;
+								status.text = summary;
+								status.color3 = Color3(props.matches === 0 ? goTheme.brand : goTheme.muted);
+								return true;
+							});
+							return;
+						}
 						const next = tag === "mobile-feed" ? [tag] : active ? draft.filter(value => value !== tag)
 							: [...draft.filter(value => value !== "mobile-feed"), tag];
-						props.onEdit(next, pageKey(page), selectedOnly ? "mobile-filter-0" : id);
-					});
+						edit(next, pageKey(page), selectedOnly ? "mobile-filter-0" : id);
+					}, active ? "selected" : "normal", compact ? 36 : 40);
 			});
 			if (last > 0) {
-				chip("mobile-filter-prev", "‹ LB", 12, 78, 72, false, () => change(-1));
-				addLabel(root, `${page + 1} / ${last + 1}`, 14, goTheme.text, props.width / 2, 78, Vec2(0.5, 0.5));
-				chip("mobile-filter-next", "RB ›", props.width - 84, 78, 72, false, () => change(1));
+				button(panel, "mobile-filter-prev", "‹ LB", padding, bottom + 20, 68, () => change(-1), "normal", 32);
+				addLabel(panel, `${page + 1} / ${last + 1}`, 13, goTheme.muted, width / 2, bottom + 20, Vec2(0.5, 0.5));
+				button(panel, "mobile-filter-next", "RB ›", width - padding - 68, bottom + 20, 68, () => change(1), "normal", 32);
 			}
-			const w = (props.width - 24) / 3;
-			chip("mobile-filter-cancel", zh ? "取消" : "Cancel", 12, 30, w - 5, false, cancel);
-			chip("mobile-filter-reset", zh ? "重置" : "Reset", 12 + w, 30, w - 5, false, reset);
-			chip("mobile-filter-apply", zh ? "应用" : "Apply", 12 + 2 * w, 30, w - 5, true, apply);
-			root.schedule(() => {
-				attachGamepad(root, { initialTag: props.focus, onBack: cancel, onButton: button => {
-					if (button === "start") apply();
-					else if (button === "leftshoulder" || button === "rightshoulder") change(button === "leftshoulder" ? -1 : 1);
-					else return false;
-					return true;
-				} });
+			const w = (inner + gap) / 3;
+			const footerY = bottom / 2;
+			const cancelLabel = button(panel, "mobile-filter-cancel", zh ? "取消" : "Cancel", padding, footerY, w - gap, cancel);
+			const resetLabel = button(panel, "mobile-filter-reset", zh ? "重置" : "Reset", padding + w, footerY, w - gap, reset);
+			const applyLabel = button(panel, "mobile-filter-apply", zh ? "应用" : "Apply", padding + 2 * w, footerY, w - gap, apply, "primary");
+			const hints = () => {
+				cancelLabel.text = zh ? "B  取消" : "B Cancel";
+				resetLabel.text = zh ? "X  重置" : "X Reset";
+				applyLabel.text = zh ? "Start 应用" : "Start Apply";
+			};
+			if (props.gamepad) hints();
+			overlay.schedule(() => {
+				attachGamepad(overlay, { initialTag: props.focus, initiallyActive: props.gamepad, compactFocus: true,
+					onActive: hints, onBack: cancel,
+					onActivate: target => { usingPad = true; target.emit("Tapped"); usingPad = false; },
+					onButton: key => {
+						usingPad = true;
+						if (key === "start") apply();
+						else if (key === "x") reset();
+						else if (key === "leftshoulder" || key === "rightshoulder") change(key === "leftshoulder" ? -1 : 1);
+						else { usingPad = false; return false; }
+						usingPad = false;
+						return true;
+					},
+				});
 				return true;
 			});
+		};
+		if (props.dialogOnly && props.draft) {
+			showFilter(props.draft);
 			return root;
 		}
-		if (showTags) chip("mobile-filter", (props.zh ? "筛选" : "Filter") + ` · ${props.selected.length}  Y`,
-			headerHeight > 72 ? 14 : props.width - 220, props.height - (headerHeight > 72 ? 80 : 36), 120, true, openFilter);
+		if (showTags) {
+			const filter = createFilterButton("mobile-filter", props.selected, props.zh, false, () => openFilter());
+			filter.position = Vec2(headerHeight > 72 ? 14 : props.width - 202, props.height - (headerHeight > 72 ? 101 : 57));
+			filter.addTo(root);
+		}
 		const footerHeight = canRefresh ? 64 : 36;
 		addLabel(root, `${discover ? (props.zh ? "发现作品" : "DISCOVER") : (props.zh ? "本地作品" : "LOCAL")} · ${props.entries.length}`, 18, goTheme.text,
 			16, props.height - 34);
@@ -362,7 +479,7 @@ export function ProjectIndex(props: {
 			onBack: () => props.onClose(),
 			onScroll: (amount: number) => scrollToOffset(scroll.offset.y + amount),
 			onButton: (button: string) => {
-				if (showTags && button === "y") { openFilter(); return true; }
+				if (showTags && button === "y") { openFilter(true); return true; }
 				if (button === "x" && canRefresh) { if (!props.refreshing) props.onRefresh?.(); return true; }
 				if (button === "dpup") { moveSelection(-1); return true; }
 				if (button === "dpdown") { moveSelection(1); return true; }
@@ -377,7 +494,8 @@ export function ProjectIndex(props: {
 		};
 		// A custom-node is parented after onCreate returns. Defer registration so
 		// the gamepad router does not discard this screen as detached.
-		root.schedule(() => { attachGamepad(root, gamepadOptions); return true; });
+		if (showTags && props.draft) showFilter(props.draft);
+		else root.schedule(() => { attachGamepad(root, gamepadOptions); return true; });
 		return root;
 	};
 	return <custom-node tag="mobile-project-index-container" x={props.x} y={props.y} width={props.width} height={props.height}

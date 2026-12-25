@@ -6,8 +6,8 @@ requests independently.
 
 | Screen | Controls |
 | --- | --- |
-| Feed | D-pad or left stick: focus buttons; press Up again at the top or Down again at the bottom to browse cards; LT/RT: previous/next card; A: activate; X: Remix; Y: new project; LB/RB: Discover/Local; Start: game index; Back/Select: settings; press the right stick to expand/collapse a long description and tilt it to scroll; B: close open menu or return to traditional UI |
-| Discover game index | Y opens filters. Move with the D-pad or stick, toggle a tag with A and switch pages with LB/RB. Start applies the intersection and B cancels. Reset restores all games. |
+| Feed | D-pad or left stick: focus buttons; press Up again at the top or Down again at the bottom to browse cards; LT/RT: previous/next card; A: activate; X: Remix; Y: filters in Discover or new project in Local; LB/RB: Discover/Local; Start: game index; Back/Select: settings; press the right stick to expand/collapse a long description and tilt it to scroll; B: close open menu or return to traditional UI |
+| Discover game index | Y opens filters. Move with the D-pad or stick, toggle a tag with A and switch pages with LB/RB. Start applies the intersection and B cancels. X restores all games. Selected tags keep a checkmark while the thin focus ring follows the controller. |
 | Remix and dialogs | D-pad/left stick: move focus; A: activate/focus input; B: dismiss input first, then return/close; right stick up/down: scroll messages, questionnaire options, or workspace lists |
 | Play | Back/Select + Start/Menu: reveal exit; repeat while visible to exit; B: collapse; auto-hides after 3 seconds |
 

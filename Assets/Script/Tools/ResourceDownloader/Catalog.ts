@@ -2,7 +2,7 @@
 import { Content, json, Path } from "Dora";
 
 export const CATALOG_SCHEMA_VERSION = 1;
-export const MAX_CATALOG_RESOURCES = 5000;
+export const MAX_CATALOG_RESOURCES = 10000;
 export const MAX_RESOURCE_JSON_BYTES = 256 * 1024;
 export const MAX_BANNER_BYTES = 4 * 1024 * 1024;
 
@@ -69,6 +69,7 @@ export interface CatalogIssue {
 }
 
 export interface CatalogLoadResult {
+	defaultTag?: string;
 	resources: ResourceInfo[];
 	issues: CatalogIssue[];
 	categories: string[];
@@ -349,6 +350,18 @@ export const parseResourceJSON = (
 	}, []);
 };
 
+// Optional discovery preferences never invalidate an otherwise usable catalog.
+function readDefaultTag(root: string): string | undefined {
+	const file = Path(root, "mobile-feed.json");
+	if (!Content.exist(file)) return undefined;
+	const [bytes] = Content.getAttr(file);
+	if (bytes === undefined || bytes > 4096) return undefined;
+	const [data, error] = json.decode(Content.load(file));
+	if (error !== undefined || !isRecord(data)) return undefined;
+	const tag = data.defaultTag;
+	return isNonEmptyString(tag, 100) && hasOnlyTagChars(tag) ? tag : undefined;
+}
+
 export const loadCatalog = (catalogRoot: string): CatalogLoadResult => {
 	const projectsPath = Path(catalogRoot, "projects");
 	const issues: CatalogIssue[] = [];
@@ -378,7 +391,8 @@ export const loadCatalog = (catalogRoot: string): CatalogLoadResult => {
 			continue;
 		}
 		const bannerFile = Path(projectPath, "banner.jpg");
-		if (Content.exist(bannerFile)) {
+		const hasBanner = Content.exist(bannerFile);
+		if (hasBanner) {
 			const [bannerBytes] = Content.getAttr(bannerFile);
 			if (bannerBytes === undefined || bannerBytes > MAX_BANNER_BYTES) {
 				issues.push({
@@ -392,7 +406,7 @@ export const loadCatalog = (catalogRoot: string): CatalogLoadResult => {
 			Content.load(resourceFile),
 			projectName,
 			projectPath,
-			Content.exist(bannerFile) ? bannerFile : undefined,
+			hasBanner ? bannerFile : undefined,
 		);
 		if (!resource) {
 			for (const message of errors) issues.push({ project: projectName, message });
@@ -411,6 +425,7 @@ export const loadCatalog = (catalogRoot: string): CatalogLoadResult => {
 		resources,
 		issues,
 		categories: Array.from(categories).sort(),
+		defaultTag: readDefaultTag(catalogRoot),
 	};
 };
 
