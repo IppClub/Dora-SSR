@@ -1815,7 +1815,7 @@ class MainDecisionAgent extends Node<AgentShared> {
 			recordLLMTokenUsage(shared, stepId, "decision_tool_calling", usage);
 			saveStepLLMDebugOutput(shared, stepId, "decision_tool_calling", res.raw ?? res.message, { success: false, usage });
 			AgentUtils.Log("Error", `[CodingAgent] tool-calling request failed: ${res.message}`);
-			return { success: false, message: res.message, raw: res.raw, requestFailed: true };
+			return { success: false, message: res.message, raw: res.raw, requestFailed: true, streamInterrupted: res.streamInterrupted };
 		}
 		const usage = res.tokenUsage;
 		recordLLMTokenUsage(shared, stepId, "decision_tool_calling", usage);
@@ -1959,6 +1959,7 @@ class MainDecisionAgent extends Node<AgentShared> {
 		AgentUtils.Log("Info", `[CodingAgent] decision mode=tool_calling step=${shared.step + 1} messages=${getUnconsolidatedMessages(shared).length}`);
 		let lastError = "";
 		let lastRaw = "";
+		let streamRetries = 0;
 		for (let attempt = 0; attempt < shared.llmMaxTry; attempt++) {
 			AgentUtils.Log("Info", `[CodingAgent] tool-calling attempt=${attempt + 1}`);
 			const resumeCheckpointPending = shared.resumeCheckpointPending;
@@ -1976,12 +1977,18 @@ class MainDecisionAgent extends Node<AgentShared> {
 				return decision;
 			}
 			if (decision.requestFailed) {
-				if (AgentUtils.getLLMFailureKind(decision.message, decision.raw) !== "transport"
-					|| attempt + 1 >= shared.llmMaxTry) return decision;
+				if (attempt + 1 >= shared.llmMaxTry) return decision;
+				if (decision.streamInterrupted) {
+					if (streamRetries >= 3) return decision;
+					streamRetries++;
+				} else if (AgentUtils.getLLMFailureKind(decision.message, decision.raw) !== "transport") {
+					return decision;
+				}
 				shared.resumeCheckpointPending = resumeCheckpointPending;
 				shared.pendingTruncationRecovery = pendingTruncationRecovery;
 				AgentUtils.Log("Warn", `[CodingAgent] transient request failure; retry ${attempt + 1}/${shared.llmMaxTry}`);
 				await AgentUtils.waitForLLMRetry(attempt + 1, shared.stopToken);
+				if (shared.stopToken.stopped) return { success: false, message: getCancelledReason(shared) };
 				// A transport retry replays the same decision, without injecting a
 				// fictitious tool-validation error or duplicating partial output.
 				continue;

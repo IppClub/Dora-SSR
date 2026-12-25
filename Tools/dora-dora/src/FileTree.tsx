@@ -237,6 +237,7 @@ export interface FileTreeProps {
 	onExpand: (key: string[], info?: { node: TreeDataType; expanded: boolean }) => void;
 	loadData: (node: TreeDataType) => Promise<void>;
 	onDrop: (self: TreeDataType, target: TreeDataType) => void;
+	onImport: (dir: string, data: DataTransfer) => void;
 };
 
 export default memo(function FileTree(props: FileTreeProps) {
@@ -662,6 +663,40 @@ export default memo(function FileTree(props: FileTreeProps) {
 		);
 	};
 
+	const [dropKey, setDropKey] = useState<string>();
+	const hoverTimer = useRef<number | undefined>(undefined);
+	const destinations = useMemo(() => {
+		const map = new Map<string, TreeDataType>();
+		function visit(node: TreeDataType, parent: TreeDataType) {
+			if (node.builtin || node.disabled) return;
+			map.set(node.key, node.dir ? node : parent);
+			node.children?.forEach(child => visit(child, node));
+		}
+		visibleTreeData.forEach(root => visit(root, root));
+		return map;
+	}, [visibleTreeData]);
+	useEffect(() => {
+		const node = dropKey && destinations.get(dropKey);
+		if (!node || node.root || expandedKeys.includes(node.key)) return;
+		hoverTimer.current = window.setTimeout(() => {
+			props.onExpand([...expandedKeys, node.key], { node, expanded: true });
+		}, 650);
+		return () => window.clearTimeout(hoverTimer.current);
+	}, [dropKey, destinations, expandedKeys, props.onExpand]);
+
+	const externalDrag = (event: React.DragEvent<HTMLDivElement>) => {
+		if (!event.dataTransfer.types.includes("Files")) return;
+		event.preventDefault();
+		event.stopPropagation();
+		const row = (event.target as Element).closest(".ant-tree-treenode");
+		const key = row ? row.querySelector<HTMLElement>("[data-selection-key]")?.dataset.selectionKey : treeData[0]?.key;
+		const dir = key ? destinations.get(key) : undefined;
+		event.dataTransfer.dropEffect = dir ? "copy" : "none";
+		if (event.type === "drop") {
+			setDropKey(undefined);
+			if (dir) props.onImport(dir.key, event.dataTransfer);
+		} else setDropKey(dir?.key);
+	};
 	const onDrop: NonNullable<TreeProps<TreeDataType>["onDrop"]> = (info) => {
 		props.onDrop(info.dragNode, info.node);
 	};
@@ -702,6 +737,12 @@ export default memo(function FileTree(props: FileTreeProps) {
 			onTouchEndCapture={finishTreeTouch}
 			onTouchCancelCapture={cancelTreeTouch}
 			onDragStartCapture={gateTreeDragStart}
+			onDragEnterCapture={externalDrag}
+			onDragOverCapture={externalDrag}
+			onDropCapture={externalDrag}
+			onDragLeaveCapture={event => {
+				if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) setDropKey(undefined);
+			}}
 		>
 			<MacScrollbar
 				ref={scrollContainerRef}
@@ -977,6 +1018,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 						<span
 							className="dora-resource-tree-title"
 							data-selection-key={node.key}
+							style={dropKey === node.key ? { background: Color.ThemeMuted, outline: '1px solid ' + Color.Theme } : undefined}
 							onPointerDown={(event) => startTouchLongPress(event, node)}
 							onPointerUp={cancelTouchLongPress}
 							onPointerCancel={finishTouchLongPressPointer}
@@ -1169,5 +1211,5 @@ export default memo(function FileTree(props: FileTreeProps) {
 		prev.onMenuClick === next.onMenuClick &&
 		prev.onExpand === next.onExpand &&
 		prev.loadData === next.loadData &&
-		prev.onDrop === next.onDrop;
+		prev.onImport === next.onImport && prev.onDrop === next.onDrop;
 });

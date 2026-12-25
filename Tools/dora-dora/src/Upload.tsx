@@ -20,6 +20,7 @@ import Info from './Info';
 import { checkUploadSize, uploadFile, UploadError, type UploadPhase } from './UploadFile';
 import UploadProgressList, { type UploadProgressFile } from './UploadProgressList';
 import { FolderUploadQueue } from './FolderUploadQueue';
+import { uploadRelativeFile } from './TreeImport';
 import { convertVideo, VideoImportError, type VideoPhase } from './VideoImport';
 
 const { Dragger } = Upload;
@@ -175,9 +176,7 @@ const DoraUploadInner = (prop: DoraUploadProp) => {
 			},
 			async upload(job, signal) {
 				// Only active uploads need a renamed File, a promise and progress callbacks.
-				const file = new File([job.file], job.name);
-				const action = Service.addr(`/upload?path=${encodeURIComponent(job.path)}&name=${encodeURIComponent(job.name)}`);
-				await uploadFile(action, file, signal, (percent, phase) => {
+				await uploadRelativeFile(job.path, job.name, job.file, signal, (percent, phase) => {
 					const entry = draggerFilesRef.current.get(job.uid);
 					if (entry && (entry.percent !== percent || entry.phase !== phase)) {
 						draggerFilesRef.current.set(job.uid, { ...entry, percent, phase });

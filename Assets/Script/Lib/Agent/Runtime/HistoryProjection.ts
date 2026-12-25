@@ -671,7 +671,8 @@ export function sanitizeMessagesForLLMInput(messages: Message[]): Message[] {
 
 /** Frontend lifecycle stays on the step; the model receives only the build outcome. */
 export function projectBuildResultForModel(result: Record<string, unknown>, execution?: AgentToolExecutionMetadata): Record<string, unknown> {
-	if ((execution !== undefined && execution.status !== "DONE") || result.failureKind === "tool" || typeof result.code === "string") {
+	// FAILED also covers completed builds with compiler diagnostics in results.
+	if (execution?.status === "STOPPED" || result.failureKind === "tool" || typeof result.code === "string") {
 		return { message: `Build tool call failed: ${typeof result.message === "string" ? result.message : "unknown failure"}` };
 	}
 	return result;
