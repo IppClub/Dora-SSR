@@ -755,6 +755,7 @@ export default function PersistentDrawerLeft() {
 	const [checkedKeys, setCheckedKeys] = useState<string[]>([]);
 	const [batchTargetMode, setBatchTargetMode] = useState<"copy" | "move" | null>(null);
 	const [batchOperationRunning, setBatchOperationRunning] = useState(false);
+	const [deletePlan, setDeletePlan] = useState<(Service.DeletePlan & {deleted?: number}) | null>(null);
 	const [keyEvent, setKeyEvent] = useState<KeyboardEvent | null>(null);
 
 	const [openNewFile, setOpenNewFile] = useState<TreeDataType | null>(null);
@@ -4449,18 +4450,42 @@ export default function PersistentDrawerLeft() {
 		});
 	}, [addAlert, checkFileReadonly, expandedKeys, files, loadEntries, moveAudioPreviewPath, moveCachedFileSearch, refreshTreeDirectory, updateDir, t, treeData, switchTab, tabIndex]);
 
+	const showDeletePlan = useCallback(async (plan: Service.DeletePlan) => {
+		const blocked = Array.isArray(plan.blocked) ? plan.blocked : [];
+		const deletable = Array.isArray(plan.deletable) ? plan.deletable : [];
+		const missing = blocked.filter(item => item.reason === "not_found").map(item => item.path);
+		if (missing.length) {
+			setCheckedKeys(keys => keys.filter(key => !missing.some(item => isChildFolder(key, item))));
+			for (const dir of new Set(missing.map(item => path.dirname(item)))) {
+				await refreshTreeDirectory(dir, true);
+			}
+		}
+		setDeletePlan({blocked, deletable});
+	}, [refreshTreeDirectory]);
+
 	const runBatchOperation = useCallback(async (
 		operation: Service.AssetBatchOperation,
-		target?: string
+		target?: string,
+		confirmedPaths?: string[]
 	) => {
 		if (batchOperationRunning) return;
-		const sources = normalizeBatchPaths(checkedKeys).filter(key =>
+		const sources = normalizeBatchPaths(confirmedPaths ?? checkedKeys).filter(key =>
 			key !== writablePath && isChildFolder(key, writablePath)
 		);
 		if (sources.length === 0) return;
 		setBatchOperationRunning(true);
 		try {
+			if (operation === "delete" && !confirmedPaths) {
+				const plan = await Service.previewDelete(sources);
+				if (plan.success) await showDeletePlan(plan);
+				else addAlert(t("tree.previewFailed"), "error");
+				return;
+			}
 			const res = await Service.assetBatch(operation, sources, target);
+			if (!res.success && res.blocked && res.deletable) {
+				await showDeletePlan({blocked: res.blocked, deletable: res.deletable});
+				return;
+			}
 			fileSearchInvalidationEpochRef.current += 1;
 			invalidateFileSearchIndex();
 			setFilterOptionCount(0);
@@ -4468,6 +4493,7 @@ export default function PersistentDrawerLeft() {
 			if (changes.length > 0) void loadEntries(true);
 			if (operation === "delete" && changes.length > 0) {
 				const removedPaths = changes.map(change => change.old);
+				setCheckedKeys(keys => keys.filter(key => !removedPaths.some(item => isChildFolder(key, item))));
 				for (const removedPath of removedPaths) closeAudioPreviewPath(removedPath);
 				for (const model of monaco.editor.getModels()) {
 					if (removedPaths.some(removed => isChildFolder(model.uri.fsPath, removed))) {
@@ -4548,12 +4574,18 @@ export default function PersistentDrawerLeft() {
 				? findTreeNode(root, selectedKey)
 				: null
 			);
-			setCheckedKeys([]);
+			if (operation !== "delete") setCheckedKeys([]);
 			setBatchTargetMode(null);
 			if (res.success) {
 				addAlert(t(`alert.batch${operation === "delete" ? "Deleted" : operation === "copy" ? "Copied" : "Moved"}`, {
 					count: changes.length,
 				}), "success");
+			} else if (res.failedPath) {
+				setDeletePlan({
+					deleted: changes.length,
+					blocked: [{path: res.failedPath, reason: "delete_failed"}],
+					deletable: Array.isArray(res.remaining) ? res.remaining : [],
+				});
 			} else {
 				addAlert(res.message ?? t("alert.batchFailed"), "error");
 			}
@@ -4562,7 +4594,7 @@ export default function PersistentDrawerLeft() {
 		} finally {
 			setBatchOperationRunning(false);
 		}
-	}, [addAlert, batchOperationRunning, checkedKeys, closeAudioPreviewPath, loadEntries, refreshTreeDirectory, switchTab, t]);
+	}, [addAlert, batchOperationRunning, checkedKeys, closeAudioPreviewPath, loadEntries, refreshTreeDirectory, showDeletePlan, switchTab, t]);
 
 	const onToggleMultiSelect = useCallback(() => {
 		setMultiSelectMode(value => !value);
@@ -4583,14 +4615,7 @@ export default function PersistentDrawerLeft() {
 			return;
 		}
 		if (action === "delete") {
-			setPopupInfo({
-				title: t("tree.deleteSelected", { count: sources.length }),
-				msg: t("tree.confirmDeleteSelected", { count: sources.length }),
-				cancelable: true,
-				confirmed: () => {
-					void runBatchOperation("delete");
-				},
-			});
+			void runBatchOperation("delete");
 			return;
 		}
 		setBatchTargetMode(action);
@@ -5502,6 +5527,35 @@ export default function PersistentDrawerLeft() {
 					allowBackgroundInteraction={false}
 				/>
 			) : null}
+			{deletePlan && <Dialog open onClose={() => setDeletePlan(null)} maxWidth="sm" fullWidth>
+				<DialogTitle>{t("tree.deleteSelected", {count: deletePlan.deletable.length + deletePlan.blocked.length + (deletePlan.deleted ?? 0)})}</DialogTitle>
+				<DialogContent>
+					<DialogContentText>
+						{deletePlan.deleted !== undefined
+							? t("tree.deleteInterrupted", {deleted: deletePlan.deleted, remaining: deletePlan.deletable.length})
+							: deletePlan.blocked.length
+								? t("tree.deleteBlocked", {count: deletePlan.blocked.length})
+								: t("tree.confirmDeleteSelected", {count: deletePlan.deletable.length})}
+					</DialogContentText>
+					{deletePlan.blocked.length > 0 && <Stack spacing={1} sx={{mt: 2, maxHeight: "40vh", overflowY: "auto"}}>
+						{deletePlan.blocked.map(item => <Stack key={item.path}>
+							<Typography variant="body2" sx={{overflowWrap: "anywhere"}}>{path.relative(writablePath, item.path) || "."}</Typography>
+							<Typography variant="body2" color="error">{t(`tree.deleteReason.${item.reason}`)}</Typography>
+						</Stack>)}
+					</Stack>}
+				</DialogContent>
+				<DialogActions>
+					<Button autoFocus onClick={() => setDeletePlan(null)}>
+						{t(!deletePlan.deletable.length ? "menu.close" : deletePlan.deleted !== undefined ? "tree.stopDelete" : "action.cancel")}
+					</Button>
+					{deletePlan.deletable.length > 0 && <Button color="error" disabled={batchOperationRunning} onClick={() => {
+						setDeletePlan(null);
+						void runBatchOperation("delete", undefined, deletePlan.deletable);
+					}}>
+						{t(deletePlan.deleted !== undefined ? "tree.continueDelete" : deletePlan.blocked.length ? "tree.deleteOthers" : "action.confirm", {count: deletePlan.deletable.length})}
+					</Button>}
+				</DialogActions>
+			</Dialog>}
 			<Dialog open={importedProjectChoices !== null} onClose={() => setImportedProjectChoices(null)} maxWidth="sm" fullWidth>
 				<DialogTitle>{Info.locale.startsWith("zh") ? "选择要打开的 Dora 工程" : "Choose a Dora project"}</DialogTitle>
 				<DialogContent><Stack spacing={1}>

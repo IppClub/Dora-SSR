@@ -762,6 +762,17 @@ export interface AssetBatchChange {
 	old: string;
 	new?: string;
 };
+export interface DeleteIssue {
+	path: string;
+	reason: "protected_directory" | "outside_workspace" | "workspace_root" | "not_found" | "delete_failed";
+}
+export interface DeletePlan {
+	blocked: DeleteIssue[];
+	deletable: string[];
+}
+export const previewDelete = (sources: string[]) =>
+	post<({success: true} & DeletePlan) | {success: false}>('/assets/batch', {operation: "previewDelete", sources});
+
 export type AssetBatchResponse = {
 	success: true;
 	changes: AssetBatchChange[];
@@ -771,6 +782,10 @@ export type AssetBatchResponse = {
 	message?: string;
 	changes?: AssetBatchChange[];
 	affectedDirectories?: string[];
+	blocked?: DeleteIssue[];
+	deletable?: string[];
+	failedPath?: string;
+	remaining?: string[];
 };
 export const assetBatch = (operation: AssetBatchOperation, sources: string[], target?: string) => {
 	return post<AssetBatchResponse>('/assets/batch', { operation, sources, target });
