@@ -1,0 +1,54 @@
+name: Retry hosted runner capacity failures
+
+on:
+  workflow_run:
+    workflows: [Platform CI, Godot Integration]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  retry:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt < 3
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    steps:
+      # Read GitHub metadata only. Never check out or execute the triggering revision.
+      - name: Retry only unassigned hosted jobs on the current main revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          repo="repos/$GITHUB_REPOSITORY"
+          run="$repo/actions/runs/$RUN_ID"
+          jobs=$(gh api --paginate "$run/attempts/$ATTEMPT/jobs?per_page=100" --jq '
+            .jobs[] | select(.conclusion != "success" and .conclusion != "skipped") |
+            if .conclusion == "cancelled" and (.runner_name // "") == "" and (.steps | length) == 0
+            then .check_run_url | split("/") | last else "other" end')
+          # The rerun endpoint retries all failed jobs. Reject mixed failures.
+          for check in $jobs; do
+            [[ "$check" =~ ^[0-9]+$ ]] || exit 0
+            reason=$(gh api "$repo/check-runs/$check/annotations" --jq '
+              any(.[]; .annotation_level == "failure" and
+                (.message | contains("not acquired by Runner of type hosted")))')
+            [[ "$reason" == true ]] || exit 0
+          done
+          [[ -n "$jobs" ]] || exit 0
+          head=$(gh api "$repo/branches/main" --jq .commit.sha)
+          gh api "$run" | jq -e --arg head "$head" --argjson attempt "$ATTEMPT" '
+            (.path == ".github/workflows/ci.yml" or .path == ".github/workflows/godot.yml") and
+            .head_sha == $head and .head_branch == "main" and .run_attempt == $attempt and
+            .status == "completed" and .conclusion == "failure"' >/dev/null || exit 0
+          echo "Retrying unassigned hosted jobs for run $RUN_ID after attempt $ATTEMPT"
+          gh api --method POST "$run/rerun-failed-jobs"

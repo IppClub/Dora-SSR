@@ -1,3 +1,6 @@
+import json
+import subprocess
+from textwrap import dedent
 import re
 import unittest
 from pathlib import Path
@@ -103,3 +106,46 @@ class TargetTests(unittest.TestCase):
             self.assertIn("  workflow_dispatch:", source)
         self.assertNotIn("uses: ./.github/workflows/release.yml", ci)
         self.assertIn("verify_only: true", ci)
+
+
+class CapacityRecoveryTests(unittest.TestCase):
+    def test_only_unassigned_jobs_on_current_revision_are_retried(self):
+        workflow = (Path(__file__).resolve().parents[1] / "workflows/retry-capacity.yml").read_text()
+        self.assertIn("github.event.workflow_run.run_attempt < 3", workflow)
+        self.assertIn("github.event.workflow_run.event == 'push'", workflow)
+        self.assertNotIn("actions/checkout", workflow)
+        # Exercise the actual shell and jq filters without a token or network.
+        script = dedent(workflow.split("        run: |\n", 1)[1])
+        fixtures = r"""
+        RUN_ID=1 ATTEMPT=1 GITHUB_REPOSITORY=org/repo
+        gh() {
+          case "$*" in
+            *--method*) echo "POST $4" ;;
+            *--paginate*) echo "$jobs_json" | jq -r "$5" ;;
+            *annotations*) echo "$annotations" | jq -r "$4" ;;
+            *branches/main*) echo mainsha ;;
+            *) echo "$run_json" ;;
+          esac
+        }
+        """
+        job = dict(conclusion="cancelled", runner_name="", steps=[], check_run_url="checks/123")
+        run = dict(path=".github/workflows/ci.yml", head_sha="mainsha", head_branch="main",
+                   run_attempt=1, status="completed", conclusion="failure")
+        reason = "The job was not acquired by Runner of type hosted even after multiple attempts"
+        for jobs, source, message, retry in [
+            ([job, {"conclusion": "success"}], run, reason, True),
+            ([job], dict(run, path=".github/workflows/godot.yml"), reason, True),
+            ([job, {"conclusion": "failure"}], run, reason, False),
+            ([dict(job, runner_name="allocated")], run, reason, False),
+            ([job], run, "Cancelled by user", False),
+            ([job], dict(run, head_sha="old"), reason, False),
+            ([job], dict(run, run_attempt=2), reason, False),
+            ([job], dict(run, path=".github/workflows/release.yml"), reason, False),
+        ]:
+            with self.subTest(jobs=jobs, source=source, message=message):
+                output = subprocess.check_output(["bash", "-c", fixtures + script], text=True, env={
+                    "jobs_json": json.dumps({"jobs": jobs}),
+                    "annotations": json.dumps([dict(annotation_level="failure", message=message)]),
+                    "run_json": json.dumps(source),
+                })
+                self.assertEqual("POST repos/org/repo/actions/runs/1/rerun-failed-jobs" in output, retry)
