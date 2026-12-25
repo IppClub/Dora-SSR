@@ -1171,7 +1171,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "58e12427beddf6089c0cb0725d1e54a7deb8d84bace278fe908bdefe3c884972",
+  "delta_patch_sha256": "450f7ff1f8fb73a4ca282cc8ec0342800f8a5e39fa0afe723e84f175eda0610e",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1317,7 +1317,7 @@
       "path": "drivers/gles3/rasterizer_canvas_gles3.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "996ffcc24a50396cc290d20021d9b7fcdba8cc520ca653bd990bf81f29b0ee1c",
+      "canonical_sha256": "e9eb8e5f7623d96a6e463b7ee101b77bddd7ad591a517776722a5294d39e517b",
       "upstream_canonical_sha256": "9c7a76d351ed109f1f3f0f3da61ed23bfd7c912227e7ec71da450b1018ed66aa"
     },
     {
