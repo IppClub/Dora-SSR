@@ -5526,7 +5526,13 @@ VK_DESTROY
 				shader = _fsh;
 			}
 
-			if (NULL != shader)
+			// Program handles are reused. An unused stage must not retain a
+			// descriptor binding from the previous program's pipeline layout.
+			if (NULL == shader)
+			{
+				m_bindInfo[stage] = BindInfo{};
+			}
+			else
 			{
 				m_bindInfo[stage] = shader->m_bindInfo[stage];
 				uint32_t& index = m_bindInfo[stage].index;
