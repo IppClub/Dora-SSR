@@ -29,9 +29,12 @@ groups. Each Apple group has at most two competing producers, since GitHub's
 default concurrency queue retains only one pending job.
 
 Manual runs use their run ID so they do not replace branch checks. These
-limits apply per revision, not across unrelated PRs or release builds. If a
-hosted runner is never assigned, check the job annotations and retry only
-the affected jobs after the workflow finishes.
+limits apply per revision, not across unrelated PRs or release builds. For Platform CI and Godot Integration on the current main push, GitHub
+can retry failed jobs up to twice when every unsuccessful job was cancelled
+before starting and has a hosted runner acquisition failure annotation.
+Manual cancellations, mixed failures, superseded revisions, PRs and releases
+do not trigger automatic retries. After the limit, inspect the annotations
+and retry only the affected jobs.
 
 ## Full checks and deployment
 
