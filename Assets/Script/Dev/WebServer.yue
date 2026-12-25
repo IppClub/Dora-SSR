@@ -1906,14 +1906,15 @@ HttpServer\post "/rename", (req): success: false ->
 	switch req when {body: {:old, :new}}
 		return success: true if moveAsset old, new
 
-normalizeAssetPaths = (paths) ->
+normalizeAssetPaths = (paths, deleting = false) ->
 	return nil unless type(paths) == "table"
 	unique = {}
 	candidates = {}
 	for path in *paths
 		return nil unless type(path) == "string"
-		relative = relativeToRoot path, Content.writablePath
-		return nil if relative == nil or relative == "" or not Content\exist path
+		unless deleting
+			relative = relativeToRoot path, Content.writablePath
+			return nil if relative == nil or relative == "" or not Content\exist path
 		unless unique[path]
 			unique[path] = true
 			candidates[] = path
@@ -1930,12 +1931,30 @@ normalizeAssetPaths = (paths) ->
 
 HttpServer\postSchedule "/assets/batch", (req): success: false, message: "invalid request" ->
 	switch req when {body: {:operation, :sources}}
-		return success: false, message: "invalid operation" unless operation in ["delete", "copy", "move"]
-		sources = normalizeAssetPaths sources
+		-- Older servers reject this operation before touching any files.
+		preview = operation == "previewDelete"
+		return success: false, message: "invalid operation" unless preview or operation in ["delete", "copy", "move"]
+		deleting = preview or operation == "delete"
+		sources = normalizeAssetPaths sources, deleting
 		return success: false, message: "invalid sources" unless sources and #sources > 0
-		if operation == "delete"
-			for source in *sources
-				return success: false, message: "Cannot delete the IDE WebView2 data directory" if isIDEWebViewProfilePath source, true
+		if deleting
+			validateDeleteAsset = (path) ->
+				relative = relativeToRoot path, Content.writablePath
+				return "outside_workspace" if relative == nil
+				return "workspace_root" if relative == ""
+				return "protected_directory" if isIDEWebViewProfilePath path, true
+				return "not_found" unless Content\exist path
+				nil
+			blocked, deletable = {}, {}
+			message = nil
+			for path in *sources
+				reason = validateDeleteAsset path
+				if reason
+					message = "Cannot delete the IDE WebView2 data directory" if reason == "protected_directory"
+					blocked[] = {:path, :reason}
+				else
+					deletable[] = path
+			return success: preview, :blocked, :deletable, :message if preview or #blocked > 0
 		target = req.body.target
 		destinations = {}
 		if operation ~= "delete"
@@ -1958,10 +1977,12 @@ HttpServer\postSchedule "/assets/batch", (req): success: false, message: "invali
 			affectedSet[dir] = true
 			affectedDirectories[] = dir
 		addAffected target if operation ~= "delete"
-		for source in *sources
+		for index, source in ipairs sources
 			addAffected Path\getPath source
 			if operation == "delete"
-				return success: false, message: "delete failed", :changes, :affectedDirectories unless deleteAsset source
+				unless deleteAsset source
+					remaining = [sources[i] for i = index + 1, #sources]
+					return success: false, failedPath: source, :remaining, :changes, :affectedDirectories
 				changes[] = old: source
 			else
 				destination = Path target, Path\getFilename source
