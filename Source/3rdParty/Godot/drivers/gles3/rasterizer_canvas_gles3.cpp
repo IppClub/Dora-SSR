@@ -2436,7 +2436,7 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 	}
 
 	PolygonBuffers pb;
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 	// Animated CanvasItems rebuild small polygons every frame. Reuse only
 	// exact sizes from an earlier frame and rewrite all attributes and data.
 	pb.vertex_bytes = vertex_count * stride * sizeof(float);
@@ -2566,7 +2566,7 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 		}
 
 		ERR_FAIL_COND_V(base_offset != stride, 0);
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 		if (reused) {
 			glBufferSubData(GL_ARRAY_BUFFER, 0, pb.vertex_bytes, polygon_buffer.ptr());
 		} else
@@ -2584,7 +2584,7 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 			uint8_t *w = index_buffer.ptrw();
 			memcpy(w, p_indices.ptr(), sizeof(int32_t) * p_count);
 		}
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 		if (reused) {
 			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
 			glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, pb.index_bytes, index_buffer.ptr());
@@ -2614,7 +2614,7 @@ void RasterizerCanvasGLES3::free_polygon(PolygonID p_polygon) {
 	ERR_FAIL_NULL(pb_ptr);
 
 	PolygonBuffers &pb = *pb_ptr;
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 	if (pb.vertex_bytes && uint64_t(pb.vertex_bytes) + pb.index_bytes <= 16384 && polygon_buffers.recycled.size() < 256) {
 		pb.retired = RSG::rasterizer->get_frame_number();
 		polygon_buffers.recycled.push_back(pb);
@@ -2683,7 +2683,7 @@ void RasterizerCanvasGLES3::_allocate_instance_buffer() {
 }
 
 void RasterizerCanvasGLES3::set_time(double p_time) {
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 	auto &pool = polygon_buffers.recycled;
 	for (uint32_t i = pool.size(); i > 0; --i) {
 		if (pool[i - 1].retired + 3 < RSG::rasterizer->get_frame_number()) {
@@ -2948,7 +2948,7 @@ void fragment() {
 	state.time = 0.0;
 }
 
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 void RasterizerCanvasGLES3::clear_recycled_polygons() {
 	for (const PolygonBuffers &pb : polygon_buffers.recycled) {
 		_delete_polygon_buffers(pb);
@@ -2958,7 +2958,7 @@ void RasterizerCanvasGLES3::clear_recycled_polygons() {
 #endif
 
 RasterizerCanvasGLES3::~RasterizerCanvasGLES3() {
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 	clear_recycled_polygons();
 #endif
 	singleton = nullptr;

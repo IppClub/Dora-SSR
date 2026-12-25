@@ -1,6 +1,7 @@
 // SDL/bgfx owns the drawable. Godot renders offscreen in the same CGL share group.
 #define GL_SILENCE_DEPRECATION
 #include "gl_transport.h"
+#include "frame_overlap.h"
 #include <OpenGL/OpenGL.h>
 #include <OpenGL/gl3.h>
 #include <array>
@@ -14,6 +15,7 @@ struct Slot {
     uint64_t sequence=0,read=0;
 };
 struct Transport {
+    const bool overlap=DoraGL::frame_overlap();
     CGLContextObj host=nullptr,producer=nullptr;
     GLuint auxiliary_fbo=0,auxiliary_color=0;
     uint32_t width=0,height=0,buffers=0;

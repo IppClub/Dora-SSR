@@ -39,6 +39,10 @@
 #include "servers/rendering/renderer_canvas_render.h"
 #include "servers/rendering/rendering_server_enums.h"
 
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && (defined(ANDROID_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED) || defined(MACOS_ENABLED))
+#define DORA_NATIVE_GL_POLYGON_CACHE
+#endif
+
 class RasterizerCanvasGLES3 : public RendererCanvasRender {
 	static RasterizerCanvasGLES3 *singleton;
 
@@ -183,7 +187,7 @@ public:
 	static_assert(sizeof(StateBuffer) % 16 == 0, "2D state UBO size must be a multiple of 16 bytes");
 
 	struct PolygonBuffers {
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 		uint32_t vertex_bytes = 0;
 		uint32_t index_bytes = 0;
 		uint64_t retired = 0;
@@ -198,7 +202,7 @@ public:
 
 	struct {
 		HashMap<PolygonID, PolygonBuffers> polygons;
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 		LocalVector<PolygonBuffers> recycled;
 #endif
 		PolygonID last_id = 0;
@@ -206,7 +210,7 @@ public:
 
 	RendererCanvasRender::PolygonID request_polygon(const Vector<int> &p_indices, const Vector<Point2> &p_points, const Vector<Color> &p_colors, const Vector<Point2> &p_uvs = Vector<Point2>(), const Vector<int> &p_bones = Vector<int>(), const Vector<float> &p_weights = Vector<float>(), int p_count = -1) override;
 	void free_polygon(PolygonID p_polygon) override;
-#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+#ifdef DORA_NATIVE_GL_POLYGON_CACHE
 	void clear_recycled_polygons();
 #endif
 private:

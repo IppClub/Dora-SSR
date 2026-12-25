@@ -1143,7 +1143,7 @@
   ],
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
   "upstream_files": 13989,
-  "registered_current_files": 12919,
+  "registered_current_files": 12920,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -1171,7 +1171,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "4c6549d8261d290f3a987b9f71f77091bb0bd3713927e16bdaf0268a747e9081",
+  "delta_patch_sha256": "e64bd9fcd0329d4df095819bec8f143c037bdada31303b1f221dcc30ce7837db",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1310,8 +1310,15 @@
       "path": "drivers/gles3/rasterizer_canvas_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "fa938d36703b683d4abeefd58fe283ba19119caf3985979c1dac4da03df2ba47",
+      "canonical_sha256": "3377bbde1fe600569961d9a6636cfcb6d8dab506b99efbe6d3eb6755afd59d66",
       "upstream_canonical_sha256": "9088855c87cfc4ad5d7bf4c019f80f573efa7dd1110556d246c5972001a698a5"
+    },
+    {
+      "path": "drivers/gles3/rasterizer_canvas_gles3.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "996ffcc24a50396cc290d20021d9b7fcdba8cc520ca653bd990bf81f29b0ee1c",
+      "upstream_canonical_sha256": "9c7a76d351ed109f1f3f0f3da61ed23bfd7c912227e7ec71da450b1018ed66aa"
     },
     {
       "path": "drivers/gles3/rasterizer_gles3.cpp",
@@ -1625,7 +1632,7 @@
       "path": "modules/dora_bridge/gl/cgl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "6de3fae3dd13d9a125a19eeb33b4bdf3b5a5043a29af70ae030eaed0dd4b7954",
+      "canonical_sha256": "78b101a41ce7fe3f78ede66aa1c42c1518484b6b89f73428df0e322e79957988",
       "upstream_canonical_sha256": null
     },
     {
@@ -1639,7 +1646,14 @@
       "path": "modules/dora_bridge/gl/egl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "868da12c3d9b79ef40ef6111db843f5b0a1890062bdc1a9b1f3d1f6649abf98f",
+      "canonical_sha256": "866791d1fe2f2c3c5d8dcaed041e21268c1c88f8a489a379436addd0dd88e0c4",
+      "upstream_canonical_sha256": null
+    },
+    {
+      "path": "modules/dora_bridge/gl/frame_overlap.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "74f1e2cd0b57c932e75926768e56dc70c63d78a4776e609e2b27d0e5529dc7e3",
       "upstream_canonical_sha256": null
     },
     {
@@ -1660,7 +1674,7 @@
       "path": "modules/dora_bridge/gl/texture_ring.inc",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "44feebdff159fffbbef598a3bdbfcff39d83e4df5d11eb3c6b0f7bb10919835c",
+      "canonical_sha256": "2fcee832ae1846e56a75ff056b47a7659d549712f1255840a2488467b40b91cd",
       "upstream_canonical_sha256": null
     },
     {
@@ -1674,7 +1688,7 @@
       "path": "modules/dora_bridge/gl/wgl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "8dd6494f155d4aebfaec30eae8b827a68eb21a7c38ec99e7ddf65770bc26bd8d",
+      "canonical_sha256": "9690a4c16cfb9a57bb7947bf98b9eae71907a848a555a8ff315eeb4dff8e1c56",
       "upstream_canonical_sha256": null
     },
     {
@@ -1709,7 +1723,7 @@
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "516078ae013aee5ae6c7131a32bc9f5cc45bd278f219cf12213943e1077629f3",
+      "canonical_sha256": "75b08cb9f0cc0663a7eb287589736f30cdf2fb3535b92c0c8426366fe02096fa",
       "upstream_canonical_sha256": null
     },
     {

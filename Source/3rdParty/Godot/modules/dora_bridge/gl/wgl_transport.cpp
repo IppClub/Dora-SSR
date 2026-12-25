@@ -1,5 +1,6 @@
 // WGL context ownership; texture/fence logic is shared with the EGL backend.
 #include "gl_transport.h"
+#include "frame_overlap.h"
 #include "wgl_functions.h"
 #include <array>
 #include <string>
@@ -12,6 +13,7 @@ struct Slot {
     uint64_t sequence=0,read=0;
 };
 struct Transport {
+    const bool overlap=DoraGL::frame_overlap();
     HGLRC host=nullptr,producer=nullptr;
     HDC host_dc=nullptr,producer_dc=nullptr;
     HWND window=nullptr;

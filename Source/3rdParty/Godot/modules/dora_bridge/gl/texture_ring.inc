@@ -18,13 +18,11 @@ int dora_gl_can_advance(void *p,uint32_t slot,uint64_t last_read) {
     if (last_read && (target.read<last_read || !target.consumed)) { ++t->deferred; return 0; }
 #if !defined(__EMSCRIPTEN__)
     uint64_t required=t->sequence;
-#if defined(ANDROID_ENABLED)
-    // The Android host flushes every consumed fence before the next frame.
+    // Native hosts flush every consumed fence before the next frame.
     // With a spare slot, allow one older draw to overlap CPU submission.
     // Producer commands share one ordered context, so polling N-1 bounds
     // the queue to two draws. Never overlap reuse of the latest slot.
-    if (last_read && t->buffers>=3 && required && target.sequence!=required) --required;
-#endif
+    if (t->overlap && last_read && t->buffers>=3 && required && target.sequence!=required) --required;
     for (const auto &previous:t->slots) if (required && previous.sequence==required) {
         const auto result=glClientWaitSync(previous.ready,0,0);
         if (result==GL_WAIT_FAILED) { ++t->errors; error="producer fence query failed"; return 0; }
