@@ -5,6 +5,7 @@ import Box from '@mui/material/Box';
 import Button from '@mui/material/Button';
 import IconButton from '@mui/material/IconButton';
 import Tooltip from '@mui/material/Tooltip';
+import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import {AgentColor as Color} from './agent-theme';
 import {AGENT_COMPOSER_MAX_WIDTH,agentInputSurface,agentTextAreaStyle} from './AgentInputStyle';
 
@@ -47,7 +48,11 @@ export function AgentFollowupQueue({pendingInputs=[],canSteer=true,onInputAction
         {editing?.id!==item.id&&<Box sx={{fontSize:12,flex:1,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}} title={parseAgentMessageAttachments(item.content).text}>{parseAgentMessageAttachments(item.content).text||'附件消息'}</Box>}
         {item.status==='editing'&&!editing&&<Button size="small" disabled={busy||!onInputAction} onClick={()=>void performAndComplete({action:'release',inputId:item.id})}>解除编辑</Button>}
         {item.status==='pending'&&!editing&&<>
-          {item.delivery==='queue'&&canSteer&&<Button size="small" disabled={busy||!onInputAction} onClick={()=>void performAndComplete({action:'steer',inputId:item.id})} sx={{fontSize:11,minWidth:0}}>引导</Button>}
+          {item.delivery==='queue'&&canSteer&&<Tooltip title="加入当前任务">
+            <IconButton size="small" aria-label="加入当前任务" disabled={busy||!onInputAction} onClick={()=>void performAndComplete({action:'steer',inputId:item.id})} sx={{fontSize:16,color:Color.TextSecondary}}>
+              <ArrowUpwardIcon fontSize="inherit"/>
+            </IconButton>
+          </Tooltip>}
           <Tooltip title="编辑消息"><IconButton size="small" aria-label="编辑消息" disabled={busy||!onInputAction} onClick={async()=>{if(await perform({action:'hold',inputId:item.id}))setEditing({id:item.id,text:parseAgentMessageAttachments(item.content).text});}} sx={{fontSize:13,color:Color.TextSecondary}}>✎</IconButton></Tooltip>
           <Tooltip title="删除消息"><IconButton size="small" aria-label="删除消息" disabled={busy||!onInputAction} onClick={()=>void performAndComplete({action:'cancel',inputId:item.id})} sx={{fontSize:15,color:Color.TextSecondary}}>×</IconButton></Tooltip>
         </>}
