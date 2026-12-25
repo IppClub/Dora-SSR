@@ -8,7 +8,7 @@ import { attachGamepad, selectGamepadNode } from "Dev/Mobile/Gamepad";
 import { groupFeedProjects, type FeedEntry, type FeedProjectSortCache } from "Dev/Mobile/FeedModel";
 
 const fontName = goTheme.font;
-const headerHeight = 72;
+
 const railWidth = 48;
 const groupHeight = 36;
 const rowHeight = 48;
@@ -56,6 +56,14 @@ function roundedVerts(x: number, y: number, width: number, height: number, radiu
 export function ProjectIndex(props: {
 	entries: FeedEntry[];
 	sortCache?: FeedProjectSortCache;
+	tags?: string[];
+	selected: string[];
+	draft?: string[];
+	page: number;
+	focus: string;
+	matches: number;
+	onEdit(tags: string[] | undefined, page: number, focus: string): void;
+	onApply(tags: string[]): void;
 	kind?: "local" | "discover";
 	current?: FeedEntry;
 	x: number;
@@ -82,6 +90,91 @@ export function ProjectIndex(props: {
 		root.swallowTouches = true;
 		const discover = props.kind === "discover";
 		const canRefresh = discover && props.onRefresh !== undefined;
+		const tags = props.tags ?? [];
+		const showTags = tags.length > 1;
+		const headerHeight = showTags && props.width < 390 ? 110 : 72;
+		const openFilter = () => props.onEdit(props.selected.slice(), 0, "mobile-filter-0");
+		const chip = (id: string, title: string, x: number, y: number, width: number, active: boolean, tap: () => void) => {
+			const button = Node();
+			button.tag = id;
+			button.anchor = Vec2.zero;
+			button.position = Vec2(x, y - 21);
+			button.size = Size(width, 42);
+			button.touchEnabled = true;
+			button.swallowTouches = true;
+			pressFeedback(button);
+			button.onTapped(tap);
+			button.addTo(root);
+			const border = DrawNode();
+			border.renderOrder = 15001;
+			border.drawPolygon(roundedVerts(1, 2, width - 2, 38, 12), Color(0), active ? 2 : 1, Color(active ? goTheme.brand : goTheme.border));
+			border.addTo(button);
+			const label = addLabel(button, title, 13, active ? goTheme.brand : goTheme.text, width / 2, 21, Vec2(0.5, 0.5));
+			const length = utf8.len(title)[0] ?? 0;
+			for (let limit = length; limit > 3 && label.width > width - 14; limit--) label.text = ellipsize(title, limit - 1);
+		};
+		const draft = props.draft;
+		if (showTags && draft) {
+			const zh = props.zh;
+			const cols = math.max(1, math.floor((props.width - 24) / 145));
+			const rows = math.max(1, math.floor((props.height - 164) / 48));
+			const perPage = cols * rows;
+
+			const selectedOnly = props.page < 0;
+			const visible = selectedOnly ? draft : tags;
+			const last = math.ceil(visible.length / perPage) - 1;
+			const page = math.min(selectedOnly ? -props.page - 1 : props.page, last);
+			const pageKey = (value: number) => selectedOnly ? -value - 1 : value;
+			const pageTags = visible.slice(page * perPage, (page + 1) * perPage);
+			const width = (props.width - 24) / cols;
+			const change = (step: number) => props.onEdit(draft, pageKey((page + last + 1 + step) % (last + 1)), "mobile-filter-0");
+			const cancel = () => props.onEdit(undefined, 0, "");
+			const apply = () => props.onApply(draft);
+			const reset = () => props.onEdit([tags[0]], 0, "mobile-filter-0");
+			const labels: Record<string, string> = {
+				"mobile-feed": zh ? "全部发现作品" : "All games",
+				"ktr-2026": zh ? "KTR 掌机赛道" : "KTR 2026",
+				"minigame-2026": zh ? "2026 社区小游戏" : "Minigames 2026",
+				gamepad: zh ? "手柄" : "Gamepad",
+				touch: zh ? "触屏" : "Touch",
+			};
+			addLabel(root, zh ? `已选 ${draft.length} · 匹配 ${props.matches} 款` : `${draft.length} selected · ${props.matches} games`, 17, goTheme.text, 16, props.height - 24);
+			addLabel(root, zh ? "至少选一项，作品须符合全部所选标签" : "Pick at least one. All must match.", 12, goTheme.muted, 16, props.height - 50);
+			if (tags.length > perPage) chip("mobile-filter-selected", selectedOnly ? (zh ? "看全部" : "All tags") : (zh ? "看已选" : "Selected"),
+				props.width - 110, props.height - 23, 98, selectedOnly, () => props.onEdit(draft, selectedOnly ? 0 : -1, "mobile-filter-0"));
+			pageTags.forEach((tag, i) => {
+				const active = draft.indexOf(tag) >= 0;
+				const id = `mobile-filter-${i}`;
+				chip(id, (active ? "✓ " : "") + (labels[tag] ?? tag), 12 + i % cols * width,
+					props.height - 86 - math.floor(i / cols) * 48, width - 6, active, () => {
+						if (active && draft.length === 1) return;
+						const next = tag === "mobile-feed" ? [tag] : active ? draft.filter(value => value !== tag)
+							: [...draft.filter(value => value !== "mobile-feed"), tag];
+						props.onEdit(next, pageKey(page), selectedOnly ? "mobile-filter-0" : id);
+					});
+			});
+			if (last > 0) {
+				chip("mobile-filter-prev", "‹ LB", 12, 78, 72, false, () => change(-1));
+				addLabel(root, `${page + 1} / ${last + 1}`, 14, goTheme.text, props.width / 2, 78, Vec2(0.5, 0.5));
+				chip("mobile-filter-next", "RB ›", props.width - 84, 78, 72, false, () => change(1));
+			}
+			const w = (props.width - 24) / 3;
+			chip("mobile-filter-cancel", zh ? "取消" : "Cancel", 12, 30, w - 5, false, cancel);
+			chip("mobile-filter-reset", zh ? "重置" : "Reset", 12 + w, 30, w - 5, false, reset);
+			chip("mobile-filter-apply", zh ? "应用" : "Apply", 12 + 2 * w, 30, w - 5, true, apply);
+			root.schedule(() => {
+				attachGamepad(root, { initialTag: props.focus, onBack: cancel, onButton: button => {
+					if (button === "start") apply();
+					else if (button === "leftshoulder" || button === "rightshoulder") change(button === "leftshoulder" ? -1 : 1);
+					else return false;
+					return true;
+				} });
+				return true;
+			});
+			return root;
+		}
+		if (showTags) chip("mobile-filter", (props.zh ? "筛选" : "Filter") + ` · ${props.selected.length}  Y`,
+			headerHeight > 72 ? 14 : props.width - 220, props.height - (headerHeight > 72 ? 80 : 36), 120, true, openFilter);
 		const footerHeight = canRefresh ? 64 : 36;
 		addLabel(root, `${discover ? (props.zh ? "发现作品" : "DISCOVER") : (props.zh ? "本地作品" : "LOCAL")} · ${props.entries.length}`, 18, goTheme.text,
 			16, props.height - 34);
@@ -125,7 +218,7 @@ export function ProjectIndex(props: {
 			}
 		}
 		const rowTag = (index: number) => `mobile-project-index-entry-${index}`;
-		const titleLimit = math.max(8, math.floor((listWidth - 54) / 9));
+		const titleLimit = math.max(6, math.floor((listWidth - (discover ? 108 : 54)) / 10));
 		const mountRow = (index: number, offset: number) => {
 			const { entry, centerFromTop } = flat[index];
 			const top = listHeight + offset - centerFromTop + rowHeight / 2;
@@ -141,6 +234,7 @@ export function ProjectIndex(props: {
 			rowBg.addTo(row);
 			addLabel(row, ellipsize(entry.title, titleLimit), 14,
 				selected ? goTheme.brand : goTheme.text, 16, rowHeight / 2);
+			if (discover && entry.installed) addLabel(row, props.zh ? "已下载" : "Ready", 11, goTheme.brand, listWidth - 8, rowHeight / 2, Vec2(1, 0.5));
 			return row;
 		};
 		const firstRowAtOrAfter = (y: number) => {
@@ -268,6 +362,7 @@ export function ProjectIndex(props: {
 			onBack: () => props.onClose(),
 			onScroll: (amount: number) => scrollToOffset(scroll.offset.y + amount),
 			onButton: (button: string) => {
+				if (showTags && button === "y") { openFilter(); return true; }
 				if (button === "x" && canRefresh) { if (!props.refreshing) props.onRefresh?.(); return true; }
 				if (button === "dpup") { moveSelection(-1); return true; }
 				if (button === "dpdown") { moveSelection(1); return true; }

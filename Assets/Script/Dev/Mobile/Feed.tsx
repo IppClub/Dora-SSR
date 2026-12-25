@@ -12,6 +12,7 @@ import { DoraMascot } from "Dev/Mobile/Mascot";
 import { attachGamepad, findGamepadNode } from "Dev/Mobile/Gamepad";
 import { mobileFontScale } from "Dev/Mobile/Accessibility";
 import {
+	filterDiscoverGames,
 	nextFeedIndex,
 	visibleFeedPages,
 	normalizeFeedIndex,
@@ -134,7 +135,33 @@ function fitDownloadProgress(text: string, width: number) {
 export function startMobileFeed(options: MobileFeedOptions) {
 	const getLocalEntries = (dirtyProjectPath?: string) =>
 		options.getLocalEntries(dirtyProjectPath).map((entry) => ({ ...entry, title: projectDisplayName(entry.workDir, entry.title) }));
-	const getDiscoverEntries = options.getDiscoverEntries;
+	let filterTags = options.initialEntries?.discover?.filterTags ?? [];
+	let draft: string[] | undefined;
+	// Negative values address pages of the selected tags only (-1 is the first).
+	let tagPage = 0;
+	let tagFocus = "";
+	let catalogEntries: FeedEntry[] = [];
+	let filters: string[] = [];
+	const getDiscoverEntries = () => {
+		catalogEntries = options.getDiscoverEntries();
+		filters = [];
+		for (const entry of catalogEntries) {
+			for (const tag of entry.tags ?? []) {
+				if (filters.indexOf(tag) < 0) filters.push(tag);
+			}
+		}
+		if (filters.length === 0) return catalogEntries;
+		const priority = ["mobile-feed", "ktr-2026", "gamepad", "touch"];
+		filters = priority.filter(tag => filters.indexOf(tag) >= 0)
+			.concat(filters.filter(tag => priority.indexOf(tag) < 0).sort());
+		filterTags = filters.filter(tag => filterTags.indexOf(tag) >= 0);
+		if (filterTags.length === 0) filterTags = [filters[0]];
+		if (draft) {
+			draft = draft.filter(tag => filters.indexOf(tag) >= 0);
+			if (draft.length === 0) draft = filterTags.slice();
+		}
+		return filterDiscoverGames(catalogEntries, filterTags);
+	};
 	const onPlay = options.onPlay;
 	const onRemix = options.onRemix;
 	const prepare = options.prepare;
@@ -264,7 +291,8 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const rememberCurrent = () => {
 		const item = current();
 		if (item === undefined || !options.onCurrentEntryChanged) return;
-		const key = `${item.kind}\n${item.id}\n${item.workDir ?? ""}\n${item.fileName ?? ""}`;
+		item.filterTags = tab === "discover" ? filterTags : undefined;
+		const key = `${item.filterTags?.join(",") ?? ""}\n${item.kind}\n${item.id}\n${item.workDir ?? ""}\n${item.fileName ?? ""}`;
 		if (key === rememberedEntryKey) return;
 		rememberedEntryKey = key;
 		rememberedEntries[item.kind] = item;
@@ -308,6 +336,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 	const openProjectIndex = () => {
 		if (preparing || transitioning || createOpen || syncConfirmation || managementOpen || HttpServer.wsConnectionCount > 0) return;
 		if (tab === "local") local = getLocalEntries();
+		draft = undefined;
 		projectIndexOpen = true;
 		render();
 	};
@@ -762,6 +791,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 		const item = current();
 		const discoverEmptyTitle = catalogSyncing ? (zh ? "正在获取作品…" : "Loading games…")
 			: discoverError !== "" ? (zh ? "作品目录加载失败" : "Could not load games")
+			: catalogEntries.length > 0 ? (zh ? "没有匹配的作品，请调整筛选" : "No matches. Change filters.")
 			: (zh ? "暂无移动作品" : "No mobile games yet");
 		rememberCurrent();
 		const horizontal = usableWidth > usableHeight && usableHeight < 600;
@@ -1384,7 +1414,7 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								y={height / 2 + 12}
 								fontName={fontName}
 								fontSize={16}
-								text={synchronizing ? (zh ? "正在同步" : "Synchronizing") : (zh ? "正在下载" : "Downloading")}
+								text={synchronizing ? (zh ? "正在同步" : "Synchronizing") : prepareProgress >= 1 ? (zh ? "下载完成，正在打开…" : "Downloaded. Opening…") : (zh ? "正在下载" : "Downloading")}
 								color3={goTheme.text}
 							/>
 							<node tag="mobile-feed-download-track"><RoundedSurface x={width / 2 - 100} y={height / 2 - 24} width={200} height={5} radius={2.5} fillColor={goTheme.border} />
@@ -1409,9 +1439,9 @@ export function startMobileFeed(options: MobileFeedOptions) {
 								textWidth={-1}
 								color3={goTheme.muted}
 							/>
-							<MobileButton tag="mobile-feed-download-cancel" x={width / 2 - 52} y={height / 2 - 116}
+							{prepareProgress < 1 ? <MobileButton tag="mobile-feed-download-cancel" x={width / 2 - 52} y={height / 2 - 116}
 								width={104} text={prepareCanceled ? (zh ? "中断中…" : "Canceling…") : (zh ? "中断" : "Cancel")}
-								danger={true} disabled={prepareCanceled} onTapped={cancelPrepare} />
+								danger={true} disabled={prepareCanceled} onTapped={cancelPrepare} /> : undefined}
 						</node>
 					) : undefined}
 					{createOpen
@@ -1583,6 +1613,27 @@ export function startMobileFeed(options: MobileFeedOptions) {
 					<ProjectIndex
 						entries={entries()}
 						sortCache={indexSortCaches[tab]}
+						tags={tab === "discover" ? filters : undefined}
+						selected={filterTags}
+						draft={draft}
+						page={tagPage}
+						focus={tagFocus}
+						matches={draft ? filterDiscoverGames(catalogEntries, draft).length : 0}
+						onEdit={(tags, page, focus) => {
+							draft = tags;
+							tagPage = page;
+							tagFocus = focus;
+							render();
+						}}
+						onApply={tags => {
+							if (tags.length === 0) return;
+							const previous = current();
+							filterTags = tags;
+							draft = undefined;
+							discover = filterDiscoverGames(catalogEntries, tags);
+							index = math.max(0, discover.findIndex(item => item.id === previous?.id));
+							render();
+						}}
 						kind={tab}
 						current={current()}
 						x={left}
@@ -1721,6 +1772,7 @@ onBack: () => {
 	else if (deleteConfirmation && managementOpen) cancelDelete();
 	else if (managementOpen) closeManagement();
 	else if (syncConfirmation) dismissSyncConfirmation();
+	else if (draft) { draft = undefined; render(); }
 	else if (projectIndexOpen) { projectIndexOpen = false; render(); }
 	else if (createInput.isFocused()) blurCreateInput();
 	else if (createOpen) closeCreate();
@@ -1790,6 +1842,9 @@ if (event === "BackButton") {
 	else if (syncConfirmation) dismissSyncConfirmation();
 	else if (settingsOpen) {
 		closeSettings();
+	} else if (draft) {
+		draft = undefined;
+		render();
 	} else if (projectIndexOpen) {
 		projectIndexOpen = false;
 		render();

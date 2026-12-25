@@ -27,6 +27,7 @@ export interface ResourceLicenseConfirmed {
 export type ResourceLicense = ResourceLicensePending | ResourceLicenseConfirmed;
 
 export interface ResourceEntrypoint {
+	scene?: string;
 	name: string;
 	path: string;
 }
@@ -204,7 +205,15 @@ const parseEntrypoints = (value: unknown, errors: string[]): ResourceEntrypoint[
 			errors.push("entrypoints contains an invalid entry");
 			return undefined;
 		}
-		result.push({ name: item.name, path: item.path });
+		const scene = item.scene;
+		if (scene !== undefined && (!isNonEmptyString(scene, 512)
+			|| (item.path !== "project.godot" && !item.path.endsWith("/project.godot"))
+			|| !scene.startsWith("res://") || !scene.endsWith(".tscn")
+			|| !isSafeRelativePath(scene.substring(6)) || scene.substring(6).includes(":"))) {
+			errors.push("scene must be a res:// scene in a Godot project");
+			return undefined;
+		}
+		result.push({ name: item.name, path: item.path, scene });
 	}
 	return result;
 };

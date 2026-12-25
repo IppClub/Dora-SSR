@@ -8,7 +8,9 @@ import { goTheme } from "Dev/Mobile/Theme";
 // Only the molded housing is baked; artwork and all interaction remain native.
 export function Cartridge(props: { entry: FeedEntry; x: number; y: number; width: number; height: number }) {
 	const art = (sprite: Sprite.Type) => {
-		const scale = getCoverScales(sprite.width, sprite.height, 184, 167).cover;
+		// Landscape banners often have title text along the left or right edge.
+		const scales = getCoverScales(sprite.width, sprite.height, 184, 167);
+		const scale = sprite.width * 167 > sprite.height * 184 ? scales.contain : scales.cover;
 		sprite.scaleX = scale;
 		sprite.scaleY = scale;
 	};
@@ -34,15 +36,13 @@ export function Cartridge(props: { entry: FeedEntry; x: number; y: number; width
 				anchorY={0}
 				stencil={<RoundedStencil width={184} height={167} radius={2} />}
 			>
+				<draw-node x={92} y={83.5}>
+					<rect-shape width={184} height={167} fillColor={goTheme.panelRaised} />
+				</draw-node>
 				{props.entry.bannerFile ? (
 					<sprite file={props.entry.bannerFile} x={92} y={83.5} onMount={art} />
 				) : (
-					<node>
-						<draw-node x={92} y={83.5}>
-							<rect-shape width={184} height={167} fillColor={goTheme.panelRaised} />
-						</draw-node>
-						<label x={92} y={83.5} fontName={goTheme.font} fontSize={18} text={props.entry.title} textWidth={156} color3={goTheme.buttonText} />
-					</node>
+					<label x={92} y={83.5} fontName={goTheme.font} fontSize={18} text={props.entry.title} textWidth={156} color3={goTheme.buttonText} />
 				)}
 			</clip-node>
 		</node>

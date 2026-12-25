@@ -6,6 +6,8 @@ local __TS__StringSubstring = ____lualib.__TS__StringSubstring -- 1
 local __TS__StringSplit = ____lualib.__TS__StringSplit -- 1
 local Set = ____lualib.Set -- 1
 local __TS__New = ____lualib.__TS__New -- 1
+local __TS__StringEndsWith = ____lualib.__TS__StringEndsWith -- 1
+local __TS__StringIncludes = ____lualib.__TS__StringIncludes -- 1
 local __TS__ArraySort = ____lualib.__TS__ArraySort -- 1
 local __TS__ArrayFrom = ____lualib.__TS__ArrayFrom -- 1
 local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
@@ -21,377 +23,385 @@ ____exports.CATALOG_SCHEMA_VERSION = 1 -- 4
 ____exports.MAX_CATALOG_RESOURCES = 5000 -- 5
 ____exports.MAX_RESOURCE_JSON_BYTES = 256 * 1024 -- 6
 ____exports.MAX_BANNER_BYTES = 4 * 1024 * 1024 -- 7
-local function isRecord(value) -- 93
-	return type(value) == "table" and value ~= nil and not __TS__ArrayIsArray(value) -- 94
-end -- 93
-local function isNonEmptyString(value, maxLength) -- 96
-	return type(value) == "string" and #value > 0 and #value <= maxLength -- 97
-end -- 96
-local function hasOnlyResourceIdChars(value) -- 99
-	local invalid = string.match(value, "[^A-Za-z0-9._-]") -- 100
-	return invalid == nil -- 101
-end -- 99
-local function hasOnlyTagChars(value) -- 104
-	local invalid = string.match(value, "[^a-z0-9-]") -- 105
-	local first = string.match(value, "^[a-z0-9]") -- 106
-	return invalid == nil and first ~= nil -- 107
-end -- 104
-____exports.isSafeHttpsGitUrl = function(value) -- 110
-	if not __TS__StringStartsWith(value, "https://") or #value > 2048 then -- 110
-		return false -- 111
-	end -- 111
-	local whitespace = string.match(value, "%s") -- 112
-	if whitespace ~= nil then -- 112
-		return false -- 113
-	end -- 113
-	local authorityEnd = (string.find( -- 114
-		value, -- 114
-		"/", -- 114
-		math.max(#"https://" + 1, 1), -- 114
-		true -- 114
-	) or 0) - 1 -- 114
-	local authority = authorityEnd >= 0 and __TS__StringSubstring(value, #"https://", authorityEnd) or __TS__StringSubstring(value, #"https://") -- 115
-	return #authority > 0 and (string.find(authority, "@", nil, true) or 0) - 1 < 0 -- 118
-end -- 110
-local function isSafeRelativePath(value) -- 121
-	if #value == 0 or #value > 512 or __TS__StringStartsWith(value, "/") or (string.find(value, "\\", nil, true) or 0) - 1 >= 0 then -- 121
-		return false -- 123
-	end -- 123
-	for ____, segment in ipairs(__TS__StringSplit(value, "/")) do -- 125
-		if segment == "" or segment == "." or segment == ".." then -- 125
-			return false -- 126
-		end -- 126
-	end -- 126
-	return true -- 128
-end -- 121
-local function parseLocalized(value, field, errors) -- 131
-	if not isRecord(value) or not isNonEmptyString(value["zh-Hans"], field == "title" and 200 or 4000) or not isNonEmptyString(value.en, field == "title" and 200 or 4000) then -- 131
-		errors[#errors + 1] = field .. " must contain non-empty zh-Hans and en text" -- 135
-		return nil -- 136
-	end -- 136
-	return {["zh-Hans"] = value["zh-Hans"], en = value.en} -- 138
-end -- 131
-local function parseStringList(value, field, maxItems, errors, tag) -- 144
-	if tag == nil then -- 144
-		tag = false -- 149
-	end -- 149
-	if not __TS__ArrayIsArray(value) or #value > maxItems then -- 149
-		errors[#errors + 1] = ((field .. " must be an array with at most ") .. tostring(maxItems)) .. " items" -- 152
-		return nil -- 153
-	end -- 153
-	local result = {} -- 155
-	local seen = __TS__New(Set) -- 156
-	for ____, item in ipairs(value) do -- 157
-		if not isNonEmptyString(item, 100) or tag and not hasOnlyTagChars(item) then -- 157
-			errors[#errors + 1] = field .. " contains an invalid value" -- 159
-			return nil -- 160
-		end -- 160
-		if seen:has(item) then -- 160
-			errors[#errors + 1] = (field .. " contains duplicate value ") .. item -- 163
-			return nil -- 164
-		end -- 164
-		seen:add(item) -- 166
-		result[#result + 1] = item -- 167
-	end -- 167
-	return result -- 169
-end -- 144
-local function parseLicense(value, errors) -- 172
-	if not isRecord(value) or value.status ~= "pending" and value.status ~= "confirmed" then -- 172
-		errors[#errors + 1] = "license.status must be pending or confirmed" -- 174
-		return nil -- 175
-	end -- 175
-	if value.status == "pending" then -- 175
-		return {status = "pending"} -- 177
-	end -- 177
-	if not isNonEmptyString(value.spdx, 100) then -- 177
-		errors[#errors + 1] = "confirmed license must contain spdx" -- 179
-		return nil -- 180
-	end -- 180
-	if value.file ~= nil and (not isNonEmptyString(value.file, 512) or not isSafeRelativePath(value.file)) then -- 180
-		errors[#errors + 1] = "license.file must be a safe relative path" -- 183
-		return nil -- 184
-	end -- 184
-	return {status = "confirmed", spdx = value.spdx, file = value.file} -- 186
-end -- 172
-local function parseEntrypoints(value, errors) -- 193
-	if not __TS__ArrayIsArray(value) or #value > 32 then -- 193
-		errors[#errors + 1] = "entrypoints must be an array with at most 32 items" -- 195
-		return nil -- 196
-	end -- 196
-	local result = {} -- 198
-	for ____, item in ipairs(value) do -- 199
-		if not isRecord(item) or not isNonEmptyString(item.name, 100) or not isNonEmptyString(item.path, 512) or not isSafeRelativePath(item.path) then -- 199
-			errors[#errors + 1] = "entrypoints contains an invalid entry" -- 204
-			return nil -- 205
-		end -- 205
-		result[#result + 1] = {name = item.name, path = item.path} -- 207
-	end -- 207
-	return result -- 209
-end -- 193
-local function parseSources(value, errors) -- 212
-	if not __TS__ArrayIsArray(value) or #value == 0 or #value > 8 then -- 212
-		errors[#errors + 1] = "version.sources must contain 1 to 8 sources" -- 214
-		return nil -- 215
-	end -- 215
-	local result = {} -- 217
-	local seen = __TS__New(Set) -- 218
-	for ____, item in ipairs(value) do -- 219
-		if not isRecord(item) or item.role ~= "upstream" and item.role ~= "mirror" or not isNonEmptyString(item.url, 2048) or not ____exports.isSafeHttpsGitUrl(item.url) then -- 219
-			errors[#errors + 1] = "version.sources contains an invalid HTTPS Git source" -- 224
-			return nil -- 225
-		end -- 225
-		if seen:has(item.url) then -- 225
-			errors[#errors + 1] = "version.sources contains duplicate URL " .. item.url -- 228
-			return nil -- 229
-		end -- 229
-		seen:add(item.url) -- 231
-		result[#result + 1] = {role = item.role, url = item.url} -- 232
-	end -- 232
-	return result -- 234
-end -- 212
-local function parseVersions(value, errors) -- 237
-	if not __TS__ArrayIsArray(value) or #value == 0 or #value > 32 then -- 237
-		errors[#errors + 1] = "versions must contain 1 to 32 items" -- 239
-		return nil -- 240
-	end -- 240
-	local result = {} -- 242
-	local seen = __TS__New(Set) -- 243
-	for ____, item in ipairs(value) do -- 244
-		if not isRecord(item) or not isNonEmptyString(item.name, 100) or not isNonEmptyString(item.publishedAt, 100) then -- 244
-			errors[#errors + 1] = "versions contains invalid name or publishedAt" -- 248
-			return nil -- 249
-		end -- 249
-		if item.tag ~= nil and not isNonEmptyString(item.tag, 200) then -- 249
-			errors[#errors + 1] = "version.tag must be a non-empty string" -- 252
-			return nil -- 253
-		end -- 253
-		local sources = parseSources(item.sources, errors) -- 255
-		if not sources then -- 255
-			return nil -- 256
-		end -- 256
-		if seen:has(item.name) then -- 256
-			errors[#errors + 1] = "versions contains duplicate name " .. item.name -- 258
-			return nil -- 259
-		end -- 259
-		seen:add(item.name) -- 261
-		result[#result + 1] = {name = item.name, tag = item.tag, publishedAt = item.publishedAt, sources = sources} -- 262
-	end -- 262
-	return result -- 269
-end -- 237
-____exports.parseResourceJSON = function(text, projectName, projectPath, bannerPath) -- 272
-	local errors = {} -- 278
-	if #text > ____exports.MAX_RESOURCE_JSON_BYTES then -- 278
-		return nil, {("resource.json exceeds " .. tostring(____exports.MAX_RESOURCE_JSON_BYTES)) .. " bytes"} -- 280
-	end -- 280
-	local decoded, decodeError = json.decode(text) -- 282
-	if decodeError ~= nil or not isRecord(decoded) then -- 282
-		return nil, {"invalid JSON: " .. (decodeError or "root must be an object")} -- 284
-	end -- 284
-	if decoded.schemaVersion ~= ____exports.CATALOG_SCHEMA_VERSION then -- 284
-		errors[#errors + 1] = "unsupported schemaVersion " .. tostring(decoded.schemaVersion) -- 287
-	end -- 287
-	if not isNonEmptyString(decoded.id, 200) or not hasOnlyResourceIdChars(decoded.id) then -- 287
-		errors[#errors + 1] = "id contains invalid characters" -- 290
-	elseif decoded.id ~= projectName then -- 290
-		errors[#errors + 1] = (("id " .. decoded.id) .. " does not match directory ") .. projectName -- 292
-	end -- 292
-	local allowedStatus = decoded.status == "active" or decoded.status == "deprecated" or decoded.status == "unavailable" or decoded.status == "blocked" -- 294
-	if not allowedStatus then -- 294
-		errors[#errors + 1] = "status is invalid" -- 298
-	end -- 298
-	local title = parseLocalized(decoded.title, "title", errors) -- 299
-	local description = parseLocalized(decoded.description, "description", errors) -- 300
-	local categories = parseStringList(decoded.categories, "categories", 32, errors) -- 301
-	local tags = decoded.tags == nil and ({}) or parseStringList( -- 302
-		decoded.tags, -- 304
-		"tags", -- 304
-		32, -- 304
-		errors, -- 304
-		true -- 304
-	) -- 304
-	local license = parseLicense(decoded.license, errors) -- 305
-	if type(decoded.runnable) ~= "boolean" then -- 305
-		errors[#errors + 1] = "runnable must be boolean" -- 306
-	end -- 306
-	local entrypoints = parseEntrypoints(decoded.entrypoints, errors) -- 307
-	local versions = parseVersions(decoded.versions, errors) -- 308
-	if decoded.playUrl ~= nil and (type(decoded.playUrl) ~= "string" or not ____exports.isSafeHttpsGitUrl(decoded.playUrl)) then -- 308
-		errors[#errors + 1] = "playUrl must be a safe HTTPS URL" -- 310
-	end -- 310
-	if #errors > 0 or not title or not description or not categories or not tags or not license or not entrypoints or not versions or type(decoded.id) ~= "string" then -- 310
-		return nil, errors -- 321
-	end -- 321
-	return { -- 323
-		schemaVersion = ____exports.CATALOG_SCHEMA_VERSION, -- 324
-		id = decoded.id, -- 325
-		status = decoded.status, -- 326
-		title = title, -- 327
-		description = description, -- 328
-		categories = categories, -- 329
-		tags = tags, -- 330
-		license = license, -- 331
-		runnable = decoded.runnable, -- 332
-		entrypoints = entrypoints, -- 333
-		versions = versions, -- 334
-		projectPath = projectPath, -- 335
-		bannerPath = bannerPath, -- 336
-		selectedVersion = 1, -- 337
-		mobileOrder = type(decoded.mobileOrder) == "number" and decoded.mobileOrder or nil, -- 338
-		playUrl = decoded.playUrl -- 339
-	}, {} -- 339
-end -- 272
-____exports.loadCatalog = function(catalogRoot) -- 343
-	local projectsPath = Path(catalogRoot, "projects") -- 344
-	local issues = {} -- 345
-	local resources = {} -- 346
-	local categories = __TS__New(Set) -- 347
-	local ids = __TS__New(Set) -- 348
-	if not Content:isdir(projectsPath) then -- 348
-		return {resources = resources, issues = {{project = "", message = "projects directory is missing"}}, categories = {}} -- 350
-	end -- 350
-	local projectNames = __TS__ArraySort(Content:getDirs(projectsPath)) -- 356
-	if #projectNames > ____exports.MAX_CATALOG_RESOURCES then -- 356
-		issues[#issues + 1] = { -- 358
-			project = "", -- 359
-			message = (("catalog contains " .. tostring(#projectNames)) .. " projects; maximum is ") .. tostring(____exports.MAX_CATALOG_RESOURCES) -- 360
-		} -- 360
-		return {resources = resources, issues = issues, categories = {}} -- 362
-	end -- 362
-	for ____, projectName in ipairs(projectNames) do -- 364
-		do -- 364
-			local projectPath = Path(projectsPath, projectName) -- 365
-			local resourceFile = Path(projectPath, "resource.json") -- 366
-			if not Content:exist(resourceFile) then -- 366
-				issues[#issues + 1] = {project = projectName, message = "resource.json is missing"} -- 368
-				goto __continue59 -- 369
-			end -- 369
-			local bannerFile = Path(projectPath, "banner.jpg") -- 371
-			if Content:exist(bannerFile) then -- 371
-				local bannerBytes = Content:getAttr(bannerFile) -- 373
-				if bannerBytes == nil or bannerBytes > ____exports.MAX_BANNER_BYTES then -- 373
-					issues[#issues + 1] = { -- 375
-						project = projectName, -- 376
-						message = ("banner.jpg exceeds " .. tostring(____exports.MAX_BANNER_BYTES)) .. " bytes" -- 377
-					} -- 377
-					goto __continue59 -- 379
-				end -- 379
-			end -- 379
-			local resource, errors = ____exports.parseResourceJSON( -- 382
-				Content:load(resourceFile), -- 383
-				projectName, -- 384
-				projectPath, -- 385
-				Content:exist(bannerFile) and bannerFile or nil -- 386
-			) -- 386
-			if not resource then -- 386
-				for ____, message in ipairs(errors) do -- 389
-					issues[#issues + 1] = {project = projectName, message = message} -- 389
-				end -- 389
-				goto __continue59 -- 390
-			end -- 390
-			if ids:has(resource.id) then -- 390
-				issues[#issues + 1] = {project = projectName, message = "duplicate resource id " .. resource.id} -- 393
-				goto __continue59 -- 394
-			end -- 394
-			ids:add(resource.id) -- 396
-			for ____, category in ipairs(resource.categories) do -- 397
-				categories:add(category) -- 397
-			end -- 397
-			resources[#resources + 1] = resource -- 398
-		end -- 398
-		::__continue59:: -- 398
-	end -- 398
-	__TS__ArraySort( -- 400
-		resources, -- 400
-		function(____, a, b) return a.id < b.id and -1 or (a.id > b.id and 1 or 0) end -- 400
-	) -- 400
-	return { -- 401
-		resources = resources, -- 402
-		issues = issues, -- 403
-		categories = __TS__ArraySort(__TS__ArrayFrom(categories)) -- 404
-	} -- 404
-end -- 343
-____exports.isMinigame = function(resource) return __TS__ArrayIndexOf(resource.tags, "minigame") >= 0 end -- 408
-____exports.isMobileFeedResource = function(resource) return resource.status == "active" and (resource.runnable and #resource.entrypoints > 0 or resource.playUrl ~= nil) and __TS__ArrayIndexOf(resource.tags, "mobile-feed") >= 0 end -- 410
-____exports.getMobileFeedResources = function(resources) return __TS__ArraySort( -- 415
-	(function() -- 416
-		local tagged = __TS__ArrayFilter( -- 417
-			resources, -- 417
-			function(____, resource) return ____exports.isMobileFeedResource(resource) end -- 417
-		) -- 417
-		return #tagged > 0 and tagged or __TS__ArrayFilter( -- 418
-			resources, -- 418
-			function(____, resource) return resource.status == "active" and resource.runnable and #resource.entrypoints > 0 end -- 418
-		) -- 418
-	end)(), -- 416
-	function(____, a, b) -- 421
-		local orderA = a.mobileOrder or 1000000 -- 422
-		local orderB = b.mobileOrder or 1000000 -- 423
-		if orderA ~= orderB then -- 423
-			return orderA - orderB -- 424
-		end -- 424
-		return a.id < b.id and -1 or (a.id > b.id and 1 or 0) -- 425
-	end -- 421
-) end -- 421
-____exports.filterResources = function(resources, filter) -- 428
-	local query = string.lower(__TS__StringTrim(filter.query or "")) -- 429
-	return __TS__ArrayFilter( -- 430
-		resources, -- 430
-		function(____, resource) -- 430
-			if resource.status == "blocked" then -- 430
-				return false -- 431
-			end -- 431
-			local minigame = ____exports.isMinigame(resource) -- 432
-			if filter.section == "featured" and minigame then -- 432
-				return false -- 433
-			end -- 433
-			if filter.section == "minigame" and not minigame then -- 433
-				return false -- 434
-			end -- 434
-			if filter.category ~= nil and __TS__ArrayIndexOf(resource.categories, filter.category) < 0 then -- 434
-				return false -- 435
-			end -- 435
-			if query ~= "" then -- 435
-				local searchText = string.lower(table.concat( -- 437
-					{ -- 437
-						resource.id, -- 438
-						resource.title["zh-Hans"], -- 439
-						resource.title.en, -- 440
-						resource.description["zh-Hans"], -- 441
-						resource.description.en, -- 442
-						table.concat(resource.categories, " ") -- 443
-					}, -- 443
-					"\n" -- 444
-				)) -- 444
-				if (string.find(searchText, query, nil, true) or 0) - 1 < 0 then -- 444
-					return false -- 445
-				end -- 445
-			end -- 445
-			return true -- 447
-		end -- 430
-	) -- 430
-end -- 428
-____exports.paginateResources = function(resources, requestedPage, pageSize) -- 451
-	local safePageSize = math.max( -- 456
-		1, -- 456
-		math.floor(pageSize) -- 456
-	) -- 456
-	local pageCount = math.max( -- 457
-		1, -- 457
-		math.ceil(#resources / safePageSize) -- 457
-	) -- 457
-	local page = math.max( -- 458
-		0, -- 458
-		math.min( -- 458
-			math.floor(requestedPage), -- 458
-			pageCount - 1 -- 458
-		) -- 458
-	) -- 458
-	local start = page * safePageSize -- 459
-	return { -- 460
-		items = __TS__ArraySlice(resources, start, start + safePageSize), -- 461
-		page = page, -- 462
-		pageCount = pageCount, -- 463
-		total = #resources -- 464
-	} -- 464
-end -- 451
-return ____exports -- 451
+local function isRecord(value) -- 94
+	return type(value) == "table" and value ~= nil and not __TS__ArrayIsArray(value) -- 95
+end -- 94
+local function isNonEmptyString(value, maxLength) -- 97
+	return type(value) == "string" and #value > 0 and #value <= maxLength -- 98
+end -- 97
+local function hasOnlyResourceIdChars(value) -- 100
+	local invalid = string.match(value, "[^A-Za-z0-9._-]") -- 101
+	return invalid == nil -- 102
+end -- 100
+local function hasOnlyTagChars(value) -- 105
+	local invalid = string.match(value, "[^a-z0-9-]") -- 106
+	local first = string.match(value, "^[a-z0-9]") -- 107
+	return invalid == nil and first ~= nil -- 108
+end -- 105
+____exports.isSafeHttpsGitUrl = function(value) -- 111
+	if not __TS__StringStartsWith(value, "https://") or #value > 2048 then -- 111
+		return false -- 112
+	end -- 112
+	local whitespace = string.match(value, "%s") -- 113
+	if whitespace ~= nil then -- 113
+		return false -- 114
+	end -- 114
+	local authorityEnd = (string.find( -- 115
+		value, -- 115
+		"/", -- 115
+		math.max(#"https://" + 1, 1), -- 115
+		true -- 115
+	) or 0) - 1 -- 115
+	local authority = authorityEnd >= 0 and __TS__StringSubstring(value, #"https://", authorityEnd) or __TS__StringSubstring(value, #"https://") -- 116
+	return #authority > 0 and (string.find(authority, "@", nil, true) or 0) - 1 < 0 -- 119
+end -- 111
+local function isSafeRelativePath(value) -- 122
+	if #value == 0 or #value > 512 or __TS__StringStartsWith(value, "/") or (string.find(value, "\\", nil, true) or 0) - 1 >= 0 then -- 122
+		return false -- 124
+	end -- 124
+	for ____, segment in ipairs(__TS__StringSplit(value, "/")) do -- 126
+		if segment == "" or segment == "." or segment == ".." then -- 126
+			return false -- 127
+		end -- 127
+	end -- 127
+	return true -- 129
+end -- 122
+local function parseLocalized(value, field, errors) -- 132
+	if not isRecord(value) or not isNonEmptyString(value["zh-Hans"], field == "title" and 200 or 4000) or not isNonEmptyString(value.en, field == "title" and 200 or 4000) then -- 132
+		errors[#errors + 1] = field .. " must contain non-empty zh-Hans and en text" -- 136
+		return nil -- 137
+	end -- 137
+	return {["zh-Hans"] = value["zh-Hans"], en = value.en} -- 139
+end -- 132
+local function parseStringList(value, field, maxItems, errors, tag) -- 145
+	if tag == nil then -- 145
+		tag = false -- 150
+	end -- 150
+	if not __TS__ArrayIsArray(value) or #value > maxItems then -- 150
+		errors[#errors + 1] = ((field .. " must be an array with at most ") .. tostring(maxItems)) .. " items" -- 153
+		return nil -- 154
+	end -- 154
+	local result = {} -- 156
+	local seen = __TS__New(Set) -- 157
+	for ____, item in ipairs(value) do -- 158
+		if not isNonEmptyString(item, 100) or tag and not hasOnlyTagChars(item) then -- 158
+			errors[#errors + 1] = field .. " contains an invalid value" -- 160
+			return nil -- 161
+		end -- 161
+		if seen:has(item) then -- 161
+			errors[#errors + 1] = (field .. " contains duplicate value ") .. item -- 164
+			return nil -- 165
+		end -- 165
+		seen:add(item) -- 167
+		result[#result + 1] = item -- 168
+	end -- 168
+	return result -- 170
+end -- 145
+local function parseLicense(value, errors) -- 173
+	if not isRecord(value) or value.status ~= "pending" and value.status ~= "confirmed" then -- 173
+		errors[#errors + 1] = "license.status must be pending or confirmed" -- 175
+		return nil -- 176
+	end -- 176
+	if value.status == "pending" then -- 176
+		return {status = "pending"} -- 178
+	end -- 178
+	if not isNonEmptyString(value.spdx, 100) then -- 178
+		errors[#errors + 1] = "confirmed license must contain spdx" -- 180
+		return nil -- 181
+	end -- 181
+	if value.file ~= nil and (not isNonEmptyString(value.file, 512) or not isSafeRelativePath(value.file)) then -- 181
+		errors[#errors + 1] = "license.file must be a safe relative path" -- 184
+		return nil -- 185
+	end -- 185
+	return {status = "confirmed", spdx = value.spdx, file = value.file} -- 187
+end -- 173
+local function parseEntrypoints(value, errors) -- 194
+	if not __TS__ArrayIsArray(value) or #value > 32 then -- 194
+		errors[#errors + 1] = "entrypoints must be an array with at most 32 items" -- 196
+		return nil -- 197
+	end -- 197
+	local result = {} -- 199
+	for ____, item in ipairs(value) do -- 200
+		if not isRecord(item) or not isNonEmptyString(item.name, 100) or not isNonEmptyString(item.path, 512) or not isSafeRelativePath(item.path) then -- 200
+			errors[#errors + 1] = "entrypoints contains an invalid entry" -- 205
+			return nil -- 206
+		end -- 206
+		local scene = item.scene -- 208
+		if scene ~= nil and (not isNonEmptyString(scene, 512) or item.path ~= "project.godot" and not __TS__StringEndsWith(item.path, "/project.godot") or not __TS__StringStartsWith(scene, "res://") or not __TS__StringEndsWith(scene, ".tscn") or not isSafeRelativePath(__TS__StringSubstring(scene, 6)) or __TS__StringIncludes( -- 208
+			__TS__StringSubstring(scene, 6), -- 212
+			":" -- 212
+		)) then -- 212
+			errors[#errors + 1] = "scene must be a res:// scene in a Godot project" -- 213
+			return nil -- 214
+		end -- 214
+		result[#result + 1] = {name = item.name, path = item.path, scene = scene} -- 216
+	end -- 216
+	return result -- 218
+end -- 194
+local function parseSources(value, errors) -- 221
+	if not __TS__ArrayIsArray(value) or #value == 0 or #value > 8 then -- 221
+		errors[#errors + 1] = "version.sources must contain 1 to 8 sources" -- 223
+		return nil -- 224
+	end -- 224
+	local result = {} -- 226
+	local seen = __TS__New(Set) -- 227
+	for ____, item in ipairs(value) do -- 228
+		if not isRecord(item) or item.role ~= "upstream" and item.role ~= "mirror" or not isNonEmptyString(item.url, 2048) or not ____exports.isSafeHttpsGitUrl(item.url) then -- 228
+			errors[#errors + 1] = "version.sources contains an invalid HTTPS Git source" -- 233
+			return nil -- 234
+		end -- 234
+		if seen:has(item.url) then -- 234
+			errors[#errors + 1] = "version.sources contains duplicate URL " .. item.url -- 237
+			return nil -- 238
+		end -- 238
+		seen:add(item.url) -- 240
+		result[#result + 1] = {role = item.role, url = item.url} -- 241
+	end -- 241
+	return result -- 243
+end -- 221
+local function parseVersions(value, errors) -- 246
+	if not __TS__ArrayIsArray(value) or #value == 0 or #value > 32 then -- 246
+		errors[#errors + 1] = "versions must contain 1 to 32 items" -- 248
+		return nil -- 249
+	end -- 249
+	local result = {} -- 251
+	local seen = __TS__New(Set) -- 252
+	for ____, item in ipairs(value) do -- 253
+		if not isRecord(item) or not isNonEmptyString(item.name, 100) or not isNonEmptyString(item.publishedAt, 100) then -- 253
+			errors[#errors + 1] = "versions contains invalid name or publishedAt" -- 257
+			return nil -- 258
+		end -- 258
+		if item.tag ~= nil and not isNonEmptyString(item.tag, 200) then -- 258
+			errors[#errors + 1] = "version.tag must be a non-empty string" -- 261
+			return nil -- 262
+		end -- 262
+		local sources = parseSources(item.sources, errors) -- 264
+		if not sources then -- 264
+			return nil -- 265
+		end -- 265
+		if seen:has(item.name) then -- 265
+			errors[#errors + 1] = "versions contains duplicate name " .. item.name -- 267
+			return nil -- 268
+		end -- 268
+		seen:add(item.name) -- 270
+		result[#result + 1] = {name = item.name, tag = item.tag, publishedAt = item.publishedAt, sources = sources} -- 271
+	end -- 271
+	return result -- 278
+end -- 246
+____exports.parseResourceJSON = function(text, projectName, projectPath, bannerPath) -- 281
+	local errors = {} -- 287
+	if #text > ____exports.MAX_RESOURCE_JSON_BYTES then -- 287
+		return nil, {("resource.json exceeds " .. tostring(____exports.MAX_RESOURCE_JSON_BYTES)) .. " bytes"} -- 289
+	end -- 289
+	local decoded, decodeError = json.decode(text) -- 291
+	if decodeError ~= nil or not isRecord(decoded) then -- 291
+		return nil, {"invalid JSON: " .. (decodeError or "root must be an object")} -- 293
+	end -- 293
+	if decoded.schemaVersion ~= ____exports.CATALOG_SCHEMA_VERSION then -- 293
+		errors[#errors + 1] = "unsupported schemaVersion " .. tostring(decoded.schemaVersion) -- 296
+	end -- 296
+	if not isNonEmptyString(decoded.id, 200) or not hasOnlyResourceIdChars(decoded.id) then -- 296
+		errors[#errors + 1] = "id contains invalid characters" -- 299
+	elseif decoded.id ~= projectName then -- 299
+		errors[#errors + 1] = (("id " .. decoded.id) .. " does not match directory ") .. projectName -- 301
+	end -- 301
+	local allowedStatus = decoded.status == "active" or decoded.status == "deprecated" or decoded.status == "unavailable" or decoded.status == "blocked" -- 303
+	if not allowedStatus then -- 303
+		errors[#errors + 1] = "status is invalid" -- 307
+	end -- 307
+	local title = parseLocalized(decoded.title, "title", errors) -- 308
+	local description = parseLocalized(decoded.description, "description", errors) -- 309
+	local categories = parseStringList(decoded.categories, "categories", 32, errors) -- 310
+	local tags = decoded.tags == nil and ({}) or parseStringList( -- 311
+		decoded.tags, -- 313
+		"tags", -- 313
+		32, -- 313
+		errors, -- 313
+		true -- 313
+	) -- 313
+	local license = parseLicense(decoded.license, errors) -- 314
+	if type(decoded.runnable) ~= "boolean" then -- 314
+		errors[#errors + 1] = "runnable must be boolean" -- 315
+	end -- 315
+	local entrypoints = parseEntrypoints(decoded.entrypoints, errors) -- 316
+	local versions = parseVersions(decoded.versions, errors) -- 317
+	if decoded.playUrl ~= nil and (type(decoded.playUrl) ~= "string" or not ____exports.isSafeHttpsGitUrl(decoded.playUrl)) then -- 317
+		errors[#errors + 1] = "playUrl must be a safe HTTPS URL" -- 319
+	end -- 319
+	if #errors > 0 or not title or not description or not categories or not tags or not license or not entrypoints or not versions or type(decoded.id) ~= "string" then -- 319
+		return nil, errors -- 330
+	end -- 330
+	return { -- 332
+		schemaVersion = ____exports.CATALOG_SCHEMA_VERSION, -- 333
+		id = decoded.id, -- 334
+		status = decoded.status, -- 335
+		title = title, -- 336
+		description = description, -- 337
+		categories = categories, -- 338
+		tags = tags, -- 339
+		license = license, -- 340
+		runnable = decoded.runnable, -- 341
+		entrypoints = entrypoints, -- 342
+		versions = versions, -- 343
+		projectPath = projectPath, -- 344
+		bannerPath = bannerPath, -- 345
+		selectedVersion = 1, -- 346
+		mobileOrder = type(decoded.mobileOrder) == "number" and decoded.mobileOrder or nil, -- 347
+		playUrl = decoded.playUrl -- 348
+	}, {} -- 348
+end -- 281
+____exports.loadCatalog = function(catalogRoot) -- 352
+	local projectsPath = Path(catalogRoot, "projects") -- 353
+	local issues = {} -- 354
+	local resources = {} -- 355
+	local categories = __TS__New(Set) -- 356
+	local ids = __TS__New(Set) -- 357
+	if not Content:isdir(projectsPath) then -- 357
+		return {resources = resources, issues = {{project = "", message = "projects directory is missing"}}, categories = {}} -- 359
+	end -- 359
+	local projectNames = __TS__ArraySort(Content:getDirs(projectsPath)) -- 365
+	if #projectNames > ____exports.MAX_CATALOG_RESOURCES then -- 365
+		issues[#issues + 1] = { -- 367
+			project = "", -- 368
+			message = (("catalog contains " .. tostring(#projectNames)) .. " projects; maximum is ") .. tostring(____exports.MAX_CATALOG_RESOURCES) -- 369
+		} -- 369
+		return {resources = resources, issues = issues, categories = {}} -- 371
+	end -- 371
+	for ____, projectName in ipairs(projectNames) do -- 373
+		do -- 373
+			local projectPath = Path(projectsPath, projectName) -- 374
+			local resourceFile = Path(projectPath, "resource.json") -- 375
+			if not Content:exist(resourceFile) then -- 375
+				issues[#issues + 1] = {project = projectName, message = "resource.json is missing"} -- 377
+				goto __continue60 -- 378
+			end -- 378
+			local bannerFile = Path(projectPath, "banner.jpg") -- 380
+			if Content:exist(bannerFile) then -- 380
+				local bannerBytes = Content:getAttr(bannerFile) -- 382
+				if bannerBytes == nil or bannerBytes > ____exports.MAX_BANNER_BYTES then -- 382
+					issues[#issues + 1] = { -- 384
+						project = projectName, -- 385
+						message = ("banner.jpg exceeds " .. tostring(____exports.MAX_BANNER_BYTES)) .. " bytes" -- 386
+					} -- 386
+					goto __continue60 -- 388
+				end -- 388
+			end -- 388
+			local resource, errors = ____exports.parseResourceJSON( -- 391
+				Content:load(resourceFile), -- 392
+				projectName, -- 393
+				projectPath, -- 394
+				Content:exist(bannerFile) and bannerFile or nil -- 395
+			) -- 395
+			if not resource then -- 395
+				for ____, message in ipairs(errors) do -- 398
+					issues[#issues + 1] = {project = projectName, message = message} -- 398
+				end -- 398
+				goto __continue60 -- 399
+			end -- 399
+			if ids:has(resource.id) then -- 399
+				issues[#issues + 1] = {project = projectName, message = "duplicate resource id " .. resource.id} -- 402
+				goto __continue60 -- 403
+			end -- 403
+			ids:add(resource.id) -- 405
+			for ____, category in ipairs(resource.categories) do -- 406
+				categories:add(category) -- 406
+			end -- 406
+			resources[#resources + 1] = resource -- 407
+		end -- 407
+		::__continue60:: -- 407
+	end -- 407
+	__TS__ArraySort( -- 409
+		resources, -- 409
+		function(____, a, b) return a.id < b.id and -1 or (a.id > b.id and 1 or 0) end -- 409
+	) -- 409
+	return { -- 410
+		resources = resources, -- 411
+		issues = issues, -- 412
+		categories = __TS__ArraySort(__TS__ArrayFrom(categories)) -- 413
+	} -- 413
+end -- 352
+____exports.isMinigame = function(resource) return __TS__ArrayIndexOf(resource.tags, "minigame") >= 0 end -- 417
+____exports.isMobileFeedResource = function(resource) return resource.status == "active" and (resource.runnable and #resource.entrypoints > 0 or resource.playUrl ~= nil) and __TS__ArrayIndexOf(resource.tags, "mobile-feed") >= 0 end -- 419
+____exports.getMobileFeedResources = function(resources) return __TS__ArraySort( -- 424
+	(function() -- 425
+		local tagged = __TS__ArrayFilter( -- 426
+			resources, -- 426
+			function(____, resource) return ____exports.isMobileFeedResource(resource) end -- 426
+		) -- 426
+		return #tagged > 0 and tagged or __TS__ArrayFilter( -- 427
+			resources, -- 427
+			function(____, resource) return resource.status == "active" and resource.runnable and #resource.entrypoints > 0 end -- 427
+		) -- 427
+	end)(), -- 425
+	function(____, a, b) -- 430
+		local orderA = a.mobileOrder or 1000000 -- 431
+		local orderB = b.mobileOrder or 1000000 -- 432
+		if orderA ~= orderB then -- 432
+			return orderA - orderB -- 433
+		end -- 433
+		return a.id < b.id and -1 or (a.id > b.id and 1 or 0) -- 434
+	end -- 430
+) end -- 430
+____exports.filterResources = function(resources, filter) -- 437
+	local query = string.lower(__TS__StringTrim(filter.query or "")) -- 438
+	return __TS__ArrayFilter( -- 439
+		resources, -- 439
+		function(____, resource) -- 439
+			if resource.status == "blocked" then -- 439
+				return false -- 440
+			end -- 440
+			local minigame = ____exports.isMinigame(resource) -- 441
+			if filter.section == "featured" and minigame then -- 441
+				return false -- 442
+			end -- 442
+			if filter.section == "minigame" and not minigame then -- 442
+				return false -- 443
+			end -- 443
+			if filter.category ~= nil and __TS__ArrayIndexOf(resource.categories, filter.category) < 0 then -- 443
+				return false -- 444
+			end -- 444
+			if query ~= "" then -- 444
+				local searchText = string.lower(table.concat( -- 446
+					{ -- 446
+						resource.id, -- 447
+						resource.title["zh-Hans"], -- 448
+						resource.title.en, -- 449
+						resource.description["zh-Hans"], -- 450
+						resource.description.en, -- 451
+						table.concat(resource.categories, " ") -- 452
+					}, -- 452
+					"\n" -- 453
+				)) -- 453
+				if (string.find(searchText, query, nil, true) or 0) - 1 < 0 then -- 453
+					return false -- 454
+				end -- 454
+			end -- 454
+			return true -- 456
+		end -- 439
+	) -- 439
+end -- 437
+____exports.paginateResources = function(resources, requestedPage, pageSize) -- 460
+	local safePageSize = math.max( -- 465
+		1, -- 465
+		math.floor(pageSize) -- 465
+	) -- 465
+	local pageCount = math.max( -- 466
+		1, -- 466
+		math.ceil(#resources / safePageSize) -- 466
+	) -- 466
+	local page = math.max( -- 467
+		0, -- 467
+		math.min( -- 467
+			math.floor(requestedPage), -- 467
+			pageCount - 1 -- 467
+		) -- 467
+	) -- 467
+	local start = page * safePageSize -- 468
+	return { -- 469
+		items = __TS__ArraySlice(resources, start, start + safePageSize), -- 470
+		page = page, -- 471
+		pageCount = pageCount, -- 472
+		total = #resources -- 473
+	} -- 473
+end -- 460
+return ____exports -- 460

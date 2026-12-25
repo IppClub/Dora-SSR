@@ -1,5 +1,12 @@
 -- [tsx]: ProjectIndex.tsx
 local ____lualib = require("lualib_bundle") -- 1
+local __TS__ArraySlice = ____lualib.__TS__ArraySlice -- 1
+local __TS__ArrayIndexOf = ____lualib.__TS__ArrayIndexOf -- 1
+local __TS__ArrayFilter = ____lualib.__TS__ArrayFilter -- 1
+local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
+local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
+local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
+local __TS__ArrayForEach = ____lualib.__TS__ArrayForEach -- 1
 local __TS__ArrayFindIndex = ____lualib.__TS__ArrayFindIndex -- 1
 local ____exports = {} -- 1
 local ____Theme = require("Dev.Mobile.Theme") -- 1
@@ -26,7 +33,6 @@ local selectGamepadNode = ____Gamepad.selectGamepadNode -- 7
 local ____FeedModel = require("Dev.Mobile.FeedModel") -- 8
 local groupFeedProjects = ____FeedModel.groupFeedProjects -- 8
 local fontName = goTheme.font -- 10
-local headerHeight = 72 -- 11
 local railWidth = 48 -- 12
 local groupHeight = 36 -- 13
 local rowHeight = 48 -- 14
@@ -78,553 +84,829 @@ local function roundedVerts(x, y, width, height, radius) -- 38
 	return verts -- 53
 end -- 38
 function ____exports.ProjectIndex(props) -- 56
-	local function onCreate() -- 74
-		local root = Node() -- 75
-		root.tag = "mobile-project-index" -- 76
-		root.anchor = Vec2.zero -- 77
-		root.size = Size(props.width, props.height) -- 78
-		root.renderGroup = true -- 79
-		root.renderOrder = 15000 -- 80
-		root.touchEnabled = true -- 81
-		root.swallowTouches = true -- 82
-		local discover = props.kind == "discover" -- 83
-		local canRefresh = discover and props.onRefresh ~= nil -- 84
-		local footerHeight = canRefresh and 64 or 36 -- 85
-		addLabel( -- 86
-			root, -- 86
-			((discover and (props.zh and "发现作品" or "DISCOVER") or (props.zh and "本地作品" or "LOCAL")) .. " · ") .. tostring(#props.entries), -- 86
-			18, -- 86
-			goTheme.text, -- 86
-			16, -- 87
-			props.height - 34 -- 87
-		) -- 87
-		local back = Node() -- 88
-		back.tag = "mobile-project-index-back" -- 88
-		back.anchor = Vec2.zero -- 88
-		back.position = Vec2(props.width - 96, props.height - 62) -- 89
-		back.size = Size(80, 44) -- 89
-		back.touchEnabled = true -- 89
-		back.swallowTouches = true -- 89
-		local backIcon = toNode(GoIcon({name = "next", x = 68, y = 13, size = 18})) -- 90
-		if backIcon then -- 90
-			back:addChild(backIcon) -- 91
-		end -- 91
-		pressFeedback(back) -- 92
-		back:onTapped(props.onClose) -- 93
-		back:addTo(root) -- 93
-		addLabel( -- 94
-			back, -- 94
-			props.zh and "返回" or "Back", -- 94
-			14, -- 94
-			goTheme.brand, -- 94
-			60, -- 94
-			22, -- 94
-			Vec2(1, 0.5) -- 94
-		) -- 94
-		local groups = groupFeedProjects(props.entries, props.sortCache) -- 96
-		local listX = railWidth + 8 -- 97
-		local listWidth = math.max(40, props.width - listX - 14) -- 98
-		local listHeight = math.max(40, props.height - headerHeight - footerHeight) -- 99
-		local scroll = ScrollArea({ -- 100
-			width = listWidth, -- 100
-			height = listHeight, -- 100
-			paddingX = 0, -- 100
-			paddingY = 28, -- 100
-			scrollBar = false -- 100
-		}) -- 100
-		scroll.tag = "mobile-project-index-scroll" -- 101
-		scroll.position = Vec2(listX + listWidth / 2, footerHeight + listHeight / 2) -- 101
-		scroll:addTo(root) -- 101
-		local flat = {} -- 102
-		local groupOffsets = {} -- 103
-		local groupFirstRows = {} -- 104
-		local function isCurrent(entry) -- 105
-			local ____temp_4 = entry == props.current -- 105
-			if not ____temp_4 then -- 105
-				local ____temp_3 = entry.fileName ~= nil -- 106
-				if ____temp_3 then -- 106
-					local ____entry_fileName_2 = entry.fileName -- 106
-					local ____opt_0 = props.current -- 106
-					____temp_3 = ____entry_fileName_2 == (____opt_0 and ____opt_0.fileName) -- 106
-				end -- 106
-				____temp_4 = ____temp_3 -- 105
-			end -- 105
-			local ____temp_4_9 = ____temp_4 -- 105
-			if not ____temp_4_9 then -- 105
-				local ____temp_8 = entry.workDir ~= nil -- 107
-				if ____temp_8 then -- 107
-					local ____entry_workDir_7 = entry.workDir -- 107
-					local ____opt_5 = props.current -- 107
-					____temp_8 = ____entry_workDir_7 == (____opt_5 and ____opt_5.workDir) -- 107
-				end -- 107
-				____temp_4_9 = ____temp_8 -- 105
-			end -- 105
-			return ____temp_4_9 -- 105
-		end -- 105
-		local total = 0 -- 108
-		do -- 108
-			local groupIndex = 0 -- 109
-			while groupIndex < #groups do -- 109
-				local group = groups[groupIndex + 1] -- 110
-				groupOffsets[#groupOffsets + 1] = total -- 111
-				groupFirstRows[#groupFirstRows + 1] = #flat -- 112
-				local heading = Node() -- 113
-				heading.tag = "mobile-project-index-group-" .. group.key -- 113
-				heading.anchor = Vec2(0, 1) -- 114
-				heading.position = Vec2(0, listHeight - total) -- 114
-				heading.size = Size(listWidth, groupHeight) -- 115
-				heading:addTo(scroll.view) -- 115
-				local groupTitle = group.key == "#" and (props.zh and "其它" or "Other") or group.key -- 116
-				local headingBg = DrawNode() -- 117
-				headingBg:drawSegment( -- 118
-					Vec2(38, 18), -- 118
-					Vec2(listWidth - 4, 18), -- 118
-					0.5, -- 118
-					Color(goTheme.border) -- 118
-				) -- 118
-				headingBg:addTo(heading) -- 119
-				addLabel( -- 120
-					heading, -- 120
-					groupTitle, -- 120
-					12, -- 120
-					goTheme.brand, -- 120
-					8, -- 120
-					18 -- 120
-				) -- 120
-				total = total + groupHeight -- 121
-				for ____, entry in ipairs(group.entries) do -- 122
-					flat[#flat + 1] = {entry = entry, groupIndex = groupIndex, centerFromTop = total + rowHeight / 2} -- 123
-					total = total + rowHeight -- 124
-				end -- 124
-				groupIndex = groupIndex + 1 -- 109
-			end -- 109
-		end -- 109
-		local function rowTag(index) -- 127
-			return "mobile-project-index-entry-" .. tostring(index) -- 127
-		end -- 127
-		local titleLimit = math.max( -- 128
-			8, -- 128
-			math.floor((listWidth - 54) / 9) -- 128
-		) -- 128
-		local function mountRow(index, offset) -- 129
-			local ____flat_index_10 = flat[index + 1] -- 130
-			local entry = ____flat_index_10.entry -- 130
-			local centerFromTop = ____flat_index_10.centerFromTop -- 130
-			local top = listHeight + offset - centerFromTop + rowHeight / 2 -- 131
-			local row = Node() -- 132
-			row.tag = rowTag(index) -- 132
-			row.anchor = Vec2(0, 1) -- 132
-			row.position = Vec2(0, top) -- 133
-			row.size = Size(listWidth, rowHeight) -- 133
-			row.visible = top >= 0 and top - rowHeight <= listHeight -- 134
-			pressFeedback(row) -- 135
-			row.touchEnabled = true -- 135
-			row.swallowTouches = true -- 135
-			row:onTapped(function() return props:onSelect(entry) end) -- 136
-			row:addTo(scroll.view) -- 136
-			local selected = isCurrent(entry) -- 137
-			local rowBg = DrawNode() -- 138
-			rowBg:drawSegment( -- 139
-				Vec2(8, 1), -- 139
-				Vec2(listWidth - 8, 1), -- 139
-				0.5, -- 139
-				Color(goTheme.border) -- 139
-			) -- 139
-			if selected then -- 139
-				rowBg:drawSegment( -- 140
-					Vec2(5, 13), -- 140
-					Vec2(5, rowHeight - 13), -- 140
-					1.5, -- 140
-					Color(goTheme.brand) -- 140
-				) -- 140
-			end -- 140
-			rowBg:addTo(row) -- 141
+	local function onCreate() -- 82
+		local root = Node() -- 83
+		root.tag = "mobile-project-index" -- 84
+		root.anchor = Vec2.zero -- 85
+		root.size = Size(props.width, props.height) -- 86
+		root.renderGroup = true -- 87
+		root.renderOrder = 15000 -- 88
+		root.touchEnabled = true -- 89
+		root.swallowTouches = true -- 90
+		local discover = props.kind == "discover" -- 91
+		local canRefresh = discover and props.onRefresh ~= nil -- 92
+		local tags = props.tags or ({}) -- 93
+		local showTags = #tags > 1 -- 94
+		local headerHeight = showTags and props.width < 390 and 110 or 72 -- 95
+		local function openFilter() -- 96
+			return props:onEdit( -- 96
+				__TS__ArraySlice(props.selected), -- 96
+				0, -- 96
+				"mobile-filter-0" -- 96
+			) -- 96
+		end -- 96
+		local function chip(id, title, x, y, width, active, tap) -- 97
+			local button = Node() -- 98
+			button.tag = id -- 99
+			button.anchor = Vec2.zero -- 100
+			button.position = Vec2(x, y - 21) -- 101
+			button.size = Size(width, 42) -- 102
+			button.touchEnabled = true -- 103
+			button.swallowTouches = true -- 104
+			pressFeedback(button) -- 105
+			button:onTapped(tap) -- 106
+			button:addTo(root) -- 107
+			local border = DrawNode() -- 108
+			border.renderOrder = 15001 -- 109
+			border:drawPolygon( -- 110
+				roundedVerts( -- 110
+					1, -- 110
+					2, -- 110
+					width - 2, -- 110
+					38, -- 110
+					12 -- 110
+				), -- 110
+				Color(0), -- 110
+				active and 2 or 1, -- 110
+				Color(active and goTheme.brand or goTheme.border) -- 110
+			) -- 110
+			border:addTo(button) -- 111
+			local label = addLabel( -- 112
+				button, -- 112
+				title, -- 112
+				13, -- 112
+				active and goTheme.brand or goTheme.text, -- 112
+				width / 2, -- 112
+				21, -- 112
+				Vec2(0.5, 0.5) -- 112
+			) -- 112
+			local length = (utf8.len(title)) or 0 -- 113
+			do -- 113
+				local limit = length -- 114
+				while limit > 3 and label.width > width - 14 do -- 114
+					label.text = ellipsize(title, limit - 1) -- 114
+					limit = limit - 1 -- 114
+				end -- 114
+			end -- 114
+		end -- 97
+		local draft = props.draft -- 116
+		if showTags and draft then -- 116
+			local zh = props.zh -- 118
+			local cols = math.max( -- 119
+				1, -- 119
+				math.floor((props.width - 24) / 145) -- 119
+			) -- 119
+			local rows = math.max( -- 120
+				1, -- 120
+				math.floor((props.height - 164) / 48) -- 120
+			) -- 120
+			local perPage = cols * rows -- 121
+			local selectedOnly = props.page < 0 -- 123
+			local visible = selectedOnly and draft or tags -- 124
+			local last = math.ceil(#visible / perPage) - 1 -- 125
+			local page = math.min(selectedOnly and -props.page - 1 or props.page, last) -- 126
+			local function pageKey(value) -- 127
+				return selectedOnly and -value - 1 or value -- 127
+			end -- 127
+			local pageTags = __TS__ArraySlice(visible, page * perPage, (page + 1) * perPage) -- 128
+			local width = (props.width - 24) / cols -- 129
+			local function change(step) -- 130
+				return props:onEdit( -- 130
+					draft, -- 130
+					pageKey((page + last + 1 + step) % (last + 1)), -- 130
+					"mobile-filter-0" -- 130
+				) -- 130
+			end -- 130
+			local function cancel() -- 131
+				return props:onEdit(nil, 0, "") -- 131
+			end -- 131
+			local function apply() -- 132
+				return props:onApply(draft) -- 132
+			end -- 132
+			local function reset() -- 133
+				return props:onEdit({tags[1]}, 0, "mobile-filter-0") -- 133
+			end -- 133
+			local labels = { -- 134
+				["mobile-feed"] = zh and "全部发现作品" or "All games", -- 135
+				["ktr-2026"] = zh and "KTR 掌机赛道" or "KTR 2026", -- 136
+				["minigame-2026"] = zh and "2026 社区小游戏" or "Minigames 2026", -- 137
+				gamepad = zh and "手柄" or "Gamepad", -- 138
+				touch = zh and "触屏" or "Touch" -- 139
+			} -- 139
+			addLabel( -- 141
+				root, -- 141
+				zh and ((("已选 " .. tostring(#draft)) .. " · 匹配 ") .. tostring(props.matches)) .. " 款" or ((tostring(#draft) .. " selected · ") .. tostring(props.matches)) .. " games", -- 141
+				17, -- 141
+				goTheme.text, -- 141
+				16, -- 141
+				props.height - 24 -- 141
+			) -- 141
 			addLabel( -- 142
-				row, -- 142
-				ellipsize(entry.title, titleLimit), -- 142
-				14, -- 142
-				selected and goTheme.brand or goTheme.text, -- 143
-				16, -- 143
-				rowHeight / 2 -- 143
-			) -- 143
-			return row -- 144
-		end -- 129
-		local function firstRowAtOrAfter(y) -- 146
-			local first = 0 -- 147
-			local last = #flat -- 148
-			while first < last do -- 148
-				local middle = math.floor((first + last) / 2) -- 150
-				if flat[middle + 1].centerFromTop < y then -- 150
-					first = middle + 1 -- 151
-				else -- 151
-					last = middle -- 152
-				end -- 152
-			end -- 152
-			return first -- 154
-		end -- 146
-		local mountedRows = {} -- 156
-		local mountedFirst = 0 -- 157
-		local mountedEnd = 0 -- 158
-		local function updateRows(offset) -- 159
-			local first = firstRowAtOrAfter(offset - rowBuffer) -- 160
-			local ____end = firstRowAtOrAfter(offset + listHeight + rowBuffer) -- 161
-			if first == mountedFirst and ____end == mountedEnd then -- 161
-				return -- 162
-			end -- 162
-			do -- 162
-				local i = mountedFirst -- 163
-				while i < mountedEnd do -- 163
-					do -- 163
-						if i >= first and i < ____end then -- 163
-							goto __continue29 -- 164
-						end -- 164
-						local ____opt_11 = mountedRows[i] -- 164
-						if ____opt_11 ~= nil then -- 164
-							____opt_11:removeFromParent(true) -- 165
-						end -- 165
-						mountedRows[i] = nil -- 166
-					end -- 166
-					::__continue29:: -- 166
-					i = i + 1 -- 163
-				end -- 163
-			end -- 163
-			do -- 163
-				local i = first -- 168
-				while i < ____end do -- 168
-					if i < mountedFirst or i >= mountedEnd then -- 168
-						mountedRows[i] = mountRow(i, offset) -- 169
-					end -- 169
-					i = i + 1 -- 168
-				end -- 168
-			end -- 168
-			mountedFirst = first -- 171
-			mountedEnd = ____end -- 172
-		end -- 159
-		if #groups == 0 then -- 159
-			addLabel( -- 175
-				scroll.view, -- 175
-				discover and (props.discoverEmptyTitle or (props.zh and "暂无发现作品" or "No discovered games yet")) or (props.zh and "还没有本地作品" or "No local games yet"), -- 175
-				14, -- 175
-				goTheme.muted, -- 175
-				listWidth / 2, -- 176
-				listHeight / 2, -- 176
-				Vec2(0.5, 0.5) -- 176
-			) -- 176
-		end -- 176
-		scroll:resetSize(listWidth, listHeight, listWidth, total) -- 178
-		local function maxOffset() -- 179
-			return math.max(0, total - listHeight) -- 179
-		end -- 179
-		local function scrollToOffset(offset) -- 180
-			scroll:unschedule() -- 181
-			scroll:scrollTo(Vec2( -- 182
-				0, -- 182
-				math.max( -- 182
-					0, -- 182
-					math.min( -- 182
-						maxOffset(), -- 182
-						offset -- 182
-					) -- 182
-				) -- 182
-			)) -- 182
-		end -- 180
-		local selectedIndex = math.max( -- 184
-			0, -- 184
-			__TS__ArrayFindIndex( -- 184
-				flat, -- 184
-				function(____, item) return isCurrent(item.entry) end -- 184
-			) -- 184
-		) -- 184
-		local popup = Node() -- 186
-		popup.visible = false -- 186
-		popup.position = Vec2(railWidth + 48, props.height / 2) -- 186
-		popup:addTo(root) -- 186
-		local popupShape = DrawNode() -- 187
-		popupShape:drawPolygon( -- 188
-			roundedVerts( -- 188
-				-28, -- 188
-				-28, -- 188
-				56, -- 188
-				56, -- 188
-				16 -- 188
-			), -- 188
-			Color(goTheme.panel), -- 188
-			goTheme.borderWidth / 2, -- 188
-			Color(goTheme.border) -- 188
-		) -- 188
-		popupShape:addTo(popup) -- 188
-		local popupLabel = addLabel( -- 189
-			popup, -- 189
-			"", -- 189
-			18, -- 189
-			goTheme.brand, -- 189
-			0, -- 189
-			0, -- 189
-			Vec2(0.5, 0.5) -- 189
-		) -- 189
-		popupLabel.tag = "mobile-project-index-popup-label" -- 190
-		local rail = Node() -- 191
-		rail.tag = "mobile-project-index-rail" -- 191
-		rail.anchor = Vec2.zero -- 191
-		rail.position = Vec2(0, footerHeight) -- 192
-		rail.size = Size(railWidth, listHeight) -- 192
-		rail.touchEnabled = #groups > 0 -- 193
-		rail.swallowTouches = true -- 193
-		rail:addTo(root) -- 193
-		local railLabels = {} -- 194
-		do -- 194
-			local i = 0 -- 195
-			while i < #groups do -- 195
-				local y = listHeight - (i + 0.5) * listHeight / #groups -- 196
-				railLabels[#railLabels + 1] = addLabel( -- 197
-					rail, -- 197
-					groups[i + 1].key, -- 197
-					#groups > 20 and 9 or 11, -- 197
-					goTheme.muted, -- 197
-					railWidth / 2, -- 197
-					y, -- 197
-					Vec2(0.5, 0.5) -- 197
-				) -- 197
-				i = i + 1 -- 195
-			end -- 195
-		end -- 195
-		local ____opt_13 = flat[selectedIndex + 1] -- 195
-		local activeGroup = ____opt_13 and ____opt_13.groupIndex or 0 -- 199
-		local function selectGroup(groupIndex, showPopup) -- 200
-			if #groups == 0 then -- 200
-				return -- 201
-			end -- 201
-			activeGroup = math.max( -- 202
-				0, -- 202
-				math.min(#groups - 1, groupIndex) -- 202
-			) -- 202
-			do -- 202
-				local i = 0 -- 203
-				while i < #railLabels do -- 203
-					railLabels[i + 1].color3 = Color3(i == activeGroup and goTheme.brand or goTheme.muted) -- 203
-					i = i + 1 -- 203
-				end -- 203
-			end -- 203
-			popupLabel.text = groups[activeGroup + 1].key == "#" and (props.zh and "其它" or "Other") or groups[activeGroup + 1].key -- 204
-			popup.visible = showPopup -- 205
-		end -- 200
-		selectGroup(activeGroup, false) -- 207
-		scroll:slot( -- 208
-			"Scrolled", -- 208
-			function() -- 208
-				local offset = scroll.offset.y -- 209
-				updateRows(offset) -- 210
-				local selected = flat[selectedIndex + 1] -- 211
-				if selected == nil or selected.centerFromTop >= offset and selected.centerFromTop <= offset + listHeight then -- 211
-					return -- 212
-				end -- 212
-				local nearest = selected.centerFromTop < offset and firstRowAtOrAfter(offset) or firstRowAtOrAfter(offset + listHeight) - 1 -- 213
-				selectedIndex = math.max( -- 216
-					0, -- 216
-					math.min(#flat - 1, nearest) -- 216
-				) -- 216
-				selectGroup(flat[selectedIndex + 1].groupIndex, popup.visible) -- 217
-				selectGamepadNode( -- 218
-					root, -- 218
-					rowTag(selectedIndex) -- 218
-				) -- 218
-			end -- 208
-		) -- 208
-		if flat[selectedIndex + 1] ~= nil then -- 208
-			scrollToOffset(flat[selectedIndex + 1].centerFromTop - listHeight / 2) -- 220
+				root, -- 142
+				zh and "至少选一项，作品须符合全部所选标签" or "Pick at least one. All must match.", -- 142
+				12, -- 142
+				goTheme.muted, -- 142
+				16, -- 142
+				props.height - 50 -- 142
+			) -- 142
+			if #tags > perPage then -- 142
+				chip( -- 143
+					"mobile-filter-selected", -- 143
+					selectedOnly and (zh and "看全部" or "All tags") or (zh and "看已选" or "Selected"), -- 143
+					props.width - 110, -- 144
+					props.height - 23, -- 144
+					98, -- 144
+					selectedOnly, -- 144
+					function() return props:onEdit(draft, selectedOnly and 0 or -1, "mobile-filter-0") end -- 144
+				) -- 144
+			end -- 144
+			__TS__ArrayForEach( -- 145
+				pageTags, -- 145
+				function(____, tag, i) -- 145
+					local active = __TS__ArrayIndexOf(draft, tag) >= 0 -- 146
+					local id = "mobile-filter-" .. tostring(i) -- 147
+					chip( -- 148
+						id, -- 148
+						(active and "✓ " or "") .. (labels[tag] or tag), -- 148
+						12 + i % cols * width, -- 148
+						props.height - 86 - math.floor(i / cols) * 48, -- 149
+						width - 6, -- 149
+						active, -- 149
+						function() -- 149
+							if active and #draft == 1 then -- 149
+								return -- 150
+							end -- 150
+							local ____temp_2 -- 151
+							if tag == "mobile-feed" then -- 151
+								____temp_2 = {tag} -- 151
+							else -- 151
+								local ____active_1 -- 151
+								if active then -- 151
+									____active_1 = __TS__ArrayFilter( -- 151
+										draft, -- 151
+										function(____, value) return value ~= tag end -- 151
+									) -- 151
+								else -- 151
+									local ____array_0 = __TS__SparseArrayNew(table.unpack(__TS__ArrayFilter( -- 151
+										draft, -- 152
+										function(____, value) return value ~= "mobile-feed" end -- 152
+									))) -- 152
+									__TS__SparseArrayPush(____array_0, tag) -- 152
+									____active_1 = {__TS__SparseArraySpread(____array_0)} -- 152
+								end -- 152
+								____temp_2 = ____active_1 -- 151
+							end -- 151
+							local next = ____temp_2 -- 151
+							props:onEdit( -- 153
+								next, -- 153
+								pageKey(page), -- 153
+								selectedOnly and "mobile-filter-0" or id -- 153
+							) -- 153
+						end -- 149
+					) -- 149
+				end -- 145
+			) -- 145
+			if last > 0 then -- 145
+				chip( -- 157
+					"mobile-filter-prev", -- 157
+					"‹ LB", -- 157
+					12, -- 157
+					78, -- 157
+					72, -- 157
+					false, -- 157
+					function() return change(-1) end -- 157
+				) -- 157
+				addLabel( -- 158
+					root, -- 158
+					(tostring(page + 1) .. " / ") .. tostring(last + 1), -- 158
+					14, -- 158
+					goTheme.text, -- 158
+					props.width / 2, -- 158
+					78, -- 158
+					Vec2(0.5, 0.5) -- 158
+				) -- 158
+				chip( -- 159
+					"mobile-filter-next", -- 159
+					"RB ›", -- 159
+					props.width - 84, -- 159
+					78, -- 159
+					72, -- 159
+					false, -- 159
+					function() return change(1) end -- 159
+				) -- 159
+			end -- 159
+			local w = (props.width - 24) / 3 -- 161
+			chip( -- 162
+				"mobile-filter-cancel", -- 162
+				zh and "取消" or "Cancel", -- 162
+				12, -- 162
+				30, -- 162
+				w - 5, -- 162
+				false, -- 162
+				cancel -- 162
+			) -- 162
+			chip( -- 163
+				"mobile-filter-reset", -- 163
+				zh and "重置" or "Reset", -- 163
+				12 + w, -- 163
+				30, -- 163
+				w - 5, -- 163
+				false, -- 163
+				reset -- 163
+			) -- 163
+			chip( -- 164
+				"mobile-filter-apply", -- 164
+				zh and "应用" or "Apply", -- 164
+				12 + 2 * w, -- 164
+				30, -- 164
+				w - 5, -- 164
+				true, -- 164
+				apply -- 164
+			) -- 164
+			root:schedule(function() -- 165
+				attachGamepad( -- 166
+					root, -- 166
+					{ -- 166
+						initialTag = props.focus, -- 166
+						onBack = cancel, -- 166
+						onButton = function(button) -- 166
+							if button == "start" then -- 166
+								apply() -- 167
+							elseif button == "leftshoulder" or button == "rightshoulder" then -- 167
+								change(button == "leftshoulder" and -1 or 1) -- 168
+							else -- 168
+								return false -- 169
+							end -- 169
+							return true -- 170
+						end -- 166
+					} -- 166
+				) -- 166
+				return true -- 172
+			end) -- 165
+			return root -- 174
+		end -- 174
+		if showTags then -- 174
+			chip( -- 176
+				"mobile-filter", -- 176
+				(props.zh and "筛选" or "Filter") .. (" · " .. tostring(#props.selected)) .. "  Y", -- 176
+				headerHeight > 72 and 14 or props.width - 220, -- 177
+				props.height - (headerHeight > 72 and 80 or 36), -- 177
+				120, -- 177
+				true, -- 177
+				openFilter -- 177
+			) -- 177
+		end -- 177
+		local footerHeight = canRefresh and 64 or 36 -- 178
+		addLabel( -- 179
+			root, -- 179
+			((discover and (props.zh and "发现作品" or "DISCOVER") or (props.zh and "本地作品" or "LOCAL")) .. " · ") .. tostring(#props.entries), -- 179
+			18, -- 179
+			goTheme.text, -- 179
+			16, -- 180
+			props.height - 34 -- 180
+		) -- 180
+		local back = Node() -- 181
+		back.tag = "mobile-project-index-back" -- 181
+		back.anchor = Vec2.zero -- 181
+		back.position = Vec2(props.width - 96, props.height - 62) -- 182
+		back.size = Size(80, 44) -- 182
+		back.touchEnabled = true -- 182
+		back.swallowTouches = true -- 182
+		local backIcon = toNode(GoIcon({name = "next", x = 68, y = 13, size = 18})) -- 183
+		if backIcon then -- 183
+			back:addChild(backIcon) -- 184
+		end -- 184
+		pressFeedback(back) -- 185
+		back:onTapped(props.onClose) -- 186
+		back:addTo(root) -- 186
+		addLabel( -- 187
+			back, -- 187
+			props.zh and "返回" or "Back", -- 187
+			14, -- 187
+			goTheme.brand, -- 187
+			60, -- 187
+			22, -- 187
+			Vec2(1, 0.5) -- 187
+		) -- 187
+		local groups = groupFeedProjects(props.entries, props.sortCache) -- 189
+		local listX = railWidth + 8 -- 190
+		local listWidth = math.max(40, props.width - listX - 14) -- 191
+		local listHeight = math.max(40, props.height - headerHeight - footerHeight) -- 192
+		local scroll = ScrollArea({ -- 193
+			width = listWidth, -- 193
+			height = listHeight, -- 193
+			paddingX = 0, -- 193
+			paddingY = 28, -- 193
+			scrollBar = false -- 193
+		}) -- 193
+		scroll.tag = "mobile-project-index-scroll" -- 194
+		scroll.position = Vec2(listX + listWidth / 2, footerHeight + listHeight / 2) -- 194
+		scroll:addTo(root) -- 194
+		local flat = {} -- 195
+		local groupOffsets = {} -- 196
+		local groupFirstRows = {} -- 197
+		local function isCurrent(entry) -- 198
+			local ____temp_7 = entry == props.current -- 198
+			if not ____temp_7 then -- 198
+				local ____temp_6 = entry.fileName ~= nil -- 199
+				if ____temp_6 then -- 199
+					local ____entry_fileName_5 = entry.fileName -- 199
+					local ____opt_3 = props.current -- 199
+					____temp_6 = ____entry_fileName_5 == (____opt_3 and ____opt_3.fileName) -- 199
+				end -- 199
+				____temp_7 = ____temp_6 -- 198
+			end -- 198
+			local ____temp_7_12 = ____temp_7 -- 198
+			if not ____temp_7_12 then -- 198
+				local ____temp_11 = entry.workDir ~= nil -- 200
+				if ____temp_11 then -- 200
+					local ____entry_workDir_10 = entry.workDir -- 200
+					local ____opt_8 = props.current -- 200
+					____temp_11 = ____entry_workDir_10 == (____opt_8 and ____opt_8.workDir) -- 200
+				end -- 200
+				____temp_7_12 = ____temp_11 -- 198
+			end -- 198
+			return ____temp_7_12 -- 198
+		end -- 198
+		local total = 0 -- 201
+		do -- 201
+			local groupIndex = 0 -- 202
+			while groupIndex < #groups do -- 202
+				local group = groups[groupIndex + 1] -- 203
+				groupOffsets[#groupOffsets + 1] = total -- 204
+				groupFirstRows[#groupFirstRows + 1] = #flat -- 205
+				local heading = Node() -- 206
+				heading.tag = "mobile-project-index-group-" .. group.key -- 206
+				heading.anchor = Vec2(0, 1) -- 207
+				heading.position = Vec2(0, listHeight - total) -- 207
+				heading.size = Size(listWidth, groupHeight) -- 208
+				heading:addTo(scroll.view) -- 208
+				local groupTitle = group.key == "#" and (props.zh and "其它" or "Other") or group.key -- 209
+				local headingBg = DrawNode() -- 210
+				headingBg:drawSegment( -- 211
+					Vec2(38, 18), -- 211
+					Vec2(listWidth - 4, 18), -- 211
+					0.5, -- 211
+					Color(goTheme.border) -- 211
+				) -- 211
+				headingBg:addTo(heading) -- 212
+				addLabel( -- 213
+					heading, -- 213
+					groupTitle, -- 213
+					12, -- 213
+					goTheme.brand, -- 213
+					8, -- 213
+					18 -- 213
+				) -- 213
+				total = total + groupHeight -- 214
+				for ____, entry in ipairs(group.entries) do -- 215
+					flat[#flat + 1] = {entry = entry, groupIndex = groupIndex, centerFromTop = total + rowHeight / 2} -- 216
+					total = total + rowHeight -- 217
+				end -- 217
+				groupIndex = groupIndex + 1 -- 202
+			end -- 202
+		end -- 202
+		local function rowTag(index) -- 220
+			return "mobile-project-index-entry-" .. tostring(index) -- 220
 		end -- 220
-		local function jumpToGroup(worldLocation) -- 221
-			if #groups == 0 then -- 221
-				return -- 222
-			end -- 222
-			local point = rail:convertToNodeSpace(worldLocation) -- 223
-			if point.x < 0 or point.x > railWidth or point.y < 0 or point.y > listHeight then -- 223
-				popup.visible = false -- 225
-				return -- 226
-			end -- 226
-			popup.y = footerHeight + math.max( -- 228
-				32, -- 228
-				math.min(listHeight - 32, point.y) -- 228
-			) -- 228
-			local groupIndex = math.min( -- 229
-				#groups - 1, -- 229
-				math.floor((listHeight - point.y) / listHeight * #groups) -- 229
-			) -- 229
-			selectedIndex = groupFirstRows[groupIndex + 1] -- 230
-			selectGroup(groupIndex, true) -- 231
-			scrollToOffset(groupOffsets[groupIndex + 1]) -- 232
-			selectGamepadNode( -- 233
-				root, -- 233
-				rowTag(selectedIndex) -- 233
-			) -- 233
-		end -- 221
-		rail:onTapBegan(function(touch) return jumpToGroup(touch.worldLocation) end) -- 235
-		rail:onTapMoved(function(touch) -- 237
-			if popup.visible then -- 237
-				jumpToGroup(touch.worldLocation) -- 237
+		local titleLimit = math.max( -- 221
+			6, -- 221
+			math.floor((listWidth - (discover and 108 or 54)) / 10) -- 221
+		) -- 221
+		local function mountRow(index, offset) -- 222
+			local ____flat_index_13 = flat[index + 1] -- 223
+			local entry = ____flat_index_13.entry -- 223
+			local centerFromTop = ____flat_index_13.centerFromTop -- 223
+			local top = listHeight + offset - centerFromTop + rowHeight / 2 -- 224
+			local row = Node() -- 225
+			row.tag = rowTag(index) -- 225
+			row.anchor = Vec2(0, 1) -- 225
+			row.position = Vec2(0, top) -- 226
+			row.size = Size(listWidth, rowHeight) -- 226
+			row.visible = top >= 0 and top - rowHeight <= listHeight -- 227
+			pressFeedback(row) -- 228
+			row.touchEnabled = true -- 228
+			row.swallowTouches = true -- 228
+			row:onTapped(function() return props:onSelect(entry) end) -- 229
+			row:addTo(scroll.view) -- 229
+			local selected = isCurrent(entry) -- 230
+			local rowBg = DrawNode() -- 231
+			rowBg:drawSegment( -- 232
+				Vec2(8, 1), -- 232
+				Vec2(listWidth - 8, 1), -- 232
+				0.5, -- 232
+				Color(goTheme.border) -- 232
+			) -- 232
+			if selected then -- 232
+				rowBg:drawSegment( -- 233
+					Vec2(5, 13), -- 233
+					Vec2(5, rowHeight - 13), -- 233
+					1.5, -- 233
+					Color(goTheme.brand) -- 233
+				) -- 233
+			end -- 233
+			rowBg:addTo(row) -- 234
+			addLabel( -- 235
+				row, -- 235
+				ellipsize(entry.title, titleLimit), -- 235
+				14, -- 235
+				selected and goTheme.brand or goTheme.text, -- 236
+				16, -- 236
+				rowHeight / 2 -- 236
+			) -- 236
+			if discover and entry.installed then -- 236
+				addLabel( -- 237
+					row, -- 237
+					props.zh and "已下载" or "Ready", -- 237
+					11, -- 237
+					goTheme.brand, -- 237
+					listWidth - 8, -- 237
+					rowHeight / 2, -- 237
+					Vec2(1, 0.5) -- 237
+				) -- 237
 			end -- 237
-		end) -- 237
-		rail:onTapEnded(function() -- 238
-			popup.visible = false -- 238
-		end) -- 238
-		root:onAppEvent(function(event) -- 239
-			if event == "WindowFocusLost" or event == "WindowHidden" or event == "WillEnterBackground" or event == "DidEnterBackground" then -- 239
-				popup.visible = false -- 241
-			end -- 241
-		end) -- 239
-		local hint = props.zh and "拖动左侧刻度快速定位" or "Drag the index to jump" -- 244
-		if canRefresh then -- 244
-			local refresh = Node() -- 246
-			refresh.tag = "mobile-project-index-refresh" -- 246
-			refresh.anchor = Vec2.zero -- 247
-			refresh.position = Vec2(16, 10) -- 247
-			refresh.size = Size(76, 44) -- 247
-			refresh.touchEnabled = not props.refreshing -- 248
-			refresh.swallowTouches = true -- 248
-			pressFeedback(refresh) -- 249
-			refresh:onTapped(function() -- 249
-				if not props.refreshing then -- 249
-					local ____this_16 -- 249
-					____this_16 = props -- 249
-					local ____opt_15 = ____this_16.onRefresh -- 249
-					if ____opt_15 ~= nil then -- 249
-						____opt_15(____this_16) -- 249
-					end -- 249
-				end -- 249
-			end) -- 249
-			refresh:addTo(root) -- 249
-			local border = DrawNode() -- 250
-			border.renderOrder = 15001 -- 250
-			border:drawPolygon( -- 251
-				roundedVerts( -- 251
-					0, -- 251
-					6, -- 251
-					76, -- 251
-					32, -- 251
-					16 -- 251
-				), -- 251
-				Color(0), -- 251
-				goTheme.borderWidth / 2, -- 251
-				Color(goTheme.border) -- 251
-			) -- 251
-			border:addTo(refresh) -- 251
-			addLabel( -- 252
-				refresh, -- 252
-				props.refreshing and (props.zh and "刷新中…" or "Syncing…") or (props.zh and "刷新" or "Refresh"), -- 252
-				12, -- 252
-				props.refreshing and goTheme.muted or goTheme.brand, -- 253
-				38, -- 253
-				22, -- 253
-				Vec2(0.5, 0.5) -- 253
-			) -- 253
-			local status = addLabel( -- 254
-				root, -- 254
-				"", -- 254
-				11, -- 254
-				goTheme.muted, -- 254
-				104, -- 254
-				32 -- 254
-			) -- 254
-			status.tag = "mobile-project-index-refresh-status" -- 255
-			local function update(message) -- 256
-				status.text = ellipsize( -- 256
-					(string.gsub(message ~= "" and message or hint, "[\r\n]+", " ")), -- 256
-					math.max( -- 256
-						4, -- 256
-						math.floor((props.width - 120) / 11) -- 256
-					) -- 256
-				) -- 256
+			return row -- 238
+		end -- 222
+		local function firstRowAtOrAfter(y) -- 240
+			local first = 0 -- 241
+			local last = #flat -- 242
+			while first < last do -- 242
+				local middle = math.floor((first + last) / 2) -- 244
+				if flat[middle + 1].centerFromTop < y then -- 244
+					first = middle + 1 -- 245
+				else -- 245
+					last = middle -- 246
+				end -- 246
+			end -- 246
+			return first -- 248
+		end -- 240
+		local mountedRows = {} -- 250
+		local mountedFirst = 0 -- 251
+		local mountedEnd = 0 -- 252
+		local function updateRows(offset) -- 253
+			local first = firstRowAtOrAfter(offset - rowBuffer) -- 254
+			local ____end = firstRowAtOrAfter(offset + listHeight + rowBuffer) -- 255
+			if first == mountedFirst and ____end == mountedEnd then -- 255
+				return -- 256
 			end -- 256
-			update(props.refreshStatus or "") -- 257
-			local ____this_18 -- 257
-			____this_18 = props -- 257
-			local ____opt_17 = ____this_18.onStatusReady -- 257
-			if ____opt_17 ~= nil then -- 257
-				____opt_17(____this_18, update) -- 257
+			do -- 256
+				local i = mountedFirst -- 257
+				while i < mountedEnd do -- 257
+					do -- 257
+						if i >= first and i < ____end then -- 257
+							goto __continue56 -- 258
+						end -- 258
+						local ____opt_14 = mountedRows[i] -- 258
+						if ____opt_14 ~= nil then -- 258
+							____opt_14:removeFromParent(true) -- 259
+						end -- 259
+						mountedRows[i] = nil -- 260
+					end -- 260
+					::__continue56:: -- 260
+					i = i + 1 -- 257
+				end -- 257
 			end -- 257
-		else -- 257
-			addLabel( -- 258
-				root, -- 258
-				hint, -- 258
-				9, -- 258
-				goTheme.muted, -- 258
-				props.width / 2, -- 258
-				footerHeight / 2, -- 258
-				Vec2(0.5, 0.5) -- 258
-			) -- 258
-		end -- 258
-		local function moveSelection(delta) -- 259
-			if #flat == 0 then -- 259
-				return -- 260
-			end -- 260
-			selectedIndex = math.max( -- 261
-				0, -- 261
-				math.min(#flat - 1, selectedIndex + delta) -- 261
-			) -- 261
-			scrollToOffset(flat[selectedIndex + 1].centerFromTop - listHeight / 2) -- 262
-			selectGroup(flat[selectedIndex + 1].groupIndex, false) -- 263
-			selectGamepadNode( -- 264
-				root, -- 264
-				rowTag(selectedIndex) -- 264
-			) -- 264
-		end -- 259
-		local gamepadOptions = { -- 266
-			initialTag = #flat > 0 and rowTag(selectedIndex) or "mobile-project-index-back", -- 267
-			onBack = function() return props:onClose() end, -- 268
-			onScroll = function(amount) return scrollToOffset(scroll.offset.y + amount) end, -- 269
-			onButton = function(button) -- 270
-				if button == "x" and canRefresh then -- 270
-					if not props.refreshing then -- 270
-						local ____this_20 -- 270
-						____this_20 = props -- 271
-						local ____opt_19 = ____this_20.onRefresh -- 271
-						if ____opt_19 ~= nil then -- 271
-							____opt_19(____this_20) -- 271
-						end -- 271
-					end -- 271
-					return true -- 271
-				end -- 271
-				if button == "dpup" then -- 271
-					moveSelection(-1) -- 272
-					return true -- 272
-				end -- 272
-				if button == "dpdown" then -- 272
-					moveSelection(1) -- 273
-					return true -- 273
-				end -- 273
-				if button == "dpleft" or button == "dpright" then -- 273
-					local nextGroup = math.max( -- 275
-						0, -- 275
-						math.min(#groups - 1, activeGroup + (button == "dpright" and 1 or -1)) -- 275
-					) -- 275
-					if #groups > 0 then -- 275
-						selectedIndex = groupFirstRows[nextGroup + 1] -- 276
-						moveSelection(0) -- 276
-					end -- 276
-					return true -- 277
-				end -- 277
-				if button == "a" and flat[selectedIndex + 1] then -- 277
-					props:onSelect(flat[selectedIndex + 1].entry) -- 279
-					return true -- 279
-				end -- 279
-				return false -- 280
-			end -- 270
-		} -- 270
-		root:schedule(function() -- 285
-			attachGamepad(root, gamepadOptions) -- 285
-			return true -- 285
-		end) -- 285
-		return root -- 286
-	end -- 74
-	return React.createElement("custom-node", { -- 288
-		tag = "mobile-project-index-container", -- 288
-		x = props.x, -- 288
-		y = props.y, -- 288
-		width = props.width, -- 288
-		height = props.height, -- 288
-		order = 15000, -- 288
-		renderOrder = 15000, -- 288
-		onCreate = onCreate -- 288
-	}) -- 288
+			do -- 257
+				local i = first -- 262
+				while i < ____end do -- 262
+					if i < mountedFirst or i >= mountedEnd then -- 262
+						mountedRows[i] = mountRow(i, offset) -- 263
+					end -- 263
+					i = i + 1 -- 262
+				end -- 262
+			end -- 262
+			mountedFirst = first -- 265
+			mountedEnd = ____end -- 266
+		end -- 253
+		if #groups == 0 then -- 253
+			addLabel( -- 269
+				scroll.view, -- 269
+				discover and (props.discoverEmptyTitle or (props.zh and "暂无发现作品" or "No discovered games yet")) or (props.zh and "还没有本地作品" or "No local games yet"), -- 269
+				14, -- 269
+				goTheme.muted, -- 269
+				listWidth / 2, -- 270
+				listHeight / 2, -- 270
+				Vec2(0.5, 0.5) -- 270
+			) -- 270
+		end -- 270
+		scroll:resetSize(listWidth, listHeight, listWidth, total) -- 272
+		local function maxOffset() -- 273
+			return math.max(0, total - listHeight) -- 273
+		end -- 273
+		local function scrollToOffset(offset) -- 274
+			scroll:unschedule() -- 275
+			scroll:scrollTo(Vec2( -- 276
+				0, -- 276
+				math.max( -- 276
+					0, -- 276
+					math.min( -- 276
+						maxOffset(), -- 276
+						offset -- 276
+					) -- 276
+				) -- 276
+			)) -- 276
+		end -- 274
+		local selectedIndex = math.max( -- 278
+			0, -- 278
+			__TS__ArrayFindIndex( -- 278
+				flat, -- 278
+				function(____, item) return isCurrent(item.entry) end -- 278
+			) -- 278
+		) -- 278
+		local popup = Node() -- 280
+		popup.visible = false -- 280
+		popup.position = Vec2(railWidth + 48, props.height / 2) -- 280
+		popup:addTo(root) -- 280
+		local popupShape = DrawNode() -- 281
+		popupShape:drawPolygon( -- 282
+			roundedVerts( -- 282
+				-28, -- 282
+				-28, -- 282
+				56, -- 282
+				56, -- 282
+				16 -- 282
+			), -- 282
+			Color(goTheme.panel), -- 282
+			goTheme.borderWidth / 2, -- 282
+			Color(goTheme.border) -- 282
+		) -- 282
+		popupShape:addTo(popup) -- 282
+		local popupLabel = addLabel( -- 283
+			popup, -- 283
+			"", -- 283
+			18, -- 283
+			goTheme.brand, -- 283
+			0, -- 283
+			0, -- 283
+			Vec2(0.5, 0.5) -- 283
+		) -- 283
+		popupLabel.tag = "mobile-project-index-popup-label" -- 284
+		local rail = Node() -- 285
+		rail.tag = "mobile-project-index-rail" -- 285
+		rail.anchor = Vec2.zero -- 285
+		rail.position = Vec2(0, footerHeight) -- 286
+		rail.size = Size(railWidth, listHeight) -- 286
+		rail.touchEnabled = #groups > 0 -- 287
+		rail.swallowTouches = true -- 287
+		rail:addTo(root) -- 287
+		local railLabels = {} -- 288
+		do -- 288
+			local i = 0 -- 289
+			while i < #groups do -- 289
+				local y = listHeight - (i + 0.5) * listHeight / #groups -- 290
+				railLabels[#railLabels + 1] = addLabel( -- 291
+					rail, -- 291
+					groups[i + 1].key, -- 291
+					#groups > 20 and 9 or 11, -- 291
+					goTheme.muted, -- 291
+					railWidth / 2, -- 291
+					y, -- 291
+					Vec2(0.5, 0.5) -- 291
+				) -- 291
+				i = i + 1 -- 289
+			end -- 289
+		end -- 289
+		local ____opt_16 = flat[selectedIndex + 1] -- 289
+		local activeGroup = ____opt_16 and ____opt_16.groupIndex or 0 -- 293
+		local function selectGroup(groupIndex, showPopup) -- 294
+			if #groups == 0 then -- 294
+				return -- 295
+			end -- 295
+			activeGroup = math.max( -- 296
+				0, -- 296
+				math.min(#groups - 1, groupIndex) -- 296
+			) -- 296
+			do -- 296
+				local i = 0 -- 297
+				while i < #railLabels do -- 297
+					railLabels[i + 1].color3 = Color3(i == activeGroup and goTheme.brand or goTheme.muted) -- 297
+					i = i + 1 -- 297
+				end -- 297
+			end -- 297
+			popupLabel.text = groups[activeGroup + 1].key == "#" and (props.zh and "其它" or "Other") or groups[activeGroup + 1].key -- 298
+			popup.visible = showPopup -- 299
+		end -- 294
+		selectGroup(activeGroup, false) -- 301
+		scroll:slot( -- 302
+			"Scrolled", -- 302
+			function() -- 302
+				local offset = scroll.offset.y -- 303
+				updateRows(offset) -- 304
+				local selected = flat[selectedIndex + 1] -- 305
+				if selected == nil or selected.centerFromTop >= offset and selected.centerFromTop <= offset + listHeight then -- 305
+					return -- 306
+				end -- 306
+				local nearest = selected.centerFromTop < offset and firstRowAtOrAfter(offset) or firstRowAtOrAfter(offset + listHeight) - 1 -- 307
+				selectedIndex = math.max( -- 310
+					0, -- 310
+					math.min(#flat - 1, nearest) -- 310
+				) -- 310
+				selectGroup(flat[selectedIndex + 1].groupIndex, popup.visible) -- 311
+				selectGamepadNode( -- 312
+					root, -- 312
+					rowTag(selectedIndex) -- 312
+				) -- 312
+			end -- 302
+		) -- 302
+		if flat[selectedIndex + 1] ~= nil then -- 302
+			scrollToOffset(flat[selectedIndex + 1].centerFromTop - listHeight / 2) -- 314
+		end -- 314
+		local function jumpToGroup(worldLocation) -- 315
+			if #groups == 0 then -- 315
+				return -- 316
+			end -- 316
+			local point = rail:convertToNodeSpace(worldLocation) -- 317
+			if point.x < 0 or point.x > railWidth or point.y < 0 or point.y > listHeight then -- 317
+				popup.visible = false -- 319
+				return -- 320
+			end -- 320
+			popup.y = footerHeight + math.max( -- 322
+				32, -- 322
+				math.min(listHeight - 32, point.y) -- 322
+			) -- 322
+			local groupIndex = math.min( -- 323
+				#groups - 1, -- 323
+				math.floor((listHeight - point.y) / listHeight * #groups) -- 323
+			) -- 323
+			selectedIndex = groupFirstRows[groupIndex + 1] -- 324
+			selectGroup(groupIndex, true) -- 325
+			scrollToOffset(groupOffsets[groupIndex + 1]) -- 326
+			selectGamepadNode( -- 327
+				root, -- 327
+				rowTag(selectedIndex) -- 327
+			) -- 327
+		end -- 315
+		rail:onTapBegan(function(touch) return jumpToGroup(touch.worldLocation) end) -- 329
+		rail:onTapMoved(function(touch) -- 331
+			if popup.visible then -- 331
+				jumpToGroup(touch.worldLocation) -- 331
+			end -- 331
+		end) -- 331
+		rail:onTapEnded(function() -- 332
+			popup.visible = false -- 332
+		end) -- 332
+		root:onAppEvent(function(event) -- 333
+			if event == "WindowFocusLost" or event == "WindowHidden" or event == "WillEnterBackground" or event == "DidEnterBackground" then -- 333
+				popup.visible = false -- 335
+			end -- 335
+		end) -- 333
+		local hint = props.zh and "拖动左侧刻度快速定位" or "Drag the index to jump" -- 338
+		if canRefresh then -- 338
+			local refresh = Node() -- 340
+			refresh.tag = "mobile-project-index-refresh" -- 340
+			refresh.anchor = Vec2.zero -- 341
+			refresh.position = Vec2(16, 10) -- 341
+			refresh.size = Size(76, 44) -- 341
+			refresh.touchEnabled = not props.refreshing -- 342
+			refresh.swallowTouches = true -- 342
+			pressFeedback(refresh) -- 343
+			refresh:onTapped(function() -- 343
+				if not props.refreshing then -- 343
+					local ____this_19 -- 343
+					____this_19 = props -- 343
+					local ____opt_18 = ____this_19.onRefresh -- 343
+					if ____opt_18 ~= nil then -- 343
+						____opt_18(____this_19) -- 343
+					end -- 343
+				end -- 343
+			end) -- 343
+			refresh:addTo(root) -- 343
+			local border = DrawNode() -- 344
+			border.renderOrder = 15001 -- 344
+			border:drawPolygon( -- 345
+				roundedVerts( -- 345
+					0, -- 345
+					6, -- 345
+					76, -- 345
+					32, -- 345
+					16 -- 345
+				), -- 345
+				Color(0), -- 345
+				goTheme.borderWidth / 2, -- 345
+				Color(goTheme.border) -- 345
+			) -- 345
+			border:addTo(refresh) -- 345
+			addLabel( -- 346
+				refresh, -- 346
+				props.refreshing and (props.zh and "刷新中…" or "Syncing…") or (props.zh and "刷新" or "Refresh"), -- 346
+				12, -- 346
+				props.refreshing and goTheme.muted or goTheme.brand, -- 347
+				38, -- 347
+				22, -- 347
+				Vec2(0.5, 0.5) -- 347
+			) -- 347
+			local status = addLabel( -- 348
+				root, -- 348
+				"", -- 348
+				11, -- 348
+				goTheme.muted, -- 348
+				104, -- 348
+				32 -- 348
+			) -- 348
+			status.tag = "mobile-project-index-refresh-status" -- 349
+			local function update(message) -- 350
+				status.text = ellipsize( -- 350
+					(string.gsub(message ~= "" and message or hint, "[\r\n]+", " ")), -- 350
+					math.max( -- 350
+						4, -- 350
+						math.floor((props.width - 120) / 11) -- 350
+					) -- 350
+				) -- 350
+			end -- 350
+			update(props.refreshStatus or "") -- 351
+			local ____this_21 -- 351
+			____this_21 = props -- 351
+			local ____opt_20 = ____this_21.onStatusReady -- 351
+			if ____opt_20 ~= nil then -- 351
+				____opt_20(____this_21, update) -- 351
+			end -- 351
+		else -- 351
+			addLabel( -- 352
+				root, -- 352
+				hint, -- 352
+				9, -- 352
+				goTheme.muted, -- 352
+				props.width / 2, -- 352
+				footerHeight / 2, -- 352
+				Vec2(0.5, 0.5) -- 352
+			) -- 352
+		end -- 352
+		local function moveSelection(delta) -- 353
+			if #flat == 0 then -- 353
+				return -- 354
+			end -- 354
+			selectedIndex = math.max( -- 355
+				0, -- 355
+				math.min(#flat - 1, selectedIndex + delta) -- 355
+			) -- 355
+			scrollToOffset(flat[selectedIndex + 1].centerFromTop - listHeight / 2) -- 356
+			selectGroup(flat[selectedIndex + 1].groupIndex, false) -- 357
+			selectGamepadNode( -- 358
+				root, -- 358
+				rowTag(selectedIndex) -- 358
+			) -- 358
+		end -- 353
+		local gamepadOptions = { -- 360
+			initialTag = #flat > 0 and rowTag(selectedIndex) or "mobile-project-index-back", -- 361
+			onBack = function() return props:onClose() end, -- 362
+			onScroll = function(amount) return scrollToOffset(scroll.offset.y + amount) end, -- 363
+			onButton = function(button) -- 364
+				if showTags and button == "y" then -- 364
+					openFilter() -- 365
+					return true -- 365
+				end -- 365
+				if button == "x" and canRefresh then -- 365
+					if not props.refreshing then -- 365
+						local ____this_23 -- 365
+						____this_23 = props -- 366
+						local ____opt_22 = ____this_23.onRefresh -- 366
+						if ____opt_22 ~= nil then -- 366
+							____opt_22(____this_23) -- 366
+						end -- 366
+					end -- 366
+					return true -- 366
+				end -- 366
+				if button == "dpup" then -- 366
+					moveSelection(-1) -- 367
+					return true -- 367
+				end -- 367
+				if button == "dpdown" then -- 367
+					moveSelection(1) -- 368
+					return true -- 368
+				end -- 368
+				if button == "dpleft" or button == "dpright" then -- 368
+					local nextGroup = math.max( -- 370
+						0, -- 370
+						math.min(#groups - 1, activeGroup + (button == "dpright" and 1 or -1)) -- 370
+					) -- 370
+					if #groups > 0 then -- 370
+						selectedIndex = groupFirstRows[nextGroup + 1] -- 371
+						moveSelection(0) -- 371
+					end -- 371
+					return true -- 372
+				end -- 372
+				if button == "a" and flat[selectedIndex + 1] then -- 372
+					props:onSelect(flat[selectedIndex + 1].entry) -- 374
+					return true -- 374
+				end -- 374
+				return false -- 375
+			end -- 364
+		} -- 364
+		root:schedule(function() -- 380
+			attachGamepad(root, gamepadOptions) -- 380
+			return true -- 380
+		end) -- 380
+		return root -- 381
+	end -- 82
+	return React.createElement("custom-node", { -- 383
+		tag = "mobile-project-index-container", -- 383
+		x = props.x, -- 383
+		y = props.y, -- 383
+		width = props.width, -- 383
+		height = props.height, -- 383
+		order = 15000, -- 383
+		renderOrder = 15000, -- 383
+		onCreate = onCreate -- 383
+	}) -- 383
 end -- 56
 return ____exports -- 56

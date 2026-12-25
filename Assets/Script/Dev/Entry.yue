@@ -1067,7 +1067,15 @@ export enterEntryAsync = (entry) ->
 			file, workDir, kind = project.file, project.root, project.kind
 		for directory in *GetProjectSearchPaths workDir
 			Content\insertSearchPath 1, directory
-		if kind and (kind ~= "dora" or Path\getExt(file) == "wasm")
+		if entry.godotScene
+			game = assert GodotNode(workDir, entry.godotScene, 1280, 720, 3), "Could not open Godot scene"
+			game\addTo Director.ui
+			game\schedule ->
+				scale = math.min View.size.width / 1280, View.size.height / 720
+				game.scaleX, game.scaleY = scale, scale
+				error game.lastError if game.lastError ~= ""
+				false
+		elseif kind and (kind ~= "dora" or Path\getExt(file) == "wasm")
 			ok, message = Director\runProjectGame file
 			error message or "Could not start the project." unless ok
 		else
@@ -1992,6 +2000,7 @@ startMobileUI = ->
 			kind: entry.kind
 			workDir: entry.workDir
 			fileName: entry.fileName
+			filterTags: entry.filterTags
 		}
 		rememberedMobileFeedData = json.encode rememberedMobileFeedState
 		rawset config, getmetatable(config).mobileFeedCurrentCard, rememberedMobileFeedData
@@ -2116,7 +2125,8 @@ startMobileUI = ->
 			for resource in *getMobileFeedResources cached.snapshot.catalog.resources
 				installed = lifecycle.isMobileResourceReady resource
 				installPath = getResourceInstallPath resource.id
-				importOnly = resource.entrypoints[1] and Path\getFilename(resource.entrypoints[1].path) == "project.godot"
+				first = resource.entrypoints[1]
+				importOnly = first and not resource.runnable and Path\getFilename(first.path) == "project.godot"
 				items[] = {
 					id: resource.id
 					title: resource.title[useChinese and "zh-Hans" or "en"]
@@ -2126,9 +2136,10 @@ startMobileUI = ->
 					webPlayUrl: not importOnly and not (resource.runnable and #resource.entrypoints > 0) and resource.playUrl or nil
 					sourceUrl: resource.versions[1].sources[1].url
 					workDir: installed and installPath or nil
-					fileName: installed and lifecycle.mobileEntrypointPath(installPath, resource.entrypoints[1].path) or nil
+					fileName: installed and lifecycle.mobileEntrypointPath(installPath, first.path) or nil
 					:installed
 					:importOnly
+					tags: resource.tags
 					:resource
 					catalogCommit: cached.snapshot.commit
 					launchError: mobileLaunchErrors[resource.id]

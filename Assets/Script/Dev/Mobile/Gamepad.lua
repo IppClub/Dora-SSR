@@ -105,6 +105,7 @@ local function collect(host)
 		local tag = node.tag
 		if node.touchEnabled and node.width > 0 and node.height > 0 and
 			(targets[tag] or tag:match("^import%-") or tag == "repository-input" or tag:match("^mobile%-project%-index%-entry%-%d+$") or
+			tag:match("^mobile%-filter%-.+") or
 			tag:match("^remix%-question%-.+%-option%-") or tag:match("^remix%-tool%-") or
 			tag:match("^workspace%-file%-") or tag:match("^workspace%-change%-file%-") or tag:match("^workspace%-setting%-%d+$") or
 			tag:match("^mobile%-llm%-config%-%d+%.?%d*$") or tag:match("^mobile%-llm%-detail%-%d+%.?%d*$")) then

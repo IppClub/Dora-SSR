@@ -10,6 +10,9 @@ export interface MobileReadyEntry {
 }
 
 export interface MobileLaunchEntry {
+	resource?: ResourceInfo;
+	godotScene?: string;
+	projectKind?: string;
 	fileName: string;
 	workDir: string;
 }
@@ -74,8 +77,11 @@ const installedEntry = (resource: ResourceInfo): MobileReadyEntry => {
 // Remix needs the repository root, while games resolve relative assets from the
 // directory containing their selected entrypoint.
 export const resolveMobileLaunchEntry = (entry: MobileLaunchEntry): MobileLaunchEntry => ({
-	fileName: entry.fileName,
+	fileName: (entry.resource?.tags.indexOf("love2d") ?? -1) >= 0 ? Path(entry.workDir, entry.resource!.entrypoints[0].path) : entry.fileName,
 	workDir: Path.getPath(entry.fileName),
+	projectKind: Path.getFilename(entry.fileName) === "project.godot" ? "godot" :
+		(entry.resource?.tags.indexOf("love2d") ?? -1) >= 0 ? "love" : undefined,
+	godotScene: entry.resource?.entrypoints[0]?.scene,
 });
 
 export const isMobileResourceReady = (resource: ResourceInfo) => {

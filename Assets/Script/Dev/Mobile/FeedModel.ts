@@ -4,6 +4,8 @@ export type FeedTab = "discover" | "local";
 export type FeedAction = "none" | "previous" | "next" | "remix" | "play";
 
 export interface FeedEntry {
+	tags?: string[];
+	filterTags?: string[];
 	id: string;
 	title: string;
 	description: string;
@@ -185,3 +187,7 @@ export const resolveDiscoverRefreshTab = (
 ): FeedTab => !userSelectedTab && localCount === 0 && previousDiscoverCount === 0 && refreshedDiscoverCount > 0
 	? "discover"
 	: currentTab;
+
+export function filterDiscoverGames<T extends FeedEntry>(entries: T[], tags: string[]) {
+	return entries.filter(entry => tags.every(tag => (entry.tags?.indexOf(tag) ?? -1) >= 0));
+}
