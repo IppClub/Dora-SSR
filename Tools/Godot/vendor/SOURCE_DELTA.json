@@ -1143,7 +1143,7 @@
   ],
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
   "upstream_files": 13989,
-  "registered_current_files": 12916,
+  "registered_current_files": 12919,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -1171,7 +1171,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "6d96ee1f624c5fdf9be79f1ffbe2d6fe33fe7db318f15df00c05dadc8bf9a32b",
+  "delta_patch_sha256": "4c6549d8261d290f3a987b9f71f77091bb0bd3713927e16bdaf0268a747e9081",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1405,6 +1405,20 @@
       "upstream_canonical_sha256": "1d6b9eda76ab2511bbeed84a931bd8a9297ed68f56cec0d6caf62e5492291d1b"
     },
     {
+      "path": "drivers/vulkan/rendering_context_driver_vulkan.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "824bddd303bbbb9df319bff6b9d199361f5e706fc75decd46be04b8c3a223ea9",
+      "upstream_canonical_sha256": "dc2318526f6e2f9826392d98c8839b5eca0e528cd8258b5088f2f03fd9f11cae"
+    },
+    {
+      "path": "drivers/vulkan/rendering_device_driver_vulkan.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "a0a345543038e63f99a15b2dc680055f6a65cc1fd32393bcdf3cd2768f160321",
+      "upstream_canonical_sha256": "7e97f993d3467254c0766b9cf8c7533398dd65c932c1794f2cd85a99f6751d15"
+    },
+    {
       "path": "main/main.cpp",
       "status": "modified",
       "mode": "100644",
@@ -1545,6 +1559,13 @@
       "upstream_canonical_sha256": null
     },
     {
+      "path": "modules/dora_bridge/GodotBridgeVulkan.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "0ad8a7bb22eb685c57e6e9140f59200f25203428f37de4933956f8bede238fc2",
+      "upstream_canonical_sha256": null
+    },
+    {
       "path": "modules/dora_bridge/SCsub",
       "status": "added",
       "mode": "100644",
@@ -1594,6 +1615,13 @@
       "upstream_canonical_sha256": null
     },
     {
+      "path": "modules/dora_bridge/display_server_dora_vulkan.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "a7670e8cca0b71f285e5ad208e32080b5687f14be459a3dbdde31eeb06b6961d",
+      "upstream_canonical_sha256": null
+    },
+    {
       "path": "modules/dora_bridge/gl/cgl_transport.cpp",
       "status": "added",
       "mode": "100644",
@@ -1604,7 +1632,7 @@
       "path": "modules/dora_bridge/gl/display_server_dora_gl.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "ab9ef5eabee84f62941d9d306472e74543e7ecae9ece6de904010ab9b1ee6779",
+      "canonical_sha256": "19c9adfc8f48657c2083daedf39275694e13a347928dc1ab02ed1b8b8c6492c9",
       "upstream_canonical_sha256": null
     },
     {
@@ -1681,7 +1709,7 @@
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "42d989d281db60f566f5413dd3eb7fd5438fdd92a314e5aa1e6d3656c850d8f5",
+      "canonical_sha256": "516078ae013aee5ae6c7131a32bc9f5cc45bd278f219cf12213943e1077629f3",
       "upstream_canonical_sha256": null
     },
     {
@@ -1779,7 +1807,7 @@
       "path": "modules/dora_bridge/runtime_renderer.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "9b8ef57582e9bf2bb6d1e18ce1d5bedf8ca8520080eb43e02efa9a0960fa01a1",
+      "canonical_sha256": "d3fde9be97223fd33739f3e9a5ac187a7e098441039044c1a57602090eb1c702",
       "upstream_canonical_sha256": null
     },
     {
@@ -1801,6 +1829,13 @@
       "status": "added",
       "mode": "100644",
       "canonical_sha256": "37b983df280664ed2b2f98db4b07d3bfeda3e0fdd8ead7649c5cf5edd255ee8b",
+      "upstream_canonical_sha256": null
+    },
+    {
+      "path": "modules/dora_bridge/vulkan_host.h",
+      "status": "added",
+      "mode": "100644",
+      "canonical_sha256": "e5d3396f993dcd847bbeda49067115ef15ff2388190c4b2d5c25f41325c7dfa0",
       "upstream_canonical_sha256": null
     },
     {
@@ -1923,6 +1958,13 @@
       "upstream_canonical_sha256": "0ffa68f056c5ec2f91f2a965cbfdc4e876f8628dbdf1125ec63fa86240129b55"
     },
     {
+      "path": "platform/android/rendering_context_driver_vulkan_android.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "a44995f999c88be19368b73a40dd8eabe5b2138b7d35c29b9d013e51d67ddd9e",
+      "upstream_canonical_sha256": "fc76c669b2d724b0689f8a15034e8344df5d28e5302b2d8c026a4f9b0c771def"
+    },
+    {
       "path": "platform/ios/detect.py",
       "status": "modified",
       "mode": "100644",
@@ -2026,6 +2068,13 @@
       "mode": "100644",
       "canonical_sha256": "f952dd0066513b9e014b281c2afe53966450b1f7e0186e425d3bc91e8a65ac79",
       "upstream_canonical_sha256": "cc6cdd8db3232ceee474ad3bc55fedb207d55be8e6d350fdbf04101101d11dd7"
+    },
+    {
+      "path": "scene/main/node.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "1a366d00c619cddbd7edbddc4fb5e076277f19c3f29ee7be1578e63dec308cff",
+      "upstream_canonical_sha256": "0db10a968bd027fec03f6b78ddf793660001f61eacb369cf4cf2cf6dd48f2b80"
     },
     {
       "path": "scene/main/scene_tree.cpp",
@@ -2152,6 +2201,13 @@
       "mode": "100644",
       "canonical_sha256": "8d47ea87e9c11859156702fdace166bfb51ef84ff5398bc4c70ca121fd54133e",
       "upstream_canonical_sha256": "37d32f106cefe17872676d7a35c9ca30e881ad6474f335d7df18e826378a4917"
+    },
+    {
+      "path": "servers/rendering/rendering_device.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "016e19b81903f7c44c24689e72b91ba361a1d6191f80dcecc35f96e83b6e4092",
+      "upstream_canonical_sha256": "cb319128c2650189dc3ebff5aad7e70ac73b0bd4c4d0c58993f06d4d002ddc62"
     },
     {
       "path": "servers/rendering/rendering_server.cpp",

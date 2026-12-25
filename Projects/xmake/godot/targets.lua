@@ -109,6 +109,8 @@ target("godot-codegen")
         elseif is_plat("macosx") then
             table.insert(arguments, "--profile")
             table.insert(arguments, path.join(os.projectdir(), "Projects/xmake/godot/template_release_macos.json"))
+        elseif is_plat("android") then
+            table.join2(arguments, {"--profile", path.join(os.projectdir(), "Projects/xmake/godot/template_release_android.json")})
         elseif is_plat("wasm") then
             table.insert(arguments, "--profile")
             table.insert(arguments, path.join(os.projectdir(), "Projects/xmake/godot/template_release_web.json"))
@@ -193,6 +195,10 @@ for _, stage in ipairs(stages) do
         add_includedirs(table.unpack(generated_include_dirs))
         if is_plat("macosx") and not mac_gl then
             add_defines("MODULE_GLSLANG_ENABLED")
+        end
+        if is_plat("android") then
+            add_defines("VULKAN_ENABLED", "RD_ENABLED", "MODULE_GLSLANG_ENABLED", "VMA_VULKAN_VERSION=1000000")
+            add_includedirs(path.join(godot_root, "thirdparty/spirv-headers/include"))
         end
         set_values("godot.source_roots", stage.source_roots)
         set_values("godot.generated_root", generated_root)
@@ -364,7 +370,7 @@ if is_plat("android") and (is_arch("arm64-v8a") or is_arch("armeabi-v7a") or is_
     target("godot-runtime")
         set_basename("godot_android")
         add_files(path.join(os.projectdir(), "Projects/xmake/godot/runtime_link.cpp"))
-        add_syslinks("OpenSLES", "EGL", "android", "log", "z", "dl", "GLESv3", "GLESv2",
+        add_syslinks("vulkan", "OpenSLES", "EGL", "android", "log", "z", "dl", "GLESv3", "GLESv2",
                      "camera2ndk", "mediandk")
         add_shflags(
             "-Wl,--start-group",

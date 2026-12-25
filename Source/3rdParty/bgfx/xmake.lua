@@ -66,7 +66,7 @@ local function add_bgfx_renderer_config()
             add_defines("BGFX_CONFIG_RENDERER_DIRECT3D12=1", "BGFX_CONFIG_DEBUG_ANNOTATION=0")
         end
     elseif is_plat("android") then
-        add_defines("BGFX_CONFIG_RENDERER_OPENGLES=30")
+        add_defines("BGFX_CONFIG_RENDERER_OPENGLES=30", "BGFX_CONFIG_RENDERER_VULKAN=1")
     elseif is_plat("linux") and is_arch("arm64", "aarch64") then
         add_defines("BGFX_CONFIG_RENDERER_OPENGLES=30")
     elseif is_plat("macosx") and is_arch("x86_64") then
@@ -1157,9 +1157,10 @@ target("shaderc-lib")
             "SHADERC_CONFIG_HLSL=0",
             "SHADERC_CONFIG_GLSL=1",
             "SHADERC_CONFIG_METAL=0",
-            "SHADERC_CONFIG_SPIRV=0"
+            is_plat("android") and "SHADERC_CONFIG_SPIRV=1" or "SHADERC_CONFIG_SPIRV=0"
         )
         add_deps("bx", "fcpp", "glsl_optimizer")
+        if is_plat("android") then add_deps("glslang", "spirv-cross") end
     end
     
     add_includedirs(

@@ -1,5 +1,8 @@
 #pragma once
 #include "../display_server_dora.h"
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+#include "../display_server_dora_vulkan.h"
+#endif
 #include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/gles3/storage/texture_storage.h"
 #include "gl_transport.h"
@@ -13,8 +16,15 @@ public:
     static bool desktop;
     static void *transport;
     String get_name() const override { return "dora-gl"; }
-    static Vector<String> drivers() { Vector<String> r; r.push_back("opengl3"); r.push_back("opengl3_es"); return r; }
+    static Vector<String> drivers() { Vector<String> r;
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+        if (DoraVulkan::host) { r.push_back("vulkan"); return r; }
+#endif
+        r.push_back("opengl3"); r.push_back("opengl3_es"); return r; }
     static DisplayServer *create(const String &,DisplayServerEnums::WindowMode,DisplayServerEnums::VSyncMode,uint32_t,const Vector2i *,const Vector2i &resolution,int,DisplayServerEnums::Context,int64_t,Error &error) {
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+        if (DoraVulkan::host) return DisplayServerDoraVulkan::create(resolution, error);
+#endif
         // Unlike an OS-owned EGLManager, our host already initialized EGL.
         // Initialize Godot's private GLAD dispatch table for that existing display.
 #if defined(EGL_ENABLED) && !defined(WINDOWS_ENABLED)

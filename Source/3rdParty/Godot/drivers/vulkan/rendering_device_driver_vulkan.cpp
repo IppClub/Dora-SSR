@@ -28,6 +28,9 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+#include "modules/dora_bridge/vulkan_host.h"
+#endif
 #include "rendering_device_driver_vulkan.h"
 
 #include "core/config/engine.h"
@@ -667,6 +670,10 @@ Error RenderingDeviceDriverVulkan::_initialize_device_extensions() {
 	// Enable all extensions that are supported and requested.
 	for (uint32_t i = 0; i < device_extension_count; i++) {
 		CharString extension_name(device_extensions[i].extensionName);
+#ifdef ANDROID_ENABLED
+		// A supported extension is not necessarily enabled on the host.
+		if (DoraVulkan::host && extension_name != VK_KHR_SWAPCHAIN_EXTENSION_NAME) continue;
+#endif
 		if (requested_device_extensions.has(extension_name)) {
 			enabled_device_extension_names.insert(extension_name);
 		}
@@ -1838,6 +1845,9 @@ Error RenderingDeviceDriverVulkan::initialize(uint32_t p_device_index, uint32_t 
 	queue_family_properties.resize(queue_family_count);
 	for (uint32_t i = 0; i < queue_family_count; i++) {
 		queue_family_properties[i] = context_driver->queue_family_get(p_device_index, i);
+#ifdef ANDROID_ENABLED
+		if (DoraVulkan::host && i != DoraVulkan::host->family) queue_family_properties[i].queueFlags = 0;
+#endif
 	}
 
 	Error err = _initialize_device_extensions();
@@ -2166,6 +2176,11 @@ uint64_t RenderingDeviceDriverVulkan::buffer_get_device_address(BufferID p_buffe
 	address_info.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
 	address_info.pNext = nullptr;
 	address_info.buffer = buf_info->vk_buffer;
+	// The Android API 28 loader does not export core Vulkan 1.2 symbols.
+#ifdef ANDROID_ENABLED
+	auto vkGetBufferDeviceAddress = reinterpret_cast<PFN_vkGetBufferDeviceAddress>(vkGetDeviceProcAddr(vk_device, "vkGetBufferDeviceAddress"));
+	ERR_FAIL_NULL_V(vkGetBufferDeviceAddress, 0);
+#endif
 	return vkGetBufferDeviceAddress(vk_device, &address_info);
 }
 
@@ -3260,7 +3275,12 @@ Error RenderingDeviceDriverVulkan::command_queue_execute_and_present(CommandQueu
 		submit_info.pSignalSemaphores = signal_semaphores.ptr();
 
 		device_queue.submit_mutex.lock();
-		err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
+		{
+#ifdef ANDROID_ENABLED
+			DoraVulkan::QueueScope submission;
+#endif
+			err = vkQueueSubmit(device_queue.queue, 1, &submit_info, vk_fence);
+		}
 		device_queue.submit_mutex.unlock();
 
 		if (err == VK_ERROR_DEVICE_LOST) {
@@ -5750,6 +5770,11 @@ void RenderingDeviceDriverVulkan::command_render_draw_indexed_indirect_count(Com
 	const CommandBufferInfo *command_buffer = (const CommandBufferInfo *)p_cmd_buffer.id;
 	const BufferInfo *indirect_buf_info = (const BufferInfo *)p_indirect_buffer.id;
 	const BufferInfo *count_buf_info = (const BufferInfo *)p_count_buffer.id;
+	// The Android API 28 loader does not export core Vulkan 1.2 symbols.
+#ifdef ANDROID_ENABLED
+	auto vkCmdDrawIndexedIndirectCount = reinterpret_cast<PFN_vkCmdDrawIndexedIndirectCount>(vkGetDeviceProcAddr(vk_device, "vkCmdDrawIndexedIndirectCount"));
+	ERR_FAIL_NULL(vkCmdDrawIndexedIndirectCount);
+#endif
 	vkCmdDrawIndexedIndirectCount(command_buffer->vk_command_buffer, indirect_buf_info->vk_buffer, p_offset, count_buf_info->vk_buffer, p_count_buffer_offset, p_max_draw_count, p_stride);
 }
 
@@ -5763,6 +5788,11 @@ void RenderingDeviceDriverVulkan::command_render_draw_indirect_count(CommandBuff
 	const CommandBufferInfo *command_buffer = (const CommandBufferInfo *)p_cmd_buffer.id;
 	const BufferInfo *indirect_buf_info = (const BufferInfo *)p_indirect_buffer.id;
 	const BufferInfo *count_buf_info = (const BufferInfo *)p_count_buffer.id;
+	// The Android API 28 loader does not export core Vulkan 1.2 symbols.
+#ifdef ANDROID_ENABLED
+	auto vkCmdDrawIndirectCount = reinterpret_cast<PFN_vkCmdDrawIndirectCount>(vkGetDeviceProcAddr(vk_device, "vkCmdDrawIndirectCount"));
+	ERR_FAIL_NULL(vkCmdDrawIndirectCount);
+#endif
 	vkCmdDrawIndirectCount(command_buffer->vk_command_buffer, indirect_buf_info->vk_buffer, p_offset, count_buf_info->vk_buffer, p_count_buffer_offset, p_max_draw_count, p_stride);
 }
 
@@ -7503,6 +7533,9 @@ RenderingDeviceDriverVulkan::~RenderingDeviceDriverVulkan() {
 	}
 
 	if (vk_device != VK_NULL_HANDLE) {
+#ifdef ANDROID_ENABLED
+		if (DoraVulkan::host) return;
+#endif
 		vkDestroyDevice(vk_device, VKC::get_allocation_callbacks(VK_OBJECT_TYPE_DEVICE));
 	}
 }

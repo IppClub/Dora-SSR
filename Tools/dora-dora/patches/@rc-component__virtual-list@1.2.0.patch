@@ -1,0 +1,44 @@
+diff --git a/es/hooks/useMobileTouchMove.js b/es/hooks/useMobileTouchMove.js
+index fffa8004202ec09f6fca839539b3f170d3dc9323..0aaca8bdb9c51a04a24bdac882e0dc0c07ab0cf9 100644
+--- a/es/hooks/useMobileTouchMove.js
++++ b/es/hooks/useMobileTouchMove.js
+@@ -38,7 +38,8 @@ export default function useMobileTouchMove(inVirtual, listRef, callback) {
+           } else {
+             offsetY *= SMOOTH_PTG;
+           }
+-          const offset = Math.floor(isHorizontal ? offsetX : offsetY);
++          // Truncate toward zero so subpixel inertia stops in both directions.
++          const offset = Math.trunc(isHorizontal ? offsetX : offsetY);
+           if (!callback(isHorizontal, offset, true) || Math.abs(offset) <= 0.1) {
+             clearInterval(intervalRef.current);
+           }
+@@ -51,6 +52,7 @@ export default function useMobileTouchMove(inVirtual, listRef, callback) {
+     cleanUpEvents();
+   };
+   const onTouchStart = e => {
++    clearInterval(intervalRef.current);
+     cleanUpEvents();
+     if (e.touches.length === 1 && !touchedRef.current) {
+       touchedRef.current = true;
+diff --git a/lib/hooks/useMobileTouchMove.js b/lib/hooks/useMobileTouchMove.js
+index dfaf7a800db17e8351f7aaf64c57c782d573cc73..e4bd25a9303278383ee06ed784967c154727275e 100644
+--- a/lib/hooks/useMobileTouchMove.js
++++ b/lib/hooks/useMobileTouchMove.js
+@@ -44,7 +44,8 @@ function useMobileTouchMove(inVirtual, listRef, callback) {
+           } else {
+             offsetY *= SMOOTH_PTG;
+           }
+-          const offset = Math.floor(isHorizontal ? offsetX : offsetY);
++          // Truncate toward zero so subpixel inertia stops in both directions.
++          const offset = Math.trunc(isHorizontal ? offsetX : offsetY);
+           if (!callback(isHorizontal, offset, true) || Math.abs(offset) <= 0.1) {
+             clearInterval(intervalRef.current);
+           }
+@@ -57,6 +58,7 @@ function useMobileTouchMove(inVirtual, listRef, callback) {
+     cleanUpEvents();
+   };
+   const onTouchStart = e => {
++    clearInterval(intervalRef.current);
+     cleanUpEvents();
+     if (e.touches.length === 1 && !touchedRef.current) {
+       touchedRef.current = true;

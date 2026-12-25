@@ -11,5 +11,6 @@ allowBuilds:
   esbuild: true
 
 patchedDependencies:
+  '@rc-component/virtual-list@1.2.0': patches/@rc-component__virtual-list@1.2.0.patch
   mac-scrollbar@0.13.8: patches/mac-scrollbar@0.13.8.patch
   vite-plugin-monaco-editor@1.1.0: patches/vite-plugin-monaco-editor@1.1.0.patch

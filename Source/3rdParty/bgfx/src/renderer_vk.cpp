@@ -17,6 +17,14 @@
 #	import <Metal/Metal.h>
 #endif // BX_PLATFORM_OSX
 
+#if BX_PLATFORM_ANDROID
+#include <mutex>
+#include <android/log.h>
+static std::mutex s_doraQueue;
+extern "C" void doraVkLock() { s_doraQueue.lock(); }
+extern "C" void doraVkUnlock() { s_doraQueue.unlock(); }
+#endif
+
 namespace bgfx { namespace vk
 {
 	static char s_viewName[BGFX_CONFIG_MAX_VIEWS][BGFX_CONFIG_MAX_VIEW_NAME];
@@ -1178,6 +1186,10 @@ VK_IMPORT_DEVICE
 			const bool headless = NULL == g_platformData.nwh;
 
 			const void* nextFeatures = NULL;
+#if BX_PLATFORM_ANDROID
+			VkPhysicalDeviceVulkan11Features core11 = {};
+			VkPhysicalDeviceVulkan12Features core12 = {};
+#endif
 			VkPhysicalDeviceLineRasterizationFeaturesEXT lineRasterizationFeatures;
 			VkPhysicalDeviceCustomBorderColorFeaturesEXT customBorderColorFeatures;
 
@@ -1581,6 +1593,18 @@ VK_IMPORT_INSTANCE
 						customBorderColorFeatures.pNext = NULL;
 					}
 
+#if BX_PLATFORM_ANDROID
+					// Embedded Godot borrows this device. Enable the supported core
+					// features it will query, without claiming optional extensions.
+					if (m_deviceProperties.apiVersion >= VK_API_VERSION_1_2 && m_instanceApiVersion >= VK_API_VERSION_1_2)
+					{
+						core11.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES;
+						core12.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+						next->pNext = (VkBaseOutStructure*)&core11;
+						core11.pNext = &core12;
+						m_embeddedDevice = true;
+					}
+#endif
 					nextFeatures = deviceFeatures2.pNext;
 
 					vkGetPhysicalDeviceFeatures2KHR(m_physicalDevice, &deviceFeatures2);
@@ -1612,6 +1636,9 @@ VK_IMPORT_INSTANCE
 				m_deviceFeatures.shaderCullDistance                = supportedFeatures.shaderCullDistance;
 				m_deviceFeatures.shaderResourceMinLod              = supportedFeatures.shaderResourceMinLod;
 				m_deviceFeatures.geometryShader                    = supportedFeatures.geometryShader;
+#if BX_PLATFORM_ANDROID
+				if (m_embeddedDevice) m_deviceFeatures = supportedFeatures;
+#endif
 
 				m_lineAASupport = true
 					&& s_extension[Extension::EXT_line_rasterization].m_supported
@@ -1971,31 +1998,15 @@ VK_IMPORT_DEVICE
 			errorState = ErrorState::SwapChainCreated;
 
 			{
-				VkDescriptorPoolSize dps[] =
-				{
-					{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,          MAX_DESCRIPTOR_SETS * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
-					{ VK_DESCRIPTOR_TYPE_SAMPLER,                MAX_DESCRIPTOR_SETS * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
-					{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, MAX_DESCRIPTOR_SETS * 2                                },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,         MAX_DESCRIPTOR_SETS * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
-					{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          MAX_DESCRIPTOR_SETS * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
-				};
-
-				VkDescriptorPoolCreateInfo dpci;
-				dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
-				dpci.pNext = NULL;
-				dpci.flags = VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT;
-				dpci.maxSets       = MAX_DESCRIPTOR_SETS;
-				dpci.poolSizeCount = BX_COUNTOF(dps);
-				dpci.pPoolSizes    = dps;
-
-				result = vkCreateDescriptorPool(m_device, &dpci, m_allocatorCb, &m_descriptorPool);
-
+#if !BX_PLATFORM_ANDROID
+				result = createDescriptorPool(m_descriptorPool, MAX_DESCRIPTOR_SETS, VK_DESCRIPTOR_POOL_CREATE_FREE_DESCRIPTOR_SET_BIT);
 				if (VK_SUCCESS != result)
 				{
 					BX_TRACE("Init error: vkCreateDescriptorPool failed %d: %s.", result, getName(result) );
 					goto error;
 				}
 
+#endif
 				VkPipelineCacheCreateInfo pcci;
 				pcci.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 				pcci.pNext = NULL;
@@ -2135,6 +2146,7 @@ VK_IMPORT_DEVICE
 
 		void shutdown()
 		{
+			shutdownNativeInterop(getRendererType());
 			VK_CHECK(vkDeviceWaitIdle(m_device) );
 
 			if (m_timerQuerySupport)
@@ -2408,9 +2420,9 @@ VK_IMPORT_DEVICE
 		{
 		}
 
-		uintptr_t getInternal(TextureHandle /*_handle*/) override
+		uintptr_t getInternal(TextureHandle _handle) override
 		{
-			return 0;
+			return uintptr_t(m_textures[_handle.idx].m_textureImage.vk);
 		}
 
 		void destroyTexture(TextureHandle _handle) override
@@ -2850,7 +2862,7 @@ VK_IMPORT_DEVICE
 				postReset();
 			}
 
-			return suspended;
+			return suspended || m_backBuffer.m_swapChain.m_needToRecreateSurface;
 		}
 
 		void setShaderUniform(uint8_t _flags, uint32_t _regIndex, const void* _val, uint32_t _numRegs)
@@ -3839,6 +3851,55 @@ VK_IMPORT_DEVICE
 			return pipeline;
 		}
 
+		VkResult createDescriptorPool(VkDescriptorPool& _pool, uint32_t _sets, VkDescriptorPoolCreateFlags _flags)
+		{
+			VkDescriptorPoolSize dps[] =
+			{
+				{ VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE,          _sets * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
+				{ VK_DESCRIPTOR_TYPE_SAMPLER,                _sets * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
+				{ VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC, _sets * 2                                },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,         _sets * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
+				{ VK_DESCRIPTOR_TYPE_STORAGE_IMAGE,          _sets * BGFX_CONFIG_MAX_TEXTURE_SAMPLERS },
+			};
+
+			VkDescriptorPoolCreateInfo dpci;
+			dpci.sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO;
+			dpci.pNext = NULL;
+			dpci.flags = _flags;
+			dpci.maxSets       = _sets;
+			dpci.poolSizeCount = BX_COUNTOF(dps);
+			dpci.pPoolSizes    = dps;
+
+			return vkCreateDescriptorPool(m_device, &dpci, m_allocatorCb, &_pool);
+
+		}
+
+#if BX_PLATFORM_ANDROID
+		// Pool storage follows the command buffer, not individual draws.
+		// Reset only after that buffer's fence signals. Grow in pages for
+		// busy sprite frames instead of fragmenting one long-lived pool.
+		struct DescriptorPages
+		{
+			stl::vector<VkDescriptorPool> pools;
+			uint32_t used = 0;
+		};
+		DescriptorPages m_pages[BGFX_CONFIG_MAX_FRAME_LATENCY];
+
+		VkDescriptorPool nextDescriptorPool()
+		{
+			constexpr uint32_t pageSize = BGFX_CONFIG_RENDERER_VULKAN_MAX_DESCRIPTOR_SETS_PER_FRAME;
+			auto& pages = m_pages[m_cmd.m_currentFrameInFlight];
+			const uint32_t page = pages.used++ / pageSize;
+			if (page == pages.pools.size())
+			{
+				VkDescriptorPool pool = VK_NULL_HANDLE;
+				BGFX_FATAL(VK_SUCCESS == createDescriptorPool(pool, pageSize, 0), Fatal::UnableToInitialize, "Cannot allocate Vulkan descriptor page");
+				pages.pools.push_back(pool);
+			}
+			return pages.pools[page];
+		}
+#endif
+
 		VkDescriptorSet getDescriptorSet(const ProgramVK& program, const RenderBind& renderBind, const ScratchBufferVK& scratchBuffer, const float _palette[][4])
 		{
 			VkDescriptorSet descriptorSet;
@@ -3846,7 +3907,11 @@ VK_IMPORT_DEVICE
 			VkDescriptorSetAllocateInfo dsai;
 			dsai.sType              = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO;
 			dsai.pNext              = NULL;
+#if BX_PLATFORM_ANDROID
+			dsai.descriptorPool     = nextDescriptorPool();
+#else
 			dsai.descriptorPool     = m_descriptorPool;
+#endif
 			dsai.descriptorSetCount = 1;
 			dsai.pSetLayouts        = &program.m_descriptorSetLayout;
 
@@ -4058,8 +4123,10 @@ VK_IMPORT_DEVICE
 
 			vkUpdateDescriptorSets(m_device, wdsCount, wds, 0, NULL);
 
+#if !BX_PLATFORM_ANDROID
 			VkDescriptorSet temp = descriptorSet;
 			release(temp);
+#endif
 
 			return descriptorSet;
 		}
@@ -4583,10 +4650,13 @@ VK_IMPORT_DEVICE
 		CommandQueueVK  m_cmd;
 		VkCommandBuffer m_commandBuffer;
 
+#if BX_PLATFORM_ANDROID
+		bool m_embeddedDevice = false;
+#endif
 		VkDevice m_device;
 		uint32_t m_globalQueueFamily;
 		VkQueue  m_globalQueue;
-		VkDescriptorPool m_descriptorPool;
+		VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
 		VkPipelineCache  m_pipelineCache;
 
 		TimerQueryVK m_gpuTimer;
@@ -4632,6 +4702,27 @@ VK_IMPORT_DEVICE
 	};
 
 	static RendererContextVK* s_renderVK;
+#if BX_PLATFORM_ANDROID
+	// Called only from the render thread. Image initialization must have
+	// left the recording command buffer before the first external write.
+	extern "C" bool doraVkContext(void** instance, void** physical, void** device, uint32_t* family)
+	{
+		if (!s_renderVK || !s_renderVK->m_embeddedDevice) return false;
+		*instance = s_renderVK->m_instance;
+		*physical = s_renderVK->m_physicalDevice;
+		*device = s_renderVK->m_device;
+		*family = s_renderVK->m_globalQueueFamily;
+		return true;
+	}
+	// SDL replaces ANativeWindow on resume, even at the same resolution.
+	extern "C" void doraVkWindow(void* window)
+	{
+		__android_log_print(ANDROID_LOG_INFO, "DoraVK", "ANativeWindow replaced");
+		g_platformData.nwh = window;
+		if (s_renderVK) s_renderVK->m_backBuffer.m_swapChain.m_needToRecreateSurface = true;
+	}
+	extern "C" void doraVkFlushTargets() { s_renderVK->kick(true); }
+#endif
 
 	RendererContextI* rendererCreate(const Init& _init)
 	{
@@ -7034,13 +7125,17 @@ VK_DESTROY
 					VkResult result = createSurface();
 					if (VK_SUCCESS != result)
 					{
+						m_needToRecreateSurface = true;
 						BX_TRACE("Surface lost.");
 						return;
 					}
 				}
 
 				VkSurfaceCapabilitiesKHR surfaceCapabilities;
-				VK_CHECK(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, m_surface, &surfaceCapabilities) );
+				if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(physicalDevice, m_surface, &surfaceCapabilities) != VK_SUCCESS) {
+					m_needToRecreateSurface = true;
+					return;
+				}
 
 				const uint32_t width = bx::clamp<uint32_t>(
 					  m_resolution.width
@@ -7063,7 +7158,16 @@ VK_DESTROY
 					return;
 				}
 
+#if BX_PLATFORM_ANDROID
+				const VkResult status = createSwapChain();
+				if (status != VK_SUCCESS) {
+					__android_log_print(ANDROID_LOG_WARN, "DoraVK", "swapchain creation deferred (%d)", status);
+					m_needToRecreateSurface = true;
+					return;
+				}
+#else
 				VK_CHECK(createSwapChain() );
+#endif
 			}
 
 			VK_CHECK(createAttachments(_commandBuffer) );
@@ -7269,7 +7373,12 @@ VK_DESTROY
 		// upon resizing the window quickly. See:
 		//  - https://github.com/mpv-player/mpv/issues/8360
 		//  - https://github.com/bkaradzic/bgfx/issues/3227
-		result = vkDeviceWaitIdle(device);
+		{
+#if BX_PLATFORM_ANDROID
+			std::lock_guard<std::mutex> guard(s_doraQueue);
+#endif
+			result = vkDeviceWaitIdle(device);
+		}
 		BX_WARN(VK_SUCCESS == result, "Create swapchain error: vkDeviceWaitIdle() failed: %d: %s", result, getName(result));
 
 		VkSurfaceCapabilitiesKHR surfaceCapabilities;
@@ -7460,6 +7569,9 @@ VK_DESTROY
 			m_backBufferColorImageLayout[ii] = VK_IMAGE_LAYOUT_UNDEFINED;
 		}
 
+#if BX_PLATFORM_ANDROID
+		__android_log_print(ANDROID_LOG_INFO, "DoraVK", "swapchain %ux%u images=%u transform=%u", width, height, unsigned(m_numSwapChainImages), unsigned(surfaceCapabilities.currentTransform));
+#endif
 		BX_TRACE("Successfully created swapchain (%dx%d) with %d images.", width, height, m_numSwapChainImages);
 
 		VkSemaphoreCreateInfo sci;
@@ -7831,6 +7943,12 @@ VK_DESTROY
 			}
 
 
+#if BX_PLATFORM_ANDROID
+			// Android rotates our identity-transform swapchain in the compositor.
+			// SUBOPTIMAL can persist every frame. Consume the acquired image and
+			// semaphore normally. Resize, OUT_OF_DATE and surface loss still rebuild.
+			if (result == VK_SUBOPTIMAL_KHR) result = VK_SUCCESS;
+#endif
 			if (result != VK_SUCCESS)
 			{
 				BX_TRACE("vkAcquireNextImageKHR(...): result = %s", getName(result));
@@ -7897,9 +8015,18 @@ VK_DESTROY
 			{
 				BGFX_PROFILER_SCOPE("vkQueuePresentHKR", kColorFrame);
 
-				result = vkQueuePresentKHR(m_queue, &pi);
+				{
+#if BX_PLATFORM_ANDROID
+					std::lock_guard<std::mutex> guard(s_doraQueue);
+#endif
+					result = vkQueuePresentKHR(m_queue, &pi);
+				}
 			}
 
+#if BX_PLATFORM_ANDROID
+			// See acquire(): rebuilding the same landscape swapchain would stall every frame.
+			if (result == VK_SUBOPTIMAL_KHR) result = VK_SUCCESS;
+#endif
 			if (result != VK_SUCCESS)
 			{
 				BX_TRACE("vkQueuePresentKHR(...): result = %s", getName(result));
@@ -8081,6 +8208,7 @@ VK_DESTROY
 		BGFX_PROFILER_SCOPE("FrameBufferVK::update", kColorResource);
 
 		m_swapChain.update(_commandBuffer, m_nwh, _resolution);
+		if (m_swapChain.m_needToRecreateSurface) return;
 		VK_CHECK(s_renderVK->getRenderPass(m_swapChain, &m_renderPass) );
 		// Don't believe the passed Resolution, as the Vulkan driver might have
 		// specified another resolution, which we had to obey.
@@ -8284,6 +8412,9 @@ VK_DESTROY
 
 		for (uint32_t ii = 0; ii < m_numFramesInFlight; ++ii)
 		{
+#if BX_PLATFORM_ANDROID
+			for (auto& pool : s_renderVK->m_pages[ii].pools) vkDestroy(pool);
+#endif
 			vkDestroy(m_commandList[ii].m_fence);
 			m_commandList[ii].m_commandBuffer = VK_NULL_HANDLE;
 			vkDestroy(m_commandList[ii].m_commandPool);
@@ -8313,6 +8444,15 @@ VK_DESTROY
 				return result;
 			}
 
+#if BX_PLATFORM_ANDROID
+			auto& pages = s_renderVK->m_pages[m_currentFrameInFlight];
+			for (auto& pool : pages.pools)
+			{
+				result = vkResetDescriptorPool(device, pool, 0);
+				if (VK_SUCCESS != result) return result;
+			}
+			pages.used = 0;
+#endif
 			result = vkResetCommandPool(device, commandList.m_commandPool, 0);
 
 			if (VK_SUCCESS != result)
@@ -8402,7 +8542,12 @@ VK_DESTROY
 			{
 				BGFX_PROFILER_SCOPE("vkQueueSubmit", kColorDraw);
 
-				VK_CHECK(vkQueueSubmit(m_queue, 1, &si, m_completedFence) );
+				{
+#if BX_PLATFORM_ANDROID
+					std::lock_guard<std::mutex> guard(s_doraQueue);
+#endif
+					VK_CHECK(vkQueueSubmit(m_queue, 1, &si, m_completedFence) );
+				}
 			}
 
 			if (_wait)
@@ -8625,6 +8770,7 @@ VK_DESTROY
 			renderDocTriggerCapture();
 		}
 
+		encodeNativeFrame(getRendererType(), _render->m_frameNum, NULL, false);
 		BGFX_VK_PROFILER_BEGIN_LITERAL("rendererSubmit", kColorView);
 
 		int64_t timeBegin = bx::getHPCounter();
@@ -9704,6 +9850,7 @@ VK_DESTROY
 		}
 
 		kick();
+		encodeNativeFrame(getRendererType(), _render->m_frameNum, NULL, true);
 	}
 
 } /* namespace vk */ } // namespace bgfx

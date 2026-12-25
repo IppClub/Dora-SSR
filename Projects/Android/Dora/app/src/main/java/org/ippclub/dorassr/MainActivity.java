@@ -778,13 +778,6 @@ public class MainActivity extends DoraSDLActivity {
 		statusParams.gravity = android.view.Gravity.TOP | android.view.Gravity.CENTER_HORIZONTAL;
 		ideContainer.addView(ideStatusView, statusParams);
 
-		ideWebView = new IdeWebView(this);
-		ideWebView.setBackgroundColor(0x0);
-		configureIdeWebView();
-		ideContainer.addView(ideWebView, new FrameLayout.LayoutParams(
-			FrameLayout.LayoutParams.MATCH_PARENT,
-			FrameLayout.LayoutParams.MATCH_PARENT));
-
 		sideMenu = new LinearLayout(this);
 		sideMenu.setOrientation(LinearLayout.VERTICAL);
 		sideMenu.setVisibility(View.INVISIBLE);
@@ -839,10 +832,13 @@ public class MainActivity extends DoraSDLActivity {
 		final int bottom = root.getHeight() - root.getPaddingBottom();
 		final int travel = Math.max(0, bottom - top - sideHandleButton.getHeight());
 		final int handleTop = top + Math.round(travel * ideHandleRatio);
-		sideHandleButton.setTranslationY(handleTop - sideHandleButton.getTop());
+		// SurfaceView computes its transparent region from layout bounds.
+		// A translation can leave the touch target outside the drawn overlay.
+		sideHandleButton.offsetTopAndBottom(handleTop - sideHandleButton.getTop());
 		final int centeredTop = handleTop + (sideHandleButton.getHeight() - sideMenu.getHeight()) / 2;
 		final int menuTop = Math.max(top, Math.min(centeredTop, bottom - sideMenu.getHeight()));
-		sideMenu.setTranslationY(menuTop - sideMenu.getTop());
+		sideMenu.offsetTopAndBottom(menuTop - sideMenu.getTop());
+		root.requestTransparentRegion(sideHandleButton);
 	}
 
 	private void configureIdeWebView() {
@@ -1396,11 +1392,25 @@ public class MainActivity extends DoraSDLActivity {
 				+ "})()", null);
 		}
 		void cancelComposition(Runnable complete) {
+			// A failed WebView renderer may never answer. Keep the side menu
+			// usable and ignore late replies once the next action has started.
+			class CompositionCheck implements ValueCallback<String>, Runnable {
+				private boolean pending = true;
+				@Override public void run() { onReceiveValue(null); }
+				@Override public void onReceiveValue(String result) {
+					if (!pending) return;
+					pending = false;
+					uiHandler.removeCallbacks(this);
+					cancelOnInputThread("true".equals(result), complete);
+				}
+			}
+			CompositionCheck check = new CompositionCheck();
+			uiHandler.postDelayed(check, 1000);
 			// Native WebView focus alone does not restore Monaco's blurred textarea.
 			evaluateJavascript("(function(){var e=document.activeElement;"
 				+ "if(e && (e.tagName==='TEXTAREA' || e.tagName==='INPUT' || e.isContentEditable))"
 				+ "window.__doraIDEFocus=e;return window.__doraIDEComposing===true;})()",
-				result -> cancelOnInputThread("true".equals(result), complete));
+				check);
 		}
 		private void cancelOnInputThread(boolean browserComposing, Runnable complete) {
 			InputConnection current = connection;
@@ -1451,7 +1461,8 @@ public class MainActivity extends DoraSDLActivity {
 			ideInputActions.remove().run();
 			if (!ideInputActions.isEmpty()) drainIdeInputAction();
 		};
-		if (ideWebView instanceof IdeWebView) ((IdeWebView)ideWebView).cancelComposition(complete);
+		// Before the first navigation there is no editor composition to cancel.
+		if (ideLoaded && ideWebView instanceof IdeWebView) ((IdeWebView)ideWebView).cancelComposition(complete);
 		else complete.run();
 	}
 	private void cancelKeyboard() {
@@ -1474,6 +1485,15 @@ public class MainActivity extends DoraSDLActivity {
 	private void showIdeAfterCancel() {
 		if (!ideEnabled || ideContainer == null) {
 			return;
+		}
+		// Starting a game only needs the handle. Start Chromium on first IDE use.
+		if (ideWebView == null) {
+			ideWebView = new IdeWebView(this);
+			ideWebView.setBackgroundColor(0x0);
+			configureIdeWebView();
+			ideContainer.addView(ideWebView, new FrameLayout.LayoutParams(
+				FrameLayout.LayoutParams.MATCH_PARENT,
+				FrameLayout.LayoutParams.MATCH_PARENT));
 		}
 		if (!ideVisible) nativeIDEInputFocus(true);
 		ideVisible = true;

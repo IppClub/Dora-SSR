@@ -280,6 +280,15 @@ void Node::_notification(int p_notification) {
 		} break;
 
 		case NOTIFICATION_PREDELETE: {
+#if defined(ANDROID_ENABLED) && defined(LIBGODOT_ENABLED)
+			// A sibling may call free() from _exit_tree after this node
+			// left the tree but while the root still owns it. remove_child
+			// cannot unlink it during traversal. Let the parent delete it.
+			if (!data.tree && data.parent && data.parent->data.blocked > 0) {
+				cancel_free();
+				return;
+			}
+#endif
 			if (data.tree && !Thread::is_main_thread()) {
 				cancel_free();
 				ERR_PRINT("Attempted to free a node that is currently added to the SceneTree from a thread. This is not permitted, use queue_free() instead. Node has not been freed.");

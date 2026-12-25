@@ -79,6 +79,45 @@ struct Runtime {
     DoraGodotGLTargetPolicy::Decision target_policy{DoraGodotGLTargetPolicy::Mode::Blit,"unbound","not-bound"};
 } runtime;
 DoraGodotOutput output;
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+#define DORA_VK_EMBED
+RID images[DORA_GODOT_MAX_BUFFERS];
+uint64_t native_images[DORA_GODOT_MAX_BUFFERS]{};
+bool configure_vulkan(const DoraGodotConfig *config) {
+    const auto *host=static_cast<const DoraGodotVulkan *>(config->native_device);
+    if (!host || host->size!=sizeof(*host) || !host->device || !host->instance || !host->physical ||
+            !host->lock || !host->unlock || (DoraVulkan::host && host!=DoraVulkan::host)) return false;
+    DoraVulkan::host=host;
+    return true;
+}
+void detach_vulkan() {
+    DoraVulkan::output=RID();
+    if (runtime.direct_render_target.is_valid())
+        RSG::texture_storage->render_target_set_override(runtime.direct_render_target,RID(),RID(),RID(),RID());
+    runtime.direct_render_target=RID();
+}
+void release_vulkan() {
+    if (!runtime.direct_targets && !images[0].is_valid()) return;
+    detach_vulkan();
+    auto *rd=RenderingDevice::get_singleton();
+    // All previous bgfx samples and RD draws share one queue. Drain on
+    // detach only, then retire deferred image views before host destruction.
+    {
+        DoraVulkan::QueueScope lock;
+        if (vkDeviceWaitIdle(static_cast<VkDevice>(DoraVulkan::host->device))!=VK_SUCCESS)
+            runtime.error="Vulkan device lost during output release";
+    }
+    for (auto &image:images) {
+        if (image.is_valid()) RenderingDevice::get_singleton()->free_rid(image);
+        image=RID();
+    }
+    for (uint32_t i=0;i<rd->get_frame_delay();++i) rd->swap_buffers(false);
+    runtime.direct_targets=false;
+}
+bool vulkan() { return DoraVulkan::host!=nullptr; }
+#else
+constexpr bool vulkan() { return false; }
+#endif
 bool output_pending=false;
 void log_transport(const char *phase,uint32_t buffers,uint32_t width,uint32_t height) {
     char line[512];
@@ -104,8 +143,8 @@ void log_transport(const char *phase,uint32_t buffers,uint32_t width,uint32_t he
 }
 struct ProducerScope {
     bool ok;
-    ProducerScope():ok(dora_gl_enter(runtime.transport)) {}
-    ~ProducerScope() { if (ok) dora_gl_leave(runtime.transport); }
+    ProducerScope():ok(vulkan() || dora_gl_enter(runtime.transport)) {}
+    ~ProducerScope() { if (ok && !vulkan()) dora_gl_leave(runtime.transport); }
 };
 void level(void *,GDExtensionInitializationLevel) {}
 GDExtensionBool extension_init(GDExtensionInterfaceGetProcAddress,GDExtensionClassLibraryPtr,GDExtensionInitialization *init) {
@@ -159,6 +198,15 @@ bool select_direct_target(uint32_t slot) {
     if (!runtime.direct_targets || slot>=runtime.buffers) return false;
     const RID target=output.render_target(runtime.root);
     if (!target.is_valid()) return false;
+#ifdef DORA_VK_EMBED
+    if (vulkan()) {
+        if (runtime.direct_render_target!=target) detach_vulkan();
+        RSG::texture_storage->render_target_set_override(target,images[slot],RID(),RID(),RID());
+        runtime.direct_render_target=target;
+        DoraVulkan::output=images[slot];
+        return true;
+    }
+#endif
     if (runtime.direct_render_target.is_valid() && runtime.direct_render_target!=target)
         detach_direct_target();
     auto *storage=GLES3::TextureStorage::get_singleton();
@@ -177,9 +225,23 @@ bool draw(int direct_slot=-1) {
     Engine::get_singleton()->increment_frames_drawn(); rs->sync(); return true;
 }
 bool boot_check(const DoraGodotConfig *config) {
+#ifdef DORA_VK_EMBED
+    if (config->backend==DORA_GODOT_VULKAN) {
+        if (!configure_vulkan(config) || !prepare_audio()) return false;
+        runtime.project=config->project_path;
+        return DoraGodotServiceBoot::boot(runtime,config,extension_init,"dora-gl","vulkan","mobile");
+    }
+#endif
     if(!runtime.transport) {
         runtime.transport=dora_gl_create(config->native_device,1,1,2);
-        if(!runtime.transport) { runtime.error="Cannot initialize Godot compiler GL context";return false; }
+    #ifdef DORA_VK_EMBED
+    if (config->backend==DORA_GODOT_VULKAN) {
+        if (!configure_vulkan(config) || !prepare_audio()) return false;
+        runtime.project=config->project_path;
+        return DoraGodotServiceBoot::boot(runtime,config,extension_init,"dora-gl","vulkan","mobile");
+    }
+#endif
+    if(!runtime.transport) { runtime.error="Cannot initialize Godot compiler GL context";return false; }
         runtime.width=1;runtime.height=1;runtime.buffers=2;
     }
     ProducerScope scope;if(!scope.ok) {runtime.error="Cannot activate Godot compiler GL context";return false;}
@@ -213,13 +275,16 @@ const char *inspect_scene(const DoraGodotConfig *config,const char *file,const c
 
 void *open(const DoraGodotConfig *config) {
     runtime.error.clear();
-    if (!config || config->size<sizeof(*config) || config->backend!=
+    if (!config || config->size<sizeof(*config) || (config->backend!=
+#ifdef DORA_VK_EMBED
+        DORA_GODOT_VULKAN && config->backend!=
+#endif
 #ifdef WEB_ENABLED
         DORA_GODOT_WEBGL2
 #else
         DORA_GODOT_OPENGL
 #endif
-        || !config->native_device
+        ) || !config->native_device
         || !config->project_path || !*config->project_path || !config->width || !config->height
         || config->width>8192 || config->height>8192 || config->buffer_count<2 || config->buffer_count>4) {
         runtime.error="invalid GL Godot configuration"; return nullptr;
@@ -239,6 +304,12 @@ void *open(const DoraGodotConfig *config) {
 #endif
     runtime.scene=config->scene_path?config->scene_path:"";
     DoraGodotIME::reset();
+#ifdef DORA_VK_EMBED
+    if (config->backend==DORA_GODOT_VULKAN) {
+        if (!configure_vulkan(config)) { runtime.error="Invalid Vulkan device"; return nullptr; }
+        runtime.buffers=config->buffer_count;
+    } else
+#endif
     if (!runtime.transport) {
         runtime.transport=dora_gl_create(config->native_device,config->width,config->height,config->buffer_count);
         if (!runtime.transport) return nullptr;
@@ -250,7 +321,7 @@ void *open(const DoraGodotConfig *config) {
     if (runtime.instance) {
         // The renderer and its context-local objects survive. Only the drained
         // texture ring changes dimensions/count between project lifetimes.
-        if (!dora_gl_reset_targets(runtime.transport,config->width,config->height,config->buffer_count)) {
+        if (!vulkan() && !dora_gl_reset_targets(runtime.transport,config->width,config->height,config->buffer_count)) {
             runtime.error="cannot reset drained GL texture ring"; return nullptr;
         }
         runtime.buffers=config->buffer_count;
@@ -258,15 +329,19 @@ void *open(const DoraGodotConfig *config) {
 #endif
     if (!runtime.instance) {
         if (!prepare_audio()) return nullptr;
-        runtime.project=config->project_path; DisplayServerDoraGL::transport=runtime.transport; DisplayServerDoraGL::desktop=dora_gl_desktop(runtime.transport);
+        runtime.project=config->project_path;
+        if (!vulkan()) {
+            DisplayServerDoraGL::transport=runtime.transport;
+            DisplayServerDoraGL::desktop=dora_gl_desktop(runtime.transport);
+        }
         std::string resolution=std::to_string(runtime.width)+"x"+std::to_string(runtime.height);
         // FileAccess/DirAccess factories do not exist before Main::setup.
         std::error_code path_error;
         const char *project_argument=std::filesystem::is_directory(std::filesystem::u8path(runtime.project),path_error)?"--path":"--main-pack";
         char executable[]="Dora-Godot";
         char *args[]={executable,(char*)project_argument,(char*)runtime.project.c_str(),(char*)"--display-driver",(char*)"dora-gl",
-            (char*)"--rendering-driver",(char*)(DisplayServerDoraGL::desktop?"opengl3":"opengl3_es"),
-            (char*)"--rendering-method",(char*)"gl_compatibility",(char*)"--audio-driver",(char*)"Dummy",
+            (char*)"--rendering-driver",(char*)(vulkan()?"vulkan":DisplayServerDoraGL::desktop?"opengl3":"opengl3_es"),
+            (char*)"--rendering-method",(char*)(vulkan()?"mobile":"gl_compatibility"),(char*)"--audio-driver",(char*)"Dummy",
             (char*)"--accessibility-driver",(char*)"dummy",
             (char*)"--render-thread",(char*)"safe",(char*)"--disable-render-loop",(char*)"--disable-crash-handler",
             (char*)"--resolution",(char*)resolution.c_str()};
@@ -280,7 +355,7 @@ void *open(const DoraGodotConfig *config) {
 #elif defined(WINDOWS_ENABLED)
             "Dora/LibGodot-4.7.2/wgl"
 #else
-            "Dora/LibGodot-4.7.2/egl"
+            vulkan() ? "Dora/LibGodot-4.7.2/vulkan" : "Dora/LibGodot-4.7.2/egl"
 #endif
         );
         if (DirAccess::make_dir_recursive_absolute(cache)!=OK) {
@@ -332,6 +407,10 @@ void *open(const DoraGodotConfig *config) {
     runtime.tree->set_pause(false);
     runtime.root->set_disable_input(false);
     for (int i=0;i<3;++i) { runtime.instance->iteration(); if (!draw()) { runtime.error="Godot warmup draw failed"; return nullptr; } }
+    if (vulkan()) {
+        runtime.active=true; runtime.paused=false; runtime.sequence=0;
+        return &runtime;
+    }
     RID texture=output.texture(runtime.root);
     runtime.source=(uint32_t)RenderingServer::get_singleton()->texture_get_native_handle(texture);
     if (!runtime.source) { runtime.error="Godot viewport has no GL texture"; return nullptr; }
@@ -391,10 +470,27 @@ int output_size(void *handle,DoraGodotOutputSize *size) {
 }
 int get_slot(void *handle,uint32_t index,DoraGodotSlot *slot) {
     if (!valid(handle) || !slot || slot->size<sizeof(*slot) || index>=runtime.buffers) return 0;
+#ifdef DORA_VK_EMBED
+    if (vulkan()) {
+        *slot={sizeof(*slot),runtime.width,runtime.height,DORA_GODOT_RGBA8,
+            (void*)(uintptr_t)native_images[index],nullptr,nullptr};
+        return images[index].is_valid();
+    }
+#endif
     *slot={sizeof(*slot),runtime.width,runtime.height,DORA_GODOT_RGBA8,
         (void*)(uintptr_t)dora_gl_texture(runtime.transport,index),nullptr,nullptr}; return 1;
 }
 uint64_t advance_impl(void *handle,uint32_t index,uint64_t last_read,bool queued) {
+#ifdef DORA_VK_EMBED
+    if (vulkan()) {
+        if (!valid(handle) || index>=runtime.buffers || !images[index].is_valid()) return 0;
+        output_pending=false;
+        if (runtime.instance->iteration()) { runtime.error="Godot project requested quit"; return 0; }
+        if (runtime.root->get_size()!=Size2i(runtime.width,runtime.height)) { output_pending=true; return 0; }
+        if (!draw(index)) { runtime.error="Vulkan target selection failed"; return 0; }
+        return ++runtime.sequence;
+    }
+#endif
     if (!valid(handle) || !(queued?dora_gl_can_advance(runtime.transport,index,last_read):dora_gl_can_produce(runtime.transport,index,last_read))) return 0;
     ProducerScope scope; if (!scope.ok) return 0;
     output_pending=false;
@@ -432,6 +528,15 @@ void close(void *handle,DoraGodotStats *stats) {
     // Host must drain consumers before close. Keep context and texture names
     // alive across client removal; Godot VAOs/FBOs are context-local objects.
     ProducerScope scope; if (!scope.ok) return;
+#ifdef DORA_VK_EMBED
+    if (vulkan()) {
+        RenderingServer::get_singleton()->sync();
+        release_vulkan();
+        if (stats && stats->size>=sizeof(*stats)) *stats={sizeof(*stats),runtime.sequence,runtime.sequence,0,0};
+        print_line(vformat("DORA_GODOT_VK released=%d frames=%d",runtime.buffers,runtime.sequence));
+    } else
+#endif
+    {
     RenderingServer::get_singleton()->sync(); dora_gl_drain(runtime.transport);
     if (stats && stats->size>=sizeof(*stats)) *stats={sizeof(*stats),runtime.sequence,
         dora_gl_completed(runtime.transport),dora_gl_errors(runtime.transport),dora_gl_deferred(runtime.transport)};
@@ -447,6 +552,7 @@ void close(void *handle,DoraGodotStats *stats) {
     }
     clear_direct_targets();
     if (runtime.external_targets) dora_gl_clear_targets(runtime.transport);
+    }
     release_inputs();
     runtime.tree->set_pause(true); runtime.active=false; DoraGodotRenderTiming::reset();DoraGodotIME::reset();
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
@@ -457,6 +563,14 @@ void close(void *handle,DoraGodotStats *stats) {
     } else {
         output.close(runtime.root);
         DoraGodotProject::unload(runtime.instance);
+#ifdef DORA_VK_EMBED
+        if (vulkan()) {
+            auto *rd=RenderingDevice::get_singleton();
+            for (uint32_t i=0;i<rd->get_frame_delay();++i) rd->swap_buffers(false);
+            print_line(vformat("DORA_GODOT_VK idle texture_bytes=%d buffer_bytes=%d",
+                rd->get_memory_usage(RenderingDevice::MEMORY_TEXTURES),rd->get_memory_usage(RenderingDevice::MEMORY_BUFFERS)));
+        }
+#endif
         runtime.tree=nullptr; runtime.root=nullptr;
     }
 #endif
@@ -465,16 +579,22 @@ void shutdown() {
     DoraGodotAssetImport::cancel_project_import(runtime);
     stop_audio_capture();
     if (runtime.active) close(&runtime,nullptr);
+#ifdef DORA_VK_EMBED
+    if (vulkan()) {
+        if (runtime.instance) { output.close(runtime.root); libgodot_destroy_godot_instance(runtime.instance); }
+        DoraVulkan::host=nullptr;
+    }
+#endif
     if (runtime.transport) {
         { ProducerScope scope; if (scope.ok && runtime.instance) { output.close(runtime.root); libgodot_destroy_godot_instance(runtime.instance); } }
         dora_gl_destroy(runtime.transport); runtime.transport=nullptr;
     }
     runtime.instance=nullptr; runtime.terminated=true;
 }
-int can_produce(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && dora_gl_can_produce(runtime.transport,slot,read); }
-int can_advance(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && dora_gl_can_advance(runtime.transport,slot,read); }
-int consumer_begin(void *handle,uint32_t slot,uint64_t sequence) { return valid(handle) && dora_gl_consumer_begin(runtime.transport,slot,sequence); }
-int consumer_end(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && dora_gl_consumer_end(runtime.transport,slot,read); }
+int can_produce(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && (vulkan()?slot<runtime.buffers:dora_gl_can_produce(runtime.transport,slot,read)); }
+int can_advance(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && (vulkan()?slot<runtime.buffers:dora_gl_can_advance(runtime.transport,slot,read)); }
+int consumer_begin(void *handle,uint32_t slot,uint64_t sequence) { return valid(handle) && (vulkan()?slot<runtime.buffers:dora_gl_consumer_begin(runtime.transport,slot,sequence)); }
+int consumer_end(void *handle,uint32_t slot,uint64_t read) { return valid(handle) && (vulkan()?slot<runtime.buffers:dora_gl_consumer_end(runtime.transport,slot,read)); }
 }
 #ifdef DORA_GODOT_DESKTOP_APK_CRYPTO
 int godot_get_apk_crypto_api(uint32_t requested, DoraGodotAPI* api);
@@ -533,3 +653,24 @@ extern "C" DORA_GODOT_EXPORT int dora_godot_get_project_api(uint32_t requested,D
 }
 #endif
 #include "runtime_service_api.inc"
+
+#ifdef DORA_VK_EMBED
+extern "C" DORA_GODOT_EXPORT int dora_godot_get_vulkan_targets(void *handle,uint32_t width,uint32_t height,const uint64_t *textures,uint32_t count) {
+    if (!vulkan() || !valid(handle) || !textures || !width || !height || width>8192 || height>8192 || count!=runtime.buffers) return 0;
+    RenderingServer::get_singleton()->sync();
+    release_vulkan();
+    if (width!=runtime.width || height!=runtime.height) runtime.root->set_size(Size2i(width,height));
+    runtime.width=width; runtime.height=height;
+    const uint64_t usage=RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT|RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT;
+    for (uint32_t i=0;i<count;++i) {
+        images[i]=RenderingDevice::get_singleton()->texture_create_from_extension(RenderingDevice::TEXTURE_TYPE_2D,
+            RenderingDevice::DATA_FORMAT_R8G8B8A8_UNORM,RenderingDevice::TEXTURE_SAMPLES_1,usage,textures[i],width,height,1,1,1);
+        if (!images[i].is_valid()) { release_vulkan(); runtime.error="Vulkan output import failed"; return 0; }
+        native_images[i]=RenderingDevice::get_singleton()->texture_get_native_handle(images[i]);
+        if (native_images[i]!=textures[i]) { release_vulkan(); runtime.error="Vulkan output image mismatch"; return 0; }
+    }
+    runtime.direct_targets=true;
+    print_line(vformat("DORA_GODOT_VK shared_images=%d size=%dx%d",count,width,height));
+    return 1;
+}
+#endif

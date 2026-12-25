@@ -329,6 +329,17 @@ static_assert(bx::isPowerOf2(BGFX_CONFIG_MAX_VIEWS), "BGFX_CONFIG_MAX_VIEWS must
 #	define BGFX_CONFIG_TRANSIENT_INDEX_BUFFER_SIZE (2<<20)
 #endif // BGFX_CONFIG_TRANSIENT_INDEX_BUFFER_SIZE
 
+// Mobile devices share memory with the CPU. Large uploads fall back to
+// dedicated staging buffers, so size the permanent pool for steady frames.
+#if BX_PLATFORM_ANDROID
+# ifndef BGFX_CONFIG_PER_FRAME_SCRATCH_STAGING_BUFFER_SIZE
+#  define BGFX_CONFIG_PER_FRAME_SCRATCH_STAGING_BUFFER_SIZE (8 << 20)
+# endif
+# ifndef BGFX_CONFIG_MAX_BYTES_CACHED_DEVICE_MEMORY_ALLOCATIONS
+#  define BGFX_CONFIG_MAX_BYTES_CACHED_DEVICE_MEMORY_ALLOCATIONS (32 << 20)
+# endif
+#endif
+
 #ifndef BGFX_CONFIG_PER_FRAME_SCRATCH_STAGING_BUFFER_SIZE
 /// Amount of scratch buffer size (per in-flight frame) that will be reserved
 /// for staging data for copying to the device (such as vertex buffer data,

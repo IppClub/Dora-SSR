@@ -28,6 +28,7 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#define VK_USE_PLATFORM_ANDROID_KHR
 #include "rendering_context_driver_vulkan_android.h"
 
 #ifdef VULKAN_ENABLED

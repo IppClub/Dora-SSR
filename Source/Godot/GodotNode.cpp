@@ -60,6 +60,9 @@ const GodotRuntime* activeRuntime() {
 #endif
 #if (BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_GL_BACKEND)) || defined(DORA_MACOS_GL) || BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID || (BX_PLATFORM_EMSCRIPTEN && !defined(DORA_WEB_NO_GODOT))
 #if !BX_PLATFORM_WINDOWS
+#if BX_PLATFORM_ANDROID
+        case bgfx::RendererType::Vulkan:
+#endif
         case bgfx::RendererType::OpenGLES:
 #endif
         case bgfx::RendererType::OpenGL: return &godotGLRuntime();
@@ -241,18 +244,28 @@ void showGodotRendererNotice(std::string active, std::string requested) {
         if (!active.empty()) actualRenderingMethod = active;
         const auto generation = ++noticeGeneration;
         if (requested.empty() || requested == active) return;
+        // Keep the renderer diagnostic in the log. Only interrupt play when
+        // the active method may lack features requested by the project.
+        if ((requested == "gl_compatibility" && (active == "mobile" || active == "forward_plus"))
+            || (requested == "mobile" && active == "forward_plus")) return;
         const bool zh = SharedApplication.getLocale().compare(0, 2, "zh") == 0;
         const bool gl = requested == "gl_compatibility";
         const bool known = gl || requested == "forward_plus" || requested == "mobile";
+#if !BX_PLATFORM_ANDROID
         const bool sameBackend = (active == "gl_compatibility") == gl;
+#endif
         std::string action;
         std::string message = active.empty() ? requested : fmt::format(
             fmt::runtime(zh ? "请求使用 {}，游戏正以 {} 运行。" : "Requested {}. The game is running in {}."),
             methodLabel(requested), methodLabel(active));
         if (!active.empty()) {
             if (!known) message += zh ? "请检查工程的渲染模式。" : " Check the project rendering method.";
+#if BX_PLATFORM_ANDROID
+            else message += zh ? "部分画面效果可能不同。" : " Some visual effects may differ.";
+#else
             else if (sameBackend) message += zh ? "请重启 Dora 并先打开此工程。" : " Restart Dora and open this project first.";
             else message += zh ? "请切换到支持该模式的后端并重启 Dora。" : " Switch to a compatible backend and restart Dora.";
+#endif
         }
 #ifdef DORA_GODOT_RENDERER_RESTART
         const std::string backend = gl ? "opengl" : "d3d12";
@@ -264,7 +277,7 @@ void showGodotRendererNotice(std::string active, std::string requested) {
 #endif
         auto* notice = Node::create(false);
         SharedDirector.getUI()->addChild(notice);
-        notice->schedule([=, remaining = 12.0](double dt) mutable {
+        notice->schedule([=, remaining = action.empty() ? 3.0 : 12.0](double dt) mutable {
             remaining -= dt;
             if (generation != noticeGeneration || remaining <= 0) {
                 notice->removeFromParent();

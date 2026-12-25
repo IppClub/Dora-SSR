@@ -33,14 +33,41 @@
 #endif
 #if BX_PLATFORM_ANDROID
 #include "Godot/GodotBridgeAndroid.h"
+#include "Godot/GodotBridgeVulkan.h"
+extern "C" bool doraVkContext(void **,void **,void **,uint32_t *);
+extern "C" void doraVkFlushTargets();
+extern "C" void doraVkLock();
+extern "C" void doraVkUnlock();
 #include "Godot/GodotAndroidPlatform.h"
 #endif
 #if BX_PLATFORM_EMSCRIPTEN
 #include "Godot/GodotWebAPI.h"
 #endif
 #include <atomic>
+#include <chrono>
+#include <deque>
+#include <mutex>
 NS_DORA_BEGIN
 namespace {
+// GLES and Vulkan use the same project, input and frame-ring lifecycle.
+// The Vulkan transport imports VkImage handles without touching EGL.
+#if BX_PLATFORM_ANDROID
+DoraGodotVulkan vulkan{sizeof(DoraGodotVulkan),nullptr,nullptr,nullptr,0,doraVkLock,doraVkUnlock};
+DoraGodotBindVulkan bindVulkan=nullptr;
+#endif
+bool usingVulkan() {
+#if BX_PLATFORM_ANDROID
+    return bgfx::getRendererType()==bgfx::RendererType::Vulkan;
+#else
+    return false;
+#endif
+}
+void *nativeDevice() {
+#if BX_PLATFORM_ANDROID
+    if (usingVulkan()) return &vulkan;
+#endif
+    return bgfx::getInternalData()->context;
+}
 class GLSession;
 std::shared_ptr<GLSession> activeSession;
 GodotRenderBootQueue bootQueue;
@@ -170,6 +197,12 @@ bool loadAPI() {
         }
     }
 #if BX_PLATFORM_ANDROID
+    if (usingVulkan()) {
+        bindVulkan=reinterpret_cast<DoraGodotBindVulkan>(dlsym(library,"dora_godot_get_vulkan_targets"));
+        if (!bindVulkan || !doraVkContext(&vulkan.instance,&vulkan.physical,&vulkan.device,&vulkan.family)) {
+            loaderError="Godot Mobile requires a matching Vulkan runtime and Vulkan 1.2 device";return false;
+        }
+    }
     auto getAndroid=reinterpret_cast<DoraGodotGetAndroidAPI>(dlsym(library,"dora_godot_get_android_api"));
     DoraGodotAndroidAPI android{};android.size=sizeof(android);
     if (!getAndroid || !getAndroid(DORA_GODOT_ANDROID_ABI_VERSION,&android) || android.size<sizeof(android)
@@ -208,6 +241,30 @@ bool loadAPI() {
 }
 class GLSession final : public GodotSession,public std::enable_shared_from_this<GLSession> {
     GodotFrameRing _ring;
+    // At most two reservations exist, including in-flight and completed work.
+    // Only requests cross threads. The ring and completions belong to logic.
+    struct Request { GodotFrameRing::Reservation reservation; uint32_t generation; };
+    std::mutex _requestMutex;
+    std::deque<Request> _requests;
+    std::deque<std::pair<GodotFrameRing::Reservation,uint64_t>> _completed;
+    void clearPipeline() {
+        _completed.clear();
+        std::lock_guard<std::mutex> lock(_requestMutex);
+        _requests.clear();
+    }
+    void publishFrame(GodotFrameRing::Reservation reservation,uint64_t sequence) {
+        if (!_ring.publish(reservation,sequence)) { fail("stale Godot GL publication"); return; }
+        ++_published;
+        if (auto *target=node()) target->setTexture(_textures[reservation.slot]);
+    }
+    bool _trace=false;
+    uint64_t _steps=0,_queued=0,_published=0;
+    uint64_t _advances=0;
+    double _totalMs=0;
+    void tracePipeline() {
+        if (_trace && _steps && (_steps%120)==0)
+            Info("GodotPipeline steps={} queued={} published={} time={}",_steps,_queued,_published,SharedApplication.getRunningTime());
+    }
     GodotGpuReads _reads;
     GodotAudioStream _audio;
     std::vector<Ref<Texture2D>> _textures;
@@ -229,6 +286,22 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
         });
     }
     bool bindTargets(const std::vector<bgfx::TextureHandle> &handles,int width,int height) {
+#if BX_PLATFORM_ANDROID
+        if (usingVulkan()) {
+            uint64_t images[DORA_GODOT_MAX_BUFFERS]{};
+            doraVkFlushTargets();
+            for (uint32_t i=0;i<_buffers;++i) {
+                images[i]=bgfx::getNativeTexture(handles[i]);
+                if (!images[i]) return false;
+            }
+            if (!bindVulkan(_handle,width,height,images,_buffers)) return false;
+            for (uint32_t i=0;i<_buffers;++i) {
+                DoraGodotSlot slot{}; slot.size=sizeof(slot);
+                if (!api.get_slot(_handle,i,&slot) || uintptr_t(slot.texture)!=images[i]) return false;
+            }
+            return true;
+        }
+#endif
         uint32_t ids[DORA_GODOT_MAX_BUFFERS]{};
         for (uint32_t i=0;i<_buffers;++i) {
             const auto native=bgfx::getNativeTexture(handles[i]);
@@ -252,10 +325,10 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
 #if BX_PLATFORM_EMSCRIPTEN
             DORA_GODOT_WEBGL2,
 #else
-            DORA_GODOT_OPENGL,
+            usingVulkan()?DORA_GODOT_VULKAN:DORA_GODOT_OPENGL,
 #endif
             (uint32_t)width,(uint32_t)height,(uint32_t)buffers,
-            project.c_str(),scene.c_str(),bgfx::getInternalData()->context}, _requestedMethod};
+            project.c_str(),scene.c_str(),nativeDevice()}, _requestedMethod};
         auto& config = options.base;
         runtimeLog.beginProject();
         self->_handle=api.open(&config);
@@ -290,7 +363,7 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
             self->runtimeDiagnostic(diagnostic);
             if (hasInitialIME) self->applyWindowInput(initialIME);
             bgfx::TextureInfo info{}; bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
-            for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
+            for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,(usingVulkan()?BGFX_TEXTURE_RT:0)|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
             self->_pendingHandles.clear();
             if (!first) {
                 self->_ready=true;
@@ -306,6 +379,7 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
 public:
     void finishAudio() { _audio.finish(); }
     void reportReads() {
+        if (_trace) Info("GodotPipeline advances={} elapsed_ms={}",_advances,_totalMs);
         Info("GodotRuntime readers: buffers={}, frames={}, waits={}, signals={}, pending={}, completed={}, gpuErrors={}",
             _reads.buffers(),_reads.frames(),_reads.waits(),_reads.signals(),int(_reads.pending()),_reads.frames(),0);
     }
@@ -314,13 +388,17 @@ public:
         bool free=false;
         if (!clientReserved.compare_exchange_strong(free,true)) { error("Godot already has an active node"); return false; }
         const auto renderer=bgfx::getRendererType();
-        if (renderer!=bgfx::RendererType::OpenGLES && renderer!=bgfx::RendererType::OpenGL) {
+        if (!usingVulkan() && renderer!=bgfx::RendererType::OpenGLES && renderer!=bgfx::RendererType::OpenGL) {
             clientReserved=false; error("Godot GL requires OpenGL/OpenGLES"); return false;
         }
         _ownsReservation=true;
+#if BX_PLATFORM_ANDROID
+        if (const char* path=SDL_GetAndroidExternalStoragePath())
+            _trace=SDL_GetPathInfo((std::string(path)+"/trace-godot-frames").c_str(),nullptr);
+#endif
         _width=width; _height=height; _buffers=buffers;
         _ring.configure(buffers); _reads.configure(buffers);
-        for (int i=0;i<buffers;++i) _pendingHandles.push_back(bgfx::createTexture2D(width,height,false,1,bgfx::TextureFormat::RGBA8,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
+        for (int i=0;i<buffers;++i) _pendingHandles.push_back(bgfx::createTexture2D(width,height,false,1,bgfx::TextureFormat::RGBA8,(usingVulkan()?BGFX_TEXTURE_RT:0)|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
         auto self=shared_from_this();
         const uint32_t resourceFrame=SharedApplication.getFrame()+1;
         const auto handles=_pendingHandles;
@@ -335,43 +413,71 @@ public:
     }
     void step() override {
         if (_closing || !_ready) return;
-        auto self=shared_from_this(); const uint32_t frame=SharedApplication.getFrame()+1;
+        if (!_completed.empty()) {
+            const auto next=_completed.front();
+            _completed.pop_front();
+            if (next.second) publishFrame(next.first,next.second);
+            else if (!_ring.defer(next.first)) { fail("stale Godot frame retry"); return; }
+        }
+        const uint32_t frame=SharedApplication.getFrame()+1;
         auto read=_ring.read(frame); if (!read) { fail("invalid Godot GL consumer frame"); return; }
         const auto generation=_generation.load();
-        auto reservation=_ring.reserve(); if (!reservation) return;
-        SharedApplication.invokeInRender([self,reservation=*reservation,generation] {
-            if (self->_closing || self->_generation!=generation) return;
-            if (!bgfx::submitNativeFrame()) { self->fail("cannot submit pending GL host frame"); return; }
-            // GL fence queries require a current context; perform the nonblocking
-            // backpressure check on this render thread, not the logic thread.
-            const auto lastRead=self->_reads.lastRead();
-            if (!self->_reads.canProduce() || !glAPI.can_advance(self->_handle,reservation.slot,lastRead)) {
-                SharedApplication.invokeInLogic([self,reservation,generation] { if (!self->_closing && self->_generation==generation) self->_ring.defer(reservation); }); return;
-            }
-            uint64_t sequence=glAPI.advance_async(self->_handle,reservation.slot,lastRead);
-            if (!sequence) {
-                    DoraGodotOutputSize output{};output.size=sizeof(output);
-                    if (outputAPI.get_size && outputAPI.get_size(self->_handle,&output) && output.resize_pending
-                        && output.width && output.height && output.width<=8192 && output.height<=8192
-                        && (int(output.width)!=self->_width || int(output.height)!=self->_height)) {
-                        SharedApplication.invokeInLogic([self,reservation,generation,output] {
-                            if (self->_closing || self->_generation!=generation) return;
-                            if (!self->_ring.defer(reservation) || !self->resizeImpl(output.width,output.height,true))
-                                self->fail("Godot source output resize negotiation failed");
-                        });return;
-                    }
-                    self->fail(api.last_error(self->_handle)); return;
-                }
-            if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GL production"); return; }
-            GodotWindowInputSnapshot ime{};const bool imeChanged=self->readWindowInput(imeAPI,self->_handle,ime);
-            const std::string diagnostic=api.last_error(self->_handle);
-            SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
-                if (self->_closing || self->_generation!=generation) return;
-                self->runtimeDiagnostic(diagnostic);
-                if (imeChanged) self->applyWindowInput(ime);
-                if (!self->_ring.publish(reservation,sequence)) { self->fail("stale Godot GL publication"); return; }
-                if (auto *node=self->node()) node->setTexture(self->_textures[reservation.slot]);
+        tracePipeline();
+        ++_steps;
+        auto reservation=_ring.reserve(usingVulkan()); if (!reservation) return;
+        ++_queued;
+        if (usingVulkan()) {
+            std::lock_guard<std::mutex> lock(_requestMutex);
+            _requests.push_back({*reservation,generation});
+        } else {
+            SharedApplication.invokeInRender([self=shared_from_this(),reservation=*reservation,generation] {
+                self->produce(reservation,generation);
             });
+        }
+    }
+    void produce(GodotFrameRing::Reservation reservation,uint32_t generation) {
+        auto self=shared_from_this();
+        if (self->_closing || self->_generation!=generation) return;
+        if (!usingVulkan() && !bgfx::submitNativeFrame()) { self->fail("cannot submit pending GL host frame"); return; }
+        // GL fence queries require a current context; perform the nonblocking
+        // backpressure check on this render thread, not the logic thread.
+        const auto lastRead=self->_reads.lastRead();
+        if (!self->_reads.canProduce() || !glAPI.can_advance(self->_handle,reservation.slot,lastRead)) {
+            SharedApplication.invokeInLogic([self,reservation,generation] {
+                if (self->_closing || self->_generation!=generation) return;
+                if (usingVulkan()) self->_completed.emplace_back(reservation,0);
+                else self->_ring.defer(reservation);
+            });
+            return;
+        }
+        const auto begin=_trace ? std::chrono::steady_clock::now() : std::chrono::steady_clock::time_point{};
+        uint64_t sequence=glAPI.advance_async(self->_handle,reservation.slot,lastRead);
+        if (_trace) _totalMs+=std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-begin).count();
+        ++self->_advances;
+        if (!sequence) {
+            // Resizing invalidates the whole generation, including any
+            // older completion still awaiting the next logic step.
+            DoraGodotOutputSize output{};output.size=sizeof(output);
+            if (outputAPI.get_size && outputAPI.get_size(self->_handle,&output) && output.resize_pending
+                && output.width && output.height && output.width<=8192 && output.height<=8192
+                && (int(output.width)!=self->_width || int(output.height)!=self->_height)) {
+                SharedApplication.invokeInLogic([self,generation,output] {
+                    if (self->_closing || self->_generation!=generation) return;
+                    if (!self->resizeImpl(output.width,output.height,true))
+                        self->fail("Godot source output resize negotiation failed");
+                });return;
+            }
+            self->fail(api.last_error(self->_handle)); return;
+        }
+        if (!self->_reads.produced(reservation.slot,sequence)) { self->fail("invalid Godot GL production"); return; }
+        GodotWindowInputSnapshot ime{};const bool imeChanged=self->readWindowInput(imeAPI,self->_handle,ime);
+        const std::string diagnostic=api.last_error(self->_handle);
+        SharedApplication.invokeInLogic([self,reservation,sequence,generation,ime,imeChanged,diagnostic] {
+            if (self->_closing || self->_generation!=generation) return;
+            self->runtimeDiagnostic(diagnostic);
+            if (imeChanged) self->applyWindowInput(ime);
+            if (usingVulkan()) self->_completed.emplace_back(reservation,sequence);
+            else self->publishFrame(reservation,sequence);
         });
     }
     bool pendingOutput(DoraGodotOutputSize &output,int width,int height,bool pendingOnly) {
@@ -396,10 +502,10 @@ public:
     bool resizeImpl(int width,int height,bool sourceOwned,bool force=false) {
         if (!_ready || _closing || !targetsAPI.bind) return false;
         if (!force && width==_width && height==_height) return true;
-        _ready=false; _ring.close(); const auto generation=++_generation;
+        _ready=false; _ring.close(); clearPipeline(); const auto generation=++_generation;
         std::vector<bgfx::TextureHandle> handles;
         for (uint32_t i=0;i<_buffers;++i) {
-            auto handle=bgfx::createTexture2D(width,height,false,1,bgfx::TextureFormat::RGBA8,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP);
+            auto handle=bgfx::createTexture2D(width,height,false,1,bgfx::TextureFormat::RGBA8,(usingVulkan()?BGFX_TEXTURE_RT:0)|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP);
             if (!bgfx::isValid(handle)) { fail("cannot allocate resized GL wrapper"); return false; }
             handles.push_back(handle); _pendingHandles.push_back(handle);
         }
@@ -411,12 +517,12 @@ public:
                     if (self->_closing) return;
                     SharedApplication.invokeInRender([self,handles,width,height,generation,sourceOwned] {
                         if (self->_closing || self->_generation!=generation) return;
-                        if (!bgfx::submitNativeFrame()) { self->fail("cannot submit GL frame before resize"); return; }
+                        if (!usingVulkan() && !bgfx::submitNativeFrame()) { self->fail("cannot submit GL frame before resize"); return; }
                         DoraGodotOutputSize latest{};
                         if (sourceOwned && self->pendingOutput(latest,width,height,false)) {
                             self->retrySourceResize(latest,generation);return;
                         }
-                        glFinish();
+                        if (!usingVulkan()) glFinish();
                         if (!self->_reads.canProduce() || !self->bindTargets(handles,width,height) || !self->_reads.replaceSlots()) {
                             self->fail("GL viewport target replacement failed"); return;
                         }
@@ -430,7 +536,7 @@ public:
                             auto *target=self->node(); if (!target) { self->close(); return; }
                             bgfx::TextureInfo info{}; bgfx::calcTextureSize(info,width,height,1,false,false,1,bgfx::TextureFormat::RGBA8);
                             self->_textures.clear();
-                            for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
+                            for (auto handle:self->_pendingHandles) self->_textures.emplace_back(Texture2D::create(handle,info,(usingVulkan()?BGFX_TEXTURE_RT:0)|BGFX_SAMPLER_U_CLAMP|BGFX_SAMPLER_V_CLAMP));
                             self->_pendingHandles.clear(); self->_ring.configure(self->_buffers);
                             if (!self->_ring.seed(0,sequence)) { self->fail("cannot seed resized GL ring"); return; }
                             target->setTexture(self->_textures[0]); self->resized(width,height);
@@ -453,7 +559,8 @@ public:
         _closeRequested=false;
         _audio.finish();
         if (_handle && activeHandle==_handle) {
-            glFinish(); DoraGodotStats stats{}; stats.size=sizeof(stats); api.close(_handle,&stats);
+            if (!usingVulkan()) glFinish();
+            DoraGodotStats stats{}; stats.size=sizeof(stats); api.close(_handle,&stats);
             reportReads();
             Info("GodotRuntime client closed: produced={}, completed={}, gpuErrors={}",stats.produced,stats.completed,stats.gpu_errors);
             activeHandle=nullptr;
@@ -474,6 +581,19 @@ public:
     }
     void encode(uint32_t frame,bool end) {
         if (!end) {
+            if (usingVulkan()) {
+                // The Godot submission precedes bgfx on their shared queue.
+                // Never run two iterations to catch up inside a single frame.
+                std::optional<Request> next;
+                {
+                    std::lock_guard<std::mutex> lock(_requestMutex);
+                    if (!_requests.empty()) {
+                        next=_requests.front();
+                        _requests.pop_front();
+                    }
+                }
+                if (next) produce(next->reservation,next->generation);
+            }
             if (!_reads.begin(frame)) { fail("invalid Godot GL consumer begin"); return; }
             for (uint32_t slot=0;slot<_reads.buffers();++slot) {
                 const auto sequence=_reads.sequence(slot);
@@ -490,7 +610,7 @@ public:
         if (_closing.exchange(true) || !_ownsReservation) return;
         releaseWindowInput();
         _audio.stop();
-        running(false); _ring.close(); _textures.clear();
+        running(false); _ring.close(); clearPipeline(); _textures.clear();
         for (auto handle:_pendingHandles) bgfx::destroy(handle);
         _pendingHandles.clear(); auto self=shared_from_this();
         SharedApplication.invokeInRender([self] { self->_closeRequested=true; self->tryClose(); });
@@ -512,7 +632,7 @@ public:
     }
 };
 void encodeFrame(bgfx::RendererType::Enum renderer,uint32_t frame,void *,bool end,void *) {
-    if (renderer!=bgfx::RendererType::OpenGL && renderer!=bgfx::RendererType::OpenGLES) return;
+    if (!usingVulkan() && renderer!=bgfx::RendererType::OpenGL && renderer!=bgfx::RendererType::OpenGLES) return;
     if (!end) bootQueue.drain(frame);
     // Closing at consumer-end can release activeSession. Keep the callback
     // receiver alive until it has dispatched the unload acknowledgement.
@@ -524,7 +644,7 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
     // Native GL objects must be released before bgfx destroys its GL context.
     bgfx::setNativeFrameCallback(nullptr,nullptr); bgfx::setNativeShutdownCallback(nullptr,nullptr);
     if (api.shutdown) {
-        glFinish();
+        if (!usingVulkan()) glFinish();
         if (activeHandle) {
             if (activeSession) activeSession->finishAudio();
             DoraGodotStats stats{}; stats.size=sizeof(stats); api.close(activeHandle,&stats);
@@ -546,7 +666,7 @@ std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node) { return std
 bool isGodotGLClientReserved() { return clientReserved.load(); }
 std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
-    DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    DoraGodotRendererConfig options{{sizeof(options),usingVulkan()?DORA_GODOT_VULKAN:DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",nativeDevice()}, method};
     DEFER(runtimeLog.pump());
     auto& config = options.base;
 #if BX_PLATFORM_EMSCRIPTEN

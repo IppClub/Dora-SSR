@@ -53,6 +53,17 @@ void activateGuiWindowMac(SDL_Window* window);
 #if BX_PLATFORM_ANDROID
 #include "Input/Keyboard.h"
 #include "SDL_system.h"
+#include <android/native_window.h>
+extern "C" void doraVkWindow(void* window);
+
+static ANativeWindow* acquireAndroidWindow(SDL_Window* window) {
+	auto properties = SDL_GetWindowProperties(window);
+	if (!SDL_LockProperties(properties)) return nullptr;
+	auto native = static_cast<ANativeWindow*>(SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, nullptr));
+	if (native) ANativeWindow_acquire(native);
+	SDL_UnlockProperties(properties);
+	return native;
+}
 #include <array>
 #include <atomic>
 #endif
@@ -1005,7 +1016,9 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
 	init.limits.transientIbSize = 4 << 20;
 #ifdef DORA_MACOS_GL
 	init.type = bgfx::RendererType::OpenGL;
-#elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID
+#elif BX_PLATFORM_ANDROID
+	init.type = data.context ? bgfx::RendererType::OpenGLES : bgfx::RendererType::Vulkan;
+#elif BX_PLATFORM_LINUX
 	if (data.context) {
 		init.type = bgfx::RendererType::OpenGLES;
 	}
@@ -1051,6 +1064,12 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
     });
 #endif
 	_initialized = bgfx::init(init);
+#if BX_PLATFORM_ANDROID
+	if (_initialized) {
+		LogInfo(fmt::format("[Renderer] requested={}, active={}", bgfx::getRendererName(init.type),
+			bgfx::getRendererName(bgfx::getRendererType())));
+	}
+#endif
 #if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
     bgfx::setD3D12StartupLogCallback(nullptr);
     if (_initialized) {
@@ -1475,19 +1494,25 @@ int Application::run(MainFunc mainFunc) {
 	windowFlags |= SDL_WINDOW_FULLSCREEN | SDL_WINDOW_BORDERLESS;
 	_fullScreen = true;
 #if BX_PLATFORM_ANDROID
-	// SDL synchronizes surfaceDestroyed with the render thread only for
-	// OpenGL windows. Let it detach and restore EGL around Android pauses.
-	windowFlags |= SDL_WINDOW_OPENGL;
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
-	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
-	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
-	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
-	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	// An app-specific opt-in keeps GLES as the default on untested drivers.
+	const char* storage = SDL_GetAndroidExternalStoragePath();
+	if (sizeof(void*) == 8 && storage && SDL_GetPathInfo((std::string(storage) + "/use-vulkan").c_str(), nullptr)) {
+		windowFlags |= SDL_WINDOW_VULKAN;
+	} else {
+		// SDL synchronizes surfaceDestroyed with the render thread only for
+		// OpenGL windows. Let it detach and restore EGL around Android pauses.
+		windowFlags |= SDL_WINDOW_OPENGL;
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+		SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+		SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+		SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+		SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+		SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+		SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
+		SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+		SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+	}
 #endif
 #endif // BX_PLATFORM
 
@@ -1553,12 +1578,14 @@ int Application::run(MainFunc mainFunc) {
 #endif // BX_PLATFORM
 
 #if BX_PLATFORM_ANDROID || defined(DORA_MACOS_GL)
-	_sdlGLContext = SDL_GL_CreateContext(_sdlWindow);
-	if (!_sdlGLContext) {
-		Error("SDL failed to create GL context! {}", SDL_GetError());
-		SDL_DestroyWindow(_sdlWindow);
-		SDL_Quit();
-		return 1;
+	if (windowFlags & SDL_WINDOW_OPENGL) {
+		_sdlGLContext = SDL_GL_CreateContext(_sdlWindow);
+		if (!_sdlGLContext) {
+			Error("SDL failed to create GL context! {}", SDL_GetError());
+			SDL_DestroyWindow(_sdlWindow);
+			SDL_Quit();
+			return 1;
+		}
 	}
 #endif
 	Application::setupSdlWindow();
@@ -1609,6 +1636,10 @@ int Application::run(MainFunc mainFunc) {
 	// call this function here to disable default render threads creation of bgfx
 	bgfx::renderFrame();
 
+#if BX_PLATFORM_ANDROID
+	auto* currentWindow = static_cast<ANativeWindow*>(_platformData.nwh);
+	bool lostSurface = false;
+#endif
 	// start running logic thread
 	_logicThread.init(Application::mainLogic, this);
 
@@ -1655,7 +1686,18 @@ int Application::run(MainFunc mainFunc) {
 #elif BX_PLATFORM_ANDROID
 		// SDL detaches EGL before returning the background events. Keep pumping
 		// events while detached, even with a frame queued on the logic thread.
-		frameReady = SDL_GL_GetCurrentContext() && bgfx::renderFrame(16) == bgfx::RenderFrame::Render;
+		if (_sdlGLContext) {
+			frameReady = SDL_GL_GetCurrentContext() && bgfx::renderFrame(16) == bgfx::RenderFrame::Render;
+		} else if (auto* next = acquireAndroidWindow(_sdlWindow)) {
+			if (lostSurface || next != currentWindow) doraVkWindow(next);
+			if (currentWindow) ANativeWindow_release(currentWindow);
+			currentWindow = next;
+			lostSurface = false;
+			frameReady = bgfx::renderFrame(16) == bgfx::RenderFrame::Render;
+		} else {
+			lostSurface = true;
+			SDL_Delay(8);
+		}
 #else
 		bgfx::renderFrame();
 #endif
@@ -1798,6 +1840,9 @@ int Application::run(MainFunc mainFunc) {
 	// wait for render process to stop
 	while (bgfx::RenderFrame::NoContext != bgfx::renderFrame());
 	_logicThread.shutdown();
+#if BX_PLATFORM_ANDROID
+	if (currentWindow) ANativeWindow_release(currentWindow);
+#endif
 	GodotNode::shutdownRuntime();
 
 #if BX_PLATFORM_OSX || BX_PLATFORM_WINDOWS
@@ -2402,6 +2447,9 @@ void Application::setupSdlWindow() {
 	_platformData.nwh = SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr);
 #elif BX_PLATFORM_ANDROID
 	_platformData.context = _sdlGLContext;
+	if (!_sdlGLContext) {
+		_platformData.nwh = acquireAndroidWindow(_sdlWindow);
+	}
 #elif BX_PLATFORM_LINUX
 	if ((SDL_GetPointerProperty(SDL_GetWindowProperties(_sdlWindow), SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr) != nullptr)) {
 		// A hidden Wayland surface has no frame callbacks. Map/configure it

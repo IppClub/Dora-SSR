@@ -28,6 +28,9 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+#include "modules/dora_bridge/vulkan_host.h"
+#endif
 #include "rendering_device.h"
 #include "rendering_device.compat.inc"
 
@@ -8100,6 +8103,14 @@ void RenderingDevice::_begin_frame(bool p_presented) {
 }
 
 void RenderingDevice::_end_frame() {
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+	// Declare the external sampler as the final reader. The render graph
+	// emits the image barrier and remembers the layout on the next write.
+	if (this == singleton && DoraVulkan::output.is_valid()) {
+		CallbackResource read{DoraVulkan::output, CALLBACK_RESOURCE_TYPE_TEXTURE, CALLBACK_RESOURCE_USAGE_TEXTURE_SAMPLE};
+		driver_callback_add([](RDD *, RDD::CommandBufferID, void *) {}, nullptr, VectorView<CallbackResource>(&read, 1));
+	}
+#endif
 	if (draw_list.active) {
 		ERR_PRINT("Found open draw list at the end of the frame, this should never happen (further drawing will likely not work).");
 	}
@@ -8364,6 +8375,14 @@ Error RenderingDevice::initialize(RenderingContextDriver *p_context, DisplayServ
 	ERR_FAIL_COND_V_MSG((device_index < 0) || (device_index >= int32_t(device_count)), ERR_CANT_CREATE, "None of the devices supports both graphics and present queues.");
 
 	uint32_t frame_count = 1;
+#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
+	// Dora presents on bgfx's surface. Its primary RD has no window of its
+	// own, but still needs command buffers in flight. With one frame,
+	// _begin_frame waits on the submission just made by swap_buffers.
+	if (this == singleton && DoraVulkan::host && !main_surface) {
+		frame_count = 3;
+	}
+#endif
 	if (main_surface != 0) {
 		frame_count = MAX(2U, uint32_t(GLOBAL_GET("rendering/rendering_device/vsync/frame_queue_size")));
 	}

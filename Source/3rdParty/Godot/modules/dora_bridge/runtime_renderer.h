@@ -26,6 +26,12 @@ inline void select_method(const DoraGodotConfig *config) {
     OS *os = OS::get_singleton();
     const String driver = os->get_current_rendering_driver_name();
     const String method = requested(config);
+#ifdef ANDROID_ENABLED
+    if (driver=="vulkan") {
+        os->set_current_rendering_method("mobile", OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING);
+        return;
+    }
+#endif
     const String selected = driver.begins_with("opengl") ? "gl_compatibility" :
             (method == "forward_plus" ? "forward_plus" : "mobile");
     os->set_current_rendering_method(selected, OS::RenderingSource::RENDERING_SOURCE_PROJECT_SETTING);
