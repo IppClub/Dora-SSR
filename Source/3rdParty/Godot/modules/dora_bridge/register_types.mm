@@ -205,7 +205,7 @@ void *open(const DoraGodotConfig *config) {
         }
         if (!runtime.scene.empty()) ProjectSettings::get_singleton()->set("application/run/main_scene", String::utf8(runtime.scene.c_str()));
         trace("configure initial project");
-        if (!(runtime.supports_project_unload ? DoraGodotProject::start(runtime.instance, trace) : runtime.instance->start())) { runtime.error = "Godot project startup failed"; runtime.terminated=true; return nullptr; }
+        if (!(runtime.supports_project_unload ? DoraGodotProject::start(runtime.instance, config, trace) : runtime.instance->start())) { runtime.error = "Godot project startup failed"; runtime.terminated=true; return nullptr; }
         if (runtime.supports_project_unload && !DoraGodotProject::supported(runtime.error)) { runtime.terminated=true; return nullptr; }
         runtime.tree = Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
         if (!runtime.tree) { runtime.error = "project does not use SceneTree"; return nullptr; }
@@ -213,7 +213,7 @@ void *open(const DoraGodotConfig *config) {
         auto *rd = RenderingDevice::get_singleton();
         runtime.queue = (__bridge id<MTLCommandQueue>)(void*)(uintptr_t)rd->get_driver_resource(RenderingDevice::DRIVER_RESOURCE_COMMAND_QUEUE);
     } else if (runtime.supports_project_unload) {
-        if (!DoraGodotProject::load(runtime.instance, config->project_path, config->scene_path, config->width, config->height, runtime.error)) {
+        if (!DoraGodotProject::load(runtime.instance, config->project_path, config->scene_path, config->width, config->height, runtime.error, true, nullptr, config)) {
             // A rejected project never becomes active. Clear partially loaded
             // settings/resources as well so a subsequent valid open can recover.
             DoraGodotProject::unload(runtime.instance);
@@ -364,6 +364,7 @@ void close(void *handle, DoraGodotStats *stats) {
     for (auto &slot : runtime.slots) { slot.texture = nil; slot.ready = nil; slot.consumed = nil; }
     runtime.source = nil; runtime.active = false; DoraGodotRenderTiming::reset(); DoraGodotIME::reset();
     release_inputs();
+    DoraGodotProject::disconnect_controllers();
     runtime.tree->set_pause(true);
     if (runtime.supports_project_unload && !DoraGodotProject::supported(runtime.error)) {
         // A native extension or unfinished user thread cannot be safely reset.

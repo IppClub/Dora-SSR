@@ -107,11 +107,48 @@ inline void begin_node_boundary() {
     }, &preserved_nodes);
     node_boundary_active=true;
 }
-inline bool start(GodotInstance *instance, const std::function<void(const char *)> &trace = {}) {
+// Only remove devices registered by this bridge. Godot may outlive the project.
+inline std::set<int> host_controllers;
+inline void controller_connection(int id, bool connected, const char *name) {
+    if (connected) {
+        if (!host_controllers.insert(id).second) return;
+    } else if (!host_controllers.erase(id)) return;
+    Dictionary info;
+    info["mapping_handled"] = true; // Dora already sends SDL gamepad indices.
+    Input::get_singleton()->joy_connection_changed(id, connected,
+        connected && name ? String::utf8(name) : String(), String(), info);
+}
+inline void disconnect_controllers() {
+    while (!host_controllers.empty()) controller_connection(*host_controllers.begin(), false, nullptr);
+}
+inline void prepare_controllers(const DoraGodotConfig *config) {
+    // Run before autoloads and _ready(), even on a warm project switch.
+    disconnect_controllers();
+    if (!config || config->size < sizeof(DoraGodotGameConfig)) return;
+    const auto *game = reinterpret_cast<const DoraGodotGameConfig *>(config);
+    for (uint32_t i = 0; i < game->controller_count; ++i) {
+        const auto &device = game->controllers[i];
+        controller_connection(device.id, true, device.name);
+    }
+    // Godot 4.7 has built-in D-pad navigation but keyboard-only confirm/cancel.
+    // Never modify project-defined actions, including intentionally empty ones.
+    auto *settings = ProjectSettings::get_singleton();
+    auto *map = InputMap::get_singleton();
+    auto bind_default = [&](const StringName &action, JoyButton button) {
+        const String key = "input/" + String(action);
+        if (!map->has_action(action) || settings->get_setting(key) != settings->property_get_revert(key)) return;
+        const auto event = InputEventJoypadButton::create_reference(button);
+        if (!map->action_has_event(action, event)) map->action_add_event(action, event);
+    };
+    bind_default(SNAME("ui_accept"), JoyButton::A);
+    bind_default(SNAME("ui_cancel"), JoyButton::B);
+}
+inline bool start(GodotInstance *instance, const DoraGodotConfig *config, const std::function<void(const char *)> &trace = {}) {
     DoraGodotDiagnostics::begin();
     // Match GodotInstance::start, but capture after engine setup and before
     // Main::start creates the project SceneTree/autoloads/script instances.
     if (Main::setup2()!=OK) return false;
+    prepare_controllers(config);
     if (trace) trace("initialize Godot servers");
     if(!FileAccess::exists("res://.godot/uid_cache.bin")) register_source_uids();
     ProjectSettings::get_singleton()->fix_autoload_paths();
@@ -246,7 +283,7 @@ inline void unload(GodotInstance *instance) {
     }, &orphan_nodes);
     print_line(vformat("DORA_GODOT_PROJECT_CLEAN objects=%d resources=%d nodes=%d", ObjectDB::get_object_count(), ResourceCache::get_cached_resource_count(), orphan_nodes));
 }
-inline bool load(GodotInstance *instance, const char *path, const char *scene, int width, int height, std::string &error, bool start_scene=true, bool (*configure)(std::string &)=nullptr) {
+inline bool load(GodotInstance *instance, const char *path, const char *scene, int width, int height, std::string &error, bool start_scene=true, bool (*configure)(std::string &)=nullptr, const DoraGodotConfig *config=nullptr) {
     if (start_scene) DoraGodotDiagnostics::begin();
     begin_node_boundary();
     auto *settings = ProjectSettings::get_singleton();
@@ -278,6 +315,7 @@ inline bool load(GodotInstance *instance, const char *path, const char *scene, i
     if(!FileAccess::exists("res://.godot/uid_cache.bin")) register_source_uids();
     settings->fix_autoload_paths();
     InputMap::get_singleton()->load_from_project_settings();
+    prepare_controllers(config);
     auto *engine = Engine::get_singleton();
     engine->set_time_scale(1.0);
     engine->set_user_time_scale(1.0);

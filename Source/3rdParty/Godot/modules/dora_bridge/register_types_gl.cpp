@@ -373,7 +373,7 @@ void *open(const DoraGodotConfig *config) {
         ProjectSettings::get_singleton()->set("audio/general/default_playback_type.web",0);
 #endif
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
-        const bool started=DoraGodotProject::start(runtime.instance);
+        const bool started=DoraGodotProject::start(runtime.instance, config);
 #else
         const bool started=runtime.instance->start();
 #endif
@@ -386,7 +386,7 @@ void *open(const DoraGodotConfig *config) {
         runtime.root=runtime.tree->get_root();
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
     } else {
-        if (!DoraGodotProject::load(runtime.instance,config->project_path,config->scene_path,config->width,config->height,runtime.error)) {
+        if (!DoraGodotProject::load(runtime.instance,config->project_path,config->scene_path,config->width,config->height,runtime.error, true, nullptr, config)) {
             DoraGodotProject::unload(runtime.instance);
             runtime.tree=nullptr; runtime.root=nullptr;
             return nullptr;
@@ -555,6 +555,7 @@ void close(void *handle,DoraGodotStats *stats) {
     if (runtime.external_targets) dora_gl_clear_targets(runtime.transport);
     }
     release_inputs();
+    DoraGodotProject::disconnect_controllers();
     runtime.tree->set_pause(true); runtime.active=false; DoraGodotRenderTiming::reset();DoraGodotIME::reset();
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
     runtime.external_targets=false; runtime.source=0;

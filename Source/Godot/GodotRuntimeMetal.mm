@@ -171,10 +171,9 @@ class MetalSession final : public GodotSession, public std::enable_shared_from_t
             self->traceStartup("boot dispatched", self->_startupTime);
             DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_METAL,(uint32_t)width,(uint32_t)height,(uint32_t)buffers,
                 project.c_str(),scene.c_str(),bgfx::getInternalData()->context}, self->_requestedMethod};
-            auto& config = options.base;
             runtimeLog.beginProject();
             auto phase = StartupClock::now();
-            self->_handle=api.open(&config);
+            self->_handle=self->openProject(api, options);
             self->traceStartup("open project", phase);
             if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
             activeHandle=self->_handle;

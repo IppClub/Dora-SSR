@@ -114,6 +114,24 @@ int input(void *handle, const DoraGodotInput *event) {
             if (event->pressed) runtime.instance->focus_in();
             else { release_inputs(); runtime.instance->focus_out(); }
             return 1;
+        case DORA_GODOT_CONTROLLER_CONNECTION: {
+            const int device = int(event->button);
+            if (device < 0) return 0;
+            if (!event->pressed) {
+                // Godot clears polling state on removal. Forget the matching
+                // releases too so a reused id cannot receive stale events.
+                for (auto it = runtime.held_joy_buttons.begin(); it != runtime.held_joy_buttons.end();) {
+                    if (it->first == device) it = runtime.held_joy_buttons.erase(it);
+                    else ++it;
+                }
+                for (auto it = runtime.active_joy_axes.begin(); it != runtime.active_joy_axes.end();) {
+                    if (it->first == device) it = runtime.active_joy_axes.erase(it);
+                    else ++it;
+                }
+            }
+            DoraGodotProject::controller_connection(device, event->pressed, event->text);
+            return 1;
+        }
         case DORA_GODOT_CONTROLLER_BUTTON: {
             const auto button=joy_button(event->text);if (button==JoyButton::INVALID) return 0;
             const int device=int(event->button);const auto key=std::make_pair(device,button);

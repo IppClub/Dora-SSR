@@ -337,9 +337,8 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
 #endif
             (uint32_t)width,(uint32_t)height,(uint32_t)buffers,
             project.c_str(),scene.c_str(),nativeDevice()}, _requestedMethod};
-        auto& config = options.base;
         runtimeLog.beginProject();
-        self->_handle=api.open(&config);
+        self->_handle=self->openProject(api, options);
         if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
         activeHandle=self->_handle;
         if (self->_closing) return;

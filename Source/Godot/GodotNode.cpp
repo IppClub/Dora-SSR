@@ -20,6 +20,7 @@
 #include "Event/Event.h"
 #include "Input/TouchDispather.h"
 #include "Input/Keyboard.h"
+#include "Input/Controller.h"
 #include <atomic>
 #include <chrono>
 #include <filesystem>
@@ -603,6 +604,24 @@ vec4 a_color0 : COLOR0;
     return initialized;
 }
 
+GodotSession::GodotSession(GodotNode* node)
+    : _requestedMethod(node->_requestedMethod)
+    , _node(node)
+    , _unload(node->_unload) {
+    // Only the logic thread may iterate Dora's controller map.
+    for (auto id : SharedController.getControllerIds()) {
+        _initialControllers.emplace_back(id, SharedController.getControllerName(id).toString());
+    }
+}
+
+void* GodotSession::openProject(const DoraGodotAPI& api, DoraGodotRendererConfig options) const {
+    std::vector<DoraGodotController> devices;
+    for (const auto& [id, name] : _initialControllers) devices.push_back({id, name.c_str()});
+    DoraGodotGameConfig game{options, devices.data(), static_cast<uint32_t>(devices.size())};
+    game.renderer.base.size = sizeof(game);
+    return api.open(&game.renderer.base);
+}
+
 bool GodotNode::startRuntime() {
     const auto* runtime = activeRuntime();
     if (!runtime) return false;
@@ -968,6 +987,26 @@ void GodotNode::setupInput() {
     slot("KeyDown"_slice, [keyInput](Event *event) { keyInput(event,true); });
     slot("KeyUp"_slice, [keyInput](Event *event) { keyInput(event,false); });
     slot("TextInput"_slice, [this,focused](Event *event) { Slice text; if (*focused && event->get(text)) sendText(text); });
+    // Hotplug must also reach Godot while focus is lost.
+    slot("ControllerAdded"_slice, [this](Event* event) {
+        int id; Slice name;
+        if (!_session || !event->get(id, name) || id < 0) return;
+        DoraGodotInput input{};
+        input.size = sizeof(input);
+        input.kind = DORA_GODOT_CONTROLLER_CONNECTION;
+        input.button = uint32_t(id);
+        input.pressed = 1;
+        _session->input(input, name.toString());
+    });
+    slot("ControllerRemoved"_slice, [this](Event* event) {
+        int id;
+        if (!_session || !event->get(id) || id < 0) return;
+        DoraGodotInput input{};
+        input.size = sizeof(input);
+        input.kind = DORA_GODOT_CONTROLLER_CONNECTION;
+        input.button = uint32_t(id);
+        _session->input(input);
+    });
     auto controllerButton=[this,focused](Event *event,bool pressed) {
         int id=0;Slice name;if (!*focused || !event->get(id,name) || id<0) return;
         DoraGodotInput input{};input.size=sizeof(input);input.kind=DORA_GODOT_CONTROLLER_BUTTON;

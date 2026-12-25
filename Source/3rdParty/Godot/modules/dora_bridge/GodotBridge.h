@@ -42,7 +42,9 @@ typedef enum DoraGodotInputKind {
     DORA_GODOT_CONTROLLER_BUTTON = 6,
     DORA_GODOT_CONTROLLER_AXIS = 7,
     // x and y are native host mouse deltas, positive right/down.
-    DORA_GODOT_POINTER_RELATIVE = 8
+    DORA_GODOT_POINTER_RELATIVE = 8,
+    // button = controller id, pressed = connected, text = SDL display name.
+    DORA_GODOT_CONTROLLER_CONNECTION = 9
 } DoraGodotInputKind;
 
 // Only DORA_GODOT_POINTER_BUTTON uses flags in the pressed field.
@@ -64,6 +66,17 @@ typedef struct DoraGodotRendererConfig {
     DoraGodotConfig base;
     const char *rendering_method; // borrowed for this call only, "auto" follows project settings
 } DoraGodotRendererConfig;
+
+// Optional open-only snapshot. All pointers are borrowed until open returns.
+typedef struct DoraGodotController {
+    uint32_t id;
+    const char *name;
+} DoraGodotController;
+typedef struct DoraGodotGameConfig {
+    DoraGodotRendererConfig renderer;
+    const DoraGodotController *controllers;
+    uint32_t controller_count;
+} DoraGodotGameConfig;
 
 typedef struct DoraGodotSlot {
     uint32_t size, width, height, format;

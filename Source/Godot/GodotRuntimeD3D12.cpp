@@ -230,10 +230,9 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
         }
         DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_D3D12,_width,_height,_buffers,
             project.c_str(),scene.c_str(),device}, _requestedMethod};
-        auto& config = options.base;
         runtimeLog.beginProject();
         _openAttempted = true;
-        _handle=api.open(&config);
+        _handle=openProject(api, options);
         if (!_handle) { fail(api.last_error(nullptr));return; }
         activeHandle=_handle;
         uint64_t handles[DORA_GODOT_MAX_BUFFERS]{};

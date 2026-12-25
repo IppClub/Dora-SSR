@@ -110,10 +110,7 @@ private:
 // is weakly referenced so removing a node while booting cannot resurrect it.
 class GodotSession {
 public:
-	explicit GodotSession(GodotNode* node)
-		: _requestedMethod(node->_requestedMethod)
-		, _node(node)
-		, _unload(node->_unload) { }
+	explicit GodotSession(GodotNode* node);
 	virtual ~GodotSession() = default;
 	virtual bool start(const std::string& project, const std::string& scene, int width, int height, int buffers) = 0;
 	virtual void step() = 0;
@@ -128,6 +125,7 @@ public:
 
 protected:
 	const char* _requestedMethod;
+	void* openProject(const DoraGodotAPI& api, DoraGodotRendererConfig options) const;
 	void completeClose(bool success, std::string error = {});
 	bool shutdownIfRequested(const std::string& message);
 	GodotNode* node() const { return _node.get(); }
@@ -159,6 +157,7 @@ protected:
 	void releaseWindowInput();
 
 private:
+	std::vector<std::pair<uint32_t, std::string>> _initialControllers;
 	WRef<GodotNode> _node;
 	std::shared_ptr<GodotUnloadState> _unload;
 	uint64_t _imeRevision = 0;

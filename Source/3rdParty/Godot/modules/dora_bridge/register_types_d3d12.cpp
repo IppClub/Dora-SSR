@@ -259,7 +259,7 @@ void *open(const DoraGodotConfig *config) {
         DoraGodotRenderer::select_method(config);
         if(!configure_project(runtime.error)) return nullptr;
         if (!runtime.scene.empty()) ProjectSettings::get_singleton()->set("application/run/main_scene",String::utf8(runtime.scene.c_str()));
-        if (!DoraGodotProject::start(runtime.instance)) { runtime.error="Godot D3D12 project startup failed";return nullptr; }
+        if (!DoraGodotProject::start(runtime.instance, config)) { runtime.error="Godot D3D12 project startup failed";return nullptr; }
         std::fprintf(stderr,"DORA_GODOT_D3D12_CPU open instance_started\n");
         runtime.tree=Object::cast_to<SceneTree>(OS::get_singleton()->get_main_loop());
         std::fprintf(stderr,"DORA_GODOT_D3D12_CPU open tree=%d\n",runtime.tree!=nullptr);
@@ -268,7 +268,7 @@ void *open(const DoraGodotConfig *config) {
         std::fprintf(stderr,"DORA_GODOT_D3D12_CPU open root=%d\n",runtime.root!=nullptr);
         std::fprintf(stderr,"DORA_GODOT_D3D12_CPU open scene_ready\n");
     } else {
-        if(!DoraGodotProject::load(runtime.instance,config->project_path,config->scene_path,config->width,config->height,runtime.error,true,configure_project)) {
+        if(!DoraGodotProject::load(runtime.instance,config->project_path,config->scene_path,config->width,config->height,runtime.error,true,configure_project, config)) {
             DoraGodotProject::unload(runtime.instance);runtime.tree=nullptr;runtime.root=nullptr;return nullptr;
         }
         runtime.project=config->project_path;
@@ -345,7 +345,8 @@ void close(void *handle,DoraGodotStats *stats) {
     std::fprintf(stderr,"DORA_GODOT_D3D12_CPU completed frames=%llu waits=%llu\n",
         (unsigned long long)runtime.sequence,(unsigned long long)runtime.cpu_waits);
     if (runtime.host_queue) print_line(vformat("DORA_GODOT_D3D12_CPU_READERS completed waits=%d",runtime.host_cpu_waits));
-    clear_targets();release_inputs();runtime.tree->set_pause(true);runtime.active=false;
+    clear_targets();release_inputs();
+    DoraGodotProject::disconnect_controllers();runtime.tree->set_pause(true);runtime.active=false;
     if(!DoraGodotProject::supported(runtime.error)) runtime.terminated=true;
     else { output.close(runtime.root);DoraGodotProject::unload(runtime.instance);runtime.tree=nullptr;runtime.root=nullptr; }
     DoraGodotRenderTiming::reset();DoraGodotIME::reset();
