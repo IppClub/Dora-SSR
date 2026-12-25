@@ -5903,7 +5903,15 @@ export default function PersistentDrawerLeft() {
 							} : {}),
 						}}
 					>
-					<div style={{
+					<div onContextMenuCapture={(event) => {
+						if (leftDockTab !== "explorer" || event.button !== 2) return;
+						const target = event.target;
+						if (!(target instanceof Element) || !event.currentTarget.contains(target)
+							|| target.closest("input, textarea, [contenteditable='true'], .monaco-editor")) return;
+						event.preventDefault();
+						event.stopPropagation();
+						onToggleMultiSelect();
+					}} style={{
 						display: 'flex',
 						flexDirection: 'column',
 						width: narrowLayout ? '100%' : drawerWidth,
