@@ -19,6 +19,20 @@ Integration. Use the standalone Godot Integration run ID for candidate checks.
 New pushes supersede ordinary runs for the same ref and target. Linux quick and
 full builds have separate groups.
 
+## Hosted macOS capacity
+
+For each push or PR revision, the macOS architecture builds run one at a
+time and share a concurrency group with the macOS Godot protocol check.
+The iOS matrix runs one configuration at a time in a second group, shared
+with the macOS Web build during manual full checks. Linux jobs use separate
+groups. Each Apple group has at most two competing producers, since GitHub's
+default concurrency queue retains only one pending job.
+
+Manual runs use their run ID so they do not replace branch checks. These
+limits apply per revision, not across unrelated PRs or release builds. If a
+hosted runner is never assigned, check the job annotations and retry only
+the affected jobs after the workflow finishes.
+
 ## Full checks and deployment
 
 There is no scheduled build. Dispatch **Platform CI** on a branch to run

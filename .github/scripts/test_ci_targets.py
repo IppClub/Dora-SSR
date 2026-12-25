@@ -76,6 +76,20 @@ class TargetTests(unittest.TestCase):
         for event in ("push", "pull_request"):
             self.assertEqual(select(event, ["Projects/iOS/main.mm", "Projects/Web/web-loader.js"]), ["ios", "web"])
 
+    def test_apple_runner_capacity(self):
+        workflows = Path(__file__).resolve().parents[1] / "workflows"
+        for lane, native, mixed in (("desktop", "macos", "godot"), ("mobile", "ios", "web")):
+            matrix = (workflows / f"{native}.yml").read_text()
+            self.assertIn("max-parallel: 1", matrix)
+            for name in (native, mixed):
+                jobs = (workflows / f"{name}.yml").read_text().split("jobs:", 1)[1]
+                group = next(line for line in jobs.splitlines() if "group:" in line)
+                self.assertIn(f"apple-{lane}", group)
+                self.assertIn("github.run_id || github.sha", group)
+                if name == mixed:
+                    self.assertIn("matrix.os == 'macos-26'", group)
+                    self.assertIn(f"'{name}-linux'", group)
+
     def test_workflow_targets(self):
         workflows = Path(__file__).resolve().parents[1] / "workflows"
         ci = (workflows / "ci.yml").read_text()

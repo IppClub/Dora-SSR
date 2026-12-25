@@ -13,8 +13,13 @@ jobs:
   build:
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         arch: ${{ fromJSON(startsWith(github.ref, 'refs/tags/') && '["arm64"]' || '["arm64","x86_64"]') }}
+    # Pair Apple jobs by revision before requesting a hosted runner (see .github/CI.md).
+    concurrency:
+      group: apple-desktop-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
+      cancel-in-progress: false
     runs-on: macos-26
     if: "startsWith(github.ref, 'refs/tags/') || (!contains(github.event.head_commit.message, '[skip CI]') && !contains(github.event.head_commit.message, '[skip macOS]'))"
     steps:
