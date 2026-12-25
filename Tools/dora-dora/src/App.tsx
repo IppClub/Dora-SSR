@@ -27,6 +27,7 @@ import logo from './logo.svg';
 import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
+import { importDrop, readDrop } from './TreeImport';
 import { uploadFile } from './UploadFile';
 import { EditorDebounce } from './EditorDebounce';
 import { AppBar, DrawerHeader, Entry, Main, PlayControl, PlayControlMode, StyledStack } from './Frame';
@@ -3728,26 +3729,6 @@ export default function PersistentDrawerLeft() {
 				setOpenNewFile(data);
 				break;
 			}
-			case "Upload": {
-				const rootNode = treeData.at(0);
-				if (rootNode === undefined) break;
-				let { key, title } = data;
-				if (!data.dir) {
-					key = path.dirname(key);
-					title = path.basename(key);
-					if (path.relative(key, rootNode.key) === "") {
-						title = "Assets";
-					}
-				}
-				const file = files.find(f => path.relative(f.key, key) === "");
-				if (file !== undefined) {
-					const index = files.indexOf(file);
-					switchTab(index, file);
-					break;
-				}
-				openFileInTab(key, title, true, undefined, false);
-				break;
-			}
 			case "Dora": {
 				void openAgentSessionTab(data.key, data.dir);
 				break;
@@ -4364,6 +4345,39 @@ export default function PersistentDrawerLeft() {
 		const newExpanded = expandedKeys.map(replacePrefix);
 		return Promise.resolve({ newFiles, newExpanded });
 	}, [expandedKeys, files]);
+
+	const importing = useRef(false);
+	const [importPercent, setImportPercent] = useState<number>();
+	type ImportChoice = "overwrite" | "skip" | "cancel";
+	const [conflict, setConflict] = useState<{ dir: string; names: string[]; choose: (choice: ImportChoice) => void }>();
+	const onImport = useCallback(async (dir: string, data: DataTransfer) => {
+		if (importing.current) return addAlert(t("tree.busy"), "warning");
+		importing.current = true;
+		setImportPercent(0);
+		try {
+			const items = await readDrop(data);
+			const result = await importDrop(items, dir, {
+				key: name => path.join(dir, name),
+				isOpen: key => filesRef.current.some(file => path.relative(file.key, key) === ""),
+				progress: setImportPercent,
+				confirm: names => new Promise(resolve => setConflict({ dir, names, choose(choice) {
+					setConflict(undefined);
+					resolve(choice);
+				} })),
+			});
+			if (result) {
+				const { copied, skipped, failed } = result;
+				addAlert(t("tree.imported", { copied, skipped, errors: failed.length }) + (failed.length ? " " + failed.slice(0, 3).join(", ") : ""),
+					failed.length ? "error" : skipped ? "warning" : "success");
+			}
+		} catch (error) {
+			addAlert(t("tree.failed") + " " + String(error), "error");
+		} finally {
+			await loadAssets();
+			importing.current = false;
+			setImportPercent(undefined);
+		}
+	}, [addAlert, loadAssets, t]);
 
 	const onDrop = useCallback((self: TreeDataType, target: TreeDataType) => {
 		if (contentModified) {
@@ -5502,6 +5516,21 @@ export default function PersistentDrawerLeft() {
 					allowBackgroundInteraction={false}
 				/>
 			) : null}
+			{importPercent !== undefined && <Typography role="status" sx={{ position: "fixed", bottom: 16, left: 16, zIndex: 1200, bgcolor: Color.Background, px: 2, py: 1 }}>
+				{t("tree.importing")} {importPercent}%
+			</Typography>}
+			<Dialog open={!!conflict} onClose={() => conflict?.choose("cancel")}>
+				<DialogTitle>{t("tree.conflict")}</DialogTitle>
+				<DialogContent sx={{ overflowWrap: "anywhere" }}>
+					<DialogContentText>{conflict?.dir}</DialogContentText>
+					{conflict?.names.map(name => <div key={name}>{name}</div>)}
+				</DialogContent>
+				<DialogActions>
+					<Button onClick={() => conflict?.choose("cancel")}>{t("action.cancel")}</Button>
+					<Button onClick={() => conflict?.choose("skip")}>{t("tree.skip")}</Button>
+					<Button color="error" onClick={() => conflict?.choose("overwrite")}>{t("tree.overwrite")}</Button>
+				</DialogActions>
+			</Dialog>
 			<Dialog open={importedProjectChoices !== null} onClose={() => setImportedProjectChoices(null)} maxWidth="sm" fullWidth>
 				<DialogTitle>{Info.locale.startsWith("zh") ? "选择要打开的 Dora 工程" : "Choose a Dora project"}</DialogTitle>
 				<DialogContent><Stack spacing={1}>
@@ -6014,6 +6043,7 @@ export default function PersistentDrawerLeft() {
 								onExpand={onExpand}
 								loadData={loadTreeNode}
 								onDrop={onDrop}
+								onImport={onImport}
 							/>
 						</div>
 						<div style={{ flex: 1, minHeight: 0, padding: 0 }} hidden={leftDockTab !== "search"}>
