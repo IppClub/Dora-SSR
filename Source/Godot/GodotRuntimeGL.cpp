@@ -247,6 +247,14 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
     std::mutex _requestMutex;
     std::deque<Request> _requests;
     std::deque<std::pair<GodotFrameRing::Reservation,uint64_t>> _completed;
+    bool pipelined() const {
+#if BX_PLATFORM_EMSCRIPTEN
+        // WebGL shares a single context and dispatches through the browser.
+        return false;
+#else
+        return usingVulkan() || _buffers >= 3;
+#endif
+    }
     void clearPipeline() {
         _completed.clear();
         std::lock_guard<std::mutex> lock(_requestMutex);
@@ -424,9 +432,9 @@ public:
         const auto generation=_generation.load();
         tracePipeline();
         ++_steps;
-        auto reservation=_ring.reserve(usingVulkan()); if (!reservation) return;
+        auto reservation=_ring.reserve(pipelined()); if (!reservation) return;
         ++_queued;
-        if (usingVulkan()) {
+        if (pipelined()) {
             std::lock_guard<std::mutex> lock(_requestMutex);
             _requests.push_back({*reservation,generation});
         } else {
@@ -438,14 +446,14 @@ public:
     void produce(GodotFrameRing::Reservation reservation,uint32_t generation) {
         auto self=shared_from_this();
         if (self->_closing || self->_generation!=generation) return;
-        if (!usingVulkan() && !bgfx::submitNativeFrame()) { self->fail("cannot submit pending GL host frame"); return; }
+        if (!pipelined() && !bgfx::submitNativeFrame()) { self->fail("cannot submit pending GL host frame"); return; }
         // GL fence queries require a current context; perform the nonblocking
         // backpressure check on this render thread, not the logic thread.
         const auto lastRead=self->_reads.lastRead();
         if (!self->_reads.canProduce() || !glAPI.can_advance(self->_handle,reservation.slot,lastRead)) {
             SharedApplication.invokeInLogic([self,reservation,generation] {
                 if (self->_closing || self->_generation!=generation) return;
-                if (usingVulkan()) self->_completed.emplace_back(reservation,0);
+                if (self->pipelined()) self->_completed.emplace_back(reservation,0);
                 else self->_ring.defer(reservation);
             });
             return;
@@ -476,7 +484,7 @@ public:
             if (self->_closing || self->_generation!=generation) return;
             self->runtimeDiagnostic(diagnostic);
             if (imeChanged) self->applyWindowInput(ime);
-            if (usingVulkan()) self->_completed.emplace_back(reservation,sequence);
+            if (self->pipelined()) self->_completed.emplace_back(reservation,sequence);
             else self->publishFrame(reservation,sequence);
         });
     }
@@ -581,8 +589,9 @@ public:
     }
     void encode(uint32_t frame,bool end) {
         if (!end) {
-            if (usingVulkan()) {
-                // The Godot submission precedes bgfx on their shared queue.
+            if (pipelined()) {
+                // Advance before recording host reads. Native GL switches back
+                // to the host context before consumer_begin waits on the fence.
                 // Never run two iterations to catch up inside a single frame.
                 std::optional<Request> next;
                 {

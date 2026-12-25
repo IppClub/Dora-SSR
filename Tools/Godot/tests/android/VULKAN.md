@@ -82,9 +82,20 @@ adb shell rm /sdcard/Android/data/org.ippclub.doraktr/files/trace-godot-frames
 测宿主帧率，并用动态场景的 RenderingServer.frame_post_draw 独立检查实际绘制次数。
 `advances` 和 `elapsed_ms` 记录推进 Godot 的调用次数和累计耗时，包含等待时间。
 
-Vulkan 主设备在 Dora 的共享队列上保留三帧命令缓冲。三槽及以上的纹理环允许两个
+Vulkan 主设备在 Dora 的共享队列上保留三帧命令缓冲。Android Vulkan 和原生 OpenGL / GLES
+在三槽及以上的纹理环中允许两个
 未完成请求，保留正在显示的槽。每次宿主编码前最多推进一次，逻辑更新时按序采用一张
-新纹理。双槽及其他后端保持单请求。切换输出尺寸时丢弃旧代请求和回传。
+新纹理。双槽及 WebGL 保持单请求。切换输出尺寸时丢弃旧代请求和回传。
+
+在 GLES 下复测时确认日志包含 `active=gl_compatibility driver=opengl3_es`。
+原生 GL 在宿主读取前切换到生产者上下文。Android 三槽及以上允许一帧尚未完成，
+仍须验证目标槽的宿主读取信号，并在 GPU 端等待该信号。
+用每帧重绘大量抗锯齿圆形的 2D 场景复测。若每 120 次更新只发布约 60 帧，
+检查生产者 fence 是否导致隔帧跳过。用同一工程的 `DORA_GODOT_GL_DIRECT completed`
+中的帧数除以从 enabled 到 completed 的前台运行秒数，交叉核对直接输出率。
+切换工程后确认复用的多边形没有残留上一帧的颜色、索引或顶点。
+在动态场景连续采样至少 30 秒，分别核对宿主帧率、节点发布率和 Godot 绘制率。
+检查 `steps` 与 `queued` 的增量是否一致，并确认卸载时 `pending=0` 和 `gpuErrors=0`。
 
 在仓库根目录运行协议测试，覆盖 2 至 4 个槽位、乱序回传、重试和旧代令牌。
 

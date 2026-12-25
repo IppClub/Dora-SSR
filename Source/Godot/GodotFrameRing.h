@@ -27,8 +27,8 @@ public:
         _lastFrame=frame; _lastReads[_current]=frame;
         return Read{_current,_sequence,frame};
     }
-    // With three slots Vulkan can prepare the next two frames while the
-    // logic thread displays the current one. Other backends keep one request.
+    // With three or more slots, native GL and Android Vulkan can queue
+    // two requests while the logic thread displays the current texture.
     std::optional<Reservation> reserve(bool pipeline=false) {
         if (!_active || !_sequence || _count>=(pipeline && _buffers>=3 ? 2u : 1u)) return std::nullopt;
         uint32_t slot=(_count ? _pending[_count-1].slot : _current);

@@ -5,6 +5,24 @@
 
 int main() {
     using Ring = Dora::GodotFrameRing;
+    // A render callback can miss the very next logic update. With three
+    // textures, that two-step latency must still allow one request per step.
+    {
+        Ring ring;
+        assert(ring.configure(3) && ring.seed(0, 1));
+        std::deque<Ring::Reservation> queued;
+        for (uint64_t frame = 1; frame <= 600; ++frame) {
+            if (frame > 2) {
+                assert(ring.publish(queued.front(), frame - 1));
+                queued.pop_front();
+            }
+            const auto read = ring.read(frame);
+            const auto request = ring.reserve(true);
+            assert(read && request && request->slot != read->slot);
+            if (!queued.empty()) assert(request->slot != queued.front().slot);
+            queued.push_back(*request);
+        }
+    }
     for (unsigned count = 2; count <= DORA_GODOT_MAX_BUFFERS; ++count) {
         Ring ring;
         assert(ring.configure(count) && ring.seed(0, 1));

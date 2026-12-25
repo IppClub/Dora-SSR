@@ -1,5 +1,6 @@
 #ifdef ANDROID_ENABLED
 #include "platform/android/thread_jandroid.h"
+#include "drivers/gles3/rasterizer_canvas_gles3.h"
 #endif
 // Only C ABI tables are exported. GL state lives in a separate shared context.
 #include "register_types.h"
@@ -563,6 +564,10 @@ void close(void *handle,DoraGodotStats *stats) {
     } else {
         output.close(runtime.root);
         DoraGodotProject::unload(runtime.instance);
+#ifdef ANDROID_ENABLED
+        // The embedded renderer survives project changes.
+        if (!vulkan()) RasterizerCanvasGLES3::get_singleton()->clear_recycled_polygons();
+#endif
 #ifdef DORA_VK_EMBED
         if (vulkan()) {
             auto *rd=RenderingDevice::get_singleton();

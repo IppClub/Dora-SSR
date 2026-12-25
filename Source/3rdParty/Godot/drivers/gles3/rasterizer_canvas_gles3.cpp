@@ -2436,11 +2436,34 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 	}
 
 	PolygonBuffers pb;
-	glGenBuffers(1, &pb.vertex_buffer);
-	glGenVertexArrays(1, &pb.vertex_array);
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+	// Animated CanvasItems rebuild small polygons every frame. Reuse only
+	// exact sizes from an earlier frame and rewrite all attributes and data.
+	pb.vertex_bytes = vertex_count * stride * sizeof(float);
+	pb.index_bytes = p_indices.size() ? p_count * sizeof(int32_t) : 0;
+	auto &pool = polygon_buffers.recycled;
+	for (uint32_t i = 0; i < pool.size(); ++i) {
+		const PolygonBuffers &old = pool[i];
+		// An indexed draw can request zero triangles and still needs an EBO.
+		if (old.retired < RSG::rasterizer->get_frame_number() &&
+				(old.index_buffer != 0) == !p_indices.is_empty() &&
+				old.vertex_bytes == pb.vertex_bytes && old.index_bytes == pb.index_bytes) {
+			pb.vertex_buffer = old.vertex_buffer;
+			pb.vertex_array = old.vertex_array;
+			pb.index_buffer = old.index_buffer;
+			pool.remove_at_unordered(i);
+			break;
+		}
+	}
+	const bool reused = pb.vertex_buffer != 0;
+	if (!reused)
+#endif
+	{
+		glGenBuffers(1, &pb.vertex_buffer);
+		glGenVertexArrays(1, &pb.vertex_array);
+	}
 	glBindVertexArray(pb.vertex_array);
 	pb.count = vertex_count;
-	pb.index_buffer = 0;
 
 	uint32_t buffer_size = stride * p_points.size();
 
@@ -2543,7 +2566,14 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 		}
 
 		ERR_FAIL_COND_V(base_offset != stride, 0);
-		GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ARRAY_BUFFER, pb.vertex_buffer, vertex_count * stride * sizeof(float), polygon_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D vertex buffer");
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+		if (reused) {
+			glBufferSubData(GL_ARRAY_BUFFER, 0, pb.vertex_bytes, polygon_buffer.ptr());
+		} else
+#endif
+		{
+			GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ARRAY_BUFFER, pb.vertex_buffer, vertex_count * stride * sizeof(float), polygon_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D vertex buffer");
+		}
 	}
 
 	if (p_indices.size()) {
@@ -2554,9 +2584,17 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 			uint8_t *w = index_buffer.ptrw();
 			memcpy(w, p_indices.ptr(), sizeof(int32_t) * p_count);
 		}
-		glGenBuffers(1, &pb.index_buffer);
-		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
-		GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer, p_count * 4, index_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D index buffer");
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+		if (reused) {
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
+			glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, pb.index_bytes, index_buffer.ptr());
+		} else
+#endif
+		{
+			glGenBuffers(1, &pb.index_buffer);
+			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
+			GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer, p_count * 4, index_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D index buffer");
+		}
 		pb.count = p_count;
 	}
 
@@ -2576,15 +2614,25 @@ void RasterizerCanvasGLES3::free_polygon(PolygonID p_polygon) {
 	ERR_FAIL_NULL(pb_ptr);
 
 	PolygonBuffers &pb = *pb_ptr;
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+	if (pb.vertex_bytes && uint64_t(pb.vertex_bytes) + pb.index_bytes <= 16384 && polygon_buffers.recycled.size() < 256) {
+		pb.retired = RSG::rasterizer->get_frame_number();
+		polygon_buffers.recycled.push_back(pb);
+	} else
+#endif
+	{
+		_delete_polygon_buffers(pb);
+	}
+	polygon_buffers.polygons.erase(p_polygon);
+}
 
+void RasterizerCanvasGLES3::_delete_polygon_buffers(const PolygonBuffers &pb) {
 	if (pb.index_buffer != 0) {
 		GLES3::Utilities::get_singleton()->buffer_free_data(pb.index_buffer);
 	}
 
 	glDeleteVertexArrays(1, &pb.vertex_array);
 	GLES3::Utilities::get_singleton()->buffer_free_data(pb.vertex_buffer);
-
-	polygon_buffers.polygons.erase(p_polygon);
 }
 
 // Creates a new uniform buffer and uses it right away
@@ -2635,6 +2683,15 @@ void RasterizerCanvasGLES3::_allocate_instance_buffer() {
 }
 
 void RasterizerCanvasGLES3::set_time(double p_time) {
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+	auto &pool = polygon_buffers.recycled;
+	for (uint32_t i = pool.size(); i > 0; --i) {
+		if (pool[i - 1].retired + 3 < RSG::rasterizer->get_frame_number()) {
+			_delete_polygon_buffers(pool[i - 1]);
+			pool.remove_at_unordered(i - 1);
+		}
+	}
+#endif
 	state.time = p_time;
 }
 
@@ -2891,7 +2948,19 @@ void fragment() {
 	state.time = 0.0;
 }
 
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+void RasterizerCanvasGLES3::clear_recycled_polygons() {
+	for (const PolygonBuffers &pb : polygon_buffers.recycled) {
+		_delete_polygon_buffers(pb);
+	}
+	polygon_buffers.recycled.clear();
+}
+#endif
+
 RasterizerCanvasGLES3::~RasterizerCanvasGLES3() {
+#if defined(ANDROID_ENABLED) && defined(MODULE_DORA_BRIDGE_ENABLED)
+	clear_recycled_polygons();
+#endif
 	singleton = nullptr;
 
 	GLES3::MaterialStorage *material_storage = GLES3::MaterialStorage::get_singleton();
