@@ -14,6 +14,7 @@ import Box from '@mui/material/Box';
 import { StyledMenu, StyledMenuItem } from './Menu';
 import ListItemIcon from '@mui/material/ListItemIcon';
 import ListItemText from '@mui/material/ListItemText';
+import { LuFileCode, LuFolder } from "react-icons/lu";
 import { IoIosClose } from "react-icons/io";
 import {
 	AiOutlineClose,
@@ -29,6 +30,7 @@ import { Tooltip } from '@mui/material';
 export type TabStatus = "normal" | "warning" | "error";
 
 interface TabItem {
+	folder?: boolean;
 	key: string;
 	title: string;
 	contentModified: string | null;
@@ -47,7 +49,7 @@ export interface FileTabBarProps {
 interface StyledTabsProps {
 	children?: React.ReactNode;
 	value: number | false;
-	scrollButtons?: boolean;
+	scrollButtons?: boolean | 'auto';
 	onChange?: (event: React.SyntheticEvent, newValue: number) => void;
 }
 
@@ -66,19 +68,19 @@ export const StyledTabs = styled((tabsProps: StyledTabsProps) => {
 	margin: 0,
 	minHeight: appBarHeight,
 	'& .MuiTabs-indicator': {
+		top: 0,
 		display: 'flex',
 		justifyContent: 'center',
 		backgroundColor: 'transparent',
 	},
 	'& .MuiTabs-indicatorSpan': {
-		maxWidth: 40,
 		width: '100%',
 		backgroundColor: Color.Theme,
 	},
 });
 
 interface StyledTabProps {
-	label: string;
+	label: React.ReactNode;
 	tooltip: string;
 	status: TabStatus;
 	onContextMenu: (event: React.MouseEvent) => void;
@@ -98,7 +100,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 				data-file-key={tooltip}
 				label={
 					<Box component="span" sx={{ display: 'flex', alignItems: 'center', maxWidth: '100%' }}>
-						<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+						<Box component="span" sx={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', display: 'inline-flex', gap: 1, alignItems: 'center' }}>
 							{label}
 						</Box>
 						<Box
@@ -136,7 +138,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 								},
 							}}
 						>
-							<IoIosClose />
+							<IoIosClose size={20} />
 						</Box>
 					</Box>
 				}
@@ -144,8 +146,8 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		</Tooltip>
 	);
 })(({ theme, status, compact }) => {
-	let color = Color.Secondary;
-	let selectedColor = Color.Primary;
+	let color = '#bbc0c7';
+	let selectedColor = '#edf0f5';
 	switch (status) {
 		case "error":
 			color = "rgba(233, 133, 116, 0.7)";
@@ -159,9 +161,10 @@ export const StyledTab = styled((props: StyledTabProps) => {
 	return {
 		textTransform: 'none',
 		fontWeight: theme.typography.fontWeightRegular,
-		fontSize: theme.typography.pxToRem(15),
-		marginRight: theme.spacing(1),
-		minHeight: appBarHeight,
+		fontSize: theme.typography.pxToRem(14),
+		borderRight: '1px solid #2d3239',
+		'&:hover': { backgroundColor: Color.SurfaceHover },
+		minHeight: compact ? 40 : 48,
 		minWidth: 0,
 		maxWidth: `min(240px, calc(100% - ${theme.spacing(1)}))`,
 		paddingTop: 0,
@@ -171,6 +174,7 @@ export const StyledTab = styled((props: StyledTabProps) => {
 		color,
 		'&.Mui-selected': {
 			color: selectedColor,
+			backgroundColor: '#151619',
 		},
 		'&.Mui-focusVisible': {
 			backgroundColor: 'rgba(250, 192, 61, 0.14)',
@@ -215,18 +219,18 @@ export default memo(function FileTabBar(props: FileTabBarProps) {
 		<Box width={'100%'}>
 			<StyledTabs
 				value={value}
-				scrollButtons={items.length > 0}
+				scrollButtons="auto"
 				onChange={handleChange}
 				aria-label="styled tabs"
 			>
 				{
-					items.map((item, index) =>
+					items.map(item =>
 						<StyledTab
 							onContextMenu={onContextMenu}
 							onTabClose={onTabClose}
 							key={item.key}
 							tooltip={item.key}
-							label={(index < 9 ? index + 1 + '.' : '') + (item.contentModified !== null ? '*' + item.title : item.title)}
+							label={<>{item.folder ? <LuFolder /> : <LuFileCode />}<span style={{overflow: 'hidden', textOverflow: 'ellipsis'}}>{item.contentModified !== null ? '*' + item.title : item.title}</span></>}
 							status={item.status}
 							compact={compact}
 						/>

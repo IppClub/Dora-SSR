@@ -14,6 +14,7 @@ import { AlignMode } from "UI/Control/Basic/ScrollArea";
 import * as LineRect from 'UI/View/Shape/LineRect';
 import * as YarnRunner from "YarnRunner";
 import { AlignNode, App, Buffer, Content, Label, Menu, Path, Size, TextAlign, Vec2, View, thread, threadLoop } from "Dora";
+import { backToTools } from "ToolNavigation";
 import { InputTextFlag, SetCond, WindowFlag } from "ImGui";
 import * as ImGui from 'ImGui';
 
@@ -176,6 +177,7 @@ threadLoop(() => {
 	ImGui.SetNextWindowPos(Vec2(width - 10, 10), SetCond.Always, Vec2(1, 0));
 	ImGui.SetNextWindowSize(Vec2(230, 0), SetCond.Always);
 	ImGui.Begin("Yarn Tester", windowFlags, () => {
+		backToTools(zh);
 		ImGui.Text(zh ? "Yarn 测试工具" : "Yarn Tester");
 		ImGui.SameLine();
 		ImGui.TextDisabled("(?)");

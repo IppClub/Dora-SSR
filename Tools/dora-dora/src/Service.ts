@@ -45,6 +45,7 @@ type ServiceEvents = {
 	[WsEvent.RefreshTree]: [];
 	[WsEvent.OpenFile]: [OpenFileMessage];
 	[WsEvent.Download]: [string, WsDownloadStatus, number];
+	[WsEvent.CommunityProgress]: [CommunityProgress];
 	[WsOpenEvent]: [];
 	[WsCloseEvent]: [];
 	SearchFilesResult: [SearchFilesResultMessage];
@@ -115,6 +116,7 @@ const enum WsEvent {
 	RefreshTree = "RefreshTree",
 	OpenFile = "OpenFile",
 	Download = "Download",
+	CommunityProgress = "CommunityProgress",
 };
 
 const logBuffer = new LogBuffer();
@@ -421,6 +423,9 @@ export function openWebSocket() {
 								}
 								break;
 							}
+							case WsEvent.CommunityProgress:
+								eventEmitter.emit(WsEvent.CommunityProgress, result);
+								break;
 							case WsEvent.Download: {
 								eventEmitter.emit(result.name, result.url, result.status, result.progress);
 								break;
@@ -566,6 +571,35 @@ export const addSearchFilesDoneListener = (listener: (message: SearchFilesDoneMe
 export const removeSearchFilesDoneListener = (listener: (message: SearchFilesDoneMessage) => void) => {
 	eventEmitter.off("SearchFilesDone", listener);
 };
+
+type CommunityText = { en: string; 'zh-Hans': string };
+export interface CommunityItem {
+	runnable: boolean;
+	entrypoints: {name: string; path: string}[];
+	id: string;
+	title: CommunityText;
+	description: CommunityText;
+	banner?: string;
+	installedPath?: string;
+	categories: string[];
+	tags: string[];
+	status: string;
+	versions: {name: string; sources: {url: string}[]}[];
+}
+
+export type CommunityProgress = {id: string; progress: number; message: string};
+export function onCommunityProgress(listener: (status: CommunityProgress) => void) {
+	eventEmitter.on(WsEvent.CommunityProgress, listener);
+	return () => { eventEmitter.off(WsEvent.CommunityProgress, listener); };
+}
+
+export function community(action: 'list' | 'refresh' | 'install', id?: string, version?: string) {
+	return post<{success: boolean; items?: CommunityItem[]; targetPath?: string; message?: string}>('/community', {action, id, version});
+}
+
+export function browserAccess(reveal = false) {
+	return post<{ success: boolean; url: string; code?: string }>('/browser-access', { reveal });
+}
 
 export function addr(url: string) {
 	if (!process.env.NODE_ENV || process.env.NODE_ENV === 'development') {
@@ -779,6 +813,7 @@ export const assetBatch = (operation: AssetBatchOperation, sources: string[], ta
 // Entries
 
 export interface EntryLaunchInfo {
+	banner?: string;
 	name: string;
 	file: string;
 	projectRoot?: string;
@@ -932,6 +967,14 @@ export interface LLMConfigWriteResponse {
 	code?: string;
 	message?: string;
 };
+
+export async function listAgentChoices() {
+	const [llm, local] = await Promise.all([listLLMConfigs(), listLocalAgentConfigs()]);
+	return [
+		...(llm.success ? llm.items ?? [] : []).filter(item => item.key.trim() && item.url.trim() && item.model.trim()).map(item => ({id: `llm:${item.id}`, name: `${item.name} · ${item.model}`})),
+		...(local.success && local.supported ? local.items ?? [] : []).filter(item => item.verifiedAt).map(item => ({id: `local:${item.id}`, name: `${item.name} · Local`})),
+	];
+}
 
 export const listLLMConfigs = () => {
 	return post<LLMConfigListResponse>("/llm/list");
@@ -1148,6 +1191,7 @@ export const stat = (req: StatRequest) => {
 export interface RunRequest {
 	file: string;
 	asProj: boolean;
+	returnToEditor?: boolean;
 };
 export interface RunResponse {
 	success: boolean;
@@ -1155,6 +1199,7 @@ export interface RunResponse {
 	err?: string;
 };
 export const run = (req: RunRequest) => {
+	if (req.returnToEditor) return post<RunResponse>("/run", req);
 	return runWithNativeIDE(() => post<RunResponse>("/run", { ...req, waitForFrame: isNativeIDE() }));
 };
 
@@ -1164,6 +1209,8 @@ export type RunStatusResponse = {
 } | {
 	success: true;
 	running: true;
+	runId: number;
+	returnToEditor?: boolean;
 	kind: "project" | "file";
 	entryName?: string;
 	fileName?: string;
@@ -1183,18 +1230,21 @@ export const runStatus = () => {
 export interface StopResponse {
 	success: boolean;
 };
-export const stop = () => {
-	return post<StopResponse>("/stop");
+export const showGame = (runId: number) => post<{success: boolean}>("/run/show", {runId});
+export const stop = (runId?: number) => {
+	return post<StopResponse>("/stop", runId === undefined ? undefined : {runId});
 };
 
 // Zip
 
 export interface ZipRequest {
+	previewLimits?: {files: number; single: number; total: number};
 	path: string;
 	zipFile: string;
 	obfuscated: boolean;
 };
 export interface ZipResponse {
+	limitExceeded?: boolean;
 	success: boolean;
 	message?: string;
 };

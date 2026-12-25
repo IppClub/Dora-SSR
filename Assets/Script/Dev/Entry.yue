@@ -933,6 +933,7 @@ export getCurrentEntryStatus = ->
 		fileName: entry.fileName
 	status.workDir = entry.workDir if entry.workDir
 	status.projectRoot = entry.projectRoot if entry.projectRoot
+	status.returnToEditor = true if entry.returnToEditor
 	status
 
 setupEventHandlers = ->
@@ -1051,6 +1052,8 @@ export downloadFile = (url, target) -> Director.systemScheduler\schedule once ->
 	}
 
 export enterEntryAsync = (entry) ->
+	if entry.runKind == "file" and entry.fileName == Path(Content.assetPath, "Script", "Tools", "RepositoryImporter")
+		allEntries.importRestoreIDE = oldRequire("Dev.ImportIDE").getNativeState! == "visible"
 	allEntries.runId += 1
 	launchRunId = allEntries.runId
 	isInEntry = false
@@ -1400,7 +1403,11 @@ shutdownEngine = ->
 	App\shutdown!
 
 -- Keyboard-focus and footer initialization state belong to this UI instance.
+allEntries.waitingForIDE = App.webIDEEnabled and App.platform in ["Windows", "macOS"]
 footerWindow = do
+	returnPos = Vec2 10, 10
+	returnSize = Vec2 144, 32
+	dragStart = nil
 	gamepadInputWindowFlags = $WindowFlag(
 		NoDecoration
 		NoSavedSettings
@@ -1422,7 +1429,24 @@ footerWindow = do
 		local Text, TextColored = ImGui.Text, ImGui.TextColored
 		return if mobileMode
 		zh = useChinese
-		if HttpServer.wsConnectionCount > 0
+		if currentEntry and currentEntry.returnToEditor
+			{:width, :height} = App.visualSize
+			returnPos = Vec2 math.max(0, math.min(returnPos.x, width - returnSize.x)), math.max(0, math.min(returnPos.y, height - returnSize.y))
+			<- PushStyleVar "WindowPadding", Vec2.zero
+			SetNextWindowBgAlpha 0
+			SetNextWindowPos returnPos, $SetCond Always
+			SetNextWindowSize returnSize, $SetCond Always
+			Begin "##ReturnToEditor", windowFlags, ->
+				clicked = Button zh and "返回编辑器" or "Back to editor", returnSize
+				if ImGui.IsItemActive! and ImGui.IsMouseDragging 0
+					dragStart or= returnPos
+					returnPos = dragStart + ImGui.GetMouseDragDelta 0
+				elseif dragStart
+					dragStart = nil
+				elseif clicked
+					emit "AppWebView", "/ide/show", true if App.webIDEEnabled
+			return
+		if HttpServer.wsConnectionCount > 0 or (isInEntry and allEntries.waitingForIDE)
 			return
 		if isInEntry and Keyboard\isKeyDown "Escape"
 			if App.platform == "Emscripten"
@@ -1666,6 +1690,8 @@ entryWindow = do
 		local SetNextWindowPos, SetNextWindowSize, Text = ImGui.SetNextWindowPos, ImGui.SetNextWindowSize, ImGui.Text
 		local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
 		connected = syncWebIDEControl!
+		if allEntries.waitingForIDE
+			allEntries.waitingForIDE = not connected and App.webIDEEnabled and App.runningTime < 20
 		-- External packages wait for an idle launcher; do not interrupt a game or Agent.
 		if not connected and not mobileMode and isInEntry and not testingThread
 			unless allEntries.pendingPackagePath
@@ -1702,6 +1728,7 @@ entryWindow = do
 				coroutine.close urlClicked
 				urlClicked = nil
 		return unless isInEntry
+		return if allEntries.waitingForIDE
 		zh = useChinese
 		:themeColor = App
 		if connected

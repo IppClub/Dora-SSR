@@ -714,7 +714,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 				skin='dark'
 				style={{
 					color: Color.Primary,
-					fontSize: '14px',
+					fontSize: '13px',
 					width: '100%',
 					height: '100%',
 				}}
@@ -888,7 +888,8 @@ export default memo(function FileTree(props: FileTreeProps) {
 						insetInlineStart: "11px !important",
 					},
 					".dora-resource-tree .ant-tree-node-content-wrapper": {
-						borderRadius: "5px !important",
+						borderRadius: "6px !important",
+						paddingInline: 6,
 						transition: "background-color 120ms ease, box-shadow 120ms ease",
 					},
 					".dora-resource-tree .ant-tree-node-content-wrapper.ant-tree-node-selected": {
@@ -930,7 +931,8 @@ export default memo(function FileTree(props: FileTreeProps) {
 						colorPrimary: Color.Theme,
 						colorBgContainer: "transparent",
 						colorText: Color.Primary,
-						paddingXS: 4,
+						paddingXS: 2,
+						fontSize: 13,
 					},
 					components: {
 							Tree: {

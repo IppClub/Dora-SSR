@@ -10,6 +10,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 import { React, toNode } from 'DoraX';
 import { App, BlendFunc, BlendOp, Buffer, Cache, Color, Content, Label, Line, Node, Opacity, Path, RenderTarget, Sprite, TextureFilter, TypeName, Vec2, thread, threadLoop, tolua, Mouse } from 'Dora';
+import { backToTools } from "ToolNavigation";
 import { InputTextFlag, SetCond, WindowFlag } from "ImGui";
 import * as ImGui from 'ImGui';
 import Packer, { Block } from 'Script/Tools/TexturePacker/Packer';
@@ -292,6 +293,7 @@ threadLoop(() => {
 	ImGui.SetNextWindowPos(Vec2(width - 10, 10), SetCond.Always, Vec2(1, 0));
 	ImGui.SetNextWindowSize(Vec2(230, 0), SetCond.Always);
 	ImGui.Begin("Texture Packer", windowFlags, () => {
+		backToTools(zh);
 		ImGui.Text(zh ? "纹理打包工具" : "Texture Packer");
 		ImGui.SameLine();
 		ImGui.TextDisabled("(?)");

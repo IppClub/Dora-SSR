@@ -34,13 +34,20 @@ export async function downloadWorkspaceFile(filename: string, writablePath: stri
 }
 
 export async function packageDirectory(directory: string, writablePath: string, title: string, obfuscated: boolean) {
+  const suffix = obfuscated ? '-obfuscated.zip' : '.zip';
+  downloadBlob(await projectArchive(directory, writablePath, obfuscated), `${title}${suffix}`);
+}
+
+export class PreviewLimitError extends Error {}
+
+export async function projectArchive(directory: string, writablePath: string, obfuscated = false, previewLimits?: Service.ZipRequest['previewLimits']) {
   const id = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const zipFile = Info.path.join(writablePath, '.download', `export-${id}.zip`);
   try {
-    const result = await Service.zip({path: directory, zipFile, obfuscated});
+    const result = await Service.zip({path: directory, zipFile, obfuscated, previewLimits});
+    if (result.limitExceeded) throw new PreviewLimitError();
     if (!result.success) throw new Error('export.failed');
-    const suffix = obfuscated ? '-obfuscated.zip' : '.zip';
-    downloadBlob(await (await requestWorkspaceFile(zipFile, writablePath)).blob(), `${title}${suffix}`);
+    return await (await requestWorkspaceFile(zipFile, writablePath)).blob();
   } finally {
     await Service.deleteFile({path: zipFile}).catch(() => undefined);
   }

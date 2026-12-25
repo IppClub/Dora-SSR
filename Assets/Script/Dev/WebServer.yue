@@ -2439,7 +2439,7 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			return success: false, code: "NO_PROJECT_ENTRY", err: "No supported project entry was found." unless project
 			Entry.allClear!
 			runId = Entry.getCurrentEntryStatus!.runId + 1
-			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
+			success, err = Entry.enterEntryAsync entryName: "Project", fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project", returnToEditor: req.body.returnToEditor == true
 			if success and not err and (req.body.waitForFrame == true or project.kind == "godot")
 				import "Script.Dev.RunTransition" as RunTransition
 				success, err = RunTransition.waitForFrameAsync Entry, runId, project.kind == "godot"
@@ -2537,8 +2537,18 @@ HttpServer\postSchedule "/agent/command", (req): success: false, code: "INVALID_
 			result.code = "COMMAND_FAILED"
 		return result
 
-HttpServer\postSchedule "/stop", ->
+HttpServer\post "/run/show", (req) ->
 	import "Script.Dev.Entry"
+	status = Entry.getCurrentEntryStatus!
+	return success: false unless status.returnToEditor and status.runId == req.body.runId
+	emit "AppWebView", "/ide/hide", false if App.webIDEEnabled
+	success: true
+
+HttpServer\postSchedule "/stop", (req) ->
+	import "Script.Dev.Entry"
+	if req.body and req.body.runId
+		status = Entry.getCurrentEntryStatus!
+		return success: false unless status.running and status.runId == req.body.runId
 	success: Entry.stop!
 
 minifyAsync = (sourcePath, minifyPath) ->
@@ -2609,8 +2619,18 @@ HttpServer\postSchedule "/zip", (req): success: false ->
 				not (file\match('^%.') or file\match "[\\/]%.")
 			return success: true
 		else
-			return success: Content\zipAsync path, zipFile, (file) ->
+			includeFile = (file) ->
 				not (file\match('^%.') or file\match "[\\/]%.")
+			if limits := req.body.previewLimits
+				count, total = 0, 0
+				for file in *Content\getAllFiles path
+					continue unless includeFile file
+					size = Content\getAttr(Path path, file) or 0
+					count += 1
+					total += size
+					if count > limits.files or size > limits.single or total > limits.total
+						return success: false, limitExceeded: true
+			return success: Content\zipAsync path, zipFile, includeFile
 	::failed::
 
 HttpServer\postSchedule "/unzip", (req): success: false ->
@@ -3592,138 +3612,186 @@ nativeExportInfo = (projectRoot) ->
 	success: true, found: true, :projectRoot, title: Path\getFilename(projectRoot), nativeExports: formats, nativeExport: legacy, androidExportOnDevice: App.platform == "Android"
 
 
-nativeExporting = false
-exportTemplateJobs = {}
+registerNativeExportRoutes = ->
+	nativeExporting = false
+	exportTemplateJobs = {}
 
-exportGame = (req, signing, job) ->
-	switch req when {body: {:path, :format}}
-		return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
-		formats = nativeExportFormats path, req.localAccess == true and req.body.mode == "cli"
-		web = format in {"html", "http"}
-		return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
-		if signing
-			return invalidArguments unless format == "android" and App.platform in {"macOS", "Windows", "Linux", "iOS"}
-			android = req.body.android
-			return invalidArguments unless type(android) == "table" and type(android.game) == "table"
-			return invalidArguments unless type(android.password) == "string" and #android.password > 0 and #android.password <= 1024
-			return invalidArguments if android.key ~= nil and (type(android.key) ~= "string" or #android.key > 1400000)
-		elseif format == "android" and App.platform ~= "Android"
-			return success: false, message: "Use the local APK signing endpoint"
-		zh = App.locale\match "^zh"
-		project = Director\findProjectEntry path, false
-		entry = if project and project.kind == "dora" then Path\replaceExt project.file, ""
-		unless entry
-			return success: false, message: zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first"
-		local template
-		if job
-			template = {
-				chooseSource: (target, message) ->
-					job.target = target
-					job.attempt = (job.attempt or 0) + 1
-					job.message = message
-					job.source = nil
-					job.progress = 0
-					expires = App.runningTime + 180
-					wait -> job.source or job.canceled or App.runningTime >= expires
-					unless job.source or job.canceled
-						error zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0
-					job.source
-				onProgress: (status) ->
-					job.progress = status.progress
-					job.target = nil if status.progress >= 1
-			}
-		title = Path\getFilename path
-		exporter = require "Script.Dev.NativeGameExport"
-		if format == "android" and not signing
-			ok, result = pcall exporter.exportAndroid, path, entry, title, template
-			return success: true if ok
+	exportGame = (req, signing, job) ->
+		switch req when {body: {:path, :format}}
+			return invalidArguments unless type(path) == "string" and Content\isAbsolutePath path
+			formats = nativeExportFormats path, req.localAccess == true and req.body.mode == "cli"
+			web = format in {"html", "http"}
+			return invalidArguments unless formats and (web or format in formats) and isProjectRootDir path
+			if signing
+				return invalidArguments unless format == "android" and App.platform in {"macOS", "Windows", "Linux", "iOS"}
+				android = req.body.android
+				return invalidArguments unless type(android) == "table" and type(android.game) == "table"
+				return invalidArguments unless type(android.password) == "string" and #android.password > 0 and #android.password <= 1024
+				return invalidArguments if android.key ~= nil and (type(android.key) ~= "string" or #android.key > 1400000)
+			elseif format == "android" and App.platform ~= "Android"
+				return success: false, message: "Use the local APK signing endpoint"
+			zh = App.locale\match "^zh"
+			project = Director\findProjectEntry path, false
+			entry = if project and project.kind == "dora" then Path\replaceExt project.file, ""
+			unless entry
+				return success: false, message: zh and "请先在 IDE 中编译游戏" or "Build the game in the IDE first"
+			local template
+			if job
+				template = {
+					chooseSource: (target, message) ->
+						job.target = target
+						job.attempt = (job.attempt or 0) + 1
+						job.message = message
+						job.source = nil
+						job.progress = 0
+						expires = App.runningTime + 180
+						wait -> job.source or job.canceled or App.runningTime >= expires
+						unless job.source or job.canceled
+							error zh and "选择下载源已超时，请重新导出。" or "Source selection timed out. Start the export again.", 0
+						job.source
+					onProgress: (status) ->
+						job.progress = status.progress
+						job.target = nil if status.progress >= 1
+				}
+			title = Path\getFilename path
+			exporter = require "Script.Dev.NativeGameExport"
+			if format == "android" and not signing
+				ok, result = pcall exporter.exportAndroid, path, entry, title, template
+				return success: true if ok
+				return success: false, canceled: job and job.canceled, message: tostring result
+			import "dora.new_game_id" as newId
+			destination = Path Content.writablePath, ".download", "native-#{newId!}"
+			unless Content\mkdir destination
+				return success: false, message: zh and "无法创建导出目录" or "Could not create the export directory"
+			ok, result = pcall ->
+				if format == "windows"
+					archive = exporter.exportWindows path, entry, title, destination, template
+					return success: true, :archive
+				archive, signingKey = exporter.exportPackage format, path, entry, destination, req.body.android, template
+				success: true, :archive, :signingKey
+			return result if ok
+			Content\remove destination
 			return success: false, canceled: job and job.canceled, message: tostring result
-		import "dora.new_game_id" as newId
-		destination = Path Content.writablePath, ".download", "native-#{newId!}"
-		unless Content\mkdir destination
-			return success: false, message: zh and "无法创建导出目录" or "Could not create the export directory"
-		ok, result = pcall ->
-			if format == "windows"
-				archive = exporter.exportWindows path, entry, title, destination, template
-				return success: true, :archive
-			archive, signingKey = exporter.exportPackage format, path, entry, destination, req.body.android, template
-			success: true, :archive, :signingKey
-		return result if ok
-		Content\remove destination
-		return success: false, canceled: job and job.canceled, message: tostring result
-	invalidArguments
+		invalidArguments
 
-releaseExportJob = (job, removeArchive) ->
-	exportTemplateJobs[job.id] = nil
-	if removeArchive and job.result.archive
-		Content\remove Path\getPath job.result.archive
-	job.result = nil
+	releaseExportJob = (job, removeArchive) ->
+		exportTemplateJobs[job.id] = nil
+		if removeArchive and job.result.archive
+			Content\remove Path\getPath job.result.archive
+		job.result = nil
 
-handleNativeExport = (req, signing = false) ->
-	body = req.body
-	return invalidArguments unless type(body) == "table"
-	id = body.templateJob
-	if id ~= nil
-		return invalidArguments unless type(id) == "string" and #id == 32 and id\match "^[0-9a-f]+$"
-	if action := body.templateAction
-		job = exportTemplateJobs[id]
-		return invalidArguments unless job and job.signing == signing
-		if action == "status"
-			if result := job.result
-				if body.retainResult == true
-					-- Give the browser time to fetch the archive, including one retry.
-					unless job.read
-						job.read = true
-						job.expires = App.runningTime + 21 * 60
-				else
-					-- Legacy clients take ownership of the archive on their first read.
-					releaseExportJob job, false
-				return success: true, :result, retained: body.retainResult == true
-		elseif action == "finish"
-			return invalidArguments unless job.result and job.read
-			releaseExportJob job, true
-			return success: true
-		elseif action == "cancel" or action in ["AtomGit", "GitHub"]
-			return invalidArguments unless job.target and not job.source and not job.canceled and not job.result
-			return invalidArguments if body.templateAttempt and body.templateAttempt ~= job.attempt
-			if action == "cancel"
-				job.canceled = true
-			else
-				job.source = action
-				job.message = nil
-		else
-			return invalidArguments
-		return success: true, target: job.target, source: job.source, progress: job.progress, canceled: job.canceled, attempt: job.attempt, message: job.message
-	if existing := exportTemplateJobs[id]
-		return invalidArguments unless existing.signing == signing
-		return success: true, pending: true
-	if nativeExporting
-		zh = App.locale\match "^zh"
-		return success: false, message: zh and "正在导出游戏" or "A game export is in progress"
-	nativeExporting = true
-	unless id
-		close _ = <close>: -> nativeExporting = false
-		return exportGame req, signing
-	job = {:id, :signing}
-	exportTemplateJobs[id] = job
-	-- The export outlives the initiating HTTP request and is polled through
-	-- the same route, including its local-only policy for APK signing.
-	Director.systemScheduler\schedule once ->
-		ok, result = pcall exportGame, req, signing, job
-		req = nil
-		job.result = ok and result or {success: false, message: tostring result}
-		result = nil
-		nativeExporting = false
-		job.expires = App.runningTime + 120
-		while exportTemplateJobs[id] == job
-			remaining = job.expires - App.runningTime
-			if remaining <= 0
+	handleNativeExport = (req, signing = false) ->
+		body = req.body
+		return invalidArguments unless type(body) == "table"
+		id = body.templateJob
+		if id ~= nil
+			return invalidArguments unless type(id) == "string" and #id == 32 and id\match "^[0-9a-f]+$"
+		if action := body.templateAction
+			job = exportTemplateJobs[id]
+			return invalidArguments unless job and job.signing == signing
+			if action == "status"
+				if result := job.result
+					if body.retainResult == true
+						-- Give the browser time to fetch the archive, including one retry.
+						unless job.read
+							job.read = true
+							job.expires = App.runningTime + 21 * 60
+					else
+						-- Legacy clients take ownership of the archive on their first read.
+						releaseExportJob job, false
+					return success: true, :result, retained: body.retainResult == true
+			elseif action == "finish"
+				return invalidArguments unless job.result and job.read
 				releaseExportJob job, true
-				break
-			sleep remaining
-	success: true, pending: true
+				return success: true
+			elseif action == "cancel" or action in ["AtomGit", "GitHub"]
+				return invalidArguments unless job.target and not job.source and not job.canceled and not job.result
+				return invalidArguments if body.templateAttempt and body.templateAttempt ~= job.attempt
+				if action == "cancel"
+					job.canceled = true
+				else
+					job.source = action
+					job.message = nil
+			else
+				return invalidArguments
+			return success: true, target: job.target, source: job.source, progress: job.progress, canceled: job.canceled, attempt: job.attempt, message: job.message
+		if existing := exportTemplateJobs[id]
+			return invalidArguments unless existing.signing == signing
+			return success: true, pending: true
+		if nativeExporting
+			zh = App.locale\match "^zh"
+			return success: false, message: zh and "正在导出游戏" or "A game export is in progress"
+		nativeExporting = true
+		unless id
+			close _ = <close>: -> nativeExporting = false
+			return exportGame req, signing
+		job = {:id, :signing}
+		exportTemplateJobs[id] = job
+		-- The export outlives the initiating HTTP request and is polled through
+		-- the same route, including its local-only policy for APK signing.
+		Director.systemScheduler\schedule once ->
+			ok, result = pcall exportGame, req, signing, job
+			req = nil
+			job.result = ok and result or {success: false, message: tostring result}
+			result = nil
+			nativeExporting = false
+			job.expires = App.runningTime + 120
+			while exportTemplateJobs[id] == job
+				remaining = job.expires - App.runningTime
+				if remaining <= 0
+					releaseExportJob job, true
+					break
+				sleep remaining
+		success: true, pending: true
 
-HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
-HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true
+	HttpServer\postSchedule "/native-game/export", (req) -> handleNativeExport req
+	HttpServer\postSchedule "/native-game/sign", (req) -> handleNativeExport req, true
+
+registerNativeExportRoutes!
 
 require("Script.Dev.EngineSettings").register AgentStorage
+
+HttpServer\postSchedule "/community", (req) ->
+	import "Tools.ResourceDownloader.CatalogSync" as Catalog
+	import "Tools.ResourceDownloader.GitInstaller" as Installer
+	resolve = (promise) ->
+		local result
+		promise["then"] promise, ((_, value) -> result = value), ((_, err) -> result = success: false, message: tostring err)
+		wait -> result ~= nil
+		result
+	:action, :id, :version = req.body
+	if action ~= "list" and action ~= "refresh" and action ~= "install"
+		return invalidArguments
+	data = Catalog.loadCachedCatalog!
+	if action == "refresh" or (action == "list" and not data.success)
+		data = resolve Catalog.syncCatalog force: action == "refresh"
+	return data unless data.success
+	items = []
+	for resource in *data.snapshot.catalog.resources
+		continue if resource.status == "blocked"
+		if action == "install"
+			continue unless resource.id == id
+			return invalidArguments if resource.status == "unavailable"
+			for release in *resource.versions
+				if release.name == version
+					return resolve Installer.installResource resource, release,
+						onProgress: (_, status) ->
+							emit "AppWS", "Send", json.encode name: "CommunityProgress", :id, progress: status.progress, message: status.message
+			return invalidArguments
+		path = Installer.getResourceInstallPath resource.id
+		resource.installedPath = path if Installer.isResourceInstalled resource.id
+		if resource.bannerPath
+			name = "community-#{resource.id}.jpg"
+			target = Path HttpServer.wwwPath, name
+			if (action ~= "refresh" and Content\exist target) or Content\copyAsync(resource.bannerPath, target)
+				resource.banner = "/#{name}?v=#{data.snapshot.commit}"
+		resource.bannerPath, resource.projectPath = nil, nil
+		items[] = resource
+	if action == "install"
+		return invalidArguments
+	return success: true, :items, message: data.message
+
+HttpServer\post "/browser-access", (req) ->
+	return success: false unless req.localAccess
+	import "Script.Dev.Entry" as Entry
+	return success: true, url: status.url, code: if req.body.reveal == true then Entry.getAuthCode! else nil

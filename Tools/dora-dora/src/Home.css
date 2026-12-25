@@ -1,0 +1,197 @@
+.workspace-wipe { display: none; }
+html[data-workspace] .workspace-wipe {
+	display: grid;
+	place-items: center;
+	pointer-events: none;
+	position: fixed;
+	inset: 0 auto 0 0;
+	width: 2px;
+	background: #ffcc62;
+	box-shadow: 0 0 14px #fbb442;
+	view-transition-name: divider;
+}
+.workspace-wipe span {
+	position: absolute;
+	width: 52px;
+	height: 52px;
+	border-radius: 50%;
+	border: 2px solid #ffcc62;
+	background: #1a1d20 url('./logo.svg') 3px center / auto 44px no-repeat;
+	box-shadow: 0 0 0 3px #191919, 0 0 12px #efb340;
+	view-transition-name: rolling-mark;
+}
+@property --workspace-edge {
+	syntax: "<length>";
+	inherits: true;
+	initial-value: 0px;
+}
+html[data-workspace]::view-transition { animation: sweep 690ms cubic-bezier(.25,.1,.75,.9) both; }
+html[data-workspace="home"]::view-transition { animation-direction: reverse; }
+html[data-workspace]::view-transition-group(root),
+html[data-workspace]::view-transition-old(root),
+html[data-workspace]::view-transition-new(divider) { animation: none; }
+html[data-workspace]::view-transition-new(root) {
+	animation: none;
+	mix-blend-mode: normal;
+	clip-path: inset(0 calc(100% - var(--workspace-edge)) 0 0);
+}
+html[data-workspace="home"]::view-transition-new(root) { clip-path: inset(0 0 0 var(--workspace-edge)); }
+html[data-workspace]::view-transition-group(divider),
+html[data-workspace]::view-transition-group(rolling-mark) { animation: none; translate: var(--workspace-edge); }
+html[data-workspace]::view-transition-new(rolling-mark) { animation: roll 690ms cubic-bezier(.25,.1,.75,.9) both; }
+html[data-workspace="home"]::view-transition-new(rolling-mark) { animation-direction: reverse; }
+@keyframes sweep { from { --workspace-edge: 0px; } to { --workspace-edge: 100vw; } }
+@keyframes roll { from { rotate: 0deg; } to { rotate: 720deg; } }
+.home-page {
+	width: 100%;
+	height: 100%;
+	overflow: auto;
+	background: #141516;
+	color: #f3f4f6;
+	scrollbar-width: thin;
+	scrollbar-color: #55585c transparent;
+}
+.home-width { max-width: 1280px; margin: auto; padding-inline: 48px; box-sizing: border-box; }
+.home-header { background: #1a1b1d; border-bottom: 1px solid #303236; }
+.home-header .home-width { min-height: 67px; }
+.home-header .home-brand { gap: 11px; margin: 0 72px 0 7px; font-weight: 750; font-size: 20px; }
+.home-brand span { color: #ffcd60; }
+.home-header nav { gap: 44px; }
+.home-header nav button {
+	color: #aeb4bf;
+	text-transform: none;
+	min-width: 0;
+	font-size: 15px;
+	padding: 0;
+	height: 67px;
+	border-radius: 0;
+}
+.home-header nav button:hover { color: white; }
+.home-header nav button[aria-current] { color: #ffcd60; font-weight: 700; box-shadow: 0 3px #ffcd60; height: 65px; }
+.home-access { margin-left: auto; font-size: 13px; color: #e3dfd8; border: 0; background: transparent; cursor: pointer; }
+.home-access svg { margin-left: 8px; vertical-align: middle; }
+.home-access:hover { color: #ffcd60; }
+.home-access::before { content: ''; display: inline-block; width: 8px; height: 8px; background: #74d8a6; border-radius: 50%; margin-right: 9px; }
+main.home-width { padding-block: 35px; }
+.home-toolbar, .home-actions, .home-filters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.home-toolbar { justify-content: space-between; margin-bottom: 26px; }
+.home-toolbar:first-child { margin-bottom: 29px; }
+.home-toolbar h1, .home-toolbar h2 { margin: 0; line-height: 40px; font-size: 27px; }
+.home-toolbar h2 { font-size: 22px; }
+.home-actions button, .project-actions button {
+	border-radius: 7px;
+	background: #242528;
+	color: #f4f4f5;
+	height: 40px;
+	text-transform: none;
+	letter-spacing: 0;
+}
+.home-actions .MuiButton-root { min-width: 144px; padding: 0 16px; }
+.home-actions .MuiButton-root:last-child { min-width: 131px; font-weight: 700; }
+.home-actions button:hover, .project-actions button:hover { background: #343538; }
+.home-actions button svg { font-size: 17px; }
+.home-actions .MuiIconButton-root svg { font-size: 24px; }
+.home-resume {
+	background: right center / 100% 100%, right center / 70% auto no-repeat #1a1d20;
+	padding: 33px 38px;
+	min-height: 276px;
+	box-sizing: border-box;
+	border-radius: 11px;
+	margin-bottom: 32px;
+}
+.home-resume h2 { margin: 10px 0 7px; max-width: 62%; font-weight: 700; font-size: 36px; }
+.home-page .project-meta { color: #aeb4bf; font-size: 12px; }
+.home-resume .project-meta { font-size: 14px; }
+.home-resume .home-actions { margin-top: 33px; }
+.home-resume .MuiButton-root { min-width: 116px; }
+.home-resume .MuiButton-root:first-child { background: #ffce67; color: #18191b; font-weight: 700; }
+.home-resume .MuiButton-root:first-child:hover { background: #ffdb8a; }
+.home-filters .MuiOutlinedInput-root {
+	background: #242528;
+	height: 40px;
+	border-radius: 7px;
+	font-size: 14px;
+	color: #e5e6e8;
+	gap: 8px;
+}
+.home-filters fieldset { border-color: transparent; }
+.home-filters svg { color: #aeb4bf; font-size: 19px; }
+.home-filters input::placeholder { opacity: 1; color: #aeb4bf; }
+.home-filters .MuiTextField-root:first-child { width: 236px; }
+.home-filters .MuiTextField-root:last-child { min-width: 156px; }
+.home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
+.project-tile { position: relative; }
+.project-tile .project-open { display: block; width: 100%; border-radius: 8px; text-align: left; background: #202224; overflow: hidden; }
+.project-open img { display: block; width: 100%; height: 160px; object-fit: cover; }
+.project-tile .project-open:hover, .home-page button:focus-visible { outline: 2px solid #ffcd60; }
+.project-actions { display: flex; position: absolute; bottom: 26px; right: 12px; }
+.project-actions button { width: 36px; height: 36px; }
+.project-actions button:last-child:not(:hover) { background: transparent; }
+.project-actions button svg { font-size: 19px; }
+@media (min-width: 961px) {
+	main.home-empty { padding: 33px 46px; }
+	.home-empty .home-toolbar:first-child { margin-bottom: 30px; }
+	.home-empty .home-actions button { height: 42px; }
+	.home-empty .home-actions .MuiButton-root:not(:last-child) { min-width: 154px; }
+}
+.home-empty .home-actions button:last-child { background: #ffce67; color: #18191b; }
+.home-empty .home-actions button:last-child:hover { background: #ffdb8a; }
+.home-empty h1 { font-size: 24px; }
+.template-grid { gap: 19px 18px; }
+.template-grid .template-option {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	text-align: left;
+	background: #202224;
+	border: 1px solid #413e37;
+	border-radius: 8px;
+	overflow: hidden;
+	padding: 45px 0 24px 21px;
+	min-height: 190px;
+}
+.template-option img {
+	position: absolute;
+	width: 51%;
+	height: 100%;
+	right: 0;
+	top: 0;
+	object-fit: cover;
+	object-position: left center;
+}
+.template-option > span:first-of-type {
+	width: 34px;
+	text-align: center;
+	line-height: 30px;
+	font-size: 13px;
+	border-radius: 6px;
+}
+.template-option strong { margin-block: 15px 10px; font-size: 20px; line-height: 30px; }
+.template-option small { color: #c4cad2; width: 46%; font-size: 14px; line-height: 22px; }
+.template-grid .template-option:is(:first-child, :hover, :focus-visible) { border-color: #ffcd60; }
+.template-option:is(:first-child, :hover, :focus-visible) strong { color: #ffcd60; }
+.template-option:hover img { filter: brightness(1.1); }
+@media (max-width: 960px) {
+	.home-width { padding-inline: 24px; }
+	.home-header .home-brand { margin-right: 32px; }
+	.home-header nav { gap: 22px; }
+	.home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+	.home-resume { background-size: auto, cover; background-position: center; }
+}
+@media (max-width: 720px) {
+	.home-width { padding-inline: 16px; }
+	main.home-width { padding-block: 18px; }
+	.home-header .home-brand { margin: 10px 0; }
+	.home-header nav { order: 1; width: 100%; justify-content: space-between; gap: 6px; }
+	.home-header nav button, .home-header nav button[aria-current] { height: 43px; }
+	.home-actions { gap: 8px; }
+	.home-actions .MuiButton-root, .home-actions .MuiButton-root:last-child { min-width: 0; padding-inline: 10px; font-size: 13px; }
+	.home-actions .MuiButton-startIcon { margin-right: 4px; }
+	.home-resume { padding: 22px 14px; min-height: 230px; background-position: center, 62% center; }
+	.home-resume h2 { max-width: 100%; font-size: 28px; }
+	.home-resume .home-actions { margin-top: 26px; }
+	.home-filters { width: 100%; gap: 8px; }
+	.home-filters .MuiTextField-root:first-child { flex: 1; width: auto; }
+	.home-filters .MuiTextField-root:last-child { min-width: 130px; max-width: 58%; }
+	.home-grid { grid-template-columns: minmax(0, 1fr); }
+}

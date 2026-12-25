@@ -1,0 +1,101 @@
+.ide-workbench, .ide-panel {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+	background: #161719;
+	color: #eef0f4;
+}
+
+.ide-path {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	background: #151619;
+	color: #a3acb7;
+	font-size: 13px;
+	flex: 0 0 32px;
+	padding: 4px 18px 0;
+	overflow-x: auto;
+	scrollbar-width: none;
+	white-space: nowrap;
+}
+.game-preview { container-type: inline-size; }
+.game-preview.expanded { position: fixed; inset: 0; z-index: 1200; }
+.game-preview .ide-strip { padding: 0 9px 0 14px; gap: 4px; }
+.game-preview .ide-strip span { color: #eef0f4; white-space: nowrap; }
+.game-preview small { margin-right: auto; color: #a6afbb; }
+.game-preview small[data-state=running] { color: #63deb3; }
+.game-preview .ide-strip > span:first-child { flex: initial; margin-right: 12px; }
+.game-preview .ide-strip > .play { background: #edb83e; color: #201908; }
+.game-preview .ide-strip > .stop { background: #773039; color: #fff; }
+.game-preview .ide-strip b { font-weight: 500; }
+.game-stage { position: relative; flex: 1; min-height: 0; background: #101113; overflow: hidden; place-items: center; }
+.game-stage iframe { position: absolute; top: 0; left: 0; border: none; transform-origin: top left; }
+.game-stage [role=status] { display: grid; gap: 12px; justify-items: center; color: #a6afbb; padding: 14px; text-align: center; overflow-wrap: anywhere; }
+.game-preview .game-footer { flex-basis: 45px; box-shadow: inset 0 1px #33373c; }
+.game-preview .game-footer > span:first-child { flex: 1; }
+.game-footer select { color-scheme: dark; background: #26292e; color: #eef0f4; border: 1px solid #42464c; padding: 4px; border-radius: 4px; }
+@container (max-width: 410px) {
+	.game-preview .ide-strip small { display: none; }
+	.game-preview .ide-strip button.play, .game-preview .ide-strip button.stop { margin-left: auto; }
+}
+@container (max-width: 300px) {
+	.game-preview .ide-strip b, .game-preview .ide-strip > span:first-child { display: none; }
+}
+.ide-path span { display: flex; align-items: center; gap: 8px; }
+.ide-path span:last-child { color: #ced4dd; }
+.ide-path svg { color: #66707e; }
+.ide-surface {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+	overflow: hidden;
+}
+
+.ide-strip {
+	display: flex;
+	align-items: center;
+	flex: 0 0 48px;
+	background: #191b1e;
+	color: #a6afbb;
+	font-size: 14px;
+	box-shadow: inset 0 -1px #33373c;
+}
+
+.ide-strip > button {
+	display: inline-flex;
+	flex-shrink: 0;
+	align-items: center;
+	justify-content: center;
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	border: none;
+	border-radius: 4px;
+	gap: 8px;
+	padding: 7px;
+	cursor: pointer;
+}
+
+.ide-strip > button:disabled { cursor: default; opacity: .6; }
+.ide-strip > button:not(:disabled):hover { color: white; background: #32353a; }
+.ide-strip > button > svg { width: 18px; height: 18px; flex-shrink: 0; }
+.ide-strip > span { flex: 1; }
+.ide-rail { flex-direction: column; padding-top: 8px; height: 100%; flex: 1; }
+.ide-rail > span { writing-mode: vertical-rl; padding-top: 10px; }
+.ide-top { flex-basis: 48px; padding: 0 16px; gap: 10px; background: #202226; color: #d2d6df; box-shadow: inset 0 -1px #08090a; }
+.ide-top > button > svg { width: 16px; height: 16px; }
+.ide-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; color: #f5f5f5; font-size: 20px; font-weight: 700; }
+.ide-mark { overflow: hidden; width: 36px; height: 36px; }
+.ide-brand b { color: #ffca48; }
+.ide-divider { height: 21px; border-left: 1px solid #393d43; margin: 0 8px; }
+.ide-top .ide-project { margin-right: auto; font-weight: 600; color: #eef0f4; flex-shrink: 1; min-width: 0; }
+.ide-project span, .ide-tree button:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ide-tree { padding: 0 8px; }
+.ide-tree button:first-child { flex-shrink: 1; margin-right: auto; color: #eef0f4; font-weight: 600; }
+
+@media (max-width: 860px) {
+	.ide-top { gap: 2px; padding: 0 6px; flex-basis: 48px; }
+	.ide-top > button:not(.ide-project) span, .ide-brand strong, .ide-divider { display: none; }
+}
