@@ -1942,17 +1942,19 @@ HttpServer\postSchedule "/assets/batch", (req): success: false, message: "invali
 				relative = relativeToRoot path, Content.writablePath
 				return "outside_workspace" if relative == nil
 				return "workspace_root" if relative == ""
-				return "not_found" unless Content\exist path
 				return "protected_directory" if isIDEWebViewProfilePath path, true
+				return "not_found" unless Content\exist path
 				nil
 			blocked, deletable = {}, {}
+			message = nil
 			for path in *sources
 				reason = validateDeleteAsset path
 				if reason
+					message = "Cannot delete the IDE WebView2 data directory" if reason == "protected_directory"
 					blocked[] = {:path, :reason}
 				else
 					deletable[] = path
-			return success: preview, :blocked, :deletable if preview or #blocked > 0
+			return success: preview, :blocked, :deletable, :message if preview or #blocked > 0
 		target = req.body.target
 		destinations = {}
 		if operation ~= "delete"
