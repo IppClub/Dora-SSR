@@ -39,7 +39,7 @@
 #include "servers/rendering/renderer_canvas_render.h"
 #include "servers/rendering/rendering_server_enums.h"
 
-#if defined(MODULE_DORA_BRIDGE_ENABLED) && (defined(ANDROID_ENABLED) || defined(WINDOWS_ENABLED) || defined(MACOS_ENABLED))
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && (defined(ANDROID_ENABLED) || defined(WINDOWS_ENABLED))
 #define DORA_NATIVE_GL_POLYGON_CACHE
 #endif
 
