@@ -24,7 +24,7 @@
 #include "platform/macos/dir_access_macos.h"
 #elif defined(WINDOWS_ENABLED)
 #include "drivers/windows/dir_access_windows.h"
-#elif defined(LINUXBSD_ENABLED)
+#elif defined(LINUXBSD_ENABLED) || defined(ANDROID_ENABLED)
 #include "drivers/unix/dir_access_unix.h"
 #endif
 
@@ -236,7 +236,7 @@ inline void unload(GodotInstance *instance) {
     DirAccess::make_default<DirAccessMacOS>(DirAccess::ACCESS_RESOURCES);
 #elif defined(WINDOWS_ENABLED)
     DirAccess::make_default<DirAccessWindows>(DirAccess::ACCESS_RESOURCES);
-#elif defined(LINUXBSD_ENABLED)
+#elif defined(LINUXBSD_ENABLED) || defined(ANDROID_ENABLED)
     DirAccess::make_default<DirAccessUnix>(DirAccess::ACCESS_RESOURCES);
 #endif
     RenderingServer::get_singleton()->sync();

@@ -50,9 +50,9 @@ local once <const> = once -- 11
 local emit <const> = emit -- 11
 local HttpClient <const> = HttpClient -- 11
 local Profiler <const> = Profiler -- 11
+local error <const> = error -- 11
 local assert <const> = assert -- 11
 local xpcall <const> = xpcall -- 11
-local error <const> = error -- 11
 local dofile <const> = dofile -- 11
 local debug <const> = debug -- 11
 local AlignNode <const> = AlignNode -- 11
@@ -1384,7 +1384,7 @@ allClear = function() -- 777
 		package.loaded[module] = nil -- 798
 	end -- 797
 	moduleCache = { } -- 799
-	Director:cleanup() -- 800
+	oldRequire("Script.Dev.RunTransition").cleanup() -- 800
 	if windowsRenderer then -- 801
 		GodotNode.renderingMethod = config.godotRenderingMethod -- 801
 	end -- 801
@@ -1810,16 +1810,18 @@ end -- 1111
 enterEntryAsync = function(entry) -- 1053
 	allEntries.runId = allEntries.runId + 1 -- 1054
 	local launchRunId = allEntries.runId -- 1055
-	isInEntry = false -- 1056
-	App.idled = false -- 1057
-	emit(Profiler.EventName, "ClearLoader") -- 1058
-	currentEntry = entry -- 1059
-	local file, workDir, kind = entry.fileName, entry.workDir, entry.projectKind -- 1060
-	sleep() -- 1061
-	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1062
-		return false, "superseded" -- 1062
-	end -- 1062
-	local success, failure = xpcall(function() -- 1063
+	isInEntry, App.idled = false, false -- 1056
+	emit(Profiler.EventName, "ClearLoader") -- 1057
+	currentEntry = entry -- 1058
+	local file, workDir, kind = entry.fileName, entry.workDir, entry.projectKind -- 1059
+	local unloadError = oldRequire("Script.Dev.RunTransition").waitForUnloadAsync() -- 1060
+	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1061
+		return false, "superseded" -- 1061
+	end -- 1061
+	local success, failure = xpcall(function() -- 1062
+		if unloadError then -- 1063
+			error(unloadError) -- 1063
+		end -- 1063
 		if workDir == nil then -- 1064
 			workDir = entry.projectPath or Path:getPath(file) -- 1064
 		end -- 1064
@@ -1851,7 +1853,7 @@ enterEntryAsync = function(entry) -- 1053
 		return nil -- 1079
 	end, function(msg) -- 1079
 		return debug.traceback(msg) -- 1081
-	end) -- 1063
+	end) -- 1062
 	if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry then -- 1082
 		return false, "superseded" -- 1082
 	end -- 1082

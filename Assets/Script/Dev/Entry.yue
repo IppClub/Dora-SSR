@@ -797,7 +797,7 @@ export allClear = ->
 	for module in *moduleCache
 		package.loaded[module] = nil
 	moduleCache = []
-	Director\cleanup!
+	oldRequire("Script.Dev.RunTransition").cleanup!
 	GodotNode.renderingMethod = config.godotRenderingMethod if windowsRenderer
 	Entity\clear!
 	Platformer.Data\clear!
@@ -1053,14 +1053,14 @@ export downloadFile = (url, target) -> Director.systemScheduler\schedule once ->
 export enterEntryAsync = (entry) ->
 	allEntries.runId += 1
 	launchRunId = allEntries.runId
-	isInEntry = false
-	App.idled = false
+	isInEntry, App.idled = false, false
 	emit Profiler.EventName, "ClearLoader"
 	currentEntry = entry
 	fileName: file, :workDir, projectKind: kind = entry
-	sleep!
+	unloadError = oldRequire("Script.Dev.RunTransition").waitForUnloadAsync!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	success, failure = try
+		error unloadError if unloadError
 		workDir ??= entry.projectPath or Path\getPath file
 		if entry.needsBuild
 			project = assert Director\findProjectEntry(workDir), "Build the project before starting it."

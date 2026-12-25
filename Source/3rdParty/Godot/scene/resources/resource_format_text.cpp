@@ -1118,23 +1118,22 @@ Error ResourceLoaderText::rename_dependencies(Ref<FileAccess> p_f, const String 
 	return OK;
 }
 
+// Resource UID and type probes must read the same first tag as the full loader.
+static void skip_utf8_bom(const Ref<FileAccess> &p_file) {
+	if (p_file->get_position() == 0 && p_file->get_length() > 3) {
+		uint8_t bom[3] = {};
+		if (p_file->get_buffer(bom, 3) != 3 || bom[0] != 0xef || bom[1] != 0xbb || bom[2] != 0xbf) {
+			p_file->seek(0);
+		}
+	}
+}
+
 void ResourceLoaderText::open(Ref<FileAccess> p_f, bool p_skip_first_tag) {
 	error = OK;
 
 	lines = 1;
 	f = p_f;
-
-	// Skip UTF-8 BOM.
-	{
-		uint64_t pos = f->get_position();
-		if (pos == 0 && f->get_length() > 3) {
-			uint8_t bom[3] = {};
-			if (f->get_buffer(&bom[0], 3) != 3 || bom[0] != 0xef || bom[1] != 0xbb || bom[2] != 0xbf) {
-				f->seek(pos); // Wasn't a BOM; reset position.
-			}
-		}
-	}
-
+	skip_utf8_bom(f);
 	stream.f = f;
 	is_scene = false;
 	ignore_resource_parsing = false;
@@ -1325,7 +1324,7 @@ String ResourceLoaderText::recognize_script_class(Ref<FileAccess> p_f) {
 
 	lines = 1;
 	f = p_f;
-
+	skip_utf8_bom(f);
 	stream.f = f;
 
 	ignore_resource_parsing = true;
@@ -1363,7 +1362,7 @@ String ResourceLoaderText::recognize(Ref<FileAccess> p_f) {
 
 	lines = 1;
 	f = p_f;
-
+	skip_utf8_bom(f);
 	stream.f = f;
 
 	ignore_resource_parsing = true;
@@ -1407,7 +1406,7 @@ ResourceUID::ID ResourceLoaderText::get_uid(Ref<FileAccess> p_f) {
 
 	lines = 1;
 	f = p_f;
-
+	skip_utf8_bom(f);
 	stream.f = f;
 
 	ignore_resource_parsing = true;

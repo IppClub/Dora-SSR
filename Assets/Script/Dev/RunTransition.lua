@@ -4,20 +4,58 @@ local Dora = require("Dora")
 local App, Director, tolua = Dora.App, Dora.Director, Dora.tolua
 local M = {}
 
+local function collectGames(nodes, seen)
+	for _, root in ipairs({Director.entry, Director.ui, Director.ui3D, Director.postNode}) do
+		root:traverseAll(function(node)
+			local game = tolua.cast(node, "GodotNode")
+			if game and not seen[game] then
+				seen[game] = true
+				nodes[#nodes + 1] = game
+			end
+			return false
+		end)
+	end
+end
+
+-- Director cleanup detaches the nodes immediately, but draining GPU readers
+-- and releasing the single Godot client can take several more frames.
+local closing = {}
+local unloadError
+function M.cleanup()
+	local games = {}
+	collectGames(games, {})
+	Director:cleanup()
+	for _, game in ipairs(games) do
+		if not game.unloaded and not closing[game] then
+			closing[game] = true
+			game:unloadAsync(function(ok, message)
+				closing[game] = nil
+				if not ok then
+					unloadError = message and message ~= "" and message or "Godot unload failed."
+				end
+			end)
+		end
+	end
+end
+
+function M.waitForUnloadAsync()
+	local started = App.runningTime
+	repeat
+		Dora.sleep() -- Keep the normal one-frame entry transition.
+		if next(closing) and App.runningTime - started >= 60 then
+			return "Timed out waiting for the previous Godot project to unload."
+		end
+	until not next(closing)
+	local message = unloadError
+	unloadError = nil
+	return message
+end
+
 function M.waitForFrameAsync(entry, runId, expectGodot, checkPreview)
 	local started = App.runningTime
 	local nodes, seen = {}, {}
 	local function collect()
-		for _, root in ipairs({Director.entry, Director.ui, Director.ui3D, Director.postNode}) do
-			root:traverseAll(function(node)
-				local game = tolua.cast(node, "GodotNode")
-				if game and not seen[game] then
-					seen[game] = true
-					nodes[#nodes + 1] = game
-				end
-				return false
-			end)
-		end
+		collectGames(nodes, seen)
 	end
 	local function check(beforeFirstFrame)
 		if beforeFirstFrame and checkPreview then checkPreview() end
