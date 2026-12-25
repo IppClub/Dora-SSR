@@ -288,8 +288,8 @@ i18n
 					tree: {
 						assets: "Workspace",
 						builtin: "Built-in",
-						enterMultiSelect: "Enter multi-select mode",
-						exitMultiSelect: "Exit multi-select mode",
+						enterMultiSelect: "Enter multi-select mode (right-click in the sidebar)",
+						exitMultiSelect: "Exit multi-select mode (right-click in the sidebar or press Esc)",
 						dragHandle: "Drag item",
 						copySelected: "Copy {{count}} selected items",
 						moveSelected: "Move {{count}} selected items",
@@ -1729,8 +1729,8 @@ i18n
 					tree: {
 						assets: "工作空间",
 						builtin: "内置资源",
-						enterMultiSelect: "进入多选模式",
-						exitMultiSelect: "退出多选模式",
+						enterMultiSelect: "右击侧边栏进入多选模式",
+						exitMultiSelect: "右击侧边栏或按 Esc 退出多选模式",
 						dragHandle: "拖动项目",
 						copySelected: "复制已选的 {{count}} 项",
 						moveSelected: "移动已选的 {{count}} 项",
@@ -2894,11 +2894,20 @@ i18n
 				}
 			},
 		},
+		lng: typeof navigator !== 'undefined' && /^zh/i.test(navigator.language) ? 'zh' : 'en',
 		fallbackLng: 'en',
 		preload: ['en', 'zh'],
 		interpolation: {
 			escapeValue: false,
 		},
 	});
+
+if (typeof document !== 'undefined') {
+	const updateLanguage = (language: string) => {
+		document.documentElement.lang = language === 'zh' ? 'zh-Hans' : language;
+	};
+	updateLanguage(i18n.language);
+	i18n.on('languageChanged', updateLanguage);
+}
 
 export default i18n;
