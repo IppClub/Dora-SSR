@@ -1,33 +1,13 @@
 name: Android
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/android.yml'
-      # Shared engine code — triggers all platforms
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      # Platform-specific code
-      - 'Projects/Android/**'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/android.yml'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Projects/Android/**'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: android-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   build:

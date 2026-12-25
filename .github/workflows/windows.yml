@@ -1,33 +1,13 @@
 name: Windows
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/windows.yml'
-      # Shared engine code — triggers all platforms
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      # Platform-specific code
-      - 'Projects/Windows/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/windows.yml'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'Projects/Windows/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: windows-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   build:

@@ -1,29 +1,13 @@
 name: Web
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/Godot/web/**'
-      - 'Tools/tolua\+\+/**'
-      - '.github/workflows/web.yml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/Godot/web/**'
-      - 'Tools/tolua\+\+/**'
-      - '.github/workflows/web.yml'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: web-${{ github.event_name }}-${{ ((github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request' }}
 
 jobs:
   build-web:

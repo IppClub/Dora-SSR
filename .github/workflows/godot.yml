@@ -3,21 +3,23 @@ name: Godot Integration
 on:
   push:
     branches: [main]
-    paths: ['Source/**', 'Tools/Godot/**', 'Tools/tolua\+\+/**', 'Projects/xmake/**', 'xmake.lua', '.github/workflows/godot.yml']
+    paths: ['Source/Godot/**', 'Source/Wasm/Dora/Godot*', 'Source/Basic/*Renderer*', 'Source/Render/**', 'Tools/Godot/**', 'Tools/tolua\+\+/**', 'Projects/xmake/**', 'xmake.lua', '.github/workflows/godot.yml']
   pull_request:
     branches: [main]
-    paths: ['Source/**', 'Tools/Godot/**', 'Tools/tolua\+\+/**', 'Projects/xmake/**', 'xmake.lua', '.github/workflows/godot.yml']
+    paths: ['Source/Godot/**', 'Source/Wasm/Dora/Godot*', 'Source/Basic/*Renderer*', 'Source/Render/**', 'Tools/Godot/**', 'Tools/tolua\+\+/**', 'Projects/xmake/**', 'xmake.lua', '.github/workflows/godot.yml']
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: godot-${{ github.event_name }}-${{ ((github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 env:
   DORA_ENGINE_ROOT: ${{ github.workspace }}
-
-concurrency:
-  group: godot-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
 
 jobs:
   protocol:

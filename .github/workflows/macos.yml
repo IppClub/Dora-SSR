@@ -1,35 +1,13 @@
 name: macOS
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      # Shared engine code — triggers all platforms
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      # Platform-specific code
-      - 'Projects/macOS/**'
-      - '.github/scripts/update-macos-cask.rb'
-      - '.github/workflows/macos.yml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Projects/macOS/**'
-      - '.github/scripts/update-macos-cask.rb'
-      - '.github/workflows/macos.yml'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: macos-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 jobs:
   build:

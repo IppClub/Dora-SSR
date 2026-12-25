@@ -9,8 +9,9 @@ on:
       - 'Studio/**'
       - 'Assets/Script/Lib/Agent/Config/ProviderProfiles.ts'
       - 'Assets/Script/Lib/Agent/Config/RequestOptions.ts'
-      - 'Source/**'
-      - 'Tools/Godot/**'
+      - 'Source/Lua/Builtin/**'
+      - 'Source/3rdParty/Lua/**'
+      - 'Assets/Script/Lib/Agent/Tool/**'
       - 'Tools/tolua\+\+/**'
       - 'Tools/dora-rust/**'
       - 'Tools/dora-wa/**'
@@ -26,8 +27,9 @@ on:
       - 'Studio/**'
       - 'Assets/Script/Lib/Agent/Config/ProviderProfiles.ts'
       - 'Assets/Script/Lib/Agent/Config/RequestOptions.ts'
-      - 'Source/**'
-      - 'Tools/Godot/**'
+      - 'Source/Lua/Builtin/**'
+      - 'Source/3rdParty/Lua/**'
+      - 'Assets/Script/Lib/Agent/Tool/**'
       - 'Tools/tolua\+\+/**'
       - 'Tools/dora-rust/**'
       - 'Tools/dora-wa/**'
@@ -36,6 +38,12 @@ on:
       - 'xmake.lua'
       - 'Docs/scripts/**'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: studio-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -79,11 +87,27 @@ jobs:
       - name: Resolve Dora-Example tests once
         working-directory: .
         run: xmake test-deps --env-file="$GITHUB_ENV"
+      - name: Check Studio packages and application without building the Agent runtime
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        working-directory: Studio
+        run: |
+          # The full agent-contracts build also compiles Teal and Yarn with Emscripten.
+          node ../Docs/scripts/generate-language-docs.js
+          node packages/agent-contracts/build.mjs
+          pnpm -r --filter './packages/**' --filter '!@dora-studio/agent-contracts' build
+          pnpm --dir apps/web exec tsc -p tsconfig.json
+          DORA_SSR_ROOT="$GITHUB_WORKSPACE" node "$DORA_TEST_REPO/Test/DoraStudio/run.mjs" --no-build \
+            agent-snapshot-build.test.mjs agent-workspace-build.test.mjs agent-workspace-list.test.mjs
+          # This integration test needs the packaged Agent host and engine.
+          go test -skip '^TestAgentLaunchAssetsModelAndLedger$' ./...
       - name: Build default Studio products including Godot
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm --dir Studio build
       - name: Test Studio frontend and Go backend with built Agent host
+        if: github.event_name == 'workflow_dispatch'
         run: xmake test-suite --suite=studio
       - name: Retain default Studio products
+        if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
           name: dora-studio-linux-amd64

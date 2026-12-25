@@ -1,34 +1,13 @@
 name: Linux AppImage
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - '.github/workflows/linux-appimage.yml'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'Projects/packaging/appimage/**'
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - '.github/workflows/linux-appimage.yml'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-wa/**'
-      - 'Projects/packaging/appimage/**'
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: linux-appimage-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
