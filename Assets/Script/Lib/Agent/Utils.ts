@@ -1715,6 +1715,7 @@ export async function callLLMStreamAggregated(
 		let missingChoicesChunkCount = 0;
 		let parseErrorCount = 0;
 		let doneChunkSeen = false;
+		let httpTail = "";
 		let lastJSONPreview = "";
 		const parser = createScheduledSSEJSONParser({
 			onJSON: (obj, raw) => {
@@ -1782,6 +1783,7 @@ export async function callLLMStreamAggregated(
 				if (stopToken?.stopped) return true;
 				httpChunkCount++;
 				rawStreamBytes += data.length;
+				httpTail = (httpTail + data.slice(-128)).slice(-128);
 				if (rawStreamPreview.length < LLM_STREAM_RAW_DEBUG_MAX) {
 					rawStreamPreview += data.slice(0, LLM_STREAM_RAW_DEBUG_MAX - rawStreamPreview.length);
 				}
@@ -1811,11 +1813,14 @@ export async function callLLMStreamAggregated(
 		const tokenUsage = extractLLMTokenUsage(response);
 		const choiceCount = response.choices ? response.choices.length : 0;
 		const streamStats = `http_chunks=${httpChunkCount} raw_bytes=${rawStreamBytes} sse_json_chunks=${sseJSONChunkCount} choice_chunks=${choiceJSONChunkCount} empty_choice_chunks=${emptyChoicesChunkCount} missing_choice_chunks=${missingChoicesChunkCount} parse_errors=${parseErrorCount} done=${doneChunkSeen ? "true" : "false"}`;
-		Log("Info", `[Agent.Utils] callLLMStreamAggregated decoded response choices=${choiceCount} ${streamStats}`);
+		const finish = response.choices?.[0]?.finish_reason;
+		const reason = !finish ? "none" : ["stop", "tool_calls", "length", "content_filter", "function_call"].includes(finish) ? finish : "other";
+		const tailStats = `http_tail_done=${httpTail.indexOf("[DONE]") >= 0} finish_reason=${reason} usage_seen=${!!responseUsage}`;
+		Log("Info", `[Agent.Utils] callLLMStreamAggregated decoded response choices=${choiceCount} ${streamStats} ${tailStats}`);
 		if (!doneChunkSeen) {
 			const rawPreview = previewText(sanitizeUTF8(rawStreamPreview), 1200);
 			const lastJSON = lastJSONPreview !== "" ? ` last_json=${lastJSONPreview}` : "";
-			const message = `stream incomplete: missing [DONE]; ${streamStats}; raw=${rawPreview}${lastJSON}`;
+			const message = `stream incomplete: missing [DONE]; ${streamStats} ${tailStats}; raw=${rawPreview}${lastJSON}`;
 			Log("Error", `[Agent.Utils] callLLMStreamAggregated incomplete stream ${streamStats} raw_preview=${rawPreview}${lastJSON}`);
 			return {
 				success: false,
