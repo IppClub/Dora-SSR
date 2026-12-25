@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Dora SSR contributors. MIT license (see repository LICENSE).
-// Standalone native GL transport test. Run in a fresh process for each policy.
+// Standalone native GL transport test.
 #include "gl_transport.h"
 #include <chrono>
 #include <cstdio>

@@ -1,6 +1,5 @@
 // EGL/OpenGL transport shared by the LibGodot module and the native GL test.
 #include "gl_transport.h"
-#include "frame_overlap.h"
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -18,7 +17,6 @@ struct Slot {
     uint64_t sequence=0, read=0;
 };
 struct Transport {
-    const bool overlap=DoraGL::frame_overlap();
     EGLDisplay display=EGL_NO_DISPLAY;
     EGLContext host=EGL_NO_CONTEXT, producer=EGL_NO_CONTEXT;
     EGLSurface draw=EGL_NO_SURFACE, read=EGL_NO_SURFACE, surface=EGL_NO_SURFACE;

@@ -1143,7 +1143,7 @@
   ],
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
   "upstream_files": 13989,
-  "registered_current_files": 12920,
+  "registered_current_files": 12919,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -1171,7 +1171,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "e64bd9fcd0329d4df095819bec8f143c037bdada31303b1f221dcc30ce7837db",
+  "delta_patch_sha256": "58e12427beddf6089c0cb0725d1e54a7deb8d84bace278fe908bdefe3c884972",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1632,7 +1632,7 @@
       "path": "modules/dora_bridge/gl/cgl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "78b101a41ce7fe3f78ede66aa1c42c1518484b6b89f73428df0e322e79957988",
+      "canonical_sha256": "6de3fae3dd13d9a125a19eeb33b4bdf3b5a5043a29af70ae030eaed0dd4b7954",
       "upstream_canonical_sha256": null
     },
     {
@@ -1646,14 +1646,7 @@
       "path": "modules/dora_bridge/gl/egl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "866791d1fe2f2c3c5d8dcaed041e21268c1c88f8a489a379436addd0dd88e0c4",
-      "upstream_canonical_sha256": null
-    },
-    {
-      "path": "modules/dora_bridge/gl/frame_overlap.h",
-      "status": "added",
-      "mode": "100644",
-      "canonical_sha256": "74f1e2cd0b57c932e75926768e56dc70c63d78a4776e609e2b27d0e5529dc7e3",
+      "canonical_sha256": "868da12c3d9b79ef40ef6111db843f5b0a1890062bdc1a9b1f3d1f6649abf98f",
       "upstream_canonical_sha256": null
     },
     {
@@ -1674,7 +1667,7 @@
       "path": "modules/dora_bridge/gl/texture_ring.inc",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "2fcee832ae1846e56a75ff056b47a7659d549712f1255840a2488467b40b91cd",
+      "canonical_sha256": "5238a5a97dd7ef9a7f267aee1f0ff162fdf56a90edac12096aa50d18d3086c9d",
       "upstream_canonical_sha256": null
     },
     {
@@ -1688,7 +1681,7 @@
       "path": "modules/dora_bridge/gl/wgl_transport.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "9690a4c16cfb9a57bb7947bf98b9eae71907a848a555a8ff315eeb4dff8e1c56",
+      "canonical_sha256": "8dd6494f155d4aebfaec30eae8b827a68eb21a7c38ec99e7ddf65770bc26bd8d",
       "upstream_canonical_sha256": null
     },
     {
