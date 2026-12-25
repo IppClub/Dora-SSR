@@ -44,10 +44,27 @@ function build(args)
     local mode = C.choice(C.required(args, "mode"), {"debug", "release"})
     local original = C.required(args, "arch")
     local arch = ({aarch64 = "arm64", x64 = "x86_64", ["arm64-v8a"] = "arm64", ["armeabi-v7a"] = "arm32"})[original] or original
-    local supported = {macosx = {"arm64"}, linux = {"arm64", "x86_64"}, windows = {"x86_64"},
+    local supported = {macosx = {"arm64", "x86_64"}, linux = {"arm64", "x86_64"}, windows = {"x86_64"},
         android = {"arm64", "arm32", "x86_64"}, web = {"wasm32"}, ios = {"arm64"}}
     assert(table.contains(supported[platform], arch), "Godot production component does not support " .. platform .. "/" .. arch)
     local device = C.choice(args.device or "simulator", {"simulator", "device"})
+    if platform == "windows" and args["windows-backend"] == "dual" then
+        local results = {}
+        for _, driver in ipairs({"d3d12", "wgl"}) do
+            local single = table.clone(args)
+            single["windows-backend"] = driver
+            single.output = nil
+            if args["runtime-package"] then
+                single["runtime-package"] = path.join(args["runtime-package"], driver, "package")
+            end
+            if driver == "wgl" and args.stage then single.stage = path.join(args.stage, "OpenGL") end
+            results[driver] = build(single)
+        end
+        local result = {platform = platform, arch = arch, graphics_backend = "dual", runtimes = results,
+            staged_changed = results.d3d12.staged_changed or results.wgl.staged_changed}
+        if args.output then C.save(args.output, result) end
+        return result
+    end
     local windows = C.choice(args["windows-backend"] or "d3d12", {"d3d12", "wgl"})
     local jobs = C.number(args.jobs or os.getenv("JOBS") or "2", 1)
     assert(jobs % 1 == 0, "jobs must be an integer")
@@ -88,8 +105,9 @@ function build(args)
     assert(metadata.build_target == target, mode .. " host requires " .. target)
     local architectures = platform == "web" and {(metadata.toolchain or {}).arch} or (metadata.architectures or {})
     assert(table.contains(architectures, arch), "Godot runtime architecture does not match the host")
-    local backend = ({macosx = "metal", ios = "metal", linux = "egl", android = "egl", windows = windows, web = "webgl2"})[platform]
-    assert(metadata.graphics_backend == backend, "Godot runtime graphics backend does not match the production host")
+    local backend = ({macosx = arch == "x86_64" and "cgl" or "metal", ios = "metal", linux = "egl", android = "egl", windows = windows, web = "webgl2"})[platform]
+    local selected = platform == "macosx" and metadata.graphics_backends and metadata.graphics_backends[arch] or metadata.graphics_backend
+    assert(selected == backend, "Godot runtime graphics backend does not match the production host")
     if platform == "ios" then assert(metadata.device == device, "Godot framework SDK does not match the iOS host") end
     local changed = args.stage and stage(package, C.real(args.stage), platform, metadata) or false
     local result = {package = package, platform = platform, arch = arch, build_target = target,

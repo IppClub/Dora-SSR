@@ -5,7 +5,7 @@ import { sendWebIDEFileUpdate } from 'Agent/Tool/WebIDESync';
 import { buildGodotProject, findGodotProject } from 'Agent/Tool/GodotBuild';
 import { planDirectoryBuild } from 'Agent/Tool/BuildPlan';
 import {
-	resolveWorkspaceSearchPath,
+	WORKSPACE_PATH_ERROR, resolveWorkspaceSearchPath,
 	toWorkspaceRelativePath,
 } from 'Agent/Tool/Workspace';
 
@@ -186,7 +186,7 @@ export async function build(req: { workDir: string; path: string; singleProject?
 	const targetRel = req.path ?? "";
 	const target = resolveWorkspaceSearchPath(req.workDir, targetRel);
 	if (!target) {
-		return { success: false, message: "invalid path or workDir" };
+		return { success: false, message: WORKSPACE_PATH_ERROR };
 	}
 	if (!Content.exist(target)) {
 		return { success: false, message: "path not existed" };

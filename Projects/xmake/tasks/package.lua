@@ -54,11 +54,8 @@ local function package_macos(mode, arch, api)
     local os = api.os
     local path = api.path
     ensure(os.host() == "macosx", "macOS packaging requires a macOS host")
-    ensure(arch == "arm64" or arch == "universal",
-        "macOS packaging architecture must be arm64 or universal")
-    if api.godot_runtime then
-        ensure(arch == "arm64", "Godot-enabled macOS 1.0 packages support Apple Silicon only")
-    end
+    ensure(arch == "arm64" or arch == "x86_64" or arch == "universal",
+        "macOS packaging architecture must be arm64, x86_64 or universal")
 
     local projectdir = os.projectdir()
     local xmake = os.programfile()
@@ -80,35 +77,60 @@ local function package_macos(mode, arch, api)
     local package_dir = arch == "universal"
         and path.join(projectdir, "build/package/macosx", mode)
         or path.join(projectdir, "build/package/macosx", arch, mode)
-    local universal_app = path.join(package_dir, "Dora.app")
+    local packaged_app = path.join(package_dir, "Dora.app")
     os.rm(package_dir)
     os.mkdir(package_dir)
-    os.vrunv("ditto", {apps.arm64, universal_app})
+    os.vrunv("ditto", {apps[build_architectures[1]], packaged_app})
 
     local relative_binary = "Contents/MacOS/Dora"
-    local arm64_binary = path.join(apps.arm64, relative_binary)
-    local universal_binary = path.join(universal_app, relative_binary)
+    local packaged_binary = path.join(packaged_app, relative_binary)
     if arch == "universal" then
+        local arm64_binary = path.join(apps.arm64, relative_binary)
         local x86_64_binary = path.join(apps.x86_64, relative_binary)
         os.vrunv("lipo", {
-            "-create", arm64_binary, x86_64_binary, "-output", universal_binary
+            "-create", arm64_binary, x86_64_binary, "-output", packaged_binary
         })
     end
 
-    stage_godot_runtime(api.godot_runtime, path.join(universal_app, "Contents/Resources"),
-        "libdora_godot.dylib", api.godot_runtime and {"arm64"} or nil, api)
+    local resources = path.join(packaged_app, "Contents/Resources")
+    local library = "libdora_godot.dylib"
+    if api.godot_runtime and arch == "universal" and not api.godot_override then
+        -- Both thin packages have already passed build_component verification.
+        -- Seal the combined dylib so the inventory describes the shipped bytes.
+        local combined = path.join(package_dir, library)
+        os.vrunv("lipo", {"-create", path.join(apps.arm64, "Contents/Resources", library),
+            path.join(apps.x86_64, "Contents/Resources", library), "-output", combined})
+        os.vrunv("codesign", {"--force", "--sign", "-", combined})
+        os.vrunv(xmake, {"lua", path.join(projectdir, "Tools/Godot/package_runtime.lua"),
+            "--source", path.join(projectdir, "Source/3rdParty/Godot"), "--library", combined,
+            "--output", api.godot_runtime, "--build-target", "template_" .. mode,
+            "--architecture", "arm64", "--architecture", "x86_64", "--graphics-backend", "metal+cgl"})
+        os.rm(combined)
+    end
+    stage_godot_runtime(api.godot_runtime, resources, library, build_architectures, api)
+    for _, slice in ipairs(build_architectures) do
+        os.vrunv("lipo", {packaged_binary, "-verify_arch", slice})
+        if api.godot_runtime then
+            local dylib = path.join(resources, library)
+            os.vrunv("lipo", {dylib, "-verify_arch", slice})
+            local symbols = os.iorunv("nm", {"-arch", slice, "-gUj", dylib})
+            local backend = slice == "arm64" and "metal" or "gl"
+            ensure(symbols:find("_dora_godot_get_" .. backend .. "_targets_api", 1, true),
+                "missing Godot " .. backend .. " bridge for " .. slice)
+        end
+    end
 
     -- Replacing the executable invalidates the copied thin bundle signature.
     -- Ad-hoc signing keeps local/CI verification deterministic; distribution
     -- signing and notarization remain a separate release gate.
-    os.vrunv("codesign", {"--force", "--deep", "--sign", "-", universal_app})
-    os.vrunv("codesign", {"--verify", "--deep", "--strict", "--verbose=2", universal_app})
-    os.vrunv("lipo", {"-info", universal_binary})
+    os.vrunv("codesign", {"--force", "--deep", "--sign", "-", packaged_app})
+    os.vrunv("codesign", {"--verify", "--deep", "--strict", "--verbose=2", packaged_app})
+    os.vrunv("lipo", {"-info", packaged_binary})
 
     local zip = path.join(package_dir, "dora-ssr-macos-" .. arch .. ".zip")
-    os.vrunv("ditto", {"-c", "-k", "--sequesterRsrc", "--keepParent", universal_app, zip})
+    os.vrunv("ditto", {"-c", "-k", "--sequesterRsrc", "--keepParent", packaged_app, zip})
     ensure(os.isfile(zip), "macOS packaging completed without the expected zip: " .. zip)
-    cprint("${green}macOS %s app: %s${clear}", arch, universal_app)
+    cprint("${green}macOS %s app: %s${clear}", arch, packaged_app)
     cprint("${green}macOS %s package: %s${clear}", arch, zip)
 end
 
@@ -324,8 +346,13 @@ local function package_windows(mode, arch, api)
         ensure(os.exists(source), "missing Windows package asset: " .. name)
         os.cp(source, path.join(stage, name))
     end
-    stage_godot_runtime(api.godot_runtime, stage, "dora_godot.dll",
-        api.godot_runtime and {"x86_64"} or nil, api)
+    if api.godot_runtime then
+        local args = {"lua", path.join(projectdir, "Tools/Godot/build_component.lua"),
+            "--platform", "windows", "--arch", arch, "--mode", mode,
+            "--windows-backend", backend, "--stage-only", "--stage", stage}
+        if api.godot_override then table.join2(args, {"--runtime-package", api.godot_override}) end
+        os.vrunv(xmake, args, {curdir = projectdir})
+    end
     local shader = "Shader/Love/varying.def.sc"
     ensure(os.isfile(path.join(assets, shader)), "missing Love shader varying definition")
     os.mkdir(path.join(stage, "Shader/Love"))
@@ -350,10 +377,10 @@ task("app-package")
         description = "Build and package Dora through the platform-native packager",
         options = {
             {nil, "platform", "kv", nil, "Package platform: android, ios, web, linux, macosx or windows"},
-            {nil, "arch", "kv", nil, "Target architecture (macOS: arm64 or universal; iOS/Linux: arm64 or x86_64; Windows: x64)"},
+            {nil, "arch", "kv", nil, "Target architecture (macOS: arm64, x86_64 or universal, default: both thin packages; iOS/Linux: arm64 or x86_64; Windows: x64)"},
             {nil, "mode", "kv", "debug", "Build mode: debug or release"},
             {nil, "format", "kv", nil, "Package format: Windows zip/msi/both, Android apk/aab, iOS zip/ipa"},
-            {nil, "windows-backend", "kv", "d3d12", "Windows renderer: d3d12 (default) or wgl"},
+            {nil, "windows-backend", "kv", "dual", "Windows renderer: dual (default), d3d12 or wgl"},
             {nil, "appledev", "kv", "simulator", "iOS SDK: simulator or device"},
             {nil, "profile", "kv", nil, "Web profile: core, dora-preset or custom"},
             {nil, "godot-runtime", "kv", nil, "Override the default built Godot runtime with a verified matching package"},
@@ -388,10 +415,9 @@ task("app-package")
             return
         end
         local format = option.get("format") or (platform == "windows" and "zip" or "apk")
-        local windows_backend = option.get("windows-backend") or "d3d12"
-        assert(windows_backend == "d3d12" or windows_backend == "wgl", "invalid Windows backend")
-        local default_arch = platform == "macosx" and (without_godot and "universal" or "arm64")
-            or (platform == "windows" and "x64" or os.arch())
+        local windows_backend = option.get("windows-backend") or "dual"
+        assert(windows_backend == "dual" or windows_backend == "d3d12" or windows_backend == "wgl", "invalid Windows backend")
+        local default_arch = platform == "windows" and "x64" or os.arch()
         local arch = option.get("arch") or default_arch
         local runtime_arch = arch == "x64" and "x86_64" or (arch == "aarch64" and "arm64" or arch)
         local godot_runtime = not without_godot and (godot_override or
@@ -405,16 +431,20 @@ task("app-package")
             "--format=aab is supported for Android release only")
 
         if platform == "macosx" then
-            package_macos(mode, arch, {
-                ensure = assert,
-                cprint = cprint,
-                find_tool = find_tool,
-                godot_runtime = godot_runtime,
-                godot_override = godot_override,
-                json = json,
-                os = os,
-                path = path
-            })
+            local packages = option.get("arch") and {arch} or {"arm64", "x86_64"}
+            for _, package_arch in ipairs(packages) do
+                local runtime = not without_godot and (godot_override or
+                    path.join(os.projectdir(), "build/godot-component/macosx", package_arch, mode, "package")) or nil
+                package_macos(mode, package_arch, {
+                    ensure = assert,
+                    cprint = cprint,
+                    godot_runtime = runtime,
+                    godot_override = godot_override,
+                    json = json,
+                    os = os,
+                    path = path
+                })
+            end
             return
         end
 

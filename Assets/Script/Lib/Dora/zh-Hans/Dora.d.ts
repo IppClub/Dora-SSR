@@ -4722,6 +4722,7 @@ export interface SearchFilesResult {
 
 /**
  * 用于管理文件搜索、加载和其他与资源相关的操作的单例对象。
+ * 相对文件名依次在搜索路径、`assetPath` 和 `writablePath` 中查找。用 `save` 保存后，可以用同一相对文件名调用 `exist`、`load` 和 `remove`。Lua 的 `require` 不会自动搜索 `writablePath`。
  *
  * @example
  * ```
@@ -9002,6 +9003,8 @@ class GodotNode extends Sprite {
 }
 export namespace GodotNode { export type Type = GodotNode; }
 interface GodotNodeClass {
+    /** 请求的渲染模式。首次调用 Godot 前设置，auto 跟随工程。无法满足请求时保留可用的渲染模式并提示差异。 */
+    renderingMethod: "auto" | "forward_plus" | "mobile" | "gl_compatibility";
     /** 使用内置 Godot runtime 检查内存中的脚本或文本资源，不启动外部编辑器、不运行场景。回调返回服务是否可用及 JSON 诊断（或宿主错误）。 */
     checkCodeAsync(project: string, file: string, content: string, callback: (this: void, available: boolean, result: string) => void): void;
     /** Import one desktop source asset using the bundled runtime. options is JSON; result contains success/status/path/output/message. */

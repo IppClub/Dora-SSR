@@ -11,6 +11,12 @@ using namespace Dora;
 DORA_EXPORT int32_t godotnode_type() {
 	return DoraType<GodotNode>();
 }
+DORA_EXPORT void godotnode_set_rendering_method(int64_t val) {
+	GodotNode::setRenderingMethod(*Str_From(val));
+}
+DORA_EXPORT int64_t godotnode_get_rendering_method() {
+	return Str_Retain(GodotNode::getRenderingMethod());
+}
 DORA_EXPORT int64_t godotnode_get_unsupported_reason() {
 	return Str_Retain(GodotNode::getUnsupportedReason());
 }
@@ -63,6 +69,8 @@ DORA_EXPORT int64_t godotnode_new(int64_t project_path, int64_t scene_file, int3
 
 static void linkGodotNode(wasm3::module3& mod) {
 	mod.link_optional("*", "godotnode_type", godotnode_type);
+	mod.link_optional("*", "godotnode_set_rendering_method", godotnode_set_rendering_method);
+	mod.link_optional("*", "godotnode_get_rendering_method", godotnode_get_rendering_method);
 	mod.link_optional("*", "godotnode_get_unsupported_reason", godotnode_get_unsupported_reason);
 	mod.link_optional("*", "godotnode_get_project_path", godotnode_get_project_path);
 	mod.link_optional("*", "godotnode_get_scene_file", godotnode_get_scene_file);

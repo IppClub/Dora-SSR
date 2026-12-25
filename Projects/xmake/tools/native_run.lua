@@ -37,7 +37,8 @@ function main(target)
     target:set("rundir", root)
     import("Projects.xmake.godot.component", {rootdir = root, anonymous = true})(target, true, assets)
     local configured = os.getenv("DORA_GODOT_LIBRARY")
-    if config.get("dora_godot_runtime") and (not configured or configured == "") then
+    if config.get("dora_godot_runtime") and (not configured or configured == "")
+        and not (target:is_plat("windows") and config.get("dora_godot_windows_backend") == "dual") then
         local library = target:is_plat("windows") and "dora_godot.dll"
             or target:is_plat("macosx") and "libdora_godot.dylib" or "libdora_godot.so"
         target:set("runenv", "DORA_GODOT_LIBRARY", path.join(assets, library))

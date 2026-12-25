@@ -23,7 +23,7 @@ Web PCM 更新（2026-10-29）：宿主与 Godot 运行在同一 window 线程�
 
 ## 默认正式组件（Dora 1.10.0）
 
-Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 为 arm64、Windows 为 x64/WGL，Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
+Godot 默认参与构建并随产物打包，不需要预先运行独立实验脚本。桌面 `xmake build Dora` 构建匹配模式的运行库；`xmake app-package --platform=macosx|linux|windows --mode=release` 自动封包。默认 macOS 分别输出 arm64 Metal 和 x86_64 OpenGL 两个 ZIP、Windows 为 x64 双后端（D3D12 和 OpenGL），Linux 支持 x86_64/arm64。运行库和许可证必须完整，缺失或模式/架构不符会失败，不静默输出缺功能的包。
 
 Android 的默认 Gradle APK/AAB包含各选定ABI的Godot运行库及vendor Java AAR；原生库按ABI串行构建，正式库采用Release。`xmake web` 默认包含WebGL2桥接和独立Godot JS/WASM。`xmake studio` 同时生成专用Agent引擎和pthread游戏Player，`Studio/pnpm build`也会执行此步骤。Studio准备、打包和Go静态服务均包含Godot资源及通知；Godot内容要求COOP/COEP，普通Dora离线HTML不初始化Godot。
 
@@ -121,7 +121,7 @@ xmake lua Tools/Godot/verify_package.lua /absolute/path/to/runtime-package
 python3 $DORA_TEST_REPO/Test/Godot/tests/package_integrity.py
 ```
 
-macOS Release 运行库使用 `DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh`，由原生 xmake 目标以 `-O3`、Metal、macOS 11 最低版本构建，输出至 `build/godot-runtime/release/package`，日志为 `build-release.log`；默认 Debug 包也使用原生 xmake，启用调试宏/符号并关闭优化，输出至 `build/godot-runtime/package`。`test_macos.sh` 同样接受该变量选择运行库。Release 运行库与 Release Dora 宿主需分别确认，不能仅凭运行库 target 推断宿主构建模式。
+macOS Release 运行库使用 `DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh`，由原生 xmake 目标以 `-O3`、宿主架构对应的后端、macOS 11 最低版本构建，arm64 输出至 `build/godot-runtime/release/package`，指定 `DORA_GODOT_ARCH=x86_64` 时输出至 `build/godot-runtime/x86_64/release/package`，日志为 `build-release.log`；默认 Debug 包也使用原生 xmake，启用调试宏/符号并关闭优化，输出至 `build/godot-runtime/package`。`test_macos.sh` 同样接受该变量选择运行库。Release 运行库与 Release Dora 宿主需分别确认，不能仅凭运行库 target 推断宿主构建模式。
 
 已构建的独立 macOS 测试宿主可直接指定运行库验收：
 
@@ -276,7 +276,7 @@ xmake app-package --platform=macosx --arch=arm64 --mode=release \
   --godot-runtime="$PWD/build/godot-runtime/release/package"
 ```
 
-macOS Godot整合1.0限定Apple Silicon，默认输出arm64包；显式`--without-godot --arch=universal`可构建原有Dora-only universal包。Windows Godot包使用`--arch=x64`，Linux使用与运行库清单一致的`--arch=x86_64`或`--arch=arm64`。未传`--godot-runtime`时，自动构建并打包正式Godot组件。
+macOS 默认分别打包两个架构，产物在 `build/package/macosx/<arch>/<mode>/`。arm64 使用 Metal / Mobile，x86_64 使用 OpenGL 4.1 Core / Compatibility，通过 CGL 共享纹理。需使用 Compatibility 兼容的工程和着色器。`--arch=arm64` 或 `--arch=x86_64` 可单独打包。手动指定 `--arch=universal` 会同时合并主程序和 Godot 运行库，`--without-godot` 可省略 Godot 运行库。Windows Godot包使用`--arch=x64`，Linux使用与运行库清单一致的`--arch=x86_64`或`--arch=arm64`。未传`--godot-runtime`时，自动构建并打包正式Godot组件。
 
 Windows优化运行库使用`xmake lua Tools/Godot/build_windows_runtime.lua --target template_release --arch x86_64`；Linux使用`DORA_GODOT_TARGET=template_release Tools/Godot/build_linux_runtime.sh`。Debug仍是两个入口的默认值，Release应使用独立build目录，避免把旧目标的产物误当成当前包。
 
@@ -625,8 +625,7 @@ Metal 驱动提供。Windows Dora 节点的源码项目与导入 PCK 两组测�
 节点重建、导入纹理、预乘透明度和加法混合，GPU 错误为 0。实际报告位于
 `build/godot-windows/node-source-after-readback/verification.json` 和
 `build/godot-windows/node-pck-results/verification.json`。
-普通 Windows 宿主仍按原有方式选择渲染器；使用 Godot WGL 时必须在进程启动前
-设置 `DORA_GODOT_WINDOWS_GL=1`。新 xmake 构建同时包含 D3D11 和 OpenGL 3.3，
+双后端 Windows 宿主可用 `--renderer opengl` 选择 WGL。构建需要同时启用 D3D12 和 OpenGL 3.3，
 不能复用只包含 D3D11 的旧 bgfx 静态库。Windows shaderc 同时启用 HLSL 和 GLSL，
 以编译节点的透明度处理着色器及其他自定义效果。GLSL 优化器的 C 源文件按 C11
 编译，以保留与 C++ 调用方匹配的 C 符号。渲染器不匹配时，节点构造会直接失败。
@@ -684,10 +683,16 @@ Dora 和 Godot 的目标架构仍为 x64。有完整工具包但不在 PATH 时�
 测试结果只有在真实 Windows 进程、最终 Dora 截图和 GPU 计数检查
 通过后才写入 `build/godot-runtime/node-windows-results/verification.json`。
 
-### Windows D3D12 单后端与物理机交接包
+### Windows 双后端与物理机验收
 
-Windows 宿主按 xmake 的 `dora_godot_windows_backend` 选项编入对应的 Godot 桥接。
-默认的 `d3d12` 同时启用 bgfx 的 D3D12 渲染器，`wgl` 用于 OpenGL 兼容包。
+`xmake app-package --platform=windows --arch=x64 --mode=release --format=both` 默认生成双后端 ZIP 和 MSI。单后端调试可用 `--windows-backend=d3d12` 或 `--windows-backend=wgl`。直接编译宿主时对应的配置项是 `--dora_godot_windows_backend=dual`。使用预编译组件时，`--godot-runtime` 指向同时包含 `d3d12/package` 和 `wgl/package` 的目录。两者独立校验版本、架构、后端、库哈希及许可证。
+
+双后端版的 D3D12 库位于程序根目录，WGL 库位于 `OpenGL/`，各有一份 `GodotRuntimeNotices`。宿主按启动参数 `--renderer auto|d3d12|opengl`、兼容环境变量 `DORA_GODOT_WINDOWS_GL=1`、已保存偏好的顺序选择。自动模式优先 D3D12。bgfx 创建设备返回失败时只尝试另一条有桥接的路径。引擎启动后，`GodotRuntime` 按实际渲染器统一分派服务、会话和关闭操作。同一进程内不热切换设备。
+
+仅 Windows 双后端版在内嵌 Web IDE 的窗口设置和 Classic UI 的统计面板「杂项」中提供图形后端和 Godot 渲染模式。两处都使用 `dora.db` 的 `Config` 表。启动时只读 `windowsRenderer`，缺少该项时沿用旧版 `renderer.txt` 的值，由 Config 保存。命令行参数不覆盖数据库。脚本启动后用 `godotRenderingMethod` 初始化 `GodotNode.renderingMethod`，脚本可在首次启动 Godot 服务或游戏前覆盖。默认值 `auto` 跟随工程。D3D12 支持 Forward+ 和 Mobile，OpenGL 支持 Compatibility。设置中的选中项是保存的偏好，列表按实际后端标注切换要求。实际模式由桥接库在服务初始化成功或启动游戏时回报，初始化前显示「尚未初始化」。代码检查、导入和运行均在提交请求时读取模式，首次初始化后保留渲染器。导入包含单个最近工程的外层目录时，先定位工程再读取渲染配置。
+
+模式不匹配时继续运行，并按界面语言提示差异。Windows 双后端编辑器中点击提示按钮会通过 Config 保存目标后端和明确的渲染模式，回读成功后启动新进程。新进程等待原进程退出再获取 GUI 锁，保留资源目录，直接进入编辑器。
+
 D3D12 宿主启动时按 DXGI 的高性能顺序尝试硬件显卡，并在 Dora 日志中记录尝试的显卡、
 初始化失败的步骤和错误码，以及 bgfx 回退后的实际渲染器。
 

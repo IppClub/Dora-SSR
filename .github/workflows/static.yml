@@ -8,38 +8,25 @@ on:
     branches: [ main ]
     paths:
       - 'Docs/**'
-      - 'Studio/**'
-      - 'Assets/Script/**'
       - 'Assets/Doc/skills/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-dora/src/**'
-      - 'Source/**'
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Tools/tolua\+\+/**'
       - '.github/workflows/static.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'Docs/**'
-      - 'Studio/**'
-      - 'Assets/Script/**'
       - 'Assets/Doc/skills/**'
-      - 'Tools/dora-rust/**'
-      - 'Tools/dora-dora/src/**'
-      - 'Source/**'
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Tools/tolua\+\+/**'
       - '.github/workflows/static.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      verify_only:
+        type: boolean
+        required: true
 
 # Only allow one concurrent deployment; let in-progress runs finish.
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: ${{ inputs.verify_only && format('docs-check-{0}', github.run_id) || github.event_name == 'pull_request' && format('docs-pr-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Always build — serves as CI check on PRs, and feeds the deploy job.
@@ -63,6 +50,7 @@ jobs:
         with:
           package_json_file: 'Docs/package.json'
       - name: Setup xmake
+        if: github.event_name != 'pull_request'
         uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest
@@ -76,22 +64,33 @@ jobs:
             Docs/pnpm-lock.yaml
             Studio/pnpm-lock.yaml
       - name: Resolve Dora-Example tests once
+        if: github.event_name != 'pull_request'
         run: xmake test-deps --env-file="$GITHUB_ENV"
       - name: Build shared Web Player and all latest demos
+        if: github.event_name != 'pull_request'
         run: |
           xmake gallery
           xmake test-suite --case=test_web_audio_worklet -- build/web
           xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo
       - name: Build the static Studio and its dedicated Agent engine
+        if: github.event_name != 'pull_request'
         run: |
           pnpm --dir Studio install --frozen-lockfile
           pnpm --dir Docs run build:studio
+      - name: Compile documentation on pull requests
+        if: github.event_name == 'pull_request'
+        working-directory: Docs
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec docusaurus build
       - name: Build docs
+        if: github.event_name != 'pull_request'
         run: |
           cd Docs
           pnpm install --frozen-lockfile
           pnpm build
       - name: Verify deployed gallery and Studio assets
+        if: github.event_name != 'pull_request'
         run: |
           xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
           python3 - <<'PY'
@@ -151,7 +150,7 @@ jobs:
           unzip -tq Docs/build/studio/agent-host/support.zip
           diff -qr Docs/static/studio/agent-host Docs/build/studio/agent-host
       - name: Upload artifact
-        if: github.event_name != 'pull_request' && github.repository == 'IppClub/Dora-SSR'
+        if: inputs.verify_only != true && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'IppClub/Dora-SSR'
         uses: actions/upload-pages-artifact@v3
         with:
           path: 'Docs/build'
@@ -160,7 +159,7 @@ jobs:
   deploy:
     needs: build
     timeout-minutes: 25
-    if: github.event_name != 'pull_request' && github.repository == 'IppClub/Dora-SSR'
+    if: inputs.verify_only != true && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.repository == 'IppClub/Dora-SSR'
     permissions:
       contents: read
       pages: write

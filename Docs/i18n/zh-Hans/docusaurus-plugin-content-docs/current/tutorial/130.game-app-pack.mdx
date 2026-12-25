@@ -211,12 +211,12 @@ main()
 <TabItem value="windows" label="Windows">
 
 ```sh
-xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=d3d12 --format=both
+xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=dual --format=both
 ```
 
-Windows 发布包仅支持 **x64**。`--windows-backend=d3d12` 为默认值；改用 `--windows-backend=wgl` 可生成文件名带 `-opengl` 的 OpenGL 版。`--format` 可选 `zip`（默认）、`msi` 或 `both`。打包 MSI 需要 WiX CLI 和 UI 扩展；发布工作流使用 WiX 5.0.2 和 `WixToolset.UI.wixext/5.0.2`。
+Windows 发布包仅支持 **x64**。默认的 `--windows-backend=dual` 会打包两套 Godot 运行库。单后端调试可指定 `d3d12` 或 `wgl`。`--format` 可选 `zip`（默认）、`msi` 或 `both`。打包 MSI 需要 WiX CLI 和 UI 扩展；发布工作流使用 WiX 5.0.2 和 `WixToolset.UI.wixext/5.0.2`。
 
-产物位于 `build/package/windows/x64/release/d3d12/` 或 `build/package/windows/x64/release/wgl/`。MSI 为当前用户安装，创建开始菜单快捷方式并注册 `dora-ssr://` 链接；ZIP 为便携版，可按需运行 `RegisterDoraLinks.cmd` 注册链接。两种后端共用同一 MSI 产品系列：安装另一后端会替换已有安装，不会并排安装第二份。
+产物位于 `build/package/windows/x64/release/dual/`。MSI 为当前用户安装，创建开始菜单快捷方式并注册 `dora-ssr://` 链接。ZIP 便携版可运行 `RegisterDoraLinks.cmd` 注册链接。请保留根目录和 `OpenGL/` 下的 DLL 及许可文件。
 
 </TabItem>
 <TabItem value="macos" label="macOS">

@@ -2,6 +2,7 @@
 // and deliberately conservative CPU fence waits before bgfx samples a slot.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Godot/GodotRuntimeServices.h"
 #include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
@@ -36,7 +37,7 @@ HMODULE library = nullptr;
 void* activeHandle = nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
-GodotRuntimeLog runtimeLog;
+GodotRuntimeLog runtimeLog{showGodotRendererNotice};
 std::atomic<bool> interopStopped{false};
 // The render thread owns the COM references. Texture wrappers and queued
 // callbacks only borrow them; they may outlive the D3D12 renderer at shutdown.
@@ -227,8 +228,9 @@ class D3D12Session final : public GodotSession,public std::enable_shared_from_th
                 fail("bgfx D3D12 shared texture override failed");return;
             }
         }
-        DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,_width,_height,_buffers,
-            project.c_str(),scene.c_str(),device};
+        DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_D3D12,_width,_height,_buffers,
+            project.c_str(),scene.c_str(),device}, _requestedMethod};
+        auto& config = options.base;
         runtimeLog.beginProject();
         _openAttempted = true;
         _handle=api.open(&config);
@@ -473,12 +475,20 @@ void shutdownInterop(bgfx::RendererType::Enum renderer, void*) {
 }
 std::shared_ptr<GodotSession> createGodotD3D12Session(GodotNode *node) { return std::make_shared<D3D12Session>(node); }
 bool isGodotD3D12ClientReserved() { return clientReserved.load(); }
-std::pair<bool,std::string> callGodotD3D12Service(int operation,const std::string &project,const std::string &file,const std::string &content) {
+std::pair<bool,std::string> callGodotD3D12Service(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
-    DoraGodotConfig config{sizeof(config),DORA_GODOT_D3D12,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_D3D12,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    DEFER(runtimeLog.pump());
+    auto& config = options.base;
     return GodotRuntimeServices::call(operation,config,file,content,[](const char *name) {
         return GetProcAddress(library,name);
     });
 }
 void shutdownGodotD3D12Runtime() { /* Native teardown runs through bgfx before its D3D12 device is released. */ }
+
+const GodotRuntime& godotD3D12Runtime() {
+    static const GodotRuntime runtime{createGodotD3D12Session, isGodotD3D12ClientReserved,
+        callGodotD3D12Service, shutdownGodotD3D12Runtime};
+    return runtime;
+}
 NS_DORA_END

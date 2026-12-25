@@ -75,6 +75,32 @@ export interface TreeDataType extends TreeDataNode {
 	children?: TreeDataType[];
 };
 
+const canCheckNode = (node: TreeDataType) =>
+	!node.root && !node.builtin && !node.disabled && !node.disableCheckbox && node.checkable !== false;
+
+// Keep inferred parent checks out of batch operations. Explicit folders also
+// cover children that are loaded after the folder was checked.
+const treeSelection = (tree: TreeDataType[], selected: Set<string>, changes?: Set<string>, checking = false) => {
+	const checked = new Set<string>();
+	const targets = new Set<string>();
+	const visit = (node: TreeDataType, inherited = false, override?: boolean): boolean => {
+		if (node.builtin || node.disabled || node.disableCheckbox || node.checkable === false) return false;
+		const forced = changes?.has(node.key) ? checking : override;
+		const explicit = forced ?? (inherited || selected.has(node.key));
+		let full = node.children?.length ? true : explicit;
+		for (const child of node.children ?? []) {
+			if (!visit(child, explicit, forced)) full = false;
+		}
+		if (full && !node.root) {
+			checked.add(node.key);
+			if (explicit) targets.add(node.key);
+		}
+		return full;
+	};
+	for (const node of tree) visit(node);
+	return { checked, targets };
+};
+
 const buildVisibleTreeData = (
 	nodes: TreeDataType[],
 	expandedKeys: ReadonlySet<string>
@@ -218,7 +244,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 		treeData,
 		expandedKeys,
 		selectedKeys,
-		checkedKeys,
+		checkedKeys: selectedPaths,
 		scrollRequest,
 		resizing,
 		multiSelectMode,
@@ -235,8 +261,10 @@ export default memo(function FileTree(props: FileTreeProps) {
 	}, [treeData]);
 	const scrollContainerRef = useRef<HTMLElement>(null);
 	const treeRef = useRef<React.ComponentRef<typeof Tree>>(null);
-	const selectionPropsRef = useRef({ checkedKeys, onCheck: props.onCheck });
-	selectionPropsRef.current = { checkedKeys, onCheck: props.onCheck };
+	const checkedKeys = useMemo(() => selectedPaths.length
+		? [...treeSelection(treeData, new Set(selectedPaths)).checked] : [], [treeData, selectedPaths]);
+	const selectionPropsRef = useRef({ checkedKeys, selectedPaths, onCheck: props.onCheck });
+	selectionPropsRef.current = { checkedKeys, selectedPaths, onCheck: props.onCheck };
 	useEffect(() => {
 		const container = scrollContainerRef.current;
 		if (!container || !multiSelectMode || batchTargetMode !== null) return;
@@ -251,7 +279,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 		const indices = new Map(nodes.map((node, index) => [node.key, index]));
 		let gesture: {
 			pointerId: number; x: number; y: number; startX: number; startY: number;
-			lastIndex: number; checked: Set<string>; checking: boolean; active: boolean;
+			lastIndex: number; selected: Set<string>; changes: Set<string>; checking: boolean; active: boolean;
 		} | null = null;
 		let frame = 0;
 		let suppressClick = false;
@@ -266,14 +294,15 @@ export default memo(function FileTree(props: FileTreeProps) {
 			let changed = false;
 			for (let i = Math.min(gesture.lastIndex, index); i <= Math.max(gesture.lastIndex, index); i++) {
 				const node = nodes[i];
-				if (node.root || node.builtin || node.disabled || node.disableCheckbox || node.checkable === false) continue;
-				if (gesture.checked.has(node.key) === gesture.checking) continue;
-				if (gesture.checking) gesture.checked.add(node.key);
-				else gesture.checked.delete(node.key);
+				if (!canCheckNode(node)) continue;
+				if (gesture.changes.has(node.key)) continue;
+				gesture.changes.add(node.key);
 				changed = true;
 			}
 			gesture.lastIndex = index;
-			if (changed) selectionPropsRef.current.onCheck([...gesture.checked]);
+			if (changed) selectionPropsRef.current.onCheck([
+				...treeSelection(treeData, gesture.selected, gesture.changes, gesture.checking).targets
+			]);
 		};
 		const tick = () => {
 			if (!gesture?.active) return;
@@ -316,12 +345,12 @@ export default memo(function FileTree(props: FileTreeProps) {
 			const index = rowIndex(event.target);
 			if (index === undefined) return;
 			const node = nodes[index];
-			if (node.root || node.builtin || node.disabled || node.disableCheckbox || node.checkable === false) return;
-			const checked = new Set(selectionPropsRef.current.checkedKeys);
+			if (!canCheckNode(node)) return;
+			const { checkedKeys, selectedPaths } = selectionPropsRef.current;
 			gesture = {
 				pointerId: event.pointerId, x: event.clientX, y: event.clientY,
 				startX: event.clientX, startY: event.clientY, lastIndex: index,
-				checked, checking: !checked.has(node.key), active: false,
+				selected: new Set(selectedPaths), changes: new Set(), checking: !checkedKeys.includes(node.key), active: false,
 			};
 		};
 		const move = (event: PointerEvent) => {
@@ -365,7 +394,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 			window.removeEventListener("pointercancel", up);
 			window.removeEventListener("blur", finish);
 		};
-	}, [multiSelectMode, batchTargetMode, visibleTreeData]);
+	}, [multiSelectMode, batchTargetMode, visibleTreeData, treeData]);
 	const [viewport, setViewport] = useState({ height: 1, width: 0, font: "14px sans-serif" });
 	const treeViewportHeight = Math.max(1, viewport.height - 20); // Tree padding: 10px on each side.
 	// Keep horizontal wheel support enabled when the empty tree first mounts.
@@ -609,23 +638,21 @@ export default memo(function FileTree(props: FileTreeProps) {
 			return;
 		}
 		if (multiSelectMode) {
+			if (!canCheckNode(info.node)) return;
 			const key = info.node.key.toString();
-			props.onCheck(checkedKeys.includes(key)
-				? checkedKeys.filter(item => item !== key)
-				: [...checkedKeys, key]
-			);
+			props.onCheck([...treeSelection(treeData, new Set(selectedPaths), new Set([key]), !checkedKeys.includes(key)).targets]);
 			return;
 		}
 		props.onSelect(info.selectedNodes);
 	};
 
-	const onCheck: NonNullable<TreeProps<TreeDataType>["onCheck"]> = (keys, info) => {
+	const onCheck: NonNullable<TreeProps<TreeDataType>["onCheck"]> = (_, info) => {
 		if (batchTargetMode !== null) {
 			if (info.node.dir) props.onBatchTarget(info.node);
 			return;
 		}
-		const checked = Array.isArray(keys) ? keys : keys.checked;
-		props.onCheck(checked.map(key => key.toString()));
+		if (!canCheckNode(info.node)) return;
+		props.onCheck([...treeSelection(treeData, new Set(selectedPaths), new Set([info.node.key]), info.checked).targets]);
 	};
 
 	const onExpand: NonNullable<TreeProps<TreeDataType>["onExpand"]> = (keys, info) => {

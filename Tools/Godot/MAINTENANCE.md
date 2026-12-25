@@ -18,7 +18,10 @@ Godot 运行时源码位于 `Source/3rdParty/Godot`，不是 submodule。固定�
 
 | 配置 | 当前入口 | 默认构建器与范围 |
 | --- | --- | --- |
-| macOS arm64 Metal | `DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh` | Debug / Release 均为原生 xmake |
+| macOS arm64 Metal | `DORA_GODOT_ARCH=arm64 DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh` | Mobile |
+| macOS x86_64 OpenGL | `DORA_GODOT_ARCH=x86_64 DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh` | Compatibility，SDL 创建 4.1 Core 上下文，CGL 共享纹理 |
+| macOS 分架构发行 | `xmake app-package --platform=macosx --mode=release` | 默认两个 ZIP，指定 `--arch=arm64` 或 `--arch=x86_64` 可只生成一个 |
+| macOS Universal | `xmake app-package --platform=macosx --mode=release --arch=universal` | 主程序和 dylib 都包含两个架构，清单按架构记录后端 |
 | Linux ARM64/x86_64 EGL | Linux 上运行 `DORA_GODOT_TARGET=template_release Tools/Godot/build_linux_runtime.sh` | 原生 xmake；`DORA_GODOT_LINUX_ARCH` 选架构，支持 Debug / Release |
 | Windows x64/ARM64 WGL | `xmake lua Tools/Godot/build_windows_runtime.lua --target template_release --backend WGL --arch x86_64` | 原生 xmake / MinGW；ARM64 用 `--arch arm64` 及对应 SDK/prefix |
 | Windows x64/ARM64 D3D12 | 同一脚本指定 `--backend D3D12 --target template_release --mesa-libs /path/to/sdk` | 原生 xmake；NIR SDK 须匹配架构及 GNU/LLVM 工具链；本轮不做动态 GPU 验收 |

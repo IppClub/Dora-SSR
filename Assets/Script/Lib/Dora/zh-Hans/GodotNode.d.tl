@@ -73,6 +73,8 @@ end
 
 -- 用于创建 GodotNode，并提供内嵌运行时的工程工具。
 local record GodotNodeClass
+    -- 请求的渲染模式。首次调用 Godot 前设置，auto 跟随工程。无法满足请求时保留可用的渲染模式并提示差异。 (auto, forward_plus, mobile, gl_compatibility)
+    renderingMethod: string
 
     -- 在 Dora 渲染器初始化后检查 GPU 和图形后端支持情况。
     -- @return (string) 支持时返回空字符串，否则返回当前 GPU 或后端不支持 GodotNode 的原因。

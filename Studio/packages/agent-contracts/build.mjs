@@ -135,6 +135,9 @@ await build({ entryPoints: [new URL('./src/documents.js', import.meta.url).pathn
   outfile: new URL('documents.js', output).pathname, format: 'esm', platform: 'neutral' });
 const workspacePath = new URL('../../../Assets/Script/Lib/Agent/Tool/Workspace.ts', import.meta.url);
 const workspaceSource = ts.createSourceFile(workspacePath.pathname, await readFile(workspacePath, 'utf8'), ts.ScriptTarget.Latest, true);
+// Studio snapshots only accept project-relative paths. Keep the existing
+// Studio error contract for both extracted Agent tools.
+const workspacePathError = 'const WORKSPACE_PATH_ERROR = "invalid path or workDir";';
 const listFunctions = ['ensureSafeSearchGlobs', 'listFiles', 'toWorkspaceRelativeFileList'].map(name => {
   const fn = workspaceSource.statements.find(statement => ts.isFunctionDeclaration(statement) && statement.name?.text === name);
   if (!fn) throw new Error(`Upstream listing helper changed: ${name}`);
@@ -144,6 +147,7 @@ const extensionLevels = workspaceSource.statements.find(statement => ts.isVariab
   statement.declarationList.declarations.some(declaration => declaration.name.getText(workspaceSource) === 'extensionLevels'));
 if (!extensionLevels) throw new Error('Upstream source variant precedence changed');
 await build({ stdin: { contents: `const math = Math; const tostring = String;
+${workspacePathError}
 ${extensionLevels.getText(workspaceSource)}
 export function createWorkspaceList(host) {
   const {Content, resolveWorkspaceSearchPath, toWorkspaceRelativePath} = host;
@@ -180,7 +184,8 @@ const buildFunctions = ['isDtsFile', 'isTiledEditorContent', 'getSupportedBuildK
 const extensions = workspaceSource.statements.find(statement => ts.isVariableStatement(statement) &&
   statement.declarationList.declarations.some(declaration => declaration.name.getText(workspaceSource) === 'codeExtensions'));
 if (!extensions) throw new Error('Upstream build extensions changed');
-await build({ stdin: { contents: `${extensions.getText(workspaceSource).replace(/^export /, '')}
+await build({ stdin: { contents: `${workspacePathError}
+${extensions.getText(workspaceSource).replace(/^export /, '')}
 export function createWorkspaceBuild(host) {
   const { Content, Path, resolveWorkspaceSearchPath, toWorkspaceRelativePath,
     sendWebIDEFileUpdate, runSingleTsTranspile, runSingleNonTsBuild, Log } = host;

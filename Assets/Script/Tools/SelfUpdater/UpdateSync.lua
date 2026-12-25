@@ -8,8 +8,9 @@ local __TS__New = ____lualib.__TS__New -- 1
 local __TS__StringStartsWith = ____lualib.__TS__StringStartsWith -- 1
 local __TS__StringIncludes = ____lualib.__TS__StringIncludes -- 1
 local __TS__ObjectAssign = ____lualib.__TS__ObjectAssign -- 1
+local __TS__ArraySome = ____lualib.__TS__ArraySome -- 1
 local ____exports = {} -- 1
-local prepareFromGitHub -- 1
+local releasePlatforms, prepareFromGitHub -- 1
 local ____Dora = require("Dora") -- 2
 local App = ____Dora.App -- 2
 local Content = ____Dora.Content -- 2
@@ -27,6 +28,16 @@ local ____Manifest = require("Tools.SelfUpdater.Manifest") -- 4
 local loadUpdateManifest = ____Manifest.loadUpdateManifest -- 5
 local updatePlatformsForVersion = ____Manifest.updatePlatformsForVersion -- 6
 local updatePackageFilename = ____Manifest.updatePackageFilename -- 7
+function releasePlatforms(version, assets) -- 585
+	local intelFile = updatePackageFilename(version, "macos-x86_64") -- 586
+	return updatePlatformsForVersion( -- 587
+		version, -- 587
+		__TS__ArraySome( -- 587
+			assets, -- 587
+			function(____, asset) return asset.name == intelFile end -- 587
+		) -- 587
+	) -- 587
+end -- 587
 local ATOMGIT_RELEASES_REMOTE = "https://gitcode.com/ippclub/Dora-Releases.git" -- 13
 local function cacheRoot() -- 78
 	return Path(Content.appPath, ".cache", "self-updater") -- 78
@@ -273,7 +284,7 @@ ____exports.checkGitHubRelease = function(options) -- 263
 					return -- 288
 				end -- 288
 				local packages = {} -- 290
-				for ____, platform in ipairs(updatePlatformsForVersion(release.tag_name)) do -- 291
+				for ____, platform in ipairs(releasePlatforms(release.tag_name, release.assets)) do -- 291
 					local file = updatePackageFilename(release.tag_name, platform) -- 292
 					local matched -- 293
 					for ____, value in ipairs(release.assets) do -- 294

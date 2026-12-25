@@ -4818,6 +4818,8 @@ object class VideoNode : public ISprite
 
 object class GodotNode : public ISprite
 {
+    /// Requested scene renderer: auto (project settings), forward_plus, mobile or gl_compatibility. Set before the first Godot operation.
+    static common string renderingMethod;
     /// Empty when the current GPU/backend supports GodotNode; does not load the runtime library.
     static string getUnsupportedReason();
 	/// Resolved Godot project directory or exported .pck path.

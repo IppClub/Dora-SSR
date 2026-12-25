@@ -1,5 +1,6 @@
 -- The `Content` record is a singleton object that manages file searching,
 -- loading and other operations related to resources.
+-- Relative file names resolve in search paths first, then in `assetPath`, then in `writablePath`. Use the same name with `save`, `exist`, `load` and `remove`. Lua `require` does not search `writablePath` unless explicitly configured.
 -- @usage
 -- local Content = require("Content")
 -- local text = Content:load("filename.txt")

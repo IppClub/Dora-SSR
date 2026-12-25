@@ -30,6 +30,7 @@ local findGodotProject = ____GodotBuild.findGodotProject -- 5
 local ____BuildPlan = require("Agent.Tool.BuildPlan") -- 6
 local planDirectoryBuild = ____BuildPlan.planDirectoryBuild -- 6
 local ____Workspace = require("Agent.Tool.Workspace") -- 7
+local WORKSPACE_PATH_ERROR = ____Workspace.WORKSPACE_PATH_ERROR -- 8
 local resolveWorkspaceSearchPath = ____Workspace.resolveWorkspaceSearchPath -- 8
 local toWorkspaceRelativePath = ____Workspace.toWorkspaceRelativePath -- 9
 function runStudioBuild(file, content, projectRoot, operation, saveLua, isCancelled) -- 95
@@ -311,7 +312,7 @@ function ____exports.build(req) -- 182
 		local targetRel = req.path or "" -- 186
 		local target = resolveWorkspaceSearchPath(req.workDir, targetRel) -- 187
 		if not target then -- 187
-			return ____awaiter_resolve(nil, {success = false, message = "invalid path or workDir"}) -- 187
+			return ____awaiter_resolve(nil, {success = false, message = WORKSPACE_PATH_ERROR}) -- 187
 		end -- 187
 		if not Content:exist(target) then -- 187
 			return ____awaiter_resolve(nil, {success = false, message = "path not existed"}) -- 187

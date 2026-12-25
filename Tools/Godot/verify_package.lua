@@ -18,7 +18,13 @@ function verify(package)
         end
     end
     local backend = manifest.graphics_backend
-    if backend then C.choice(backend, {"metal", "egl", "wgl", "d3d12", "webgl2"}) end
+    if backend then C.choice(backend, {"metal", "cgl", "metal+cgl", "egl", "wgl", "d3d12", "webgl2"}) end
+    if backend == "metal+cgl" then
+        assert(C.equal(manifest.graphics_backends, {arm64 = "metal", x86_64 = "cgl"})
+            and C.equal(manifest.architectures, {"arm64", "x86_64"}), "Invalid Universal backend mapping")
+    else
+        assert(not manifest.graphics_backends, "Unexpected backend mapping")
+    end
     local artifacts = manifest.artifacts
     assert(type(artifacts) == "table" and not table.empty(artifacts), "Missing artifact inventory")
     local count, size = 0, 0
@@ -41,7 +47,7 @@ function verify(package)
     if profile == "linux" then
         assert(backend == "egl" and library:endswith(".so"), "Linux static AccessKit SDK requires an EGL shared runtime")
     end
-    if (backend == "metal" and library:endswith(".dylib")) or profile == "linux" then
+    if ((backend == "metal" or backend == "cgl" or backend == "metal+cgl") and library:endswith(".dylib")) or profile == "linux" then
         local notice, provenance = "GODOT-ACCESSKIT-NOTICES.txt", "GODOT-ACCESSKIT-PROVENANCE.json"
         assert(table.contains(licenses, notice) and artifacts[provenance], "Static AccessKit dependency notices/provenance missing")
         local dependency = C.load(path.join(package, provenance))

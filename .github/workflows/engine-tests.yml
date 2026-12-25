@@ -38,6 +38,12 @@ on:
       - 'Projects/xmake/**'
       - 'xmake.lua'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: engine-tests-${{ github.event_name }}-${{ ((github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read

@@ -126,7 +126,7 @@ const installPreparedPackage = (pending: PreparedInstallation) => {
 		progress = { progress: 1, message: zh ? "正在启动安装程序…" : "Starting installer…", source: value.source };
 		const installPath = platform === "android"
 			? Path(unzipPath, `dora-ssr-${version}-android.apk`)
-			: (platform === "macos-universal" || platform === "macos-arm64")
+			: (platform === "macos-universal" || platform === "macos-arm64" || platform === "macos-x86_64")
 				? Path(unzipPath, "Dora.app")
 				: unzipPath;
 		if (!Content.exist(installPath)) {

@@ -17,7 +17,6 @@ export default function EngineUpdate({children, open, onOpen, onClose, saveBefor
  const [details, setDetails] = useState(false);
  const [confirm, setConfirm] = useState(false);
  const [acting, setActing] = useState(false);
- const [backend, setBackend] = useState<'d3d12' | 'opengl'>('d3d12');
  const alive = useRef(true);
  const inFlight = useRef(false);
  const manualCheckRequested = useRef(false);
@@ -103,7 +102,6 @@ export default function EngineUpdate({children, open, onOpen, onClose, saveBefor
       <Box><Button size="small" onClick={() => setDetails(!details)} aria-expanded={details}>{tr('安装选项与校验信息','Installation and verification')}</Button><Collapse in={details}><Stack spacing={1.5} sx={{pt:1}}>
        <Typography variant="body2" color="text.secondary">{tr('保留项目和设置。安装前校验大小与 SHA-256；AtomGit 另验证发布签名。','Projects and settings are preserved. Size and SHA-256 are checked; AtomGit also verifies release signatures.')}</Typography>
        {state.platform === 'macOS' ? <Typography variant="caption">{tr('Homebrew 用户也可继续使用 brew upgrade。','Homebrew installations can also use brew upgrade.')}</Typography> : null}
-       {state.windows && state.canDownload ? <><TextField select label={tr('切换图形后端','Switch graphics backend')} size="small" value={backend} onChange={e=>setBackend(e.target.value as 'd3d12'|'opengl')}><MenuItem value="d3d12">D3D12</MenuItem><MenuItem value="opengl">OpenGL</MenuItem></TextField><Button disabled={acting} onClick={()=>void action('download',{platform:`windows-x64${backend==='opengl'?'-opengl':''}${state.packagePlatform?.endsWith('-msi')?'-msi':''}`})}>{tr('下载所选图形版本','Download selected backend')}</Button></> : null}
        {state.canDownload && state.comparison === 0 ? <Button disabled={acting} onClick={()=>void action('download')}>{tr('重新下载安装包','Redownload package')}</Button> : null}
        {state.prepared && !busy ? <Button disabled={acting} onClick={()=>void action('discard')}>{tr('丢弃安装包','Discard package')}</Button> : null}
       </Stack></Collapse></Box>

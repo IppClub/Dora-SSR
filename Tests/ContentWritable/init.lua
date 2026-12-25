@@ -1,0 +1,41 @@
+-- Run with Dora cli run -p "$PWD/Tests/ContentWritable".
+local Content = require("Content")
+local Path = require("Path")
+local name = "dora301_" .. tostring(math.random(1000000000))
+local root = Path(Content.writablePath, name)
+local file = Path(name, "save.json")
+local module = name .. ".probe"
+local script = Path(name, "probe.lua")
+local resource = Path(root, "resources")
+local original = Content.searchPaths
+assert(not Content:exist(root) and not Content:exist(name))
+assert(Content:mkdir(root))
+local ok, err = pcall(function()
+	local data = '{"coins":1024}'
+	assert(Content:save(file, data))
+	assert(Content:exist(file) and Content:load(file) == data)
+	assert(Content:load(Path(root, "save.json")) == data)
+	Content:clearPathCache()
+	assert(Content:load(file) == data and Content:read(file, 9, 4) == "1024")
+	assert(Content:remove(file) and not Content:exist(file))
+	-- A file from an earlier process cannot depend on save-time registration.
+	assert(Content:save(Path(root, "save.json"), "old"))
+	assert(Content:load(file) == "old")
+	assert(Content:save(script, "return 'user'"))
+	assert(Content:load(script) == "return 'user'")
+	assert(not pcall(require, module), "writable directory leaked into require")
+	assert(not pcall(require, script), "explicit extension bypassed module lookup")
+	assert(Content:mkdir(Path(resource, name)))
+	assert(Content:save(Path(resource, file), "resource"))
+	assert(Content:save(Path(resource, script), "return 'resource'"))
+	Content:addSearchPath(resource)
+	assert(Content:load(file) == "resource")
+	assert(require(module) == "resource")
+	Content:removeSearchPath(resource)
+	assert(Content:load(file) == "old")
+end)
+package.loaded[module], package.loaded[script] = nil, nil
+Content.searchPaths = original
+assert(Content:remove(root))
+assert(ok, err)
+print("ContentWritable PASS")

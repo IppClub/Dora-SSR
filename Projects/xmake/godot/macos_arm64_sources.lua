@@ -2,7 +2,24 @@
 -- This manifest is a migration input; production xmake builds do not read SCons state.
 local godot_root = path.join(os.projectdir(), "Source/3rdParty/Godot")
 local generated_root = DORA_GODOT_GENERATED_ROOT or path.join(os.projectdir(), "build/godot-xmake/generated")
+-- Share the platform manifest, replacing the renderer and bridge for Intel.
+local intel = is_arch("x86_64")
+local register_files = add_files
+local function add_files(...)
+    -- Each group ends with a flags table. Skip groups with no source left.
+    local files = {}
+    for _, item in ipairs({...}) do
+        if item then table.insert(files, item) end
+    end
+    if #files > 1 then register_files(table.unpack(files)) end
+end
 local function source(relative)
+    if intel and (relative == "modules/openxr/extensions/platform/openxr_metal_extension.mm"
+        or relative == "platform/macos/gl_manager_macos_angle.mm"
+        or relative:find("^drivers/metal/") or relative:find("^thirdparty/metal%-cpp/")
+        or relative:find("^thirdparty/glslang/") or relative:find("^modules/glslang/")
+        or relative:find("^thirdparty/spirv%-cross/")
+        or relative:find("^thirdparty/libpng/arm/")) then return false end
     local project_prefix = "@PROJECT@/"
     if relative:sub(1, #project_prefix) == project_prefix then
         return path.join(os.projectdir(), relative:sub(#project_prefix + 1))
@@ -14,6 +31,11 @@ local function source(relative)
     return path.join(godot_root, relative)
 end
 local function flag(value)
+    if intel then
+        if value == "-DMETAL_ENABLED" then return "-DGLES3_ENABLED" end
+        if value == "-DRD_ENABLED" then return "-DGLAD_ENABLED" end
+        if value == "-I@GODOT@/thirdparty/spirv-cross" then value = "-I@GODOT@/thirdparty/glad" end
+    end
     if is_mode("debug") and value == "-DNDEBUG" then return "-DDEBUG_ENABLED" end
     local prefix = "-I@GODOT@/"
     if value:sub(1, #prefix) == prefix then
@@ -1359,6 +1381,7 @@ target("godot-core")
         source("thirdparty/zstd/compress/zstd_opt.c"),
         source("thirdparty/zstd/compress/zstd_preSplit.c"),
         source("thirdparty/zstd/compress/zstdmt_compress.c"),
+        intel and source("thirdparty/zstd/decompress/huf_decompress_amd64.S"),
         source("thirdparty/zstd/decompress/huf_decompress.c"),
         source("thirdparty/zstd/decompress/zstd_ddict.c"),
         source("thirdparty/zstd/decompress/zstd_decompress.c"),
@@ -4346,6 +4369,9 @@ target("godot-core")
     add_files(
         source("thirdparty/sdl/joystick/apple/SDL_mfijoystick.m"),
         {mflags = {
+            -- Objective-C class names are process-wide, even for RTLD_LOCAL.
+            flag("-DSDL3_RumbleMotor=DoraGodotSDL3_RumbleMotor"),
+            flag("-DSDL3_RumbleContext=DoraGodotSDL3_RumbleContext"),
             flag("-ffp-contract=off"),
             flag("-fobjc-arc"),
             flag("-w"),
@@ -4392,8 +4418,9 @@ target_end()
 
 target("godot-dora-bridge")
     add_files(
-        source("modules/dora_bridge/register_types.mm"),
-        {mxxflags = {
+        source(intel and "modules/dora_bridge/register_types_gl.cpp" or "modules/dora_bridge/register_types.mm"),
+        intel and source("modules/dora_bridge/gl/cgl_transport.cpp"),
+        {[intel and "cxxflags" or "mxxflags"] = {
             flag("-fno-exceptions"),
             flag("-ffp-contract=off"),
             flag("-fobjc-arc"),
@@ -4438,6 +4465,7 @@ target_end()
 
 target("godot-drivers")
     add_files(
+        intel and source("thirdparty/glad/gl.c"),
         {cflags = {
             flag("-ffp-contract=off"),
             flag("-fobjc-arc"),
@@ -4481,7 +4509,7 @@ target_end()
 
 target("godot-drivers")
     add_files(
-        source("drivers/metal/metal_device_profile.cpp"),
+        source(intel and "drivers/gles3/**.cpp" or "drivers/metal/metal_device_profile.cpp"),
         {cxxflags = {
             flag("-fexceptions"),
             flag("-std=gnu++20"),

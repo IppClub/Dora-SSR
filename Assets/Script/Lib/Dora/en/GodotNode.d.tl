@@ -73,6 +73,8 @@ end
 
 -- Creates GodotNodes and exposes the bundled runtime's project tools.
 local record GodotNodeClass
+    -- Requested rendering method. Set before the first Godot operation. Auto follows the project. Incompatible requests keep the available renderer and show a warning. (auto, forward_plus, mobile, gl_compatibility)
+    renderingMethod: string
 
     -- Checks GPU and graphics backend support after Dora's renderer has initialized.
     -- @return (string) An empty string if supported, otherwise the reason GodotNode is unavailable on this GPU or backend.

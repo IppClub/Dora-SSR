@@ -16,7 +16,8 @@ on:
       - 'Projects/Web/**'
       - 'Projects/xmake/**'
       - 'xmake.lua'
-      - 'Source/**'
+      - 'Source/Lua/**'
+      - 'Source/Basic/Application.cpp'
       - 'Tools/dora-wa/**'
       - 'Tools/dora-rust/**'
       - 'Tools/tolua\+\+/**'
@@ -35,11 +36,18 @@ on:
       - 'Projects/Web/**'
       - 'Projects/xmake/**'
       - 'xmake.lua'
-      - 'Source/**'
+      - 'Source/Lua/**'
+      - 'Source/Basic/Application.cpp'
       - 'Tools/dora-wa/**'
       - 'Tools/dora-rust/**'
       - 'Tools/tolua\+\+/**'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: ui-${{ github.event_name }}-${{ (github.event_name == 'push' || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -87,9 +95,14 @@ jobs:
         run: pnpm lint
       - name: Typecheck linked Web IDE UI
         run: pnpm typecheck
+      - name: Build frontend without compiling the Web Player
+        if: github.event_name == 'push' || github.event_name == 'pull_request'
+        run: pnpm build:frontend
       - name: Build (Vite)
+        if: github.event_name == 'workflow_dispatch'
         run: pnpm build
       - name: Verify Web export assets
+        if: github.event_name == 'workflow_dispatch'
         run: |
           xmake test-suite -P ../.. --case=test-web-package
           pnpm verify:web-release-assets

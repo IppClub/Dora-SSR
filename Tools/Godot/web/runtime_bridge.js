@@ -21,10 +21,10 @@ export class GodotWebBridge {
     if(initial)initial.VERTEX_ARRAY_BINDING=this.defaultVAO;
   }
   error() {return this.godot.UTF8ToString(this.godot._dora_web_error());}
-  open(project,scene,width,height,buffers) {
-    const g=this.godot,p=g.stringToNewUTF8(project),s=g.stringToNewUTF8(scene||'');
-    try {return Boolean(g._dora_web_open(p,s,width,height,buffers));}
-    finally {g._free(p);g._free(s);}
+  open(project,scene,width,height,buffers,method="auto") {
+    const g=this.godot,p=g.stringToNewUTF8(project),s=g.stringToNewUTF8(scene||''),m=g.stringToNewUTF8(method);
+    try {return Boolean(g._dora_web_open(p,s,width,height,buffers,m));}
+    finally {g._free(p);g._free(s);g._free(m);}
   }
   bindTargets(width,height,hostIds) {
     const {godot:g,host:h,boundary:b}=this,next=[];
@@ -155,8 +155,8 @@ GodotWebBridge.prototype.dispatch=function(operation,data,a,b,c,d) {
     case 0:return 1|(a===1 && typeof g._dora_web_project_state==='function'?2:0);
     case 1:writeString(h,data,a,g.UTF8ToString(g._dora_web_version()));return 1;
     case 2:writeString(h,data,a,this.host.doraGodotBridge.lastError||this.error());return 1;
-    case 3:{const project=text(u32(20)),scene=text(u32(24));this.copyProject(project);
-      const opened=this.open(project,scene,u32(8),u32(12),u32(16));
+    case 3:{const project=text(u32(20)),scene=text(u32(24)),method=u32(0)>=36?text(u32(32)):"auto";this.copyProject(project);
+      const opened=this.open(project,scene,u32(8),u32(12),u32(16),method);
       if(!opened && this.projectState()===2)this.releaseProjectCopy();
       return opened?1:0;}
     case 4:{const target=this.targets[a];if(!target || g._dora_web_slot(a)!==target.id)return 0;

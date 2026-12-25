@@ -10,6 +10,7 @@ local __TS__SparseArrayNew = ____lualib.__TS__SparseArrayNew -- 1
 local __TS__SparseArrayPush = ____lualib.__TS__SparseArrayPush -- 1
 local __TS__SparseArraySpread = ____lualib.__TS__SparseArraySpread -- 1
 local ____exports = {} -- 1
+local busyTitle, progressMessage -- 1
 local ____DoraX = require("DoraX") -- 2
 local React = ____DoraX.React -- 2
 local toNode = ____DoraX.toNode -- 2
@@ -41,6 +42,25 @@ local openProject = ____ImportIDE.openProject -- 9
 local ____Import = require("Tools.RepositoryImporter.Import") -- 10
 local importRepository = ____Import.importRepository -- 10
 local parseRepository = ____Import.parseRepository -- 10
+function busyTitle(phase, zh) -- 214
+	if phase == "godot" then -- 214
+		return zh and "正在导入 Godot 资源…" or "Importing Godot assets…" -- 215
+	end -- 215
+	if phase == "verify" then -- 215
+		return zh and "正在校验项目…" or "Verifying project…" -- 216
+	end -- 216
+	return zh and "正在下载项目…" or "Cloning project…" -- 217
+end -- 217
+function progressMessage(operation) -- 220
+	local ____temp_42 -- 221
+	if (operation and operation.phase) == "godot" then -- 221
+		____temp_42 = operation.assetProgress -- 221
+	else -- 221
+		local ____opt_38 = operation and operation.status -- 221
+		____temp_42 = ____opt_38 and ____opt_38.message -- 221
+	end -- 221
+	return ____temp_42 -- 221
+end -- 221
 local function canBuildTypeScript() -- 12
 	return App.platform == "Windows" or App.platform == "macOS" or App.platform == "Android" or HttpServer.wsConnectionCount > 0 -- 13
 end -- 12
@@ -70,7 +90,7 @@ function ____exports.start(repository) -- 16
 		local bytes = ____opt_0 and ____opt_0.transferredBytes -- 28
 		return (operation and operation.phase) == "clone" and bytes and bytes > 0 and string.format("%.1f", bytes / 1048576) .. " MiB" or nil -- 29
 	end -- 27
-	local shownGitMessage -- 33
+	local shownProgress -- 33
 	local lastRefresh = 0 -- 34
 	local shownPhase = "" -- 34
 	local scroll -- 36
@@ -256,15 +276,14 @@ function ____exports.start(repository) -- 16
 			"," -- 116
 		) -- 116
 		shownPhase = operation and operation.phase or "" -- 116
-		local title = phase == "ready" and (project and project.existing and (zh and "项目已在本地" or "Already imported") or (zh and "项目已导入" or "Project imported")) or (phase == "error" and (zh and "导入未完成" or "Import failed") or (phase == "opening" and (zh and "正在打开项目…" or "Opening project…") or (phase == "building" and (zh and "正在编译项目…" or "Building project…") or (phase == "busy" and ((operation and operation.phase) == "verify" and (zh and "正在校验项目…" or "Verifying project…") or (zh and "正在下载项目…" or "Cloning project…")) or (zh and "从仓库导入" or "Import repository"))))) -- 117
+		local title = phase == "ready" and (project and project.existing and (zh and "项目已在本地" or "Already imported") or (zh and "项目已导入" or "Project imported")) or (phase == "error" and (zh and "导入未完成" or "Import failed") or (phase == "opening" and (zh and "正在打开项目…" or "Opening project…") or (phase == "building" and (zh and "正在编译项目…" or "Building project…") or (phase == "busy" and busyTitle(operation and operation.phase, zh) or (zh and "从仓库导入" or "Import repository"))))) -- 117
 		local buttonWidth = (width - 60) / 2 -- 121
 		local contentWidth = width - 66 -- 121
 		local canReveal = phase == "ready" and #targets == 0 -- 122
 		local hasFooterPrimary = phase == "input" or phase == "error" or canReveal -- 123
 		local name = url ~= "" and Path:getFilename(url) or (zh and "公开开源仓库" or "Public repository") -- 124
 		shownBytes = getCloneBytes() -- 125
-		local ____opt_19 = operation and operation.status -- 125
-		shownGitMessage = ____opt_19 and ____opt_19.message -- 126
+		shownProgress = progressMessage(operation) -- 126
 		local items = {} -- 127
 		local top = 0 -- 128
 		local function add(node, height) -- 129
@@ -324,18 +343,20 @@ function ____exports.start(repository) -- 16
 				text(zh and "✓ 下载完成" or "✓ Download complete", 14, 10280374) -- 144
 				text(zh and "正在校验项目" or "Verifying project", 27, 10279679) -- 145
 				text(zh and "正在检查仓库内容，通过后将导入工作区。" or "Checking repository contents before adding the project to the workspace.") -- 146
-			else -- 146
-				if operation and operation.retrying then -- 146
-					text(zh and "连接中断，正在重新下载…" or "Connection interrupted. Retrying download…", 14) -- 148
-				end -- 148
-				if shownBytes then -- 148
-					text(zh and "已传输" or "Transferred", 14) -- 150
-					text(shownBytes, 32, 16768875) -- 151
-				else -- 151
-					text(zh and "等待 Git 传输数据" or "Waiting for Git data", 23, 16768875) -- 153
-				end -- 153
-				if shownGitMessage then -- 153
-					text(shownGitMessage, 14) -- 155
+			elseif (operation and operation.phase) == "godot" then -- 146
+				text(shownProgress or (zh and "正在检查资源…" or "Checking assets…"), 27, 10279679) -- 148
+			else -- 148
+				if operation and operation.retrying then -- 148
+					text(zh and "连接中断，正在重新下载…" or "Connection interrupted. Retrying download…", 14) -- 150
+				end -- 150
+				if shownBytes then -- 150
+					text(zh and "已传输" or "Transferred", 14) -- 152
+					text(shownBytes, 32, 16768875) -- 153
+				else -- 153
+					text(zh and "等待 Git 传输数据" or "Waiting for Git data", 23, 16768875) -- 154
+				end -- 154
+				if shownProgress then -- 154
+					text(shownProgress, 14) -- 155
 				end -- 155
 			end -- 155
 		end -- 155
@@ -505,15 +526,15 @@ function ____exports.start(repository) -- 16
 			body:addChild(item.node) -- 186
 		end -- 186
 		body:addTo(scroll.view) -- 187
-		local ____toNode_33 = toNode -- 188
-		local ____React_createElement_32 = React.createElement -- 188
-		local ____React_createElement_result_31 = React.createElement( -- 188
+		local ____toNode_31 = toNode -- 188
+		local ____React_createElement_30 = React.createElement -- 188
+		local ____React_createElement_result_29 = React.createElement( -- 188
 			"draw-node", -- 188
 			nil, -- 188
 			React.createElement("rect-shape", {width = App.visualSize.width, height = App.visualSize.height, fillColor = 4279506198}) -- 188
 		) -- 188
-		local ____React_createElement_30 = React.createElement -- 188
-		local ____array_29 = __TS__SparseArrayNew( -- 188
+		local ____React_createElement_28 = React.createElement -- 188
+		local ____array_27 = __TS__SparseArrayNew( -- 188
 			"node", -- 188
 			{ -- 188
 				x = left, -- 188
@@ -552,9 +573,9 @@ function ____exports.start(repository) -- 16
 				onTapped = finish -- 188
 			}) -- 188
 		) -- 188
-		local ____temp_27 -- 195
+		local ____temp_25 -- 195
 		if phase == "input" or phase == "error" then -- 195
-			____temp_27 = React.createElement(MobileButton, { -- 195
+			____temp_25 = React.createElement(MobileButton, { -- 195
 				tag = "import-primary", -- 195
 				x = 36 + buttonWidth, -- 195
 				y = 24, -- 195
@@ -565,12 +586,12 @@ function ____exports.start(repository) -- 16
 				onTapped = begin -- 195
 			}) -- 195
 		else -- 195
-			____temp_27 = nil -- 195
+			____temp_25 = nil -- 195
 		end -- 195
-		__TS__SparseArrayPush(____array_29, ____temp_27) -- 195
-		local ____canReveal_28 -- 196
+		__TS__SparseArrayPush(____array_27, ____temp_25) -- 195
+		local ____canReveal_26 -- 196
 		if canReveal then -- 196
-			____canReveal_28 = React.createElement( -- 196
+			____canReveal_26 = React.createElement( -- 196
 				MobileButton, -- 196
 				{ -- 196
 					tag = "import-primary", -- 196
@@ -586,14 +607,14 @@ function ____exports.start(repository) -- 16
 				} -- 196
 			) -- 196
 		else -- 196
-			____canReveal_28 = nil -- 196
+			____canReveal_26 = nil -- 196
 		end -- 196
-		__TS__SparseArrayPush(____array_29, ____canReveal_28) -- 196
-		local scene = ____toNode_33(____React_createElement_32( -- 188
+		__TS__SparseArrayPush(____array_27, ____canReveal_26) -- 196
+		local scene = ____toNode_31(____React_createElement_30( -- 188
 			"node", -- 188
 			nil, -- 188
-			____React_createElement_result_31, -- 188
-			____React_createElement_30(__TS__SparseArraySpread(____array_29)) -- 188
+			____React_createElement_result_29, -- 188
+			____React_createElement_28(__TS__SparseArraySpread(____array_27)) -- 188
 		)) -- 188
 		if scene ~= nil then -- 188
 			scene:addTo(host) -- 199
@@ -621,17 +642,7 @@ function ____exports.start(repository) -- 16
 			return false -- 205
 		end -- 205
 		lastRefresh = App.runningTime -- 206
-		local ____temp_44 = phase == "busy" -- 207
-		if ____temp_44 then -- 207
-			local ____temp_43 = shownPhase ~= (operation and operation.phase) or shownBytes ~= getCloneBytes() -- 207
-			if not ____temp_43 then -- 207
-				local ____shownGitMessage_42 = shownGitMessage -- 207
-				local ____opt_38 = operation and operation.status -- 207
-				____temp_43 = ____shownGitMessage_42 ~= (____opt_38 and ____opt_38.message) -- 207
-			end -- 207
-			____temp_44 = ____temp_43 -- 207
-		end -- 207
-		if ____temp_44 or phase == "ready" and targetKey ~= table.concat( -- 207
+		if phase == "busy" and (shownPhase ~= (operation and operation.phase) or shownBytes ~= getCloneBytes() or shownProgress ~= progressMessage(operation)) or phase == "ready" and targetKey ~= table.concat( -- 206
 			__TS__ArrayMap( -- 207
 				getTargets(), -- 207
 				function(____, t) return t.id end -- 207

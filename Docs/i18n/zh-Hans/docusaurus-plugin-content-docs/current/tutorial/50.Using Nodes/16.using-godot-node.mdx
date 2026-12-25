@@ -8,6 +8,27 @@
 2. 选中工程目录，点击**运行**。你应该能在 Dora 窗口中看到 Godot 场景。模板用代码绘制画面，可以直接运行，无需提前导入素材。
 3. 打开 `init.ts`，可以看到 Dora 如何创建节点。Godot 会读取 `project.godot`、加载 `main.tscn`，并在自己的场景树中执行 `main.gd`。如果要可视化编辑场景，可以在 Godot 编辑器中打开 `project.godot`。
 
+## 选择 Godot 渲染模式
+
+默认跟随工程设置。如需指定渲染模式，请在创建节点、导入资源或调用内嵌 Godot 服务前设置静态属性。
+
+```lua
+Dora.GodotNode.renderingMethod = "forward_plus"
+```
+
+| 属性值 | 请求的渲染模式 |
+| --- | --- |
+| `auto` | 跟随工程配置，包括平台覆盖项 |
+| `forward_plus` | Metal 或 D3D12 上的 Forward+ |
+| `mobile` | Metal 或 D3D12 上的 Mobile |
+| `gl_compatibility` | OpenGL 上的 Compatibility |
+
+仅 Windows 双后端版支持保存这两项偏好。可以在内嵌 Web IDE 的「窗口」设置或 Classic UI 的「统计 → 杂项」中选择图形后端和 Godot 渲染模式。两个界面共用同一份配置，修改后请重启 Dora。启动参数 `--renderer` 仅覆盖本次启动的图形后端。脚本可以在首次使用 Godot 前设置 `GodotNode.renderingMethod`，覆盖保存的模式。
+
+设置中的选中项是保存的偏好。模式列表会根据当前实际后端标出需要切换后端的选项。首次导入工程、检查代码或运行游戏都可能初始化 Godot。初始化前，实际模式显示为「尚未初始化」。初始化后，即使切换工程，Dora 也会保留这个渲染器。可以在 GDScript 中用 `RenderingServer.get_current_rendering_method()` 核对实际模式。
+
+请求的模式不可用时，游戏继续运行，提示会显示请求模式和实际模式。Windows 双后端编辑器的提示按钮会保存按钮上标明的后端和模式，然后重启 Dora。请先保存工作，重启后重新打开工程。如果希望后续工程自行选择模式，请将设置改回「跟随工程」。
+
 ## 加载已有工程
 
 在桌面版 Dora Web IDE 中新建一个 Lua 项目。将 Godot 源工程复制到 `GodotGame` 子目录，保留场景、脚本、素材和导入元数据的相对路径，并在 `project.godot` 中配置主场景。对于 Dora 内置导入器支持的资源，可以直接使用没有 `.godot` 缓存的干净克隆。导入前请先停止 Dora 中正在运行的 Godot 游戏。

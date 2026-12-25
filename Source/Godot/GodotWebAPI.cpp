@@ -7,6 +7,7 @@
 namespace Dora {
 namespace {
 static_assert(sizeof(void*)==4 && sizeof(DoraGodotConfig)==32);
+static_assert(offsetof(DoraGodotRendererConfig, rendering_method)==32 && sizeof(DoraGodotRendererConfig)==36);
 static_assert(sizeof(DoraGodotInput)==56 && offsetof(DoraGodotInput,text)==32);
 static_assert(sizeof(DoraGodotSlot)==28 && sizeof(DoraGodotStats)==40);
 static_assert(sizeof(DoraGodotAudioStats)==40 && sizeof(DoraGodotOutputSize)==16);

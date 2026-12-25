@@ -214,6 +214,10 @@ bool DB::open(std::string& error) {
 	try {
 		_database = New<SQLite::Database>(getMainPath(),
 			SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE | SQLite::OPEN_NOMUTEX);
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+		// A concurrent settings reader can briefly block a Config commit.
+		_database->setBusyTimeout(500);
+#endif
 		registerTextCodecs(*_database);
 		error.clear();
 		return true;

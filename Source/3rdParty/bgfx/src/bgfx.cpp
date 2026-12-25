@@ -2829,6 +2829,14 @@ char DoraLoveTrace[96] = {};
 		for (uint32_t ii = 0; ii < RendererType::Count; ++ii)
 		{
 			RendererType::Enum renderer = RendererType::Enum(ii);
+#if defined(DORA_WINDOWS_DUAL_RENDERER)
+			// Restrict Dora's fallback list to renderers with a matching Godot bridge.
+			if ( (_init.type == RendererType::Direct3D12 || _init.type == RendererType::OpenGL)
+			&& renderer != RendererType::Direct3D12 && renderer != RendererType::OpenGL)
+			{
+				continue;
+			}
+#endif
 			if (s_rendererCreator[ii].supported)
 			{
 				int32_t score = 0;

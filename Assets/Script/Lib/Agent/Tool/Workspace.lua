@@ -16,8 +16,10 @@ local Map = ____lualib.Map -- 1
 local __TS__Promise = ____lualib.__TS__Promise -- 1
 local __TS__AsyncAwaiter = ____lualib.__TS__AsyncAwaiter -- 1
 local __TS__Await = ____lualib.__TS__Await -- 1
+local __TS__ArrayFilter = ____lualib.__TS__ArrayFilter -- 1
+local __TS__ArraySome = ____lualib.__TS__ArraySome -- 1
 local ____exports = {} -- 1
-local getDoraDocDefinitionRoot, getDoraTutorialDocRoot, isEngineLogFilePath, getEngineLogText, ENGINE_LOG_FILE, ENGINE_LOG_VIRTUAL_FILE, extensionLevels -- 1
+local getDoraDocDefinitionRoot, getDoraTutorialDocRoot, isAbsolutePathLike, lookupPathKey, isEngineLogFilePath, getEngineLogText, lookupCandidate, ENGINE_LOG_FILE, ENGINE_LOG_VIRTUAL_FILE, extensionLevels -- 1
 local ____Dora = require("Dora") -- 2
 local Content = ____Dora.Content -- 2
 local Path = ____Dora.Path -- 2
@@ -60,6 +62,19 @@ function ____exports.getDoraDocResultBaseRoot(docType, docLanguage) -- 176
 	end -- 179
 	return getDoraDocDefinitionRoot(docLanguage) -- 181
 end -- 176
+function isAbsolutePathLike(path) -- 205
+	if Content:isAbsolutePath(path) then -- 205
+		return true -- 206
+	end -- 206
+	if __TS__StringStartsWith(path, "/") or __TS__StringStartsWith(path, "\\") then -- 206
+		return true -- 207
+	end -- 207
+	local drivePath = string.match(path, "^%a:[/\\]") -- 208
+	return drivePath ~= nil -- 209
+end -- 209
+function lookupPathKey(path) -- 230
+	return App.platform == "Windows" and string.lower(path) or path -- 232
+end -- 232
 function isEngineLogFilePath(path) -- 453
 	return path == ENGINE_LOG_VIRTUAL_FILE -- 454
 end -- 454
@@ -95,6 +110,51 @@ function ____exports.ensureSafeSearchGlobs(globs) -- 660
 	end -- 666
 	return result -- 671
 end -- 660
+function lookupCandidate(workDir, path) -- 852
+	local root = table.concat( -- 853
+		__TS__StringSplit(workDir, "\\"), -- 853
+		"/" -- 853
+	) -- 853
+	local input = table.concat( -- 854
+		__TS__StringSplit(path, "\\"), -- 854
+		"/" -- 854
+	) -- 854
+	if __TS__ArrayIndexOf( -- 854
+		__TS__StringSplit(input, "/"), -- 855
+		".." -- 855
+	) >= 0 or (string.find(input, "\0", nil, true) or 0) - 1 >= 0 then -- 855
+		return nil -- 855
+	end -- 855
+	local relative = input -- 856
+	if isAbsolutePathLike(input) then -- 856
+		local prefix = __TS__StringEndsWith(root, "/") and root or root .. "/" -- 858
+		local key = lookupPathKey(input) -- 859
+		if key == lookupPathKey(root) then -- 859
+			relative = "" -- 860
+		elseif __TS__StringStartsWith( -- 860
+			key, -- 861
+			lookupPathKey(prefix) -- 861
+		) then -- 861
+			relative = __TS__StringSlice(input, #prefix) -- 861
+		else -- 861
+			return nil -- 862
+		end -- 862
+	end -- 862
+	local parts = __TS__ArrayFilter( -- 864
+		__TS__StringSplit(relative, "/"), -- 864
+		function(____, part) return part ~= "" and part ~= "." end -- 864
+	) -- 864
+	if __TS__ArraySome( -- 864
+		parts, -- 865
+		function(____, part) return (string.find(part, ":", nil, true) or 0) - 1 >= 0 end -- 865
+	) then -- 865
+		return nil -- 865
+	end -- 865
+	return #parts == 0 and workDir or Path( -- 866
+		workDir, -- 866
+		table.concat(parts, "/") -- 866
+	) -- 866
+end -- 866
 local function getDoraDocDefinitionExtsByCodeLanguage(programmingLanguage) -- 126
 	if programmingLanguage == "ts" or programmingLanguage == "tsx" then -- 126
 		return {"ts"} -- 128
@@ -180,16 +240,6 @@ ____exports.AGENT_DORA_DOC_PREFIX = "@dora-doc/" -- 199
 ____exports.ENGINE_LOG_DOWNLOAD_DIR = ".download" -- 201
 ENGINE_LOG_FILE = "dora_full_logs.txt" -- 202
 ENGINE_LOG_VIRTUAL_FILE = "@dora_full_logs.txt" -- 203
-local function isAbsolutePathLike(path) -- 205
-	if Content:isAbsolutePath(path) then -- 205
-		return true -- 206
-	end -- 206
-	if __TS__StringStartsWith(path, "/") or __TS__StringStartsWith(path, "\\") then -- 206
-		return true -- 207
-	end -- 207
-	local drivePath = string.match(path, "^%a:[/\\]") -- 208
-	return drivePath ~= nil -- 209
-end -- 205
 function ____exports.isValidWorkspacePath(path) -- 212
 	if path == "" then -- 212
 		return false -- 213
@@ -221,25 +271,7 @@ function ____exports.isValidWorkDir(workDir) -- 220
 	end -- 223
 	return true -- 224
 end -- 220
-local function isValidSearchPath(path) -- 227
-	if path == "" then -- 227
-		return true -- 228
-	end -- 228
-	if isAbsolutePathLike(path) then -- 228
-		return false -- 229
-	end -- 229
-	local parts = __TS__StringSplit( -- 230
-		table.concat( -- 230
-			__TS__StringSplit(path, "\\"), -- 230
-			"/" -- 230
-		), -- 230
-		"/" -- 230
-	) -- 230
-	if __TS__ArrayIndexOf(parts, "..") >= 0 then -- 230
-		return false -- 231
-	end -- 231
-	return true -- 232
-end -- 227
+____exports.WORKSPACE_PATH_ERROR = "Path must be inside the current project. Use '.' for the project root or a project-relative path without '..'." -- 227
 function ____exports.resolveWorkspaceFilePath(workDir, path) -- 235
 	if not ____exports.isValidWorkDir(workDir) then -- 235
 		return nil -- 236
@@ -253,10 +285,8 @@ function ____exports.resolveWorkspaceSearchPath(workDir, path) -- 241
 	if not ____exports.isValidWorkDir(workDir) then -- 241
 		return nil -- 242
 	end -- 242
-	if not isValidSearchPath(path) then -- 242
-		return nil -- 243
-	end -- 243
-	return path == "" and workDir or Path(workDir, path) -- 244
+	local candidate = lookupCandidate(workDir, path) -- 243
+	return candidate and Path:resolveWithin(candidate, workDir) ~= "" and candidate or nil -- 244
 end -- 241
 function ____exports.toWorkspaceRelativePath(workDir, path) -- 247
 	if path == "" then -- 247
@@ -522,7 +552,13 @@ local function readWorkspaceFile(workDir, path, docLanguage) -- 477
 	if engineLog then -- 478
 		return engineLog -- 479
 	end -- 479
-	local fullPath = ____exports.resolveWorkspaceFilePath(workDir, path) -- 480
+	local ____temp_0 -- 480
+	if path == "" then -- 480
+		____temp_0 = nil -- 480
+	else -- 480
+		____temp_0 = ____exports.resolveWorkspaceSearchPath(workDir, path) -- 480
+	end -- 480
+	local fullPath = ____temp_0 -- 480
 	if fullPath and Content:exist(fullPath) and not Content:isdir(fullPath) then -- 480
 		return readTextOrBinaryMetadata(fullPath) -- 482
 	end -- 482
@@ -535,7 +571,7 @@ local function readWorkspaceFile(workDir, path, docLanguage) -- 477
 		return readTextOrBinaryMetadata(skillPath) -- 490
 	end -- 490
 	if not fullPath then -- 490
-		return {success = false, message = "invalid path or workDir"} -- 492
+		return {success = false, message = ____exports.WORKSPACE_PATH_ERROR} -- 492
 	end -- 492
 	return {success = false, message = "file not found"} -- 493
 end -- 477
@@ -545,7 +581,7 @@ end -- 496
 function ____exports.inspectWorkspaceTextTarget(workDir, path) -- 500
 	local fullPath = ____exports.resolveWorkspaceFilePath(workDir, path) -- 501
 	if not fullPath then -- 501
-		return {success = false, message = "invalid path or workDir"} -- 502
+		return {success = false, message = ____exports.WORKSPACE_PATH_ERROR} -- 502
 	end -- 502
 	if not Content:exist(fullPath) then -- 502
 		return {success = true, exists = false, content = ""} -- 503
@@ -587,7 +623,7 @@ function ____exports.listFiles(req) -- 533
 	local root = req.path or "" -- 539
 	local searchRoot = ____exports.resolveWorkspaceSearchPath(req.workDir, root) -- 540
 	if searchRoot == nil then -- 540
-		return {success = false, message = "invalid path or workDir"} -- 542
+		return {success = false, message = ____exports.WORKSPACE_PATH_ERROR} -- 542
 	end -- 542
 	do -- 542
 		local function ____catch(e) -- 542
@@ -599,7 +635,7 @@ function ____exports.listFiles(req) -- 533
 		local ____try, ____hasReturned, ____returnValue = pcall(function() -- 560
 			local userGlobs = req.globs ~= nil and #req.globs > 0 and req.globs or ({"**"}) -- 545
 			local globs = ____exports.ensureSafeSearchGlobs(userGlobs) -- 546
-			local files = Content:glob(searchRoot, globs, req.preferSourceVariants == false and ({}) or extensionLevels) -- 547
+			local files = Content:glob(searchRoot, globs, req.preferSourceVariants == false and ({}) or extensionLevels, false) -- 547
 			files = toWorkspaceRelativeFileList(req.workDir, files) -- 548
 			local totalEntries = #files -- 549
 			local maxEntries = math.max( -- 550
@@ -637,13 +673,13 @@ local function formatReadSlice(content, startLine, endLine) -- 564
 		} -- 578
 	end -- 578
 	local rawStart = math.floor(startLine) -- 581
-	local ____temp_4 -- 582
+	local ____temp_5 -- 582
 	if endLine == nil then -- 582
-		____temp_4 = nil -- 582
+		____temp_5 = nil -- 582
 	else -- 582
-		____temp_4 = math.floor(endLine) -- 582
+		____temp_5 = math.floor(endLine) -- 582
 	end -- 582
-	local rawEnd = ____temp_4 -- 582
+	local rawEnd = ____temp_5 -- 582
 	if rawStart == 0 then -- 582
 		return {success = false, message = "startLine cannot be 0"} -- 584
 	end -- 584
@@ -753,193 +789,212 @@ function ____exports.splitWhitespaceSearchPatterns(pattern) -- 689
 	end -- 697
 	return out -- 700
 end -- 689
-local function mergeSearchFileResultsUnique(resultsList) -- 703
+local function mergeSearchFileResultsUnique(resultsList, workDir) -- 703
 	local merged = {} -- 704
-	local seen = __TS__New(Set) -- 705
-	do -- 705
-		local i = 0 -- 706
-		while i < #resultsList do -- 706
-			local list = resultsList[i + 1] -- 707
-			do -- 707
-				local j = 0 -- 708
-				while j < #list do -- 708
-					do -- 708
-						local row = list[j + 1] -- 709
-						local key = (((((row.file .. ":") .. tostring(row.pos)) .. ":") .. tostring(row.line)) .. ":") .. tostring(row.column) -- 710
-						if seen:has(key) then -- 710
-							goto __continue158 -- 711
-						end -- 711
-						seen:add(key) -- 712
-						merged[#merged + 1] = list[j + 1] -- 713
-					end -- 713
-					::__continue158:: -- 713
-					j = j + 1 -- 708
-				end -- 708
-			end -- 708
-			i = i + 1 -- 706
-		end -- 706
-	end -- 706
-	return merged -- 716
+	local allowed = __TS__New(Map) -- 706
+	local seen = __TS__New(Set) -- 707
+	do -- 707
+		local i = 0 -- 708
+		while i < #resultsList do -- 708
+			local list = resultsList[i + 1] -- 709
+			do -- 709
+				local j = 0 -- 710
+				while j < #list do -- 710
+					do -- 710
+						local row = list[j + 1] -- 711
+						if workDir ~= nil then -- 711
+							if not allowed:has(row.file) then -- 711
+								allowed:set( -- 713
+									row.file, -- 713
+									Path:resolveWithin(row.file, workDir) ~= "" -- 713
+								) -- 713
+							end -- 713
+							if not allowed:get(row.file) then -- 713
+								goto __continue154 -- 714
+							end -- 714
+						end -- 714
+						local key = (((((row.file .. ":") .. tostring(row.pos)) .. ":") .. tostring(row.line)) .. ":") .. tostring(row.column) -- 716
+						if seen:has(key) then -- 716
+							goto __continue154 -- 717
+						end -- 717
+						seen:add(key) -- 718
+						merged[#merged + 1] = list[j + 1] -- 719
+					end -- 719
+					::__continue154:: -- 719
+					j = j + 1 -- 710
+				end -- 710
+			end -- 710
+			i = i + 1 -- 708
+		end -- 708
+	end -- 708
+	return merged -- 722
 end -- 703
-local function buildGroupedSearchResults(results) -- 719
-	local order = {} -- 724
-	local grouped = __TS__New(Map) -- 725
-	do -- 725
-		local i = 0 -- 730
-		while i < #results do -- 730
-			local row = results[i + 1] -- 731
-			local file = row.file -- 732
-			local key = file ~= "" and file or ("(unknown:" .. tostring(i)) .. ")" -- 733
-			local bucket = grouped:get(key) -- 734
-			if not bucket then -- 734
-				bucket = {file = file ~= "" and file or "(unknown)", totalMatches = 0, matches = {}} -- 736
-				grouped:set(key, bucket) -- 737
-				order[#order + 1] = key -- 738
-			end -- 738
-			bucket.totalMatches = bucket.totalMatches + 1 -- 740
-			local ____bucket_matches_5 = bucket.matches -- 740
-			____bucket_matches_5[#____bucket_matches_5 + 1] = results[i + 1] -- 741
-			i = i + 1 -- 730
-		end -- 730
-	end -- 730
-	local out = {} -- 743
-	do -- 743
-		local i = 0 -- 748
-		while i < #order do -- 748
-			local bucket = grouped:get(order[i + 1]) -- 749
-			if bucket then -- 749
-				out[#out + 1] = bucket -- 750
-			end -- 750
-			i = i + 1 -- 748
-		end -- 748
-	end -- 748
-	return out -- 752
-end -- 719
-function ____exports.searchFiles(req) -- 755
-	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 755
-		local requestedPath = __TS__StringTrim(req.path or "") -- 769
-		local isVirtualDoc = __TS__StringStartsWith(requestedPath, ____exports.AGENT_DORA_DOC_PREFIX) -- 770
-		local ____isVirtualDoc_6 -- 771
-		if isVirtualDoc then -- 771
-			____isVirtualDoc_6 = resolveAgentDoraDocFilePath(requestedPath, req.docLanguage or "en") -- 772
-		else -- 772
-			____isVirtualDoc_6 = nil -- 773
-		end -- 773
-		local virtualDocPath = ____isVirtualDoc_6 -- 771
-		if isVirtualDoc and virtualDocPath == nil then -- 771
-			return ____awaiter_resolve(nil, {success = false, message = "virtual document not found or outside its documentation scope"}) -- 771
-		end -- 771
-		local resolvedPath = virtualDocPath or ____exports.resolveWorkspaceSearchPath(req.workDir, requestedPath) -- 777
-		if resolvedPath == nil then -- 777
-			return ____awaiter_resolve(nil, {success = false, message = "invalid path or workDir"}) -- 777
+local function buildGroupedSearchResults(results) -- 725
+	local order = {} -- 730
+	local grouped = __TS__New(Map) -- 731
+	do -- 731
+		local i = 0 -- 736
+		while i < #results do -- 736
+			local row = results[i + 1] -- 737
+			local file = row.file -- 738
+			local key = file ~= "" and file or ("(unknown:" .. tostring(i)) .. ")" -- 739
+			local bucket = grouped:get(key) -- 740
+			if not bucket then -- 740
+				bucket = {file = file ~= "" and file or "(unknown)", totalMatches = 0, matches = {}} -- 742
+				grouped:set(key, bucket) -- 743
+				order[#order + 1] = key -- 744
+			end -- 744
+			bucket.totalMatches = bucket.totalMatches + 1 -- 746
+			local ____bucket_matches_6 = bucket.matches -- 746
+			____bucket_matches_6[#____bucket_matches_6 + 1] = results[i + 1] -- 747
+			i = i + 1 -- 736
+		end -- 736
+	end -- 736
+	local out = {} -- 749
+	do -- 749
+		local i = 0 -- 754
+		while i < #order do -- 754
+			local bucket = grouped:get(order[i + 1]) -- 755
+			if bucket then -- 755
+				out[#out + 1] = bucket -- 756
+			end -- 756
+			i = i + 1 -- 754
+		end -- 754
+	end -- 754
+	return out -- 758
+end -- 725
+function ____exports.searchFiles(req) -- 761
+	return __TS__AsyncAwaiter(function(____awaiter_resolve) -- 761
+		local requestedPath = __TS__StringTrim(req.path or "") -- 775
+		local isVirtualDoc = __TS__StringStartsWith(requestedPath, ____exports.AGENT_DORA_DOC_PREFIX) -- 776
+		local ____isVirtualDoc_7 -- 777
+		if isVirtualDoc then -- 777
+			____isVirtualDoc_7 = resolveAgentDoraDocFilePath(requestedPath, req.docLanguage or "en") -- 778
+		else -- 778
+			____isVirtualDoc_7 = nil -- 779
+		end -- 779
+		local virtualDocPath = ____isVirtualDoc_7 -- 777
+		if isVirtualDoc and virtualDocPath == nil then -- 777
+			return ____awaiter_resolve(nil, {success = false, message = "virtual document not found or outside its documentation scope"}) -- 777
 		end -- 777
-		local searchIsSingleFile = Content:exist(resolvedPath) and not Content:isdir(resolvedPath) -- 781
-		local searchRoot = searchIsSingleFile and Path:getPath(resolvedPath) or resolvedPath -- 782
-		if searchRoot == "" then -- 782
-			return ____awaiter_resolve(nil, {success = false, message = "invalid path or workDir"}) -- 782
-		end -- 782
-		if req.pattern == "" or __TS__StringTrim(req.pattern) == "" then -- 782
-			return ____awaiter_resolve(nil, {success = false, message = "empty pattern"}) -- 782
-		end -- 782
-		local patterns = ____exports.splitSearchPatterns(req.pattern) -- 789
-		if #patterns == 0 then -- 789
-			return ____awaiter_resolve(nil, {success = false, message = "empty pattern"}) -- 789
-		end -- 789
-		return ____awaiter_resolve( -- 789
-			nil, -- 789
-			__TS__New( -- 793
-				__TS__Promise, -- 793
-				function(____, resolve) -- 793
-					Director.systemScheduler:schedule(once(function() -- 794
-						do -- 794
-							local function ____catch(e) -- 794
-								resolve( -- 838
-									nil, -- 838
-									{ -- 838
-										success = false, -- 838
-										message = tostring(e) -- 838
-									} -- 838
-								) -- 838
-							end -- 838
-							local ____try, ____hasReturned = pcall(function() -- 838
-								local searchGlobs = searchIsSingleFile and ({Path:getFilename(resolvedPath)}) or ____exports.ensureSafeSearchGlobs(req.globs or ({"**"})) -- 796
-								local allResults = {} -- 799
-								do -- 799
-									local i = 0 -- 800
-									while i < #patterns do -- 800
-										local ____Content_11 = Content -- 801
-										local ____Content_searchFilesAsync_12 = Content.searchFilesAsync -- 801
-										local ____patterns_index_10 = patterns[i + 1] -- 806
-										local ____req_useRegex_7 = req.useRegex -- 807
-										if ____req_useRegex_7 == nil then -- 807
-											____req_useRegex_7 = false -- 807
-										end -- 807
-										local ____req_caseSensitive_8 = req.caseSensitive -- 808
-										if ____req_caseSensitive_8 == nil then -- 808
-											____req_caseSensitive_8 = false -- 808
-										end -- 808
-										local ____req_includeContent_9 = req.includeContent -- 809
-										if ____req_includeContent_9 == nil then -- 809
-											____req_includeContent_9 = true -- 809
-										end -- 809
-										allResults[#allResults + 1] = ____Content_searchFilesAsync_12( -- 801
-											____Content_11, -- 801
-											searchRoot, -- 802
-											____exports.codeExtensions, -- 802
-											extensionLevels, -- 804
-											searchGlobs, -- 805
-											____patterns_index_10, -- 806
-											____req_useRegex_7, -- 807
-											____req_caseSensitive_8, -- 808
-											____req_includeContent_9, -- 809
-											req.contentWindow or 120 -- 810
-										) -- 810
-										i = i + 1 -- 800
-									end -- 800
-								end -- 800
-								local results = mergeSearchFileResultsUnique(allResults) -- 813
-								local totalResults = #results -- 814
-								local limit = math.max( -- 815
-									1, -- 815
-									math.floor(req.limit or 20) -- 815
-								) -- 815
-								local offset = math.max( -- 816
-									0, -- 816
-									math.floor(req.offset or 0) -- 816
-								) -- 816
-								local paged = offset >= totalResults and ({}) or __TS__ArraySlice(results, offset, offset + limit) -- 817
-								local nextOffset = offset + #paged -- 818
-								local hasMore = nextOffset < totalResults -- 819
-								local truncated = offset > 0 or hasMore -- 820
-								local relativeResults = virtualDocPath and __TS__ArrayMap( -- 821
-									paged, -- 822
-									function(____, row) return __TS__ObjectAssign({}, row, {file = requestedPath}) end -- 822
-								) or toWorkspaceRelativeSearchResults(req.workDir, paged) -- 822
-								local groupByFile = req.groupByFile == true -- 824
-								resolve( -- 825
-									nil, -- 825
-									{ -- 825
-										success = true, -- 826
-										results = relativeResults, -- 827
-										groupedResults = groupByFile and buildGroupedSearchResults(relativeResults) or nil, -- 828
-										totalResults = totalResults, -- 829
-										truncated = truncated, -- 830
-										limit = limit, -- 831
-										offset = offset, -- 832
-										nextOffset = nextOffset, -- 833
-										hasMore = hasMore, -- 834
-										groupByFile = groupByFile -- 835
-									} -- 835
-								) -- 835
-							end) -- 835
-							if not ____try then -- 835
-								____catch(____hasReturned) -- 835
-							end -- 835
-						end -- 835
-					end)) -- 794
-				end -- 793
-			) -- 793
-		) -- 793
-	end) -- 793
-end -- 755
-return ____exports -- 755
+		local resolvedPath = virtualDocPath or ____exports.resolveWorkspaceSearchPath(req.workDir, requestedPath) -- 783
+		if resolvedPath == nil then -- 783
+			return ____awaiter_resolve(nil, {success = false, message = ____exports.WORKSPACE_PATH_ERROR}) -- 783
+		end -- 783
+		local searchIsSingleFile = Content:exist(resolvedPath) and not Content:isdir(resolvedPath) -- 787
+		local searchRoot = searchIsSingleFile and Path:getPath(resolvedPath) or resolvedPath -- 788
+		if searchRoot == "" then -- 788
+			return ____awaiter_resolve(nil, {success = false, message = ____exports.WORKSPACE_PATH_ERROR}) -- 788
+		end -- 788
+		if req.pattern == "" or __TS__StringTrim(req.pattern) == "" then -- 788
+			return ____awaiter_resolve(nil, {success = false, message = "empty pattern"}) -- 788
+		end -- 788
+		local patterns = ____exports.splitSearchPatterns(req.pattern) -- 795
+		if #patterns == 0 then -- 795
+			return ____awaiter_resolve(nil, {success = false, message = "empty pattern"}) -- 795
+		end -- 795
+		return ____awaiter_resolve( -- 795
+			nil, -- 795
+			__TS__New( -- 799
+				__TS__Promise, -- 799
+				function(____, resolve) -- 799
+					Director.systemScheduler:schedule(once(function() -- 800
+						do -- 800
+							local function ____catch(e) -- 800
+								resolve( -- 844
+									nil, -- 844
+									{ -- 844
+										success = false, -- 844
+										message = tostring(e) -- 844
+									} -- 844
+								) -- 844
+							end -- 844
+							local ____try, ____hasReturned = pcall(function() -- 844
+								local searchGlobs = searchIsSingleFile and ({Path:getFilename(resolvedPath)}) or ____exports.ensureSafeSearchGlobs(req.globs or ({"**"})) -- 802
+								local allResults = {} -- 805
+								do -- 805
+									local i = 0 -- 806
+									while i < #patterns do -- 806
+										local ____Content_12 = Content -- 807
+										local ____Content_searchFilesAsync_13 = Content.searchFilesAsync -- 807
+										local ____patterns_index_11 = patterns[i + 1] -- 812
+										local ____req_useRegex_8 = req.useRegex -- 813
+										if ____req_useRegex_8 == nil then -- 813
+											____req_useRegex_8 = false -- 813
+										end -- 813
+										local ____req_caseSensitive_9 = req.caseSensitive -- 814
+										if ____req_caseSensitive_9 == nil then -- 814
+											____req_caseSensitive_9 = false -- 814
+										end -- 814
+										local ____req_includeContent_10 = req.includeContent -- 815
+										if ____req_includeContent_10 == nil then -- 815
+											____req_includeContent_10 = true -- 815
+										end -- 815
+										allResults[#allResults + 1] = ____Content_searchFilesAsync_13( -- 807
+											____Content_12, -- 807
+											searchRoot, -- 808
+											____exports.codeExtensions, -- 808
+											extensionLevels, -- 810
+											searchGlobs, -- 811
+											____patterns_index_11, -- 812
+											____req_useRegex_8, -- 813
+											____req_caseSensitive_9, -- 814
+											____req_includeContent_10, -- 815
+											req.contentWindow or 120 -- 816
+										) -- 816
+										i = i + 1 -- 806
+									end -- 806
+								end -- 806
+								local ____mergeSearchFileResultsUnique_15 = mergeSearchFileResultsUnique -- 819
+								local ____isVirtualDoc_14 -- 819
+								if isVirtualDoc then -- 819
+									____isVirtualDoc_14 = nil -- 819
+								else -- 819
+									____isVirtualDoc_14 = req.workDir -- 819
+								end -- 819
+								local results = ____mergeSearchFileResultsUnique_15(allResults, ____isVirtualDoc_14) -- 819
+								local totalResults = #results -- 820
+								local limit = math.max( -- 821
+									1, -- 821
+									math.floor(req.limit or 20) -- 821
+								) -- 821
+								local offset = math.max( -- 822
+									0, -- 822
+									math.floor(req.offset or 0) -- 822
+								) -- 822
+								local paged = offset >= totalResults and ({}) or __TS__ArraySlice(results, offset, offset + limit) -- 823
+								local nextOffset = offset + #paged -- 824
+								local hasMore = nextOffset < totalResults -- 825
+								local truncated = offset > 0 or hasMore -- 826
+								local relativeResults = virtualDocPath and __TS__ArrayMap( -- 827
+									paged, -- 828
+									function(____, row) return __TS__ObjectAssign({}, row, {file = requestedPath}) end -- 828
+								) or toWorkspaceRelativeSearchResults(req.workDir, paged) -- 828
+								local groupByFile = req.groupByFile == true -- 830
+								resolve( -- 831
+									nil, -- 831
+									{ -- 831
+										success = true, -- 832
+										results = relativeResults, -- 833
+										groupedResults = groupByFile and buildGroupedSearchResults(relativeResults) or nil, -- 834
+										totalResults = totalResults, -- 835
+										truncated = truncated, -- 836
+										limit = limit, -- 837
+										offset = offset, -- 838
+										nextOffset = nextOffset, -- 839
+										hasMore = hasMore, -- 840
+										groupByFile = groupByFile -- 841
+									} -- 841
+								) -- 841
+							end) -- 841
+							if not ____try then -- 841
+								____catch(____hasReturned) -- 841
+							end -- 841
+						end -- 841
+					end)) -- 800
+				end -- 799
+			) -- 799
+		) -- 799
+	end) -- 799
+end -- 761
+return ____exports -- 761

@@ -1,31 +1,13 @@
 name: iOS
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      # Shared engine code — triggers all platforms
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      # Platform-specific code
-      - 'Projects/iOS/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - '.github/workflows/ios.yml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/tolua\+\+/**'
-      - 'Tools/dora-rust/**'
-      - 'Projects/iOS/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - '.github/workflows/ios.yml'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: ios-${{ github.event_name }}-${{ ((github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request' }}
 
 jobs:
   build:
@@ -34,8 +16,15 @@ jobs:
       max-parallel: 1
       matrix:
         include: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && fromJSON('[{"device":"simulator","mode":"debug"},{"device":"simulator","mode":"release"},{"device":"device","mode":"debug"},{"device":"device","mode":"release"}]') || fromJSON('[{"device":"device","mode":"release"},{"device":"simulator","mode":"debug"}]') }}
+    # Pair Apple jobs by revision before requesting a hosted runner (see .github/CI.md).
+    concurrency:
+      group: apple-mobile-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
+      cancel-in-progress: false
     runs-on: macos-26
-    if: "!contains(github.event.head_commit.message, '[skip CI]') && !contains(github.event.head_commit.message, '[skip iOS]')"
+    if: >-
+      github.ref_type == 'tag' ||
+      (!contains(github.event.head_commit.message, '[skip CI]') &&
+       !contains(github.event.head_commit.message, '[skip iOS]'))
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5

@@ -59,6 +59,12 @@ typedef struct DoraGodotConfig {
     void *native_device;
 } DoraGodotConfig;
 
+// Optional size-tagged envelope. The v1 base layout and callers are unchanged.
+typedef struct DoraGodotRendererConfig {
+    DoraGodotConfig base;
+    const char *rendering_method; // borrowed for this call only, "auto" follows project settings
+} DoraGodotRendererConfig;
+
 typedef struct DoraGodotSlot {
     uint32_t size, width, height, format;
     void *texture;

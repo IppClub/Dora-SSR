@@ -218,7 +218,13 @@ target("Dora")
         set_toolchains("xcode", {target_minver = macos_minver})
         add_files(rootpath("Projects/macOS/Dora/Info.plist"), rootpath("Projects/macOS/Dora/Assets.xcassets"))
         add_files(rootpath("Source/Basic/Application.mm"), rootpath("Source/Basic/Content.mm"))
-        add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
+        if is_arch("x86_64") then
+            add_defines("DORA_MACOS_GL")
+            add_files(rootpath("Source/Godot/GodotRuntimeGL.cpp"))
+            add_frameworks("OpenGL")
+        else
+            add_files(rootpath("Source/Godot/GodotRuntimeMetal.mm"), {force = {mxxflags = {"-fobjc-arc"}}})
+        end
         for _, resource in ipairs({"Audio", "Doc", "Font", "Image", "Script", "Shader", "dora-wa", "www"}) do
             add_installfiles(rootpath("Assets/" .. resource .. "/**"), {rootdir = rootpath("Assets")})
         end
@@ -339,15 +345,14 @@ target("Dora")
         if get_config("toolchain") == "mingw" then
             set_runtimes("MINGW")
         end
-        -- Retain both adapters in source, but link exactly one Godot bridge
-        -- into a host. Like Godot's rendering-driver selection, the backend is
-        -- fixed for the lifetime of the process rather than hot-switched.
+        local backend = get_config("dora_godot_windows_backend") or "dual"
         add_syslinks("opengl32")
-        if (get_config("dora_godot_windows_backend") or "d3d12") == "d3d12" then
+        if backend ~= "wgl" then
             add_files(rootpath("Source/Godot/GodotRuntimeD3D12.cpp"))
             add_defines("DORA_GODOT_WINDOWS_D3D12_BACKEND=1")
             add_syslinks("d3d12", "dxgi")
-        else
+        end
+        if backend ~= "d3d12" then
             add_files(rootpath("Source/Godot/GodotRuntimeGL.cpp"))
             add_defines("DORA_GODOT_WINDOWS_GL_BACKEND=1")
         end

@@ -288,7 +288,7 @@ export const checkGitHubRelease = (
 			return;
 		}
 		const packages: Partial<Record<UpdatePlatform, GitHubUpdatePackage>> = {};
-		for (const platform of updatePlatformsForVersion(release.tag_name)) {
+		for (const platform of releasePlatforms(release.tag_name, release.assets)) {
 			const file = updatePackageFilename(release.tag_name, platform);
 			let matched: GitHubReleaseAsset | undefined;
 			for (const value of release.assets) {
@@ -580,3 +580,9 @@ export const preparePinnedUpdatePackage = async (
 	}, options, source === "GitHub" ? version : undefined);
 	return prepared ?? (source === undefined && item && !preferGitHub ? await prepareFromGitHub(item, options) : undefined);
 };
+
+// Revisions of the same version may ship different macOS architectures.
+function releasePlatforms(version: string, assets: GitHubReleaseAsset[]) {
+	const intelFile = updatePackageFilename(version, "macos-x86_64");
+	return updatePlatformsForVersion(version, assets.some(asset => asset.name === intelFile));
+}

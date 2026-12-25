@@ -65,6 +65,8 @@ config = Config(
 	"vsync"
 	"fullScreen"
 	"alwaysOnTop"
+	"windowsRenderer"
+	"godotRenderingMethod"
 	"virtualGamepadEnabled"
 	"winX"
 	"winY"
@@ -98,6 +100,15 @@ config = Config(
 	"webIDEEnabled"
 )
 config\load!
+
+windowsRenderer = App.platform == "Windows" and package.loaded["dora.windows_renderer"]
+windowsRenderer = nil if windowsRenderer and not windowsRenderer!
+if windowsRenderer
+	unless config.windowsRenderer in ["auto", "d3d12", "opengl"]
+		config.windowsRenderer = windowsRenderer!
+	unless config.godotRenderingMethod in ["auto", "forward_plus", "mobile", "gl_compatibility"]
+		config.godotRenderingMethod = "auto"
+	GodotNode.renderingMethod = config.godotRenderingMethod
 
 -- This connection registry outlives project unloads, like the WebServer.
 oldRequire "Dev.ImportIDE"
@@ -787,6 +798,7 @@ export allClear = ->
 		package.loaded[module] = nil
 	moduleCache = []
 	Director\cleanup!
+	GodotNode.renderingMethod = config.godotRenderingMethod if windowsRenderer
 	Entity\clear!
 	Platformer.Data\clear!
 	Platformer.UnitAction\clear!
@@ -926,6 +938,12 @@ export getCurrentEntryStatus = ->
 
 setupEventHandlers = ->
 	with Director.postNode
+		if windowsRenderer
+			\gslot "GodotRendererSwitch", (backend, method) ->
+				return unless (backend == "opengl" and method == "gl_compatibility") or (backend == "d3d12" and method in ["mobile", "forward_plus"])
+				config.windowsRenderer = backend
+				config.godotRenderingMethod = method
+				GodotNode.renderingMethod = method
 		if App.platform == "Windows"
 			\gslot "AppURLHandlerState", (state) ->
 				allEntries.urlHandlerState = state
@@ -1110,7 +1128,7 @@ Director.clearColor = Color 0xff1a1a1a
 descColor = Color 0xffa1a1a1
 
 -- Scope UI bindings locally to leave room in the bootstrap local budget.
-extraOperations = do
+extraOperations = (->
 	local BeginDisabled, BeginPopup, BeginPopupModal = ImGui.BeginDisabled, ImGui.BeginPopup, ImGui.BeginPopupModal
 	local BeginTooltip, Button, Checkbox = ImGui.BeginTooltip, ImGui.Button, ImGui.Checkbox
 	local CloseCurrentPopup, IsItemHovered, OpenPopup = ImGui.CloseCurrentPopup, ImGui.IsItemHovered, ImGui.OpenPopup
@@ -1118,6 +1136,12 @@ extraOperations = do
 	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText
 	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text
 	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
+	backendValues = ["auto", "d3d12", "opengl"]
+	methodValues = ["auto", "forward_plus", "mobile", "gl_compatibility"]
+	choiceIndex = (values, value) ->
+		for i, item in ipairs values
+			return i if item == value
+		1
 	renderAgentStorage = require "Script.Dev.AgentStoragePanel"
 	isOSSLicenseExist = Content\exist "LICENSES"
 	ossLicenses = nil
@@ -1133,6 +1157,21 @@ extraOperations = do
 	->
 		zh = useChinese
 		if isDesktop
+			if windowsRenderer
+				_, active, actual = windowsRenderer!
+				gl = active\match "^OpenGL"
+				needs = (backend) -> zh and "（需 #{backend}）" or " (requires #{backend})"
+				rdSuffix = gl and needs("D3D12") or ""
+				glSuffix = gl and "" or needs("OpenGL")
+				labels = [zh and "跟随工程" or "Project", "Forward+", "Mobile", "Compatibility"]
+				if changed, index := ImGui.Combo zh and "图形后端" or "Graphics Backend", choiceIndex(backendValues, config.windowsRenderer), [zh and "自动" or "Auto", "D3D12", "OpenGL"]
+					config.windowsRenderer = backendValues[index]
+				if changed, index := ImGui.Combo zh and "Godot 渲染模式" or "Godot Rendering Method", choiceIndex(methodValues, config.godotRenderingMethod), [labels[1], labels[2] .. rdSuffix, labels[3] .. rdSuffix, labels[4] .. glSuffix]
+					config.godotRenderingMethod = methodValues[index]
+					GodotNode.renderingMethod = config.godotRenderingMethod
+				running = actual and labels[choiceIndex methodValues, actual] or (zh and "尚未初始化" or "Not initialized")
+				TextColored descColor, zh and "当前后端 #{active}，Godot 实际模式 #{running}" or "Active backend #{active}, Godot mode #{running}"
+				TextColored descColor, zh and "修改后重启 Dora 生效" or "Restart Dora to apply changes."
 			:alwaysOnTop = config
 			if changed, alwaysOnTop := Checkbox zh and "窗口置顶" or "Always On Top", alwaysOnTop
 				App.alwaysOnTop = alwaysOnTop
@@ -1283,6 +1322,7 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 					enterDemoEntry entry
 					sleep 2
 					print "Stop #{entry.entryName}"
+)!
 
 icon = Path Content.assetPath, "Script", "Dev", "icon_s.png"
 iconTex = nil

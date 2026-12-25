@@ -1,0 +1,103 @@
+name: Platform CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.ref_type != 'tag'
+    runs-on: ubuntu-latest
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+          filter: blob:none
+      - run: python3 -B -m unittest discover -s .github/scripts
+      - id: select
+        run: python3 .github/scripts/ci_targets.py
+
+  linux:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'linux') || contains(fromJSON(needs.changes.outputs.targets), 'linux-quick')
+    uses: ./.github/workflows/linux.yml
+    with:
+      quick: ${{ contains(fromJSON(needs.changes.outputs.targets), 'linux-quick') }}
+
+  windows:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'windows')
+    uses: ./.github/workflows/windows.yml
+
+  macos:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'macos')
+    uses: ./.github/workflows/macos.yml
+
+  ios:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'ios')
+    uses: ./.github/workflows/ios.yml
+
+  android:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'android')
+    uses: ./.github/workflows/android.yml
+
+  web:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'web')
+    uses: ./.github/workflows/web.yml
+
+  linux-appimage:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'linux-appimage')
+    uses: ./.github/workflows/linux-appimage.yml
+
+  # These checks already have independent push and PR triggers.
+
+  engine-tests:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    uses: ./.github/workflows/engine-tests.yml
+
+  ui:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    uses: ./.github/workflows/ui.yml
+
+  studio:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    uses: ./.github/workflows/studio.yml
+
+  webbuilder:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    uses: ./.github/workflows/webbuilder.yml
+
+  godot:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    uses: ./.github/workflows/godot.yml
+
+  static:
+    needs: changes
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
+    # Match the called workflow's permission ceiling. Only its deploy job
+    # requests Pages access, and verify_only excludes that job.
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/static.yml
+    with:
+      verify_only: true

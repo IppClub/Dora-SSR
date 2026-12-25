@@ -42,6 +42,9 @@ Options:
 struct Cli {
 	#[arg(long)]
 	asset: Option<String>,
+	// Consumed by the native host. Keep parsing --asset after this option.
+	#[arg(long = "renderer")]
+	_renderer: Option<String>,
 }
 
 #[no_mangle]

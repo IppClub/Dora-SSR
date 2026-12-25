@@ -177,7 +177,7 @@ function WindowSettings() {
 	useEffect(() => { void refresh(); }, [refresh]);
 
 	const apply = async (
-		change: {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
+		change: {action: "godotRenderingMethod"; value: Service.GodotRenderingMethod} | {action: "renderer"; value: Service.WindowsRenderer} | {action: "alwaysOnTop" | "fullScreen"; value: boolean} | {action: "windowSize"; width: number; height: number},
 	) => {
 		setBusy(true);
 		setError(null);
@@ -195,11 +195,49 @@ function WindowSettings() {
 			setBusy(false);
 		}
 	};
+	const gl = settings?.activeRenderer?.startsWith("OpenGL");
+	const methods = {
+		auto: t("settings.followProject"),
+		forward_plus: "Forward+",
+		mobile: "Mobile",
+		gl_compatibility: "Compatibility",
+	};
+	const actual = settings?.activeGodotRenderingMethod;
 	const size = settings ? `${settings.width}×${settings.height}` : "";
 	const isPreset = windowSizes.some(([width, height]) => size === `${width}×${height}`);
 	return <Stack spacing={1.5}>
 		<Typography variant="body2" color="text.secondary">{t("settings.nativeWindowDescription")}</Typography>
 		{settings ? <Stack>
+			{Info.platform === "Windows" && settings.renderer && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
+				<Box>
+					<Typography>{t("settings.renderer")}</Typography>
+					<Typography variant="body2" color="text.secondary">{t("settings.rendererHint", {active: settings.activeRenderer})}</Typography>
+				</Box>
+				<TextField select size="small" sx={compactSelectSx} disabled={busy} value={settings.renderer}
+					SelectProps={{inputProps: {"aria-label": t("settings.renderer")}}}
+					onChange={event => void apply({action: "renderer", value: event.target.value as Service.WindowsRenderer})}>
+					<MenuItem value="auto">{t("settings.rendererAuto")}</MenuItem>
+					<MenuItem value="d3d12">D3D12</MenuItem>
+					<MenuItem value="opengl">OpenGL</MenuItem>
+				</TextField>
+			</Stack>}
+			{Info.platform === "Windows" && settings.godotRenderingMethod && <Stack {...settingRow} sx={{py: 1, borderBottom: rowDivider}}>
+				<Box sx={{flex: "1 1 240px"}}>
+					<Typography id="godot-rendering-method-label">{t("settings.godotRenderingMethod")}</Typography>
+					<Typography variant="body2" color="text.secondary">{t("settings.godotRenderingHint", {method: actual ? methods[actual] : t("settings.godotNotInitialized")})}</Typography>
+				</Box>
+				<TextField select size="small" sx={compactSelectSx} disabled={busy} value={settings.godotRenderingMethod}
+					slotProps={{select: {labelId: "godot-rendering-method-label", renderValue: value => methods[value as Service.GodotRenderingMethod]}}}
+					onChange={event => void apply({action: "godotRenderingMethod", value: event.target.value as Service.GodotRenderingMethod})}>
+					{Object.entries(methods).map(([value, label]) => {
+						const needsGL = value === "gl_compatibility";
+						const unavailable = value !== "auto" && gl !== needsGL;
+						return <MenuItem key={value} value={value}>
+							{unavailable ? t("settings.requiresRenderer", {label, backend: needsGL ? "OpenGL" : "D3D12"}) : label}
+						</MenuItem>;
+					})}
+				</TextField>
+			</Stack>}
 			<FormControlLabel label={t("settings.alwaysOnTop")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.alwaysOnTop}
 				onChange={event => void apply({action: "alwaysOnTop", value: event.target.checked})} />} />
 			<FormControlLabel label={t("settings.fullScreen")} labelPlacement="start" sx={switchRowSx} control={<Switch disabled={busy} checked={settings.fullScreen}

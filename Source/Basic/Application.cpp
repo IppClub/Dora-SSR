@@ -9,6 +9,9 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Const/Header.h"
 
 #include "Basic/Application.h"
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+#include "Basic/WindowsRenderer.h"
+#endif
 #include "Basic/ProjectLink.h"
 #include "Basic/IDEInput.h"
 
@@ -86,7 +89,7 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif // BX_PLATFORM_OSX || BX_PLATFORM_ANDROID
 
 #define DORA_VERSION "1.10.4"_slice
-#define DORA_REVISION "1"_slice
+#define DORA_REVISION "2"_slice
 
 namespace {
 #if !BX_PLATFORM_EMSCRIPTEN
@@ -432,6 +435,28 @@ static void setAndroidAppWebView(const std::string& path, bool visible) {
 #endif // BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 
 NS_DORA_BEGIN
+
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND) && !defined(DORA_AS_LIB)
+bool WindowsRenderer::restart(Choice choice) {
+    std::wstring executable(32768, L'\0');
+    const DWORD length = GetModuleFileNameW(nullptr, executable.data(), static_cast<DWORD>(executable.size()));
+    if (!length || length >= executable.size()) return false;
+    executable.resize(length);
+    // Only replay the asset root and the chosen backend, never a project URL.
+    auto assets = std::filesystem::u8path(SharedContent.getAssetPath()) / ".";
+    std::wstring command = L"\"" + executable + L"\" --renderer-restart-parent=" + std::to_wstring(GetCurrentProcessId())
+        + L" --renderer " + (choice == Choice::OpenGL ? L"opengl" : L"d3d12") + L" --asset \"" + assets.wstring() + L"\"";
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION child{};
+    if (!CreateProcessW(executable.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &startup, &child)) return false;
+    CloseHandle(child.hThread);
+    CloseHandle(child.hProcess);
+    SharedApplication.setDevMode(false);
+    SharedApplication.shutdown();
+    return true;
+}
+#endif
 
 void notifyIDEInputFocus(bool ideFocused) {
 	SharedApplication.invokeInLogic([ideFocused]() {
@@ -905,6 +930,9 @@ int runCliApplication(int argc, char* argv[], int cliIndex) {
 	if (std::string_view(argv[cliIndex]) != "cli") {
 		std::cout << "Usage: Dora [--asset <path>] [cli <command> [options]]\n"
 		             "  Dora                      Start the desktop application\n"
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+		             "  Dora --renderer <auto|d3d12|opengl>  Select graphics for this launch\n"
+#endif
 		             "  Dora cli --help           List CLI commands\n"
 		             "  Dora cli <command> -h     Show command help\n"
 		             "  Dora cli agent preview --help  Show preview options\n";
@@ -975,14 +1003,35 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
 	// transient buffers are recycled by bgfx and do not grow across frames.
 	init.limits.transientVbSize = 16 << 20;
 	init.limits.transientIbSize = 4 << 20;
-#if BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID
+#ifdef DORA_MACOS_GL
+	init.type = bgfx::RendererType::OpenGL;
+#elif BX_PLATFORM_LINUX || BX_PLATFORM_ANDROID
 	if (data.context) {
 		init.type = bgfx::RendererType::OpenGLES;
 	}
 #endif
 #if BX_PLATFORM_WINDOWS
-    // The release flavour selects one host renderer and matching Godot bridge.
-#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+    using WindowsRenderer::Choice;
+    const auto* legacyGL = std::getenv("DORA_GODOT_WINDOWS_GL");
+    WindowsRenderer::startupPreference = WindowsRenderer::load(SharedContent.getAppPath());
+    const auto choice = WindowsRenderer::overrideChoice.value_or(
+        legacyGL && std::strcmp(legacyGL, "1") == 0 ? Choice::OpenGL : WindowsRenderer::startupPreference);
+    init.type = choice == Choice::OpenGL ? bgfx::RendererType::OpenGL : bgfx::RendererType::Direct3D12;
+    const auto requested = init.type;
+    // A partially installed package should still open with the surviving bridge.
+    if (const auto* base = SDL_GetBasePath(); base && !std::getenv("DORA_GODOT_LIBRARY")) {
+        std::error_code ec;
+        const auto root = std::filesystem::u8path(base);
+        const bool dx = std::filesystem::is_regular_file(root / "dora_godot.dll", ec);
+        const bool gl = std::filesystem::is_regular_file(root / "OpenGL" / "dora_godot.dll", ec);
+        if (dx != gl) {
+            const auto available = dx ? bgfx::RendererType::Direct3D12 : bgfx::RendererType::OpenGL;
+            if (available != init.type) LogInfo("[Renderer] Requested Godot DLL missing, using the available backend.");
+            init.type = available;
+        }
+    }
+#elif defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
     init.type=bgfx::RendererType::Direct3D12;
 #elif defined(DORA_GODOT_WINDOWS_GL_BACKEND)
     init.type=bgfx::RendererType::OpenGL;
@@ -1004,22 +1053,19 @@ bool BGFXDora::init(const bgfx::PlatformData& data) {
 	_initialized = bgfx::init(init);
 #if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
     bgfx::setD3D12StartupLogCallback(nullptr);
-    if (_initialized && bgfx::getRendererType() != bgfx::RendererType::Direct3D12) {
-        LogError(fmt::format("[D3D12] Initialization failed. Dora is using {}.",
-            bgfx::getRendererName(bgfx::getRendererType())));
-    } else if (!_initialized) {
-        LogError("[D3D12] Dora could not initialize a renderer.");
-    }
+    if (_initialized) {
+        const auto actual = bgfx::getRendererType();
+#if !defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+        const auto requested = init.type;
 #endif
-#if BX_PLATFORM_WINDOWS && defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && !defined(DORA_AS_LIB)
-    if (!_initialized) {
-        // This path cannot rely on ImGui or SelfUpdater: no renderer exists.
-        if (MessageBoxW(nullptr,
-                L"Dora SSR could not initialize Direct3D 12.\n\n"
-                L"Install the Windows x64 OpenGL compatibility version instead.\n"
-                L"Open the download page?", L"Dora SSR", MB_YESNO | MB_ICONERROR) == IDYES) {
-            SDL_OpenURL("https://github.com/IppClub/Dora-SSR/releases/latest");
-        }
+        LogInfo(fmt::format("[Renderer] requested={}, active={}, fallback={}",
+            bgfx::getRendererName(requested), bgfx::getRendererName(actual), actual != requested));
+    } else {
+        LogError("[Renderer] Failed to initialize a Windows renderer.");
+#ifndef DORA_AS_LIB
+        MessageBoxW(nullptr, L"Dora SSR could not initialize graphics. Please check your GPU driver.",
+            L"Dora SSR", MB_OK | MB_ICONERROR);
+#endif
     }
 #endif
 #if BX_PLATFORM_IOS
@@ -1383,6 +1429,19 @@ int Application::run(MainFunc mainFunc) {
 	Uint64 windowFlags = SDL_WINDOW_HIGH_PIXEL_DENSITY | SDL_WINDOW_INPUT_FOCUS | SDL_WINDOW_RESIZABLE;
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	windowFlags |= SDL_WINDOW_HIDDEN;
+#ifdef DORA_MACOS_GL
+	if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+		Error("SDL failed to initialize video! {}", SDL_GetError());
+		return 1;
+	}
+	windowFlags |= SDL_WINDOW_OPENGL;
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
+	SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24);
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER, 1);
+#endif
 #if BX_PLATFORM_LINUX
 	// SDL_CreateWindow initializes video lazily, but KMSDRM GL attributes
 	// must be set before that window (and its EGL surface) is created.
@@ -1493,10 +1552,10 @@ int Application::run(MainFunc mainFunc) {
 	}
 #endif // BX_PLATFORM
 
-#if BX_PLATFORM_ANDROID
+#if BX_PLATFORM_ANDROID || defined(DORA_MACOS_GL)
 	_sdlGLContext = SDL_GL_CreateContext(_sdlWindow);
 	if (!_sdlGLContext) {
-		Error("SDL failed to create Android GLES context! {}", SDL_GetError());
+		Error("SDL failed to create GL context! {}", SDL_GetError());
 		SDL_DestroyWindow(_sdlWindow);
 		SDL_Quit();
 		return 1;
@@ -2924,6 +2983,25 @@ extern "C" int dora_libgodot_metal_probe_finish();
 #ifndef DORA_AS_LIB
 namespace {
 int runGuiApplication(int argc, char* argv[]) {
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
+    // The old editor still owns the GUI lock when it creates this process.
+    constexpr std::string_view prefix = "--renderer-restart-parent=";
+    if (argc > 1 && std::string_view(argv[1]).substr(0, prefix.size()) == prefix) {
+        char* end = nullptr;
+        const DWORD pid = std::strtoul(argv[1] + prefix.size(), &end, 10);
+        if (!pid || *end || pid == GetCurrentProcessId()) return 1;
+        if (HANDLE parent = OpenProcess(SYNCHRONIZE, FALSE, pid)) {
+            const DWORD result = WaitForSingleObject(parent, 30000);
+            CloseHandle(parent);
+            if (result != WAIT_OBJECT_0) return 1;
+        }
+    }
+    if (!Dora::WindowsRenderer::parseArguments(argc, argv)) {
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Dora SSR",
+            "Expected --renderer auto, d3d12 or opengl.", nullptr);
+        return 1;
+    }
+#endif
 #if defined(__GLIBC__) && !defined(DORA_AS_LIB)
 	// Large temporary IDE buffers can raise glibc's adaptive mmap threshold,
 	// leaving megabytes in each request thread's arena. Keep those allocations

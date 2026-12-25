@@ -24,7 +24,7 @@ import TabItem from '@theme/TabItem';
 </TabItem>
 <TabItem value="windows" label="Windows">
 
-1. 从发布页下载 Windows **x64** 软件包。不带 `-opengl` 的包使用 **Direct3D 12（D3D12）**；如果显卡或驱动无法运行 D3D12 版，可选择带 `-opengl` 的版本。
+1. 从发布页下载 Windows **x64** 软件包。双后端包内含 D3D12 和 OpenGL。自动模式优先尝试 D3D12，初始化失败时回退到 OpenGL。可在内置 IDE 的窗口设置中选择图形后端，重启后生效。单次启动可用 `Dora.exe --renderer opengl`、`--renderer d3d12` 或 `--renderer auto`。
 
 	<Dropdown
 		label="下载软件"
@@ -35,8 +35,8 @@ import TabItem from '@theme/TabItem';
 	]}/>
 
 2. 选择一种安装方式：
-   - **MSI 安装版**（`windows-x64.msi` 或 `windows-x64-opengl.msi`）：运行安装程序，再从开始菜单启动 **Dora SSR**。默认安装目录为 `%LOCALAPPDATA%\Programs\Dora SSR`。
-   - **ZIP 便携版**（`windows-x64.zip` 或 `windows-x64-opengl.zip`）：将整个压缩包解压到可写目录，再运行 `Dora.exe`。请将随包 DLL 和资源目录保留在可执行文件旁。
+   - **MSI 安装版**（`windows-x64.msi`）：运行安装程序，再从开始菜单启动 **Dora SSR**。默认安装目录为 `%LOCALAPPDATA%\Programs\Dora SSR`。
+   - **ZIP 便携版**（`windows-x64.zip`）：将整个压缩包解压到可写目录，再运行 `Dora.exe`。请将随包 DLL 和资源目录保留在可执行文件旁。
 3. Dora SSR 会自动打开内置 Web IDE，可直接在应用窗口中新建和编辑项目。
 4. 开始游戏开发。
 

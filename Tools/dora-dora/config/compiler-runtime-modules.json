@@ -152,6 +152,7 @@
     "dora.read_compiler_files",
     "dora.remix_voice",
     "dora.trim_compiler_cache",
+    "dora.windows_renderer",
     "emit",
     "error",
     "getmetatable",

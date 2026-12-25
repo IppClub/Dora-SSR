@@ -65,6 +65,8 @@ public:
 	static bool requiresRuntimeShutdown() noexcept;
 	// GPU/backend capability only; does not load or validate the runtime library.
 	static std::string getUnsupportedReason();
+	static String getRenderingMethod();
+	static void setRenderingMethod(String method);
 	// In-process Godot compiler, completed on the Dora logic thread. JSON uses
 	// the Web IDE check response schema; false reports a host/capability error.
 	static void checkCodeAsync(String project, String file, String content, const std::function<void(bool, std::string)>& callback);
@@ -92,6 +94,7 @@ private:
 	uint32_t _capturedButtons = 0;
 
 	std::string _project, _scene, _lastError;
+	const char* _requestedMethod;
 	int _pixelWidth, _pixelHeight, _buffers;
 	bool _running = false, _paused = false, _closingRuntime = false;
 	std::shared_ptr<bool> _projectStartCancelled;
@@ -108,7 +111,8 @@ private:
 class GodotSession {
 public:
 	explicit GodotSession(GodotNode* node)
-		: _node(node)
+		: _requestedMethod(node->_requestedMethod)
+		, _node(node)
 		, _unload(node->_unload) { }
 	virtual ~GodotSession() = default;
 	virtual bool start(const std::string& project, const std::string& scene, int width, int height, int buffers) = 0;
@@ -123,6 +127,7 @@ public:
 	void imeDetached() noexcept { _imeAttached = false; }
 
 protected:
+	const char* _requestedMethod;
 	void completeClose(bool success, std::string error = {});
 	bool shutdownIfRequested(const std::string& message);
 	GodotNode* node() const { return _node.get(); }

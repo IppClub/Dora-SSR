@@ -416,7 +416,7 @@ App.Run(() =>
 
 ### Windows
 
-Download a Windows **x64** package from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest). Packages without `-opengl` use **D3D12**; choose the **OpenGL** version if your graphics hardware or driver cannot run the D3D12 version.
+Download a Windows **x64** package from the [release page](https://github.com/IppClub/Dora-SSR/releases/latest). Dual-backend packages include D3D12 and OpenGL. Automatic mode tries D3D12 first and falls back to OpenGL if initialization fails. Choose a graphics backend in the embedded IDE window settings and restart Dora. For one launch, use `Dora.exe --renderer opengl`, `--renderer d3d12`, or `--renderer auto`.
 
 - **MSI**: run the installer, then launch **Dora SSR** from the Start menu (automatically registers `dora-ssr://` links).
 - **ZIP**: extract the entire archive into a writable folder, then run `Dora.exe`, keeping the bundled DLLs and resources together.

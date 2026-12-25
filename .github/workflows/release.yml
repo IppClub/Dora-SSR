@@ -11,10 +11,10 @@ on:
         default: true
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release-${{ github.event_name == 'push' && github.ref || github.run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -90,7 +90,11 @@ jobs:
 
   macos:
     if: github.event_name != 'workflow_dispatch' || !inputs.windows_only
-    name: Build macOS release
+    name: Build macOS ${{ matrix.arch }} release
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [arm64, x86_64]
     needs: web-assets
     runs-on: macos-26
     steps:
@@ -120,26 +124,21 @@ jobs:
         run: |
           cp Tools/dora-wa/wa.mod Assets/dora-wa
           cp -r Tools/dora-wa/vendor Assets/dora-wa
-          xmake app-package --platform=macosx --mode=release
-          cp build/package/macosx/arm64/release/dora-ssr-macos-arm64.zip "$GITHUB_WORKSPACE/dora-ssr-${{ needs.web-assets.outputs.version }}-macos-arm64.zip"
+          xmake app-package --platform=macosx --arch=${{ matrix.arch }} --mode=release
+          cp build/package/macosx/${{ matrix.arch }}/release/dora-ssr-macos-${{ matrix.arch }}.zip "$GITHUB_WORKSPACE/dora-ssr-${{ needs.web-assets.outputs.version }}-macos-${{ matrix.arch }}.zip"
 
       - name: Upload macOS package
         uses: actions/upload-artifact@v4
         with:
-          name: release-macos
-          path: dora-ssr-${{ needs.web-assets.outputs.version }}-macos-arm64.zip
+          name: release-macos-${{ matrix.arch }}
+          path: dora-ssr-${{ needs.web-assets.outputs.version }}-macos-${{ matrix.arch }}.zip
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
 
   windows:
-    name: Build Windows release (${{ matrix.backend }})
+    name: Build Windows release (D3D12 + OpenGL)
     needs: web-assets
-    strategy:
-      fail-fast: false
-      max-parallel: 2
-      matrix:
-        backend: [d3d12, wgl]
     runs-on: windows-2025-vs2026
     steps:
       - uses: actions/checkout@v4
@@ -194,15 +193,24 @@ jobs:
           JOBS: '4'
         run: |
           Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
-          xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=${{ matrix.backend }} --format=both
+          xmake app-package --platform=windows --arch=x64 --mode=release --windows-backend=dual --format=both
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Legacy clients require both asset names, including when running on
+      # other platforms. Keep aliases until those clients have migrated.
+      - name: Create legacy Windows updater aliases
+        shell: pwsh
+        run: |
+          foreach ($ext in 'zip', 'msi') {
+            $stem = "build/package/windows/x64/release/dual/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64"
+            Copy-Item "$stem.$ext" "$stem-opengl.$ext"
+          }
       - name: Upload Windows packages
         uses: actions/upload-artifact@v4
         with:
-          name: release-windows-${{ matrix.backend }}
+          name: release-windows-dual
           path: |
-            build/package/windows/x64/release/${{ matrix.backend }}/*.zip
-            build/package/windows/x64/release/${{ matrix.backend }}/*.msi
+            build/package/windows/x64/release/dual/*.zip
+            build/package/windows/x64/release/dual/*.msi
           compression-level: 0
           if-no-files-found: error
           retention-days: 3
@@ -210,7 +218,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: windows-release-failure-${{ matrix.backend }}
+          name: windows-release-failure-dual
           path: |
             build/godot-component/windows/**/build.log
             build/package/windows/**/installer/*.wxs
@@ -381,9 +389,15 @@ jobs:
   publish:
     name: Publish GitHub release
     needs: [web-assets, macos, windows, android, linux]
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && github.ref_type == 'tag' && success()
+    permissions:
+      contents: write
     runs-on: ubuntu-22.04
     steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts
+          persist-credentials: false
       - name: Download release packages
         uses: actions/download-artifact@v5
         with:
@@ -395,6 +409,7 @@ jobs:
         run: |
           test -s release-assets/web-ide-files.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-macos-arm64.zip
+          test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-macos-x86_64.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64-opengl.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64.msi
@@ -402,6 +417,10 @@ jobs:
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-android.zip
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-linux-x86_64.AppImage
           test -s release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-linux-aarch64.AppImage
+          for ext in zip msi; do
+            stem=release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-windows-x64
+            cmp "$stem.$ext" "$stem-opengl.$ext"
+          done
           (cd release-assets && sha256sum -- *.zip *.msi *.AppImage) > release-assets/SHA256SUMS
           cat release-assets/SHA256SUMS
 
@@ -430,13 +449,9 @@ jobs:
       - name: Update Homebrew cask
         env:
           DORA_VERSION: ${{ needs.web-assets.outputs.version }}
-          HOMEBREW_PACKAGE: release-assets/dora-ssr-${{ needs.web-assets.outputs.version }}-macos-arm64.zip
         run: |
           set -euo pipefail
-          version="${DORA_VERSION#v}"
-          sha256="$(sha256sum "$HOMEBREW_PACKAGE" | awk '{print $1}')"
-          cask="homebrew-tap/Casks/dora-ssr.rb"
-          DORA_VERSION="$version" DORA_SHA256="$sha256" ruby -0pi -e 'version = ENV.fetch("DORA_VERSION"); sha256 = ENV.fetch("DORA_SHA256"); gsub(/version "[^"]+"/, "version \"#{version}\""); gsub(/sha256 "[a-fA-F0-9]+"/, "sha256 \"#{sha256}\"")' "$cask"
+          ruby .github/scripts/update-macos-cask.rb release-assets homebrew-tap/Casks/dora-ssr.rb
           if git -C homebrew-tap diff --quiet -- Casks/dora-ssr.rb; then
             exit 0
           fi

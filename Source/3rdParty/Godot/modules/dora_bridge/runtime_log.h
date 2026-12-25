@@ -11,6 +11,14 @@ inline std::mutex mutex;
 inline std::deque<std::pair<uint32_t, std::string>> records;
 inline uint64_t dropped = 0;
 inline bool enabled = false;
+inline bool report_renderer = false;
+inline std::string renderer_status;
+// Keep the most recent state separate from the bounded diagnostics queue.
+// Metadata operations can start the renderer even when logs are suppressed.
+inline void renderer(std::string status) {
+    std::lock_guard<std::mutex> lock(mutex);
+    if (report_renderer) renderer_status = std::move(status);
+}
 inline void append(uint32_t level, std::string text) {
     if (DoraGodotDiagnostics::metadata_query) return;
     if (text.size() > 8192) {
@@ -45,6 +53,8 @@ inline void set_enabled(int value) {
     {
         std::lock_guard<std::mutex> lock(mutex);
         enabled = value != 0;
+        report_renderer = value == DORA_GODOT_LOG_WITH_RENDERER;
+        renderer_status.clear();
         records.clear(); dropped = 0;
     }
     if (value) { add_error_handler(&error_handler); add_print_handler(&print_handler); }
@@ -53,7 +63,11 @@ inline const char *pop(uint32_t *level) {
     if (!level) return nullptr;
     thread_local std::string snapshot;
     std::lock_guard<std::mutex> lock(mutex);
-    if (!records.empty()) {
+    if (!renderer_status.empty()) {
+        *level = DORA_GODOT_LOG_RENDERER;
+        snapshot = std::move(renderer_status);
+        renderer_status.clear();
+    } else if (!records.empty()) {
         *level = records.front().first;
         snapshot = std::move(records.front().second);
         records.pop_front();

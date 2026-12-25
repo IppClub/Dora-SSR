@@ -5,6 +5,8 @@ export register = (AgentStorage) ->
 	invalidArguments = success: false, message: "invalid arguments"
 
 	do
+		renderer = App.platform == "Windows" and package and package.loaded["dora.windows_renderer"]
+		renderer = nil if renderer and not renderer!
 		isDesktop = App.platform in ["Windows", "macOS", "Linux"]
 		isEmbeddedDesktop = (body) -> isDesktop and body.embedded == true
 		windowPresets = {
@@ -25,7 +27,25 @@ export register = (AgentStorage) ->
 					if isEmbeddedDesktop body
 						:width, :height = App.visualSize
 						result.window = {:width, :height, fullScreen: App.fullScreen, alwaysOnTop: App.alwaysOnTop}
+						if renderer
+							import "Script.Dev.Entry"
+							config = Entry.getConfig!
+							_, result.window.activeRenderer, result.window.activeGodotRenderingMethod = renderer!
+							result.window.renderer = config.windowsRenderer
+							result.window.godotRenderingMethod = config.godotRenderingMethod
 					return result
+				when "renderer", "godotRenderingMethod"
+					return success: false, code: "UNSUPPORTED_PLATFORM" unless renderer and isEmbeddedDesktop body
+					import "Script.Dev.Entry"
+					config = Entry.getConfig!
+					if body.action == "renderer"
+						return invalidArguments unless body.value in ["auto", "d3d12", "opengl"]
+						config.windowsRenderer = body.value
+					else
+						return invalidArguments unless body.value in ["auto", "forward_plus", "mobile", "gl_compatibility"]
+						config.godotRenderingMethod = body.value
+						GodotNode.renderingMethod = body.value
+					return success: true
 				when "locale"
 					return invalidArguments unless body.value in ["en", "zh-Hans"]
 					App.locale = body.value

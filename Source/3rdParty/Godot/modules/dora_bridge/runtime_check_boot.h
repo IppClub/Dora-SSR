@@ -8,7 +8,7 @@
 #include <fstream>
 namespace DoraGodotServiceBoot {
 template <class Runtime>
-inline bool boot(Runtime &runtime, GDExtensionInitializationFunction extension_init, const char *display, const char *driver, const char *method) {
+inline bool boot(Runtime &runtime, const DoraGodotConfig *config, GDExtensionInitializationFunction extension_init, const char *display, const char *driver, const char *method) {
 	std::error_code error;
 	const auto previous = std::filesystem::current_path(error);
 	if (error) {
@@ -52,6 +52,7 @@ inline bool boot(Runtime &runtime, GDExtensionInitializationFunction extension_i
 	// Renderer caches belong to the process, never the disposable bootstrap or
 	// a user project. Set this before setup2 initializes rendering services.
 	if (created) {
+		DoraGodotRenderer::select_for_service(config);
 		String backend = String::utf8(driver);
 		if (backend.begins_with("opengl")) {
 #ifdef WINDOWS_ENABLED
@@ -77,6 +78,9 @@ inline bool boot(Runtime &runtime, GDExtensionInitializationFunction extension_i
 		}
 		return false;
 	}
+	// Only report after setup2 succeeded. The disposable project is unloaded,
+	// but its rendering servers survive checks, imports and game switches.
+	DoraGodotLog::renderer(OS::get_singleton()->get_current_rendering_method().utf8().get_data());
 	DoraGodotProject::unload(runtime.instance);
 	return true;
 }

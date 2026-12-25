@@ -1,29 +1,13 @@
 name: Web
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/Godot/web/**'
-      - 'Tools/tolua\+\+/**'
-      - '.github/workflows/web.yml'
-  pull_request:
-    branches: [ main ]
-    paths:
-      - 'Projects/Web/**'
-      - 'xmake.lua'
-      - 'Projects/xmake/**'
-      - 'Source/**'
-      - 'Tools/Godot/**'
-      - 'Tools/Godot/web/**'
-      - 'Tools/tolua\+\+/**'
-      - '.github/workflows/web.yml'
   workflow_dispatch:
+  workflow_call:
+
+# Only supersede a build when the new revision also selects this target.
+concurrency:
+  group: web-${{ github.event_name }}-${{ ((github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request') && github.ref || github.run_id }}
+  cancel-in-progress: ${{ (github.event_name == 'push' && github.ref_type == 'branch') || github.event_name == 'pull_request' }}
 
 jobs:
   build-web:
@@ -31,6 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         os: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && fromJSON('["ubuntu-latest","macos-26"]') || fromJSON('["ubuntu-latest"]') }}
+    # Pair Apple jobs by revision before requesting a hosted runner (see .github/CI.md).
+    concurrency:
+      group: ${{ matrix.os == 'macos-26' && 'apple-mobile' || 'web-linux' }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
+      cancel-in-progress: false
     runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repo

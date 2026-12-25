@@ -7,6 +7,10 @@ extern "C" {
 #define DORA_GODOT_LOG_ABI_VERSION 1u
 #define DORA_GODOT_LOG_WARNING 1u
 #define DORA_GODOT_LOG_ERROR 2u
+// Opt in via set_enabled(2). Older hosts continue to receive only logs.
+// Renderer payload: actual method, then optionally a newline and the game's request.
+#define DORA_GODOT_LOG_RENDERER 3u
+#define DORA_GODOT_LOG_WITH_RENDERER 2
 typedef struct DoraGodotLogAPI {
     uint32_t size, abi_version;
     // Owner thread only. Enable before boot, disable after shutdown.

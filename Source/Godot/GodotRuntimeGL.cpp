@@ -1,12 +1,13 @@
-// Native GL backend: Linux/Android EGL / Windows WGL. The module owns a shared context.
+// Native GL backend: macOS CGL / Linux/Android EGL / Windows WGL. The module owns a shared context.
 #include "Const/Header.h"
 #include "Godot/GodotNode.h"
+#include "Godot/GodotRuntime.h"
 #include "Godot/GodotRuntimeServices.h"
 #include "Godot/GodotRuntimeLog.h"
 #include "Godot/GodotAudio.h"
 #include "Godot/GodotBridgeOutput.h"
 #include "Godot/GodotBridgeIME.h"
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
 #include "Godot/GodotBridgeProject.h"
 #endif
 #include "Godot/GodotFrameRing.h"
@@ -20,6 +21,10 @@
 #include "Other/utf8.h"
 #include <windows.h>
 #include <GL/gl.h>
+#elif BX_PLATFORM_OSX
+#define GL_SILENCE_DEPRECATION
+#include <OpenGL/gl3.h>
+#include <dlfcn.h>
 #else
 #include <GLES3/gl3.h>
 #if !BX_PLATFORM_EMSCRIPTEN
@@ -44,13 +49,13 @@ DoraGodotAudioAPI audioAPI{};
 DoraGodotOutputAPI outputAPI{};
 DoraGodotIMEAPI imeAPI{};
 DoraGodotGLTargetsAPI targetsAPI{};
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
 DoraGodotProjectAPI projectAPI{};
 #endif
 void *library=nullptr,*activeHandle=nullptr;
 std::atomic<bool> clientReserved{false};
 std::string loaderError;
-GodotRuntimeLog runtimeLog;
+GodotRuntimeLog runtimeLog{showGodotRendererNotice};
 void encodeFrame(bgfx::RendererType::Enum,uint32_t,void *,bool,void *);
 void shutdownInterop(bgfx::RendererType::Enum,void *);
 bool loadAPI() {
@@ -70,7 +75,12 @@ bool loadAPI() {
         if (!copied || copied>=length) { loaderError="cannot read DORA_GODOT_LIBRARY consistently"; return false; }
         nativePath.resize(copied);
     } else if (GetLastError()==ERROR_ENVVAR_NOT_FOUND) {
-        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath("dora_godot.dll"));
+#if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND)
+        constexpr auto filename = "OpenGL/dora_godot.dll";
+#else
+        constexpr auto filename = "dora_godot.dll";
+#endif
+        const auto utf16=CodeCvt::utf8to16(GodotRuntimeServices::defaultLibraryPath(filename));
         nativePath.assign(utf16.begin(),utf16.end());
     } else { loaderError="DORA_GODOT_LIBRARY is empty or unreadable"; return false; }
     auto module=LoadLibraryW(nativePath.c_str());
@@ -90,6 +100,8 @@ bool loadAPI() {
     const char *configured=std::getenv("DORA_GODOT_LIBRARY");
 #if BX_PLATFORM_ANDROID
     std::string path=configured?configured:"libgodot_android.so";
+#elif BX_PLATFORM_OSX
+    std::string path=configured?configured:GodotRuntimeServices::defaultLibraryPath("libdora_godot.dylib");
 #else
     std::string path=configured?configured:GodotRuntimeServices::defaultLibraryPath("libdora_godot.so");
 #endif
@@ -166,7 +178,7 @@ bool loadAPI() {
         loaderError="incompatible or unconfigured Dora/Godot Android platform bridge";return false;
     }
 #endif
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
     projectAPI={};
 #if BX_PLATFORM_WINDOWS
     auto getProject=reinterpret_cast<DoraGodotGetProjectAPI>(GetProcAddress(module,"dora_godot_get_project_api"));
@@ -236,14 +248,15 @@ class GLSession final : public GodotSession,public std::enable_shared_from_this<
         const std::vector<bgfx::TextureHandle> &handles) {
         auto self=shared_from_this();
         if (self->_closing) return;
-        DoraGodotConfig config{sizeof(config),
+        DoraGodotRendererConfig options{{sizeof(options),
 #if BX_PLATFORM_EMSCRIPTEN
             DORA_GODOT_WEBGL2,
 #else
             DORA_GODOT_OPENGL,
 #endif
             (uint32_t)width,(uint32_t)height,(uint32_t)buffers,
-            project.c_str(),scene.c_str(),bgfx::getInternalData()->context};
+            project.c_str(),scene.c_str(),bgfx::getInternalData()->context}, _requestedMethod};
+        auto& config = options.base;
         runtimeLog.beginProject();
         self->_handle=api.open(&config);
         if (!self->_handle) { self->fail(api.last_error(nullptr)); return; }
@@ -447,7 +460,7 @@ public:
             activeSession.reset();
         }
         _handle=nullptr; clientReserved=false;
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
         const bool unloaded=!api.open || (projectAPI.get_state && projectAPI.get_state()==DORA_GODOT_PROJECT_UNLOADED);
         std::string reason;
         if (!unloaded) {
@@ -522,7 +535,7 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
         api.shutdown();
         runtimeLog.disconnect(); api={}; glAPI={};
         activeSession.reset(); audioAPI={}; targetsAPI={}; outputAPI={}; imeAPI={};
-#if BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
+#if BX_PLATFORM_OSX || BX_PLATFORM_LINUX || BX_PLATFORM_WINDOWS || BX_PLATFORM_ANDROID || BX_PLATFORM_EMSCRIPTEN
         projectAPI={};
 #endif
     }
@@ -531,9 +544,11 @@ void shutdownInterop(bgfx::RendererType::Enum,void *) {
 }
 std::shared_ptr<GodotSession> createGodotGLSession(GodotNode *node) { return std::make_shared<GLSession>(node); }
 bool isGodotGLClientReserved() { return clientReserved.load(); }
-std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content) {
+std::pair<bool,std::string> callGodotGLService(int operation,const std::string &project,const std::string &file,const std::string &content,const char* method) {
     if(!loadAPI()) return {false,loaderError};
-    DoraGodotConfig config{sizeof(config),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context};
+    DoraGodotRendererConfig options{{sizeof(options),DORA_GODOT_OPENGL,1,1,2,project.c_str(),"",bgfx::getInternalData()->context}, method};
+    DEFER(runtimeLog.pump());
+    auto& config = options.base;
 #if BX_PLATFORM_EMSCRIPTEN
     return callGodotWebService(config,file,content,operation);
 #else
@@ -548,4 +563,10 @@ std::pair<bool,std::string> callGodotGLService(int operation,const std::string &
 #endif
 }
 void shutdownGodotGLRuntime() { /* Native GL teardown runs before the host context is destroyed. */ }
+
+const GodotRuntime& godotGLRuntime() {
+    static const GodotRuntime runtime{createGodotGLSession, isGodotGLClientReserved,
+        callGodotGLService, shutdownGodotGLRuntime};
+    return runtime;
+}
 NS_DORA_END
