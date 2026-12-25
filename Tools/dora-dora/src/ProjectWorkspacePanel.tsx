@@ -115,6 +115,7 @@ export default function ProjectWorkspacePanel(props: ProjectWorkspacePanelProps)
 	};
 	const workspaceTabs: Array<{ value: WorkspaceView; label: string }> = [
 		...(hasAgent ? [{ value: "agent" as const, label: t("agent.workspaceAgent") }] : []),
+		{ value: "upload", label: t("agent.workspaceFiles") },
 		{ value: "git", label: "Git" },
 	];
 

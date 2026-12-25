@@ -3730,6 +3730,26 @@ export default function PersistentDrawerLeft() {
 				setOpenNewFile(data);
 				break;
 			}
+			case "Upload": {
+				const rootNode = treeData.at(0);
+				if (rootNode === undefined) break;
+				let { key, title } = data;
+				if (!data.dir) {
+					key = path.dirname(key);
+					title = path.basename(key);
+					if (path.relative(key, rootNode.key) === "") {
+						title = "Assets";
+					}
+				}
+				const file = files.find(f => path.relative(f.key, key) === "");
+				if (file !== undefined) {
+					const index = files.indexOf(file);
+					switchTab(index, file);
+					break;
+				}
+				openFileInTab(key, title, true, undefined, false);
+				break;
+			}
 			case "Dora": {
 				void openAgentSessionTab(data.key, data.dir);
 				break;

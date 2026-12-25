@@ -33,6 +33,7 @@ import {
 	AiOutlineEdit,
 	AiOutlineSetting,
 	AiFillFileZip,
+	AiOutlineUpload,
 	AiOutlineComment,
 } from 'react-icons/ai';
 import { RiListIndefinite } from "react-icons/ri";
@@ -215,7 +216,7 @@ const fileIcon = (props: TreeNodeProps) => {
 	return <AiOutlineFile />;
 };
 
-export type TreeMenuEvent = "New" | "Rename" | "Delete" | "Export" | "Cancel" | "Unzip" | "Pack Atlas" | "View Compiled" | "Copy Path" | "Build" | "Declaration" | "Update Dora" | "Dora";
+export type TreeMenuEvent = "New" | "Rename" | "Delete" | "Upload" | "Export" | "Cancel" | "Unzip" | "Pack Atlas" | "View Compiled" | "Copy Path" | "Build" | "Declaration" | "Update Dora" | "Dora";
 
 export interface FileTreeProps {
 	selectedKeys: string[];
@@ -710,6 +711,7 @@ export default memo(function FileTree(props: FileTreeProps) {
 	const enableNew = (isRoot || !isBuiltin) || Info.engineDev;
 	const enableDelete = (!isRoot && !isBuiltin) || Info.engineDev;
 	const enableRename = (!isRoot && !isBuiltin) || Info.engineDev;
+	const enableUpload = isRoot || !isBuiltin;
 	const enableExport = isRoot || !isBuiltin;
 	const enableCopyPath = (!isRoot || isBuiltin) || Info.engineDev;
 	const enableUnzip = !isRoot && !isBuiltin;
@@ -805,6 +807,14 @@ export default memo(function FileTree(props: FileTreeProps) {
 							<AiOutlineEdit />
 						</ListItemIcon>
 						<ListItemText primary={t("menu.rename")} />
+					</StyledMenuItem> : null
+				}
+				{enableUpload ?
+					<StyledMenuItem onClick={() => handleClose("Upload", anchorItem?.data)}>
+						<ListItemIcon>
+							<AiOutlineUpload />
+						</ListItemIcon>
+						<ListItemText primary={t("menu.upload")} />
 					</StyledMenuItem> : null
 				}
 				{enableExport ?

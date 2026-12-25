@@ -15,10 +15,10 @@ local AgentUtils = require("Agent.Utils") -- 2
 local AgentConfig = require("Agent.Config.Defaults") -- 4
 --- Frontend lifecycle stays on the step; the model receives only the build outcome.
 function ____exports.projectBuildResultForModel(result, execution) -- 673
-	if execution ~= nil and execution.status ~= "DONE" or result.failureKind == "tool" or type(result.code) == "string" then -- 673
-		return {message = "Build tool call failed: " .. (type(result.message) == "string" and result.message or "unknown failure")} -- 675
-	end -- 675
-	return result -- 677
+	if (execution and execution.status) == "STOPPED" or result.failureKind == "tool" or type(result.code) == "string" then -- 673
+		return {message = "Build tool call failed: " .. (type(result.message) == "string" and result.message or "unknown failure")} -- 676
+	end -- 676
+	return result -- 678
 end -- 673
 local function isRecord(value) -- 7
 	return type(value) == "table" -- 8
