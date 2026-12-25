@@ -9,6 +9,7 @@ import DialogActions from '@mui/material/DialogActions';
 import DialogContent from '@mui/material/DialogContent';
 import DialogContentText from '@mui/material/DialogContentText';
 import DialogTitle from '@mui/material/DialogTitle';
+import Fade from '@mui/material/Fade';
 import IconButton from '@mui/material/IconButton';
 import Stack from '@mui/material/Stack';
 import Tooltip from '@mui/material/Tooltip';
@@ -1663,6 +1664,37 @@ export default function AgentPanel(props: AgentPanelProps) {
 					</Stack>
 				</Box>
 			</MacScrollbar>
+			<Box sx={{ position: "relative", height: 0, flexShrink: 0 }}>
+				<Fade in={!isFollowingOutput} timeout={150} unmountOnExit>
+					<Tooltip title={t("agent.scrollToBottom")}>
+						<IconButton
+							onClick={() => resumeFollowingOutput("smooth")}
+							sx={{
+								position: "absolute",
+								left: "50%",
+								transform: "translateX(-50%)",
+								// Include the composer's top padding in the 12px gap.
+								bottom: pendingQuestionnaire ? 12 : compact ? 8 : 4,
+								width: compact ? 40 : 32,
+								height: compact ? 40 : 32,
+								p: 0,
+								zIndex: 2,
+								pointerEvents: isFollowingOutput ? "none" : "auto",
+								backgroundColor: "rgba(255,255,255,0.08)",
+								backdropFilter: "blur(10px)",
+								color: "rgba(255,255,255,0.72)",
+								border: `0.5px solid ${Color.Line}`,
+								"&:hover": {
+									backgroundColor: "rgba(255,255,255,0.14)",
+									color: Color.TextPrimary,
+								},
+							}}
+						>
+							<BsArrowDown size={18} />
+						</IconButton>
+					</Tooltip>
+				</Fade>
+			</Box>
 			{pendingQuestionnaire ? (
 				<AgentQuestionnaire
 					questionnaire={pendingQuestionnaire}
@@ -1731,31 +1763,6 @@ export default function AgentPanel(props: AgentPanelProps) {
 					</Button>
 				</DialogActions>
 			</Dialog>
-			{!isFollowingOutput ? (
-				<Tooltip title={t("agent.scrollToBottom")}>
-					<IconButton
-						onClick={() => resumeFollowingOutput("smooth")}
-						sx={{
-							position: "absolute",
-							right: compact ? 12 : 24,
-							bottom: compact ? 104 : 168,
-							width: compact ? 40 : undefined,
-							height: compact ? 40 : undefined,
-							zIndex: 2,
-							backgroundColor: "rgba(255,255,255,0.08)",
-							backdropFilter: "blur(10px)",
-							color: "rgba(255,255,255,0.72)",
-							border: `0.5px solid ${Color.Line}`,
-							"&:hover": {
-								backgroundColor: "rgba(255,255,255,0.14)",
-								color: Color.TextPrimary,
-							},
-						}}
-					>
-						<BsArrowDown size={18} />
-					</IconButton>
-				</Tooltip>
-			) : null}
 		</Box>
         </AgentAttachmentProjectContext.Provider>
 	);
