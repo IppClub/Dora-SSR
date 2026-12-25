@@ -1665,7 +1665,7 @@ export async function callLLMStreamAggregated(
 	optionState: "raw" | "resolved" = "raw"
 ): Promise<
 	| { success: true; response: LLMResponseData; tokenUsage?: LLMTokenUsage }
-	| { success: false; message: string; raw?: string; response?: LLMResponseData; tokenUsage?: LLMTokenUsage }
+	| { success: false; message: string; raw?: string; response?: LLMResponseData; tokenUsage?: LLMTokenUsage; streamInterrupted?: boolean }
 > {
 	const stopToken = stopTokenOrConfig && "stopped" in stopTokenOrConfig ? stopTokenOrConfig : undefined;
 	const config = stopTokenOrConfig && "url" in stopTokenOrConfig
@@ -1821,6 +1821,7 @@ export async function callLLMStreamAggregated(
 				success: false,
 				message,
 				raw: rawStreamPreview,
+				streamInterrupted: !providerError && choiceJSONChunkCount > 0,
 				response,
 				tokenUsage,
 			};

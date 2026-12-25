@@ -45,7 +45,7 @@ export type DecisionPlainTextCompletion = {
 	reasoningContent?: string;
 };
 export type DecisionResult = DecisionSuccess | DecisionBatchSuccess | DecisionLoopContinue | DecisionPlainTextCompletion | DecisionFailure;
-export type DecisionFailure = { success: false; message: string; raw?: string; requestFailed?: boolean };
+export type DecisionFailure = { success: false; message: string; raw?: string; requestFailed?: boolean; streamInterrupted?: boolean };
 
 export function isDecisionBatchSuccess(result: DecisionSuccess | DecisionBatchSuccess): result is DecisionBatchSuccess {
 	return (result as DecisionBatchSuccess).kind === "batch";
