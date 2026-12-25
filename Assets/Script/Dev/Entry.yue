@@ -1133,6 +1133,9 @@ extraOperations = (->
 	local Selectable, Separator, SeparatorText = ImGui.Selectable, ImGui.Separator, ImGui.SeparatorText
 	local SetNextWindowPosCenter, SetNextWindowSize, Text = ImGui.SetNextWindowPosCenter, ImGui.SetNextWindowSize, ImGui.Text
 	local TextColored, TextWrapped, TreeNode = ImGui.TextColored, ImGui.TextWrapped, ImGui.TreeNode
+	androidRenderer = App.platform == "Android" and package.loaded["dora.android_renderer"]
+	androidValues = ["auto", "gles", "vulkan"]
+	androidSaveFailed = false
 	backendValues = ["auto", "d3d12", "opengl"]
 	methodValues = ["auto", "forward_plus", "mobile", "gl_compatibility"]
 	choiceIndex = (values, value) ->
@@ -1153,6 +1156,21 @@ extraOperations = (->
 	)
 	->
 		zh = useChinese
+		if androidRenderer
+			preference, active, actual, vulkan = androidRenderer!
+			if preference
+				options = [zh and "自动 (OpenGL ES)" or "Auto (OpenGL ES)", "OpenGL ES"]
+				options[3] = "Vulkan" if vulkan
+				if changed, index := ImGui.Combo zh and "图形后端" or "Graphics Backend", choiceIndex(androidValues, preference), options
+					androidSaveFailed = not androidRenderer androidValues[index]
+					preference = androidValues[index] unless androidSaveFailed
+				method = preference == "vulkan" and "Mobile" or "Compatibility"
+				Text zh and "Godot 渲染模式  #{method}" or "Godot Rendering Method  #{method}"
+				running = if actual == "mobile" then "Mobile" elseif actual == "gl_compatibility" then "Compatibility" else zh and "尚未初始化" or "Not initialized"
+				TextColored descColor, zh and "当前运行 #{active} · #{running}" or "Currently running #{active} · #{running}"
+				TextColored descColor, zh and "修改后重启 Dora 生效" or "Restart Dora to apply changes."
+				if androidSaveFailed
+					TextWrapped zh and "无法保存图形后端设置" or "Could not save the graphics backend."
 		if isDesktop
 			if windowsRenderer
 				_, active, actual = windowsRenderer!

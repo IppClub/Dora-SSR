@@ -827,6 +827,14 @@ export const info = (req?: InfoRequest) => {
 	return post<InfoResponse>("/info", { ...req, embedded: isNativeIDE() });
 };
 
+export type AndroidRenderer = "auto" | "gles" | "vulkan";
+export interface AndroidGraphics {
+	renderer: AndroidRenderer;
+	active: string;
+	actual?: "mobile" | "gl_compatibility";
+	vulkan: boolean;
+}
+
 export type WindowsRenderer = "auto" | "d3d12" | "opengl";
 export type GodotRenderingMethod = "auto" | "forward_plus" | "mobile" | "gl_compatibility";
 export interface EngineWindowSettings {
@@ -844,11 +852,13 @@ export type EngineSettings = {
 	success: true;
 	locale: string;
 	window?: EngineWindowSettings;
+	androidGraphics?: AndroidGraphics;
 } | {success: false};
 
 type EngineSettingChange =
 	| {action: "locale"; value: "en" | "zh-Hans"}
 	| {action: "alwaysOnTop" | "fullScreen"; value: boolean}
+	| {action: "androidRenderer"; value: AndroidRenderer}
 	| {action: "renderer"; value: WindowsRenderer}
 	| {action: "godotRenderingMethod"; value: GodotRenderingMethod}
 	| {action: "windowSize"; width: number; height: number}

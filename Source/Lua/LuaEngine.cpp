@@ -11,6 +11,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Basic/Application.h"
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
 #include "Basic/WindowsRenderer.h"
+#elif BX_PLATFORM_ANDROID
+#include "SDL.h"
+#endif
+#if BX_PLATFORM_ANDROID || (defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND))
 #include "Godot/GodotRuntime.h"
 #endif
 #include "Lua/BuiltinModules.h"
@@ -466,6 +470,40 @@ static int dora_read_compiler_files(lua_State* L) {
 	return 1;
 }
 
+#if BX_PLATFORM_ANDROID
+// The SDL window is created before Lua starts. Keep the existing Vulkan
+// opt-in marker and distinguish explicit GLES from the platform default.
+static int dora_android_renderer(lua_State* state) {
+	static const auto root = [] {
+		const auto path = SDL_GetAndroidExternalStoragePath();
+		return path ? std::string(path) : std::string();
+	}();
+	if (root.empty()) return 0;
+	static const auto vk = root + "/use-vulkan";
+	static const auto gl = root + "/use-gles";
+	constexpr bool supportsVulkan = sizeof(void*) == 8;
+	static std::string preference = supportsVulkan && SDL_GetPathInfo(vk.c_str(), nullptr)
+		? "vulkan" : SDL_GetPathInfo(gl.c_str(), nullptr) ? "gles" : "auto";
+	if (lua_gettop(state) > 0) {
+		const std::string value = luaL_checkstring(state, 1);
+		auto marker = [](const std::string& path, bool enabled) {
+			if (enabled) return SDL_SaveFile(path.c_str(), "1", 1);
+			return !SDL_GetPathInfo(path.c_str(), nullptr) || SDL_RemovePath(path.c_str());
+		};
+		const bool valid = value == "auto" || value == "gles" || (supportsVulkan && value == "vulkan");
+		const bool saved = valid && marker(gl, value == "gles") && marker(vk, value == "vulkan");
+		if (saved) preference = value;
+		lua_pushboolean(state, saved);
+		return 1;
+	}
+	lua_pushstring(state, preference.c_str());
+	lua_pushstring(state, bgfx::getRendererType() == bgfx::RendererType::Vulkan ? "Vulkan" : "OpenGL ES");
+	lua_pushstring(state, activeGodotRenderingMethod());
+	lua_pushboolean(state, supportsVulkan);
+	return 4;
+}
+#endif
+
 // Keep the native compiler inventory stable. Only dual-backend Windows builds return a preference.
 static int dora_windows_renderer(lua_State* state) {
 #if defined(DORA_GODOT_WINDOWS_D3D12_BACKEND) && defined(DORA_GODOT_WINDOWS_GL_BACKEND)
@@ -623,6 +661,10 @@ static int dora_open_bit32(lua_State* L) {
 static int dora_register_builtin_modules(lua_State* L) {
 #if !BX_PLATFORM_EMSCRIPTEN
 	luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+#if BX_PLATFORM_ANDROID
+	lua_pushcfunction(L, dora_android_renderer);
+	lua_setfield(L, -2, "dora.android_renderer");
+#endif
 	lua_pushcfunction(L, dora_windows_renderer);
 	lua_setfield(L, -2, "dora.windows_renderer");
 	lua_pushcfunction(L, dora_new_game_id);

@@ -7,6 +7,7 @@ export register = (AgentStorage) ->
 	do
 		renderer = App.platform == "Windows" and package and package.loaded["dora.windows_renderer"]
 		renderer = nil if renderer and not renderer!
+		android = App.platform == "Android" and package.loaded["dora.android_renderer"]
 		isDesktop = App.platform in ["Windows", "macOS", "Linux"]
 		isEmbeddedDesktop = (body) -> isDesktop and body.embedded == true
 		windowPresets = {
@@ -24,6 +25,9 @@ export register = (AgentStorage) ->
 			switch body.action
 				when "read"
 					result = success: true, locale: App.locale
+					if android and req.localAccess == true and body.embedded == true
+						choice, active, actual, vulkan = android!
+						result.androidGraphics = {renderer: choice, :active, :actual, :vulkan} if choice
 					if isEmbeddedDesktop body
 						:width, :height = App.visualSize
 						result.window = {:width, :height, fullScreen: App.fullScreen, alwaysOnTop: App.alwaysOnTop}
@@ -34,6 +38,10 @@ export register = (AgentStorage) ->
 							result.window.renderer = config.windowsRenderer
 							result.window.godotRenderingMethod = config.godotRenderingMethod
 					return result
+				when "androidRenderer"
+					return success: false, code: "UNSUPPORTED_PLATFORM" unless android and req.localAccess == true and body.embedded == true
+					return invalidArguments unless body.value in ["auto", "gles", "vulkan"]
+					return success: android(body.value) == true
 				when "renderer", "godotRenderingMethod"
 					return success: false, code: "UNSUPPORTED_PLATFORM" unless renderer and isEmbeddedDesktop body
 					import "Script.Dev.Entry"

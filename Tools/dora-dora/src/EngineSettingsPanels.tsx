@@ -148,10 +148,68 @@ export function GeneralSettings(workspace: WorkspaceSettingsProps) {
 			<Typography component="h3" id="engine-config-workspace-heading" variant="subtitle1" fontWeight={600}>{t("settings.workspace")}</Typography>
 			<WorkspaceSettings {...workspace} />
 		</Stack>
+		{Info.platform === "Android" && Info.localAccess && isNativeIDE() && <AndroidGraphicsSettings />}
 		{hasNativeDesktopSettings() && <Stack component="section" aria-labelledby="engine-config-window-heading" spacing={1.5} sx={sectionStyle}>
 			<Typography component="h3" id="engine-config-window-heading" variant="subtitle1" fontWeight={600}>{t("settings.window")}</Typography>
 			<WindowSettings />
 		</Stack>}
+	</Stack>;
+}
+
+function AndroidGraphicsSettings() {
+	const {t} = useTranslation();
+	const [graphics, setGraphics] = useState<Service.AndroidGraphics>();
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState<"loadFailed" | "saveFailed">();
+	useEffect(() => {
+		let disposed = false;
+		const load = async () => {
+			try {
+				const result = await Service.readEngineSettings();
+				if (disposed) return;
+				if (!result.success) throw new Error();
+				setGraphics(result.androidGraphics);
+				setError(undefined);
+			} catch {
+				if (!disposed) setError("loadFailed");
+			}
+		};
+		void load();
+		window.addEventListener("focus", load);
+		return () => {disposed = true; window.removeEventListener("focus", load);};
+	}, []);
+	const save = async (renderer: Service.AndroidRenderer) => {
+		setBusy(true);
+		try {
+			if (!(await Service.changeEngineSetting({action: "androidRenderer", value: renderer})).success) throw new Error();
+			setGraphics(current => current && {...current, renderer});
+			setError(undefined);
+		} catch {
+			setError("saveFailed");
+		} finally {
+			setBusy(false);
+		}
+	};
+	const failure = error && <Typography role="alert" color={Color.Error}>{t("settings." + error)}</Typography>;
+	if (!graphics) return failure ?? null;
+	const actual = graphics.actual === "mobile" ? "Mobile" : graphics.actual === "gl_compatibility" ? "Compatibility" : t("settings.godotNotInitialized");
+	return <Stack spacing={1.5} sx={{pt: 2, borderTop: rowDivider}}>
+		<Stack {...settingRow}>
+			<Typography id="android-renderer-label" fontWeight={600}>{t("settings.renderer")}</Typography>
+			<TextField select size="small" sx={compactSelectSx} value={graphics.renderer} disabled={busy}
+				slotProps={{select: {labelId: "android-renderer-label"}}}
+				onChange={event => void save(event.target.value as Service.AndroidRenderer)}>
+				<MenuItem value="auto">{t("settings.rendererAuto")} (OpenGL ES)</MenuItem>
+				<MenuItem value="gles">OpenGL ES</MenuItem>
+				{graphics.vulkan && <MenuItem value="vulkan">Vulkan</MenuItem>}
+			</TextField>
+		</Stack>
+		<Stack {...settingRow}>
+			<Typography>{t("settings.godotRenderingMethod")}</Typography>
+			<Typography>{graphics.renderer === "vulkan" ? "Mobile" : "Compatibility"}</Typography>
+		</Stack>
+		<Typography variant="body2" color="text.secondary">{t("settings.androidGraphicsHint", {backend: graphics.active, method: actual})}</Typography>
+		{failure}
 	</Stack>;
 }
 
