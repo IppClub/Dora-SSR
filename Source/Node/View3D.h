@@ -50,6 +50,9 @@ struct RenderStats3D {
 	uint64_t uploadBytes = 0;
 	uint64_t uploadMicros = 0;
 	uint64_t uploadMaxCommandMicros = 0;
+	uint32_t shadowDrawCalls = 0;
+	uint64_t shadowTriangles = 0;
+	uint64_t shadowMicros = 0;
 
 	uint32_t getSceneNodes() const noexcept { return sceneNodes; }
 	uint32_t getVisibleVisuals() const noexcept { return visibleVisuals; }
@@ -83,6 +86,9 @@ struct RenderStats3D {
 	uint64_t getUploadBytes() const noexcept { return uploadBytes; }
 	uint64_t getUploadMicros() const noexcept { return uploadMicros; }
 	uint64_t getUploadMaxCommandMicros() const noexcept { return uploadMaxCommandMicros; }
+	uint32_t getShadowDrawCalls() const noexcept { return shadowDrawCalls; }
+	uint64_t getShadowTriangles() const noexcept { return shadowTriangles; }
+	uint64_t getShadowMicros() const noexcept { return shadowMicros; }
 };
 
 class View3D : public Node {

@@ -247,6 +247,12 @@ float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec
 		float casterDepth = dot(packedDepth, vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0)); \
 		visibility += (receiverDepth <= casterDepth ? 1.0 : 0.0) * _weight; \
 	}
+	// A zero filter radius collapses all taps to the same atlas coordinate.
+	if (texel.x == 0.0 && texel.y == 0.0)
+	{
+		DORA_SHADOW_SAMPLE(0.0, 0.0, 1.0)
+		return visibility;
+	}
 	DORA_SHADOW_SAMPLE(-1.5, -1.5, 1.0)
 	DORA_SHADOW_SAMPLE(-1.5, -0.5, 3.0)
 	DORA_SHADOW_SAMPLE(-1.5,  0.5, 3.0)
@@ -542,9 +548,10 @@ void main()
 	for (int spotIndex = 0; spotIndex < 2; ++spotIndex)
 	{
 		float range = u_spotLightPositionRange[spotIndex].w;
+		if (range <= 0.0) break; // Light slots are packed from index zero.
 		vec3 offset = u_spotLightPositionRange[spotIndex].xyz - v_worldPos.xyz;
 		float distanceToLight = length(offset);
-		if (range > 0.0 && distanceToLight < range)
+		if (distanceToLight < range)
 		{
 			vec3 l = offset / max(distanceToLight, 0.0001);
 			float theta = dot(-l, normalize(u_spotLightDirectionInner[spotIndex].xyz));
@@ -560,9 +567,10 @@ void main()
 	for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
 	{
 		float range = u_pointLightPositionRange[lightIndex].w;
+		if (range <= 0.0) break; // Light slots are packed from index zero.
 		vec3 offset = u_pointLightPositionRange[lightIndex].xyz - v_worldPos.xyz;
 		float distanceToLight = length(offset);
-		if (range > 0.0 && distanceToLight < range)
+		if (distanceToLight < range)
 		{
 			float normalizedDistance = distanceToLight / range;
 			float cutoff = saturateFloat(1.0 - pow(normalizedDistance, 4.0));

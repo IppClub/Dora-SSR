@@ -71,8 +71,8 @@ Node3D* View3D::getScene() {
 
 const RenderStats3D& View3D::getStats() const noexcept {
 #ifndef DORA_NO_RUST
-	uint64_t values[32] = {};
-	if (dora_3d_get_render_stats(_lastViewId, values, 32) != 0) {
+	uint64_t values[35] = {};
+	if (dora_3d_get_render_stats(_lastViewId, values, std::size(values)) != 0) {
 		_stats.sceneNodes = s_cast<uint32_t>(values[0]);
 		_stats.visibleVisuals = s_cast<uint32_t>(values[1]);
 		_stats.culledVisuals = s_cast<uint32_t>(values[2]);
@@ -105,6 +105,9 @@ const RenderStats3D& View3D::getStats() const noexcept {
 		_stats.uploadBytes = values[29];
 		_stats.uploadMicros = values[30];
 		_stats.uploadMaxCommandMicros = values[31];
+		_stats.shadowDrawCalls = s_cast<uint32_t>(values[32]);
+		_stats.shadowTriangles = values[33];
+		_stats.shadowMicros = values[34];
 	}
 #endif // DORA_NO_RUST
 	return _stats;

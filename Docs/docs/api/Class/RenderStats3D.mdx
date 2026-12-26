@@ -3,3 +3,27 @@
 **Description:**
 
 &emsp;&emsp;Statistics captured from the most recent 3D render for a View3D.
+
+## shadowDrawCalls
+
+Draw calls submitted across shadow cascades, separate from drawCalls.
+
+```tl
+const shadowDrawCalls: integer
+```
+
+## shadowTriangles
+
+Triangles submitted across shadow cascades, separate from triangles.
+
+```tl
+const shadowTriangles: integer
+```
+
+## shadowMicros
+
+CPU microseconds spent preparing and submitting shadow passes. Included in collectMicros. Does not measure GPU time.
+
+```tl
+const shadowMicros: integer
+```

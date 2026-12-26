@@ -17,6 +17,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Shader/ImGui/fs_ocornut_imgui_image.bin.h"
 #include "Shader/ImGui/vs_ocornut_imgui.bin.h"
 
+#if BX_PLATFORM_ANDROID
+#include "Shader/Model3D/fs_model3d_opaque_nmr.bin.h"
+#include "Shader/Model3D/fs_model3d_opaque_shadow.bin.h"
+#endif
 #include "Shader/Model3D/fs_model3d.bin.h"
 #include "Shader/Model3D/fs_model3d_simple.bin.h"
 #include "Shader/Model3D/fs_model3d_base_color.bin.h"
@@ -75,6 +79,10 @@ static const bgfx::EmbeddedShader doraShaders[] = {
 	BGFX_EMBEDDED_SHADER(fs_ocornut_imgui),
 	BGFX_EMBEDDED_SHADER(fs_ocornut_imgui_image),
 	BGFX_EMBEDDED_SHADER(vs_model3d),
+#if BX_PLATFORM_ANDROID
+	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_nmr),
+	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_shadow),
+#endif
 	BGFX_EMBEDDED_SHADER(fs_model3d),
 	BGFX_EMBEDDED_SHADER(fs_model3d_simple),
 	BGFX_EMBEDDED_SHADER(fs_model3d_base_color),

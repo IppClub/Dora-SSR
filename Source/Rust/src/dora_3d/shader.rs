@@ -44,6 +44,10 @@ pub struct ShaderPrograms {
 	pub standard_pbr: bgfx_sys::bgfx_program_handle_t,
 	pub sheen_roughness: bgfx_sys::bgfx_program_handle_t,
 	pub thickness_sheen: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
+	pub opaque_nmr: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
+	pub opaque_shadow: bgfx_sys::bgfx_program_handle_t,
 	pub shadow: bgfx_sys::bgfx_program_handle_t,
 }
 
@@ -1326,6 +1330,10 @@ fn shader_state() -> &'static ShaderState {
 			programs: ShaderPrograms {
 				unlit,
 				lambert: unlit,
+				#[cfg(target_os = "android")]
+				opaque_nmr: create_builtin_program("vs_model3d", "fs_model3d_opaque_nmr"),
+				#[cfg(target_os = "android")]
+				opaque_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_opaque_shadow"),
 				simple_pbr,
 				base_color_pbr,
 				base_color_normal_pbr,
@@ -1524,6 +1532,10 @@ pub fn clear_shader_resources() {
 		state.programs.standard_pbr,
 		state.programs.sheen_roughness,
 		state.programs.thickness_sheen,
+		#[cfg(target_os = "android")]
+		state.programs.opaque_nmr,
+		#[cfg(target_os = "android")]
+		state.programs.opaque_shadow,
 		state.programs.shadow,
 	];
 	let uniforms = [
@@ -1611,6 +1623,12 @@ fn choose_program(
 				PbrVariant::BaseColor => state.programs.base_color_pbr,
 				PbrVariant::BaseColorNormal => state.programs.base_color_normal_pbr,
 				PbrVariant::BaseColorMetallicRoughness => state.programs.base_color_mr_pbr,
+				#[cfg(target_os = "android")]
+				PbrVariant::BaseColorNormalMetallicRoughness
+					if material.opaque_without_cutout() && state.programs.opaque_nmr.idx != u16::MAX =>
+				{
+					state.programs.opaque_nmr
+				}
 				PbrVariant::BaseColorNormalMetallicRoughness => state.programs.base_color_normal_mr_pbr,
 				PbrVariant::Standard => state.programs.standard_pbr,
 			};
@@ -2034,32 +2052,47 @@ pub fn submit_shadow_mesh(
 	material_handle: Dora3DHandle,
 	model_matrix: &Mat4,
 	joint_matrices: Option<&[Mat4]>,
-) -> bool {
-	if !material::is_shadow_caster(material_handle) {
-		return false;
-	}
+) -> Option<(u32, u64)> {
 	let state = shader_state();
-	let program = state.programs.shadow;
+	let (program, bind_material) = material::with_material(material_handle, |m| {
+		if m.alpha_mode == material::AlphaMode::Blend {
+			return None;
+		}
+		#[cfg(target_os = "android")]
+		if state.programs.opaque_shadow.idx != u16::MAX && m.opaque_without_cutout() {
+			// The opaque depth program reads no textures. Keep custom overrides
+			// of vertex transforms and depth packing on the regular binding path.
+			let custom = ["u_mCameraProj", "u_mModel_Inst", "u_joints", "u_shadowParams"]
+				.iter()
+				.any(|name| m.shader_params.contains_key(*name));
+			return Some((state.programs.opaque_shadow, custom));
+		}
+		Some((state.programs.shadow, true))
+	})??;
 	if program.idx == u16::MAX {
-		return false;
+		return None;
 	}
 	mesh::with_mesh(mesh_handle, |mesh_data| unsafe {
 		let transform = mat4_to_bgfx_array(model_matrix);
+		let mut triangles = 0;
 		for sub_mesh in &mesh_data.sub_meshes {
 			bgfx_sys::bgfx_set_transform(transform.as_ptr() as *const _, 1);
 			set_uniform(state.u_camera_proj, &view_uniforms.light_view_proj, 1);
 			set_uniform(state.u_uv_inversed, &UV_INVERSED, 1);
 			apply_model_uniforms(state, model_matrix, joint_matrices);
 			set_uniform(state.u_shadow_params, &view_uniforms.depth_params, 1);
-			set_default_textures(state, &view_uniforms.environment_textures);
-			material::apply(material_handle, false);
+			if bind_material {
+				set_default_textures(state, &view_uniforms.environment_textures);
+				material::apply(material_handle, false);
+			}
 			material::apply_shadow_state(material_handle);
 			mesh_data.bind_vertex_buffer();
 			mesh_data.bind_index_buffer(sub_mesh.start_index, sub_mesh.index_count);
 			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_ALL as u8);
+			triangles += (sub_mesh.index_count / 3) as u64;
 		}
+		(mesh_data.sub_meshes.len() as u32, triangles)
 	})
-	.is_some()
 }
 
 pub fn submit_debug_bounds(

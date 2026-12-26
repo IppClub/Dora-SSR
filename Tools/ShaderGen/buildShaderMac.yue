@@ -141,6 +141,8 @@ for variant in *{
 	{"fs_model3d_base_color_normal", "DORA_PBR_NORMAL=1", "fs_model3d_simple.sc"}
 	{"fs_model3d_base_color_mr", "DORA_PBR_MR=1", "fs_model3d_simple.sc"}
 	{"fs_model3d_base_color_normal_mr", "DORA_PBR_NORMAL_MR=1", "fs_model3d_simple.sc"}
+	{"fs_model3d_opaque_nmr", "DORA_OPAQUE_NORMAL_MR=1", "fs_model3d_simple.sc"}
+	{"fs_model3d_opaque_shadow", "DORA_OPAQUE_SHADOW=1", "fs_shadow_model3d.sc"}
 	{"fs_model3d_standard", "DORA_PBR_STANDARD=1", "fs_model3d_simple.sc"}
 }
 	sname, define, source = table.unpack variant

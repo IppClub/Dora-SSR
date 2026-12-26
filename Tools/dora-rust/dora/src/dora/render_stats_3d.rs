@@ -40,6 +40,9 @@ extern "C" {
 	fn renderstats3d_get_upload_bytes(slf: i64) -> i64;
 	fn renderstats3d_get_upload_micros(slf: i64) -> i64;
 	fn renderstats3d_get_upload_max_command_micros(slf: i64) -> i64;
+	fn renderstats3d_get_shadow_draw_calls(slf: i64) -> i32;
+	fn renderstats3d_get_shadow_triangles(slf: i64) -> i64;
+	fn renderstats3d_get_shadow_micros(slf: i64) -> i64;
 }
 /// Statistics captured from the most recent 3D render for a View3D.
 pub struct RenderStats3D { raw: i64 }
@@ -148,5 +151,14 @@ impl RenderStats3D {
 	}
 	pub fn get_upload_max_command_micros(&self) -> i64 {
 		return unsafe { renderstats3d_get_upload_max_command_micros(self.raw()) };
+	}
+	pub fn get_shadow_draw_calls(&self) -> i32 {
+		return unsafe { renderstats3d_get_shadow_draw_calls(self.raw()) };
+	}
+	pub fn get_shadow_triangles(&self) -> i64 {
+		return unsafe { renderstats3d_get_shadow_triangles(self.raw()) };
+	}
+	pub fn get_shadow_micros(&self) -> i64 {
+		return unsafe { renderstats3d_get_shadow_micros(self.raw()) };
 	}
 }

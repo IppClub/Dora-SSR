@@ -32,6 +32,15 @@ local record RenderStats3D
 	const uploadBytes: integer
 	const uploadMicros: integer
 	const uploadMaxCommandMicros: integer
+
+	-- Draw calls submitted across shadow cascades, separate from drawCalls.
+	const shadowDrawCalls: integer
+
+	-- Triangles submitted across shadow cascades, separate from triangles.
+	const shadowTriangles: integer
+
+	-- CPU microseconds spent preparing and submitting shadow passes. Included in collectMicros. Does not measure GPU time.
+	const shadowMicros: integer
 end
 
 return RenderStats3D

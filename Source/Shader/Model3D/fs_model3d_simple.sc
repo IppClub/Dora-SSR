@@ -3,6 +3,10 @@ $input v_color0, v_texcoord01, v_worldPos, v_worldNormal, v_worldTangent, v_shad
 #include <bgfx_shader.sh>
 #include "specular_aa.sh"
 
+#ifdef DORA_OPAQUE_NORMAL_MR
+#define DORA_PBR_NORMAL_MR 1
+#endif
+
 #if defined(DORA_PBR_NORMAL) || defined(DORA_PBR_NORMAL_MR) || defined(DORA_PBR_STANDARD)
 #define DORA_NORMAL_TEXTURE 1
 #endif
@@ -150,6 +154,12 @@ float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec
 		vec4 packedDepth = texture2D(s_shadowMap, uv); \
 		float casterDepth = dot(packedDepth, vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0)); \
 		visibility += (receiverDepth <= casterDepth ? 1.0 : 0.0) * _weight; \
+	}
+	// A zero filter radius collapses all taps to the same atlas coordinate.
+	if (texel.x == 0.0 && texel.y == 0.0)
+	{
+		DORA_SHADOW_SAMPLE(0.0, 0.0, 1.0)
+		return visibility;
 	}
 	DORA_SHADOW_SAMPLE(-1.5, -1.5, 1.0)
 	DORA_SHADOW_SAMPLE(-1.5, -0.5, 3.0)
@@ -340,8 +350,10 @@ void main()
 #endif
 	float metallic = saturateFloat(u_metallicRoughness.x * metallicRoughness.b);
 	float roughness = filterSpecularRoughness(n, max(u_metallicRoughness.y * metallicRoughness.g, 0.04));
+#ifndef DORA_OPAQUE_NORMAL_MR
 	// Evaluate derivatives before discarding individual fragments in a quad.
 	if (u_alphaMode.x > 0.5 && u_alphaMode.x < 1.5 && baseColor.a < u_alphaMode.y) discard;
+#endif
 #ifdef DORA_PBR_STANDARD
 	vec2 occlusionUv = materialUv(v_texcoord01, u_uvOcclusion, u_uvOcclusionOffset);
 	float occlusion = mix(1.0, texture2D(s_occlusion, occlusionUv).r, u_metallicRoughness.w);
@@ -366,7 +378,7 @@ void main()
 	highp vec3 dielectricF0Color = min(vec3_splat(dielectricF0) * u_specularColor.rgb, vec3_splat(1.0)) * specularStrength;
 	highp vec3 dielectricF90Color = vec3_splat(specularStrength);
 	highp vec3 direct = vec3_splat(0.0);
-	if (u_directionalLightDirection.w > 0.5)
+	if (u_directionalLightDirection.w > 0.5 && dot(n, u_directionalLightDirection.xyz) > 0.0)
 	{
 		vec3 directionalLight = normalize(u_directionalLightDirection.xyz);
 		direct += evaluateDirectLight(n, v, directionalLight, u_directionalLightColor.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness) * directionalShadow(n, directionalLight, v_shadowCoord, v_worldPos.xyz);
@@ -378,9 +390,10 @@ void main()
 	for (int spotIndex = 0; spotIndex < 2; ++spotIndex)
 	{
 		float range = u_spotLightPositionRange[spotIndex].w;
+		if (range <= 0.0) break; // Light slots are packed from index zero.
 		vec3 offset = u_spotLightPositionRange[spotIndex].xyz - v_worldPos.xyz;
 		float distanceToLight = length(offset);
-		if (range > 0.0 && distanceToLight < range)
+		if (distanceToLight < range)
 		{
 			vec3 l = offset / max(distanceToLight, 0.0001);
 			float theta = dot(-l, normalize(u_spotLightDirectionInner[spotIndex].xyz));
@@ -396,13 +409,17 @@ void main()
 	for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
 	{
 		float range = u_pointLightPositionRange[lightIndex].w;
+		if (range <= 0.0) break; // Light slots are packed from index zero.
 		vec3 lightOffset = u_pointLightPositionRange[lightIndex].xyz - v_worldPos.xyz;
-		float distanceToLight = length(lightOffset);
-		if (range > 0.0 && distanceToLight < range)
+		// The direct BRDF is zero on back-facing fragments. Test squared
+		// range first and reuse it for the quartic cutoff and inverse falloff.
+		float distance2 = dot(lightOffset, lightOffset);
+		float range2 = range * range;
+		if (distance2 < range2 && dot(n, lightOffset) > 0.0)
 		{
-			float normalizedDistance = distanceToLight / range;
-			float cutoff = saturateFloat(1.0 - pow(normalizedDistance, 4.0));
-			float attenuation = cutoff * cutoff / max(distanceToLight * distanceToLight, 0.01);
+			float normalized2 = distance2 / range2;
+			float cutoff = 1.0 - normalized2 * normalized2;
+			float attenuation = cutoff * cutoff / max(distance2, 0.01);
 			vec3 pointColor = u_pointLightColorIntensity[lightIndex].rgb * u_pointLightColorIntensity[lightIndex].w * attenuation;
 			direct += evaluateDirectLight(n, v, normalize(lightOffset), pointColor, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness);
 		}

@@ -132,7 +132,7 @@ struct RenderWorkspace {
 	world_matrices: HashMap<Dora3DHandle, Mat4>,
 }
 
-pub const RENDER_STATS_VALUE_COUNT: usize = 32;
+pub const RENDER_STATS_VALUE_COUNT: usize = 35;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderStats3D {
@@ -168,6 +168,9 @@ pub struct RenderStats3D {
 	pub upload_bytes: u64,
 	pub upload_micros: u64,
 	pub upload_max_command_micros: u64,
+	pub shadow_draw_calls: u32,
+	pub shadow_triangles: u64,
+	pub shadow_micros: u64,
 }
 
 impl RenderStats3D {
@@ -205,6 +208,9 @@ impl RenderStats3D {
 			self.upload_bytes,
 			self.upload_micros,
 			self.upload_max_command_micros,
+			self.shadow_draw_calls as u64,
+			self.shadow_triangles,
+			self.shadow_micros,
 		]
 	}
 }
@@ -563,14 +569,18 @@ fn render_node_internal(
 		}
 	}
 	let shadow = shadow_view_id.and_then(|shadow_view_id| {
-		prepare_shadow_pass(
+		let start = std::time::Instant::now();
+		let result = prepare_shadow_pass(
+			&mut stats,
 			root,
 			shadow_view_id,
 			shadow_cascade_views,
 			&scene_items,
 			&view_state,
 			&scene_lights,
-		)
+		);
+		stats.shadow_micros = start.elapsed().as_micros() as u64;
+		result
 	});
 	let mut visibility = instance_visibility().lock().unwrap();
 	let render_items = scene_items
@@ -640,6 +650,7 @@ fn render_node_internal(
 }
 
 fn render_shadow_cascade(
+	stats: &mut RenderStats3D,
 	view_id: bgfx_sys::bgfx_view_id_t,
 	items: &[RenderVisualItem],
 	frustum_corners: [Vec3; 8],
@@ -711,19 +722,23 @@ fn render_shadow_cascade(
 	let view_uniforms =
 		shader::prepare_shadow_view(view_id, &light_view_proj, caps.homogeneousDepth);
 	for item in shadow_items {
-		let _ = shader::submit_shadow_mesh(
+		if let Some((calls, triangles)) = shader::submit_shadow_mesh(
 			view_id,
 			&view_uniforms,
 			item.mesh,
 			item.material,
 			&item.world_matrix,
 			item.joint_matrices.as_deref(),
-		);
+		) {
+			stats.shadow_draw_calls += calls;
+			stats.shadow_triangles += triangles;
+		}
 	}
 	Some(texture_bias * light_view_proj)
 }
 
 fn prepare_shadow_pass(
+	stats: &mut RenderStats3D,
 	root: Dora3DHandle,
 	view_id: bgfx_sys::bgfx_view_id_t,
 	cascade_views: Option<(bgfx_sys::bgfx_view_id_t, bgfx_sys::bgfx_view_id_t)>,
@@ -764,6 +779,7 @@ fn prepare_shadow_pass(
 			shadow_distance,
 		)?;
 		let near_matrix = render_shadow_cascade(
+			stats,
 			view_id,
 			items,
 			near_corners,
@@ -773,6 +789,7 @@ fn prepare_shadow_pass(
 			caps,
 		)?;
 		let far_matrix = render_shadow_cascade(
+			stats,
 			far_view_id,
 			items,
 			far_corners,
@@ -800,6 +817,7 @@ fn prepare_shadow_pass(
 	let frustum_corners =
 		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, shadow_distance)?;
 	let matrix = render_shadow_cascade(
+		stats,
 		view_id,
 		items,
 		frustum_corners,
@@ -1432,12 +1450,15 @@ mod tests {
 			upload_bytes: 30,
 			upload_micros: 31,
 			upload_max_command_micros: 32,
+			shadow_draw_calls: 33,
+			shadow_triangles: 34,
+			shadow_micros: 35,
 		};
 		assert_eq!(
 			stats.to_values(),
 			[
 				1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-				24, 25, 26, 27, 28, 29, 30, 31, 32,
+				24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
 			]
 		);
 	}

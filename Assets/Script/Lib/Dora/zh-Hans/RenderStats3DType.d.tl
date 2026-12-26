@@ -32,6 +32,15 @@ local record RenderStats3D
 	const uploadBytes: integer
 	const uploadMicros: integer
 	const uploadMaxCommandMicros: integer
+
+	-- 所有阴影级联提交的绘制调用数，不包含在 drawCalls 中。
+	const shadowDrawCalls: integer
+
+	-- 所有阴影级联提交的三角形数，不包含在 triangles 中。
+	const shadowTriangles: integer
+
+	-- 阴影准备和提交的 CPU 耗时，单位为微秒。已包含在 collectMicros 中，不代表 GPU 耗时。
+	const shadowMicros: integer
 end
 
 return RenderStats3D

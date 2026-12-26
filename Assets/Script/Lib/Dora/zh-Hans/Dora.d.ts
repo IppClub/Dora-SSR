@@ -349,6 +349,12 @@ class RenderStats3D extends ContainerItem {
 	readonly uploadBytes: number;
 	readonly uploadMicros: number;
 	readonly uploadMaxCommandMicros: number;
+	/** 所有阴影级联提交的绘制调用数，不包含在 drawCalls 中。 */
+	readonly shadowDrawCalls: number;
+	/** 所有阴影级联提交的三角形数，不包含在 triangles 中。 */
+	readonly shadowTriangles: number;
+	/** 阴影准备和提交的 CPU 耗时，单位为微秒。已包含在 collectMicros 中，不代表 GPU 耗时。 */
+	readonly shadowMicros: number;
 }
 
 export {RenderStats3D};

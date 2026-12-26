@@ -349,6 +349,12 @@ class RenderStats3D extends ContainerItem {
 	readonly uploadBytes: number;
 	readonly uploadMicros: number;
 	readonly uploadMaxCommandMicros: number;
+	/** Draw calls submitted across shadow cascades, separate from drawCalls. */
+	readonly shadowDrawCalls: number;
+	/** Triangles submitted across shadow cascades, separate from triangles. */
+	readonly shadowTriangles: number;
+	/** CPU microseconds spent preparing and submitting shadow passes. Included in collectMicros. Does not measure GPU time. */
+	readonly shadowMicros: number;
 }
 
 export {RenderStats3D};

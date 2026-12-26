@@ -81,6 +81,12 @@ namespace Dora
 		public static extern int64_t renderstats3d_get_upload_micros(int64_t self);
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int64_t renderstats3d_get_upload_max_command_micros(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t renderstats3d_get_shadow_draw_calls(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t renderstats3d_get_shadow_triangles(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t renderstats3d_get_shadow_micros(int64_t self);
 	}
 } // namespace Dora
 
@@ -232,6 +238,18 @@ namespace Dora
 		public long UploadMaxCommandMicros
 		{
 			get => Native.renderstats3d_get_upload_max_command_micros(Raw);
+		}
+		public int ShadowDrawCalls
+		{
+			get => Native.renderstats3d_get_shadow_draw_calls(Raw);
+		}
+		public long ShadowTriangles
+		{
+			get => Native.renderstats3d_get_shadow_triangles(Raw);
+		}
+		public long ShadowMicros
+		{
+			get => Native.renderstats3d_get_shadow_micros(Raw);
 		}
 	}
 } // namespace Dora

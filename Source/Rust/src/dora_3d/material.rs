@@ -161,6 +161,13 @@ impl Drop for MaterialData {
 }
 
 impl MaterialData {
+	// Uniform overrides may request alpha testing independently of the glTF mode.
+	#[cfg(any(target_os = "android", test))]
+	pub(crate) fn opaque_without_cutout(&self) -> bool {
+		self.alpha_mode == AlphaMode::Opaque
+			&& matches!(self.shader_params.get("u_alphaMode"), Some(ShaderParam::Vec4(v)) if v.x == 0.0)
+	}
+
 	pub(crate) fn pbr_variant(&self) -> Option<PbrVariant> {
 		if !matches!(self.material_type, MaterialType::PbrMetallicRoughness)
 			|| self.program.is_some()
@@ -566,6 +573,22 @@ mod base_color_pbr_tests {
 		assert!(set_emissive_intensity(handle, -1.0));
 		assert_emissive(second, 0.0);
 		assert!(destroy(handle));
+	}
+
+	#[test]
+	fn opaque_shader_requires_consistent_alpha_state() {
+		let mut m = material();
+		m.shader_params.insert("u_alphaMode".into(), ShaderParam::Vec4(Vec4::ZERO));
+		assert!(m.opaque_without_cutout());
+		for mode in [AlphaMode::Mask, AlphaMode::Blend] {
+			m.alpha_mode = mode;
+			assert!(!m.opaque_without_cutout());
+		}
+		m.alpha_mode = AlphaMode::Opaque;
+		m.shader_params.insert("u_alphaMode".into(), ShaderParam::Vec4(Vec4::ONE));
+		assert!(!m.opaque_without_cutout());
+		m.shader_params.remove("u_alphaMode");
+		assert!(!m.opaque_without_cutout());
 	}
 
 	#[test]
@@ -1528,10 +1551,6 @@ pub fn apply(handle: Dora3DHandle, flip_winding: bool) -> bool {
 		}
 	}
 	true
-}
-
-pub fn is_shadow_caster(handle: Dora3DHandle) -> bool {
-	with_material(handle, |material| material.alpha_mode != AlphaMode::Blend).unwrap_or(false)
 }
 
 pub fn apply_shadow_state(handle: Dora3DHandle) -> bool {

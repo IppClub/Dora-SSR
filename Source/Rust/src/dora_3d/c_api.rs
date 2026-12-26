@@ -265,12 +265,15 @@ pub extern "C" fn dora_3d_render_with_view(view_id: u16) -> i32 {
 
 #[no_mangle]
 pub extern "C" fn dora_3d_get_render_stats(view_id: u16, out: *mut u64, count: u32) -> i32 {
-	if out.is_null() || count < renderer3d::RENDER_STATS_VALUE_COUNT as u32 {
+	// Existing native clients provide the original 32 entries. Append shadow
+	// statistics only when the caller has reserved space for them.
+	const ORIGINAL_STATS_COUNT: u32 = 32;
+	if out.is_null() || count < ORIGINAL_STATS_COUNT {
 		return 0;
 	}
 	let values = renderer3d::get_render_stats(view_id).to_values();
 	unsafe {
-		std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len());
+		std::ptr::copy_nonoverlapping(values.as_ptr(), out, values.len().min(count as usize));
 	}
 	1
 }

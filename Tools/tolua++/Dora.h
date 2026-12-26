@@ -99,6 +99,9 @@ struct RenderStats3D
 	tolua_readonly tolua_property__common uint64_t uploadBytes;
 	tolua_readonly tolua_property__common uint64_t uploadMicros;
 	tolua_readonly tolua_property__common uint64_t uploadMaxCommandMicros;
+	tolua_readonly tolua_property__common uint32_t shadowDrawCalls;
+	tolua_readonly tolua_property__common uint64_t shadowTriangles;
+	tolua_readonly tolua_property__common uint64_t shadowMicros;
 };
 
 struct Size

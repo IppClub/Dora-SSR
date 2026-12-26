@@ -118,6 +118,9 @@ value struct RenderStats3D
 	readonly common uint64_t uploadBytes;
 	readonly common uint64_t uploadMicros;
 	readonly common uint64_t uploadMaxCommandMicros;
+	readonly common uint32_t shadowDrawCalls;
+	readonly common uint64_t shadowTriangles;
+	readonly common uint64_t shadowMicros;
 };
 
 /// A rectangle object with a left-bottom origin position and a size.
