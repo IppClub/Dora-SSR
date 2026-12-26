@@ -15,6 +15,7 @@ jobs:
     if: github.ref_type != 'tag'
     runs-on: ubuntu-latest
     outputs:
+      apple: ${{ steps.select.outputs.apple }}
       targets: ${{ steps.select.outputs.targets }}
     steps:
       - uses: actions/checkout@v4
@@ -37,14 +38,22 @@ jobs:
     if: contains(fromJSON(needs.changes.outputs.targets), 'windows')
     uses: ./.github/workflows/windows.yml
 
+  apple:
+    needs: changes
+    if: needs.changes.outputs.apple != '[]'
+    uses: ./.github/workflows/macos.yml
+    with:
+      checks: ${{ needs.changes.outputs.apple }}
+
+  # Manual full checks retain the independent architecture and SDK matrices.
   macos:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.targets), 'macos')
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
     uses: ./.github/workflows/macos.yml
 
   ios:
     needs: changes
-    if: contains(fromJSON(needs.changes.outputs.targets), 'ios')
+    if: contains(fromJSON(needs.changes.outputs.targets), 'full')
     uses: ./.github/workflows/ios.yml
 
   android:
@@ -56,6 +65,8 @@ jobs:
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.targets), 'web')
     uses: ./.github/workflows/web.yml
+    with:
+      mac_host: ${{ contains(fromJSON(needs.changes.outputs.targets), 'full') }}
 
   linux-appimage:
     needs: changes

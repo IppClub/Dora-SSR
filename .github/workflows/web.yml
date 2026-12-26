@@ -2,7 +2,16 @@ name: Web
 
 on:
   workflow_dispatch:
+    inputs:
+      mac_host:
+        description: Also verify Web tooling on a macOS host
+        type: boolean
+        default: false
   workflow_call:
+    inputs:
+      mac_host:
+        type: boolean
+        default: false
 
 # Only supersede a build when the new revision also selects this target.
 concurrency:
@@ -14,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ (github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/')) && fromJSON('["ubuntu-latest","macos-26"]') || fromJSON('["ubuntu-latest"]') }}
+        os: ${{ (inputs.mac_host || startsWith(github.ref, 'refs/tags/')) && fromJSON('["ubuntu-latest","macos-26"]') || fromJSON('["ubuntu-latest"]') }}
     # Pair Apple jobs by revision before requesting a hosted runner (see .github/CI.md).
     concurrency:
       group: ${{ matrix.os == 'macos-26' && 'apple-mobile' || 'web-linux' }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}

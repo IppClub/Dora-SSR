@@ -21,12 +21,11 @@ full builds have separate groups.
 
 ## Hosted macOS capacity
 
-For each push or PR revision, the macOS architecture builds run one at a
-time and share a concurrency group with the macOS Godot protocol check.
-The iOS matrix runs one configuration at a time in a second group, shared
-with the macOS Web build during manual full checks. Linux jobs use separate
-groups. Each Apple group has at most two competing producers, since GitHub's
-default concurrency queue retains only one pending job.
+On pushes and PRs, Platform CI requests one Mac for the selected macOS,
+iOS and Godot Apple checks. Each native build uses a disposable worktree.
+The manual full run keeps the separate architecture and SDK matrices.
+It pairs macOS with Godot and iOS with Web in two concurrency groups.
+Standalone Web runs can opt into a macOS host with `mac_host`.
 
 Manual runs use their run ID so they do not replace branch checks. These
 limits apply per revision, not across unrelated PRs or release builds. For Platform CI and Godot Integration on the current main push, GitHub

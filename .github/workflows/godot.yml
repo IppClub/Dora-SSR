@@ -26,7 +26,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-26]
+        # Ordinary pushes and PRs run the Xcode probes in Platform CI.
+        os: ${{ github.event_name == 'workflow_dispatch' && fromJSON('["ubuntu-24.04","macos-26"]') || fromJSON('["ubuntu-24.04"]') }}
     # Pair Apple jobs by revision before requesting a hosted runner (see .github/CI.md).
     concurrency:
       group: ${{ matrix.os == 'macos-26' && 'apple-desktop' || 'godot-linux' }}-${{ github.event_name }}-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.sha }}
@@ -55,8 +56,10 @@ jobs:
           python3 "$DORA_TEST_REPO/Test/Godot/test_windows_linker_callback.py"
           python3 "$DORA_TEST_REPO/Test/Godot/test_nir_package_notices.py"
           python3 "$DORA_TEST_REPO/Test/Godot/test_component_failure_log.py"
-          python3 "$DORA_TEST_REPO/Test/Godot/test_ios_sdk_selection.py"
           python3 "$DORA_TEST_REPO/Test/Godot/test_embree_isa_baseline.py"
+      - name: Verify iOS SDK selection and Metal framework linking
+        if: runner.os == 'macOS'
+        run: python3 "$DORA_TEST_REPO/Test/Godot/test_ios_sdk_selection.py"
       - name: Project discovery, game integrity and archive extraction boundaries
         run: python3 "$DORA_TEST_REPO/Test/Godot/test_project_delivery.py"
       - name: Serialized Godot player contracts (bundled Lua, no GPU)

@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ci_targets import ALL, PLATFORMS, diff, select, targets
+from ci_targets import ALL, PLATFORMS, apple_checks, diff, select, targets
 
 
 class TargetTests(unittest.TestCase):
@@ -78,6 +78,24 @@ class TargetTests(unittest.TestCase):
                 self.assertNotIn("tags:", trigger)
         for event in ("push", "pull_request"):
             self.assertEqual(select(event, ["Projects/iOS/main.mm", "Projects/Web/web-loader.js"]), ["ios", "web"])
+
+    def test_shared_apple_checks(self):
+        cases = [
+            (["Source/Render/Renderer.cpp"], ["godot", "ios", "macos"]),
+            ([".github/scripts/check-ios.sh"], ["ios"]),
+            ([".github/scripts/apple-workspace.sh"], ["ios", "macos"]),
+            ([".github/workflows/godot.yml"], ["godot"]),
+            (["Source/Godot/Windows.cpp"], []),
+            (["Projects/Web/web-loader.js"], []),
+            (None, ["godot", "ios", "macos"]),
+        ]
+        for event in ("push", "pull_request"):
+            for paths, expected in cases:
+                with self.subTest(event=event, paths=paths):
+                    self.assertEqual(apple_checks(select(event, paths), paths), expected)
+        self.assertEqual(apple_checks(select("workflow_dispatch"), None), [])
+        self.assertEqual(apple_checks(ALL, [], "[skip ios]"), ["macos"])
+        self.assertEqual(apple_checks(ALL, None, "[skip ci]"), [])
 
     def test_apple_runner_capacity(self):
         workflows = Path(__file__).resolve().parents[1] / "workflows"

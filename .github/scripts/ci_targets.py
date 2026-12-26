@@ -22,6 +22,10 @@ def targets(path):
     for prefix, target in PROJECTS.items():
         if path.startswith(prefix):
             return {target}
+    if path == ".github/scripts/check-ios.sh":
+        return {"ios"}
+    if path == ".github/scripts/apple-workspace.sh":
+        return {"macos", "ios"}
     if path == ".github/scripts/test_ci_targets.py":
         return set()
     if path.startswith(".github/workflows/"):
@@ -71,6 +75,26 @@ def select(event, paths=None):
     return sorted(selected)
 
 
+def apple_checks(selected, paths, message=""):
+    # Full dispatch uses the standalone workflows. A push or PR needs at most
+    # one hosted Mac, even when both platforms and the Apple probes are selected.
+    message = message.lower()
+    if "full" in selected or "[skip ci]" in message:
+        return []
+    checks = {name for name in ("macos", "ios")
+              if name in selected and f"[skip {name}]" not in message}
+    if paths is None or any(
+        path in (".github/workflows/godot.yml", ".github/workflows/macos.yml",
+                 ".github/workflows/ci.yml", "xmake.lua")
+        or (path.startswith(("Source/Godot/", "Source/3rdParty/Godot/", "Source/Render/",
+                             "Source/Wasm/Dora/Godot", "Tools/Godot/", "Tools/tolua++/",
+                             "Projects/xmake/")) and targets(path) & {"macos", "ios"})
+        for path in paths
+    ):
+        checks.add("godot")
+    return sorted(checks)
+
+
 def diff(base, sha):
     if not base or base == "0" * 40:
         return None
@@ -85,20 +109,27 @@ def main():
     event = os.environ["GITHUB_EVENT_NAME"]
     sha = os.environ["GITHUB_SHA"]
     paths = None
+    message = ""
     try:
         if event in ("push", "pull_request"):
             payload = json.loads(Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
+            if event == "push":
+                message = (payload.get("head_commit") or {}).get("message", "")
             # PR checkouts point to the synthetic merge commit.
             base = payload["before"] if event == "push" else payload["pull_request"]["base"]["sha"]
             paths = diff(base, sha)
     except (subprocess.CalledProcessError, OSError, KeyError) as error:
         print(f"::warning::Cannot establish CI baseline, running all platform builds: {error}")
     result = select(event, paths)
+    apple = apple_checks(result, paths, message)
     with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+        print("apple=" + json.dumps(apple), file=output)
         print("targets=" + json.dumps(result), file=output)
     with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
         print("### Platform builds", file=summary)
         print(", ".join(result) or "No platform builds selected.", file=summary)
+        if apple:
+            print("Shared Mac runner:", ", ".join(apple), file=summary)
 
 
 if __name__ == "__main__":
