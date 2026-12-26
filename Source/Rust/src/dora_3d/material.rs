@@ -161,6 +161,23 @@ impl Drop for MaterialData {
 }
 
 impl MaterialData {
+	// Material uniforms are applied after the view and light uniforms.
+	#[cfg(any(target_os = "android", test))]
+	pub(crate) fn supports_single_shadow(&self) -> bool {
+		if !matches!(self.shader_params.get("u_materialExt"), Some(ShaderParam::Vec4(v)) if v.z == 0.0) {
+			return false;
+		}
+		[
+			"u_shadowParams",
+			"u_shadowParams2",
+			"u_directionalLight2Direction",
+			"u_spotLightPositionRange",
+			"u_overflowLightSH",
+		]
+		.iter()
+		.all(|name| !self.shader_params.contains_key(*name))
+	}
+
 	// Uniform overrides may request alpha testing independently of the glTF mode.
 	#[cfg(any(target_os = "android", test))]
 	pub(crate) fn opaque_without_cutout(&self) -> bool {
@@ -627,6 +644,29 @@ mod base_color_pbr_tests {
 		m.shader_params
 			.insert("u_mCameraProj".into(), ShaderParam::Vec4(Vec4::ZERO));
 		assert!(shadow_inputs(&m).is_none());
+	}
+
+	#[test]
+	fn shadow_lighting_overrides_force_the_general_path() {
+		let mut m = material();
+		m.store_shader_param("u_materialExt", ShaderParam::Vec4(Vec4::Z));
+		assert!(!m.supports_single_shadow());
+		m.remove_shader_param("u_materialExt");
+		assert!(!m.supports_single_shadow());
+		m.store_shader_param("u_materialExt", ShaderParam::Vec4(Vec4::X));
+		assert!(m.supports_single_shadow());
+		for name in [
+			"u_shadowParams",
+			"u_shadowParams2",
+			"u_directionalLight2Direction",
+			"u_spotLightPositionRange",
+			"u_overflowLightSH",
+		] {
+			m.store_shader_param(name, ShaderParam::Vec4(Vec4::ONE));
+			assert!(!m.supports_single_shadow());
+			m.remove_shader_param(name);
+			assert!(m.supports_single_shadow());
+		}
 	}
 
 	#[test]

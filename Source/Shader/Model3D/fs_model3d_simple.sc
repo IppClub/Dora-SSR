@@ -3,6 +3,19 @@ $input v_color0, v_texcoord01, v_worldPos, v_worldNormal, v_worldTangent, v_shad
 #include <bgfx_shader.sh>
 #include "specular_aa.sh"
 
+// One filtered shadow map, one directional light and up to four point
+// lights. The draw path checks the light set and material overrides.
+#if defined(DORA_SINGLE_MASK) || defined(DORA_SINGLE_NMR) || defined(DORA_SINGLE_STANDARD)
+#define DORA_SINGLE_SHADOW 1
+#endif
+#ifdef DORA_SINGLE_MASK
+#define DORA_MASK_BASE 1
+#elif defined(DORA_SINGLE_NMR)
+#define DORA_OPAQUE_NORMAL_MR 1
+#elif defined(DORA_SINGLE_STANDARD)
+#define DORA_PBR_STANDARD 1
+#endif
+
 #ifdef DORA_MASK_BASE
 #define DORA_BASE_COLOR_TEXTURE 1
 #endif
@@ -159,12 +172,14 @@ float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec
 		float casterDepth = dot(packedDepth, vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0)); \
 		visibility += (receiverDepth <= casterDepth ? 1.0 : 0.0) * _weight; \
 	}
+#ifndef DORA_SINGLE_SHADOW
 	// A zero filter radius collapses all taps to the same atlas coordinate.
 	if (texel.x == 0.0 && texel.y == 0.0)
 	{
 		DORA_SHADOW_SAMPLE(0.0, 0.0, 1.0)
 		return visibility;
 	}
+#endif
 	DORA_SHADOW_SAMPLE(-1.5, -1.5, 1.0)
 	DORA_SHADOW_SAMPLE(-1.5, -0.5, 3.0)
 	DORA_SHADOW_SAMPLE(-1.5,  0.5, 3.0)
@@ -197,6 +212,7 @@ float directionalShadow(vec3 normal, vec3 lightDirection, vec4 shadowCoord, vec3
 	vec3 coord0 = shadowCoord.xyz / max(shadowCoord.w, 0.000001);
 	float normalOffset = u_shadowParams.y * (1.0 - saturateFloat(dot(normal, lightDirection)));
 	float visibility = 1.0;
+#ifndef DORA_SINGLE_SHADOW
 	if (u_shadowParams2.w > 1.5)
 	{
 		float edgeDist = min(min(coord0.x, 1.0 - coord0.x), min(coord0.y, 1.0 - coord0.y));
@@ -222,7 +238,9 @@ float directionalShadow(vec3 normal, vec3 lightDirection, vec4 shadowCoord, vec3
 			visibility = mix(visibility, nearVisibility, blend);
 		}
 	}
-	else if (shadowCoordInside(coord0, 0.0))
+	else
+#endif
+	if (shadowCoordInside(coord0, 0.0))
 	{
 		// Leave the original single-map PCF tap coordinates unchanged.
 		visibility = sampleDirectionalShadow(coord0.xy, coord0.z - u_shadowParams.x - normalOffset,
@@ -367,7 +385,7 @@ void main()
 	// Preserve the roughness derivatives before rejecting cutouts.
 	if (baseColor.a < u_alphaMode.y) discard;
 	baseColor.rgb *= pow(baseSample.rgb, vec3_splat(2.2));
-#elif !defined(DORA_OPAQUE_NORMAL_MR)
+#elif !defined(DORA_OPAQUE_NORMAL_MR) && !defined(DORA_SINGLE_STANDARD)
 	// Evaluate derivatives before discarding individual fragments in a quad.
 	if (u_alphaMode.x > 0.5 && u_alphaMode.x < 1.5 && baseColor.a < u_alphaMode.y) discard;
 #endif
@@ -384,12 +402,14 @@ void main()
 	float occlusion = 1.0;
 	vec3 emissive = u_emissiveFactor.rgb;
 #endif
+#ifndef DORA_SINGLE_SHADOW
 	if (u_materialExt.z > 0.5)
 	{
 		highp vec3 unlitColor = (baseColor.rgb + emissive) * u_pbrParams.x;
 		gl_FragColor = vec4(outputColor(unlitColor), baseColor.a);
 		return;
 	}
+#endif
 	float dielectricF0 = pow((u_materialExt.y - 1.0) / (u_materialExt.y + 1.0), 2.0);
 	float specularStrength = saturateFloat(u_materialExt.x);
 	highp vec3 dielectricF0Color = min(vec3_splat(dielectricF0) * u_specularColor.rgb, vec3_splat(1.0)) * specularStrength;
@@ -400,6 +420,7 @@ void main()
 		vec3 directionalLight = normalize(u_directionalLightDirection.xyz);
 		direct += evaluateDirectLight(n, v, directionalLight, u_directionalLightColor.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness) * directionalShadow(n, directionalLight, v_shadowCoord, v_worldPos.xyz);
 	}
+#ifndef DORA_SINGLE_SHADOW
 	if (u_directionalLight2Direction.w > 0.5)
 	{
 		direct += evaluateDirectLight(n, v, normalize(u_directionalLight2Direction.xyz), u_directionalLight2Color.rgb, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness);
@@ -423,6 +444,7 @@ void main()
 			direct += evaluateDirectLight(n, v, l, u_spotLightColorOuter[spotIndex].rgb * attenuation * cone, baseColor.rgb, dielectricF0Color, dielectricF90Color, metallic, roughness);
 		}
 	}
+#endif
 	for (int lightIndex = 0; lightIndex < 4; ++lightIndex)
 	{
 		float range = u_pointLightPositionRange[lightIndex].w;
@@ -445,8 +467,10 @@ void main()
 	vec3 dielectricFAmbient = fresnelSchlickRoughnessF90(nDotV, dielectricF0Color, dielectricF90Color, roughness);
 	vec3 metalFAmbient = fresnelSchlickRoughnessF90(nDotV, baseColor.rgb, vec3_splat(1.0), roughness);
 	vec3 kD = vec3_splat(1.0 - maxValue(dielectricFAmbient)) * (1.0 - metallic);
+#ifndef DORA_SINGLE_SHADOW
 	vec3 overflowIrradiance = max(u_overflowLightSH[0].rgb + u_overflowLightSH[1].rgb * n.x + u_overflowLightSH[2].rgb * n.y + u_overflowLightSH[3].rgb * n.z, vec3_splat(0.0));
 	direct += kD * baseColor.rgb * overflowIrradiance * occlusion / PI;
+#endif
 	highp vec3 diffuseIrradiance = textureCube(s_irradiance, n).rgb * u_envDiffuse.a;
 	highp vec3 diffuseAmbient = kD * baseColor.rgb * diffuseIrradiance * occlusion / PI;
 	vec3 reflection = reflect(-v, n);

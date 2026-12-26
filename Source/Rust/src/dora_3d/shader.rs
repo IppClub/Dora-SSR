@@ -45,6 +45,12 @@ pub struct ShaderPrograms {
 	pub sheen_roughness: bgfx_sys::bgfx_program_handle_t,
 	pub thickness_sheen: bgfx_sys::bgfx_program_handle_t,
 	#[cfg(target_os = "android")]
+	pub single_mask: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
+	pub single_nmr: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
+	pub single_standard: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
 	pub mask_base: bgfx_sys::bgfx_program_handle_t,
 	#[cfg(target_os = "android")]
 	pub mask_shadow: bgfx_sys::bgfx_program_handle_t,
@@ -1353,6 +1359,12 @@ fn shader_state() -> &'static ShaderState {
 				unlit,
 				lambert: unlit,
 				#[cfg(target_os = "android")]
+				single_mask: create_builtin_program("vs_model3d", "fs_model3d_single_mask"),
+				#[cfg(target_os = "android")]
+				single_nmr: create_builtin_program("vs_model3d", "fs_model3d_single_nmr"),
+				#[cfg(target_os = "android")]
+				single_standard: create_builtin_program("vs_model3d", "fs_model3d_single_standard"),
+				#[cfg(target_os = "android")]
 				mask_base: create_builtin_program("vs_model3d", "fs_model3d_mask_base"),
 				#[cfg(target_os = "android")]
 				mask_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_mask_shadow"),
@@ -1561,6 +1573,12 @@ pub fn clear_shader_resources() {
 		state.programs.sheen_roughness,
 		state.programs.thickness_sheen,
 		#[cfg(target_os = "android")]
+		state.programs.single_mask,
+		#[cfg(target_os = "android")]
+		state.programs.single_nmr,
+		#[cfg(target_os = "android")]
+		state.programs.single_standard,
+		#[cfg(target_os = "android")]
 		state.programs.mask_base,
 		#[cfg(target_os = "android")]
 		state.programs.mask_shadow,
@@ -1640,9 +1658,19 @@ pub fn clear_shader_resources() {
 	}
 }
 
+#[cfg(any(target_os = "android", test))]
+fn single_shadow_lighting(lights: &DrawLights, shadow: &ShadowDrawState) -> bool {
+	shadow.cascade_count == 1
+		&& shadow.filter_step > 0.0
+		&& lights.secondary_directional_direction[3] == 0.0
+		&& lights.spot_position_range.iter().all(|slot| slot[3] == 0.0)
+		&& lights.overflow_sh == [[0.0; 4]; 4]
+}
+
 fn choose_program(
 	state: &ShaderState,
 	material_handle: Dora3DHandle,
+	_lighting: Option<(&DrawLights, &ShadowDrawState)>,
 ) -> bgfx_sys::bgfx_program_handle_t {
 	material::with_material(material_handle, |material| {
 		if let Some(program) = material.program {
@@ -1652,6 +1680,24 @@ fn choose_program(
 		}
 		if let Some(variant) = material.pbr_variant() {
 			use material::PbrVariant;
+			#[cfg(target_os = "android")]
+			if _lighting.is_some_and(|(lights, shadow)| single_shadow_lighting(lights, shadow))
+				&& material.supports_single_shadow()
+			{
+				let fast = match variant {
+					PbrVariant::BaseColor if material.mask_base() => state.programs.single_mask,
+					PbrVariant::BaseColorNormalMetallicRoughness if material.opaque_without_cutout() => {
+						state.programs.single_nmr
+					}
+					PbrVariant::Standard if material.opaque_without_cutout() => {
+						state.programs.single_standard
+					}
+					_ => invalid_program(),
+				};
+				if fast.idx != u16::MAX {
+					return fast;
+				}
+			}
 			let program = match variant {
 				PbrVariant::Untextured => state.programs.simple_pbr,
 				#[cfg(target_os = "android")]
@@ -1767,7 +1813,7 @@ pub fn ensure_shaders() -> ShaderPrograms {
 }
 
 pub fn program_index(material_handle: Dora3DHandle) -> u16 {
-	choose_program(shader_state(), material_handle).idx
+	choose_program(shader_state(), material_handle, None).idx
 }
 
 pub struct ViewDrawUniforms {
@@ -2036,7 +2082,7 @@ pub fn submit_mesh(
 	shadow: Option<&ShadowDrawState>,
 ) -> bool {
 	let state = shader_state();
-	let program = choose_program(state, material_handle);
+	let program = choose_program(state, material_handle, shadow.map(|s| (lights, s)));
 	if program.idx == u16::MAX {
 		return false;
 	}
@@ -2302,7 +2348,7 @@ fn submit_debug_line_positions(
 	}
 	let _ = ensure_shaders();
 	let state = shader_state();
-	let program = choose_program(state, material_handle);
+	let program = choose_program(state, material_handle, None);
 	if program.idx == u16::MAX {
 		return false;
 	}
@@ -2361,7 +2407,7 @@ fn submit_debug_bounds_with_layout(
 ) -> bool {
 	let _ = ensure_shaders();
 	let state = shader_state();
-	let program = choose_program(state, material_handle);
+	let program = choose_program(state, material_handle, None);
 	if program.idx == u16::MAX {
 		return false;
 	}
@@ -2443,6 +2489,39 @@ fn submit_debug_bounds_with_layout(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn single_shadow_requires_filtered_single_map_and_supported_lights() {
+		let mut lights = DrawLights::default();
+		lights.point_position_range = [[1.0; 4]; 4];
+		let mut shadow = ShadowDrawState {
+			matrix: Mat4::IDENTITY,
+			far_matrix: Mat4::IDENTITY,
+			texture: texture::invalid_handle(),
+			bias: 0.0,
+			normal_bias: 0.0,
+			filter_step: 1.0 / 2048.0,
+			far_filter_step: 0.0,
+			fade_start: 0.0,
+			fade_end: 10.0,
+			cascade_count: 1,
+		};
+		assert!(single_shadow_lighting(&lights, &shadow));
+		shadow.cascade_count = 2;
+		assert!(!single_shadow_lighting(&lights, &shadow));
+		shadow.cascade_count = 1;
+		shadow.filter_step = 0.0;
+		assert!(!single_shadow_lighting(&lights, &shadow));
+		shadow.filter_step = 0.001;
+		lights.spot_position_range[0][3] = 2.0;
+		assert!(!single_shadow_lighting(&lights, &shadow));
+		lights.spot_position_range[0][3] = 0.0;
+		lights.secondary_directional_direction[3] = 1.0;
+		assert!(!single_shadow_lighting(&lights, &shadow));
+		lights.secondary_directional_direction[3] = 0.0;
+		lights.overflow_sh[3][2] = 0.1;
+		assert!(!single_shadow_lighting(&lights, &shadow));
+	}
 
 	#[test]
 	fn normal_model_matrix_uses_inverse_transpose() {
