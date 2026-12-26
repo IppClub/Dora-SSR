@@ -20,6 +20,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #if BX_PLATFORM_ANDROID
 #include "Shader/Model3D/fs_model3d_opaque_nmr.bin.h"
 #include "Shader/Model3D/fs_model3d_opaque_shadow.bin.h"
+#include "Shader/Model3D/vs_rigid_shadow.bin.h"
 #endif
 #include "Shader/Model3D/fs_model3d.bin.h"
 #include "Shader/Model3D/fs_model3d_simple.bin.h"
@@ -82,6 +83,7 @@ static const bgfx::EmbeddedShader doraShaders[] = {
 #if BX_PLATFORM_ANDROID
 	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_nmr),
 	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_shadow),
+	BGFX_EMBEDDED_SHADER(vs_rigid_shadow),
 #endif
 	BGFX_EMBEDDED_SHADER(fs_model3d),
 	BGFX_EMBEDDED_SHADER(fs_model3d_simple),

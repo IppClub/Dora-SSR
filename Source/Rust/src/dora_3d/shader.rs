@@ -47,6 +47,8 @@ pub struct ShaderPrograms {
 	#[cfg(target_os = "android")]
 	pub opaque_nmr: bgfx_sys::bgfx_program_handle_t,
 	#[cfg(target_os = "android")]
+	pub rigid_shadow: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
 	pub opaque_shadow: bgfx_sys::bgfx_program_handle_t,
 	pub shadow: bgfx_sys::bgfx_program_handle_t,
 }
@@ -1349,6 +1351,8 @@ fn shader_state() -> &'static ShaderState {
 				#[cfg(target_os = "android")]
 				opaque_nmr: create_builtin_program("vs_model3d", "fs_model3d_opaque_nmr"),
 				#[cfg(target_os = "android")]
+				rigid_shadow: create_builtin_program("vs_rigid_shadow", "fs_model3d_opaque_shadow"),
+				#[cfg(target_os = "android")]
 				opaque_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_opaque_shadow"),
 				simple_pbr,
 				base_color_pbr,
@@ -1550,6 +1554,8 @@ pub fn clear_shader_resources() {
 		state.programs.thickness_sheen,
 		#[cfg(target_os = "android")]
 		state.programs.opaque_nmr,
+		#[cfg(target_os = "android")]
+		state.programs.rigid_shadow,
 		#[cfg(target_os = "android")]
 		state.programs.opaque_shadow,
 		state.programs.shadow,
@@ -2102,6 +2108,20 @@ pub fn submit_shadow_mesh(
 				material::apply(material_handle, false);
 			}
 			material::apply_shadow_state(material_handle);
+			#[cfg(target_os = "android")]
+			if !bind_material && state.programs.rigid_shadow.idx != u16::MAX {
+				if let Some(geometry) = &mesh_data.shadow_geometry {
+					geometry.bind(sub_mesh.start_index, sub_mesh.index_count);
+					bgfx_sys::bgfx_submit(
+						view_id,
+						state.programs.rigid_shadow,
+						0,
+						bgfx_sys::BGFX_DISCARD_ALL as u8,
+					);
+					triangles += (sub_mesh.index_count / 3) as u64;
+					continue;
+				}
+			}
 			mesh_data.bind_vertex_buffer();
 			mesh_data.bind_index_buffer(sub_mesh.start_index, sub_mesh.index_count);
 			bgfx_sys::bgfx_submit(view_id, program, 0, bgfx_sys::BGFX_DISCARD_ALL as u8);
