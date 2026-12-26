@@ -45,6 +45,10 @@ pub struct ShaderPrograms {
 	pub sheen_roughness: bgfx_sys::bgfx_program_handle_t,
 	pub thickness_sheen: bgfx_sys::bgfx_program_handle_t,
 	#[cfg(target_os = "android")]
+	pub mask_base: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
+	pub mask_shadow: bgfx_sys::bgfx_program_handle_t,
+	#[cfg(target_os = "android")]
 	pub opaque_nmr: bgfx_sys::bgfx_program_handle_t,
 	#[cfg(target_os = "android")]
 	pub rigid_shadow: bgfx_sys::bgfx_program_handle_t,
@@ -1349,6 +1353,10 @@ fn shader_state() -> &'static ShaderState {
 				unlit,
 				lambert: unlit,
 				#[cfg(target_os = "android")]
+				mask_base: create_builtin_program("vs_model3d", "fs_model3d_mask_base"),
+				#[cfg(target_os = "android")]
+				mask_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_mask_shadow"),
+				#[cfg(target_os = "android")]
 				opaque_nmr: create_builtin_program("vs_model3d", "fs_model3d_opaque_nmr"),
 				#[cfg(target_os = "android")]
 				rigid_shadow: create_builtin_program("vs_rigid_shadow", "fs_model3d_opaque_shadow"),
@@ -1553,6 +1561,10 @@ pub fn clear_shader_resources() {
 		state.programs.sheen_roughness,
 		state.programs.thickness_sheen,
 		#[cfg(target_os = "android")]
+		state.programs.mask_base,
+		#[cfg(target_os = "android")]
+		state.programs.mask_shadow,
+		#[cfg(target_os = "android")]
 		state.programs.opaque_nmr,
 		#[cfg(target_os = "android")]
 		state.programs.rigid_shadow,
@@ -1642,6 +1654,12 @@ fn choose_program(
 			use material::PbrVariant;
 			let program = match variant {
 				PbrVariant::Untextured => state.programs.simple_pbr,
+				#[cfg(target_os = "android")]
+				PbrVariant::BaseColor
+					if material.mask_base() && state.programs.mask_base.idx != u16::MAX =>
+				{
+					state.programs.mask_base
+				}
 				PbrVariant::BaseColor => state.programs.base_color_pbr,
 				PbrVariant::BaseColorNormal => state.programs.base_color_normal_pbr,
 				PbrVariant::BaseColorMetallicRoughness => state.programs.base_color_mr_pbr,
@@ -2088,6 +2106,13 @@ pub fn submit_shadow_mesh(
 				.iter()
 				.any(|name| m.shader_params.contains_key(*name));
 			return Some((state.programs.opaque_shadow, custom));
+		}
+		#[cfg(target_os = "android")]
+		if m.mask_base()
+			&& m.pbr_variant() == Some(material::PbrVariant::BaseColor)
+			&& state.programs.mask_shadow.idx != u16::MAX
+		{
+			return Some((state.programs.mask_shadow, true));
 		}
 		Some((state.programs.shadow, true))
 	})??;

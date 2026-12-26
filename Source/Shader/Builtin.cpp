@@ -18,6 +18,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Shader/ImGui/vs_ocornut_imgui.bin.h"
 
 #if BX_PLATFORM_ANDROID
+#include "Shader/Model3D/fs_model3d_mask_base.bin.h"
+#include "Shader/Model3D/fs_model3d_mask_shadow.bin.h"
 #include "Shader/Model3D/fs_model3d_opaque_nmr.bin.h"
 #include "Shader/Model3D/fs_model3d_opaque_shadow.bin.h"
 #include "Shader/Model3D/vs_rigid_shadow.bin.h"
@@ -81,6 +83,8 @@ static const bgfx::EmbeddedShader doraShaders[] = {
 	BGFX_EMBEDDED_SHADER(fs_ocornut_imgui_image),
 	BGFX_EMBEDDED_SHADER(vs_model3d),
 #if BX_PLATFORM_ANDROID
+	BGFX_EMBEDDED_SHADER(fs_model3d_mask_base),
+	BGFX_EMBEDDED_SHADER(fs_model3d_mask_shadow),
 	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_nmr),
 	BGFX_EMBEDDED_SHADER(fs_model3d_opaque_shadow),
 	BGFX_EMBEDDED_SHADER(vs_rigid_shadow),

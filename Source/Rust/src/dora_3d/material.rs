@@ -168,6 +168,22 @@ impl MaterialData {
 			&& matches!(self.shader_params.get("u_alphaMode"), Some(ShaderParam::Vec4(v)) if v.x == 0.0)
 	}
 
+	#[cfg(any(target_os = "android", test))]
+	// BaseColor already guarantees a single base texture. Check the live
+	// shader inputs too, since the UV transform and metallic factor can change
+	// independently of the cached texture variant.
+	pub(crate) fn mask_base(&self) -> bool {
+		let vector = |name: &str| match self.shader_params.get(name) {
+			Some(ShaderParam::Vec4(v)) => Some(*v),
+			_ => None,
+		};
+		self.alpha_mode == AlphaMode::Mask
+			&& matches!(vector("u_alphaMode"), Some(v) if v.x == 1.0)
+			&& matches!(vector("u_metallicRoughness"), Some(v) if v.x == 0.0)
+			&& vector(DEFAULT_BASE_COLOR_UV) == Some(Vec4::new(1.0, 0.0, 0.0, 1.0))
+			&& vector(DEFAULT_BASE_COLOR_UV_OFFSET) == Some(Vec4::ZERO)
+	}
+
 	pub(crate) fn pbr_variant(&self) -> Option<PbrVariant> {
 		if !matches!(self.material_type, MaterialType::PbrMetallicRoughness)
 			|| self.program.is_some()
@@ -611,6 +627,39 @@ mod base_color_pbr_tests {
 		m.shader_params
 			.insert("u_mCameraProj".into(), ShaderParam::Vec4(Vec4::ZERO));
 		assert!(shadow_inputs(&m).is_none());
+	}
+
+	#[test]
+	fn cutout_specialization_tracks_uniform_overrides() {
+		let mut m = material();
+		m.alpha_mode = AlphaMode::Mask;
+		let required = [
+			("u_alphaMode", Vec4::new(1.0, 0.5, 0.0, 0.0)),
+			("u_metallicRoughness", Vec4::new(0.0, 0.9, 1.0, 1.0)),
+			(DEFAULT_BASE_COLOR_UV, Vec4::new(1.0, 0.0, 0.0, 1.0)),
+			(DEFAULT_BASE_COLOR_UV_OFFSET, Vec4::ZERO),
+		];
+		for (name, value) in required {
+			m.store_shader_param(name, ShaderParam::Vec4(value));
+		}
+		assert_eq!(m.pbr_variant(), Some(PbrVariant::BaseColor));
+		for (name, value) in required {
+			assert!(m.mask_base());
+			m.store_shader_param(name, ShaderParam::Vec4(value + Vec4::X));
+			assert!(!m.mask_base());
+			m.remove_shader_param(name);
+			assert!(!m.mask_base());
+			m.store_shader_param(name, ShaderParam::Vec4(value));
+		}
+		m.store_shader_param("u_alphaMode", ShaderParam::Vec4(Vec4::new(1.0, 0.7, 0.0, 0.0)));
+		assert!(m.mask_base());
+		m.store_shader_param(DEFAULT_BASE_COLOR_UV_OFFSET, ShaderParam::Vec4(Vec4::Z));
+		assert!(!m.mask_base());
+		m.store_shader_param(DEFAULT_BASE_COLOR_UV_OFFSET, ShaderParam::Vec4(Vec4::ZERO));
+		for mode in [AlphaMode::Opaque, AlphaMode::Blend] {
+			m.alpha_mode = mode;
+			assert!(!m.mask_base());
+		}
 	}
 
 	#[test]

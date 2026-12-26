@@ -18,7 +18,10 @@ vec2 transformUv(vec2 uv, vec4 transform, vec4 offset)
 
 void main()
 {
-#ifndef DORA_OPAQUE_SHADOW
+#ifdef DORA_MASK_SHADOW
+	float alpha = texture2D(s_baseColor, v_texcoord01.xy).a * u_baseColor.a * v_color0.a;
+	if (alpha < u_alphaMode.y) discard;
+#elif !defined(DORA_OPAQUE_SHADOW)
 	// Opaque casters never need a base-color fetch or alpha test.
 	if (u_alphaMode.x > 0.5)
 	{

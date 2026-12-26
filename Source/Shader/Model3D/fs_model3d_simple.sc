@@ -3,6 +3,10 @@ $input v_color0, v_texcoord01, v_worldPos, v_worldNormal, v_worldTangent, v_shad
 #include <bgfx_shader.sh>
 #include "specular_aa.sh"
 
+#ifdef DORA_MASK_BASE
+#define DORA_BASE_COLOR_TEXTURE 1
+#endif
+
 #ifdef DORA_OPAQUE_NORMAL_MR
 #define DORA_PBR_NORMAL_MR 1
 #endif
@@ -313,9 +317,14 @@ void main()
 {
 	highp vec4 baseColor = u_baseColor * v_color0;
 #ifdef DORA_BASE_COLOR_TEXTURE
+#ifdef DORA_MASK_BASE
+	highp vec4 baseSample = texture2D(s_baseColor, v_texcoord01.xy);
+	baseColor.a *= baseSample.a;
+#else
 	vec2 baseColorUv = materialUv(v_texcoord01, u_uvBaseColor, u_uvBaseColorOffset);
 	highp vec4 baseSample = texture2D(s_baseColor, baseColorUv);
 	baseColor *= vec4(pow(baseSample.rgb, vec3_splat(2.2)), baseSample.a);
+#endif
 #endif
 	highp vec3 n = normalize(v_worldNormal.xyz);
 #ifdef DORA_BASE_COLOR_TEXTURE
@@ -348,9 +357,17 @@ void main()
 #else
 	vec4 metallicRoughness = vec4_splat(1.0);
 #endif
+#ifdef DORA_MASK_BASE
+	float metallic = 0.0;
+#else
 	float metallic = saturateFloat(u_metallicRoughness.x * metallicRoughness.b);
+#endif
 	float roughness = filterSpecularRoughness(n, max(u_metallicRoughness.y * metallicRoughness.g, 0.04));
-#ifndef DORA_OPAQUE_NORMAL_MR
+#ifdef DORA_MASK_BASE
+	// Preserve the roughness derivatives before rejecting cutouts.
+	if (baseColor.a < u_alphaMode.y) discard;
+	baseColor.rgb *= pow(baseSample.rgb, vec3_splat(2.2));
+#elif !defined(DORA_OPAQUE_NORMAL_MR)
 	// Evaluate derivatives before discarding individual fragments in a quad.
 	if (u_alphaMode.x > 0.5 && u_alphaMode.x < 1.5 && baseColor.a < u_alphaMode.y) discard;
 #endif
