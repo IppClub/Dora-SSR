@@ -65,7 +65,11 @@ uniform highp samplerCube s_prefilter;
 SAMPLERCUBE(s_irradiance, 8);
 SAMPLERCUBE(s_prefilter, 9);
 #endif
+#if BGFX_SHADER_LANGUAGE_GLSL >= 300
+uniform highp sampler2D s_shadowMap;
+#else
 SAMPLER2D(s_shadowMap, 10);
+#endif
 
 uniform vec4 u_viewPos;
 uniform vec4 u_envDiffuse;
@@ -164,12 +168,21 @@ vec2 environmentBRDF(float nDotV, float roughness)
 float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec2 xBounds)
 {
 	float visibility = 0.0;
+#if defined(DORA_SINGLE_SHADOW) && (BGFX_SHADER_LANGUAGE_GLSL >= 300 || BGFX_SHADER_LANGUAGE_SPIRV)
+	// Android selects these specialized programs only for native depth.
+	vec4 depthWeights = vec4(1.0, 0.0, 0.0, 0.0);
+#else
+	// Android can bind either a depth texture or the original RGBA shadow map.
+	vec4 depthWeights = vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0);
+#if BGFX_SHADER_LANGUAGE_GLSL >= 300 || BGFX_SHADER_LANGUAGE_SPIRV
+	if (u_shadowParams.w > 1.5) depthWeights = vec4(1.0, 0.0, 0.0, 0.0);
+#endif
+#endif
 #define DORA_SHADOW_SAMPLE(_x, _y, _weight) \
 	{ \
 		vec2 uv = atlasUv + vec2(_x, _y) * texel; \
 		if (xBounds.x > 0.0) uv.x = clamp(uv.x, xBounds.x, xBounds.y); \
-		vec4 packedDepth = texture2D(s_shadowMap, uv); \
-		float casterDepth = dot(packedDepth, vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0)); \
+		float casterDepth = dot(texture2D(s_shadowMap, uv), depthWeights); \
 		visibility += (receiverDepth <= casterDepth ? 1.0 : 0.0) * _weight; \
 	}
 #ifndef DORA_SINGLE_SHADOW

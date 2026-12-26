@@ -1755,15 +1755,15 @@ fn shadow_inputs(m: &MaterialData) -> Option<ShadowMaterial> {
 	})
 }
 
-pub fn apply_shadow_state(handle: Dora3DHandle) -> bool {
+pub fn apply_shadow_state(handle: Dora3DHandle, native_depth: bool) -> bool {
 	let materials = registry().lock().unwrap();
 	let Some(material) = materials.get(&handle) else {
 		return false;
 	};
-	let mut state = bgfx_sys::BGFX_STATE_WRITE_RGB as u64
-		| bgfx_sys::BGFX_STATE_WRITE_A as u64
-		| bgfx_sys::BGFX_STATE_WRITE_Z as u64
-		| bgfx_sys::BGFX_STATE_DEPTH_TEST_LESS as u64;
+	let mut state = bgfx_sys::BGFX_STATE_WRITE_Z as u64 | bgfx_sys::BGFX_STATE_DEPTH_TEST_LESS as u64;
+	if !native_depth {
+		state |= bgfx_sys::BGFX_STATE_WRITE_RGB as u64 | bgfx_sys::BGFX_STATE_WRITE_A as u64;
+	}
 	if !material.double_sided {
 		state |= bgfx_sys::BGFX_STATE_CULL_CW as u64;
 	}

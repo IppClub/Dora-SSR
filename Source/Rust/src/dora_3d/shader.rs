@@ -180,6 +180,7 @@ struct EnvironmentTextures {
 
 #[derive(Debug)]
 pub struct ShadowMap {
+	native_depth: bool,
 	cached: Option<super::renderer3d::ShadowSnapshot>,
 	pub frame_buffer: bgfx_sys::bgfx_frame_buffer_handle_t,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
@@ -189,6 +190,7 @@ pub struct ShadowMap {
 
 #[derive(Debug, Clone, Copy)]
 pub struct ShadowDrawState {
+	pub native_depth: bool,
 	pub matrix: Mat4,
 	pub far_matrix: Mat4,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
@@ -279,6 +281,7 @@ fn shadow_maps() -> &'static Mutex<HashMap<Dora3DHandle, ShadowMap>> {
 
 fn ensure_shadow_map(
 	root: Dora3DHandle,
+	native_depth: bool,
 	width: u16,
 	height: u16,
 ) -> Option<(
@@ -289,7 +292,7 @@ fn ensure_shadow_map(
 	let mut maps = shadow_maps().lock().unwrap();
 	let recreate = maps
 		.get(&root)
-		.map(|map| map.width != width || map.height != height)
+		.map(|map| map.width != width || map.height != height || map.native_depth != native_depth)
 		.unwrap_or(true);
 	if recreate {
 		maps.remove(&root);
@@ -298,40 +301,36 @@ fn ensure_shadow_map(
 			| bgfx_sys::BGFX_SAMPLER_V_CLAMP as u64
 			| bgfx_sys::BGFX_SAMPLER_MIN_POINT as u64
 			| bgfx_sys::BGFX_SAMPLER_MAG_POINT as u64;
-		let color = unsafe {
+		let create = |format, flags| unsafe {
 			bgfx_sys::bgfx_create_texture_2d(
-				width,
-				height,
-				false,
-				1,
-				bgfx_sys::BGFX_TEXTURE_FORMAT_RGBA8,
-				flags,
-				std::ptr::null(),
+				width, height, false, 1, format, flags, std::ptr::null(),
 			)
 		};
-		let depth = unsafe {
-			bgfx_sys::bgfx_create_texture_2d(
-				width,
-				height,
-				false,
-				1,
-				bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8,
-				bgfx_sys::BGFX_TEXTURE_RT as u64,
-				std::ptr::null(),
-			)
+		let depth_flags = if native_depth {
+			flags | bgfx_sys::BGFX_SAMPLER_MIP_POINT as u64
+		} else {
+			bgfx_sys::BGFX_TEXTURE_RT as u64
 		};
-		if color.idx == u16::MAX || depth.idx == u16::MAX {
-			unsafe {
-				if color.idx != u16::MAX {
-					bgfx_sys::bgfx_destroy_texture(color);
-				}
-				if depth.idx != u16::MAX {
-					bgfx_sys::bgfx_destroy_texture(depth);
-				}
-			}
+		let depth = create(bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8, depth_flags);
+		if depth.idx == u16::MAX {
 			return None;
 		}
-		let attachments = [color, depth];
+		let sampled = if native_depth {
+			depth
+		} else {
+			let color = create(bgfx_sys::BGFX_TEXTURE_FORMAT_RGBA8, flags);
+			if color.idx == u16::MAX {
+				unsafe { bgfx_sys::bgfx_destroy_texture(depth) };
+				return None;
+			}
+			color
+		};
+		let handles = [sampled, depth];
+		let attachments = if native_depth {
+			&handles[..1]
+		} else {
+			&handles[..]
+		};
 		let frame_buffer = unsafe {
 			bgfx_sys::bgfx_create_frame_buffer_from_handles(
 				attachments.len() as u8,
@@ -341,8 +340,9 @@ fn ensure_shadow_map(
 		};
 		if frame_buffer.idx == u16::MAX {
 			unsafe {
-				bgfx_sys::bgfx_destroy_texture(color);
-				bgfx_sys::bgfx_destroy_texture(depth);
+				for &attachment in attachments {
+					bgfx_sys::bgfx_destroy_texture(attachment);
+				}
 			}
 			return None;
 		}
@@ -351,7 +351,8 @@ fn ensure_shadow_map(
 			ShadowMap {
 				cached: None,
 				frame_buffer,
-				texture: color,
+				native_depth,
+				texture: sampled,
 				width,
 				height,
 			},
@@ -369,20 +370,24 @@ pub fn store_shadow_snapshot(root: Dora3DHandle, snapshot: super::renderer3d::Sh
 
 pub fn prepare_shadow_map(
 	root: Dora3DHandle,
+	native_depth: bool,
 	view_id: bgfx_sys::bgfx_view_id_t,
 	size: u16,
 ) -> Option<(
 	bgfx_sys::bgfx_texture_handle_t,
 	Option<super::renderer3d::ShadowSnapshot>,
 )> {
-	let (frame_buffer, texture, previous) = ensure_shadow_map(root, size, size)?;
+	let (frame_buffer, texture, previous) = ensure_shadow_map(root, native_depth, size, size)?;
+	let mut clear = bgfx_sys::BGFX_CLEAR_DEPTH | bgfx_sys::BGFX_CLEAR_STENCIL;
+	if !native_depth {
+		clear |= bgfx_sys::BGFX_CLEAR_COLOR;
+	}
 	unsafe {
 		bgfx_sys::bgfx_set_view_rect(view_id, 0, 0, size, size);
 		bgfx_sys::bgfx_set_view_frame_buffer(view_id, frame_buffer);
 		bgfx_sys::bgfx_set_view_clear(
 			view_id,
-			(bgfx_sys::BGFX_CLEAR_COLOR | bgfx_sys::BGFX_CLEAR_DEPTH | bgfx_sys::BGFX_CLEAR_STENCIL)
-				as u16,
+			clear as u16,
 			0xffff_ffff,
 			1.0,
 			0,
@@ -401,7 +406,7 @@ pub fn prepare_shadow_map_cascades(
 	let tile_size = size.min(2048);
 	let width = tile_size * 2;
 	let height = tile_size;
-	let (frame_buffer, texture, _) = ensure_shadow_map(root, width, height)?;
+	let (frame_buffer, texture, _) = ensure_shadow_map(root, false, width, height)?;
 	unsafe {
 		bgfx_sys::bgfx_set_view_rect(clear_view_id, 0, 0, width, height);
 		bgfx_sys::bgfx_set_view_frame_buffer(clear_view_id, frame_buffer);
@@ -1660,7 +1665,8 @@ pub fn clear_shader_resources() {
 
 #[cfg(any(target_os = "android", test))]
 fn single_shadow_lighting(lights: &DrawLights, shadow: &ShadowDrawState) -> bool {
-	shadow.cascade_count == 1
+	shadow.native_depth
+		&& shadow.cascade_count == 1
 		&& shadow.filter_step > 0.0
 		&& lights.secondary_directional_direction[3] == 0.0
 		&& lights.spot_position_range.iter().all(|slot| slot[3] == 0.0)
@@ -2049,7 +2055,13 @@ unsafe fn apply_draw_uniforms(
 			(
 				mat4_to_bgfx_array(&shadow.matrix),
 				mat4_to_bgfx_array(&shadow.far_matrix),
-				[shadow.bias, shadow.normal_bias, shadow.filter_step, 1.0],
+				// w = 0 disables shadows, 1 selects packed RGBA, 2 samples depth.
+				[
+					shadow.bias,
+					shadow.normal_bias,
+					shadow.filter_step,
+					if shadow.native_depth { 2.0 } else { 1.0 },
+				],
 				[
 					shadow.far_filter_step,
 					shadow.fade_start,
@@ -2108,6 +2120,7 @@ pub fn submit_mesh(
 }
 
 pub struct ShadowViewUniforms {
+	native_depth: bool,
 	light_view_proj: [f32; 16],
 	depth_params: [f32; 4],
 	environment_textures: EnvironmentTextures,
@@ -2117,10 +2130,12 @@ pub fn prepare_shadow_view(
 	view_id: bgfx_sys::bgfx_view_id_t,
 	light_view_proj: &Mat4,
 	homogeneous_depth: bool,
+	native_depth: bool,
 ) -> ShadowViewUniforms {
 	let light_view_proj = mat4_to_bgfx_array(light_view_proj);
 	set_combined_view_transform(view_id, &light_view_proj);
 	ShadowViewUniforms {
+		native_depth,
 		light_view_proj,
 		depth_params: if homogeneous_depth {
 			[0.5, 0.5, 0.0, 0.0]
@@ -2178,7 +2193,7 @@ pub fn submit_shadow_mesh(
 				set_default_textures(state, &view_uniforms.environment_textures);
 				material::apply(material_handle, false);
 			}
-			material::apply_shadow_state(material_handle);
+			material::apply_shadow_state(material_handle, view_uniforms.native_depth);
 			#[cfg(target_os = "android")]
 			if !bind_material && state.programs.rigid_shadow.idx != u16::MAX {
 				if let Some(geometry) = &mesh_data.shadow_geometry {
@@ -2495,6 +2510,7 @@ mod tests {
 		let mut lights = DrawLights::default();
 		lights.point_position_range = [[1.0; 4]; 4];
 		let mut shadow = ShadowDrawState {
+			native_depth: false,
 			matrix: Mat4::IDENTITY,
 			far_matrix: Mat4::IDENTITY,
 			texture: texture::invalid_handle(),
@@ -2506,6 +2522,8 @@ mod tests {
 			fade_end: 10.0,
 			cascade_count: 1,
 		};
+		assert!(!single_shadow_lighting(&lights, &shadow));
+		shadow.native_depth = true;
 		assert!(single_shadow_lighting(&lights, &shadow));
 		shadow.cascade_count = 2;
 		assert!(!single_shadow_lighting(&lights, &shadow));

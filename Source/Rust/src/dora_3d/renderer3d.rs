@@ -651,13 +651,31 @@ fn render_node_internal(
 
 #[derive(Debug, PartialEq)]
 pub struct ShadowSnapshot {
+	coverage: Option<(Vec3, f32)>,
 	matrix: Mat4,
 	casters: Option<Vec<(Dora3DHandle, Mat4, material::ShadowMaterial)>>,
 }
 
 impl ShadowSnapshot {
-	fn reusable(&self, previous: Option<&Self>) -> bool {
-		self.casters.is_some() && previous == Some(self)
+	// Keep the projection that actually produced the depth texture. The 5% border
+	// absorbs small camera translations. Leave 1.5% per edge for filtering and
+	// reject zoom changes that would noticeably change shadow texel density.
+	fn reusable(&self, next: &Self, corners: &[Vec3; 8]) -> bool {
+		if self.casters.is_none() || self.casters != next.casters {
+			return false;
+		}
+		if self.matrix == next.matrix {
+			return true;
+		}
+		let (Some((sun, radius)), Some((direction, extent))) = (self.coverage, next.coverage) else {
+			return false;
+		};
+		direction == sun
+			&& (extent - radius).abs() <= radius * 0.015
+			&& corners.iter().all(|&corner| {
+				let p = self.matrix.transform_point3(corner);
+				p.x.abs() <= 0.97 && p.y.abs() <= 0.97
+			})
 	}
 
 	fn capture(matrix: Mat4, items: &[&RenderVisualItem]) -> Option<Self> {
@@ -679,6 +697,7 @@ impl ShadowSnapshot {
 		}
 		// With no submitted caster the view may never execute its clear.
 		(!casters.is_empty()).then_some(Self {
+			coverage: None,
 			matrix,
 			casters: Some(casters),
 		})
@@ -686,6 +705,7 @@ impl ShadowSnapshot {
 }
 
 fn render_shadow_cascade(
+	native_depth: bool,
 	cache: Option<(Dora3DHandle, Option<ShadowSnapshot>)>,
 	stats: &mut RenderStats3D,
 	view_id: bgfx_sys::bgfx_view_id_t,
@@ -747,7 +767,7 @@ fn render_shadow_cascade(
 	let right = center_x + half_extent;
 	let bottom = center_y - half_extent;
 	let top = center_y + half_extent;
-	let near = (-caster_bounds.max.z - padding).max(0.01);
+	let near = shadow_near_plane(caster_bounds.max.z, padding, native_depth);
 	let far = (-caster_bounds.min.z + padding).max(near + 0.1);
 	let light_projection = if caps.homogeneousDepth {
 		Mat4::orthographic_rh_gl(left, right, bottom, top, near, far)
@@ -760,21 +780,23 @@ fn render_shadow_cascade(
 	// CSM uses a shared atlas and is deliberately redrawn as a unit.
 	let mut pending = None;
 	if let Some((root, previous)) = cache {
-		// Moving projections cannot reuse a map. Wait for a repeated projection
-		// before inspecting individual meshes, textures and material parameters.
-		if previous
-			.as_ref()
-			.is_none_or(|prev| prev.matrix != light_view_proj)
-		{
+		// Packed maps require an exact projection. Avoid inspecting the materials
+		// on this path until the camera stops moving.
+		if !native_depth && previous.as_ref().is_none_or(|old| old.matrix != light_view_proj) {
 			pending = Some((
 				root,
 				ShadowSnapshot {
+					coverage: None,
 					matrix: light_view_proj,
 					casters: None,
 				},
 			));
-		} else if let Some(snapshot) = ShadowSnapshot::capture(light_view_proj, &shadow_items) {
-			if snapshot.reusable(previous.as_ref()) {
+		} else if let Some(mut snapshot) = ShadowSnapshot::capture(light_view_proj, &shadow_items) {
+			// Only native single maps with an unclipped caster range can slide.
+			if native_depth {
+				snapshot.coverage = Some((direction, half_extent));
+			}
+			if let Some(old) = previous.filter(|old| old.reusable(&snapshot, &frustum_corners)) {
 				unsafe {
 					bgfx_sys::bgfx_set_view_clear(
 						view_id,
@@ -784,14 +806,15 @@ fn render_shadow_cascade(
 						0,
 					);
 				}
-				shader::store_shadow_snapshot(root, snapshot);
-				return Some(texture_bias * light_view_proj);
+				let cached_matrix = old.matrix;
+				shader::store_shadow_snapshot(root, old);
+				return Some(texture_bias * cached_matrix);
 			}
 			pending = Some((root, snapshot));
 		}
 	}
 	let view_uniforms =
-		shader::prepare_shadow_view(view_id, &light_view_proj, caps.homogeneousDepth);
+		shader::prepare_shadow_view(view_id, &light_view_proj, caps.homogeneousDepth, native_depth);
 	for item in shadow_items {
 		if let Some((calls, triangles)) = shader::submit_shadow_mesh(
 			view_id,
@@ -860,6 +883,7 @@ fn prepare_shadow_pass(
 			shadow_distance,
 		)?;
 		let near_matrix = render_shadow_cascade(
+			false,
 			None,
 			stats,
 			view_id,
@@ -871,6 +895,7 @@ fn prepare_shadow_pass(
 			caps,
 		)?;
 		let far_matrix = render_shadow_cascade(
+			false,
 			None,
 			stats,
 			far_view_id,
@@ -883,6 +908,7 @@ fn prepare_shadow_pass(
 		)
 		.unwrap_or(near_matrix);
 		return Some(shader::ShadowDrawState {
+			native_depth: false,
 			matrix: near_matrix,
 			far_matrix,
 			texture,
@@ -896,10 +922,22 @@ fn prepare_shadow_pass(
 		});
 	}
 
-	let (texture, previous) = shader::prepare_shadow_map(root, view_id, shadow_size)?;
+	// Only built-in single-map receivers understand the native depth encoding.
+	// Custom programs and cascades keep their existing packed texture.
+	let native_depth = cfg!(target_os = "android")
+		&& matches!(
+			caps.rendererType,
+			bgfx_sys::BGFX_RENDERER_TYPE_OPENGLES | bgfx_sys::BGFX_RENDERER_TYPE_VULKAN
+		)
+		&& supports_shadow_depth(caps.formats[bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8 as usize])
+		&& items
+			.iter()
+			.all(|item| material::program(item.material).is_none());
+	let (texture, previous) = shader::prepare_shadow_map(root, native_depth, view_id, shadow_size)?;
 	let frustum_corners =
 		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, shadow_distance)?;
 	let matrix = render_shadow_cascade(
+		native_depth,
 		Some((root, previous)),
 		stats,
 		view_id,
@@ -911,6 +949,7 @@ fn prepare_shadow_pass(
 		caps,
 	)?;
 	Some(shader::ShadowDrawState {
+		native_depth,
 		matrix,
 		far_matrix: Mat4::IDENTITY,
 		texture,
@@ -922,6 +961,24 @@ fn prepare_shadow_pass(
 		fade_end: shadow_distance,
 		cascade_count: 1,
 	})
+}
+
+fn shadow_near_plane(max_z: f32, padding: f32, native_depth: bool) -> f32 {
+	// A directional light's eye is only a reference point. Orthographic maps
+	// can include casters behind it. Clamping the near plane would clip these
+	// casters as the camera pans and invalidate an otherwise reusable map.
+	let near = -max_z - padding;
+	if native_depth {
+		near
+	} else {
+		near.max(0.01)
+	}
+}
+
+fn supports_shadow_depth(format: u16) -> bool {
+	let required =
+		bgfx_sys::BGFX_CAPS_FORMAT_TEXTURE_2D | bgfx_sys::BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER;
+	u32::from(format) & required == required
 }
 
 fn shadow_filter_step(shadow_size: u16, softness: f32) -> f32 {
@@ -1330,26 +1387,56 @@ mod tests {
 
 	#[test]
 	fn shadow_reuse_requires_complete_matching_projection_and_casters() {
+		let corners = [Vec3::ZERO; 8];
 		let pending = ShadowSnapshot {
+			coverage: None,
 			matrix: Mat4::IDENTITY,
 			casters: None,
 		};
 		assert!(ShadowSnapshot::capture(Mat4::IDENTITY, &[]).is_none());
-		assert!(!pending.reusable(Some(&pending)));
+		assert!(!pending.reusable(&pending, &corners));
 		let mut changed = ShadowSnapshot {
+			coverage: None,
 			matrix: Mat4::IDENTITY,
 			casters: Some(Vec::new()),
 		};
-		assert!(!changed.reusable(Some(&pending)));
-		assert!(changed.reusable(Some(&changed)));
+		assert!(!changed.reusable(&pending, &corners));
+		assert!(changed.reusable(&changed, &corners));
 		let previous = ShadowSnapshot {
+			coverage: None,
 			matrix: Mat4::IDENTITY,
 			casters: Some(Vec::new()),
 		};
 		changed.matrix = Mat4::from_translation(Vec3::X);
-		assert!(!changed.reusable(Some(&previous)));
+		assert!(!changed.reusable(&previous, &corners));
 		let unknown = item(1, false, 0.0, 0);
 		assert!(ShadowSnapshot::capture(Mat4::IDENTITY, &[&unknown]).is_none());
+	}
+
+	#[test]
+	fn padded_shadow_reuse_requires_coverage_and_unchanged_light() {
+		let old = ShadowSnapshot {
+			matrix: Mat4::IDENTITY,
+			casters: Some(Vec::new()),
+			coverage: Some((Vec3::Y, 10.0)),
+		};
+		let mut next = ShadowSnapshot {
+			matrix: Mat4::from_translation(Vec3::X * 0.01),
+			casters: Some(Vec::new()),
+			coverage: Some((Vec3::Y, 10.1)),
+		};
+		let mut corners = [Vec3::ZERO; 8];
+		assert!(old.reusable(&next, &corners));
+		corners[7] = Vec3::X * 0.98;
+		assert!(!old.reusable(&next, &corners));
+		corners[7] = Vec3::ZERO;
+		for coverage in [None, Some((Vec3::X, 10.0)), Some((Vec3::Y, 9.6))] {
+			next.coverage = coverage;
+			assert!(!old.reusable(&next, &corners));
+		}
+		next.coverage = old.coverage;
+		next.casters = None;
+		assert!(!old.reusable(&next, &corners));
 	}
 
 	fn view_state_for_tests() -> ViewRenderState {
@@ -1451,6 +1538,34 @@ mod tests {
 			&receiver,
 			0.1
 		));
+	}
+
+	#[test]
+	fn native_shadow_keeps_casters_behind_the_light_origin() {
+		let near = shadow_near_plane(0.5, 0.2, true);
+		assert_eq!(near, -0.7);
+		assert_eq!(shadow_near_plane(0.5, 0.2, false), 0.01);
+		for gl in [true, false] {
+			let projection = if gl {
+				Mat4::orthographic_rh_gl(-1.0, 1.0, -1.0, 1.0, near, 8.0)
+			} else {
+				Mat4::orthographic_rh(-1.0, 1.0, -1.0, 1.0, near, 8.0)
+			};
+			let matrix = shadow_texture_bias(gl, gl) * projection;
+			let caster = matrix.transform_point3(Vec3::Z * 0.5).z;
+			let receiver = matrix.transform_point3(-Vec3::Z).z;
+			assert!(0.0 < caster && caster < receiver && receiver < 1.0);
+		}
+	}
+
+	#[test]
+	fn native_shadow_requires_both_rendering_and_sampling() {
+		let sampled = bgfx_sys::BGFX_CAPS_FORMAT_TEXTURE_2D as u16;
+		let target = bgfx_sys::BGFX_CAPS_FORMAT_TEXTURE_FRAMEBUFFER as u16;
+		assert!(!supports_shadow_depth(0));
+		assert!(!supports_shadow_depth(sampled));
+		assert!(!supports_shadow_depth(target));
+		assert!(supports_shadow_depth(sampled | target));
 	}
 
 	#[test]
