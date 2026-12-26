@@ -8868,6 +8868,7 @@ VK_DESTROY
 		rpbi.pClearValues    = NULL;
 
 		bool beginRenderPass = false;
+		bool clearPassOpen = false;
 
 		Profiler<TimerQueryVK> profiler(
 			  _render
@@ -8901,10 +8902,11 @@ VK_DESTROY
 
 				if (viewChanged)
 				{
-					if (beginRenderPass)
+					if (beginRenderPass || clearPassOpen)
 					{
 						vkCmdEndRenderPass(m_commandBuffer);
 						beginRenderPass = false;
+						clearPassOpen = false;
 					}
 
 					view = key.m_view;
@@ -8990,7 +8992,20 @@ VK_DESTROY
 							clearRect.setIntersect(rect, viewScissorRect);
 							clearQuad(clearRect, clr, _render->m_colorPalette);
 
-							vkCmdEndRenderPass(m_commandBuffer);
+							// On Android, keep offscreen depth clears and draws in one
+							// pass so tile GPUs need not store and reload the cleared target.
+							// Compute and pending blits require a pass boundary.
+							clearPassOpen = BX_PLATFORM_ANDROID
+								&& isValid(m_fbh)
+								&& NULL == fb.m_nwh
+								&& 0 != (clr.m_flags & BGFX_CLEAR_DEPTH)
+								&& !isCompute
+								&& !bs.hasItem(view)
+								;
+							if (!clearPassOpen)
+							{
+								vkCmdEndRenderPass(m_commandBuffer);
+							}
 						}
 
 						submitBlit(bs, view);
@@ -9166,7 +9181,13 @@ VK_DESTROY
 					setViewType(view, " ");
 					BGFX_VK_PROFILER_BEGIN(view, kColorDraw);
 
-					vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+					// A clear can precede skipped or occluded draws. Initialize
+					// draw state only when the first actual draw reaches this point.
+					if (!clearPassOpen)
+					{
+						vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
+					}
+					clearPassOpen = false;
 					beginRenderPass = true;
 
 					currentProgram = BGFX_INVALID_HANDLE;
@@ -9570,7 +9591,7 @@ VK_DESTROY
 				}
 			}
 
-			if (beginRenderPass)
+			if (beginRenderPass || clearPassOpen)
 			{
 				vkCmdEndRenderPass(m_commandBuffer);
 				beginRenderPass = false;
