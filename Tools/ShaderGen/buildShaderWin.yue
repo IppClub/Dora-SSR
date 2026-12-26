@@ -87,64 +87,10 @@ for modeltype, shaders in pairs efkbgfx do for shadertype, shader in pairs shade
 		with io.popen "del #{dir}\\tmp"
 			\close!
 
+buildShader = dofile "#{dora}/Tools/ShaderGen/buildShader.lua"
 for stage in *{"v", "f"}
 	pathStr = io.popen("dir #{path}\\#{stage}s_*.sc /s /b")\read "a"
 	for line in pathStr\gmatch "[^\n]+"
 		dir, file = line\match "(.-)([^\\]*)$"
 		dir = dir\sub 1, -2
-		sname = file\match "[^%.]+"
-		target = "#{dir}\\#{sname}.bin.h"
-		for {cmd, t} in *{
-				-- {"#{tool} -i #{bgfx}\\src --type #{stage} --platform windows -f #{dir}\\#{file} -o #{dir}\\tmp -p #{stage == 'f' and 'p' or stage}s_3_0 --bin2c #{sname}_dx9 --varyingdef #{dir}\\varying.def.sc", "DirectX9"}
-				{"#{tool} -i #{bgfx}\\src --type #{stage} --platform windows -f #{dir}\\#{file} -o #{dir}\\tmp -p s_4_0 -O 3 --bin2c #{sname}_dx11 --varyingdef #{dir}\\varying.def.sc", "DirectX11"}
-			}
-			print "#{dir}\\#{file} #{t} Building."
-			with io.popen cmd
-				result = \read "a"
-				\close!
-				if result == ""
-					print "#{dir}\\#{file} #{t} Built."
-				else
-					print result
-					print "#{dir}\\#{file} #{t} Failed."
-					return
-			with io.popen "type #{dir}\\tmp >> #{target}"
-				result = \read "a"
-				\close!
-				if result ~= ""
-					print result
-					return
-			with io.popen "del #{dir}\\tmp"
-				\close!
-
--- Model3D material variants share their fragment sources.
-dir = "#{path}\\Model3D"
-for {sname, define, source} in *{
-	{"fs_model3d_sheen", "DORA_SHEEN_ROUGHNESS_TEXTURE=1", "fs_model3d.sc"}
-	{"fs_model3d_thickness_sheen", "DORA_THICKNESS_SHEEN_TEXTURE=1", "fs_model3d.sc"}
-	{"fs_model3d_base_color", "DORA_BASE_COLOR_TEXTURE=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_normal", "DORA_PBR_NORMAL=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_mr", "DORA_PBR_MR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_normal_mr", "DORA_PBR_NORMAL_MR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_standard", "DORA_PBR_STANDARD=1", "fs_model3d_simple.sc"}
-}
-	target = "#{dir}\\#{sname}.bin.h"
-	cmd = "#{tool} -i #{bgfx}\\src --type f --platform windows -f #{dir}\\#{source} -o #{dir}\\tmp -p s_4_0 -O 3 --define #{define} --bin2c #{sname}_dx11 --varyingdef #{dir}\\varying.def.sc"
-	print "#{dir}\\#{source} #{sname} DirectX11 Building."
-	with io.popen cmd
-		result = \read "a"
-		\close!
-		if result == ""
-			print "#{dir}\\#{source} #{sname} DirectX11 Built."
-		else
-			print result
-			print "#{dir}\\#{source} #{sname} DirectX11 Failed."
-			return
-	with io.popen "type #{dir}\\tmp >> #{target}"
-		result = \read "a"
-		\close!
-		if result ~= ""
-			print result
-			return
-	with io.popen "del #{dir}\\tmp"
-		\close!
+		buildShader tool, bgfx, dir, file, {{"windows", "s_4_0", "dx11"}}

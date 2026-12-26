@@ -243,11 +243,9 @@ vec2 environmentBRDF(float nDotV, float roughness)
 float sampleDirectionalShadow(vec2 atlasUv, float receiverDepth, vec2 texel, vec2 xBounds)
 {
 	float visibility = 0.0;
-	// Android can bind either a depth texture or the original RGBA shadow map.
+	// A shadow map can store raw depth or packed RGBA.
 	vec4 depthWeights = vec4(0.000000059604645, 0.000015258789, 0.00390625, 1.0);
-#if BGFX_SHADER_LANGUAGE_GLSL >= 300 || BGFX_SHADER_LANGUAGE_SPIRV
 	if (u_shadowParams.w > 1.5) depthWeights = vec4(1.0, 0.0, 0.0, 0.0);
-#endif
 #define DORA_SHADOW_SAMPLE(_x, _y, _weight) \
 	{ \
 		vec2 uv = atlasUv + vec2(_x, _y) * texel; \

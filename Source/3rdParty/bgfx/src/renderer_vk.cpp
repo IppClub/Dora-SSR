@@ -8868,10 +8868,10 @@ VK_DESTROY
 		rpbi.clearValueCount = 0;
 		rpbi.pClearValues    = NULL;
 
-		// A pass can already be open after a clear or a view change,
-		// before the first non-skipped draw initializes this view's state.
-		bool beginRenderPass = false;
-		bool passAwaitingDraw = false;
+		// A clear or a reused pass can precede skipped draws. Initialize
+		// per-view draw state only when the first actual draw arrives.
+		enum class PassState { Closed, AwaitingDraw, Drawing };
+		PassState pass = PassState::Closed;
 
 		Profiler<TimerQueryVK> profiler(
 			  _render
@@ -8905,16 +8905,15 @@ VK_DESTROY
 
 				if (viewChanged)
 				{
-					// On Android keep consecutive swapchain views on tile. Unlike
+					// Keep compatible swapchain views in one render pass. Unlike
 					// offscreen targets, the back buffer cannot be sampled by the
 					// next view. Per-view timer queries require a pass boundary.
-					const bool backBufferDraw = BX_PLATFORM_ANDROID
-						&& !isValid(_render->m_view[key.m_view].m_fbh)
+					const bool backBufferDraw = !isValid(_render->m_view[key.m_view].m_fbh)
 						&& !isCompute
 						&& 0 == _render->m_numBlitItems
 						&& 0 == (_render->m_debug & BGFX_DEBUG_PROFILER)
 						;
-					if (beginRenderPass || passAwaitingDraw)
+					if (pass != PassState::Closed)
 					{
 						const Rect& next = _render->m_view[key.m_view].m_rect;
 						const VkRect2D& area = rpbi.renderArea;
@@ -8927,8 +8926,7 @@ VK_DESTROY
 							vkCmdEndRenderPass(m_commandBuffer);
 						}
 						// Reinitialize draw state even when keeping the pass open.
-						beginRenderPass = false;
-						passAwaitingDraw = reuse;
+						pass = reuse ? PassState::AwaitingDraw : PassState::Closed;
 					}
 
 					view = key.m_view;
@@ -9008,7 +9006,7 @@ VK_DESTROY
 						const Clear& clr = _render->m_view[view].m_clear;
 						if (BGFX_CLEAR_NONE != clr.m_flags)
 						{
-							if (!passAwaitingDraw)
+							if (pass == PassState::Closed)
 							{
 								vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 							}
@@ -9017,16 +9015,15 @@ VK_DESTROY
 							clearRect.setIntersect(rect, viewScissorRect);
 							clearQuad(clearRect, clr, _render->m_colorPalette);
 
-							// Also keep Android offscreen depth clears with their draws.
-							const bool offscreenDepthDraw = BX_PLATFORM_ANDROID
-								&& isValid(m_fbh)
+							// Also keep offscreen depth clears with their draws.
+							const bool offscreenDepthDraw = isValid(m_fbh)
 								&& NULL == fb.m_nwh
 								&& 0 != (clr.m_flags & BGFX_CLEAR_DEPTH)
 								&& !isCompute
 								&& !bs.hasItem(view)
 								;
-							passAwaitingDraw = backBufferDraw || offscreenDepthDraw;
-							if (!passAwaitingDraw)
+							pass = (backBufferDraw || offscreenDepthDraw) ? PassState::AwaitingDraw : PassState::Closed;
+							if (pass == PassState::Closed)
 							{
 								vkCmdEndRenderPass(m_commandBuffer);
 							}
@@ -9193,7 +9190,7 @@ VK_DESTROY
 				const uint64_t changedFlags = currentState.m_stateFlags ^ draw.m_stateFlags;
 				currentState.m_stateFlags = draw.m_stateFlags;
 
-				if (!beginRenderPass)
+				if (pass != PassState::Drawing)
 				{
 					if (wasCompute)
 					{
@@ -9205,14 +9202,11 @@ VK_DESTROY
 					setViewType(view, " ");
 					BGFX_VK_PROFILER_BEGIN(view, kColorDraw);
 
-					// A clear can precede skipped or occluded draws. Initialize
-					// draw state only when the first actual draw reaches this point.
-					if (!passAwaitingDraw)
+					if (pass == PassState::Closed)
 					{
 						vkCmdBeginRenderPass(m_commandBuffer, &rpbi, VK_SUBPASS_CONTENTS_INLINE);
 					}
-					passAwaitingDraw = false;
-					beginRenderPass = true;
+					pass = PassState::Drawing;
 
 					currentProgram = BGFX_INVALID_HANDLE;
 					currentState.m_scissor = !draw.m_scissor;
@@ -9615,10 +9609,10 @@ VK_DESTROY
 				}
 			}
 
-			if (beginRenderPass || passAwaitingDraw)
+			if (pass != PassState::Closed)
 			{
 				vkCmdEndRenderPass(m_commandBuffer);
-				beginRenderPass = false;
+				pass = PassState::Closed;
 			}
 
 			if (wasCompute)

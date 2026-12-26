@@ -95,91 +95,14 @@ for modeltype, shaders in pairs efkbgfx do for shadertype, shader in pairs shade
 		with io.popen "rm -f #{dir}/tmp"
 			\close!
 
+buildShader = dofile "#{dora}/Tools/ShaderGen/buildShader.lua"
 for stage in *{"v", "f"}
 	pathStr = io.popen("fselect dir,name from #{path} where name like '#{stage}s_%.sc'")\read "a"
 	for baseDir, file in pathStr\gmatch "([^\t]+)\t([^\n]+)\n?"
-		sname = file\match "[^%.]+"
 		dir = "#{path}/#{baseDir}"
-		target = "#{dir}/#{sname}.bin.h"
-		with io.popen ": > #{dir}/#{sname}.bin.h" --"printf \"extern const uint8_t* #{sname}_pssl;\\nextern const uint32_t #{sname}_pssl_size;\\n\" > #{dir}/#{sname}.bin.h"
-			result = \read "a"
-			\close!
-			if result ~= ""
-				print result
-				return
-		for {cmd, t} in *{
-				{"#{tool} -i #{bgfx}/src --type #{stage} --platform android -f #{dir}/#{file} -o #{dir}/tmp -p #{essl} -O 3 --bin2c #{sname}_essl --varyingdef #{dir}/varying.def.sc", "OpenGLES"}
-				{"#{tool} -i #{bgfx}/src --type #{stage} --platform osx -f #{dir}/#{file} -o #{dir}/tmp -p #{glsl} -O 3 --bin2c #{sname}_glsl --varyingdef #{dir}/varying.def.sc", "OpenGL"}
-				{"#{tool} -i #{bgfx}/src --type #{stage} --platform linux -f #{dir}/#{file} -o #{dir}/tmp -p #{spirv} -O 3 --bin2c #{sname}_spv --varyingdef #{dir}/varying.def.sc", "Spirv"}
-				{"#{tool} -i #{bgfx}/src --type #{stage} --platform osx -f #{dir}/#{file} -o #{dir}/tmp -p #{metal} -O 3 --bin2c #{sname}_mtl --varyingdef #{dir}/varying.def.sc", "Metal"}
-			}
-			print "#{dir}/#{file} #{t} Building."
-			with io.popen cmd
-				result = \read "a"
-				\close!
-				if result == ""
-					print "#{dir}/#{file} #{t} Built."
-				else
-					print result
-					print "#{dir}/#{file} #{t} Failed."
-					return
-			with io.popen "cat #{dir}/tmp >> #{target}"
-				result = \read "a"
-				\close!
-				if result ~= ""
-					print result
-					return
-			with io.popen "rm -f #{dir}/tmp"
-				\close!
-
--- Model3D material variants share their fragment sources.
-dir = "#{path}/Model3D"
-for variant in *{
-	{"fs_model3d_sheen", "DORA_SHEEN_ROUGHNESS_TEXTURE=1", "fs_model3d.sc"}
-	{"fs_model3d_thickness_sheen", "DORA_THICKNESS_SHEEN_TEXTURE=1", "fs_model3d.sc"}
-	{"fs_model3d_base_color", "DORA_BASE_COLOR_TEXTURE=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_normal", "DORA_PBR_NORMAL=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_mr", "DORA_PBR_MR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_base_color_normal_mr", "DORA_PBR_NORMAL_MR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_single_mask", "DORA_SINGLE_MASK=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_single_nmr", "DORA_SINGLE_NMR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_single_standard", "DORA_SINGLE_STANDARD=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_mask_base", "DORA_MASK_BASE=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_mask_shadow", "DORA_MASK_SHADOW=1", "fs_shadow_model3d.sc"}
-	{"fs_model3d_opaque_nmr", "DORA_OPAQUE_NORMAL_MR=1", "fs_model3d_simple.sc"}
-	{"fs_model3d_opaque_shadow", "DORA_OPAQUE_SHADOW=1", "fs_shadow_model3d.sc"}
-	{"fs_model3d_standard", "DORA_PBR_STANDARD=1", "fs_model3d_simple.sc"}
-}
-	sname, define, source = table.unpack variant
-	target = "#{dir}/#{sname}.bin.h"
-	with io.popen ": > #{target}"
-		result = \read "a"
-		\close!
-		if result ~= ""
-			print result
-			return
-	for {cmd, t} in *{
-		{"#{tool} -i #{bgfx}/src --type f --platform android -f #{dir}/#{source} -o #{dir}/tmp -p #{essl} -O 3 --define #{define} --bin2c #{sname}_essl --varyingdef #{dir}/varying.def.sc", "OpenGLES"}
-		{"#{tool} -i #{bgfx}/src --type f --platform osx -f #{dir}/#{source} -o #{dir}/tmp -p #{glsl} -O 3 --define #{define} --bin2c #{sname}_glsl --varyingdef #{dir}/varying.def.sc", "OpenGL"}
-		{"#{tool} -i #{bgfx}/src --type f --platform linux -f #{dir}/#{source} -o #{dir}/tmp -p #{spirv} -O 3 --define #{define} --bin2c #{sname}_spv --varyingdef #{dir}/varying.def.sc", "Spirv"}
-		{"#{tool} -i #{bgfx}/src --type f --platform osx -f #{dir}/#{source} -o #{dir}/tmp -p #{metal} -O 3 --define #{define} --bin2c #{sname}_mtl --varyingdef #{dir}/varying.def.sc", "Metal"}
-	}
-		print "#{dir}/#{source} #{sname} #{t} Building."
-		with io.popen cmd
-			result = \read "a"
-			\close!
-			if result == ""
-				print "#{dir}/#{source} #{sname} #{t} Built."
-			else
-				print result
-				print "#{dir}/#{source} #{sname} #{t} Failed."
-				return
-		with io.popen "cat #{dir}/tmp >> #{target}"
-			result = \read "a"
-			\close!
-			if result ~= ""
-				print result
-				return
-		with io.popen "rm -f #{dir}/tmp"
-			\close!
-
+		buildShader tool, bgfx, dir, file, {
+			{"android", essl, "essl"}
+			{"osx", glsl, "glsl"}
+			{"linux", spirv, "spv"}
+			{"osx", metal, "mtl"}
+		}

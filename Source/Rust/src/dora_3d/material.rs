@@ -162,7 +162,6 @@ impl Drop for MaterialData {
 
 impl MaterialData {
 	// Material uniforms are applied after the view and light uniforms.
-	#[cfg(any(target_os = "android", test))]
 	pub(crate) fn supports_single_shadow(&self) -> bool {
 		if !matches!(self.shader_params.get("u_materialExt"), Some(ShaderParam::Vec4(v)) if v.z == 0.0) {
 			return false;
@@ -179,13 +178,11 @@ impl MaterialData {
 	}
 
 	// Uniform overrides may request alpha testing independently of the glTF mode.
-	#[cfg(any(target_os = "android", test))]
 	pub(crate) fn opaque_without_cutout(&self) -> bool {
 		self.alpha_mode == AlphaMode::Opaque
 			&& matches!(self.shader_params.get("u_alphaMode"), Some(ShaderParam::Vec4(v)) if v.x == 0.0)
 	}
 
-	#[cfg(any(target_os = "android", test))]
 	// BaseColor already guarantees a single base texture. Check the live
 	// shader inputs too, since the UV transform and metallic factor can change
 	// independently of the cached texture variant.
@@ -1681,6 +1678,7 @@ pub fn apply(handle: Dora3DHandle, flip_winding: bool) -> bool {
 }
 
 #[derive(Debug, PartialEq)]
+#[cfg_attr(test, derive(Default))]
 pub struct ShadowMaterial {
 	double_sided: bool,
 	alpha: Option<ShadowCutout>,
@@ -1698,11 +1696,7 @@ struct ShadowCutout {
 
 // Only parameters read by the built-in shadow shaders affect depth. Treat
 // unknown overrides and untracked alpha sources as dynamic.
-pub fn shadow_material(handle: Dora3DHandle) -> Option<ShadowMaterial> {
-	with_material(handle, shadow_inputs)?
-}
-
-fn shadow_inputs(m: &MaterialData) -> Option<ShadowMaterial> {
+pub(super) fn shadow_inputs(m: &MaterialData) -> Option<ShadowMaterial> {
 	if m.program.is_some()
 		|| [
 			"u_mCameraProj",
@@ -1775,10 +1769,6 @@ pub fn apply_shadow_state(handle: Dora3DHandle, native_depth: bool) -> bool {
 
 pub fn program(handle: Dora3DHandle) -> Option<bgfx_sys::bgfx_program_handle_t> {
 	with_material(handle, |material| material.program).flatten()
-}
-
-pub fn is_transparent(handle: Dora3DHandle) -> bool {
-	with_material(handle, |material| material.transparent).unwrap_or(false)
 }
 
 pub fn texture_bindings(handle: Dora3DHandle) -> Vec<(u8, u16)> {

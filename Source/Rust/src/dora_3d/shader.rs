@@ -44,21 +44,13 @@ pub struct ShaderPrograms {
 	pub standard_pbr: bgfx_sys::bgfx_program_handle_t,
 	pub sheen_roughness: bgfx_sys::bgfx_program_handle_t,
 	pub thickness_sheen: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub single_mask: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub single_nmr: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub single_standard: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub mask_base: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub mask_shadow: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub opaque_nmr: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub rigid_shadow: bgfx_sys::bgfx_program_handle_t,
-	#[cfg(target_os = "android")]
 	pub opaque_shadow: bgfx_sys::bgfx_program_handle_t,
 	pub shadow: bgfx_sys::bgfx_program_handle_t,
 }
@@ -1363,21 +1355,13 @@ fn shader_state() -> &'static ShaderState {
 			programs: ShaderPrograms {
 				unlit,
 				lambert: unlit,
-				#[cfg(target_os = "android")]
 				single_mask: create_builtin_program("vs_model3d", "fs_model3d_single_mask"),
-				#[cfg(target_os = "android")]
 				single_nmr: create_builtin_program("vs_model3d", "fs_model3d_single_nmr"),
-				#[cfg(target_os = "android")]
 				single_standard: create_builtin_program("vs_model3d", "fs_model3d_single_standard"),
-				#[cfg(target_os = "android")]
 				mask_base: create_builtin_program("vs_model3d", "fs_model3d_mask_base"),
-				#[cfg(target_os = "android")]
 				mask_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_mask_shadow"),
-				#[cfg(target_os = "android")]
 				opaque_nmr: create_builtin_program("vs_model3d", "fs_model3d_opaque_nmr"),
-				#[cfg(target_os = "android")]
 				rigid_shadow: create_builtin_program("vs_rigid_shadow", "fs_model3d_opaque_shadow"),
-				#[cfg(target_os = "android")]
 				opaque_shadow: create_builtin_program("vs_shadow_model3d", "fs_model3d_opaque_shadow"),
 				simple_pbr,
 				base_color_pbr,
@@ -1577,21 +1561,13 @@ pub fn clear_shader_resources() {
 		state.programs.standard_pbr,
 		state.programs.sheen_roughness,
 		state.programs.thickness_sheen,
-		#[cfg(target_os = "android")]
 		state.programs.single_mask,
-		#[cfg(target_os = "android")]
 		state.programs.single_nmr,
-		#[cfg(target_os = "android")]
 		state.programs.single_standard,
-		#[cfg(target_os = "android")]
 		state.programs.mask_base,
-		#[cfg(target_os = "android")]
 		state.programs.mask_shadow,
-		#[cfg(target_os = "android")]
 		state.programs.opaque_nmr,
-		#[cfg(target_os = "android")]
 		state.programs.rigid_shadow,
-		#[cfg(target_os = "android")]
 		state.programs.opaque_shadow,
 		state.programs.shadow,
 	];
@@ -1663,7 +1639,6 @@ pub fn clear_shader_resources() {
 	}
 }
 
-#[cfg(any(target_os = "android", test))]
 fn single_shadow_lighting(lights: &DrawLights, shadow: &ShadowDrawState) -> bool {
 	shadow.native_depth
 		&& shadow.cascade_count == 1
@@ -1673,10 +1648,21 @@ fn single_shadow_lighting(lights: &DrawLights, shadow: &ShadowDrawState) -> bool
 		&& lights.overflow_sh == [[0.0; 4]; 4]
 }
 
+fn program_or(
+	preferred: bgfx_sys::bgfx_program_handle_t,
+	fallback: bgfx_sys::bgfx_program_handle_t,
+) -> bgfx_sys::bgfx_program_handle_t {
+	if preferred.idx != u16::MAX {
+		preferred
+	} else {
+		fallback
+	}
+}
+
 fn choose_program(
 	state: &ShaderState,
 	material_handle: Dora3DHandle,
-	_lighting: Option<(&DrawLights, &ShadowDrawState)>,
+	lighting: Option<(&DrawLights, &ShadowDrawState)>,
 ) -> bgfx_sys::bgfx_program_handle_t {
 	material::with_material(material_handle, |material| {
 		if let Some(program) = material.program {
@@ -1686,43 +1672,34 @@ fn choose_program(
 		}
 		if let Some(variant) = material.pbr_variant() {
 			use material::PbrVariant;
-			#[cfg(target_os = "android")]
-			if _lighting.is_some_and(|(lights, shadow)| single_shadow_lighting(lights, shadow))
-				&& material.supports_single_shadow()
-			{
-				let fast = match variant {
-					PbrVariant::BaseColor if material.mask_base() => state.programs.single_mask,
-					PbrVariant::BaseColorNormalMetallicRoughness if material.opaque_without_cutout() => {
-						state.programs.single_nmr
-					}
-					PbrVariant::Standard if material.opaque_without_cutout() => {
-						state.programs.single_standard
-					}
-					_ => invalid_program(),
-				};
-				if fast.idx != u16::MAX {
-					return fast;
+			let p = &state.programs;
+			// Pick the narrowest valid program, then fall back to the regular variant.
+			let single = |fast: bgfx_sys::bgfx_program_handle_t, fallback| {
+				if fast.idx != u16::MAX
+					&& lighting.is_some_and(|(lights, shadow)| single_shadow_lighting(lights, shadow))
+					&& material.supports_single_shadow()
+				{
+					fast
+				} else {
+					fallback
 				}
-			}
+			};
 			let program = match variant {
-				PbrVariant::Untextured => state.programs.simple_pbr,
-				#[cfg(target_os = "android")]
-				PbrVariant::BaseColor
-					if material.mask_base() && state.programs.mask_base.idx != u16::MAX =>
-				{
-					state.programs.mask_base
+				PbrVariant::Untextured => p.simple_pbr,
+				PbrVariant::BaseColor if material.mask_base() => {
+					single(p.single_mask, program_or(p.mask_base, p.base_color_pbr))
 				}
-				PbrVariant::BaseColor => state.programs.base_color_pbr,
-				PbrVariant::BaseColorNormal => state.programs.base_color_normal_pbr,
-				PbrVariant::BaseColorMetallicRoughness => state.programs.base_color_mr_pbr,
-				#[cfg(target_os = "android")]
-				PbrVariant::BaseColorNormalMetallicRoughness
-					if material.opaque_without_cutout() && state.programs.opaque_nmr.idx != u16::MAX =>
-				{
-					state.programs.opaque_nmr
+				PbrVariant::BaseColor => p.base_color_pbr,
+				PbrVariant::BaseColorNormal => p.base_color_normal_pbr,
+				PbrVariant::BaseColorMetallicRoughness => p.base_color_mr_pbr,
+				PbrVariant::BaseColorNormalMetallicRoughness if material.opaque_without_cutout() => {
+					single(p.single_nmr, program_or(p.opaque_nmr, p.base_color_normal_mr_pbr))
 				}
-				PbrVariant::BaseColorNormalMetallicRoughness => state.programs.base_color_normal_mr_pbr,
-				PbrVariant::Standard => state.programs.standard_pbr,
+				PbrVariant::BaseColorNormalMetallicRoughness => p.base_color_normal_mr_pbr,
+				PbrVariant::Standard if material.opaque_without_cutout() => {
+					single(p.single_standard, p.standard_pbr)
+				}
+				PbrVariant::Standard => p.standard_pbr,
 			};
 			if program.idx != u16::MAX {
 				return program;
@@ -2156,27 +2133,22 @@ pub fn submit_shadow_mesh(
 ) -> Option<(u32, u64)> {
 	let state = shader_state();
 	let (program, bind_material) = material::with_material(material_handle, |m| {
-		if m.alpha_mode == material::AlphaMode::Blend {
-			return None;
-		}
-		#[cfg(target_os = "android")]
 		if state.programs.opaque_shadow.idx != u16::MAX && m.opaque_without_cutout() {
 			// The opaque depth program reads no textures. Keep custom overrides
 			// of vertex transforms and depth packing on the regular binding path.
 			let custom = ["u_mCameraProj", "u_mModel_Inst", "u_joints", "u_shadowParams"]
 				.iter()
 				.any(|name| m.shader_params.contains_key(*name));
-			return Some((state.programs.opaque_shadow, custom));
+			return (state.programs.opaque_shadow, custom);
 		}
-		#[cfg(target_os = "android")]
 		if m.mask_base()
 			&& m.pbr_variant() == Some(material::PbrVariant::BaseColor)
 			&& state.programs.mask_shadow.idx != u16::MAX
 		{
-			return Some((state.programs.mask_shadow, true));
+			return (state.programs.mask_shadow, true);
 		}
-		Some((state.programs.shadow, true))
-	})??;
+		(state.programs.shadow, true)
+	})?;
 	if program.idx == u16::MAX {
 		return None;
 	}
@@ -2194,7 +2166,6 @@ pub fn submit_shadow_mesh(
 				material::apply(material_handle, false);
 			}
 			material::apply_shadow_state(material_handle, view_uniforms.native_depth);
-			#[cfg(target_os = "android")]
 			if !bind_material && state.programs.rigid_shadow.idx != u16::MAX {
 				if let Some(geometry) = &mesh_data.shadow_geometry {
 					geometry.bind(sub_mesh.start_index, sub_mesh.index_count);
@@ -2504,6 +2475,15 @@ fn submit_debug_bounds_with_layout(
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn optional_programs_fall_back_without_replacing_valid_handles() {
+		let fast = bgfx_sys::bgfx_program_handle_t { idx: 0 };
+		let base = bgfx_sys::bgfx_program_handle_t { idx: 1 };
+		assert_eq!(program_or(fast, base).idx, fast.idx);
+		assert_eq!(program_or(invalid_program(), base).idx, base.idx);
+		assert_eq!(program_or(invalid_program(), invalid_program()).idx, u16::MAX);
+	}
 
 	#[test]
 	fn single_shadow_requires_filtered_single_map_and_supported_lights() {

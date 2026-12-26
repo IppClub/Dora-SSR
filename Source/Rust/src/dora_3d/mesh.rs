@@ -33,7 +33,6 @@ pub struct JointBounds {
 
 #[derive(Debug)]
 pub struct MeshData {
-	#[cfg(target_os = "android")]
 	pub shadow_geometry: Option<ShadowGeometry>,
 	pub handle: Dora3DHandle,
 	pub vertex_count: u32,
@@ -60,7 +59,6 @@ enum IndexBuffer {
 	Dynamic(bgfx_sys::bgfx_dynamic_index_buffer_handle_t),
 }
 
-#[cfg(target_os = "android")]
 #[derive(Debug)]
 pub struct ShadowGeometry {
 	vertices: bgfx_sys::bgfx_vertex_buffer_handle_t,
@@ -95,7 +93,6 @@ fn short_indices(indices: &[u32]) -> bool {
 
 // Only the built-in opaque pass can ignore UV seams, colors and normals.
 // Match position bits exactly and preserve index order and submesh ranges.
-#[cfg(any(target_os = "android", test))]
 fn shadow_positions(vertices: &[Vertex], indices: &[u32]) -> Option<(Vec<[f32; 3]>, Vec<u16>)> {
 	let mut remap = HashMap::new();
 	let mut positions = Vec::new();
@@ -114,7 +111,6 @@ fn shadow_positions(vertices: &[Vertex], indices: &[u32]) -> Option<(Vec<[f32; 3
 	Some((positions, compact))
 }
 
-#[cfg(target_os = "android")]
 impl ShadowGeometry {
 	fn new(vertices: &[Vertex], indices: &[u32]) -> Option<Self> {
 		let (positions, compact) = shadow_positions(vertices, indices)?;
@@ -163,7 +159,6 @@ impl ShadowGeometry {
 	}
 }
 
-#[cfg(target_os = "android")]
 impl Drop for ShadowGeometry {
 	fn drop(&mut self) {
 		unsafe {
@@ -260,6 +255,8 @@ fn vertex_layout(compact: bool) -> bgfx_sys::bgfx_vertex_layout_t {
 			true,
 			false,
 		);
+		// Both shader inputs are float vectors. UNORM keeps the compact all-zero
+		// joint data compatible with floating-point input layouts on D3D.
 		bgfx_sys::bgfx_vertex_layout_add(
 			layout_ptr,
 			bgfx_sys::BGFX_ATTRIB_INDICES as _,
@@ -269,7 +266,7 @@ fn vertex_layout(compact: bool) -> bgfx_sys::bgfx_vertex_layout_t {
 			} else {
 				bgfx_sys::BGFX_ATTRIB_TYPE_FLOAT
 			} as _,
-			false,
+			compact,
 			false,
 		);
 		bgfx_sys::bgfx_vertex_layout_add(
@@ -281,7 +278,7 @@ fn vertex_layout(compact: bool) -> bgfx_sys::bgfx_vertex_layout_t {
 			} else {
 				bgfx_sys::BGFX_ATTRIB_TYPE_FLOAT
 			} as _,
-			false,
+			compact,
 			false,
 		);
 		bgfx_sys::bgfx_vertex_layout_end(layout_ptr);
@@ -365,8 +362,8 @@ pub fn create(
 ) -> Dora3DHandle {
 	let handle = next_handle();
 	let layout = create_vertex_layout();
-	let rigid = cfg!(target_os = "android") && rigid_vertices(&vertices);
-	let short = cfg!(target_os = "android") && short_indices(&indices);
+	let rigid = rigid_vertices(&vertices);
+	let short = short_indices(&indices);
 	let vertex_buffer = if rigid {
 		let packed: Vec<_> = vertices
 			.iter()
@@ -398,19 +395,16 @@ pub fn create(
 		vertex_count as u64 * stride as u64 + index_count as u64 * if short { 2 } else { 4 };
 	// The two sets of 16-bit indices cost the same as the old 32-bit set.
 	// Combined vertex storage is at most 68 + 12 bytes, down from 92.
-	#[cfg(target_os = "android")]
 	let shadow_geometry = if rigid && short && indices.len() >= 1024 {
 		ShadowGeometry::new(&vertices, &indices)
 	} else {
 		None
 	};
-	#[cfg(target_os = "android")]
 	let resident_bytes = resident_bytes
 		+ shadow_geometry
 			.as_ref()
 			.map_or(0, |g| g.count as u64 * 12 + index_count as u64 * 2);
 	let mesh = MeshData {
-		#[cfg(target_os = "android")]
 		shadow_geometry,
 		handle,
 		vertex_count,
@@ -467,7 +461,6 @@ pub fn create_streaming(
 	registry().lock().unwrap().insert(
 		handle,
 		MeshData {
-			#[cfg(target_os = "android")]
 			shadow_geometry: None,
 			handle,
 			vertex_count: vertices.len() as u32,

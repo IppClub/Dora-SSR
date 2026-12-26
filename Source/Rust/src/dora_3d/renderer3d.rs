@@ -112,6 +112,7 @@ struct RenderVisualItem {
 	material: Dora3DHandle,
 	frustum_culling: bool,
 	transparent: bool,
+	blended: bool,
 	distance_to_camera_sq: f32,
 	sort_key: u64,
 	world_bounds: Aabb,
@@ -653,7 +654,7 @@ fn render_node_internal(
 pub struct ShadowSnapshot {
 	coverage: Option<(Vec3, f32)>,
 	matrix: Mat4,
-	casters: Option<Vec<(Dora3DHandle, Mat4, material::ShadowMaterial)>>,
+	casters: Vec<(Dora3DHandle, Mat4, material::ShadowMaterial)>,
 }
 
 impl ShadowSnapshot {
@@ -661,7 +662,7 @@ impl ShadowSnapshot {
 	// absorbs small camera translations. Leave 1.5% per edge for filtering and
 	// reject zoom changes that would noticeably change shadow texel density.
 	fn reusable(&self, next: &Self, corners: &[Vec3; 8]) -> bool {
-		if self.casters.is_none() || self.casters != next.casters {
+		if self.casters != next.casters {
 			return false;
 		}
 		if self.matrix == next.matrix {
@@ -681,25 +682,17 @@ impl ShadowSnapshot {
 	fn capture(matrix: Mat4, items: &[&RenderVisualItem]) -> Option<Self> {
 		let mut casters = Vec::with_capacity(items.len());
 		for item in items {
-			if material::with_material(item.material, |m| {
-				m.alpha_mode == material::AlphaMode::Blend
-			})? {
-				continue;
-			}
 			if item.joint_matrices.is_some() || !super::mesh::is_static(item.mesh) {
 				return None;
 			}
-			casters.push((
-				item.mesh,
-				item.world_matrix,
-				material::shadow_material(item.material)?,
-			));
+			let inputs = material::with_material(item.material, material::shadow_inputs)??;
+			casters.push((item.mesh, item.world_matrix, inputs));
 		}
 		// With no submitted caster the view may never execute its clear.
 		(!casters.is_empty()).then_some(Self {
 			coverage: None,
 			matrix,
-			casters: Some(casters),
+			casters,
 		})
 	}
 }
@@ -746,7 +739,10 @@ fn render_shadow_cascade(
 			for corner in light_bounds.corners() {
 				caster_bounds.include(corner);
 			}
-			shadow_items.push(item);
+			// Keep the original depth range, but never submit blended surfaces.
+			if !item.blended {
+				shadow_items.push(item);
+			}
 		}
 	}
 	if !caster_bounds.is_valid() || shadow_items.is_empty() {
@@ -780,20 +776,9 @@ fn render_shadow_cascade(
 	// CSM uses a shared atlas and is deliberately redrawn as a unit.
 	let mut pending = None;
 	if let Some((root, previous)) = cache {
-		// Packed maps require an exact projection. Avoid inspecting the materials
-		// on this path until the camera stops moving.
-		if !native_depth && previous.as_ref().is_none_or(|old| old.matrix != light_view_proj) {
-			pending = Some((
-				root,
-				ShadowSnapshot {
-					coverage: None,
-					matrix: light_view_proj,
-					casters: None,
-				},
-			));
-		} else if let Some(mut snapshot) = ShadowSnapshot::capture(light_view_proj, &shadow_items) {
-			// Only native single maps with an unclipped caster range can slide.
-			if native_depth {
+		if let Some(mut snapshot) = ShadowSnapshot::capture(light_view_proj, &shadow_items) {
+			// An unclipped packed map has the same reusable XY coverage as native depth.
+			if native_depth || near > 0.01 {
 				snapshot.coverage = Some((direction, half_extent));
 			}
 			if let Some(old) = previous.filter(|old| old.reusable(&snapshot, &frustum_corners)) {
@@ -826,12 +811,8 @@ fn render_shadow_cascade(
 		) {
 			stats.shadow_draw_calls += calls;
 			stats.shadow_triangles += triangles;
-		} else if pending.is_some()
-			&& !material::with_material(item.material, |m| {
-				m.alpha_mode == material::AlphaMode::Blend
-			})
-			.unwrap_or(false)
-		{
+		} else {
+			// A partial render must never enter the cache.
 			pending = None;
 		}
 	}
@@ -924,16 +905,13 @@ fn prepare_shadow_pass(
 
 	// Only built-in single-map receivers understand the native depth encoding.
 	// Custom programs and cascades keep their existing packed texture.
-	let native_depth = cfg!(target_os = "android")
-		&& matches!(
-			caps.rendererType,
-			bgfx_sys::BGFX_RENDERER_TYPE_OPENGLES | bgfx_sys::BGFX_RENDERER_TYPE_VULKAN
-		)
-		&& supports_shadow_depth(caps.formats[bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8 as usize])
+	let allow_depth = supports_shadow_depth(caps.formats[bgfx_sys::BGFX_TEXTURE_FORMAT_D24S8 as usize])
 		&& items
 			.iter()
 			.all(|item| material::program(item.material).is_none());
-	let (texture, previous) = shader::prepare_shadow_map(root, native_depth, view_id, shadow_size)?;
+	let (native_depth, (texture, previous)) = select_shadow_map(allow_depth, |native| {
+		shader::prepare_shadow_map(root, native, view_id, shadow_size)
+	})?;
 	let frustum_corners =
 		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, shadow_distance)?;
 	let matrix = render_shadow_cascade(
@@ -973,6 +951,18 @@ fn shadow_near_plane(max_z: f32, padding: f32, native_depth: bool) -> f32 {
 	} else {
 		near.max(0.01)
 	}
+}
+
+fn select_shadow_map<T>(
+	allow_depth: bool,
+	mut prepare: impl FnMut(bool) -> Option<T>,
+) -> Option<(bool, T)> {
+	if allow_depth {
+		if let Some(map) = prepare(true) {
+			return Some((true, map));
+		}
+	}
+	prepare(false).map(|map| (false, map))
 }
 
 fn supports_shadow_depth(format: u16) -> bool {
@@ -1180,12 +1170,16 @@ fn prepare_visual_item(
 	let bounds = transform_aabb(&world, &local_bounds);
 	let origin = world.transform_point3(Vec3::ZERO);
 	let distance_to_camera_sq = origin.distance_squared(view_state.view_pos);
+	let (transparent, blended) = material::with_material(material_handle, |m| {
+		(m.transparent, m.alpha_mode == material::AlphaMode::Blend)
+	})?;
 	Some(RenderVisualItem {
 		visual: visual_handle,
 		mesh: mesh_handle,
 		material: material_handle,
 		frustum_culling,
-		transparent: material::is_transparent(material_handle),
+		transparent,
+		blended,
 		distance_to_camera_sq,
 		sort_key,
 		world_bounds: bounds,
@@ -1377,6 +1371,7 @@ mod tests {
 			material: 0,
 			frustum_culling: true,
 			transparent,
+			blended: false,
 			distance_to_camera_sq,
 			sort_key,
 			world_bounds: Aabb::zero(),
@@ -1386,26 +1381,41 @@ mod tests {
 	}
 
 	#[test]
+	fn shadow_map_encoding_follows_actual_allocation() {
+		let packed = select_shadow_map(false, |native| {
+			assert!(!native);
+			Some(1)
+		});
+		assert_eq!(packed, Some((false, 1)));
+		let depth = select_shadow_map(true, |native| {
+			assert!(native);
+			Some(2)
+		});
+		assert_eq!(depth, Some((true, 2)));
+		let mut attempts = Vec::new();
+		let fallback = select_shadow_map(true, |native| {
+			attempts.push(native);
+			(!native).then_some(3)
+		});
+		assert_eq!(attempts, [true, false]);
+		assert_eq!(fallback, Some((false, 3)));
+		assert_eq!(select_shadow_map(true, |_| None::<u8>), None);
+	}
+
+	#[test]
 	fn shadow_reuse_requires_complete_matching_projection_and_casters() {
 		let corners = [Vec3::ZERO; 8];
-		let pending = ShadowSnapshot {
-			coverage: None,
-			matrix: Mat4::IDENTITY,
-			casters: None,
-		};
 		assert!(ShadowSnapshot::capture(Mat4::IDENTITY, &[]).is_none());
-		assert!(!pending.reusable(&pending, &corners));
 		let mut changed = ShadowSnapshot {
 			coverage: None,
 			matrix: Mat4::IDENTITY,
-			casters: Some(Vec::new()),
+			casters: vec![(1, Mat4::IDENTITY, Default::default())],
 		};
-		assert!(!changed.reusable(&pending, &corners));
 		assert!(changed.reusable(&changed, &corners));
 		let previous = ShadowSnapshot {
 			coverage: None,
 			matrix: Mat4::IDENTITY,
-			casters: Some(Vec::new()),
+			casters: vec![(1, Mat4::IDENTITY, Default::default())],
 		};
 		changed.matrix = Mat4::from_translation(Vec3::X);
 		assert!(!changed.reusable(&previous, &corners));
@@ -1417,12 +1427,12 @@ mod tests {
 	fn padded_shadow_reuse_requires_coverage_and_unchanged_light() {
 		let old = ShadowSnapshot {
 			matrix: Mat4::IDENTITY,
-			casters: Some(Vec::new()),
+			casters: vec![(1, Mat4::IDENTITY, Default::default())],
 			coverage: Some((Vec3::Y, 10.0)),
 		};
 		let mut next = ShadowSnapshot {
 			matrix: Mat4::from_translation(Vec3::X * 0.01),
-			casters: Some(Vec::new()),
+			casters: vec![(1, Mat4::IDENTITY, Default::default())],
 			coverage: Some((Vec3::Y, 10.1)),
 		};
 		let mut corners = [Vec3::ZERO; 8];
@@ -1435,7 +1445,7 @@ mod tests {
 			assert!(!old.reusable(&next, &corners));
 		}
 		next.coverage = old.coverage;
-		next.casters = None;
+		next.casters[0].1 = Mat4::from_translation(Vec3::Y);
 		assert!(!old.reusable(&next, &corners));
 	}
 
