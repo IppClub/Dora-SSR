@@ -649,7 +649,44 @@ fn render_node_internal(
 	result
 }
 
+#[derive(Debug, PartialEq)]
+pub struct ShadowSnapshot {
+	matrix: Mat4,
+	casters: Option<Vec<(Dora3DHandle, Mat4, material::ShadowMaterial)>>,
+}
+
+impl ShadowSnapshot {
+	fn reusable(&self, previous: Option<&Self>) -> bool {
+		self.casters.is_some() && previous == Some(self)
+	}
+
+	fn capture(matrix: Mat4, items: &[&RenderVisualItem]) -> Option<Self> {
+		let mut casters = Vec::with_capacity(items.len());
+		for item in items {
+			if material::with_material(item.material, |m| {
+				m.alpha_mode == material::AlphaMode::Blend
+			})? {
+				continue;
+			}
+			if item.joint_matrices.is_some() || !super::mesh::is_static(item.mesh) {
+				return None;
+			}
+			casters.push((
+				item.mesh,
+				item.world_matrix,
+				material::shadow_material(item.material)?,
+			));
+		}
+		// With no submitted caster the view may never execute its clear.
+		(!casters.is_empty()).then_some(Self {
+			matrix,
+			casters: Some(casters),
+		})
+	}
+}
+
 fn render_shadow_cascade(
+	cache: Option<(Dora3DHandle, Option<ShadowSnapshot>)>,
 	stats: &mut RenderStats3D,
 	view_id: bgfx_sys::bgfx_view_id_t,
 	items: &[RenderVisualItem],
@@ -719,6 +756,40 @@ fn render_shadow_cascade(
 	};
 	let light_view_proj = light_projection * light_view;
 	let texture_bias = shadow_texture_bias(caps.originBottomLeft, caps.homogeneousDepth);
+	// A cache hit must preserve both the packed color and the depth buffer.
+	// CSM uses a shared atlas and is deliberately redrawn as a unit.
+	let mut pending = None;
+	if let Some((root, previous)) = cache {
+		// Moving projections cannot reuse a map. Wait for a repeated projection
+		// before inspecting individual meshes, textures and material parameters.
+		if previous
+			.as_ref()
+			.is_none_or(|prev| prev.matrix != light_view_proj)
+		{
+			pending = Some((
+				root,
+				ShadowSnapshot {
+					matrix: light_view_proj,
+					casters: None,
+				},
+			));
+		} else if let Some(snapshot) = ShadowSnapshot::capture(light_view_proj, &shadow_items) {
+			if snapshot.reusable(previous.as_ref()) {
+				unsafe {
+					bgfx_sys::bgfx_set_view_clear(
+						view_id,
+						bgfx_sys::BGFX_CLEAR_NONE as u16,
+						0,
+						1.0,
+						0,
+					);
+				}
+				shader::store_shadow_snapshot(root, snapshot);
+				return Some(texture_bias * light_view_proj);
+			}
+			pending = Some((root, snapshot));
+		}
+	}
 	let view_uniforms =
 		shader::prepare_shadow_view(view_id, &light_view_proj, caps.homogeneousDepth);
 	for item in shadow_items {
@@ -732,7 +803,17 @@ fn render_shadow_cascade(
 		) {
 			stats.shadow_draw_calls += calls;
 			stats.shadow_triangles += triangles;
+		} else if pending.is_some()
+			&& !material::with_material(item.material, |m| {
+				m.alpha_mode == material::AlphaMode::Blend
+			})
+			.unwrap_or(false)
+		{
+			pending = None;
 		}
+	}
+	if let Some((root, snapshot)) = pending {
+		shader::store_shadow_snapshot(root, snapshot);
 	}
 	Some(texture_bias * light_view_proj)
 }
@@ -779,6 +860,7 @@ fn prepare_shadow_pass(
 			shadow_distance,
 		)?;
 		let near_matrix = render_shadow_cascade(
+			None,
 			stats,
 			view_id,
 			items,
@@ -789,6 +871,7 @@ fn prepare_shadow_pass(
 			caps,
 		)?;
 		let far_matrix = render_shadow_cascade(
+			None,
 			stats,
 			far_view_id,
 			items,
@@ -813,10 +896,11 @@ fn prepare_shadow_pass(
 		});
 	}
 
-	let texture = shader::prepare_shadow_map(root, view_id, shadow_size)?;
+	let (texture, previous) = shader::prepare_shadow_map(root, view_id, shadow_size)?;
 	let frustum_corners =
 		shadow_frustum_corners(view_state.view_proj, caps.homogeneousDepth, shadow_distance)?;
 	let matrix = render_shadow_cascade(
+		Some((root, previous)),
 		stats,
 		view_id,
 		items,
@@ -1242,6 +1326,30 @@ mod tests {
 			world_matrix: Mat4::IDENTITY,
 			joint_matrices: None,
 		}
+	}
+
+	#[test]
+	fn shadow_reuse_requires_complete_matching_projection_and_casters() {
+		let pending = ShadowSnapshot {
+			matrix: Mat4::IDENTITY,
+			casters: None,
+		};
+		assert!(ShadowSnapshot::capture(Mat4::IDENTITY, &[]).is_none());
+		assert!(!pending.reusable(Some(&pending)));
+		let mut changed = ShadowSnapshot {
+			matrix: Mat4::IDENTITY,
+			casters: Some(Vec::new()),
+		};
+		assert!(!changed.reusable(Some(&pending)));
+		assert!(changed.reusable(Some(&changed)));
+		let previous = ShadowSnapshot {
+			matrix: Mat4::IDENTITY,
+			casters: Some(Vec::new()),
+		};
+		changed.matrix = Mat4::from_translation(Vec3::X);
+		assert!(!changed.reusable(Some(&previous)));
+		let unknown = item(1, false, 0.0, 0);
+		assert!(ShadowSnapshot::capture(Mat4::IDENTITY, &[&unknown]).is_none());
 	}
 
 	fn view_state_for_tests() -> ViewRenderState {

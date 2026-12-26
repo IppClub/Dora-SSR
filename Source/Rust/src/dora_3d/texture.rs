@@ -11,6 +11,7 @@ pub struct TextureData {
 	pub height: u16,
 	pub resident_bytes: u64,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
+	content_version: u64,
 	owner: TextureOwner,
 }
 
@@ -140,6 +141,7 @@ pub fn create_empty_rgba8(
 			height,
 			resident_bytes,
 			texture,
+			content_version: 0,
 			owner: TextureOwner::Bgfx,
 		},
 	);
@@ -159,10 +161,11 @@ pub fn update_rgba8_region(
 		return false;
 	}
 	let texture = {
-		let textures = registry().lock().unwrap();
-		let Some(texture) = textures.get(&handle) else {
+		let mut textures = registry().lock().unwrap();
+		let Some(texture) = textures.get_mut(&handle) else {
 			return false;
 		};
+		texture.content_version = texture.content_version.wrapping_add(1);
 		texture.texture
 	};
 	let memory = unsafe { bgfx_sys::bgfx_copy(pixels.as_ptr() as *const _, pixels.len() as u32) };
@@ -233,6 +236,7 @@ fn create_rgba8_data(
 			height,
 			resident_bytes: pixels.len() as u64,
 			texture,
+			content_version: 0,
 			owner: TextureOwner::Bgfx,
 		},
 	);
@@ -307,6 +311,7 @@ pub fn from_dora_texture(texture: Texture2D) -> Option<Dora3DHandle> {
 			height,
 			resident_bytes: width as u64 * height as u64 * 4,
 			texture: texture_handle,
+			content_version: 0,
 			owner: TextureOwner::Dora { _texture: texture },
 		},
 	);
@@ -390,6 +395,7 @@ pub fn create_rgba16f(
 			height,
 			resident_bytes: pixels.len() as u64 * 8,
 			texture,
+			content_version: 0,
 			owner: TextureOwner::Bgfx,
 		},
 	);
@@ -432,6 +438,7 @@ pub fn create_cube_rgba8(
 			height: size,
 			resident_bytes: cube_resident_bytes(size, has_mips, 4),
 			texture,
+			content_version: 0,
 			owner: TextureOwner::Bgfx,
 		},
 	);
@@ -474,6 +481,7 @@ pub fn create_cube_rgba16f(
 			height: size,
 			resident_bytes: cube_resident_bytes(size, has_mips, 8),
 			texture,
+			content_version: 0,
 			owner: TextureOwner::Bgfx,
 		},
 	);
@@ -589,6 +597,13 @@ mod tests {
 pub fn with_texture<R>(handle: Dora3DHandle, f: impl FnOnce(&TextureData) -> R) -> Option<R> {
 	let textures = registry().lock().unwrap();
 	textures.get(&handle).map(f)
+}
+
+// External textures may change without a Dora 3D upload.
+pub fn shadow_texture_version(handle: Dora3DHandle) -> Option<u64> {
+	with_texture(handle, |t| {
+		matches!(t.owner, TextureOwner::Bgfx).then_some(t.content_version)
+	})?
 }
 
 pub fn texture_handle(handle: Dora3DHandle) -> Option<bgfx_sys::bgfx_texture_handle_t> {

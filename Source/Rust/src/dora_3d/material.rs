@@ -576,6 +576,44 @@ mod base_color_pbr_tests {
 	}
 
 	#[test]
+	fn shadow_inputs_track_cutouts_and_reject_transform_overrides() {
+		let mut m = material();
+		m.shader_params.clear();
+		m.shader_params
+			.insert("u_alphaMode".into(), ShaderParam::Vec4(Vec4::ZERO));
+		let opaque = shadow_inputs(&m).unwrap();
+		m.double_sided = !m.double_sided;
+		assert_ne!(opaque, shadow_inputs(&m).unwrap());
+		for name in [
+			"u_alphaMode",
+			"u_baseColor",
+			DEFAULT_BASE_COLOR_UV,
+			DEFAULT_BASE_COLOR_UV_OFFSET,
+		] {
+			m.shader_params
+				.insert(name.into(), ShaderParam::Vec4(Vec4::ONE));
+		}
+		let mask = shadow_inputs(&m).unwrap();
+		for name in [
+			"u_baseColor",
+			DEFAULT_BASE_COLOR_UV,
+			DEFAULT_BASE_COLOR_UV_OFFSET,
+		] {
+			m.shader_params
+				.insert(name.into(), ShaderParam::Vec4(Vec4::ZERO));
+			assert_ne!(mask, shadow_inputs(&m).unwrap());
+			m.shader_params
+				.insert(name.into(), ShaderParam::Vec4(Vec4::ONE));
+		}
+		m.shader_params.insert("s_other".into(), texture(0));
+		assert!(shadow_inputs(&m).is_none());
+		m.shader_params.remove("s_other");
+		m.shader_params
+			.insert("u_mCameraProj".into(), ShaderParam::Vec4(Vec4::ZERO));
+		assert!(shadow_inputs(&m).is_none());
+	}
+
+	#[test]
 	fn opaque_shader_requires_consistent_alpha_state() {
 		let mut m = material();
 		m.shader_params.insert("u_alphaMode".into(), ShaderParam::Vec4(Vec4::ZERO));
@@ -1551,6 +1589,81 @@ pub fn apply(handle: Dora3DHandle, flip_winding: bool) -> bool {
 		}
 	}
 	true
+}
+
+#[derive(Debug, PartialEq)]
+pub struct ShadowMaterial {
+	double_sided: bool,
+	alpha: Option<ShadowCutout>,
+}
+
+#[derive(Debug, PartialEq)]
+struct ShadowCutout {
+	mode: Vec4,
+	opacity: f32,
+	uv: Vec4,
+	offset: Vec4,
+	// Texture handle, content revision and sampler flags.
+	map: Option<(Dora3DHandle, u64, u32)>,
+}
+
+// Only parameters read by the built-in shadow shaders affect depth. Treat
+// unknown overrides and untracked alpha sources as dynamic.
+pub fn shadow_material(handle: Dora3DHandle) -> Option<ShadowMaterial> {
+	with_material(handle, shadow_inputs)?
+}
+
+fn shadow_inputs(m: &MaterialData) -> Option<ShadowMaterial> {
+	if m.program.is_some()
+		|| [
+			"u_mCameraProj",
+			"u_mModel_Inst",
+			"u_joints",
+			"u_shadowParams",
+			"u_fUV",
+			"u_mUVInversed",
+			"u_fModelColor",
+		]
+		.iter()
+		.any(|key| m.shader_params.contains_key(*key))
+	{
+		return None;
+	}
+	let vector = |key: &str| match m.shader_params.get(key) {
+		Some(ShaderParam::Vec4(v)) => Some(*v),
+		_ => None,
+	};
+	let mode = vector("u_alphaMode")?;
+	let alpha = if mode.x > 0.5 {
+		if m.shader_params.iter().any(|(key, param)| {
+			key != DEFAULT_BASE_COLOR_SLOT
+				&& matches!(param, ShaderParam::Texture(t) if t.stage == 0)
+		}) {
+			return None;
+		}
+		let map = match m.shader_params.get(DEFAULT_BASE_COLOR_SLOT) {
+			Some(ShaderParam::Texture(t)) if t.stage == 0 => Some((
+				t.texture,
+				texture::shadow_texture_version(t.texture)?,
+				t.flags,
+			)),
+			None => None,
+			_ => return None,
+		};
+		Some(ShadowCutout {
+			mode,
+			opacity: vector("u_baseColor")?.w,
+			uv: vector(DEFAULT_BASE_COLOR_UV)?,
+			offset: vector(DEFAULT_BASE_COLOR_UV_OFFSET)?,
+			map,
+		})
+	} else {
+		None
+	};
+	Some(ShadowMaterial {
+		double_sided: m.double_sided,
+		alpha,
+	})
 }
 
 pub fn apply_shadow_state(handle: Dora3DHandle) -> bool {

@@ -168,6 +168,7 @@ struct EnvironmentTextures {
 
 #[derive(Debug)]
 pub struct ShadowMap {
+	cached: Option<super::renderer3d::ShadowSnapshot>,
 	pub frame_buffer: bgfx_sys::bgfx_frame_buffer_handle_t,
 	pub texture: bgfx_sys::bgfx_texture_handle_t,
 	pub width: u16,
@@ -268,7 +269,11 @@ fn ensure_shadow_map(
 	root: Dora3DHandle,
 	width: u16,
 	height: u16,
-) -> Option<(bgfx_sys::bgfx_frame_buffer_handle_t, bgfx_sys::bgfx_texture_handle_t)> {
+) -> Option<(
+	bgfx_sys::bgfx_frame_buffer_handle_t,
+	bgfx_sys::bgfx_texture_handle_t,
+	Option<super::renderer3d::ShadowSnapshot>,
+)> {
 	let mut maps = shadow_maps().lock().unwrap();
 	let recreate = maps
 		.get(&root)
@@ -332,6 +337,7 @@ fn ensure_shadow_map(
 		maps.insert(
 			root,
 			ShadowMap {
+				cached: None,
 				frame_buffer,
 				texture: color,
 				width,
@@ -339,15 +345,25 @@ fn ensure_shadow_map(
 			},
 		);
 	}
-	maps.get(&root).map(|map| (map.frame_buffer, map.texture))
+	maps.get_mut(&root)
+		.map(|map| (map.frame_buffer, map.texture, map.cached.take()))
+}
+
+pub fn store_shadow_snapshot(root: Dora3DHandle, snapshot: super::renderer3d::ShadowSnapshot) {
+	if let Some(map) = shadow_maps().lock().unwrap().get_mut(&root) {
+		map.cached = Some(snapshot);
+	}
 }
 
 pub fn prepare_shadow_map(
 	root: Dora3DHandle,
 	view_id: bgfx_sys::bgfx_view_id_t,
 	size: u16,
-) -> Option<bgfx_sys::bgfx_texture_handle_t> {
-	let (frame_buffer, texture) = ensure_shadow_map(root, size, size)?;
+) -> Option<(
+	bgfx_sys::bgfx_texture_handle_t,
+	Option<super::renderer3d::ShadowSnapshot>,
+)> {
+	let (frame_buffer, texture, previous) = ensure_shadow_map(root, size, size)?;
 	unsafe {
 		bgfx_sys::bgfx_set_view_rect(view_id, 0, 0, size, size);
 		bgfx_sys::bgfx_set_view_frame_buffer(view_id, frame_buffer);
@@ -360,7 +376,7 @@ pub fn prepare_shadow_map(
 			0,
 		);
 	}
-	Some(texture)
+	Some((texture, previous))
 }
 
 pub fn prepare_shadow_map_cascades(
@@ -373,7 +389,7 @@ pub fn prepare_shadow_map_cascades(
 	let tile_size = size.min(2048);
 	let width = tile_size * 2;
 	let height = tile_size;
-	let (frame_buffer, texture) = ensure_shadow_map(root, width, height)?;
+	let (frame_buffer, texture, _) = ensure_shadow_map(root, width, height)?;
 	unsafe {
 		bgfx_sys::bgfx_set_view_rect(clear_view_id, 0, 0, width, height);
 		bgfx_sys::bgfx_set_view_frame_buffer(clear_view_id, frame_buffer);

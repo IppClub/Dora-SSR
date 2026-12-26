@@ -445,6 +445,14 @@ pub fn with_mesh<R>(handle: Dora3DHandle, f: impl FnOnce(&MeshData) -> R) -> Opt
 	meshes.get(&handle).map(f)
 }
 
+pub fn is_static(handle: Dora3DHandle) -> bool {
+	with_mesh(handle, |m| {
+		matches!(m.vertex_buffer, VertexBuffer::Static(_))
+			&& matches!(m.index_buffer, IndexBuffer::Static(_))
+	})
+	.unwrap_or(false)
+}
+
 pub fn bounds(handle: Dora3DHandle) -> Option<Aabb> {
 	with_mesh(handle, |mesh| mesh.bounds)
 }
