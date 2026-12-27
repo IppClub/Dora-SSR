@@ -1171,7 +1171,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "1eefb28ec35f0178ed7ae942a87e09f67529a93d8fdba5e94c969be3e5fb86d3",
+  "delta_patch_sha256": "998757a06f4e3beaf005e3ea9d772b49d94907964e131ece71c5437a0cbba702",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1457,7 +1457,7 @@
       "path": "modules/dora_bridge/GodotBridge.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "52cf7b66fcba7c149af925aa3cb1ad150ffc10f865e6f262e930be5000527be1",
+      "canonical_sha256": "02b69b24f01685b18a0f0ca86ef8c648f0ed682b224956dcb516a09e2d634b11",
       "upstream_canonical_sha256": null
     },
     {
@@ -1702,21 +1702,21 @@
       "path": "modules/dora_bridge/register_types.mm",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "0069915c49a4e6814cd87886d18a73677506f1a22eef93fd046aaa69569ea9b8",
+      "canonical_sha256": "c1b88321332e23ed99ccc05964d9c73ccfda265aa3a16834f5966640e5ae2f33",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_d3d12.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e294aa260baefeb3de6c6d5f7e29fe92a0f3ce83bab79fa4fd64616e02ca5f87",
+      "canonical_sha256": "c99f9ab8f56be7e4d3a7191e1bb7ef4eddf602081c4cbbf8c6606f03fbc53c2b",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "75b08cb9f0cc0663a7eb287589736f30cdf2fb3535b92c0c8426366fe02096fa",
+      "canonical_sha256": "1e403c17c47185968c5bfba54dfc5422e9c6753063344157ce324d151128ebf5",
       "upstream_canonical_sha256": null
     },
     {
@@ -1751,7 +1751,7 @@
       "path": "modules/dora_bridge/runtime_diagnostics.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "b0835d3e9e152768520fd64f06f7608763495acd62d898725ec39be15c967cb6",
+      "canonical_sha256": "3c911900d1a656e3db7a608e95d4c916953f7e5eb2f8128815ca7a0a8b2458c0",
       "upstream_canonical_sha256": null
     },
     {
@@ -1772,7 +1772,7 @@
       "path": "modules/dora_bridge/runtime_input.inc",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "a38bc1c30c4a9eabb785456f8d9bcadfe09692b943b45f8506403ae3eeb0a2f0",
+      "canonical_sha256": "f2b723ee68b127e53c57abd62defd01126b079b8102af3be24d2e7f31c804710",
       "upstream_canonical_sha256": null
     },
     {
@@ -1800,7 +1800,7 @@
       "path": "modules/dora_bridge/runtime_project.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "207e76190385980966f738b650317f50bfb752e039a83ae900f2138196b3c8e3",
+      "canonical_sha256": "e225fd54b5bbce0956d95d7912ca6d0414251d9f128ded53a1048c154f476845",
       "upstream_canonical_sha256": null
     },
     {
@@ -2112,6 +2112,13 @@
       "upstream_canonical_sha256": "1e94ba6ccef7fea34b00aab4e40d06730e796471f232d21ced7255d06d45f9fb"
     },
     {
+      "path": "scene/resources/audio_stream_wav.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "bff0fa4ee027ce26818b08fa6b7a4ae952a696d42cd9bc908514e7cea2877773",
+      "upstream_canonical_sha256": "40db1a2f5e34bf5b38cea864154f2538d114a11906e012f290aabaab3b0422c5"
+    },
+    {
       "path": "scene/resources/particle_process_material.h",
       "status": "modified",
       "mode": "100644",
@@ -2250,6 +2257,13 @@
       "mode": "100644",
       "canonical_sha256": "886bf10157ec80a381f93468aa180ea4e5fe12e19d291966caf10b01923f57d9",
       "upstream_canonical_sha256": "4f2c00bd178ca7062df626252436e302400efb412a617754eae35d648fd602cc"
+    },
+    {
+      "path": "tests/scene/test_audio_stream_wav.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "b73c657693a810bf7b80711a4edded937be5f0fc3181c9eb5600f0dedd4a0a21",
+      "upstream_canonical_sha256": "084d4167272aec8b6362dbc859c48ef0a757751064ca5f60a77b5a0d8db91c62"
     },
     {
       "path": "thirdparty/mbedtls/include/godot_module_mbedtls_config.h",

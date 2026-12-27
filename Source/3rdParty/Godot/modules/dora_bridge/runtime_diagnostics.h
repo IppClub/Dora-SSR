@@ -3,6 +3,7 @@
 #include "core/error/error_macros.h"
 #include <mutex>
 #include <string>
+#include <string_view>
 
 namespace DoraGodotDiagnostics {
 inline std::mutex mutex;
@@ -21,6 +22,14 @@ struct ScopedMetadataQuery {
 inline void capture(void *, const char *function, const char *file, int line,
         const char *error, const char *message, bool, ErrorHandlerType type) {
     if (metadata_query || type == ERR_HANDLER_WARNING) return;
+    // GDScript push_error() logs a message and returns CALL_OK. Keep it in
+    // runtime_log without setting lastError on a still-running project.
+    if (type == ERR_HANDLER_ERROR && function && file) {
+        const std::string_view name(function);
+        const std::string_view path(file);
+        if ((name == "push_error" || name == "VariantUtilityFunctions::push_error")
+                && path.substr(path.find_last_of("/\\") + 1) == "variant_utility.cpp") return;
+    }
     std::lock_guard<std::mutex> lock(mutex);
     if (!first_error.empty()) return;
     first_error = std::string(file ? file : "") + ":" + std::to_string(line) + ": "
