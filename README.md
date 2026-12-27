@@ -372,27 +372,27 @@ App.Run(() =>
 <table>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>Ember Run</b> · <a href="https://dora-ssr.net/play/?game=ember-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=ember-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Ember%20Run">Source</a>
+<b>Ember Run</b> · <a href="https://dora-ssr.net/play/?game=ember-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=ember-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Ember-Run">Source</a>
 <img src='Docs/static/img/showcase/EmberRun.webp' alt='Ember Run 3D hovercraft racing gameplay' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<b>Luv Sense Digital Opening</b> · <a href="https://dora-ssr.net/play/?game=lsd-opening">Play</a> · <a href="https://dora-ssr.net/studio/?sample=lsd-opening">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/LSD-Opening">Source</a>
+<b>Luv Sense Digital Opening</b> · <a href="https://dora-ssr.net/play/?game=lsd-opening">Play</a> · <a href="https://dora-ssr.net/studio/?sample=lsd-opening">Remix</a> · <a href="https://github.com/IppClub/Dora-LSD-Opening">Source</a>
 <img src='Docs/static/img/showcase/LSDOpening.webp' alt='Luv Sense Digital real-time 3D anime opening' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>Steel Tempest</b> · <a href="https://dora-ssr.net/play/?game=steel-tempest">Play</a> · <a href="https://dora-ssr.net/studio/?sample=steel-tempest">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Steel%20Tempest">Source</a>
+<b>Steel Tempest</b> · <a href="https://dora-ssr.net/play/?game=steel-tempest">Play</a> · <a href="https://dora-ssr.net/studio/?sample=steel-tempest">Remix</a> · <a href="https://github.com/IppClub/Dora-Steel-Tempest">Source</a>
 <img src='Docs/static/img/showcase/SteelTempest.webp' alt='Steel Tempest 3D mecha hangar and roster showcase' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<b>Loli War</b> · <a href="https://dora-ssr.net/play/?game=loli-war">Play</a> · <a href="https://dora-ssr.net/studio/?sample=loli-war">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War">Source</a>
+<b>Loli War</b> · <a href="https://dora-ssr.net/play/?game=loli-war">Play</a> · <a href="https://dora-ssr.net/studio/?sample=loli-war">Remix</a> · <a href="https://github.com/IppClub/Dora-Loli-War">Source</a>
 <img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War gameplay' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>Signal Run</b> · <a href="https://dora-ssr.net/play/?game=signal-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=signal-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Signal%20Run">Source</a>
+<b>Signal Run</b> · <a href="https://dora-ssr.net/play/?game=signal-run">Play</a> · <a href="https://dora-ssr.net/studio/?sample=signal-run">Remix</a> · <a href="https://github.com/IppClub/Dora-Signal-Run">Source</a>
 <img src='Docs/static/img/showcase/SignalRun.webp' alt='Signal Run TIC-80 pixel arcade gameplay' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
@@ -404,7 +404,7 @@ App.Run(() =>
 
 - Play these and more games instantly in your browser on the [web gallery](https://dora-ssr.net/play), or click **Remix** to open and edit their source live in [Dora Studio](https://dora-ssr.net/studio/).
 - Learn individual APIs and engine features with [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Example).
-- See how real projects organize assets, scripts, and gameplay with [Dora-Demo](https://github.com/IppClub/Dora-Demo).
+- See how real projects organize assets, scripts, and gameplay with [Dora Gallery](https://dora-ssr.net/play/).
 
 ## Installation
 
@@ -495,7 +495,7 @@ Dora packages games directly inside the engine — with no extra Node.js, JDK, o
 - **Try Online** — [Dora Studio](https://dora-ssr.net/studio/) · [Web Gallery](https://dora-ssr.net/play)
 - **Learn** — [Quick Start](https://dora-ssr.net/docs/tutorial/quick-start) · [API Reference](https://dora-ssr.net/docs/api/intro) · [Ask DeepWiki](https://deepwiki.com/IppClub/Dora-SSR)
 - **Community** — [Discord](https://discord.gg/ZfNBSKXnf9) · [QQ Group 512620381](https://qm.qq.com/q/VnzYhvCDgy)
-- **Examples** — [Dora-Example](https://github.com/IppClub/Dora-Example) · [Dora-Demo](https://github.com/IppClub/Dora-Demo)
+- **Examples** — [Dora-Example](https://github.com/IppClub/Dora-Example) · [Dora Gallery](https://dora-ssr.net/play/)
 
 Dora SSR is developed by [IppClub](https://ippclub.org) — come build with us!
 

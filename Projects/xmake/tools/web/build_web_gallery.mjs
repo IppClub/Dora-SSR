@@ -1,4 +1,4 @@
-// Build once, package every top-level Dora-Demo game, then publish the catalog last.
+// Build once, package every official project, then publish the catalog last.
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -8,14 +8,24 @@ import {delivery} from './web_delivery.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../..');
 const run = (exe, args, cwd = root) => execFileSync(exe, args, {cwd, stdio: 'inherit'});
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], {encoding: 'utf8'}).trim();
-const demo = path.resolve(process.env.DORA_DEMO_DIR || path.join(root, 'build/Dora-Demo'));
-if (!process.env.DORA_DEMO_DIR) {
-	if (!fs.existsSync(demo)) run('git', ['clone', 'https://github.com/ippclub/Dora-Demo.git', demo]);
-	if (git(demo, 'status', '--porcelain')) throw new Error(`Managed demo checkout has local changes: ${demo}`);
-	const head = git(demo, 'ls-remote', '--symref', 'origin', 'HEAD').match(/ref: refs\/heads\/([^\s]+)/)?.[1];
-	if (!head) throw new Error('Cannot resolve Dora-Demo default branch');
-	run('git', ['fetch', 'origin', head], demo);
-	run('git', ['switch', '--detach', 'FETCH_HEAD'], demo);
+const demo = path.resolve(process.env.DORA_DEMO_DIR || path.join(root, 'build/Dora-Games'));
+const projects = JSON.parse(fs.readFileSync(new URL('./gallery-projects.json', import.meta.url)));
+const checkouts = [];
+for (const [title, repo] of Object.entries(projects)) {
+	const url = `https://github.com/ippclub/${repo}`;
+	const source = path.join(demo, title);
+	if (!process.env.DORA_DEMO_DIR) {
+		if (!fs.existsSync(source)) run('git', ['clone', '--depth=1', url + '.git', source]);
+		if (git(source, 'remote', 'get-url', 'origin').toLowerCase() !== (url + '.git').toLowerCase())
+			throw new Error(`Unexpected origin for ${title}`);
+		if (git(source, 'status', '--porcelain')) throw new Error(`Local changes in ${source}`);
+		run('git', ['fetch', '--depth=1', 'origin', 'HEAD'], source);
+		run('git', ['switch', '--detach', 'FETCH_HEAD'], source);
+	}
+	if (git(source, 'rev-parse', '--show-prefix') || git(source, 'diff', '--name-only', 'HEAD'))
+		throw new Error(`Expected a clean independent checkout for ${title}`);
+	const commit = git(source, 'rev-parse', 'HEAD');
+	checkouts.push({title, source, commit, sourceURL: `${url}/tree/${commit}`});
 }
 const build = path.resolve(process.env.DORA_WEB_BUILD_DIR || path.join(root, 'build/web'));
 const requiredFeatures = ['PHYSICS_2D', 'ENTITY', 'PLATFORMER', 'BUILTIN_LIBS', 'ML', 'YUE', 'MODEL_3D'];
@@ -59,7 +69,6 @@ fs.writeFileSync(path.join(output, player, 'runtime-assets.json'), runtimeManife
 fs.writeFileSync(path.join(output, player, 'asset-reader.js'), assetReader);
 fs.writeFileSync(path.join(output, player, 'index.html'), shell);
 fs.writeFileSync(path.join(output, player, 'gallery-player.js'), bridge);
-const demoCommit = git(demo, 'rev-parse', 'HEAD');
 const editorDefaults = new Map([
 	['returning-home', {editorFile: 'src/Data.ts', zhTitle: '归灯'}],
 	['fruit-2048', {editorFile: 'Game/FruitGame.ts', zhTitle: '水果 2048'}],
@@ -70,17 +79,14 @@ const editorDefaults = new Map([
 	['steel-tempest', {editorFile: 'STPilots.lua', zhTitle: '钢铁风暴 · 第八个信号'}],
 ]);
 const editorEntries = ['init.ts', 'init.tsx', 'init.tl', 'init.yue', 'init.xml', 'init.lua'];
-const license = execFileSync('git', ['show', `${demoCommit}:LICENSE`], {cwd: demo, encoding: 'utf8'});
 const games = [];
 // The large projects can share the published game assets with the Studio import.
 // Keep the existing static ZIP entry points for the other samples.
 const sharedProjects = new Set(['ember-run', 'steel-tempest']);
 
 function writeSourceManifest(stage, source, title, manifest, sourceURL) {
-	if (git(demo, 'diff', '--name-only', 'HEAD', '--', title)) {
-		throw new Error(`The checked-out game differs from its published source: ${title}`);
-	}
-	const sourcePaths = git(demo, 'ls-tree', '-r', '-z', '--name-only', `${demoCommit}:${title}`).split('\0').filter(Boolean);
+	const sourcePaths = git(source, 'ls-tree', '-r', '-z', '--name-only', 'HEAD').split('\0')
+		.filter(name => name && !name.startsWith('.'));
 	const tracked = new Set(sourcePaths);
 	if (manifest.files.some(file => !tracked.has(file.path))) throw new Error(`Untracked runtime assets in ${title}`);
 	const delivered = new Set(manifest.files.map(file => file.path));
@@ -95,15 +101,12 @@ function writeSourceManifest(stage, source, title, manifest, sourceURL) {
 	for (const name of sourcePaths) {
 		if (!delivered.has(name)) add(name, fs.readFileSync(path.join(source, ...name.split('/'))));
 	}
-	if (!tracked.has('LICENSE')) add('LICENSE', Buffer.from(license));
+	if (!tracked.has('LICENSE')) throw new Error(`Missing license: ${title}`);
 	add('SOURCE.txt', Buffer.from(`${sourceURL}\n`));
 	fs.writeFileSync(path.join(stage, 'source-manifest.json'), JSON.stringify({...manifest, files: sourceFiles}, null, 2) + '\n');
 }
 
-for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.name.localeCompare(b.name))) {
-	if (!item.isDirectory() || item.name.startsWith('.')) continue;
-	const title = item.name;
-	const source = path.join(demo, title);
+for (const {title, source, commit, sourceURL} of checkouts) {
 	if (!fs.existsSync(path.join(source, 'init.lua'))) throw new Error(`Missing generated init.lua: ${title}`);
 	const id = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 	if (!id || games.some(game => game.id === id)) throw new Error(`Invalid or duplicate ID: ${title}`);
@@ -114,31 +117,30 @@ for (const item of fs.readdirSync(demo, {withFileTypes: true}).sort((a,b) => a.n
 	const target = `games/${id}/${revision}`;
 	const manifest = JSON.parse(manifestData);
 	const cover = manifest.files.find(file => /(?:banner|cover)\.(?:jpg|png)$/i.test(file.path));
-	const sourceURL = `https://github.com/ippclub/Dora-Demo/tree/${demoCommit}/${encodeURIComponent(title)}`;
 	const remix = editorDefaults.get(id) ?? {
 		editorFile: editorEntries.find(entry => manifest.files.some(file => file.path === entry)),
 		zhTitle: title,
 	};
 	if (!remix.editorFile) throw new Error(`Missing editable entry for ${title}`);
-	git(demo, 'cat-file', '-e', `${demoCommit}:${title}/${remix.editorFile}`);
+	git(source, 'cat-file', '-e', `${commit}:${remix.editorFile}`);
 	const banner = path.join(source, 'Image/banner.jpg');
 	fs.mkdirSync(path.join(output, 'games', id), {recursive: true});
 	if (fs.existsSync(banner)) fs.copyFileSync(banner, path.join(output, 'games', id, 'cover.jpg'));
-	const game = {id, title, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix};
+	const game = {id, title, commit, manifest: `${target}/dora-web-manifest.json`, cover: cover ? `${target}/${cover.url}` : null, source: sourceURL, remix};
 	if (sharedProjects.has(id)) {
 		writeSourceManifest(stage, source, title, manifest, sourceURL);
 		game.sourceManifest = `${target}/source-manifest.json`;
 	} else {
 		run('git', ['archive', '--format=zip', '--output', path.join(output, 'games', id, 'source.zip'),
-			`--add-virtual-file=LICENSE:${license}`, `--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
-			`${demoCommit}:${title}`], demo);
+			`--add-virtual-file=SOURCE.txt:${sourceURL}\n`,
+			commit, '--', '.', ':(exclude).*'], source);
 	}
 	fs.renameSync(stage, path.join(output, target));
 	games.push(game);
 }
 if (!games.length) throw new Error('No games found');
-fs.copyFileSync(path.join(demo, 'LICENSE'), path.join(output, 'LICENSE-Dora-Demo'));
-const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), demoCommit, games};
+fs.copyFileSync(path.join(checkouts[0].source, 'LICENSE'), path.join(output, 'LICENSE-Dora-Demo'));
+const catalog = {version: 1, player: `${player}/`, engineCommit: git(root, 'rev-parse', 'HEAD'), games};
 fs.writeFileSync(path.join(output, 'catalog.json.tmp'), JSON.stringify(catalog, null, 2)+'\n');
 fs.renameSync(path.join(output, 'catalog.json.tmp'), path.join(output, 'catalog.json'));
 fs.mkdirSync(path.dirname(destination), {recursive: true});

@@ -8,12 +8,16 @@ on:
     branches: [ main ]
     paths:
       - 'Docs/**'
+      - 'Projects/xmake/tools/web/gallery-projects.json'
+      - 'Projects/xmake/tools/web/build_web_gallery.mjs'
       - 'Assets/Doc/skills/**'
       - '.github/workflows/static.yml'
   pull_request:
     branches: [ main ]
     paths:
       - 'Docs/**'
+      - 'Projects/xmake/tools/web/gallery-projects.json'
+      - 'Projects/xmake/tools/web/build_web_gallery.mjs'
       - 'Assets/Doc/skills/**'
       - '.github/workflows/static.yml'
   workflow_dispatch:
@@ -71,7 +75,7 @@ jobs:
         run: |
           xmake gallery
           xmake test-suite --case=test_web_audio_worklet -- build/web
-          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Demo
+          xmake test-suite --case=check_web_gallery -- Docs/static/play build/Dora-Games
       - name: Build the static Studio and its dedicated Agent engine
         if: github.event_name != 'pull_request'
         run: |
@@ -92,17 +96,20 @@ jobs:
       - name: Verify deployed gallery and Studio assets
         if: github.event_name != 'pull_request'
         run: |
-          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Demo
+          xmake test-suite --case=check_web_gallery -- Docs/build/play build/Dora-Games
           python3 - <<'PY'
           import gzip
           import json
+          import subprocess
           from pathlib import Path
           from zipfile import ZipFile
 
           gallery = Path('Docs/build/play')
           for game in json.loads((gallery / 'catalog.json').read_text())['games']:
               editor_file = game['remix']['editorFile']
-              project = Path('build/Dora-Demo') / game['title']
+              project = Path('build/Dora-Games') / game['title']
+              commit = subprocess.check_output(['git', '-C', project, 'rev-parse', 'HEAD'], text=True).strip()
+              assert game['commit'] == commit and game['source'].endswith('/tree/' + commit)
               if 'sourceManifest' in game:
                   source_manifest = gallery / game['sourceManifest']
                   for asset in json.loads(source_manifest.read_text())['files']:
@@ -126,13 +133,13 @@ jobs:
           PY
           for module in init FlightModel FlightArt Tests; do
             for ext in ts lua; do
-              unzip -p Docs/build/play/games/cloud-cruise/source.zip "$module.$ext" | cmp - "build/Dora-Demo/Cloud Cruise/$module.$ext"
+              unzip -p Docs/build/play/games/cloud-cruise/source.zip "$module.$ext" | cmp - "build/Dora-Games/Cloud Cruise/$module.$ext"
             done
           done
           test -s Docs/build/play/games/fruit-2048/cover.jpg
-          cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Demo/Returning Home/Image/banner.jpg'
-          cmp Docs/build/play/games/signal-run/cover.jpg 'build/Dora-Demo/Signal Run/Image/banner.jpg'
-          cmp Docs/build/play/games/steel-tempest/cover.jpg 'build/Dora-Demo/Steel Tempest/Image/banner.jpg'
+          cmp Docs/build/play/games/returning-home/cover.jpg 'build/Dora-Games/Returning Home/Image/banner.jpg'
+          cmp Docs/build/play/games/signal-run/cover.jpg 'build/Dora-Games/Signal Run/Image/banner.jpg'
+          cmp Docs/build/play/games/steel-tempest/cover.jpg 'build/Dora-Games/Steel Tempest/Image/banner.jpg'
           test -s Docs/build/zh-Hans/play/index.html
           test ! -d Docs/build/zh-Hans/play/games
           test ! -d Docs/build/zh-Hans/assets/images

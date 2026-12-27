@@ -372,27 +372,27 @@ App.Run(() =>
 <table>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>余烬航线（Ember Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=ember-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=ember-run">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Ember%20Run">源码</a>
+<b>余烬航线（Ember Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=ember-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=ember-run">改编</a> · <a href="https://github.com/IppClub/Dora-Ember-Run">源码</a>
 <img src='Docs/static/img/showcase/EmberRun.webp' alt='余烬航线 3D 浮空艇竞速游戏画面' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<b>灵数奇缘 · 开场动画</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=lsd-opening">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=lsd-opening">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/LSD-Opening">源码</a>
+<b>灵数奇缘 · 开场动画</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=lsd-opening">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=lsd-opening">改编</a> · <a href="https://github.com/IppClub/Dora-LSD-Opening">源码</a>
 <img src='Docs/static/img/showcase/LSDOpening.webp' alt='灵数奇缘 3D 实时开场动画画面' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>钢铁风暴（Steel Tempest）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=steel-tempest">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=steel-tempest">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Steel%20Tempest">源码</a>
+<b>钢铁风暴（Steel Tempest）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=steel-tempest">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=steel-tempest">改编</a> · <a href="https://github.com/IppClub/Dora-Steel-Tempest">源码</a>
 <img src='Docs/static/img/showcase/SteelTempest.webp' alt='钢铁风暴 3D 机甲整备界面画面' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
-<b>Loli War</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=loli-war">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=loli-war">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Loli%20War">源码</a>
+<b>Loli War</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=loli-war">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=loli-war">改编</a> · <a href="https://github.com/IppClub/Dora-Loli-War">源码</a>
 <img src='Docs/static/img/showcase/LoliWar.webp' alt='Loli War 游戏画面' width='100%'/>
 </td>
 </tr>
 <tr>
 <td width='50%' align='center' valign='top'>
-<b>越维（Signal Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=signal-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=signal-run">改编</a> · <a href="https://github.com/IppClub/Dora-Demo/tree/main/Signal%20Run">源码</a>
+<b>越维（Signal Run）</b> · <a href="https://dora-ssr.net/zh-Hans/play/?game=signal-run">试玩</a> · <a href="https://dora-ssr.net/zh-Hans/studio/?sample=signal-run">改编</a> · <a href="https://github.com/IppClub/Dora-Signal-Run">源码</a>
 <img src='Docs/static/img/showcase/SignalRun.webp' alt='越维 TIC-80 像素飞行游戏画面' width='100%'/>
 </td>
 <td width='50%' align='center' valign='top'>
@@ -404,7 +404,7 @@ App.Run(() =>
 
 - 打开[网页游戏画廊](https://dora-ssr.net/zh-Hans/play)，无需安装即可在浏览器中直接试玩上述与更多作品，也可点击**改编**在 [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) 中实时编辑源码。
 - 参考 [Dora-Example](https://github.com/IppClub/Dora-Example/tree/master/Example) 了解各项 API 与引擎能力的最小用法。
-- 参考 [Dora-Demo](https://github.com/IppClub/Dora-Demo) 了解完整项目如何组织资源、脚本与游戏逻辑。
+- 参考 [官方作品集](https://dora-ssr.net/zh-Hans/play/) 了解完整项目如何组织资源、脚本与游戏逻辑。
 
 ## 安装
 
@@ -495,7 +495,7 @@ Dora 直接在引擎内完成打包——无需额外安装 Node.js、JDK 或 An
 - **在线体验** —— [Dora Studio](https://dora-ssr.net/zh-Hans/studio/) · [网页游戏画廊](https://dora-ssr.net/zh-Hans/play)
 - **学习** —— [快速上手](https://dora-ssr.net/zh-Hans/docs/tutorial/quick-start) · [API 参考](https://dora-ssr.net/zh-Hans/docs/api/intro) · [DeepWiki 问答](https://deepwiki.com/IppClub/Dora-SSR)
 - **社区** —— [Discord](https://discord.gg/ZfNBSKXnf9) · [QQ 群 512620381](https://qm.qq.com/q/VnzYhvCDgy)
-- **示例** —— [Dora-Example](https://github.com/IppClub/Dora-Example) · [Dora-Demo](https://github.com/IppClub/Dora-Demo)
+- **示例** —— [Dora-Example](https://github.com/IppClub/Dora-Example) · [官方作品集](https://dora-ssr.net/zh-Hans/play/)
 
 Dora SSR 由 [I++ 俱乐部](https://ippclub.org)开发维护，欢迎加入我们！
 
