@@ -89,6 +89,15 @@ GitHub 模式不依赖 AtomGit 清单。客户端严格检查 latest Release 的
 的精确文件名、URL、字节数和 GitHub API 返回的 SHA-256 digest，再对下载文件执行本地
 大小和 SHA-256 校验。额外 asset 不参与更新。
 
+## Windows MSI 安装与重启
+
+工作区的 `.download` 会在引擎退出、启动或切换工作区时清空。用户确认安装后，
+SelfUpdater 将校验过的 MSI 移到 `Content.appPath/.cache/self-updater/msi/` 下的独立目录，
+再调用 `App.install`。暂存失败时保留原下载，用户可以重试或放弃更新。
+
+`InstallWindows.ps1` 等待旧进程退出后再打开 MSI。安装结束后只清理本次暂存的 MSI
+和空目录，保留手动指定的外部安装包。安装失败时显示错误并尝试重新启动原安装目录下的 Dora。
+
 ## 运行时选源
 
 界面提供 GitHub 和 AtomGit 两种显式模式，不在失败时静默切换到另一种来源：
@@ -151,6 +160,8 @@ scripts/publish-from-github.sh v1.9.1 6 --push
 - 中文运行时默认使用 AtomGit，从空缓存完成清单同步并显示 `v1.9.0-5` 与签名信息；
 - 切换 GitHub 后能通过 latest Release API 显示基础版本，并保留重新下载入口；
 - Windows、Android 和 macOS 显示内置安装按钮，Linux 不显示；
+- Windows MSI 版运行并停止一个 Godot 项目后，分别从 AtomGit 和 GitHub 下载更新。确认安装，
+  在旧进程退出后检查暂存文件的 SHA-256，再检查安装返回码和重启后的版本。暂存目录不可写时应保留原下载且不退出。
 - macOS 暂存 App 的主程序必须具有可执行权限；替换或启动失败时保留或恢复原 App，不从
   临时下载目录直接运行；
 - 私有服务器地址和同名 GitHub 清单仓库地址不再出现在 SelfUpdater 路径中。

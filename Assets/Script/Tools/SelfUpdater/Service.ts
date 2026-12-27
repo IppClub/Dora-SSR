@@ -99,12 +99,12 @@ const installPreparedPackage = (pending: PreparedInstallation) => {
 		phase = "ready"; progress = undefined; changed();
 		return;
 	}
-    if (platform.endsWith("-msi")) {
-        pending.installPath = value.file;
-        App.install(value.file);
-        phase = "ready"; progress = undefined; changed();
-        return;
-    }
+	if (platform.endsWith("-msi")) {
+		if (!stageWindowsMsi(pending)) return false;
+		App.install(pending.update.file);
+		phase = "ready"; progress = undefined; changed();
+		return;
+	}
 	progress = { progress: 0.94, message: zh ? "正在解压更新…" : "Extracting update…", source: value.source };
 	thread(() => {
 		const unzipPath = Path(Path.getPath(value.file), "unpacked");
@@ -169,9 +169,29 @@ export const downloadUpdate = (target?: UpdatePlatform) => {
 };
 export const installUpdate = (confirmed: boolean) => {
  if (!confirmed || phase !== "ready" || !prepared) return false;
- installPreparedPackage(prepared); return true;
+ return installPreparedPackage(prepared) !== false;
 };
 export const discardPrepared = () => {
  if (busy() || !prepared) return false;
  Content.remove(prepared.update.cleanupPath); prepared = undefined; extractedPath = ""; phase = "idle"; changed(); return true;
 };
+
+// Entry clears the workspace .download directory on Quit. The Windows helper
+// needs the verified MSI until msiexec finishes, even if Dora opens again.
+function stageWindowsMsi(pending: PreparedInstallation) {
+	const update = pending.update;
+	const directory = Path(Content.appPath, ".cache", "self-updater", "msi", Path.getFilename(update.cleanupPath));
+	const installer = Path(directory, Path.getFilename(update.file));
+	const created = Content.mkdir(directory);
+	if (!created || !Content.move(update.file, installer)) {
+		if (created) Content.remove(directory);
+		phase = "ready";
+		message = zh ? "无法暂存安装包，请检查磁盘空间和写入权限后重试。" : "Unable to stage the installer. Check disk space and write permissions, then retry.";
+		changed();
+		return false;
+	}
+	pending.installPath = installer;
+	pending.update = {source: update.source, file: installer, cleanupPath: directory};
+	message = "";
+	return true;
+}

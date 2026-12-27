@@ -4,7 +4,7 @@ local __TS__AsyncAwaiter = ____lualib.__TS__AsyncAwaiter -- 1
 local __TS__Await = ____lualib.__TS__Await -- 1
 local __TS__StringEndsWith = ____lualib.__TS__StringEndsWith -- 1
 local ____exports = {} -- 1
-local buildState -- 1
+local stageWindowsMsi, zh, phase, message, changed, buildState -- 1
 local ____Dora = require("Dora") -- 3
 local App = ____Dora.App -- 3
 local Content = ____Dora.Content -- 3
@@ -20,15 +20,43 @@ local checkGitHubRelease = ____UpdateSync.checkGitHubRelease -- 5
 local prepareUpdatePackage = ____UpdateSync.prepareUpdatePackage -- 5
 local syncUpdateManifest = ____UpdateSync.syncUpdateManifest -- 5
 local updateSourcesForLocale = ____UpdateSync.updateSourcesForLocale -- 5
-local zh = (string.match(App.locale, "^zh")) ~= nil -- 8
+function stageWindowsMsi(pending) -- 181
+	local update = pending.update -- 182
+	local directory = Path( -- 183
+		Content.appPath, -- 183
+		".cache", -- 183
+		"self-updater", -- 183
+		"msi", -- 183
+		Path:getFilename(update.cleanupPath) -- 183
+	) -- 183
+	local installer = Path( -- 184
+		directory, -- 184
+		Path:getFilename(update.file) -- 184
+	) -- 184
+	local created = Content:mkdir(directory) -- 185
+	if not created or not Content:move(update.file, installer) then -- 185
+		if created then -- 185
+			Content:remove(directory) -- 187
+		end -- 187
+		phase = "ready" -- 188
+		message = zh and "无法暂存安装包，请检查磁盘空间和写入权限后重试。" or "Unable to stage the installer. Check disk space and write permissions, then retry." -- 189
+		changed() -- 190
+		return false -- 191
+	end -- 191
+	pending.installPath = installer -- 193
+	pending.update = {source = update.source, file = installer, cleanupPath = directory} -- 194
+	message = "" -- 195
+	return true -- 196
+end -- 196
+zh = (string.match(App.locale, "^zh")) ~= nil -- 8
 local major, minor, patch, revision = string.match(App.version, "(%d+)%.(%d+)%.(%d+)%.(%d+)") -- 9
 local currentVersion = (((("v" .. major) .. ".") .. minor) .. ".") .. patch -- 10
 local currentRevision = tonumber(revision) or 0 -- 11
 local source = updateSourcesForLocale(App.locale)[1] -- 12
-local phase = "idle" -- 13
+phase = "idle" -- 13
 local snapshot -- 14
 local progress -- 15
-local message = "" -- 16
+message = "" -- 16
 local checkedAt = 0 -- 17
 local usedCache = false -- 18
 local canceled = false -- 19
@@ -43,7 +71,7 @@ ____exports.bindEntryState = function(read, publish, ignored) -- 28
 	publishEntryState = publish -- 29
 	ignoredVersion = ignored -- 30
 end -- 28
-local function changed() -- 32
+changed = function() -- 32
 	serial = serial + 1 -- 32
 	if publishEntryState ~= nil then -- 32
 		publishEntryState(buildState()) -- 32
@@ -235,8 +263,10 @@ local function installPreparedPackage(pending) -- 88
 		return -- 100
 	end -- 100
 	if __TS__StringEndsWith(platform, "-msi") then -- 100
-		pending.installPath = value.file -- 103
-		App:install(value.file) -- 104
+		if not stageWindowsMsi(pending) then -- 100
+			return false -- 103
+		end -- 103
+		App:install(pending.update.file) -- 104
 		phase = "ready" -- 105
 		progress = nil -- 105
 		changed() -- 105
@@ -358,8 +388,7 @@ ____exports.installUpdate = function(confirmed) -- 170
 	if not confirmed or phase ~= "ready" or not prepared then -- 170
 		return false -- 171
 	end -- 171
-	installPreparedPackage(prepared) -- 172
-	return true -- 172
+	return installPreparedPackage(prepared) ~= false -- 172
 end -- 170
 ____exports.discardPrepared = function() -- 174
 	if busy() or not prepared then -- 174
