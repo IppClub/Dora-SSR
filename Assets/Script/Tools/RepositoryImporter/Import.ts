@@ -1,5 +1,5 @@
 // @preview-file off
-import { Content, Director, GodotNode, Path, json } from "Dora";
+import { Content, Director, Path } from "Dora";
 import { runGit, quoteGitArgument, GitOperationStatus } from "Tools/ResourceDownloader/Git";
 
 interface Repository {url: string; host: string; owner: string; repo: string; commit?: string;}
@@ -30,15 +30,14 @@ export function findEntry(root: string): string | undefined {
 export interface ImportedProject {root: string; entry: string; existing: boolean;}
 export interface ImportOperation {
 	canceled: boolean;
-	phase: "clone" | "verify" | "godot";
+	phase: "clone" | "verify";
 	status?: GitOperationStatus;
-	assetProgress?: string;
 	retrying?: boolean;
 }
 
 // Only the checkout continuation can remove its temporary directory, after Git
 // acknowledges cancellation. Scene cleanup must only mark the operation canceled.
-async function checkoutRepository(repository: Repository, operation: ImportOperation): Promise<ImportedProject> {
+export async function importRepository(repository: Repository, operation: ImportOperation): Promise<ImportedProject> {
 	const {url, host, owner, repo, commit} = repository;
 	const name = `${owner}-${repo}-${host}` + (commit ? `-${commit}` : "");
 	let root = Path(Content.writablePath, name);
@@ -106,32 +105,4 @@ async function checkoutRepository(repository: Repository, operation: ImportOpera
 	} finally {
 		if (Content.exist(temporary)) Content.remove(temporary);
 	}
-}
-
-export async function importRepository(repository: Repository, operation: ImportOperation): Promise<ImportedProject> {
-	const project = await checkoutRepository(repository, operation);
-	if (operation.canceled) throw new Error("Canceled");
-	// A Dora init (including Script/init.lua) can wrap a Godot project. Use
-	// the chosen entry's root, never a sibling project or the temporary clone.
-	const entry = Director.findProjectEntry(project.entry, false, true);
-	if (!entry) return project;
-	if (entry.kind === "godot") {
-		if (Path.getFilename(entry.file) !== "project.godot") return project; // Packaged PCK.
-	} else if (entry.kind !== "dora" || !Content.exist(Path(entry.root, "project.godot"))) {
-		return project;
-	}
-	operation.phase = "godot";
-	await new Promise<void>((resolve, reject) => {
-		GodotNode.importProjectAsync(entry.root, (available, text) => {
-			if (operation.canceled) return reject(new Error("Canceled"));
-			if (!available) return reject(new Error(text));
-			const [report, error] = json.decode(text);
-			if (!report || Array.isArray(report)) return reject(new Error(error ?? "Invalid Godot import response."));
-			if (report.success !== true) return reject(new Error(report.message ?? "Godot asset import failed."));
-			resolve();
-		}, (completed, total) => {
-			if (!operation.canceled && total > 0) operation.assetProgress = `${completed} / ${total}`;
-		});
-	});
-	return project;
 }

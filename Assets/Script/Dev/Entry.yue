@@ -2115,6 +2115,7 @@ startMobileUI = ->
 					resource = getInstalledCatalogResource entry.workDir, cached.snapshot.catalog.resources
 					if resource
 						entry.resource = resource
+						entry.bannerFile = resource.bannerPath or entry.bannerFile
 						entry.catalogCommit = cached.snapshot.commit
 			items
 		syncDiscover: (onProgress, onDone, force) -> mobileCatalog.syncMobileCatalog onProgress, onDone, nil, force

@@ -123,7 +123,7 @@ export function start(repository?: string) {
 		const hasFooterPrimary = phase === "input" || phase === "error" || canReveal;
 		const name = url !== "" ? Path.getFilename(url) : (zh ? "公开开源仓库" : "Public repository");
 		shownBytes = getCloneBytes();
-		shownProgress = progressMessage(operation);
+		shownProgress = operation?.status?.message;
 		const items: {node: Node.Type; top: number; label: boolean}[] = [];
 		let top = 0;
 		const add = (node: Node.Type | undefined, height: number) => {if (node) {items.push({node, top, label: false}); top += height + 12;}};
@@ -144,8 +144,6 @@ export function start(repository?: string) {
 				text(zh ? "✓ 下载完成" : "✓ Download complete", 14, 0x9cddb6);
 				text(zh ? "正在校验项目" : "Verifying project", 27, 0x9cdaff);
 				text(zh ? "正在检查仓库内容，通过后将导入工作区。" : "Checking repository contents before adding the project to the workspace.");
-			} else if (operation?.phase === "godot") {
-				text(shownProgress ?? (zh ? "正在检查资源…" : "Checking assets…"), 27, 0x9cdaff);
 			} else {
 				if (operation?.retrying) text(zh ? "连接中断，正在重新下载…" : "Connection interrupted. Retrying download…", 14);
 				if (shownBytes) {
@@ -204,7 +202,7 @@ export function start(repository?: string) {
 	host.schedule(() => {
 		if (App.runningTime - lastRefresh < 0.15) return false;
 		lastRefresh = App.runningTime;
-		if ((phase === "busy" && (shownPhase !== operation?.phase || shownBytes !== getCloneBytes() || shownProgress !== progressMessage(operation))) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
+		if ((phase === "busy" && (shownPhase !== operation?.phase || shownBytes !== getCloneBytes() || shownProgress !== operation?.status?.message)) || (phase === "ready" && targetKey !== getTargets().map(t => t.id).join(","))) render();
 		return false;
 	});
 	attachGamepad(host, {initialTag: "import-primary", onBack: finish, onScroll: amount => {if (scroll) scroll.offset = Vec2(0, math.max(0, math.min(scroll.view.height - scroll.height, scroll.offset.y + amount)));}});
@@ -212,11 +210,6 @@ export function start(repository?: string) {
 }
 
 function busyTitle(phase: ImportOperation["phase"] | undefined, zh: boolean) {
-	if (phase === "godot") return zh ? "正在导入 Godot 资源…" : "Importing Godot assets…";
 	if (phase === "verify") return zh ? "正在校验项目…" : "Verifying project…";
 	return zh ? "正在下载项目…" : "Cloning project…";
-}
-
-function progressMessage(operation?: ImportOperation) {
-	return operation?.phase === "godot" ? operation.assetProgress : operation?.status?.message;
 }

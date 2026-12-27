@@ -39,13 +39,12 @@ the operation canceled; its async continuation waits for Git's terminal status
 before removing the temporary directory. Completed imports have a marker inside
 `.git` and are reused without checkout, pull, or reset.
 
-For a source Godot project, the importer waits for the embedded Godot runtime
-to prepare assets before offering **Test run**. This also applies when a Dora
-entry wraps `project.godot` in the same project root. Reopening the repository
-checks the cache in `.godot/dora-project` again. If preparation fails, the
-checkout remains available for corrections and **Retry**. Animated WebP files
-are kept as source files and reported as skipped because the texture importer
-only supports still images.
+The importer only checks out the repository and identifies its entry. It never
+prepares Godot assets. **Test run** uses the normal runtime startup path.
+For `project.godot`, the runtime checks existing import outputs and prepares
+missing assets on demand, reporting progress and startup errors. A Dora entry
+such as `init.lua` chooses what to load, so a bundled PCK can run without
+importing a sibling source project.
 
 After import, a TS/TSX entry without a Lua output is built with its project
 directory as the root. This uses the embedded compiler on Windows, macOS and
@@ -67,12 +66,13 @@ services and temporary project modules exchange TSTL Promises.
 
 Validation:
 
-- Import a fresh Godot repository with a PNG and no `.godot` cache. Check that
-  the cached PNG has a generated `.import` file before **Test run** appears.
-  Repeat with a Dora `init.lua` wrapper and verify that it remains the entry.
-- Include both animated and still WebP files. Only the still image should be
-  converted. A corrupt still image should show an error. Fix it and retry
-  without deleting the checkout. A plain Dora project should skip this stage.
+- Import a fresh Godot repository with no cache. Verify **Test run** appears
+  before any `.godot` directory is created. Run it, check preparation progress,
+  then launch again and verify that the runtime reuses the cache.
+- Import a project with an unsupported source asset. Verify the checkout
+  succeeds, the error appears on launch and the files remain editable.
+- Repeat with an `init.lua` that opens a bundled PCK alongside unsupported
+  source assets. Verify that the PCK runs without preparing source assets.
 - `xmake test-suite --case=test_project_links`: production parser and repeated IPC
   activation, including the maximum accepted payload size.
 - `go test ./internal/gitjobs` from `Source/3rdParty/Wa/Source`: LFS opt-out and
