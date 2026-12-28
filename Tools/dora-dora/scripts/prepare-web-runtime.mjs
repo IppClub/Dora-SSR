@@ -6,7 +6,8 @@ import {execFileSync} from 'node:child_process';
 import {forceWebRuntimeRebuild, runtimeSourceState} from './web-runtime-source.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
-const destination = path.join(root, 'Tools/dora-dora/public/web-player');
+const player2D = process.argv.includes('--2d');
+const destination = path.join(root, 'Tools/dora-dora/public', player2D ? 'web-player-2d' : 'web-player');
 const runtimeNames = [
   'dora-player-runtime.js',
   'dora-player-runtime.wasm',
@@ -14,8 +15,8 @@ const runtimeNames = [
   'dora-web-features.json',
   'audio-worklet.js',
   'dora-audio-mixer.wasm',
-  ...['dora-godot.js', 'dora-godot.wasm', 'shared_gl.mjs', 'runtime_bridge.mjs',
-    'manifest.json', 'LICENSE.txt', 'COPYRIGHT.txt', 'AUTHORS.md'].map(name => 'godot/' + name),
+  ...(player2D ? [] : ['dora-godot.js', 'dora-godot.wasm', 'shared_gl.mjs', 'runtime_bridge.mjs',
+    'manifest.json', 'LICENSE.txt', 'COPYRIGHT.txt', 'AUTHORS.md'].map(name => 'godot/' + name)),
 ];
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const describe = bytes => ({size: bytes.length, sha256: hash(bytes)});
@@ -25,6 +26,13 @@ const read = file => fs.readFile(file).catch(() => null);
 const hasExportFeatures = runtime => {
   try {
     const features = JSON.parse(runtime['dora-web-features.json']);
+    if (player2D) {
+      const modules = features.modules;
+      return features.studioAgentHost !== true && features.activeProfile === 'dora-preset'
+        && ['lua', 'sprite', 'label', 'drawNode', 'renderTarget', 'builtinLuaLibraries'].every(name => modules[name] === true)
+        && ['threads', 'crossOriginIsolationRequired', 'godotNode', 'model3D', 'loveNode', 'rustBridge',
+          'yueCompiler', 'tealCompiler', 'xmlCompiler'].every(name => modules[name] === false);
+    }
     return features?.modules?.model3D === true
       && features.studioAgentHost !== true
       && features.modules.jolt3D === true
@@ -52,8 +60,22 @@ async function engineVersion() {
   return version;
 }
 
+// Match the actual files passed to Emscripten, independent of its generated
+// JavaScript syntax. An override may use different fonts or a custom layout.
+async function bundledFonts(data) {
+  const fonts = {};
+  for (const name of ['NotoEmoji.ttf', 'sarasa-mono-sc-regular.ttf']) {
+    const bytes = await read(path.join(root, 'Assets/Font', name));
+    if (!bytes?.length) return null;
+    const start = data.indexOf(bytes);
+    if (start < 0 || data.indexOf(bytes, start + 1) >= 0) return null;
+    fonts[hash(bytes)] = {start, end: start + bytes.length};
+  }
+  return fonts;
+}
+
 async function publish(runtime, version, sourceState) {
-  if (!hasExportFeatures(runtime)) throw new Error('Web export runtime is missing required 3D features');
+  if (!hasExportFeatures(runtime)) throw new Error('Web export runtime does not match the requested profile');
   const parent = path.dirname(destination);
   await fs.mkdir(parent, {recursive: true});
   const stage = await fs.mkdtemp(path.join(parent, '.web-player-'));
@@ -66,13 +88,21 @@ async function publish(runtime, version, sourceState) {
       await fs.mkdir(path.dirname(path.join(stage, name)), {recursive: true});
       await fs.writeFile(path.join(stage, name), bytes);
     }
-    for (const [name, bytes] of Object.entries(localFiles)) {
+    const fonts = await bundledFonts(runtime['dora-player-runtime.data']);
+    if (!fonts && player2D) throw new Error('The 2D player needs the bundled Dora fonts');
+    let compressed = {};
+    if (fonts) {
+      const {compactRuntime} = await import('./compact-web-runtime.mjs');
+      compressed = await compactRuntime(runtime['dora-player-runtime.wasm']);
+    }
+    for (const [name, bytes] of Object.entries({...localFiles, ...compressed})) {
       files[name] = describe(bytes);
       await fs.writeFile(path.join(stage, name), bytes);
     }
     await fs.writeFile(path.join(stage, 'runtime.json'), JSON.stringify({
       version: 1,
       engineVersion: version,
+      builtinFonts: fonts || undefined,
       sourceCommit: sourceState.sourceCommit,
       sourceFingerprint: sourceState.sourceFingerprint,
       sourceDirty: sourceState.sourceDirty,
@@ -134,8 +164,9 @@ async function prepareOverride(lockPath) {
   console.log('Web export runtime prepared from explicit override.');
 }
 
-if (process.env.DORA_WEB_RUNTIME_LOCK) {
-  await prepareOverride(process.env.DORA_WEB_RUNTIME_LOCK);
+const lock = player2D ? process.env.DORA_WEB_2D_RUNTIME_LOCK : process.env.DORA_WEB_RUNTIME_LOCK;
+if (lock) {
+  await prepareOverride(lock);
 } else {
   const sourceState = await runtimeSourceState(root);
   const forced = forceWebRuntimeRebuild();
@@ -156,7 +187,8 @@ if (process.env.DORA_WEB_RUNTIME_LOCK) {
       const player = path.join(temporary, 'player');
       execFileSync(process.env.DORA_XMAKE || 'xmake', ['web'], {cwd: root, stdio: 'inherit', env: {
         ...process.env,
-        DORA_WEB_BUILD_DIR: process.env.DORA_WEB_BUILD_DIR || path.join(root, 'build/web'),
+        DORA_WEB_BUILD_DIR: (player2D ? process.env.DORA_WEB_2D_BUILD_DIR : process.env.DORA_WEB_BUILD_DIR)
+          || path.join(root, player2D ? 'build/web-2d' : 'build/web'),
         DORA_WEB_PACKAGE_DIR: path.join(temporary, 'probe'),
         DORA_WEB_PLAYER_PACKAGE_DIR: player,
         DORA_WEB_BUILD_ENGINE: '1',
@@ -165,13 +197,13 @@ if (process.env.DORA_WEB_RUNTIME_LOCK) {
         DORA_WEB_BUILD_LOVE_PTHREAD_PLAYER: '0',
         DORA_WEB_PTHREADS: '0',
         DORA_WEB_PROFILE: 'dora-preset',
-        DORA_WEB_GODOT: '1',
+        DORA_WEB_GODOT: player2D ? '0' : '1',
         DORA_WEB_FEATURE_YUE: 'OFF',
         DORA_WEB_FEATURE_MUSIC: 'OFF',
         DORA_WEB_ALLOW_TOOLCHAIN_DRIFT: process.env.DORA_WEB_ALLOW_TOOLCHAIN_DRIFT ?? (process.env.CI ? '0' : '1'),
         DORA_WEB_BUILTIN_FONT: path.join(root, 'Assets/Font/sarasa-mono-sc-regular.ttf'),
         ...Object.fromEntries(['PHYSICS_2D', 'ENTITY', 'PLATFORMER', 'BUILTIN_LIBS', 'ML', 'LOVE', 'MODEL_3D']
-          .map(feature => [`DORA_WEB_FEATURE_${feature}`, 'ON'])),
+          .map(feature => [`DORA_WEB_FEATURE_${feature}`, player2D && ['LOVE', 'MODEL_3D'].includes(feature) ? 'OFF' : 'ON'])),
       }});
       const runtime = Object.fromEntries(await Promise.all(runtimeNames.map(async name => [name, await fs.readFile(path.join(player, name))])));
       await publish(runtime, await engineVersion(), sourceState);

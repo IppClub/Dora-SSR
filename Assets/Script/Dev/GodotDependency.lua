@@ -1,4 +1,4 @@
--- [yue]: Dev/GodotDependency.yue
+-- [yue]: Dev\GodotDependency.yue
 local _module_0 = { } -- 1
 local Content, Path -- 1
 do -- 1
@@ -123,44 +123,57 @@ withoutComments = function(text, ext) -- 25
 	return table.concat(parts) -- 60
 end -- 25
 local needsGodot -- 62
-needsGodot = function(project) -- 62
+needsGodot = function(project, inspectScript) -- 62
 	local _list_0 = Content:getAllFiles(project) -- 63
 	for _index_0 = 1, #_list_0 do -- 63
 		local file = _list_0[_index_0] -- 63
-		local ext = Path:getExt(file):lower() -- 64
-		if Path:getFilename(file):lower() == "project.godot" or resourceExtensions[ext] then -- 65
-			return true -- 65
+		if file:lower():match("%.d%.ts$") then -- 65
+			goto _continue_0 -- 65
 		end -- 65
-		if ext == "res" or luaExtensions[ext] or jsExtensions[ext] or ext == "xml" or rawExtensions[ext] then -- 66
-			local path = Path(project, file) -- 67
-			local size = Content:getAttr(path) -- 68
-			if size == nil or size > maxScanBytes then -- 70
-				return true -- 70
-			end -- 70
-			if size == 0 then -- 71
-				goto _continue_0 -- 71
-			end -- 71
-			local text = Content:loadAsync(path) -- 72
-			if not text then -- 73
-				return true -- 73
+		local ext = Path:getExt(file):lower() -- 66
+		if Path:getFilename(file):lower() == "project.godot" or resourceExtensions[ext] then -- 67
+			return true -- 67
+		end -- 67
+		if ext == "res" or luaExtensions[ext] or jsExtensions[ext] or ext == "xml" or rawExtensions[ext] then -- 68
+			local path = Path(project, file) -- 69
+			local size = Content:getAttr(path) -- 70
+			if size == nil or size > maxScanBytes then -- 72
+				return true -- 72
+			end -- 72
+			if size == 0 then -- 73
+				goto _continue_0 -- 73
 			end -- 73
-			if ext == "res" then -- 74
-				local magic = text:sub(1, 4) -- 75
-				if magic == "RSRC" or magic == "RSCC" then -- 76
-					return true -- 76
-				end -- 76
-			elseif containsApi(text) then -- 77
-				if rawExtensions[ext] or size > maxCommentScanBytes then -- 78
-					return true -- 79
+			local text = Content:loadAsync(path) -- 74
+			if not text then -- 75
+				return true -- 75
+			end -- 75
+			if ext == "res" then -- 76
+				local magic = text:sub(1, 4) -- 77
+				if magic == "RSRC" or magic == "RSCC" then -- 78
+					return true -- 78
 				end -- 78
-				if containsApi(withoutComments(text, ext)) then -- 80
+			elseif rawExtensions[ext] then -- 79
+				if containsApi(text) then -- 80
 					return true -- 80
 				end -- 80
-			end -- 74
-		end -- 66
+			elseif inspectScript or containsApi(text) then -- 81
+				local code -- 82
+				if size > maxCommentScanBytes then -- 82
+					code = text -- 82
+				else -- 82
+					code = withoutComments(text, ext) -- 82
+				end -- 82
+				if containsApi(code) then -- 83
+					return true -- 83
+				end -- 83
+				if inspectScript then -- 84
+					inspectScript(code) -- 84
+				end -- 84
+			end -- 76
+		end -- 68
 		::_continue_0:: -- 64
 	end -- 63
-	return false -- 81
+	return false -- 85
 end -- 62
 _module_0["needsGodot"] = needsGodot -- 62
 return _module_0 -- 1

@@ -59,8 +59,10 @@ withoutComments = (text, ext) ->
 	parts[] = text\sub keepFrom
 	table.concat parts
 
-export needsGodot = (project) ->
+export needsGodot = (project, inspectScript) ->
 	for file in *Content\getAllFiles project
+		-- SDK declarations list every optional API, including GodotNode.
+		continue if file\lower!\match "%.d%.ts$"
 		ext = Path\getExt(file)\lower!
 		return true if Path\getFilename(file)\lower! == "project.godot" or resourceExtensions[ext]
 		if ext == "res" or luaExtensions[ext] or jsExtensions[ext] or ext == "xml" or rawExtensions[ext]
@@ -74,8 +76,10 @@ export needsGodot = (project) ->
 			if ext == "res"
 				magic = text\sub 1, 4
 				return true if magic == "RSRC" or magic == "RSCC"
-			elseif containsApi text
-				if rawExtensions[ext] or size > maxCommentScanBytes
-					return true
-				return true if containsApi withoutComments(text, ext)
+			elseif rawExtensions[ext]
+				return true if containsApi text
+			elseif inspectScript or containsApi text
+				code = if size > maxCommentScanBytes then text else withoutComments text, ext
+				return true if containsApi code
+				inspectScript code if inspectScript
 	false

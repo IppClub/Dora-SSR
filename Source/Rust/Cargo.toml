@@ -37,6 +37,11 @@ lewton = { version = "0.10.2", optional = true }
 rustysynth = { version = "1.3.6", optional = true }
 urlencoding = "2.1"
 
+# Only native hosts create Web archives. Keep the font subsetter out of the player.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+fontcull = { version = "=2.0.1", default-features = false }
+ttf-parser = { version = "0.25.1", default-features = false, features = ["std"] }
+
 # The native game exporter is available on the desktop hosts and iOS.
 [target.'cfg(any(target_os = "macos", target_os = "linux", target_os = "windows", target_os = "ios"))'.dependencies]
 getrandom = "0.4"

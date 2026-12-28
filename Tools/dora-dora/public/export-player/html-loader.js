@@ -85,6 +85,29 @@
     // An optional script may arrive after its timeout. Ignore that delivery;
     // it must not resurrect audio setup or throw after the game has started.
     window.DoraHtmlPackage = Object.freeze({deliver() {}});
+    if (config.compact) {
+      // file:// cannot fetch a sibling module or binary. The record loader
+      // has already verified the embedded JS, decoder and packed bytes.
+      const {wasm, data, fonts} = config.compact;
+      const decompress = async (bytes, format) => new Uint8Array(await new Response(
+        new Blob([bytes]).stream().pipeThrough(new DecompressionStream(format))).arrayBuffer());
+      const source = new TextDecoder().decode(files.get('decoder.js'));
+      const decoder = await import('data:text/javascript;charset=utf-8,' + encodeURIComponent(source));
+      decoder.initSync({module: await decompress(files.get('decoder.bin'), 'gzip')});
+      const binary = decoder.decompress(files.get(wasm.url));
+      const payload = await decompress(files.get(data.url), 'deflate');
+      for (const [record, bytes] of [[wasm, binary], [data, payload]]) {
+        if (bytes.length !== record.size || await checksum(bytes) !== record.sha256) throw new Error('Web runtime checksum mismatch');
+      }
+      files.set('dora-player-runtime.wasm', binary);
+      files.set('dora-player-runtime.data', payload);
+      for (const file of config.manifest.builtinFonts) {
+        const face = fonts[file.sha256];
+        Object.assign(file, {size: face.size, sha256: face.sha256});
+        config.manifest.files.push(file);
+        files.set(decodeURIComponent(file.url), payload.subarray(face.start, face.start + face.size));
+      }
+    }
     let preload = files.get('dora-player-runtime.data').buffer;
     clearResources = () => {
       preload = null;

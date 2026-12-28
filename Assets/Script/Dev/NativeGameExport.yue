@@ -12,12 +12,45 @@ copyFile = (src, dst) ->
 	unless Content\copyAsync src, dst
 		fail "复制失败：#{src}", "Could not copy: #{src}"
 
-copyProject = (root, folder) ->
+copyProject = (root, folder, web) ->
+	exclude = {}
+	if web
+		configFile = Path root, ".dora", "web-export.json"
+		if Content\exist configFile
+			config = json.decode Content\load configFile
+			unless type(config) == "table" and (config.exclude == nil or type(config.exclude) == "table") and (config.player == nil or config.player == "2d") and (config.fullFont == nil or type(config.fullFont) == "boolean")
+				fail "Web 导出配置无效", "Invalid .dora/web-export.json"
+			web.fullFont = config.fullFont == true
+			web.player2D = config.player == "2d"
+			for name in *(config.exclude or {})
+				unless type(name) == "string" and projectFileAllowed(name) and name != "init.lua"
+					fail "Web 导出排除路径无效", "Invalid Web exclusion"
+				exclude[] = name\gsub "\\", "/"
 	-- Analyze the published files, without hidden workspace or Remix metadata.
 	for file in *Content\getAllFiles root
 		if projectFileAllowed file
+			if web
+				name = file\gsub "\\", "/"
+				continue if name\lower!\match "%.d%.ts$"
+				skip = false
+				for prefix in *exclude
+					if name == prefix or name\sub(1, #prefix + 1) == prefix .. "/"
+						skip = true
+						break
+				continue if skip
 			copyFile Path(root, file), Path(folder, file)
-	needsGodot folder
+	-- Reuse the dependency pass to inspect scripts without source comments.
+	local inspect
+	if web
+		inspect = (code) ->
+			if web.player2D and (code\find("%f[%w_]LoveNode%f[^%w_]") or code\find("%f[%w_]Model3D%f[^%w_]") or code\find("%f[%w_]PhysicsWorld3D%f[^%w_]"))
+				fail "此项目需要通用 Web 播放器", "This project requires the universal Web Player"
+			return if web.fullFont or web.dynamicText
+			for marker in *{"HttpClient", "WebSocket", "TextInput", "attachIME", "InputText", "utf8.char", "string.char"}
+				if code\find marker, 1, true
+					web.dynamicText = true
+					break
+	needsGodot folder, inspect
 
 projectId = (root) ->
 	metadata = Path root, ".dora"
@@ -97,7 +130,7 @@ export exportPackage = (format, root, entry, stage, signing, template) ->
 		options.key = signing.key
 		options.output = Path stage, "game.apk"
 	else
-		options.needsGodot = copyProject root, assets
+		options.needsGodot = copyProject root, assets, options
 		options.www = HttpServer.wwwPath
 		options.output = Path stage, "game.zip"
 	local success, result
