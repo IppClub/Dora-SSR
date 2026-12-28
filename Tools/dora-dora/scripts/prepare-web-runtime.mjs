@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import {existsSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
@@ -212,4 +213,11 @@ if (lock) {
       await fs.rm(temporary, {recursive: true, force: true});
     }
   }
+}
+
+// Vite copies the whole public directory. Refresh any existing optional
+// player during IDE builds, keeping single-profile preparations independent.
+if (!player2D && process.argv.includes('--ide')
+  && (process.env.DORA_WEB_INCLUDE_2D === '1' || existsSync(path.join(root, 'Tools/dora-dora/public/web-player-2d')))) {
+  execFileSync(process.execPath, [fileURLToPath(import.meta.url), '--2d'], {stdio: 'inherit'});
 }
