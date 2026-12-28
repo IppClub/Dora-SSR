@@ -191,6 +191,7 @@ const config = {
 		// For GitHub pages deployment, it is often '/<projectName>/'
 		baseUrl: baseUrl,
 	customFields: {
+		sharedImagesBaseUrl: `${baseUrl}assets/images/`,
 		galleryBaseUrl: `${baseUrl}play/`,
 		studioBaseUrl: `${baseUrl}studio/`,
 		archiveSuffix: github ? '' : giteeResourceSuffix,
@@ -216,9 +217,19 @@ const config = {
 		function sharedSiteImages() {
 			return {
 				name: 'shared-site-images',
-				configureWebpack() {
+				configureWebpack(config) {
 					if (process.env.DORA_DOCS_SHARE_IMAGES !== '1') return {};
+					const aliases = config.resolve?.alias;
+					if (!aliases || Array.isArray(aliases) || !aliases['@docusaurus/useBaseUrl']) {
+						throw new Error('Missing Docusaurus useBaseUrl alias');
+					}
 					return {
+						resolve: {
+							alias: {
+								'@original/useBaseUrl': aliases['@docusaurus/useBaseUrl'],
+								'@docusaurus/useBaseUrl': require.resolve('./scripts/shared-image-base-url.js'),
+							},
+						},
 						module: {
 							rules: [{
 								test: /\.(?:ico|jpe?g|png|gif|webp|avif|svg)$/i,

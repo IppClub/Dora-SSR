@@ -1,6 +1,5 @@
 import React, { CSSProperties } from 'react';
 import clsx from 'clsx';
-import useBaseUrl from '@docusaurus/useBaseUrl';
 interface CardImageProps {
 	className?: string;
 	style?: CSSProperties;
@@ -15,12 +14,11 @@ const CardImage: React.FC<CardImageProps> = ({
 	alt,
 	title,
 }) => {
-	const generatedCardImageUrl = useBaseUrl(cardImageUrl);
 	return (
 		<img
 			className={clsx('card__image', className)}
 			style={style}
-			src={generatedCardImageUrl} alt={alt} title={title}
+			src={cardImageUrl} alt={alt} title={title}
 		/>
 	);
 };
