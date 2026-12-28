@@ -1584,6 +1584,19 @@ namespace bgfx { namespace gl
 		uint8_t m_numSamplers;
 
 		UniformBuffer* m_constantBuffer;
+#if BX_PLATFORM_EMSCRIPTEN
+		// Direct ESSL has no shaderc uniform table. Keep the linker's active
+		// uniforms so handles created after linking can be resolved at draw time.
+		struct ActiveUniform
+		{
+			stl::string m_name;
+			GLint m_location;
+			UniformType::Enum m_type;
+			uint16_t m_count;
+		};
+		stl::vector<ActiveUniform> m_activeUniforms;
+		uint32_t m_uniformRevision = 0;
+#endif
 		PredefinedUniform m_predefined[PredefinedUniform::Count];
 		uint8_t m_numPredefined;
 	};

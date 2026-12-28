@@ -47,8 +47,11 @@ private:
 		PROPERTY_READONLY(Value*, Value);
 		PROPERTY(uint8_t, Slot);
 		PROPERTY(uint32_t, SamplerFlags);
-		void setVec4Array(std::span<const Vec4> values);
-		void setMatrixArray(std::span<const Matrix> values);
+		template <class T>
+		void assign(const T& value);
+		void assign(std::span<const Vec4> values);
+		void assign(std::span<const Matrix> values);
+		uint16_t capacity() const { return _capacity; }
 		virtual ~Uniform();
 		void apply();
 		CREATE_FUNC_NOT_NULL(Uniform);
@@ -61,9 +64,12 @@ private:
 		Own<Value> _value;
 		uint8_t _slot;
 		uint32_t _samplerFlags;
+		uint16_t _capacity;
 		std::vector<Vec4> _vec4Array;
 		std::vector<Matrix> _matrixArray;
 	};
+	template <class T>
+	void setNumeric(String name, const T& value, uint16_t count);
 	bool _grabPass;
 	Ref<Shader> _fragShader;
 	Ref<Shader> _vertShader;
