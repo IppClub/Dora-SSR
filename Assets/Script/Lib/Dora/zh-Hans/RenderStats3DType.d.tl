@@ -41,6 +41,12 @@ local record RenderStats3D
 
 	-- 阴影准备和提交的 CPU 耗时，单位为微秒。已包含在 collectMicros 中，不代表 GPU 耗时。
 	const shadowMicros: integer
+	-- 已加载的动画片段和骨架的估算驻留字节数。已包含在 modelResidentBytes 中。
+	const animationResidentBytes: integer
+	-- 本视图在裁剪前实际计算的关节矩阵数组数量。
+	const jointPaletteCount: integer
+	-- 本视图复用已有矩阵数组的额外蒙皮绘制单元数量。
+	const jointPaletteReuses: integer
 end
 
 return RenderStats3D

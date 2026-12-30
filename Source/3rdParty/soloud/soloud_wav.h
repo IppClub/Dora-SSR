@@ -22,6 +22,7 @@ freely, subject to the following restrictions:
    distribution.
 */
 
+// Modified for Dora: direct source-frame seeking for decoded audio.
 #ifndef SOLOUD_WAV_H
 #define SOLOUD_WAV_H
 
@@ -42,6 +43,7 @@ namespace SoLoud
 	public:
 		WavInstance(Wav *aParent);
 		virtual unsigned int getAudio(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize);
+		virtual result seek(double aSeconds, float *aScratch, unsigned int aScratchSize);
 		virtual result rewind();
 		virtual bool hasEnded();
 	};

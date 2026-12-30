@@ -1,0 +1,68 @@
+# Transport
+
+`Cine3D.transport(options)` creates a paused clock at zero. Drive it from your scheduler. All times are in seconds. Call its functions with a dot in Lua.
+
+## Example
+
+This example holds a character pose for 0.2 seconds while sparks keep moving. The character then moves at half speed for one second. The impact event fires once even if an update crosses several frames.
+
+```lua
+local cine = require("Cine3D")
+local function start(view, poseAt, sparksAt, onImpact)
+    local show = cine.transport {
+        duration = 3, fps = 60,
+        tracks = {
+            {map = {{0, 0}, {1, 1}, {1.2, 1}, {2.2, 1.5}, {3, 3}}, sample = poseAt},
+            {sample = sparksAt},
+        },
+        events = {{time = 1, name = "impact"}},
+        onEvent = onImpact,
+    }
+    view:schedule(function(dt)
+        show.update(dt)
+        return false
+    end)
+    view:slot("Cleanup", function() show.stop() end)
+    show.play()
+    return show
+end
+```
+
+## Options
+
+- `duration` is required and positive. `fps` defaults to 60 and controls frame indexing and stepping.
+- `tracks` lists visual samplers in evaluation order. Each `sample(localTime, time)` receives its local clock and the show clock. An optional `map` contains pairs of show time and local time in strictly increasing show time order. The values hold at the ends. Use `mode` to select `linear` (default), `smooth` or `step`. Without a map both clocks match.
+- `events` lists markers with `time` and `name`, ordered by show time. Supply `onEvent(name, time)` to receive every crossed marker after sampling the frame. Ties preserve list order. Initial playback and replay include time zero. Seeking skips markers through the target, including markers exactly at that time.
+
+## Audio
+
+Each entry in `audio` needs its own stopped [AudioSource](../AudioSource.mdx). Use `Dora.AudioSource(path, false)` and add it to the scene so it remains available for replay. The following entries play music throughout the show and a second sound starting at one second. The music dips briefly around the impact.
+
+```lua
+local audio = {
+    {source = music, gain = {{0, 1}, {0.9, 1}, {1, 0.55}, {1.4, 1}}},
+    {source = impact, start = 1, finish = 2, offset = 0.05},
+}
+```
+
+Each clip plays from `start` (default zero) up to but excluding `finish` (default show duration). `offset` selects the initial position in the source. `gain` pairs show seconds with linear multipliers from zero to one. The transport uses background playback and restores the original volume and looping flag on release. Call `show.stop()` before removing a scene or an audio node that belongs to it. Cleanup callbacks may run after the node has released its playback handle.
+
+By default, the first clip's playback position corrects clock drift by at most 20% of each update. Set `syncAudio = false` for a clock driven entirely by `dt`.
+
+## Controls
+
+Read `time`, `frame` (nearest zero-based frame), `duration`, `fps`, `paused`, `ended` and `muted` from the transport.
+
+| Function | Effect |
+| --- | --- |
+| `play()` | Start or resume. Restart after reaching the end. |
+| `update(dt)` | Advance by a nonnegative delta while playing. Hold the last pose and stop audio at the end. |
+| `pause()` | Pause the clock and active audio. |
+| `seek(seconds)` | Clamp to the show, move the playhead and sample without events. While paused, defer audio positioning until playback resumes. |
+| `step(frames)` | Pause and seek by a signed integer number of frames. Defaults to one. |
+| `sample(seconds)` | Evaluate visual tracks only. Preserve the playhead, event cursor and audio. |
+| `setMuted(value)` | Mute or unmute the clips while preserving their playback clocks. |
+| `stop()` | Stop the clips, reset events and sample the first pose while paused. |
+| `replay()` | Start again at zero, including the first events. |
+
+For offline rendering, call `show.sample(frame / show.fps)` for each zero-based output frame. Derive poses, particles and camera state from the sampler arguments so that revisiting a frame produces the same result.

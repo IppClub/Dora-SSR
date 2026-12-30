@@ -22,41 +22,29 @@ impl Rig {
 			vec![node, idle_node],
 			HashMap::from([(node, node), (idle_node, idle_node)]),
 		);
-		let channel = |target_node, values: [KeyframeValue; 2], property| AnimationChannel {
+		let times: Arc<[f32]> = [0.0, 1.0].into();
+		let channel = |target_node, values, property| AnimationChannel {
 			target_node,
 			target_node_name: "joint".to_owned(),
 			property,
 			interpolation: Interpolation::Linear,
-			keyframes: values
-				.into_iter()
-				.enumerate()
-				.map(|(index, value)| Keyframe {
-					time: index as f32,
-					value,
-					in_tangent: None,
-					out_tangent: None,
-					in_weights_tangent: None,
-					out_weights_tangent: None,
-				})
-				.collect(),
+			times: times.clone(),
+			values,
 		};
-		let translation = |target, from, to| {
+		let translation = |target, from: f32, to: f32| {
 			channel(
 				target,
-				[
-					KeyframeValue::Translation(Vec3::X * from),
-					KeyframeValue::Translation(Vec3::X * to),
-				],
+				ChannelValues::Vectors([Vec3::X * from, Vec3::X * to].into()),
 				ChannelProperty::Translation,
 			)
 		};
 		let weights = |from, to| {
 			channel(
 				node,
-				[
-					KeyframeValue::Weights(vec![from]),
-					KeyframeValue::Weights(vec![to]),
-				],
+				ChannelValues::Weights {
+					width: 1,
+					data: [from, to].into(),
+				},
 				ChannelProperty::MorphWeights,
 			)
 		};
@@ -393,6 +381,74 @@ fn gltf_70_joint_skin_remaps_only_the_referenced_palette_with_matching_inverse_b
 		source.inverse_bind_matrices[50..70]
 	);
 	assert_eq!(compact.joint_palette.as_ref(), Some(palette));
+}
+
+#[test]
+fn upload_reuses_compact_skeletons_only_for_the_same_source_and_ordered_palette() {
+	let (mut prepared, _) = import_skin_fixture(70, &[[69, 0, 0, 0, 0, 0, 0, 0]; 3], false);
+	let palette = prepared.primitives[0].joint_palette.take().unwrap();
+	let other_bind = Mat4::from_translation(Vec3::X);
+	prepared.skeletons.push(PreparedSkeleton {
+		skin_index: 1,
+		joint_source_indices: prepared.skeletons[0].joint_source_indices.clone(),
+		inverse_bind_matrices: vec![other_bind; 70],
+	});
+	let id = next_handle();
+	prepared_registry().lock().unwrap().insert(id, prepared);
+	let id = begin_upload_gltf(id).unwrap();
+	let mut job = upload_job_registry().lock().unwrap().remove(&id).unwrap();
+	assert_eq!(initialize_upload(&mut job), UploadStep::Pending);
+	while job.phase == UploadPhase::Nodes {
+		assert_eq!(step_upload_node(&mut job), UploadStep::Pending);
+	}
+	// Skip the GPU stages and supply the per-primitive bindings directly.
+	job.phase = UploadPhase::Skeletons;
+	while job.phase == UploadPhase::Skeletons {
+		assert_eq!(step_upload_skeleton(&mut job), UploadStep::Pending);
+	}
+	let loaded = job.loaded.as_mut().unwrap();
+	for (skin, indices) in [
+		(0, palette.clone()),
+		(0, palette.clone()),
+		(1, palette),
+		(0, vec![68, 69]),
+		(0, vec![69, 68]),
+	] {
+		let visual = visual3d::create(loaded.root, 0, 0);
+		loaded.visuals.push(visual);
+		loaded.visual_skins.insert(visual, skin);
+		loaded.visual_palettes.insert(visual, indices);
+	}
+	let UploadStep::Complete(handle) = finalize_upload(&mut job) else {
+		panic!("skin upload did not finish");
+	};
+	let model = registry().lock().unwrap().remove(&handle).unwrap();
+	let remaps: Vec<_> = model
+		.visuals
+		.iter()
+		.map(|&v| skeleton_for_visual(v).unwrap())
+		.collect();
+	assert_eq!(remaps[0], remaps[1]);
+	assert_ne!(remaps[0], remaps[2]);
+	assert_ne!(remaps[3], remaps[4]);
+	assert_eq!(model.skeletons.len(), 2 + 4);
+	let skins = animation::skeletons(&remaps);
+	assert_eq!(skins[&remaps[2]].inverse_bind_matrices, [other_bind]);
+	assert_eq!(skins[&remaps[3]].joints[0], skins[&remaps[4]].joints[1]);
+	assert_eq!(
+		model.animation_bytes,
+		animation::resident_bytes(&model.skeletons, &[])
+	);
+	unregister_visual_skeletons(&model.visuals);
+	for visual in model.visuals {
+		visual3d::destroy(visual);
+	}
+	for skin in model.skeletons {
+		assert!(animation::destroy(skin));
+	}
+	for node in model.nodes {
+		node3d::destroy(node);
+	}
 }
 
 #[test]

@@ -159,3 +159,11 @@ depth: function({number}, number, number, number): number
 ```tl
 timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
 ```
+
+## transport
+
+Create a paused [Transport](./Cine3D/Transport.mdx) to play, scrub or step through a performance with multiple visual tracks, events and audio clips. Use the resulting frame index with `timeline` or `director` for shot selection.
+
+```tl
+transport: function(options: TransportOptions): Transport
+```

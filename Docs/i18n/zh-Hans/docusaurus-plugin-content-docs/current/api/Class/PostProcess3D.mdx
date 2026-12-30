@@ -1,0 +1,71 @@
+# PostProcess3D
+
+`Dora.PostProcess3D` 与 `require("PostProcess3D")` 指向同一个模块。后处理链先把 [View3D](./View3D.mdx) 渲染到场景缓冲区，依次执行可选的 [SpriteEffect](./SpriteEffect.mdx)，再以二分之一和四分之一分辨率提取泛光。最终合成时依次处理景深、泛光与曝光，对线性 HDR 颜色执行中性色调映射和伽马转换。界面保持输出分辨率。
+
+## attach
+
+`PostProcess3D.attach(view, camera, options?)` 将合成画面放在普通 UI 后面。请传入场景取景所用的相机。一个视图同时只能挂接一条实时后处理链。
+
+```lua
+local D = require("Dora")
+local camera = D.Camera3D()
+camera:lookAt(D.Vec3(0, 1, 6), D.Vec3(0, 1, 0))
+D.Director:pushCamera(camera)
+local fx = D.PostProcess3D.attach(D.Director.entry, camera, {
+    dynamic = true, targetFPS = 60, minScale = 0.625,
+    bloom = 0.3, threshold = 0.9, focus = 6, aperture = 5,
+})
+-- 镜头运行时可以修改这些参数。
+fx.focus = 4
+fx.resolution:setScale(0.75)
+fx.resolution:setDynamic(true)
+-- 场景结束时调用 fx:dispose()。
+```
+
+挂接期间，后处理链接管视图的 `visible` 和 `hdrOutput`。调用 `fx:dispose()` 会立即恢复这两个属性并释放资源。清理视图也会自动释放后处理链。若无法创建特效，实时场景会恢复常规渲染，可从 `fx.error` 读取错误原因。
+
+### 选项
+
+| 字段 | 默认值 | 说明 |
+| --- | --- | --- |
+| `hdr` | true | 请求线性 RGBA16F。回退到 RGBA8 时，由 View3D 完成色调映射。 |
+| `clearColor` | Director.clearColor | 场景清屏颜色。 |
+| `passes` | 空数组 | 按场景分辨率执行的 SpriteEffect 数组。纹理槽 0 接收上一阶段的颜色纹理。请保持输入的色彩空间。 |
+| `exposure` | 1 | 曝光倍率，范围 0 至 64。 |
+| `bloom`、`threshold` | 0、0.8 | 泛光强度为 0 至 8，高光阈值为 0 至 64。强度为 0 时释放两个泛光缓冲区。 |
+| `focus`、`aperture` | 1、0 | 透视对焦距离使用场景单位，最大模糊半径为 0 至 32 个输出像素。半径为 0 时停用深度采样。 |
+| `dynamic`、`targetFPS` | false、60 | 自动缩放开关和目标帧率，帧率范围为 10 至 240。 |
+| `scale`、`minScale`、`maxScale` | 1、0.5、1 | 线性倍率及其上下限。上下限的取值范围为 0.25 至 2。 |
+| `maxWidth`、`maxHeight` | 3840、2160 | 场景尺寸上限为 1 至 8192 像素。像素上限优先于最小倍率，并保持宽高比。 |
+
+可以直接修改后处理链的 `exposure`、`bloom`、`threshold`、`focus` 和 `aperture` 来制作镜头动画。开启或关闭泛光、景深会改变缓冲区布局，正值之间的变化只会更新着色器参数。景深重建使用 `View.nearPlaneDistance` 和 `View.farPlaneDistance`。
+
+渲染后，查看 `fx.width`、`fx.height`、`fx.hdr` 和 `fx.readableDepth` 可获取实际场景缓冲区的尺寸和能力。硬件不支持读取深度时会跳过景深模糊。可通过 `fx.disposed` 查看后处理链是否已释放。
+
+## resolution
+
+`PostProcess3D.resolution(options?)` 创建独立的分辨率控制器。实时后处理链已经在每个渲染帧向自己的 `fx.resolution` 传入一次 `App.deltaTime`。
+
+- `r:sample(seconds)` 返回更新后的倍率。控制器平滑帧耗时，忽略超过 250 毫秒的停顿。平滑值连续 6 帧超过帧预算的 110% 时，倍率降低 1/16。恢复需要连续 90 帧低于帧预算的 102.5%。每次调整后有 12 帧冷却时间。
+- `r:setScale(value)` 将倍率限制在指定范围并暂停反馈。调用 `r:setDynamic(true)` 清空历史并恢复自动调整。可读取 `r.scale` 和 `r.dynamic` 检查当前状态。
+- `local width, height = r:size(outputWidth, outputHeight)` 计算场景的整数像素尺寸。窗口尺寸为零时返回两个零。
+
+## offscreen
+
+`PostProcess3D.offscreen(view, camera, options?)` 创建手动驱动的后处理链，关闭自动采样。每帧调用一次 `fx:render(output)`，传入未设置相机的 [RenderTarget](./RenderTarget.mdx)。该方式使用输出目标的尺寸，保持当前相机栈不变，每次提交后还原视图属性，错误会传给调用方。请让导出画面的宽高比与相机投影一致。即使场景缓冲区使用 HDR，合成结果也已转换为显示颜色。
+
+```lua
+-- 在 Dora 线程中使用已经准备好的视图与相机。
+local fx = Dora.PostProcess3D.offscreen(view, camera, {bloom = 0.25})
+Dora.FrameRecorder.capture {
+    width = 1280, height = 720, frames = 120, fps = 60,
+    sample = function(i, seconds, output)
+        fx.exposure = 0.5 + seconds * 0.25
+        fx:render(output)
+    end,
+    onFrame = function(i, seconds, rgba)
+        -- 在此依序处理每帧 RGBA8 图像。
+    end,
+}
+fx:dispose()
+```

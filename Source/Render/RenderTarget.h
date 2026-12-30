@@ -37,6 +37,8 @@ public:
 	};
 	PROPERTY_READONLY(uint16_t, Width);
 	PROPERTY_READONLY(uint16_t, Height);
+	PROPERTY_READONLY(const Slice, Format);
+	PROPERTY_READONLY_BOOL(ReadableDepth);
 	PROPERTY(Camera*, Camera);
 	PROPERTY_READONLY(Texture2D*, Texture);
 	PROPERTY_READONLY(Texture2D*, DepthTexture);
@@ -51,6 +53,8 @@ public:
 	void submitWithClearFlags(const std::function<void()>& commands, uint16_t clearFlags,
 		Color color = 0x0, float depth = 1.0f, uint8_t stencil = 0);
 	bool readPixelsAsync(const std::function<void(uint16_t, uint16_t, std::vector<uint8_t>)>& callback);
+	// The slice is valid for the duration of the callback. No conversion or PNG encoding.
+	bool readRawAsync(const std::function<void(String)>& callback);
 	ReadPixelsResult readPixelsSync(std::vector<uint8_t>& pixels);
 	ReadPixelsResult readPixelsSync(std::vector<uint8_t>& pixels, uint16_t layer, uint8_t mip);
 	void saveAsync(String filename, const std::function<void(bool)>& callback);

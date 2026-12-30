@@ -1,0 +1,45 @@
+# FrameRecorder
+
+在 Dora 协程中调用 `Dora.FrameRecorder.capture(options)`，按固定时刻向独立渲染目标输出指定数量的帧。返回值是交付帧数，包含请求停止的那一帧。窗口大小、接收端耗时都不会改变采样时间。
+
+| 参数 | 说明 |
+| --- | --- |
+| `width`、`height` | 输出像素尺寸，要求正整数，受设备纹理尺寸上限约束。 |
+| `frames` | 正整数帧数，首帧编号为 0。 |
+| `fps`、`start` | 正采样率和非负起始秒数，默认值分别为 60 和 0。 |
+| `queue` | 在途帧数上限，取值 1 到 8，默认为 3。 |
+| `format` | 默认为 `RGBA8`，也可用 `RGBA16F` 或 `RG11B10F`。 |
+| `readableDepth` | 是否要求可采样的深度附件，默认为 false。 |
+| `sample(index, seconds, target)` | 设置场景和相机的时间，将该帧渲染到提供的目标。 |
+| `onFrame(index, seconds, bytes)` | 按序接收二进制字符串，可以挂起协程，返回 false 在当前帧后停止。 |
+
+采样时间为 `start + index / fps`。每次引擎更新最多提交一帧，队列满时等待最早的帧交付。接收端自行保留字符串时须另行控制内存。1920 × 1080 的 RGBA8 每帧约 7.91 MiB，另需考虑暂存纹理与临时副本。
+
+`bytes` 保留 [RenderTarget](../Class/RenderTarget.mdx) 的后端行序。RGBA8 和打包的 RG11B10F 每像素 4 字节，RGBA16F 每像素 8 字节。不添加文件头，不翻转或转换颜色。后端不支持读回或指定格式时会报错。可将数据交给制作工具的编码器，也可以通过 Content 保存原始帧序列。导出需要可用的图形上下文。
+
+## 导出演出时间轴
+
+示例参数依次为场景节点、[Cine3D 演出控制器](../Class/Cine3D/Transport.mdx)和已存在的可写目录。请先暂停场景中的自主更新，用轨道控制需要导出的对象。录制器不会自动推进物理和音频。
+
+```lua
+local D = require("Dora")
+local function capture(scene, player, folder)
+    player.pause()
+    D.thread(function()
+        local count = D.FrameRecorder.capture {
+            width = 1920, height = 1080, fps = 24, frames = 48,
+            sample = function(i, seconds, target)
+                player.sample(seconds)
+                target:renderWithClear(scene, D.Color(0xff000000))
+            end,
+            onFrame = function(i, seconds, pixels)
+                local path = D.Path(folder, ("%05d.rgba"):format(i))
+                assert(D.Content:saveAsync(path, pixels))
+            end,
+        }
+        print(count)
+    end)
+end
+```
+
+需要为 HDR 画面做色调映射时，可在录制前创建 `D.PostProcess3D.offscreen(view, camera, options)`。采样回调中用 `pipeline:render(target)` 输出处理后的画面，结束时调用 `pipeline:dispose()`。

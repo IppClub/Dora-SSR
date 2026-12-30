@@ -121,6 +121,9 @@ value struct RenderStats3D
 	readonly common uint32_t shadowDrawCalls;
 	readonly common uint64_t shadowTriangles;
 	readonly common uint64_t shadowMicros;
+	readonly common uint64_t animationResidentBytes;
+	readonly common uint32_t jointPaletteCount;
+	readonly common uint32_t jointPaletteReuses;
 };
 
 /// A rectangle object with a left-bottom origin position and a size.
@@ -2617,6 +2620,10 @@ object class Label : public INode
 /// A RenderTarget is a buffer that allows you to render a Node into a texture.
 object class RenderTarget
 {
+	/// The actual color format after backend fallback.
+	readonly common string format;
+	/// Whether the depth attachment can be sampled.
+	readonly boolean bool readableDepth;
 	/// the width of the rendering target.
 	readonly common uint16_t width;
 	/// the height of the rendering target.

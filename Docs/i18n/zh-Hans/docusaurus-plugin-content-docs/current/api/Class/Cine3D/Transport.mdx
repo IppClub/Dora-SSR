@@ -1,0 +1,68 @@
+# Transport
+
+`Cine3D.transport(options)` 创建从零开始、初始暂停的演出时间轴。由调用方在调度函数中推进，时间单位均为秒。Lua 中使用点号调用时间轴的方法。
+
+## 示例
+
+在击中瞬间，角色定格 0.2 秒，火花仍然运动。随后角色以半速运动 1 秒。即使一次更新跨过多帧，命中事件也只触发一次。
+
+```lua
+local cine = require("Cine3D")
+local function start(view, poseAt, sparksAt, onImpact)
+    local show = cine.transport {
+        duration = 3, fps = 60,
+        tracks = {
+            {map = {{0, 0}, {1, 1}, {1.2, 1}, {2.2, 1.5}, {3, 3}}, sample = poseAt},
+            {sample = sparksAt},
+        },
+        events = {{time = 1, name = "impact"}},
+        onEvent = onImpact,
+    }
+    view:schedule(function(dt)
+        show.update(dt)
+        return false
+    end)
+    view:slot("Cleanup", function() show.stop() end)
+    show.play()
+    return show
+end
+```
+
+## 创建参数
+
+- `duration` 为必填的演出时长，必须大于零。`fps` 默认为 60，决定帧号换算和逐帧步进的间隔。
+- `tracks` 按数组顺序执行各画面轨的 `sample(localTime, time)`，依次传入轨道局部时间和演出时间。可选的 `map` 由多组「演出时间、局部时间」组成，演出时间须严格递增，超出区间时保持端点值。`mode` 可选 `linear`（默认）、`smooth` 或 `step`。省略映射时，两个时间相同。
+- `events` 按演出时间排列，每项包含 `time` 和 `name`。提供 `onEvent(name, time)` 接收播放过程中跨过的所有事件。事件在画面采样后触发，同时发生的事件按数组顺序触发。初次播放和重播包含零时刻事件。跳转时跳过截至目标时刻的事件，包含目标时刻本身。
+
+## 音频
+
+`audio` 的每个片段都需要独立、已停止的 [AudioSource](../AudioSource.mdx)。用 `Dora.AudioSource(path, false)` 创建并加入场景，便于重复播放。下例让音乐在命中时短暂降低音量，并从第 1 秒开始播放音效。
+
+```lua
+local audio = {
+    {source = music, gain = {{0, 1}, {0.9, 1}, {1, 0.55}, {1.4, 1}}},
+    {source = impact, start = 1, finish = 2, offset = 0.05},
+}
+```
+
+音频播放区间为 `[start, finish)`，默认从零播放到演出结束。`offset` 指定音源的起播位置。`gain` 由多组「演出时间、音量倍率」组成，倍率范围为 0 到 1，关键帧之间线性插值。时间轴以背景音方式播放，释放音源时恢复原始音量和循环设置。请在移除场景或音源节点前调用 `show.stop()`。节点的 Cleanup 回调执行时，播放句柄可能已经释放。
+
+默认依据第一段音频的播放位置校准时钟，每次更新的校正量不超过步长的 20%。设置 `syncAudio = false` 可完全由传入的 `dt` 驱动。
+
+## 播放控制
+
+时间轴提供只读状态 `time`、`frame`（最近的帧号，从零开始）、`duration`、`fps`、`paused`、`ended` 和 `muted`。
+
+| 函数 | 作用 |
+| --- | --- |
+| `play()` | 开始或继续播放。到达结尾后再次调用会从头播放。 |
+| `update(dt)` | 播放中推进非负的时间步长，结束时保留最后一帧并停止音频。 |
+| `pause()` | 暂停时钟和正在播放的音源。 |
+| `seek(seconds)` | 在演出时长内跳转并采样，忽略事件。暂停时拖动，恢复播放时才定位音源。 |
+| `step(frames)` | 暂停并按整数帧数前进或后退，默认前进一帧。 |
+| `sample(seconds)` | 只采样画面轨，保留播放位置、事件进度和音频状态。 |
+| `setMuted(value)` | 开启或关闭静音，保留音源的播放进度。 |
+| `stop()` | 停止音频并重置事件，采样首帧后保持暂停。 |
+| `replay()` | 从零开始重播，包含零时刻的事件。 |
+
+离线渲染时，对从零开始的每一帧调用 `show.sample(frame / show.fps)`。在采样函数中根据传入的时间直接计算姿势、粒子和镜头状态，确保重复采样同一帧时结果一致。

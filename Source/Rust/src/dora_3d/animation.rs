@@ -1,6 +1,7 @@
-use super::types::{Mat4, Quaternion, Vec3, Vec4};
+use super::types::{Mat4, Vec3, Vec4};
 use super::{next_handle, Dora3DHandle};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::mem::{size_of, size_of_val};
 use std::sync::{Arc, Mutex, OnceLock};
 
 #[derive(Debug, Clone)]
@@ -40,7 +41,8 @@ pub struct AnimationChannel {
 	pub target_node_name: String,
 	pub property: ChannelProperty,
 	pub interpolation: Interpolation,
-	pub keyframes: Vec<Keyframe>,
+	pub times: Arc<[f32]>,
+	pub values: ChannelValues,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -58,22 +60,34 @@ pub enum ChannelProperty {
 	MorphWeights,
 }
 
+/// One typed buffer per glTF output accessor. Linear and step samples occupy a
+/// single element each. Only spline channels carry [in tangent, value, out tangent]
+/// triples. A morph element is a contiguous group of `width` scalar weights.
 #[derive(Debug, Clone)]
-pub struct Keyframe {
-	pub time: f32,
-	pub value: KeyframeValue,
-	pub in_tangent: Option<Vec4>,
-	pub out_tangent: Option<Vec4>,
-	pub in_weights_tangent: Option<Vec<f32>>,
-	pub out_weights_tangent: Option<Vec<f32>>,
+pub enum ChannelValues {
+	Vectors(Arc<[Vec3]>),
+	Rotations(Arc<[Vec4]>),
+	Weights { width: usize, data: Arc<[f32]> },
 }
 
-#[derive(Debug, Clone)]
-pub enum KeyframeValue {
-	Translation(Vec3),
-	Rotation(Quaternion),
-	Scale(Vec3),
-	Weights(Vec<f32>),
+impl ChannelValues {
+	pub(super) fn matches_count(&self, samples: usize, interpolation: Interpolation) -> bool {
+		let stride = if interpolation == Interpolation::CubicSpline {
+			3
+		} else {
+			1
+		};
+		let Some(count) = samples.checked_mul(stride) else {
+			return false;
+		};
+		match self {
+			Self::Vectors(data) => count == data.len(),
+			Self::Rotations(data) => count == data.len(),
+			Self::Weights { width, data } => {
+				*width != 0 && count.checked_mul(*width) == Some(data.len())
+			}
+		}
+	}
 }
 
 #[derive(Debug, Clone)]
@@ -154,6 +168,51 @@ pub fn with_clip<R>(handle: Dora3DHandle, f: impl FnOnce(&AnimationClipData) -> 
 	}
 }
 
+/// Account immutable model data once when upload finishes. Instances share
+/// clip handles and a model's channels can reference the same input or output
+/// accessor, including across clips. Count the backing allocations only once.
+pub(super) fn resident_bytes(skeletons: &[Dora3DHandle], clips: &[Dora3DHandle]) -> u64 {
+	fn shared<T>(seen: &mut HashSet<*const ()>, values: &[T]) -> usize {
+		if seen.insert(values.as_ptr().cast()) {
+			size_of_val(values)
+		} else {
+			0
+		}
+	}
+	let animations = registry().lock().unwrap();
+	let mut handles = HashSet::new();
+	let mut buffers = HashSet::new();
+	let mut bytes = 0;
+	for &handle in skeletons.iter().chain(clips) {
+		if !handles.insert(handle) {
+			continue;
+		}
+		match animations.get(&handle) {
+			Some(StoredAnimationData::Skeleton(skeleton)) => {
+				bytes += size_of::<SkeletonData>()
+					+ skeleton.joints.capacity() * size_of::<Dora3DHandle>()
+					+ skeleton.inverse_bind_matrices.capacity() * size_of::<Mat4>()
+					+ skeleton.joint_palette.as_ref().map_or(0, Vec::capacity) * size_of::<usize>();
+			}
+			Some(StoredAnimationData::Clip(clip)) => {
+				bytes += size_of::<AnimationClipData>()
+					+ clip.name.capacity()
+					+ clip.channels.capacity() * size_of::<AnimationChannel>();
+				for c in &clip.channels {
+					bytes += c.target_node_name.capacity() + shared(&mut buffers, &c.times);
+					bytes += match &c.values {
+						ChannelValues::Vectors(v) => shared(&mut buffers, v),
+						ChannelValues::Rotations(v) => shared(&mut buffers, v),
+						ChannelValues::Weights { data, .. } => shared(&mut buffers, data),
+					};
+				}
+			}
+			None => {}
+		}
+	}
+	bytes as u64
+}
+
 pub fn clear_registry() {
 	registry().lock().unwrap().clear();
 }
@@ -165,6 +224,47 @@ pub fn count() -> usize {
 #[cfg(test)]
 mod tests {
 	use super::*;
+
+	#[test]
+	fn resident_size_counts_shared_accessors_and_handles_once() {
+		let skeleton = create(AnimationData::Skeleton(SkeletonData {
+			handle: 0,
+			joints: vec![11, 12],
+			joint_palette: Some(vec![7, 10]),
+			inverse_bind_matrices: vec![Mat4::IDENTITY; 2],
+		}));
+		let channel = AnimationChannel {
+			target_node: 11,
+			target_node_name: String::new(),
+			property: ChannelProperty::MorphWeights,
+			interpolation: Interpolation::CubicSpline,
+			times: [0.0, 1.0].into(),
+			values: ChannelValues::Weights {
+				width: 2,
+				data: [0.0; 12].into(),
+			},
+		};
+		let make_clip = || {
+			create(AnimationData::Clip(AnimationClipData {
+				handle: 0,
+				name: String::new(),
+				duration: 1.0,
+				channels: vec![channel.clone()],
+			}))
+		};
+		let a = make_clip();
+		let b = make_clip();
+		let skin_bytes = size_of::<SkeletonData>()
+			+ 2 * (size_of::<Dora3DHandle>() + size_of::<Mat4>() + size_of::<usize>());
+		let clip_bytes = size_of::<AnimationClipData>() + size_of::<AnimationChannel>();
+		assert_eq!(
+			resident_bytes(&[skeleton, skeleton], &[a, b, a]) as usize,
+			skin_bytes + 2 * clip_bytes + (2 + 12) * size_of::<f32>()
+		);
+		for handle in [skeleton, a, b] {
+			assert!(destroy(handle));
+		}
+	}
 
 	#[test]
 	fn skeleton_snapshots_share_immutable_storage() {

@@ -102,6 +102,8 @@ const currentTime: number
 
 &emsp;&emsp;Seeks to the specified time in the audio source.
 
+Times are measured on the source timeline, independently of playback speed. Decoded sounds and PCM WAV streams can seek directly to a sample. Ogg Vorbis and FLAC streams use decoder seeking. MP3 may need to decode the prefix again on backward seeks. For frequent scrubbing, prefer PCM WAV.
+
 **Signature:**
 ```tl
 seek: function(self: AudioSource, startTime: number)

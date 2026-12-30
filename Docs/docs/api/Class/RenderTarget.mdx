@@ -143,7 +143,7 @@ renderWithClear: function(
 
 **Signature:**
 ```tl
-saveAsync: function(self: RenderTarget, filename: string)
+saveAsync: function(self: RenderTarget, filename: string): boolean
 ```
 
 **Parameters:**
@@ -152,6 +152,8 @@ saveAsync: function(self: RenderTarget, filename: string)
 | --- | --- | --- |
 | filename | string | The name of the file to save the contents to. |
 
+Call in a Dora thread. Returns true after writing a PNG. For HDR targets, each linear component is clamped to 0–1 and quantized to 8 bits. Packed RGB has opaque alpha. Apply tone mapping before saving if required.
+
 ## depthTexture
 
 The depth attachment. It can be sampled only when readable depth was requested and the backend supports a suitable depth format.
@@ -159,3 +161,19 @@ The depth attachment. It can be sampled only when readable depth was requested a
 ```tl
 const depthTexture: Texture2D
 ```
+
+## format
+
+Actual color format after backend fallback. `RGBA8`, `RGBA16F`, `RG11B10F`, `Unknown`.
+
+## readableDepth
+
+True when the depth attachment can be sampled.
+
+## readRawAsync
+
+```tl
+readRawAsync: function(self: RenderTarget, handler: function(string)): boolean
+```
+
+Queues a native pixel readback. False means the request was rejected and the callback will not run. The callback receives one binary string in the native row order and format, without a header, vertical flip, or color conversion. For ordered sequences see [FrameRecorder](../Module/FrameRecorder.mdx).

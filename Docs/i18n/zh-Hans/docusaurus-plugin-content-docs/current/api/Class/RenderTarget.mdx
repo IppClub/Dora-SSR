@@ -143,7 +143,7 @@ renderWithClear: function(
 
 **签名：**
 ```tl
-saveAsync: function(self: RenderTarget, filename: string)
+saveAsync: function(self: RenderTarget, filename: string): boolean
 ```
 
 **参数：**
@@ -152,6 +152,8 @@ saveAsync: function(self: RenderTarget, filename: string)
 | --- | --- | --- |
 | filename | string | 新生成的PNG文件的名称。 |
 
+在 Dora 协程内调用，PNG 写入成功后返回 true。HDR 分量会限制到 0 至 1 并量化为 8 位，打包 RGB 格式会补全不透明的 Alpha。如需色调映射，请在保存前执行。
+
 ## depthTexture
 
 深度附件。仅在创建时请求可读深度且后端支持相应格式时可采样。
@@ -159,3 +161,19 @@ saveAsync: function(self: RenderTarget, filename: string)
 ```tl
 const depthTexture: Texture2D
 ```
+
+## format
+
+后端回退后的实际颜色格式。 `RGBA8`, `RGBA16F`, `RG11B10F`, `Unknown`.
+
+## readableDepth
+
+深度附件可供采样时为 true。
+
+## readRawAsync
+
+```tl
+readRawAsync: function(self: RenderTarget, handler: function(string)): boolean
+```
+
+异步读取原始像素。返回 false 时请求未受理，回调不会执行。 回调收到一帧二进制字符串，保留后端原始行序和格式，不含文件头，不翻转或转换颜色。连续导出见 [FrameRecorder](../Module/FrameRecorder.mdx)。

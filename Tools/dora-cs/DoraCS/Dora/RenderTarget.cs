@@ -18,6 +18,10 @@ namespace Dora
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t rendertarget_type();
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t rendertarget_get_format(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t rendertarget_is_readable_depth(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t rendertarget_get_width(int64_t self);
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int32_t rendertarget_get_height(int64_t self);
@@ -59,6 +63,16 @@ namespace Dora
 		internal static new RenderTarget? FromOpt(long raw)
 		{
 			return raw == 0 ? null : new RenderTarget(raw);
+		}
+		/// The actual color format after backend fallback.
+		public string Format
+		{
+			get => Bridge.ToString(Native.rendertarget_get_format(Raw));
+		}
+		/// Whether the depth attachment can be sampled.
+		public bool IsReadableDepth
+		{
+			get => Native.rendertarget_is_readable_depth(Raw) != 0;
 		}
 		/// <summary>
 		/// The width of the rendering target.

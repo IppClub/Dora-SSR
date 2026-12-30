@@ -1,3 +1,5 @@
+local AudioSource = require("AudioSource").Type
+
 -- Animation, camera and material helpers shared with Dora.Cine3D.
 local record Cine3D
 
@@ -154,5 +156,66 @@ local record Cine3D
 
 	-- Each row contains the shot ID, start time and duration in seconds.
 	timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
+
+	record PerformanceTrack
+		-- Each pair maps show seconds to local seconds. Defaults to the show clock.
+		map: {{number}}
+		mode: string
+		sample: function(localTime: number, time: number)
+	end
+
+	record AudioClip
+		-- A dedicated, stopped source created with autoRemove=false.
+		source: AudioSource
+		start: number
+		-- Exclusive end in show seconds. Defaults to the show duration.
+		finish: number
+		offset: number
+		-- Pairs of show seconds and linear gain, from 0 to 1.
+		gain: {{number}}
+	end
+
+	record Event
+		time: number
+		name: string
+	end
+
+	record TransportOptions
+		duration: number
+		-- Frames per second for stepping and the frame index. Defaults to 60.
+		fps: number
+		tracks: {PerformanceTrack}
+		audio: {AudioClip}
+		-- Follow the first audio clip with bounded drift correction. Defaults to true.
+		syncAudio: boolean
+		-- Ordered by show time. Equal times preserve array order.
+		events: {Event}
+		onEvent: function(name: string, time: number)
+	end
+
+	record Transport
+		const duration: number
+		const fps: number
+		const time: number
+		const frame: integer
+		const paused: boolean
+		const ended: boolean
+		const muted: boolean
+		play: function()
+		pause: function()
+		stop: function()
+		replay: function()
+		setMuted: function(muted: boolean)
+		update: function(dt: number)
+		-- Evaluate only the visual tracks without moving the playhead or firing events.
+		sample: function(seconds: number)
+		-- Locate without events. Paused audio seeks once on resume.
+		seek: function(seconds: number)
+		-- Pause and move by a signed number of frames. Defaults to one.
+		step: function(frames?: integer)
+	end
+
+	-- Create a paused multi-track clock. Drive it with update(dt) in seconds.
+	transport: function(options: TransportOptions): Transport
 end
 return Cine3D

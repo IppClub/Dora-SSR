@@ -46,7 +46,7 @@ View::View()
 }
 
 void View::pushInsertionMode(bool inserting) {
-	_insertionModes.push({inserting, _orders.begin(), _orders.end()});
+	_insertionModes.push({inserting, _orders.begin(), _backBoundary});
 }
 
 void View::popInsertionMode() {
@@ -104,7 +104,7 @@ void View::pushBack(String viewName) {
 	if (mode.inserting && !_orders.empty()) {
 		mode.back = _orders.insert(mode.back, id);
 	} else {
-		_orders.push_back(id);
+		_orders.insert(_backBoundary, id);
 	}
 	pushInsertionMode(false);
 }

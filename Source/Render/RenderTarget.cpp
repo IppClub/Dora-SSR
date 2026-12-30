@@ -19,6 +19,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Node/Sprite.h"
 #include "Render/Camera.h"
 #include "Render/View.h"
+#include <bx/pixelformat.h>
 #include "lodepng.h"
 using namespace lodepnglib;
 
@@ -28,10 +29,8 @@ std::stack<RenderTarget*> RenderTarget::_applyingStack;
 
 static bool needsReadbackStaging(const bgfx::Caps* caps) {
 	switch (caps->rendererType) {
-		case bgfx::RendererType::Direct3D11:
-		case bgfx::RendererType::Direct3D12:
-		case bgfx::RendererType::Metal:
-			return true;
+		case bgfx::RendererType::OpenGL:
+			return false;
 		case bgfx::RendererType::OpenGLES:
 		#if BX_PLATFORM_EMSCRIPTEN
 			// WebGL readback emulation attaches the source texture directly. Routing it
@@ -44,7 +43,9 @@ static bool needsReadbackStaging(const bgfx::Caps* caps) {
 			return (caps->supported & BGFX_CAPS_TEXTURE_BLIT) != 0;
 		#endif
 		default:
-			return false;
+			// Only GL permits readTexture on a regular render attachment.
+			// Vulkan, Metal and D3D require a dedicated readback texture.
+			return true;
 	}
 }
 
@@ -121,6 +122,19 @@ uint16_t RenderTarget::getHeight() const noexcept {
 	return _textureHeight;
 }
 
+const Slice RenderTarget::getFormat() const noexcept {
+	switch (_format) {
+		case bgfx::TextureFormat::RGBA8: return "RGBA8"_slice;
+		case bgfx::TextureFormat::RGBA16F: return "RGBA16F"_slice;
+		case bgfx::TextureFormat::RG11B10F: return "RG11B10F"_slice;
+		default: return "Unknown"_slice;
+	}
+}
+
+bool RenderTarget::isReadableDepth() const noexcept {
+	return _depthTexture && (_depthTexture->getFlags() & BGFX_TEXTURE_RT_WRITE_ONLY) == 0;
+}
+
 void RenderTarget::setCamera(Camera* camera) {
 	_camera = camera;
 }
@@ -139,6 +153,9 @@ Texture2D* RenderTarget::getDepthTexture() const noexcept {
 
 bool RenderTarget::init() {
 	if (!Object::init()) return false;
+	const auto maxSize = bgfx::getCaps()->limits.maxTextureSize;
+	if (!_textureWidth || !_textureHeight || _textureWidth > maxSize || _textureHeight > maxSize)
+		return false;
 	if (_externalAttachments) {
 		if (_colorTextures.empty() && !_depthTexture) return false;
 		std::vector<bgfx::Attachment> attachments;
@@ -229,7 +246,7 @@ void RenderTarget::renderAfterClear(Node* target, uint16_t clearFlags, Color col
 void RenderTarget::submitAfterClear(const std::function<void()>& commands, uint16_t clearFlags,
 	Color color, float depth, uint8_t stencil) {
 	SharedRendererManager.flush();
-	SharedView.pushFront("RenderTarget"_slice, [&]() {
+	SharedView.pushFrontGroup("RenderTarget"_slice, [&]() {
 		bgfx::ViewId viewId = SharedView.getId();
 		bgfx::setViewFrameBuffer(viewId, _frameBufferHandle);
 		bgfx::setViewRect(viewId, 0, 0, _textureWidth, _textureHeight);
@@ -319,6 +336,14 @@ void RenderTarget::renderWithClearFlags(Node* target, uint16_t clearFlags, Color
 	renderAfterClear(target, clearFlags, color, depth, stencil);
 }
 
+static bool readbackSize(bgfx::TextureInfo& info, uint16_t width, uint16_t height, bgfx::TextureFormat::Enum format) {
+	// bgfx exposes storageSize as uint32_t. Reject a truncated allocation
+	// before scheduling any GPU copy into client memory.
+	bgfx::calcTextureSize(info, width, height, 1, false, false, 1, format);
+	return info.storageSize != 0
+		&& uint64_t(width) * height * info.bitsPerPixel <= uint64_t(info.storageSize) * 8;
+}
+
 bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, std::vector<uint8_t>)>& callback) {
 	if (!callback) {
 		Warn("RenderTarget async readback requires a completion callback.");
@@ -328,7 +353,7 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 		Warn("RenderTarget async readback failed because the target has no color texture.");
 		return false;
 	}
-	if ((_textureFlags & BGFX_TEXTURE_RT_WRITE_ONLY) != 0) {
+	if ((_texture->getFlags() & BGFX_TEXTURE_RT_WRITE_ONLY) != 0) {
 		Warn("RenderTarget async readback is unavailable for a write-only target.");
 		return false;
 	}
@@ -338,7 +363,14 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 			bgfx::getRendererName(caps->rendererType));
 		return false;
 	}
-	const uint64_t extraFlags = needsReadbackStaging(caps) ? BGFX_TEXTURE_BLIT_DST : 0;
+	const auto& source = _texture->getInfo();
+	bgfx::TextureInfo readInfo;
+	if (!readbackSize(readInfo, _textureWidth, _textureHeight, _format)) return false;
+	const uint16_t layer = _externalAttachments ? _colorAttachments.front().layer : 0;
+	const uint8_t mip = _externalAttachments ? _colorAttachments.front().mip : 0;
+	const bool stage = needsReadbackStaging(caps) || source.numMips > 1 || source.numLayers > 1
+		|| source.depth > 1 || source.cubeMap;
+	const uint64_t extraFlags = stage ? BGFX_TEXTURE_BLIT_DST : 0;
 	if (extraFlags && (caps->supported & BGFX_CAPS_TEXTURE_BLIT) == 0) {
 		Warn("RenderTarget async readback requires texture blit support on renderer {}.",
 			bgfx::getRendererName(caps->rendererType));
@@ -354,7 +386,8 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 			return false;
 		}
 		SharedView.pushBack("SaveTarget"_slice, [&]() {
-			bgfx::blit(SharedView.getId(), textureHandle, 0, 0, _texture->getHandle());
+			bgfx::blit(SharedView.getId(), textureHandle, 0, 0, 0, 0,
+				_texture->getHandle(), mip, 0, 0, layer, _textureWidth, _textureHeight, 1);
 		});
 	} else {
 		textureHandle = _texture->getHandle();
@@ -363,7 +396,7 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 		Warn("RenderTarget async readback received an invalid color texture handle.");
 		return false;
 	}
-	auto data = std::make_shared<std::vector<uint8_t>>(_texture->getInfo().storageSize);
+	auto data = std::make_shared<std::vector<uint8_t>>(readInfo.storageSize);
 	uint32_t frame = bgfx::readTexture(textureHandle, data->data());
 #ifdef DORA_WEB_READBACK_TRACE
 	Info("[DoraReadback] queued readyFrame={} currentFrame={}", frame, SharedApplication.getFrame());
@@ -372,7 +405,7 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 	uint16_t height = _textureHeight;
 	SharedDirector.getSystemScheduler()->schedule([frame, textureHandle, extraFlags, data, width, height, callback](double deltaTime) mutable {
 		DORA_UNUSED_PARAM(deltaTime);
-		if (frame <= SharedApplication.getFrame()) {
+		if (s_cast<int32_t>(SharedApplication.getFrame() - frame) >= 0) {
 #ifdef DORA_WEB_READBACK_TRACE
 			Info("[DoraReadback] GPU complete frame={}", SharedApplication.getFrame());
 #endif
@@ -385,6 +418,13 @@ bool RenderTarget::readPixelsAsync(const std::function<void(uint16_t, uint16_t, 
 		return false;
 	});
 	return true;
+}
+
+bool RenderTarget::readRawAsync(const std::function<void(String)>& callback) {
+	if (!callback) return false;
+	return readPixelsAsync([callback](uint16_t, uint16_t, std::vector<uint8_t> data) {
+		callback(Slice(r_cast<const char*>(data.data()), data.size()));
+	});
 }
 
 RenderTarget::ReadPixelsResult RenderTarget::readPixelsSync(std::vector<uint8_t>& pixels) {
@@ -420,6 +460,8 @@ RenderTarget::ReadPixelsResult RenderTarget::readPixelsSync(std::vector<uint8_t>
 		return ReadPixelsResult::InvalidTexture;
 	const uint16_t width = std::max<uint16_t>(1, _texture->getWidth() >> mip);
 	const uint16_t height = std::max<uint16_t>(1, _texture->getHeight() >> mip);
+	bgfx::TextureInfo readInfo;
+	if (!readbackSize(readInfo, width, height, _format)) return ReadPixelsResult::InvalidTexture;
 
 	bool needsStaging = layer != 0 || mip != 0 || sourceInfo.numMips > 1
 		|| sourceInfo.numLayers > 1 || sourceInfo.depth > 1 || sourceInfo.cubeMap;
@@ -442,8 +484,6 @@ RenderTarget::ReadPixelsResult RenderTarget::readPixelsSync(std::vector<uint8_t>
 		});
 	}
 
-	bgfx::TextureInfo readInfo;
-	bgfx::calcTextureSize(readInfo, width, height, 1, false, false, 1, _format);
 	pixels.resize(readInfo.storageSize);
 	const uint32_t readyFrame = bgfx::readTexture(textureHandle, pixels.data(),
 		needsStaging ? 0 : mip);
@@ -473,19 +513,50 @@ void RenderTarget::saveAsync(String filename, const std::function<void(bool)>& c
 	saveAsync(filename, false, callback);
 }
 
-void RenderTarget::saveAsync(String filename, bool flipY, const std::function<void(bool)>& callback) {
-	std::string file(filename);
-	if (!readPixelsAsync([file, flipY, callback](uint16_t width, uint16_t height, std::vector<uint8_t> pixels) {
-		if (flipY) {
-			const size_t stride = size_t(width) * 4;
-			for (size_t y = 0; y < height / 2; ++y) {
-				std::swap_ranges(pixels.begin() + y * stride, pixels.begin() + (y + 1) * stride,
-					pixels.begin() + (height - 1 - y) * stride);
+// Preserve normalized values across target formats. Artistic tone mapping belongs
+// in the scene pass. Raw HDR samples remain available through readPixelsAsync.
+static bool preparePNG(std::vector<uint8_t>& data, bgfx::TextureFormat::Enum format,
+	uint16_t width, uint16_t height, bool flipY) {
+	const size_t count = size_t(width) * height;
+	const size_t pixelSize = format == bgfx::TextureFormat::RGBA16F ? 8 : 4;
+	if (count == 0 || data.size() != count * pixelSize) return false;
+	if (format != bgfx::TextureFormat::RGBA8) {
+		bx::UnpackFn unpack;
+		switch (format) {
+			case bgfx::TextureFormat::RGBA16F: unpack = bx::unpackRgba16F; break;
+			case bgfx::TextureFormat::RG11B10F: unpack = bx::unpackRG11B10F; break;
+			default: return false;
+		}
+		for (size_t i = 0; i < count; ++i) {
+			float rgba[4];
+			unpack(rgba, data.data() + i * pixelSize);
+			for (size_t c = 0; c < 4; ++c) {
+				// Saturate infinities, map NaN to zero before the integer cast.
+				const float v = rgba[c];
+				data[i * 4 + c] = v >= 1 ? 255 : v > 0 ? s_cast<uint8_t>(v * 255 + .5f) : 0;
 			}
 		}
+		data.resize(count * 4);
+	}
+	if (flipY) {
+		const size_t stride = size_t(width) * 4;
+		for (size_t y = 0; y < height / 2; ++y) {
+			std::swap_ranges(data.begin() + y * stride, data.begin() + (y + 1) * stride,
+				data.begin() + (height - 1 - y) * stride);
+		}
+	}
+	return true;
+}
+
+void RenderTarget::saveAsync(String filename, bool flipY, const std::function<void(bool)>& callback) {
+	std::string file(filename);
+	if (!readPixelsAsync([file, flipY, callback, format = _format](uint16_t width, uint16_t height, std::vector<uint8_t> pixels) {
 		auto data = std::make_shared<std::vector<uint8_t>>(std::move(pixels));
 		SharedAsyncThread.run(
-				[data, width, height]() {
+				[data, width, height, format, flipY]() {
+					if (!preparePNG(*data, format, width, height, flipY)) {
+						return Values::alloc(1u, static_cast<uint8_t*>(nullptr), size_t(0));
+					}
 					unsigned error;
 					LodePNGState state;
 					lodepng_state_init(&state);

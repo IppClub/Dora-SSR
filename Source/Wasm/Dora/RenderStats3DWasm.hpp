@@ -116,6 +116,15 @@ DORA_EXPORT int64_t renderstats3d_get_shadow_triangles(int64_t self) {
 DORA_EXPORT int64_t renderstats3d_get_shadow_micros(int64_t self) {
 	return s_cast<int64_t>(r_cast<RenderStats3D*>(self)->getShadowMicros());
 }
+DORA_EXPORT int64_t renderstats3d_get_animation_resident_bytes(int64_t self) {
+	return s_cast<int64_t>(r_cast<RenderStats3D*>(self)->getAnimationResidentBytes());
+}
+DORA_EXPORT int32_t renderstats3d_get_joint_palette_count(int64_t self) {
+	return s_cast<int32_t>(r_cast<RenderStats3D*>(self)->getJointPaletteCount());
+}
+DORA_EXPORT int32_t renderstats3d_get_joint_palette_reuses(int64_t self) {
+	return s_cast<int32_t>(r_cast<RenderStats3D*>(self)->getJointPaletteReuses());
+}
 } // extern "C"
 
 static void linkRenderStats3D(wasm3::module3& mod) {
@@ -155,4 +164,7 @@ static void linkRenderStats3D(wasm3::module3& mod) {
 	mod.link_optional("*", "renderstats3d_get_shadow_draw_calls", renderstats3d_get_shadow_draw_calls);
 	mod.link_optional("*", "renderstats3d_get_shadow_triangles", renderstats3d_get_shadow_triangles);
 	mod.link_optional("*", "renderstats3d_get_shadow_micros", renderstats3d_get_shadow_micros);
+	mod.link_optional("*", "renderstats3d_get_animation_resident_bytes", renderstats3d_get_animation_resident_bytes);
+	mod.link_optional("*", "renderstats3d_get_joint_palette_count", renderstats3d_get_joint_palette_count);
+	mod.link_optional("*", "renderstats3d_get_joint_palette_reuses", renderstats3d_get_joint_palette_reuses);
 }

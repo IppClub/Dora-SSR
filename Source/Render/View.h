@@ -45,6 +45,16 @@ public:
 		workHere();
 		pop();
 	}
+	// Keep follow-up views (mixed 2D/3D and Surface3D) inside the pass
+	// producing their texture, ahead of any consumer already in the list.
+	template <typename Func>
+	inline void pushFrontGroup(String viewName, const Func& workHere) {
+		const auto previous = _backBoundary;
+		const auto& mode = _insertionModes.top();
+		_backBoundary = mode.inserting ? mode.front : _orders.begin();
+		pushFront(viewName, workHere);
+		_backBoundary = previous;
+	}
 	template <typename Func>
 	inline void pushBack(String viewName, const Func& workHere) {
 		pushBack(viewName);
@@ -85,6 +95,7 @@ private:
 	Size _size;
 	Matrix _projection;
 	std::list<int> _orders;
+	std::list<int>::iterator _backBoundary = _orders.end();
 	struct InsertionMode {
 		bool inserting;
 		std::list<int>::iterator front;

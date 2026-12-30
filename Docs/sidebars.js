@@ -652,9 +652,11 @@ const sidebars = {
 							type: 'category',
 							label: 'Cine3D',
 							link: {type: 'doc', id: 'api/Class/Cine3D'},
-							items: ['Layer', 'Goal', 'Binding', 'Cut', 'Camera', 'Mark', 'Timeline'].map(name => 'api/Class/Cine3D/' + name),
+							items: ['Layer', 'Goal', 'Binding', 'Cut', 'Camera', 'Mark', 'Timeline', 'Transport'].map(name => 'api/Class/Cine3D/' + name),
 						},
 						'api/Module/RenderBatch',
+						'api/Module/FrameRecorder',
+						'api/Class/PostProcess3D',
 						{
 							type: 'doc',
 							label: 'RenderTarget',

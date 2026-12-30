@@ -348,6 +348,7 @@ impl ModelInstance {
 
 	pub(super) fn bind_clip(&mut self, clip: &AnimationClipData) {
 		self.mixer.bindings.entry(clip.handle).or_insert_with(|| {
+			let mut time_slots = HashMap::new();
 			clip.channels
 				.iter()
 				.map(|channel| {
@@ -379,7 +380,11 @@ impl ModelInstance {
 					} else {
 						Vec::new()
 					};
+					// Allocate a dense slot per distinct input accessor in channel order.
+					let next = time_slots.len();
+					let time_slot = *time_slots.entry(channel.times.as_ptr()).or_insert(next);
 					Binding {
+						time_slot,
 						node,
 						morphs,
 						retarget: None,

@@ -355,6 +355,12 @@ class RenderStats3D extends ContainerItem {
 	readonly shadowTriangles: number;
 	/** 阴影准备和提交的 CPU 耗时，单位为微秒。已包含在 collectMicros 中，不代表 GPU 耗时。 */
 	readonly shadowMicros: number;
+	/** 已加载的动画片段和骨架的估算驻留字节数。已包含在 modelResidentBytes 中。 */
+	readonly animationResidentBytes: number;
+	/** 本视图在裁剪前实际计算的关节矩阵数组数量。 */
+	readonly jointPaletteCount: number;
+	/** 本视图复用已有矩阵数组的额外蒙皮绘制单元数量。 */
+	readonly jointPaletteReuses: number;
 }
 
 export {RenderStats3D};
@@ -6241,6 +6247,9 @@ export {texture2DClass as Texture2D};
 
 export const Cine3D: typeof import("Cine3D");
 
+/** 为 View3D 提供场景后处理与动态分辨率。 */
+export const PostProcess3D: typeof import("PostProcess3D");
+
 /** 通过 bgfx 将绘制批次或动画场景渲染到可复用的纹理。 */
 export namespace RenderBatch {
 	export interface Type {
@@ -8319,6 +8328,10 @@ class RenderTarget {
 	readonly texture: Texture2D;
 	/** 深度附件。请求可读深度且后端支持时可采样。 */
 	readonly depthTexture: Texture2D;
+	/** 后端回退后的实际颜色格式。 */
+	readonly format: string;
+	/** 深度附件可供采样时为 true。 */
+	readonly readableDepth: boolean;
 
 	/**
 	 * 用于渲染场景的相机。
@@ -8352,7 +8365,9 @@ class RenderTarget {
 	 * 异步将渲染目标的内容保存为 PNG 文件。
 	 * @param filename 要保存内容的文件名。
 	 */
-	saveAsync(filename: string): void;
+	saveAsync(filename: string): boolean;
+	/** 异步读取原始像素。返回 false 时请求未受理，回调不会执行。 */
+	readRawAsync(handler: (this: void, pixels: string) => void): boolean;
 }
 
 /**
@@ -8369,6 +8384,8 @@ interface RenderTargetClass {
 	/** 请求 RGBA8、RGBA16F 或 RG11B10F 颜色格式，并可选择启用可采样深度。 */
 	(this: void, width: number, height: number, format: string, readableDepth?: boolean): RenderTarget;
 }
+
+export namespace RenderTarget { export type Type = RenderTarget; }
 
 const renderTargetClass: RenderTargetClass;
 export { renderTargetClass as RenderTarget };
@@ -9893,6 +9910,24 @@ export {git as Git};
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
 
+export namespace FrameRecorder {
+	export interface Options {
+		width: number;
+		height: number;
+		frames: number;
+		fps?: number;
+		start?: number;
+		queue?: number;
+		format?: "RGBA8" | "RGBA16F" | "RG11B10F";
+		readableDepth?: boolean;
+		sample: (this: void, index: number, seconds: number, target: RenderTarget) => void;
+		/** 按帧号接收二进制像素数据。返回 false 可在当前帧后停止。 */
+		onFrame: (this: void, index: number, seconds: number, bytes: string) => boolean | void;
+	}
+	/** 在 Dora 协程中按固定时间采样，返回已交付的帧数。 */
+	export function capture(this: void, options: Options): number;
+}
+
 // @native-device-io
 export namespace Crypto {
 	export function hmacSha256(this: void, key: string, bytes: string): string;
@@ -9932,6 +9967,80 @@ export namespace Codec {
 // @end-native-device-io
 
 } // module "Dora"
+
+declare module "PostProcess3D" {
+	interface Options {
+		/** 根据帧耗时调节分辨率，默认关闭。 */
+		dynamic?: boolean;
+		/** 目标帧率为 10–240，默认 60。 */
+		targetFPS?: number;
+		/** 初始线性倍率，默认 1。 */
+		scale?: number;
+		/** 倍率下限，默认 0.5。 */
+		minScale?: number;
+		/** 倍率上限，默认 1。 */
+		maxScale?: number;
+		/** 场景宽度上限，默认 3840 像素。 */
+		maxWidth?: number;
+		/** 场景高度上限，默认 2160 像素。 */
+		maxHeight?: number;
+		/** 请求线性 HDR，默认开启。 */
+		hdr?: boolean;
+		/** 默认使用 Director.clearColor。 */
+		clearColor?: import("Dora").Color.Type;
+		/** 在泛光前依次执行的场景分辨率特效。 */
+		passes?: import("Dora").SpriteEffect.Type[];
+		/** 曝光倍率，默认 1。 */
+		exposure?: number;
+		/** 泛光强度，设为 0 可停用两个泛光缓冲区。 */
+		bloom?: number;
+		/** 泛光阈值，默认 0.8。 */
+		threshold?: number;
+		/** 透视对焦距离，单位为场景单位，默认 1。 */
+		focus?: number;
+		/** 最大模糊半径为 0–32 个输出像素，默认 0。 */
+		aperture?: number;
+	}
+	interface Resolution {
+		readonly scale: number;
+		readonly dynamic: boolean;
+		setDynamic(enabled: boolean): void;
+		/** 手动设置倍率，限制在指定范围内并暂停自动调整。 */
+		setScale(value: number): void;
+		/** 传入实际帧耗时，单位为秒。挂接的后处理链会自动采样。 */
+		sample(seconds: number): number;
+		/** 保持宽高比，将缩放后的缓冲区尺寸限制在像素上限内。 */
+		size(width: number, height: number): LuaMultiReturn<[number, number]>;
+	}
+	interface Pipeline {
+		readonly resolution: Resolution;
+		readonly width: number;
+		readonly height: number;
+		readonly hdr: boolean;
+		readonly readableDepth: boolean;
+		readonly disposed: boolean;
+		readonly error?: string;
+		exposure: number;
+		bloom: number;
+		threshold: number;
+		focus: number;
+		aperture: number;
+		dispose(): void;
+	}
+	interface Offscreen extends Pipeline {
+		render(output: import("Dora").RenderTarget.Type): void;
+	}
+	/** @noSelf */
+	interface PostProcess3D {
+		resolution(options?: Options): Resolution;
+		/** 每个视图只能连接一条后处理链。释放时还原可见性和 HDR 模式。 */
+		attach(view: import("Dora").View3D.Type, camera: import("Dora").Camera.Type, options?: Options): Pipeline;
+		/** 使用独立的目标缓冲区渲染，保留当前显示的相机和视图状态。 */
+		offscreen(view: import("Dora").View3D.Type, camera: import("Dora").Camera.Type, options?: Options): Offscreen;
+	}
+	const post: PostProcess3D;
+	export = post;
+}
 
 declare module "Cine3D" {
 	type Scalar = number | ((this: void, t: number) => number);
@@ -9976,8 +10085,60 @@ declare module "Cine3D" {
 		fov: number;
 		focus: number;
 	}
+	interface PerformanceTrack {
+		/** 用成对的演出秒数和局部秒数定义时间映射。默认跟随演出时钟。 */
+		map?: number[][];
+		mode?: Mode;
+		sample: (this: void, localTime: number, time: number) => void;
+	}
+	interface AudioClip {
+		/** 独占的已停止音源，创建时设置 autoRemove=false。 */
+		source: import("Dora").AudioSource.Type;
+		start?: number;
+		/** 演出时钟中的结束秒数，不含结束点。默认为演出时长。 */
+		finish?: number;
+		offset?: number;
+		/** 每行是演出秒数和线性增益，增益范围为 0 到 1。 */
+		gain?: number[][];
+	}
+	interface TransportOptions {
+		duration: number;
+		/** 逐帧控制与帧索引的帧率，默认为 60。 */
+		fps?: number;
+		tracks?: PerformanceTrack[];
+		audio?: AudioClip[];
+		/** 以首条音轨为参考，限制每次校时的幅度。默认为 true。 */
+		syncAudio?: boolean;
+		/** 按演出时间升序排列。同一时刻按数组顺序触发。 */
+		events?: {time: number; name: string}[];
+		onEvent?: (this: void, name: string, time: number) => void;
+	}
+	/** @noSelf */
+	interface Transport {
+		readonly duration: number;
+		readonly fps: number;
+		readonly time: number;
+		readonly frame: number;
+		readonly paused: boolean;
+		readonly ended: boolean;
+		readonly muted: boolean;
+		play(): void;
+		pause(): void;
+		stop(): void;
+		replay(): void;
+		setMuted(muted: boolean): void;
+		update(dt: number): void;
+		/** 只采样画面轨道，保持播放位置，不触发事件。 */
+		sample(seconds: number): void;
+		/** 定位时跳过事件。暂停期间只在恢复时定位一次音频。 */
+		seek(seconds: number): void;
+		/** 暂停后按正负帧数前进或后退。默认前进一帧。 */
+		step(frames?: number): void;
+	}
 	/** @noSelf */
 	interface Cine3D {
+		/** 创建暂停的多轨演出时钟。用 update(dt) 驱动，单位为秒。 */
+		transport(options: TransportOptions): Transport;
 		mixer(count: number, layers: Layer[]): Rig;
 		rig(count: number, layers?: Layer[], goals?: Goal[]): Rig;
 		rigs(list: Rig[]): (this: void, t: number, tail?: string) => string;

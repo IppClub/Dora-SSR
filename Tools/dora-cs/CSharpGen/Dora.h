@@ -148,6 +148,9 @@ value struct RenderStats3D
 	readonly common uint32_t shadowDrawCalls;
 	readonly common uint64_t shadowTriangles;
 	readonly common uint64_t shadowMicros;
+	readonly common uint64_t animationResidentBytes;
+	readonly common uint32_t jointPaletteCount;
+	readonly common uint32_t jointPaletteReuses;
 };
 
 /// <summary>
@@ -2621,6 +2624,10 @@ object class Label : public Node
 /// </summary>
 object class RenderTarget
 {
+	/// The actual color format after backend fallback.
+	readonly common string format;
+	/// Whether the depth attachment can be sampled.
+	readonly boolean bool readableDepth;
 	/// <summary>
 	/// The width of the rendering target.
 	/// </summary>

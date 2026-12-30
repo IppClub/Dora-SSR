@@ -159,3 +159,11 @@ depth: function({number}, number, number, number): number
 ```tl
 timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
 ```
+
+## transport
+
+创建初始暂停的[演出时间轴](./Cine3D/Transport.mdx)，控制多条画面轨、事件和音频片段的播放、拖动预览与逐帧检查。可将当前帧号传给 `timeline` 或 `director` 来选择镜头。
+
+```tl
+transport: function(options: TransportOptions): Transport
+```

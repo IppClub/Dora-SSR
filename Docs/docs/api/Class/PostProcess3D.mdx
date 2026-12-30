@@ -1,0 +1,71 @@
+# PostProcess3D
+
+`Dora.PostProcess3D` and `require("PostProcess3D")` expose the same module. The pipeline renders a [View3D](./View3D.mdx) to a scene buffer, runs optional [SpriteEffect](./SpriteEffect.mdx) passes in order, and extracts bloom at half and quarter resolution. The final pass combines depth of field, bloom and exposure, then applies neutral tone mapping and gamma conversion to linear HDR. The UI stays at output resolution.
+
+## attach
+
+`PostProcess3D.attach(view, camera, options?)` draws the composite behind the ordinary UI. Supply the camera that frames the scene. A view supports one live attachment at a time.
+
+```lua
+local D = require("Dora")
+local camera = D.Camera3D()
+camera:lookAt(D.Vec3(0, 1, 6), D.Vec3(0, 1, 0))
+D.Director:pushCamera(camera)
+local fx = D.PostProcess3D.attach(D.Director.entry, camera, {
+    dynamic = true, targetFPS = 60, minScale = 0.625,
+    bloom = 0.3, threshold = 0.9, focus = 6, aperture = 5,
+})
+-- Change these during a shot.
+fx.focus = 4
+fx.resolution:setScale(0.75)
+fx.resolution:setDynamic(true)
+-- Call fx:dispose() when the scene ends.
+```
+
+The pipeline owns the view's `visible` and `hdrOutput` flags while attached. `fx:dispose()` immediately restores both flags and releases the pipeline. Cleaning up the view also disposes the pipeline. If a pass cannot be created, the live scene resumes ordinary rendering and `fx.error` contains the error.
+
+### Options
+
+| Field | Default | Meaning |
+| --- | --- | --- |
+| `hdr` | true | Request linear RGBA16F. On RGBA8 fallback View3D handles tone mapping. |
+| `clearColor` | Director.clearColor | Scene clear color. |
+| `passes` | empty | Array of scene-resolution SpriteEffects. Slot 0 receives the previous color texture. Preserve the color space. |
+| `exposure` | 1 | Brightness multiplier from 0 to 64. |
+| `bloom`, `threshold` | 0, 0.8 | Bloom strength from 0 to 8 and highlight threshold from 0 to 64. Zero strength releases both bloom targets. |
+| `focus`, `aperture` | 1, 0 | Perspective focus distance in scene units and maximum blur radius in output pixels from 0 to 32. Zero radius disables depth sampling. |
+| `dynamic`, `targetFPS` | false, 60 | Automatic scaling and target frame rate from 10 to 240. |
+| `scale`, `minScale`, `maxScale` | 1, 0.5, 1 | Linear scale and its bounds. Bounds are clamped to 0.25–2. |
+| `maxWidth`, `maxHeight` | 3840, 2160 | Scene pixel caps from 1 to 8192. These take precedence over the minimum scale and preserve aspect ratio. |
+
+Animate `exposure`, `bloom`, `threshold`, `focus` and `aperture` directly on the returned pipeline. Enabling or disabling bloom or depth of field changes the buffer layout. Positive-to-positive changes only update uniforms. Depth reconstruction uses `View.nearPlaneDistance` and `View.farPlaneDistance`.
+
+After rendering, inspect `fx.width`, `fx.height`, `fx.hdr` and `fx.readableDepth` for the actual scene buffer. On hardware without readable depth the blur is skipped. `fx.disposed` reports whether the pipeline has been released.
+
+## resolution
+
+`PostProcess3D.resolution(options?)` creates a standalone controller. A live attachment already feeds `App.deltaTime` to its own `fx.resolution` once per rendered frame.
+
+- `r:sample(seconds)` returns the updated scale. The controller smooths frame times and excludes pauses longer than 250 ms. Six consecutive samples above 110% of the frame budget lower the scale by 1/16. Recovery requires 90 samples below 102.5% of the budget. Each adjustment starts a 12-frame cooldown.
+- `r:setScale(value)` clamps the scale and pauses feedback. `r:setDynamic(true)` resets the history and resumes feedback. Read `r.scale` and `r.dynamic` to inspect the mode.
+- `local width, height = r:size(outputWidth, outputHeight)` computes integer scene dimensions. A minimized window returns two zeros.
+
+## offscreen
+
+`PostProcess3D.offscreen(view, camera, options?)` creates a manually driven pipeline with automatic sampling disabled. Call `fx:render(output)` once per frame with a camera-less [RenderTarget](./RenderTarget.mdx). It uses the output size, retains the live camera stack and restores the view flags after each submission. Errors propagate to the caller. Match the capture aspect ratio to the camera projection. The output is display-ready even when the scene buffer uses HDR.
+
+```lua
+-- Inside a Dora thread, with a prepared view and camera.
+local fx = Dora.PostProcess3D.offscreen(view, camera, {bloom = 0.25})
+Dora.FrameRecorder.capture {
+    width = 1280, height = 720, frames = 120, fps = 60,
+    sample = function(i, seconds, output)
+        fx.exposure = 0.5 + seconds * 0.25
+        fx:render(output)
+    end,
+    onFrame = function(i, seconds, rgba)
+        -- Consume each ordered RGBA8 frame here.
+    end,
+}
+fx:dispose()
+```

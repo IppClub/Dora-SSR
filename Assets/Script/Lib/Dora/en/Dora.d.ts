@@ -355,6 +355,12 @@ class RenderStats3D extends ContainerItem {
 	readonly shadowTriangles: number;
 	/** CPU microseconds spent preparing and submitting shadow passes. Included in collectMicros. Does not measure GPU time. */
 	readonly shadowMicros: number;
+	/** Estimated resident bytes of loaded clips and skeletons. Already included in modelResidentBytes. */
+	readonly animationResidentBytes: number;
+	/** Joint matrix arrays computed for this view before culling. */
+	readonly jointPaletteCount: number;
+	/** Additional skinned visuals using an existing array in this view. */
+	readonly jointPaletteReuses: number;
 }
 
 export {RenderStats3D};
@@ -6245,6 +6251,9 @@ export {texture2DClass as Texture2D};
 
 export const Cine3D: typeof import("Cine3D");
 
+/** Scene post-processing and dynamic resolution for a View3D. */
+export const PostProcess3D: typeof import("PostProcess3D");
+
 /** Renders a draw batch or animated scene into a reusable texture with bgfx. */
 export namespace RenderBatch {
 	export interface Type {
@@ -8325,6 +8334,10 @@ class RenderTarget {
 	readonly texture: Texture2D;
 	/** The depth attachment. It is sampleable when readable depth is requested and supported. */
 	readonly depthTexture: Texture2D;
+	/** Actual color format after backend fallback. */
+	readonly format: string;
+	/** True when the depth attachment can be sampled. */
+	readonly readableDepth: boolean;
 
 	/**
 	 * The camera used for rendering the scene.
@@ -8358,7 +8371,9 @@ class RenderTarget {
 	 * Saves the contents of the render target to a PNG file asynchronously.
 	 * @param filename The name of the file to save the contents to.
 	 */
-	saveAsync(filename: string): void;
+	saveAsync(filename: string): boolean;
+	/** Queues a native pixel readback. False means the request was rejected and the callback will not run. */
+	readRawAsync(handler: (this: void, pixels: string) => void): boolean;
 }
 
 /**
@@ -8375,6 +8390,8 @@ interface RenderTargetClass {
 	/** Requests RGBA8, RGBA16F, or RG11B10F color and optionally sampleable depth. */
 	(this: void, width: number, height: number, format: string, readableDepth?: boolean): RenderTarget;
 }
+
+export namespace RenderTarget { export type Type = RenderTarget; }
 
 const renderTargetClass: RenderTargetClass;
 export {renderTargetClass as RenderTarget};
@@ -9906,6 +9923,24 @@ export {git as Git};
  */
 export function rgba(this: void, r: number, g: number, b: number, a: number): Color;
 
+export namespace FrameRecorder {
+	export interface Options {
+		width: number;
+		height: number;
+		frames: number;
+		fps?: number;
+		start?: number;
+		queue?: number;
+		format?: "RGBA8" | "RGBA16F" | "RG11B10F";
+		readableDepth?: boolean;
+		sample: (this: void, index: number, seconds: number, target: RenderTarget) => void;
+		/** Receives binary pixel data in index order. Return false to stop after the current frame. */
+		onFrame: (this: void, index: number, seconds: number, bytes: string) => boolean | void;
+	}
+	/** Capture fixed-time samples in a Dora thread. Returns the number of frames delivered. */
+	export function capture(this: void, options: Options): number;
+}
+
 // @native-device-io
 export namespace Crypto {
 	export function hmacSha256(this: void, key: string, bytes: string): string;
@@ -9945,6 +9980,80 @@ export namespace Codec {
 // @end-native-device-io
 
 } // module "Dora"
+
+declare module "PostProcess3D" {
+	interface Options {
+		/** Adapt to frame time. Defaults to false. */
+		dynamic?: boolean;
+		/** Frame budget in FPS, 10–240. Defaults to 60. */
+		targetFPS?: number;
+		/** Initial linear scale. Defaults to 1. */
+		scale?: number;
+		/** Lower scale bound. Defaults to 0.5. */
+		minScale?: number;
+		/** Upper scale bound. Defaults to 1. */
+		maxScale?: number;
+		/** Scene pixel width cap. Defaults to 3840. */
+		maxWidth?: number;
+		/** Scene pixel height cap. Defaults to 2160. */
+		maxHeight?: number;
+		/** Request linear HDR. Defaults to true. */
+		hdr?: boolean;
+		/** Defaults to Director.clearColor. */
+		clearColor?: import("Dora").Color.Type;
+		/** Ordered full-resolution scene effects before bloom. */
+		passes?: import("Dora").SpriteEffect.Type[];
+		/** Exposure multiplier. Defaults to 1. */
+		exposure?: number;
+		/** Bloom strength. Zero disables the two bloom targets. */
+		bloom?: number;
+		/** Bloom threshold. Defaults to 0.8. */
+		threshold?: number;
+		/** Perspective focus distance in scene units. Defaults to 1. */
+		focus?: number;
+		/** Maximum blur radius in output pixels, 0–32. Defaults to 0. */
+		aperture?: number;
+	}
+	interface Resolution {
+		readonly scale: number;
+		readonly dynamic: boolean;
+		setDynamic(enabled: boolean): void;
+		/** Set the clamped scale and suspend automatic adjustments. */
+		setScale(value: number): void;
+		/** Supply real frame time in seconds. Attached pipelines sample automatically. */
+		sample(seconds: number): number;
+		/** Fit the scaled buffer to its pixel caps while preserving the aspect ratio. */
+		size(width: number, height: number): LuaMultiReturn<[number, number]>;
+	}
+	interface Pipeline {
+		readonly resolution: Resolution;
+		readonly width: number;
+		readonly height: number;
+		readonly hdr: boolean;
+		readonly readableDepth: boolean;
+		readonly disposed: boolean;
+		readonly error?: string;
+		exposure: number;
+		bloom: number;
+		threshold: number;
+		focus: number;
+		aperture: number;
+		dispose(): void;
+	}
+	interface Offscreen extends Pipeline {
+		render(output: import("Dora").RenderTarget.Type): void;
+	}
+	/** @noSelf */
+	interface PostProcess3D {
+		resolution(options?: Options): Resolution;
+		/** Attach one pipeline per view. Dispose it to restore view visibility and HDR mode. */
+		attach(view: import("Dora").View3D.Type, camera: import("Dora").Camera.Type, options?: Options): Pipeline;
+		/** Render to a separate target while preserving the displayed camera and view state. */
+		offscreen(view: import("Dora").View3D.Type, camera: import("Dora").Camera.Type, options?: Options): Offscreen;
+	}
+	const post: PostProcess3D;
+	export = post;
+}
 
 declare module "Cine3D" {
 	type Scalar = number | ((this: void, t: number) => number);
@@ -9989,8 +10098,60 @@ declare module "Cine3D" {
 		fov: number;
 		focus: number;
 	}
+	interface PerformanceTrack {
+		/** Each pair maps show seconds to local seconds. Defaults to the show clock. */
+		map?: number[][];
+		mode?: Mode;
+		sample: (this: void, localTime: number, time: number) => void;
+	}
+	interface AudioClip {
+		/** A dedicated, stopped source created with autoRemove=false. */
+		source: import("Dora").AudioSource.Type;
+		start?: number;
+		/** Exclusive end in show seconds. Defaults to the show duration. */
+		finish?: number;
+		offset?: number;
+		/** Pairs of show seconds and linear gain, from 0 to 1. */
+		gain?: number[][];
+	}
+	interface TransportOptions {
+		duration: number;
+		/** Frames per second for stepping and the frame index. Defaults to 60. */
+		fps?: number;
+		tracks?: PerformanceTrack[];
+		audio?: AudioClip[];
+		/** Follow the first audio clip with bounded drift correction. Defaults to true. */
+		syncAudio?: boolean;
+		/** Ordered by show time. Equal times preserve array order. */
+		events?: {time: number; name: string}[];
+		onEvent?: (this: void, name: string, time: number) => void;
+	}
+	/** @noSelf */
+	interface Transport {
+		readonly duration: number;
+		readonly fps: number;
+		readonly time: number;
+		readonly frame: number;
+		readonly paused: boolean;
+		readonly ended: boolean;
+		readonly muted: boolean;
+		play(): void;
+		pause(): void;
+		stop(): void;
+		replay(): void;
+		setMuted(muted: boolean): void;
+		update(dt: number): void;
+		/** Evaluate only the visual tracks without moving the playhead or firing events. */
+		sample(seconds: number): void;
+		/** Locate without events. Paused audio seeks once on resume. */
+		seek(seconds: number): void;
+		/** Pause and move by a signed number of frames. Defaults to one. */
+		step(frames?: number): void;
+	}
 	/** @noSelf */
 	interface Cine3D {
+		/** Create a paused multi-track clock. Drive it with update(dt) in seconds. */
+		transport(options: TransportOptions): Transport;
 		mixer(count: number, layers: Layer[]): Rig;
 		rig(count: number, layers?: Layer[], goals?: Goal[]): Rig;
 		rigs(list: Rig[]): (this: void, t: number, tail?: string) => string;

@@ -117,11 +117,55 @@ struct RenderVisualItem {
 	sort_key: u64,
 	world_bounds: Aabb,
 	world_matrix: Mat4,
-	joint_matrices: Option<Vec<Mat4>>,
+	joint_matrices: Option<Arc<Vec<Mat4>>>,
+}
+
+// A skeleton handle includes its joint remap and inverse bind matrices. Two
+// meshes of that skin can only share a palette in the same mesh-local space.
+#[derive(Debug, Default)]
+struct JointPalettes {
+	indices: HashMap<(Dora3DHandle, [u32; 16]), usize>,
+	buffers: Vec<Arc<Vec<Mat4>>>,
+}
+
+impl JointPalettes {
+	fn begin_pass(&mut self) {
+		// Keep storage for the previous pass, never its poses.
+		self.buffers.truncate(self.indices.len());
+		self.indices.clear();
+	}
+
+	fn get(
+		&mut self,
+		handle: Dora3DHandle,
+		skeleton: &animation::SkeletonData,
+		world: Mat4,
+		matrices: &HashMap<Dora3DHandle, Mat4>,
+	) -> Arc<Vec<Mat4>> {
+		let key = (handle, world.to_cols_array().map(f32::to_bits));
+		if let Some(&index) = self.indices.get(&key) {
+			return self.buffers[index].clone();
+		}
+		let index = self.indices.len();
+		self.indices.insert(key, index);
+		if index == self.buffers.len() {
+			self.buffers.push(Arc::default());
+		}
+		let palette = &mut self.buffers[index];
+		skinning::compute_joint_matrices_from_world_into(
+			skeleton,
+			world.inverse(),
+			matrices,
+			shader::MAX_JOINTS,
+			Arc::make_mut(palette),
+		);
+		palette.clone()
+	}
 }
 
 #[derive(Debug, Default)]
 struct RenderWorkspace {
+	palettes: JointPalettes,
 	nodes: Vec<Dora3DHandle>,
 	traversal_stack: Vec<Dora3DHandle>,
 	visuals: Vec<visual3d::Visual3DData>,
@@ -133,7 +177,7 @@ struct RenderWorkspace {
 	world_matrices: HashMap<Dora3DHandle, Mat4>,
 }
 
-pub const RENDER_STATS_VALUE_COUNT: usize = 35;
+pub const RENDER_STATS_VALUE_COUNT: usize = 38;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RenderStats3D {
@@ -172,6 +216,9 @@ pub struct RenderStats3D {
 	pub shadow_draw_calls: u32,
 	pub shadow_triangles: u64,
 	pub shadow_micros: u64,
+	pub animation_resident_bytes: u64,
+	pub joint_palette_count: u32,
+	pub joint_palette_reuses: u32,
 }
 
 impl RenderStats3D {
@@ -212,6 +259,9 @@ impl RenderStats3D {
 			self.shadow_draw_calls as u64,
 			self.shadow_triangles,
 			self.shadow_micros,
+			self.animation_resident_bytes,
+			self.joint_palette_count as u64,
+			self.joint_palette_reuses as u64,
 		]
 	}
 }
@@ -252,7 +302,7 @@ fn with_registry_counts(mut stats: RenderStats3D) -> RenderStats3D {
 	stats.texture_count = super::texture::count() as u32;
 	stats.animation_count = animation::count() as u32;
 	stats.environment_count = shader::environment_count() as u32;
-	stats.model_resident_bytes = model_loader::total_resident_bytes();
+	(stats.model_resident_bytes, stats.animation_resident_bytes) = model_loader::total_resident_bytes();
 	stats.mesh_resident_bytes = super::mesh::total_resident_bytes();
 	stats.texture_resident_bytes = super::texture::total_resident_bytes();
 	let upload = super::profile3d::upload_totals();
@@ -538,23 +588,22 @@ fn render_node_internal(
 	workspace.nodes.dedup();
 	node3d::world_matrices_into(&workspace.nodes, &mut workspace.world_matrices);
 	workspace.seen_visuals.clear();
+	workspace.palettes.begin_pass();
+	let mut skinned = 0;
 	for visual in &workspace.visuals {
 		if visual.enabled && workspace.seen_visuals.insert(visual.handle) {
 			let Some(world) = workspace.world_matrices.get(&visual.node).copied() else {
 				continue;
 			};
-			let joint_matrices = workspace
-				.skeletons
-				.get(&visual.handle)
-				.and_then(|handle| workspace.skeleton_data.get(handle))
-				.map(|skeleton| {
-					skinning::compute_joint_matrices_from_world(
-						skeleton,
-						world.inverse(),
-						&workspace.world_matrices,
-						shader::MAX_JOINTS,
-					)
-				});
+			let joint_matrices = workspace.skeletons.get(&visual.handle).and_then(|&handle| {
+				let skeleton = workspace.skeleton_data.get(&handle)?;
+				skinned += 1;
+				Some(
+					workspace
+						.palettes
+						.get(handle, skeleton, world, &workspace.world_matrices),
+				)
+			});
 			if let Some(item) = prepare_visual_item(
 				visual.handle,
 				visual.mesh,
@@ -569,6 +618,8 @@ fn render_node_internal(
 			}
 		}
 	}
+	stats.joint_palette_count = workspace.palettes.indices.len() as u32;
+	stats.joint_palette_reuses = skinned - stats.joint_palette_count;
 	let shadow = shadow_view_id.and_then(|shadow_view_id| {
 		let start = std::time::Instant::now();
 		let result = prepare_shadow_pass(
@@ -807,7 +858,7 @@ fn render_shadow_cascade(
 			item.mesh,
 			item.material,
 			&item.world_matrix,
-			item.joint_matrices.as_deref(),
+			item.joint_matrices.as_deref().map(Vec::as_slice),
 		) {
 			stats.shadow_draw_calls += calls;
 			stats.shadow_triangles += triangles;
@@ -1107,7 +1158,10 @@ fn collect_visual_item_from_parts(
 	let mesh_world_inverse = world.inverse();
 	let joint_matrices = skeleton_handle.and_then(|skeleton_handle| {
 		animation::with_skeleton(skeleton_handle, |skeleton| {
-			skinning::compute_gpu_joint_matrices(skeleton, mesh_world_inverse)
+			Arc::new(skinning::compute_gpu_joint_matrices(
+				skeleton,
+				mesh_world_inverse,
+			))
 		})
 	});
 	collect_prepared_visual_item(
@@ -1130,7 +1184,7 @@ fn collect_prepared_visual_item(
 	frustum_culling: bool,
 	sort_key: u64,
 	world: Mat4,
-	joint_matrices: Option<Vec<Mat4>>,
+	joint_matrices: Option<Arc<Vec<Mat4>>>,
 	view_state: &ViewRenderState,
 	stats: &mut RenderStats3D,
 ) -> Option<RenderVisualItem> {
@@ -1159,7 +1213,7 @@ fn prepare_visual_item(
 	frustum_culling: bool,
 	sort_key: u64,
 	world: Mat4,
-	joint_matrices: Option<Vec<Mat4>>,
+	joint_matrices: Option<Arc<Vec<Mat4>>>,
 	view_state: &ViewRenderState,
 ) -> Option<RenderVisualItem> {
 	let local_bounds = if let Some(joints) = joint_matrices.as_deref() {
@@ -1341,7 +1395,7 @@ fn render_visual_item(
 		item.mesh,
 		item.material,
 		&item.world_matrix,
-		item.joint_matrices.as_deref(),
+		item.joint_matrices.as_deref().map(Vec::as_slice),
 		&draw_lights,
 		shadow,
 	)
@@ -1378,6 +1432,40 @@ mod tests {
 			world_matrix: Mat4::IDENTITY,
 			joint_matrices: None,
 		}
+	}
+
+	#[test]
+	fn palettes_share_only_identical_skin_and_transform_in_one_pass() {
+		let mut pool = JointPalettes::default();
+		let skeleton = animation::SkeletonData {
+			handle: 1,
+			joints: vec![3],
+			inverse_bind_matrices: vec![Mat4::IDENTITY],
+			joint_palette: None,
+		};
+		let shift = Mat4::from_translation(Vec3::X);
+		let mut matrices = HashMap::from([(3, shift)]);
+		let first = pool.get(1, &skeleton, Mat4::IDENTITY, &matrices);
+		for _ in 1..225 {
+			assert!(Arc::ptr_eq(
+				&first,
+				&pool.get(1, &skeleton, Mat4::IDENTITY, &matrices)
+			));
+		}
+		assert_eq!(pool.indices.len(), 1);
+		assert_eq!(first[0], shift);
+		assert_eq!(pool.get(1, &skeleton, shift, &matrices)[0], Mat4::IDENTITY);
+		assert!(!Arc::ptr_eq(
+			&first,
+			&pool.get(2, &skeleton, Mat4::IDENTITY, &matrices)
+		));
+		matrices.insert(3, Mat4::IDENTITY);
+		pool.begin_pass();
+		assert_eq!(
+			pool.get(1, &skeleton, Mat4::IDENTITY, &matrices)[0],
+			Mat4::IDENTITY
+		);
+		assert_eq!(first[0], shift);
 	}
 
 	#[test]
@@ -1686,12 +1774,15 @@ mod tests {
 			shadow_draw_calls: 33,
 			shadow_triangles: 34,
 			shadow_micros: 35,
+			animation_resident_bytes: 36,
+			joint_palette_count: 37,
+			joint_palette_reuses: 38,
 		};
 		assert_eq!(
 			stats.to_values(),
 			[
 				1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23,
-				24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35,
+				24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
 			]
 		);
 	}

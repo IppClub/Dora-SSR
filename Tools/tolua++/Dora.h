@@ -102,6 +102,9 @@ struct RenderStats3D
 	tolua_readonly tolua_property__common uint32_t shadowDrawCalls;
 	tolua_readonly tolua_property__common uint64_t shadowTriangles;
 	tolua_readonly tolua_property__common uint64_t shadowMicros;
+	tolua_readonly tolua_property__common uint64_t animationResidentBytes;
+	tolua_readonly tolua_property__common uint32_t jointPaletteCount;
+	tolua_readonly tolua_property__common uint32_t jointPaletteReuses;
 };
 
 struct Size
@@ -1017,6 +1020,8 @@ class Label : public Node
 
 class RenderTarget : public Object
 {
+	tolua_readonly tolua_property__common String format;
+	tolua_readonly tolua_property__bool bool readableDepth;
 	tolua_readonly tolua_property__common uint16_t width;
 	tolua_readonly tolua_property__common uint16_t height;
 	tolua_property__common Camera* camera;
@@ -1026,6 +1031,7 @@ class RenderTarget : public Object
 	void renderWithClear(Color color, float depth = 1.0f, uint8_t stencil = 0);
 	void renderWithClear(Node* target, Color color, float depth = 1.0f, uint8_t stencil = 0);
 	void saveAsync(String filename, tolua_function_void handler);
+	bool readRawAsync(tolua_function_void handler);
 	static RenderTarget* create(uint16_t width, uint16_t height);
 	static RenderTarget* create(uint16_t width, uint16_t height, String format, bool readableDepth = false);
 };

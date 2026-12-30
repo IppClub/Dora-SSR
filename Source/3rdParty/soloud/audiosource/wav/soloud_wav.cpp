@@ -22,6 +22,8 @@ freely, subject to the following restrictions:
    distribution.
 */
 
+// Modified for Dora: direct source-frame seeking for decoded audio.
+#include <cmath>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -59,6 +61,17 @@ namespace SoLoud
 
 		mOffset += copylen;
 		return copylen;
+	}
+
+	result WavInstance::seek(double aSeconds, float*, unsigned int)
+	{
+		if (!std::isfinite(aSeconds) || aSeconds < 0 || mParent->mBaseSamplerate <= 0)
+			return INVALID_PARAMETER;
+		const double rate = mParent->mBaseSamplerate;
+		const double frame = aSeconds * rate;
+		mOffset = frame >= mParent->mSampleCount ? mParent->mSampleCount : (unsigned int)frame;
+		mStreamPosition = mOffset / rate;
+		return SO_NO_ERROR;
 	}
 
 	result WavInstance::rewind()

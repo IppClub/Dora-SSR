@@ -8,6 +8,8 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 extern "C" {
 	fn rendertarget_type() -> i32;
+	fn rendertarget_get_format(slf: i64) -> i64;
+	fn rendertarget_is_readable_depth(slf: i64) -> i32;
 	fn rendertarget_get_width(slf: i64) -> i32;
 	fn rendertarget_get_height(slf: i64) -> i32;
 	fn rendertarget_set_camera(slf: i64, val: i64);
@@ -33,6 +35,14 @@ impl RenderTarget {
 				_ => Some(Box::new(RenderTarget { raw: raw }))
 			}
 		})
+	}
+	/// Gets The actual color format after backend fallback.
+	pub fn get_format(&self) -> String {
+		return unsafe { crate::dora::to_string(rendertarget_get_format(self.raw())) };
+	}
+	/// Gets Whether the depth attachment can be sampled.
+	pub fn is_readable_depth(&self) -> bool {
+		return unsafe { rendertarget_is_readable_depth(self.raw()) != 0 };
 	}
 	/// Gets the width of the rendering target.
 	pub fn get_width(&self) -> i32 {

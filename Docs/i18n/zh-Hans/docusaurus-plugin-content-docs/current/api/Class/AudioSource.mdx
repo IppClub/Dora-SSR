@@ -102,6 +102,8 @@ const currentTime: number
 
 &emsp;&emsp;跳转到音频源的指定时间。
 
+时间以音源本身的时间轴为准，不受播放倍速影响。已解码的音频和 PCM WAV 流可以直接定位到采样帧。Ogg Vorbis 和 FLAC 流使用解码器定位。MP3 倒退时可能需要从头解码，频繁拖动时间轴时建议使用 PCM WAV。
+
 **签名：**
 ```tl
 seek: function(self: AudioSource, startTime: number)

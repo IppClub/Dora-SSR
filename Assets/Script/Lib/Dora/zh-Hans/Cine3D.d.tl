@@ -1,3 +1,5 @@
+local AudioSource = require("AudioSource").Type
+
 -- 骨骼动画、镜头与材质工具，与 Dora.Cine3D 共享同一模块。
 local record Cine3D
 
@@ -154,5 +156,66 @@ local record Cine3D
 
 	-- 每行依次为镜头编号、开始时间和持续时间，时间单位为秒。
 	timeline: function(cuts: {{number}}, fps: number, offset?: number): Timeline
+
+	record PerformanceTrack
+		-- 用成对的演出秒数和局部秒数定义时间映射。默认跟随演出时钟。
+		map: {{number}}
+		mode: string
+		sample: function(localTime: number, time: number)
+	end
+
+	record AudioClip
+		-- 独占的已停止音源，创建时设置 autoRemove=false。
+		source: AudioSource
+		start: number
+		-- 演出时钟中的结束秒数，不含结束点。默认为演出时长。
+		finish: number
+		offset: number
+		-- 每行是演出秒数和线性增益，增益范围为 0 到 1。
+		gain: {{number}}
+	end
+
+	record Event
+		time: number
+		name: string
+	end
+
+	record TransportOptions
+		duration: number
+		-- 逐帧控制与帧索引的帧率，默认为 60。
+		fps: number
+		tracks: {PerformanceTrack}
+		audio: {AudioClip}
+		-- 以首条音轨为参考，限制每次校时的幅度。默认为 true。
+		syncAudio: boolean
+		-- 按演出时间升序排列。同一时刻按数组顺序触发。
+		events: {Event}
+		onEvent: function(name: string, time: number)
+	end
+
+	record Transport
+		const duration: number
+		const fps: number
+		const time: number
+		const frame: integer
+		const paused: boolean
+		const ended: boolean
+		const muted: boolean
+		play: function()
+		pause: function()
+		stop: function()
+		replay: function()
+		setMuted: function(muted: boolean)
+		update: function(dt: number)
+		-- 只采样画面轨道，保持播放位置，不触发事件。
+		sample: function(seconds: number)
+		-- 定位时跳过事件。暂停期间只在恢复时定位一次音频。
+		seek: function(seconds: number)
+		-- 暂停后按正负帧数前进或后退。默认前进一帧。
+		step: function(frames?: integer)
+	end
+
+	-- 创建暂停的多轨演出时钟。用 update(dt) 驱动，单位为秒。
+	transport: function(options: TransportOptions): Transport
 end
 return Cine3D

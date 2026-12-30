@@ -87,6 +87,12 @@ namespace Dora
 		public static extern int64_t renderstats3d_get_shadow_triangles(int64_t self);
 		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
 		public static extern int64_t renderstats3d_get_shadow_micros(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int64_t renderstats3d_get_animation_resident_bytes(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t renderstats3d_get_joint_palette_count(int64_t self);
+		[DllImport(Dll, CallingConvention = CallingConvention.Cdecl)]
+		public static extern int32_t renderstats3d_get_joint_palette_reuses(int64_t self);
 	}
 } // namespace Dora
 
@@ -250,6 +256,18 @@ namespace Dora
 		public long ShadowMicros
 		{
 			get => Native.renderstats3d_get_shadow_micros(Raw);
+		}
+		public long AnimationResidentBytes
+		{
+			get => Native.renderstats3d_get_animation_resident_bytes(Raw);
+		}
+		public int JointPaletteCount
+		{
+			get => Native.renderstats3d_get_joint_palette_count(Raw);
+		}
+		public int JointPaletteReuses
+		{
+			get => Native.renderstats3d_get_joint_palette_reuses(Raw);
 		}
 	}
 } // namespace Dora

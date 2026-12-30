@@ -27,3 +27,27 @@ CPU microseconds spent preparing and submitting shadow passes. Included in colle
 ```tl
 const shadowMicros: integer
 ```
+
+## animationResidentBytes
+
+Estimated resident bytes of loaded clips and skeletons. Already included in modelResidentBytes.
+
+```tl
+const animationResidentBytes: integer
+```
+
+## jointPaletteCount
+
+Joint matrix arrays computed for this view before culling.
+
+```tl
+const jointPaletteCount: integer
+```
+
+## jointPaletteReuses
+
+Additional skinned visuals using an existing array in this view.
+
+```tl
+const jointPaletteReuses: integer
+```

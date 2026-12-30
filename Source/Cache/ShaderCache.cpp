@@ -12,6 +12,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include "Basic/Content.h"
 #include "Shader/Builtin.h"
+#include "Shader/PostProcess3D.h"
 
 NS_DORA_BEGIN
 
@@ -75,8 +76,19 @@ Shader* ShaderCache::load(String filename) {
 		if (it != _shaders.end()) {
 			return it->second;
 		}
-		bgfx::RendererType::Enum type = bgfx::getRendererType();
-		bgfx::ShaderHandle handle = bgfx::createEmbeddedShader(DoraShaders, type, items.back().c_str());
+		bgfx::ShaderHandle handle;
+		if (auto source = PostProcess3D::source(items.back()); !source.empty()) {
+			std::string err;
+			auto compiled = SharedShaderCompiler.compile(source, ShaderStage::Fragment, false,
+				err, "PostProcess3D/" + items.back().toString() + ".sc", nullptr, PostProcess3D::Varying);
+			if (!err.empty() || compiled.empty()) {
+				Error("failed to compile shader \"{}\", due to: {}.", filenameStr, err);
+				return nullptr;
+			}
+			handle = bgfx::createShader(bgfx::copy(compiled.data(), s_cast<uint32_t>(compiled.size())));
+		} else {
+			handle = bgfx::createEmbeddedShader(DoraShaders, bgfx::getRendererType(), items.back().c_str());
+		}
 		if (!bgfx::isValid(handle)) {
 			Error("failed to load builtin shader named: \"{}\".", items.back().toString());
 			return nullptr;

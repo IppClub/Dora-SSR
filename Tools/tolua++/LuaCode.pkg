@@ -4,3 +4,6 @@ $using namespace Dora;
 
 $lfile "../../Source/Lua/Builtin/Class.lua"
 $lfile "../../Source/Lua/Builtin/Initialization.lua"
+$lfile "../../Source/Lua/Builtin/Cine3DTransport.lua"
+$lfile "../../Source/Lua/Builtin/PostProcess3D.lua"
+$lfile "../../Source/Lua/Builtin/FrameRecorder.lua"

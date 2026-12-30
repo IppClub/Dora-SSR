@@ -23,8 +23,10 @@ freely, subject to the following restrictions:
 */
 
 // Modified for Dora: detect Vorbis EOF even when its granule count includes
-// samples discarded by the decoder at the beginning of the stream.
+// samples discarded by the decoder at the beginning of the stream, and seek
+// each stream in source PCM frames using the native decoder.
 
+#include <cmath>
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,7 +87,6 @@ namespace SoLoud
 
 	WavStreamInstance::WavStreamInstance(WavStream *aParent)
 	{
-		mOggFrameSize = 0;
 		mParent = aParent;
 		mOffset = 0;
 		mCodec.mOgg = 0;
@@ -94,15 +95,23 @@ namespace SoLoud
 		if (aParent->mMemFile)
 		{
 			MemoryFile *mf = new MemoryFile();
+			if (mf->openMem(aParent->mMemFile->getMemPtr(), aParent->mMemFile->length(), false, false) != SO_NO_ERROR)
+			{
+				delete mf;
+				return;
+			}
 			mFile = mf;
-			mf->openMem(aParent->mMemFile->getMemPtr(), aParent->mMemFile->length(), false, false);
 		}
 		else
 		if (aParent->mFilename)
 		{
 			DiskFile *df = new DiskFile;
+			if (df->open(aParent->mFilename) != SO_NO_ERROR)
+			{
+				delete df;
+				return;
+			}
 			mFile = df;
-			df->open(aParent->mFilename);
 		}
 		else
 		if (aParent->mStreamFile)
@@ -142,9 +151,6 @@ namespace SoLoud
 						delete mFile;
 					mFile = 0;
 				}
-				mOggFrameSize = 0;
-				mOggFrameOffset = 0;
-				mOggOutputs = 0;
 			}
 			else
 			if (mParent->mFiletype == WAVSTREAM_FLAC)
@@ -182,6 +188,8 @@ namespace SoLoud
 
 	WavStreamInstance::~WavStreamInstance()
 	{
+		if (!mFile)
+			return;
 		switch (mParent->mFiletype)
 		{
 		case WAVSTREAM_OGG:
@@ -219,189 +227,117 @@ namespace SoLoud
 		}
 	}
 
-	static int getOggData(float **aOggOutputs, float *aBuffer, int aSamples, int aPitch, int aFrameSize, int aFrameOffset, int aChannels)
-	{			
-		if (aFrameSize <= 0)
-			return 0;
-
-		int samples = aSamples;
-		if (aFrameSize - aFrameOffset < samples)
-		{
-			samples = aFrameSize - aFrameOffset;
-		}
-
-		int i;
-		for (i = 0; i < aChannels; i++)
-		{
-			memcpy(aBuffer + aPitch * i, aOggOutputs[i] + aFrameOffset, sizeof(float) * samples);
-		}
-		return samples;
-	}
-
-	
-
 	unsigned int WavStreamInstance::getAudio(float *aBuffer, unsigned int aSamplesToRead, unsigned int aBufferSize)
-	{			
-		unsigned int offset = 0;
-		float tmp[512 * MAX_CHANNELS];
-		if (mFile == NULL)
+	{
+		if (!mFile || mOffset >= mParent->mSampleCount)
 			return 0;
-		switch (mParent->mFiletype)
+		if (aSamplesToRead > mParent->mSampleCount - mOffset)
+			aSamplesToRead = mParent->mSampleCount - mOffset;
+
+		if (mParent->mFiletype == WAVSTREAM_OGG)
 		{
-		case WAVSTREAM_FLAC:
-			{
-				unsigned int i, j, k;
-
-				for (i = 0; i < aSamplesToRead; i += 512)
-				{
-					unsigned int blockSize = (aSamplesToRead - i) > 512 ? 512 : aSamplesToRead - i;
-					offset += (unsigned int)drflac_read_pcm_frames_f32(mCodec.mFlac, blockSize, tmp);
-
-					for (j = 0; j < blockSize; j++)
-					{
-						for (k = 0; k < mChannels; k++)
-						{
-							aBuffer[k * aSamplesToRead + i + j] = tmp[j * mCodec.mFlac->channels + k];
-						}
-					}
-				}
-				mOffset += offset;
-				return offset;
-			}
-			break;
-		case WAVSTREAM_MP3:
-			{
-				unsigned int i, j, k;
-
-				for (i = 0; i < aSamplesToRead; i += 512)
-				{
-					unsigned int blockSize = (aSamplesToRead - i) > 512 ? 512 : aSamplesToRead - i;
-					offset += (unsigned int)drmp3_read_pcm_frames_f32(mCodec.mMp3, blockSize, tmp);
-
-					for (j = 0; j < blockSize; j++)
-					{
-						for (k = 0; k < mChannels; k++)
-						{
-							aBuffer[k * aSamplesToRead + i + j] = tmp[j * mCodec.mMp3->channels + k];
-						}
-					}
-				}
-				mOffset += offset;
-				return offset;
-			}
-		break;
-		case WAVSTREAM_OGG:
-			{
-				if (mOggFrameOffset < mOggFrameSize)
-				{
-					int b = getOggData(mOggOutputs, aBuffer, aSamplesToRead, aBufferSize, mOggFrameSize, mOggFrameOffset, mChannels);
-					mOffset += b;
-					offset += b;
-					mOggFrameOffset += b;
-				}
-
-				while (offset < aSamplesToRead)
-				{
-					mOggFrameSize = stb_vorbis_get_frame_float(mCodec.mOgg, NULL, &mOggOutputs);
-					mOggFrameOffset = 0;
-					int b = getOggData(mOggOutputs, aBuffer + offset, aSamplesToRead - offset, aBufferSize, mOggFrameSize, mOggFrameOffset, mChannels);
-					mOffset += b;
-					offset += b;
-					mOggFrameOffset += b;
-
-					if (b == 0)
-					{
-						// A Vorbis granule count can exceed the decoded PCM count.
-						// Mark EOF so hasEnded() cannot leave an empty voice alive.
-						mOffset = mParent->mSampleCount;
-						return offset;
-					}
-					if (mOffset >= mParent->mSampleCount)
-						return offset;
-				}
-			}
-			break;
-		case WAVSTREAM_WAV:
-			{
-				unsigned int i, j, k;
-
-				for (i = 0; i < aSamplesToRead; i += 512)
-				{
-					unsigned int blockSize = (aSamplesToRead - i) > 512 ? 512 : aSamplesToRead - i;
-					offset += (unsigned int)drwav_read_pcm_frames_f32(mCodec.mWav, blockSize, tmp);
-
-					for (j = 0; j < blockSize; j++)
-					{
-						for (k = 0; k < mChannels; k++)
-						{
-							aBuffer[k * aSamplesToRead + i + j] = tmp[j * mCodec.mWav->channels + k];
-						}
-					}
-				}
-				mOffset += offset;
-				return offset;
-			}
-			break;
+			// seek() may have already decoded part of the target packet. Use
+			// stb's sample API so it owns and resets all read-ahead on seeks.
+			float *channels[MAX_CHANNELS];
+			for (unsigned int i = 0; i < mChannels; ++i)
+				channels[i] = aBuffer + i * aBufferSize;
+			unsigned int read = stb_vorbis_get_samples_float(mCodec.mOgg, mChannels, channels, aSamplesToRead);
+			// A Vorbis granule count can exceed the decoded PCM count.
+			// Mark EOF so hasEnded() cannot leave an empty voice alive.
+			mOffset = read < aSamplesToRead ? mParent->mSampleCount : mOffset + read;
+			return read;
 		}
-		return aSamplesToRead;
+
+		float tmp[512 * MAX_CHANNELS];
+		// A WAV file may supply more interleaved channels than we output.
+		unsigned int maxBlock = 512;
+		if (mParent->mFiletype == WAVSTREAM_WAV && mCodec.mWav->channels > MAX_CHANNELS)
+			maxBlock = 512 * MAX_CHANNELS / mCodec.mWav->channels;
+		unsigned int offset = 0;
+		while (maxBlock && offset < aSamplesToRead)
+		{
+			unsigned int blockSize = aSamplesToRead - offset;
+			if (blockSize > maxBlock)
+				blockSize = maxBlock;
+			unsigned int read, channels;
+			switch (mParent->mFiletype)
+			{
+			case WAVSTREAM_WAV:
+				read = (unsigned int)drwav_read_pcm_frames_f32(mCodec.mWav, blockSize, tmp);
+				channels = mCodec.mWav->channels;
+				break;
+			case WAVSTREAM_FLAC:
+				read = (unsigned int)drflac_read_pcm_frames_f32(mCodec.mFlac, blockSize, tmp);
+				channels = mCodec.mFlac->channels;
+				break;
+			case WAVSTREAM_MP3:
+				read = (unsigned int)drmp3_read_pcm_frames_f32(mCodec.mMp3, blockSize, tmp);
+				channels = mCodec.mMp3->channels;
+				break;
+			default:
+				return 0;
+			}
+			for (unsigned int j = 0; j < read; ++j)
+				for (unsigned int k = 0; k < mChannels; ++k)
+					aBuffer[k * aBufferSize + offset + j] = tmp[j * channels + k];
+			offset += read;
+			if (read < blockSize)
+				break;
+		}
+		mOffset = offset < aSamplesToRead ? mParent->mSampleCount : mOffset + offset;
+		return offset;
 	}
 
-	result WavStreamInstance::seek(double aSeconds, float* mScratch, unsigned int mScratchSize)
+	result WavStreamInstance::seek(double aSeconds, float*, unsigned int)
 	{
-		if (mParent->mFiletype == WAVSTREAM_OGG && mCodec.mOgg)
+		if (!std::isfinite(aSeconds) || aSeconds < 0)
+			return INVALID_PARAMETER;
+		if (!mFile || mParent->mBaseSamplerate <= 0)
+			return FILE_LOAD_FAILED;
+		const double rate = mParent->mBaseSamplerate;
+		const double frame = aSeconds * rate;
+		const unsigned int pos = frame >= mParent->mSampleCount
+			? mParent->mSampleCount : (unsigned int)frame;
+		// dr_wav clamps an exact EOF seek to the last sample. Track EOF
+		// explicitly so the next read cannot replay it.
+		if (pos < mParent->mSampleCount)
 		{
-			int pos = (int)floor(mBaseSamplerate * aSeconds);
-			stb_vorbis_seek(mCodec.mOgg, pos);
-			// Since the position that we just sought to might not be *exactly*
-			// the position we asked for, we're re-calculating the position just
-			// for the sake of correctness.
-			mOffset = stb_vorbis_get_sample_offset(mCodec.mOgg);
-			double newPosition = float(mOffset / mBaseSamplerate);
-			mStreamPosition = newPosition;
-			return 0;
+			bool ok;
+			switch (mParent->mFiletype)
+			{
+			case WAVSTREAM_WAV:
+				ok = drwav_seek_to_pcm_frame(mCodec.mWav, pos);
+				break;
+			case WAVSTREAM_OGG:
+				ok = pos ? stb_vorbis_seek(mCodec.mOgg, pos) : stb_vorbis_seek_start(mCodec.mOgg);
+				break;
+			case WAVSTREAM_FLAC:
+				ok = drflac_seek_to_pcm_frame(mCodec.mFlac, pos);
+				break;
+			case WAVSTREAM_MP3:
+				// This dr_mp3 version's seek table can skip reservoir-dependent
+				// frames. Keep its accurate sequential path for MP3.
+				ok = drmp3_seek_to_pcm_frame(mCodec.mMp3, pos);
+				break;
+			default:
+				return FILE_LOAD_FAILED;
+			}
+			if (!ok)
+				return FILE_LOAD_FAILED;
 		}
-		else {
-			return AudioSourceInstance::seek(aSeconds, mScratch, mScratchSize);
-		}
+		mOffset = pos;
+		mStreamPosition = pos / rate;
+		return SO_NO_ERROR;
 	}
 
 	result WavStreamInstance::rewind()
 	{
-		switch (mParent->mFiletype)
-		{
-		case WAVSTREAM_OGG:
-			if (mCodec.mOgg)
-			{
-				stb_vorbis_seek_start(mCodec.mOgg);
-			}
-			break;
-		case WAVSTREAM_FLAC:
-			if (mCodec.mFlac)
-			{
-				drflac_seek_to_pcm_frame(mCodec.mFlac, 0);
-			}
-			break;
-		case WAVSTREAM_MP3:
-			if (mCodec.mMp3)
-			{
-				drmp3_seek_to_pcm_frame(mCodec.mMp3, 0);
-			}
-			break;
-		case WAVSTREAM_WAV:
-			if (mCodec.mWav)
-			{
-				drwav_seek_to_pcm_frame(mCodec.mWav, 0);
-			}
-			break;
-		}
-		mOffset = 0;
-		mStreamPosition = 0.0f;
-		return 0;
+		return seek(0, NULL, 0);
 	}
 
 	bool WavStreamInstance::hasEnded()
 	{
-		if (mOffset >= mParent->mSampleCount)
+		if (!mFile || mOffset >= mParent->mSampleCount)
 		{
 			return 1;
 		}
@@ -525,6 +461,7 @@ namespace SoLoud
 		mMemFile = 0;
 		mFilename = 0;
 		mSampleCount = 0;
+		mStreamFile = 0;
 		DiskFile fp;
 		int res = fp.open(aFilename);
 		if (res != SO_NO_ERROR)

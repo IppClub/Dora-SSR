@@ -116,6 +116,15 @@ func renderstats3d_get_shadow_triangles(slf: i64) => i64
 #wa:import dora renderstats3d_get_shadow_micros
 func renderstats3d_get_shadow_micros(slf: i64) => i64
 
+#wa:import dora renderstats3d_get_animation_resident_bytes
+func renderstats3d_get_animation_resident_bytes(slf: i64) => i64
+
+#wa:import dora renderstats3d_get_joint_palette_count
+func renderstats3d_get_joint_palette_count(slf: i64) => i32
+
+#wa:import dora renderstats3d_get_joint_palette_reuses
+func renderstats3d_get_joint_palette_reuses(slf: i64) => i32
+
 type RenderStats3D :struct{ raw: *i64 }
 
 func RenderStats3D.GetRaw() => i64 {
@@ -238,4 +247,13 @@ func RenderStats3D.GetShadowTriangles() => i64 {
 }
 func RenderStats3D.GetShadowMicros() => i64 {
 	return renderstats3d_get_shadow_micros(*this.raw)
+}
+func RenderStats3D.GetAnimationResidentBytes() => i64 {
+	return renderstats3d_get_animation_resident_bytes(*this.raw)
+}
+func RenderStats3D.GetJointPaletteCount() => i32 {
+	return renderstats3d_get_joint_palette_count(*this.raw)
+}
+func RenderStats3D.GetJointPaletteReuses() => i32 {
+	return renderstats3d_get_joint_palette_reuses(*this.raw)
 }

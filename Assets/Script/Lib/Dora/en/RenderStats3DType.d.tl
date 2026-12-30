@@ -41,6 +41,12 @@ local record RenderStats3D
 
 	-- CPU microseconds spent preparing and submitting shadow passes. Included in collectMicros. Does not measure GPU time.
 	const shadowMicros: integer
+	-- Estimated resident bytes of loaded clips and skeletons. Already included in modelResidentBytes.
+	const animationResidentBytes: integer
+	-- Joint matrix arrays computed for this view before culling.
+	const jointPaletteCount: integer
+	-- Additional skinned visuals using an existing array in this view.
+	const jointPaletteReuses: integer
 end
 
 return RenderStats3D

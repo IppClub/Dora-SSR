@@ -1,0 +1,45 @@
+# FrameRecorder
+
+Use `Dora.FrameRecorder.capture(options)` inside a Dora thread to render a fixed number of frames to a separate target. The function returns the number of delivered frames, including the frame that requested cancellation. The display resolution and the time taken by the consumer do not change the sampling times.
+
+| Option | Meaning |
+| --- | --- |
+| `width`, `height` | Positive integer output dimensions in pixels, within the device texture limit. |
+| `frames` | Positive integer frame count. The first index is zero. |
+| `fps`, `start` | Positive sampling rate and nonnegative start time in seconds. Defaults are 60 and 0. |
+| `queue` | Maximum outstanding frames, 1 to 8. Defaults to 3. |
+| `format` | `RGBA8` by default, or `RGBA16F` or `RG11B10F`. |
+| `readableDepth` | Require a sampleable depth attachment. Defaults to false. |
+| `sample(index, seconds, target)` | Set the scene and camera time and render to the supplied target. |
+| `onFrame(index, seconds, bytes)` | Consume a binary string. May yield. Return false to stop after delivery. |
+
+The recorder samples at `start + index / fps`. It submits at most one frame per engine tick. Once the queue is full it waits for the oldest frame. A consumer that retains the strings must enforce its own memory budget. At 1920 × 1080 each RGBA8 frame occupies about 7.91 MiB, excluding staging and temporary copies.
+
+`bytes` uses the native row order of [RenderTarget](../Class/RenderTarget.mdx). RGBA8 and packed RG11B10F use four bytes per pixel. RGBA16F uses eight. There is no header, automatic flip, or color transform. A missing GPU readback capability or an unsupported requested format raises an error. Feed the bytes to an encoder in the production tool or write a raw sequence with Content. A graphics context is required.
+
+## Capture a timeline
+
+This sample expects a scene node, a [Cine3D transport](../Class/Cine3D/Transport.mdx), and an existing writable directory. Pause autonomous scene updates and drive the relevant objects from the transport tracks. The recorder does not advance physics or audio for you.
+
+```lua
+local D = require("Dora")
+local function capture(scene, player, folder)
+    player.pause()
+    D.thread(function()
+        local count = D.FrameRecorder.capture {
+            width = 1920, height = 1080, fps = 24, frames = 48,
+            sample = function(i, seconds, target)
+                player.sample(seconds)
+                target:renderWithClear(scene, D.Color(0xff000000))
+            end,
+            onFrame = function(i, seconds, pixels)
+                local path = D.Path(folder, ("%05d.rgba"):format(i))
+                assert(D.Content:saveAsync(path, pixels))
+            end,
+        }
+        print(count)
+    end)
+end
+```
+
+For an HDR scene with tone mapping, construct a `D.PostProcess3D.offscreen(view, camera, options)` pipeline once. Use `pipeline:render(target)` in the sample callback in place of the direct scene render, then call `pipeline:dispose()` when finished.

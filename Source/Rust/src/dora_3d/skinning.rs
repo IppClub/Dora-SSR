@@ -1,5 +1,6 @@
 use super::animation::{
-	AnimationClipData, ChannelProperty, Interpolation, Keyframe, KeyframeValue, SkeletonData,
+	AnimationChannel, AnimationClipData, ChannelProperty, ChannelValues, Interpolation,
+	SkeletonData,
 };
 use super::types::{Mat4, Quaternion, Vec3, Vec4};
 use super::{mesh::Vertex, node3d, shader::MAX_JOINTS, Dora3DHandle};
@@ -13,26 +14,26 @@ fn normalized_time(clip: &AnimationClipData, time: f32) -> f32 {
 	}
 }
 
-pub(super) fn sample_segment(keyframes: &[Keyframe], time: f32) -> Option<(&Keyframe, &Keyframe, f32)> {
-	let first = keyframes.first()?;
-	let last = keyframes.last()?;
-	if time <= first.time {
-		return Some((first, first, 0.0));
+pub(super) type Segment = (usize, usize, f32);
+
+pub(super) fn sample_segment(times: &[f32], time: f32) -> Option<Segment> {
+	let first = *times.first()?;
+	if time <= first {
+		return Some((0, 0, 0.0));
 	}
-	if time >= last.time {
+	let last = times.len() - 1;
+	if time >= times[last] {
 		return Some((last, last, 0.0));
 	}
-	let index = keyframes.partition_point(|keyframe| keyframe.time <= time);
-	if index == 0 || index == keyframes.len() {
+	let index = times.partition_point(|&t| t <= time);
+	if index == 0 || index == times.len() {
 		return Some((last, last, 0.0));
 	}
-	let current = &keyframes[index - 1];
-	let next = &keyframes[index];
-	let span = (next.time - current.time).max(f32::EPSILON);
+	let span = (times[index] - times[index - 1]).max(f32::EPSILON);
 	Some((
-		current,
-		next,
-		((time - current.time) / span).clamp(0.0, 1.0),
+		index - 1,
+		index,
+		((time - times[index - 1]) / span).clamp(0.0, 1.0),
 	))
 }
 
@@ -249,18 +250,18 @@ pub fn evaluate_animation_into(
 		else {
 			continue;
 		};
-		let Some((current, next, factor)) = sample_segment(&channel.keyframes, sample_time) else {
+		let Some(segment) = sample_segment(&channel.times, sample_time) else {
 			continue;
 		};
 		match channel.property {
 			ChannelProperty::Translation => {
-				entry.1 = sample_vec3(current, next, factor, channel.interpolation, true);
+				entry.1 = sample_vec3(channel, segment);
 			}
 			ChannelProperty::Rotation => {
-				entry.2 = sample_rotation(current, next, factor, channel.interpolation);
+				entry.2 = sample_rotation(channel, segment);
 			}
 			ChannelProperty::Scale => {
-				entry.3 = sample_vec3(current, next, factor, channel.interpolation, false);
+				entry.3 = sample_vec3(channel, segment);
 			}
 			ChannelProperty::MorphWeights => {}
 		}
@@ -282,7 +283,7 @@ pub fn evaluate_morph_weights_into(
 		let Some(node_handle) = node_map.get(&channel.target_node).copied() else {
 			continue;
 		};
-		let Some((current, next, factor)) = sample_segment(&channel.keyframes, sample_time) else {
+		let Some(segment) = sample_segment(&channel.times, sample_time) else {
 			continue;
 		};
 		if output_index == result.len() {
@@ -290,13 +291,7 @@ pub fn evaluate_morph_weights_into(
 		} else {
 			result[output_index].0 = node_handle;
 		}
-		if sample_weights_into(
-			current,
-			next,
-			factor,
-			channel.interpolation,
-			&mut result[output_index].1,
-		) {
+		if sample_weights_into(channel, segment, &mut result[output_index].1) {
 			output_index += 1;
 		}
 	}
@@ -312,127 +307,86 @@ fn hermite(current: Vec4, current_tangent: Vec4, next: Vec4, next_tangent: Vec4,
 		+ next_tangent * (t3 - t2)
 }
 
-pub(super) fn sample_vec3(
-	current: &Keyframe,
-	next: &Keyframe,
-	factor: f32,
-	interpolation: Interpolation,
-	translation: bool,
-) -> Option<Vec3> {
-	let value = |keyframe: &Keyframe| match (&keyframe.value, translation) {
-		(KeyframeValue::Translation(value), true) | (KeyframeValue::Scale(value), false) => {
-			Some(*value)
-		}
-		_ => None,
+pub(super) fn sample_vec3(channel: &AnimationChannel, (a, b, t): Segment) -> Option<Vec3> {
+	let ChannelValues::Vectors(v) = &channel.values else {
+		return None;
 	};
-	let current_value = value(current)?;
-	let next_value = value(next)?;
-	match interpolation {
-		Interpolation::Step => Some(current_value),
-		Interpolation::Linear => Some(current_value.lerp(next_value, factor)),
+	Some(match channel.interpolation {
+		Interpolation::Step => v[a],
+		Interpolation::Linear => v[a].lerp(v[b], t),
 		Interpolation::CubicSpline => {
-			let span = (next.time - current.time).max(0.0);
-			let current_tangent = current.out_tangent.unwrap_or(Vec4::ZERO) * span;
-			let next_tangent = next.in_tangent.unwrap_or(Vec4::ZERO) * span;
-			Some(
-				hermite(
-					current_value.extend(0.0),
-					current_tangent,
-					next_value.extend(0.0),
-					next_tangent,
-					factor,
-				)
-				.truncate(),
+			let span = (channel.times[b] - channel.times[a]).max(0.0);
+			hermite(
+				v[3 * a + 1].extend(0.0),
+				v[3 * a + 2].extend(0.0) * span,
+				v[3 * b + 1].extend(0.0),
+				v[3 * b].extend(0.0) * span,
+				t,
 			)
+			.truncate()
 		}
-	}
+	})
 }
 
 pub(super) fn sample_rotation(
-	current: &Keyframe,
-	next: &Keyframe,
-	factor: f32,
-	interpolation: Interpolation,
+	channel: &AnimationChannel,
+	(a, b, t): Segment,
 ) -> Option<Quaternion> {
-	let KeyframeValue::Rotation(current_value) = current.value else {
+	let ChannelValues::Rotations(v) = &channel.values else {
 		return None;
 	};
-	let KeyframeValue::Rotation(next_value) = next.value else {
-		return None;
-	};
-	match interpolation {
-		Interpolation::Step => Some(current_value),
-		Interpolation::Linear => Some(shortest_slerp(current_value, next_value, factor)),
+	let rotation = |value: Vec4| Quaternion::from_array(value.to_array());
+	Some(match channel.interpolation {
+		Interpolation::Step => rotation(v[a]),
+		Interpolation::Linear => shortest_slerp(rotation(v[a]), rotation(v[b]), t),
 		Interpolation::CubicSpline => {
-			let span = (next.time - current.time).max(0.0);
-			let current_tangent = current.out_tangent.unwrap_or(Vec4::ZERO) * span;
-			let next_tangent = next.in_tangent.unwrap_or(Vec4::ZERO) * span;
-			let value = hermite(
-				Vec4::from_array(current_value.to_array()),
-				current_tangent,
-				Vec4::from_array(next_value.to_array()),
-				next_tangent,
-				factor,
-			);
-			Some(normalize_rotation(Quaternion::from_array(value.to_array())))
+			let span = (channel.times[b] - channel.times[a]).max(0.0);
+			normalize_rotation(rotation(hermite(
+				v[3 * a + 1],
+				v[3 * a + 2] * span,
+				v[3 * b + 1],
+				v[3 * b] * span,
+				t,
+			)))
 		}
-	}
+	})
 }
 
 pub(super) fn sample_weights_into(
-	current: &Keyframe,
-	next: &Keyframe,
-	factor: f32,
-	interpolation: Interpolation,
+	channel: &AnimationChannel,
+	(a, b, t): Segment,
 	output: &mut Vec<f32>,
 ) -> bool {
-	let KeyframeValue::Weights(current_values) = &current.value else {
+	let ChannelValues::Weights { width, data } = &channel.values else {
 		return false;
 	};
-	let KeyframeValue::Weights(next_values) = &next.value else {
-		return false;
-	};
-	if current_values.len() != next_values.len() {
-		return false;
-	}
+	let weights = |i: usize| &data[i * width..(i + 1) * width];
 	output.clear();
-	output.reserve(current_values.len());
-	match interpolation {
-		Interpolation::Step => output.extend_from_slice(current_values),
+	output.reserve(*width);
+	match channel.interpolation {
+		Interpolation::Step => output.extend_from_slice(weights(a)),
 		Interpolation::Linear => output.extend(
-			current_values
+			weights(a)
 				.iter()
-				.zip(next_values)
-				.map(|(current, next)| current + (next - current) * factor),
+				.zip(weights(b))
+				.map(|(current, next)| current + (next - current) * t),
 		),
 		Interpolation::CubicSpline => {
-			let span = (next.time - current.time).max(0.0);
-			let Some(current_tangents) = current.out_weights_tangent.as_deref() else {
-				return false;
-			};
-			let Some(next_tangents) = next.in_weights_tangent.as_deref() else {
-				return false;
-			};
-			if current_tangents.len() != current_values.len()
-				|| next_tangents.len() != current_values.len()
-			{
-				return false;
-			}
-			let t = factor;
+			let span = (channel.times[b] - channel.times[a]).max(0.0);
 			let t2 = t * t;
 			let t3 = t2 * t;
 			output.extend(
-				current_values
+				weights(3 * a + 1)
 					.iter()
-					.zip(current_tangents)
-					.zip(next_values.iter().zip(next_tangents))
+					.zip(weights(3 * a + 2))
+					.zip(weights(3 * b + 1).iter().zip(weights(3 * b)))
 					.map(|((current, current_tangent), (next, next_tangent))| {
 						current * (2.0 * t3 - 3.0 * t2 + 1.0)
 							+ current_tangent * span * (t3 - 2.0 * t2 + t)
 							+ next * (-2.0 * t3 + 3.0 * t2)
 							+ next_tangent * span * (t3 - t2)
 					}),
-			)
+			);
 		}
 	}
 	true
@@ -441,27 +395,10 @@ pub(super) fn sample_weights_into(
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use crate::dora_3d::animation::{AnimationChannel, AnimationClipData};
-
-	fn translation_keyframe(
-		time: f32,
-		value: f32,
-		in_tangent: Option<f32>,
-		out_tangent: Option<f32>,
-	) -> Keyframe {
-		Keyframe {
-			time,
-			value: KeyframeValue::Translation(Vec3::new(value, 0.0, 0.0)),
-			in_tangent: in_tangent.map(|value| Vec4::new(value, 0.0, 0.0, 0.0)),
-			out_tangent: out_tangent.map(|value| Vec4::new(value, 0.0, 0.0, 0.0)),
-			in_weights_tangent: None,
-			out_weights_tangent: None,
-		}
-	}
-
 	fn translation_clip(
 		interpolation: Interpolation,
-		keyframes: Vec<Keyframe>,
+		times: &[f32],
+		samples: &[f32],
 	) -> AnimationClipData {
 		AnimationClipData {
 			handle: 0,
@@ -472,7 +409,8 @@ mod tests {
 				target_node_name: "test-node".to_owned(),
 				property: ChannelProperty::Translation,
 				interpolation,
-				keyframes,
+				times: times.into(),
+				values: ChannelValues::Vectors(samples.iter().map(|x| Vec3::X * *x).collect()),
 			}],
 		}
 	}
@@ -487,26 +425,10 @@ mod tests {
 
 	#[test]
 	fn binary_segments_preserve_boundaries_and_duplicate_timestamps() {
-		let frames: Vec<_> = [0.0, 0.0, 0.5, 0.5, 1.0, 1.0]
-			.into_iter()
-			.enumerate()
-			.map(|(index, time)| translation_keyframe(time, index as f32, None, None))
-			.collect();
-		let segment = |time| {
-			let (from, to, alpha) = sample_segment(&frames, time).unwrap();
-			let index = |frame| {
-				frames
-					.iter()
-					.position(|item| std::ptr::eq(item, frame))
-					.unwrap()
-			};
-			(index(from), index(to), alpha)
-		};
+		let times = [0.0, 0.0, 0.5, 0.5, 1.0, 1.0];
+		let segment = |time| sample_segment(&times, time).unwrap();
 		assert!(sample_segment(&[], 0.0).is_none());
-		assert!(std::ptr::eq(
-			sample_segment(&frames[..1], 0.5).unwrap().0,
-			&frames[0]
-		));
+		assert_eq!(sample_segment(&times[..1], 0.5), Some((0, 0, 0.0)));
 		assert_eq!(segment(-1.0), (0, 0, 0.0));
 		assert_eq!(segment(0.0), (0, 0, 0.0));
 		assert_eq!(segment(0.25), (1, 2, 0.5));
@@ -545,14 +467,7 @@ mod tests {
 
 	#[test]
 	fn step_switches_at_exact_keyframe() {
-		let clip = translation_clip(
-			Interpolation::Step,
-			vec![
-				translation_keyframe(0.0, 1.0, None, None),
-				translation_keyframe(0.5, 2.0, None, None),
-				translation_keyframe(1.0, 3.0, None, None),
-			],
-		);
+		let clip = translation_clip(Interpolation::Step, &[0., 0.5, 1.], &[1., 2., 3.]);
 		assert_eq!(sampled_x(&clip, 0.49), 1.0);
 		assert_eq!(sampled_x(&clip, 0.5), 2.0);
 		assert_eq!(sampled_x(&clip, 1.0), 3.0);
@@ -560,13 +475,7 @@ mod tests {
 
 	#[test]
 	fn linear_samples_midpoint_and_preserves_last_frame() {
-		let clip = translation_clip(
-			Interpolation::Linear,
-			vec![
-				translation_keyframe(0.0, 0.0, None, None),
-				translation_keyframe(1.0, 10.0, None, None),
-			],
-		);
+		let clip = translation_clip(Interpolation::Linear, &[0., 1.], &[0., 10.]);
 		assert_eq!(sampled_x(&clip, 0.5), 5.0);
 		assert_eq!(sampled_x(&clip, 1.0), 10.0);
 	}
@@ -575,23 +484,15 @@ mod tests {
 	fn cubic_spline_uses_scaled_tangents() {
 		let clip = translation_clip(
 			Interpolation::CubicSpline,
-			vec![
-				translation_keyframe(0.0, 0.0, None, Some(4.0)),
-				translation_keyframe(1.0, 1.0, Some(0.0), None),
-			],
+			&[0., 1.],
+			&[0., 0., 4., 0., 1., 0.],
 		);
 		assert!((sampled_x(&clip, 0.5) - 1.0).abs() < 0.0001);
 	}
 
 	#[test]
 	fn repeated_sampling_reuses_output_storage() {
-		let clip = translation_clip(
-			Interpolation::Linear,
-			vec![
-				translation_keyframe(0.0, 0.0, None, None),
-				translation_keyframe(1.0, 1.0, None, None),
-			],
-		);
+		let clip = translation_clip(Interpolation::Linear, &[0., 1.], &[0., 1.]);
 		let node_map = HashMap::from([(10, 0)]);
 		let mut result = vec![(20, None, None, None)];
 
@@ -617,24 +518,11 @@ mod tests {
 				target_node_name: "test-node".to_owned(),
 				property: ChannelProperty::MorphWeights,
 				interpolation: Interpolation::Linear,
-				keyframes: vec![
-					Keyframe {
-						time: 0.0,
-						value: KeyframeValue::Weights(vec![0.0, 1.0]),
-						in_tangent: None,
-						out_tangent: None,
-						in_weights_tangent: None,
-						out_weights_tangent: None,
-					},
-					Keyframe {
-						time: 1.0,
-						value: KeyframeValue::Weights(vec![1.0, 0.0]),
-						in_tangent: None,
-						out_tangent: None,
-						in_weights_tangent: None,
-						out_weights_tangent: None,
-					},
-				],
+				times: [0.0, 1.0].into(),
+				values: ChannelValues::Weights {
+					width: 2,
+					data: [0., 1., 1., 0.].into(),
+				},
 			}],
 		};
 		let mut result = Vec::new();
@@ -643,11 +531,17 @@ mod tests {
 
 		let mut cubic = linear.clone();
 		cubic.channels[0].interpolation = Interpolation::CubicSpline;
-		cubic.channels[0].keyframes[0].out_weights_tangent = Some(vec![2.0, -2.0]);
-		cubic.channels[0].keyframes[1].in_weights_tangent = Some(vec![0.0, 0.0]);
+		cubic.channels[0].values = ChannelValues::Weights {
+			width: 2,
+			data: [9., 8., 0., 1., 2., -2., 0., 0., 1., 0., 7., 6.].into(),
+		};
 		evaluate_morph_weights_into(&cubic, 0.5, &node_map, &mut result);
 		assert_eq!(result[0].0, 20);
 		assert!((result[0].1[0] - 0.75).abs() < 0.0001);
 		assert!((result[0].1[1] - 0.25).abs() < 0.0001);
+		evaluate_morph_weights_into(&cubic, 0.0, &node_map, &mut result);
+		assert_eq!(result, [(20, vec![0.0, 1.0])]);
+		evaluate_morph_weights_into(&cubic, 1.0, &node_map, &mut result);
+		assert_eq!(result, [(20, vec![1.0, 0.0])]);
 	}
 }

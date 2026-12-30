@@ -6,6 +6,7 @@ use super::{
 
 #[derive(Debug, Clone, Default)]
 pub(super) struct Binding {
+	pub(super) time_slot: usize,
 	pub(super) node: Option<usize>,
 	pub(super) morphs: Vec<usize>,
 	pub(super) retarget: Option<Retarget>,
@@ -16,6 +17,7 @@ pub(super) struct Frame {
 	pub(super) poses: HashMap<usize, (NodePose, f32)>,
 	pub(super) weights: HashMap<usize, (Vec<f32>, f32)>,
 	free_weights: Vec<Vec<f32>>,
+	segments: Vec<Option<skinning::Segment>>,
 }
 
 impl Frame {
@@ -61,6 +63,7 @@ impl Frame {
 
 	pub(super) fn clear(&mut self) {
 		self.poses.clear();
+		self.segments.clear();
 		self.free_weights
 			.extend(self.weights.drain().map(|(_, (values, _))| values));
 	}
@@ -80,27 +83,23 @@ pub(super) fn write_pose(entry: &mut TransformUpdate, pose: NodePose) {
 
 fn sample_node(
 	channel: &AnimationChannel,
-	time: f32,
+	segment: skinning::Segment,
 	pose: &mut NodePose,
 	retarget: Option<&Retarget>,
 ) {
-	let Some((a, b, t)) = skinning::sample_segment(&channel.keyframes, time) else {
-		return;
-	};
-	let mode = channel.interpolation;
 	match channel.property {
 		ChannelProperty::Translation => {
-			if let Some(value) = skinning::sample_vec3(a, b, t, mode, true) {
+			if let Some(value) = skinning::sample_vec3(channel, segment) {
 				pose.position = retarget.map_or(value, |r| r.translation(value));
 			}
 		}
 		ChannelProperty::Rotation => {
-			if let Some(value) = skinning::sample_rotation(a, b, t, mode) {
+			if let Some(value) = skinning::sample_rotation(channel, segment) {
 				pose.rotation = retarget.map_or(value, |r| r.rotation(value));
 			}
 		}
 		ChannelProperty::Scale => {
-			if let Some(value) = skinning::sample_vec3(a, b, t, mode, false) {
+			if let Some(value) = skinning::sample_vec3(channel, segment) {
 				pose.scale = retarget.map_or(value, |r| r.scale(value));
 			}
 		}
@@ -127,29 +126,34 @@ impl Sampler<'_> {
 			return;
 		};
 		for (channel, binding) in clip.channels.iter().zip(bindings) {
-			if channel.keyframes.is_empty() {
-				continue;
+			// Shared timelines are searched once per clip evaluation. Never
+			// reuse the previous frame's segment after a seek or a loop.
+			if binding.time_slot == frame.segments.len() {
+				frame
+					.segments
+					.push(skinning::sample_segment(&channel.times, time));
 			}
+			let Some(segment) = frame.segments[binding.time_slot] else {
+				continue;
+			};
 			if channel.property != ChannelProperty::MorphWeights {
 				if let Some(slot) = binding.node {
 					let (output, _) = frame
 						.poses
 						.entry(slot)
 						.or_insert_with(|| (pose(&self.rest[slot]), 1.0));
-					sample_node(channel, time, output, binding.retarget.as_ref());
+					sample_node(channel, segment, output, binding.retarget.as_ref());
 				}
-			} else if !binding.morphs.is_empty() {
-				if let Some((a, b, t)) = skinning::sample_segment(&channel.keyframes, time) {
-					if skinning::sample_weights_into(a, b, t, channel.interpolation, weights) {
-						for &slot in &binding.morphs {
-							let (out, influence) = frame.weights_at(slot);
-							out.clone_from(&self.default_weights[slot].data.default_weights);
-							for (value, sample) in out.iter_mut().zip(weights.iter()) {
-								*value = *sample;
-							}
-							*influence = 1.0;
-						}
+			} else if !binding.morphs.is_empty()
+				&& skinning::sample_weights_into(channel, segment, weights)
+			{
+				for &slot in &binding.morphs {
+					let (out, influence) = frame.weights_at(slot);
+					out.clone_from(&self.default_weights[slot].data.default_weights);
+					for (value, sample) in out.iter_mut().zip(weights.iter()) {
+						*value = *sample;
 					}
+					*influence = 1.0;
 				}
 			}
 		}
@@ -164,13 +168,13 @@ impl Sampler<'_> {
 		let mut output = None;
 		if let Some(bindings) = self.bindings.get(&clip.handle) {
 			for (channel, binding) in clip.channels.iter().zip(bindings) {
-				if binding.node == Some(slot)
-					&& channel.property != ChannelProperty::MorphWeights
-					&& !channel.keyframes.is_empty()
-				{
+				if binding.node == Some(slot) && channel.property != ChannelProperty::MorphWeights {
+					let Some(segment) = skinning::sample_segment(&channel.times, time) else {
+						continue;
+					};
 					sample_node(
 						channel,
-						time,
+						segment,
 						output.get_or_insert_with(|| pose(&self.rest[slot])),
 						binding.retarget.as_ref(),
 					);

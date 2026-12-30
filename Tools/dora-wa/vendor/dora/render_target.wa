@@ -11,6 +11,12 @@ import "runtime"
 #wa:import dora rendertarget_type
 func rendertarget_type() => i32
 
+#wa:import dora rendertarget_get_format
+func rendertarget_get_format(slf: i64) => i64
+
+#wa:import dora rendertarget_is_readable_depth
+func rendertarget_is_readable_depth(slf: i64) => i32
+
 #wa:import dora rendertarget_get_width
 func rendertarget_get_width(slf: i64) => i32
 
@@ -68,6 +74,16 @@ func ObjectAsRenderTarget(object: Object) => *RenderTarget {
 		return RenderTargetFrom(object.GetRaw())
 	}
 	return nil
+}
+
+/// Gets The actual color format after backend fallback.
+func RenderTarget.GetFormat() => string {
+	return FromDoraString(rendertarget_get_format(*this.raw))
+}
+
+/// Gets Whether the depth attachment can be sampled.
+func RenderTarget.IsReadableDepth() => bool {
+	return rendertarget_is_readable_depth(*this.raw) != 0
 }
 
 /// Gets the width of the rendering target.

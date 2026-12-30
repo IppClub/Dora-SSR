@@ -18,6 +18,11 @@ local record RenderTarget
 
 	-- 渲染目标生成的纹理。
 	const texture: Texture2D
+	const depthTexture: Texture2D
+	-- 后端回退后的实际颜色格式。
+	const format: string
+	-- 深度附件可供采样时为 true。
+	const readableDepth: boolean
 
 	-- 用于渲染场景节点的相机。
 	camera: Camera
@@ -52,7 +57,9 @@ local record RenderTarget
 
 	-- 异步将渲染目标的内容保存成一张PNG文件。
 	-- @param filename (string) 新生成的PNG文件的名称。
-	saveAsync: function(self: RenderTarget, filename: string)
+	saveAsync: function(self: RenderTarget, filename: string): boolean
+	-- 异步读取原始像素。返回 false 时请求未受理，回调不会执行。
+	readRawAsync: function(self: RenderTarget, handler: function(string)): boolean
 end
 
 -- 用于创建渲染目标对象的类。
@@ -63,7 +70,7 @@ local record RenderTargetClass
 	-- @param width (integer) 渲染目标的宽度。
 	-- @param height (integer) 渲染目标的高度。
 	-- @return (RenderTarget) 创建的渲染目标。
-	metamethod __call: function(self: RenderTargetClass, width: integer, height: integer): RenderTarget
+	metamethod __call: function(self: RenderTargetClass, width: integer, height: integer, format?: string, readableDepth?: boolean): RenderTarget
 end
 
 local renderTargetClass: RenderTargetClass

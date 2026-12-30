@@ -11,6 +11,12 @@ using namespace Dora;
 DORA_EXPORT int32_t rendertarget_type() {
 	return DoraType<RenderTarget>();
 }
+DORA_EXPORT int64_t rendertarget_get_format(int64_t self) {
+	return Str_Retain(r_cast<RenderTarget*>(self)->getFormat());
+}
+DORA_EXPORT int32_t rendertarget_is_readable_depth(int64_t self) {
+	return r_cast<RenderTarget*>(self)->isReadableDepth() ? 1 : 0;
+}
 DORA_EXPORT int32_t rendertarget_get_width(int64_t self) {
 	return s_cast<int32_t>(r_cast<RenderTarget*>(self)->getWidth());
 }
@@ -59,6 +65,8 @@ DORA_EXPORT int64_t rendertarget_with_format(int32_t width, int32_t height, int6
 
 static void linkRenderTarget(wasm3::module3& mod) {
 	mod.link_optional("*", "rendertarget_type", rendertarget_type);
+	mod.link_optional("*", "rendertarget_get_format", rendertarget_get_format);
+	mod.link_optional("*", "rendertarget_is_readable_depth", rendertarget_is_readable_depth);
 	mod.link_optional("*", "rendertarget_get_width", rendertarget_get_width);
 	mod.link_optional("*", "rendertarget_get_height", rendertarget_get_height);
 	mod.link_optional("*", "rendertarget_set_camera", rendertarget_set_camera);

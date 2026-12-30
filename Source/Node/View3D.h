@@ -53,6 +53,9 @@ struct RenderStats3D {
 	uint32_t shadowDrawCalls = 0;
 	uint64_t shadowTriangles = 0;
 	uint64_t shadowMicros = 0;
+	uint64_t animationResidentBytes = 0;
+	uint32_t jointPaletteCount = 0;
+	uint32_t jointPaletteReuses = 0;
 
 	uint32_t getSceneNodes() const noexcept { return sceneNodes; }
 	uint32_t getVisibleVisuals() const noexcept { return visibleVisuals; }
@@ -89,6 +92,9 @@ struct RenderStats3D {
 	uint32_t getShadowDrawCalls() const noexcept { return shadowDrawCalls; }
 	uint64_t getShadowTriangles() const noexcept { return shadowTriangles; }
 	uint64_t getShadowMicros() const noexcept { return shadowMicros; }
+	uint64_t getAnimationResidentBytes() const noexcept { return animationResidentBytes; }
+	uint32_t getJointPaletteCount() const noexcept { return jointPaletteCount; }
+	uint32_t getJointPaletteReuses() const noexcept { return jointPaletteReuses; }
 };
 
 class View3D : public Node {

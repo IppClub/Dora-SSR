@@ -1,6 +1,6 @@
 use super::animation::{
-	self, AnimationChannel, AnimationClipData, AnimationData, ChannelProperty, Interpolation,
-	Keyframe, KeyframeValue, SkeletonData,
+	self, AnimationChannel, AnimationClipData, AnimationData, ChannelProperty, ChannelValues,
+	Interpolation, SkeletonData,
 };
 use super::material::{self, AlphaMode, MaterialType};
 use super::mesh::{self, SubMesh, Vertex};
@@ -25,7 +25,7 @@ use gltf::{
 };
 use gltf::{Document, Node};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{hash_map::Entry, HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
@@ -137,6 +137,7 @@ pub struct LoadedModel {
 	pub skeleton: Option<Dora3DHandle>,
 	pub skeletons: Vec<Dora3DHandle>,
 	pub animations: Vec<Dora3DHandle>,
+	animation_bytes: u64,
 	pub visual_skins: HashMap<Dora3DHandle, usize>,
 	pub skin_skeletons: HashMap<usize, Dora3DHandle>,
 	visual_palettes: HashMap<Dora3DHandle, Vec<usize>>,
@@ -320,7 +321,8 @@ struct PreparedAnimationChannel {
 	target_node_name: String,
 	property: ChannelProperty,
 	interpolation: Interpolation,
-	keyframes: Vec<Keyframe>,
+	times: Arc<[f32]>,
+	values: ChannelValues,
 }
 
 #[derive(Debug)]
@@ -2102,128 +2104,11 @@ fn prepare_skeletons(document: &Document, buffers: &[BufferData]) -> Vec<Prepare
 	skeletons
 }
 
-fn build_vec3_keyframes(
-	times: &[f32],
-	values: Vec<Vec3>,
-	property: ChannelProperty,
-	interpolation: Interpolation,
-) -> Vec<Keyframe> {
-	let make_value = |value| match property {
-		ChannelProperty::Translation => KeyframeValue::Translation(value),
-		ChannelProperty::Scale => KeyframeValue::Scale(value),
-		ChannelProperty::Rotation | ChannelProperty::MorphWeights => unreachable!(),
-	};
-	if interpolation == Interpolation::CubicSpline {
-		return times
-			.iter()
-			.copied()
-			.zip(values.chunks_exact(3))
-			.map(|(time, values)| Keyframe {
-				time,
-				value: make_value(values[1]),
-				in_tangent: Some(values[0].extend(0.0)),
-				out_tangent: Some(values[2].extend(0.0)),
-				in_weights_tangent: None,
-				out_weights_tangent: None,
-			})
-			.collect();
-	}
-	times
-		.iter()
-		.copied()
-		.zip(values)
-		.map(|(time, value)| Keyframe {
-			time,
-			value: make_value(value),
-			in_tangent: None,
-			out_tangent: None,
-			in_weights_tangent: None,
-			out_weights_tangent: None,
-		})
-		.collect()
-}
-
-fn build_rotation_keyframes(
-	times: &[f32],
-	values: Vec<[f32; 4]>,
-	interpolation: Interpolation,
-) -> Vec<Keyframe> {
-	if interpolation == Interpolation::CubicSpline {
-		return times
-			.iter()
-			.copied()
-			.zip(values.chunks_exact(3))
-			.map(|(time, values)| Keyframe {
-				time,
-				value: KeyframeValue::Rotation(Quaternion::from_array(values[1]).normalize()),
-				in_tangent: Some(Vec4::from_array(values[0])),
-				out_tangent: Some(Vec4::from_array(values[2])),
-				in_weights_tangent: None,
-				out_weights_tangent: None,
-			})
-			.collect();
-	}
-	times
-		.iter()
-		.copied()
-		.zip(values)
-		.map(|(time, value)| Keyframe {
-			time,
-			value: KeyframeValue::Rotation(Quaternion::from_array(value).normalize()),
-			in_tangent: None,
-			out_tangent: None,
-			in_weights_tangent: None,
-			out_weights_tangent: None,
-		})
-		.collect()
-}
-
-fn build_weight_keyframes(
-	times: &[f32],
-	values: Vec<f32>,
-	target_count: usize,
-	interpolation: Interpolation,
-) -> Vec<Keyframe> {
-	if target_count == 0 {
-		return Vec::new();
-	}
-	if interpolation == Interpolation::CubicSpline {
-		if values.len() != times.len() * target_count * 3 {
-			return Vec::new();
-		}
-		return times
-			.iter()
-			.copied()
-			.zip(values.chunks_exact(target_count * 3))
-			.map(|(time, values)| Keyframe {
-				time,
-				value: KeyframeValue::Weights(values[target_count..target_count * 2].to_vec()),
-				in_tangent: None,
-				out_tangent: None,
-				in_weights_tangent: Some(values[..target_count].to_vec()),
-				out_weights_tangent: Some(values[target_count * 2..].to_vec()),
-			})
-			.collect();
-	}
-	if values.len() != times.len() * target_count {
-		return Vec::new();
-	}
-	times
-		.iter()
-		.copied()
-		.zip(values.chunks_exact(target_count))
-		.map(|(time, values)| Keyframe {
-			time,
-			value: KeyframeValue::Weights(values.to_vec()),
-			in_tangent: None,
-			out_tangent: None,
-			in_weights_tangent: None,
-			out_weights_tangent: None,
-		})
-		.collect()
-}
-
 fn prepare_animation_clips(document: &Document, buffers: &[BufferData]) -> Vec<PreparedAnimation> {
+	// Accessor indices are local to this document. The buffers survive upload
+	// through the channels' Arcs, without retaining a whole GLB or a global cache.
+	let mut inputs: HashMap<usize, Arc<[f32]>> = HashMap::new();
+	let mut outputs: HashMap<_, ChannelValues> = HashMap::new();
 	let mut animations = Vec::new();
 	for animation_ref in document.animations() {
 		let mut duration = 0.0f32;
@@ -2236,69 +2121,82 @@ fn prepare_animation_clips(document: &Document, buffers: &[BufferData]) -> Vec<P
 				GltfProperty::Scale => ChannelProperty::Scale,
 				GltfProperty::MorphTargetWeights => ChannelProperty::MorphWeights,
 			};
-			let morph_target_count = target
-				.node()
-				.mesh()
-				.and_then(|mesh| mesh.primitives().next())
-				.map(|primitive| primitive.morph_targets().count())
-				.unwrap_or(0);
 			let target_source_index = target.node().index();
 			let reader = channel.reader(|buffer| Some(&buffers[buffer.index()]));
-			let Some(inputs) = reader.read_inputs() else {
+			let sampler = channel.sampler();
+			let times = match inputs.entry(sampler.input().index()) {
+				Entry::Occupied(entry) => entry.get().clone(),
+				Entry::Vacant(entry) => {
+					let Some(input) = reader.read_inputs() else {
+						continue;
+					};
+					entry.insert(input.collect()).clone()
+				}
+			};
+			let Some(&last_time) = times.last() else {
 				continue;
 			};
-			let times: Vec<f32> = inputs.collect();
-			if times.is_empty() {
-				continue;
-			}
-			if let Some(last_time) = times.last().copied() {
-				duration = duration.max(last_time);
-			}
-			let Some(outputs) = reader.read_outputs() else {
-				continue;
-			};
-			let interpolation = match channel.sampler().interpolation() {
+			let interpolation = match sampler.interpolation() {
 				GltfInterpolation::Step => Interpolation::Step,
 				GltfInterpolation::Linear => Interpolation::Linear,
 				GltfInterpolation::CubicSpline => Interpolation::CubicSpline,
 			};
-			let keyframes: Vec<Keyframe> = match (property, outputs) {
-				(ChannelProperty::Translation, ReadOutputs::Translations(values)) => {
-					build_vec3_keyframes(
-						&times,
-						values.map(Vec3::from_array).collect(),
-						property,
-						interpolation,
-					)
-				}
-				(ChannelProperty::Rotation, ReadOutputs::Rotations(values)) => {
-					build_rotation_keyframes(&times, values.into_f32().collect(), interpolation)
-				}
-				(ChannelProperty::Scale, ReadOutputs::Scales(values)) => build_vec3_keyframes(
-					&times,
-					values.map(Vec3::from_array).collect(),
-					property,
-					interpolation,
-				),
-				(ChannelProperty::MorphWeights, ReadOutputs::MorphTargetWeights(values)) => {
-					build_weight_keyframes(
-						&times,
-						values.into_f32().collect(),
-						morph_target_count,
-						interpolation,
-					)
-				}
-				_ => continue,
+			let width = if property == ChannelProperty::MorphWeights {
+				target
+					.node()
+					.mesh()
+					.and_then(|mesh| mesh.primitives().next())
+					.map_or(0, |primitive| primitive.morph_targets().count())
+			} else {
+				0
 			};
-			if keyframes.is_empty() {
+			// A rotation's tangent vectors are derivatives, not unit quaternions.
+			let spline_rotation = property == ChannelProperty::Rotation
+				&& interpolation == Interpolation::CubicSpline;
+			let key = (sampler.output().index(), spline_rotation, width);
+			let values = if let Some(data) = outputs.get(&key) {
+				data.clone()
+			} else {
+				let Some(data) = reader.read_outputs() else {
+					continue;
+				};
+				let data = match data {
+					ReadOutputs::Translations(v) | ReadOutputs::Scales(v) => {
+						ChannelValues::Vectors(v.map(Vec3::from_array).collect())
+					}
+					ReadOutputs::Rotations(v) => ChannelValues::Rotations(
+						v.into_f32()
+							.enumerate()
+							.map(|(i, r)| {
+								if spline_rotation && i % 3 != 1 {
+									Vec4::from_array(r)
+								} else {
+									Vec4::from_array(
+										Quaternion::from_array(r).normalize().to_array(),
+									)
+								}
+							})
+							.collect(),
+					),
+					ReadOutputs::MorphTargetWeights(v) => ChannelValues::Weights {
+						width,
+						data: v.into_f32().collect(),
+					},
+				};
+				outputs.insert(key, data.clone());
+				data
+			};
+			if !values.matches_count(times.len(), interpolation) {
 				continue;
 			}
+			duration = duration.max(last_time);
 			channels.push(PreparedAnimationChannel {
 				target_source_index,
 				target_node_name: target.node().name().unwrap_or_default().to_owned(),
 				property,
 				interpolation,
-				keyframes,
+				times,
+				values,
 			});
 		}
 		if channels.is_empty() {
@@ -3097,6 +2995,7 @@ fn initialize_upload(job: &mut UploadJob) -> UploadStep {
 		skeleton: None,
 		skeletons: Vec::new(),
 		animations: Vec::new(),
+		animation_bytes: 0,
 		visual_skins: HashMap::new(),
 		skin_skeletons: HashMap::new(),
 		visual_palettes: HashMap::new(),
@@ -3404,7 +3303,8 @@ fn step_upload_animation(job: &mut UploadJob) -> UploadStep {
 				},
 				property: channel.property,
 				interpolation: channel.interpolation,
-				keyframes: channel.keyframes,
+				times: channel.times,
+				values: channel.values,
 			})
 		})
 		.collect();
@@ -3430,6 +3330,9 @@ fn finalize_upload(job: &mut UploadJob) -> UploadStep {
 		return UploadStep::Failed;
 	};
 	let mut palettes = std::mem::take(&mut loaded.visual_palettes);
+	// Several primitives of a skin can use the same compact joint layout.
+	// Preserve palette order, and never share across distinct source skins.
+	let mut compact_skeletons = HashMap::new();
 	for (visual, skin_index) in &loaded.visual_skins {
 		let Some(&skeleton) = loaded.skin_skeletons.get(skin_index) else {
 			continue;
@@ -3445,18 +3348,27 @@ fn finalize_upload(job: &mut UploadJob) -> UploadStep {
 			continue;
 		}
 		let skeleton = if let Some(palette) = palettes.remove(visual) {
-			let compact = animation::with_skeleton(skeleton, |source| source.remap(&palette));
-			let Some(compact) = compact else {
-				continue;
-			};
-			let handle = animation::create(AnimationData::Skeleton(compact));
-			loaded.skeletons.push(handle);
-			handle
+			match compact_skeletons.entry((skeleton, palette)) {
+				Entry::Occupied(entry) => *entry.get(),
+				Entry::Vacant(entry) => {
+					let (_, palette) = entry.key();
+					let compact =
+						animation::with_skeleton(skeleton, |source| source.remap(palette));
+					let Some(compact) = compact else {
+						continue;
+					};
+					let handle = animation::create(AnimationData::Skeleton(compact));
+					loaded.skeletons.push(handle);
+					entry.insert(handle);
+					handle
+				}
+			}
 		} else {
 			skeleton
 		};
 		register_visual_skeleton(*visual, skeleton);
 	}
+	loaded.animation_bytes = animation::resident_bytes(&loaded.skeletons, &loaded.animations);
 	let handle = loaded.handle;
 	registry().lock().unwrap().insert(handle, loaded);
 	UploadStep::Complete(handle)
@@ -3965,50 +3877,40 @@ pub fn ray_cast_instance(handle: Dora3DHandle, origin: Vec3, direction: Vec3) ->
 	nearest.is_finite().then_some(nearest)
 }
 
-pub fn total_resident_bytes() -> u64 {
-	registry()
-		.lock()
-		.unwrap()
-		.values()
-		.map(|model| {
-			model
+impl LoadedModel {
+	fn resident_bytes(&self) -> u64 {
+		self.animation_bytes
+			+ self
 				.meshes
 				.iter()
 				.map(|handle| mesh::resident_bytes(*handle))
 				.sum::<u64>()
-				+ model
-					.textures
-					.iter()
-					.map(|handle| texture::resident_bytes(*handle))
-					.sum::<u64>()
-				+ model
-					.deform_meshes
-					.values()
-					.map(|data| data.resident_bytes())
-					.sum::<u64>()
-		})
-		.sum()
-}
-
-pub fn resident_bytes(handle: Dora3DHandle) -> u64 {
-	with_model(handle, |model| {
-		model
-			.meshes
-			.iter()
-			.map(|handle| mesh::resident_bytes(*handle))
-			.sum::<u64>()
-			+ model
+			+ self
 				.textures
 				.iter()
 				.map(|handle| texture::resident_bytes(*handle))
 				.sum::<u64>()
-			+ model
+			+ self
 				.deform_meshes
 				.values()
 				.map(|data| data.resident_bytes())
 				.sum::<u64>()
-	})
-	.unwrap_or(0)
+	}
+}
+
+// Return the animation subset in the same pass and under the same lock.
+pub fn total_resident_bytes() -> (u64, u64) {
+	registry()
+		.lock()
+		.unwrap()
+		.values()
+		.fold((0, 0), |(total, animation), model| {
+			(total + model.resident_bytes(), animation + model.animation_bytes)
+		})
+}
+
+pub fn resident_bytes(handle: Dora3DHandle) -> u64 {
+	with_model(handle, LoadedModel::resident_bytes).unwrap_or(0)
 }
 
 pub fn clear_registry() {
@@ -4065,13 +3967,6 @@ mod tests {
 			(actual - expected).length() < 0.0001,
 			"{actual:?} != {expected:?}"
 		);
-	}
-
-	fn weights(value: &KeyframeValue) -> &[f32] {
-		let KeyframeValue::Weights(weights) = value else {
-			panic!("expected morph weights")
-		};
-		weights
 	}
 
 	#[test]
@@ -4358,27 +4253,18 @@ mod tests {
 	}
 
 	#[test]
-	fn groups_multi_target_weight_keyframes_in_gltf_order() {
-		let linear = build_weight_keyframes(
-			&[0.0, 1.0],
-			vec![0.0, 1.0, 0.25, 0.75],
-			2,
-			Interpolation::Linear,
-		);
-		assert_eq!(linear.len(), 2);
-		assert_eq!(weights(&linear[0].value), [0.0, 1.0]);
-		assert_eq!(weights(&linear[1].value), [0.25, 0.75]);
-
-		let cubic = build_weight_keyframes(
-			&[0.0],
-			vec![1.0, 2.0, 0.25, 0.75, 3.0, 4.0],
-			2,
-			Interpolation::CubicSpline,
-		);
-		assert_eq!(cubic.len(), 1);
-		assert_eq!(weights(&cubic[0].value), [0.25, 0.75]);
-		assert_eq!(cubic[0].in_weights_tangent, Some(vec![1.0, 2.0]));
-		assert_eq!(cubic[0].out_weights_tangent, Some(vec![3.0, 4.0]));
+	fn rejects_mismatched_sampler_lengths() {
+		let vector = ChannelValues::Vectors(vec![Vec3::ZERO; 2].into());
+		assert!(!vector.matches_count(3, Interpolation::Linear));
+		assert!(!vector.matches_count(1, Interpolation::CubicSpline));
+		let weights = ChannelValues::Weights {
+			width: 2,
+			data: vec![0.0; 6].into(),
+		};
+		assert!(weights.matches_count(3, Interpolation::Linear));
+		assert!(weights.matches_count(1, Interpolation::CubicSpline));
+		assert!(!weights.matches_count(2, Interpolation::Step));
+		assert!(!weights.matches_count(usize::MAX, Interpolation::CubicSpline));
 	}
 }
 

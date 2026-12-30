@@ -49,6 +49,7 @@ impl Rig {
 			skeleton: None,
 			skeletons: vec![],
 			animations: vec![],
+			animation_bytes: 0,
 			visual_skins: HashMap::new(),
 			skin_skeletons: HashMap::new(),
 			visual_palettes: HashMap::new(),
@@ -109,26 +110,17 @@ impl Rig {
 		&self,
 		name: &str,
 		duration: f32,
-		tracks: &[(&str, ChannelProperty, KeyframeValue, KeyframeValue)],
+		tracks: &[(&str, ChannelProperty, ChannelValues)],
 	) {
 		let channels = tracks
 			.iter()
-			.map(|(node, property, a, b)| AnimationChannel {
+			.map(|(node, property, values)| AnimationChannel {
 				target_node: self.nodes[*node],
 				target_node_name: (*node).to_owned(),
 				property: *property,
 				interpolation: Interpolation::Linear,
-				keyframes: [(0.0, a.clone()), (duration, b.clone())]
-					.into_iter()
-					.map(|(time, value)| Keyframe {
-						time,
-						value,
-						in_tangent: None,
-						out_tangent: None,
-						in_weights_tangent: None,
-						out_weights_tangent: None,
-					})
-					.collect(),
+				times: [0.0, duration].into(),
+				values: values.clone(),
 			})
 			.collect();
 		let clip = animation::create(AnimationData::Clip(AnimationClipData {
@@ -193,16 +185,11 @@ fn model_registry_insert(model: LoadedModel) {
 	registry().lock().unwrap().insert(model.handle, model);
 }
 
-fn translation(
-	node: &str,
-	from: Vec3,
-	to: Vec3,
-) -> (&str, ChannelProperty, KeyframeValue, KeyframeValue) {
+fn translation(node: &str, from: Vec3, to: Vec3) -> (&str, ChannelProperty, ChannelValues) {
 	(
 		node,
 		ChannelProperty::Translation,
-		KeyframeValue::Translation(from),
-		KeyframeValue::Translation(to),
+		ChannelValues::Vectors([from, to].into()),
 	)
 }
 
@@ -350,8 +337,9 @@ fn blend_space_1d_clamps_interpolates_and_keeps_shared_phase_through_changes() {
 #[test]
 fn root_motion_unwraps_translation_and_rotation_and_resets_on_seek_and_switch() {
 	let rig = Rig::new();
-	let rotation =
-		|degrees: f32| KeyframeValue::Rotation(Quaternion::from_rotation_y(degrees.to_radians()));
+	let rotation = |degrees: f32| {
+		Vec4::from_array(Quaternion::from_rotation_y(degrees.to_radians()).to_array())
+	};
 	rig.add_clip(
 		"Walk",
 		1.0,
@@ -360,8 +348,7 @@ fn root_motion_unwraps_translation_and_rotation_and_resets_on_seek_and_switch() 
 			(
 				"Root",
 				ChannelProperty::Rotation,
-				rotation(0.0),
-				rotation(90.0),
+				ChannelValues::Rotations([rotation(0.0), rotation(90.0)].into()),
 			),
 		],
 	);
@@ -589,10 +576,92 @@ fn import_fixture(
 	while job.phase != UploadPhase::Finalize {
 		assert_eq!(step_upload_animation(&mut job), UploadStep::Pending);
 	}
-	let definition = job.loaded.take().unwrap();
-	let handle = definition.handle;
-	model_registry_insert(definition);
+	let UploadStep::Complete(handle) = finalize_upload(&mut job) else {
+		panic!("fixture upload did not finish");
+	};
 	(handle, mesh)
+}
+
+#[test]
+fn uploaded_animation_shares_its_time_buffer_and_counts_it_once_across_seeks() {
+	use std::mem::size_of;
+	let (handle, mesh) = import_fixture(0.0, true, true, "Shared");
+	let clip = with_model(handle, |m| animation::clip(m.animations[0]).unwrap()).unwrap();
+	assert!(Arc::ptr_eq(
+		&clip.channels[0].times,
+		&clip.channels[1].times
+	));
+	let expected = size_of::<AnimationClipData>()
+		+ clip.name.capacity()
+		+ clip.channels.capacity() * size_of::<AnimationChannel>()
+		+ clip
+			.channels
+			.iter()
+			.map(|c| c.target_node_name.capacity())
+			.sum::<usize>()
+		+ 2 * size_of::<f32>()
+		+ 2 * size_of::<Vec3>()
+		+ 4 * size_of::<f32>();
+	assert_eq!(resident_bytes(handle), expected as u64);
+	let rig = Rig::instantiate_with_morphs(handle, Some(mesh));
+	rig.play("Shared", true);
+	for t in [0.75, 0.0, 1.0, 0.25] {
+		set_elapsed_instance(rig.instance, t);
+		near(rig.pos("Face").x, 10.0 * t);
+		near(rig.read(|m| m.morph_weight("Smile")), 0.1 + 0.8 * t);
+	}
+	assert_eq!(resident_bytes(handle), expected as u64);
+	drop(rig);
+	assert_eq!(resident_bytes(handle), 0);
+}
+
+#[test]
+fn shared_cubic_rotation_accessor_preserves_nonunit_derivatives() {
+	let doc = json!({
+		"asset":{"version":"2.0"},
+		"nodes":[{},{}],
+		"buffers":[{"byteLength":104}],
+		"bufferViews":[{"buffer":0,"byteLength":8},{"buffer":0,"byteOffset":8,"byteLength":96}],
+		"accessors":[
+			{"bufferView":0,"componentType":5126,"count":2,"type":"SCALAR","min":[0],"max":[2]},
+			{"bufferView":1,"componentType":5126,"count":6,"type":"VEC4"}
+		],
+		"animations":[{"samplers":[{"input":0,"output":1,"interpolation":"CUBICSPLINE"}],
+			"channels":[{"sampler":0,"target":{"node":0,"path":"rotation"}},
+						{"sampler":0,"target":{"node":1,"path":"rotation"}}]}]
+	});
+	let document = gltf::Gltf::from_slice(doc.to_string().as_bytes())
+		.unwrap()
+		.document;
+	let data = [
+		0.0f32, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
+		0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0,
+	];
+	let clips = prepare_animation_clips(
+		&document,
+		&[BufferData(
+			data.into_iter().flat_map(f32::to_le_bytes).collect(),
+		)],
+	);
+	let channels = &clips[0].channels;
+	let (ChannelValues::Rotations(a), ChannelValues::Rotations(b)) =
+		(&channels[0].values, &channels[1].values)
+	else {
+		panic!("expected two rotations");
+	};
+	assert!(Arc::ptr_eq(a, b));
+	let channel = AnimationChannel {
+		target_node: 1,
+		target_node_name: String::new(),
+		property: channels[0].property,
+		interpolation: channels[0].interpolation,
+		times: channels[0].times.clone(),
+		values: channels[0].values.clone(),
+	};
+	let segment = skinning::sample_segment(&channel.times, 1.0).unwrap();
+	let rotation = skinning::sample_rotation(&channel, segment).unwrap();
+	let expected = Quaternion::from_xyzw(0.5, 0.0, 0.0, 1.0).normalize();
+	near(rotation.dot(expected), 1.0);
 }
 
 #[test]
