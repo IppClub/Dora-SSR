@@ -79,6 +79,7 @@ Assets/dora_godot.dll
 Assets/GodotRuntimeNotices/
 Tools/dora-dora/public/typescript.js
 Tools/dora-dora/public/web-player/
+Tools/dora-dora/public/web-player-2d/
 Tools/dora-dora/public/web-player.tmp-*/
 
 # Ignore Linux lib files

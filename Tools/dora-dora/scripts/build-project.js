@@ -29,7 +29,7 @@ const pnpmCmd = getPnpmCommand();
 const buildEnv = { ...process.env };
 
 if (!process.argv.includes("--frontend-only")) {
-	run(process.execPath, [path.join("scripts", "prepare-web-runtime.mjs")], { shell: false });
+	run(process.execPath, [path.join("scripts", "prepare-web-runtime.mjs"), "--ide"], { shell: false });
 } else {
 	console.log("Frontend-only build: reusing the prepared Web Player runtime.");
 }
