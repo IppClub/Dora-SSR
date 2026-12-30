@@ -1411,6 +1411,26 @@ shutdownEngine = ->
 	App\shutdown!
 
 -- Keyboard-focus and footer initialization state belong to this UI instance.
+allEntries.trashProject = (workDir, fileName) ->
+	-- Only move a current, scanned project, never a path supplied by the catalog.
+	for game in *gamesInDev
+		path = game.projectPath
+		continue unless path == workDir and game.fileName == fileName
+		root = Path\resolveWithin Content.writablePath, Content.writablePath
+		resolved = Path\resolveWithin path, Content.writablePath
+		return false if resolved == "" or resolved == root or not Content\isdir path
+		return false if Path\resolveWithin(resolved, Content.assetPath) ~= ""
+		trash = Path Content.writablePath, ".trash"
+		-- Never follow an existing trash directory outside the workspace.
+		target = Path trash, "#{os.time!}-#{math.random 100000, 999999}-#{Path\getFilename path}"
+		return false if Path\resolveWithin(target, Content.writablePath) == ""
+		return false unless Content\isdir(trash) or Content\mkdir trash
+		return false if Content\exist target
+		return false unless Content\move path, target
+		updateEntries!
+		return true
+	false
+
 allEntries.nativeHome = App.platform in ["Windows", "macOS"]
 export isWorkbenchTool = -> currentEntry and currentEntry.fromWorkbench == true
 allEntries.starting = allEntries.nativeHome and App.webIDEEnabled
@@ -1436,6 +1456,7 @@ if allEntries.nativeHome
 		code: getAuthCode
 		settings: extraOperations
 		refresh: updateEntries
+		trashProject: allEntries.trashProject
 		choose: chooseWorkspace
 		open: allEntries.openEditor
 		run: (tool) -> enterDemoEntry { ...tool, fromWorkbench: true }
@@ -2130,24 +2151,7 @@ startMobileUI = ->
 		onShutdown: shutdownEngine
 		deleteProject: (entry) ->
 			return false unless HttpServer.wsConnectionCount == 0 and entry.kind == "local"
-			-- Only move a current, scanned project, never a path supplied by the catalog.
-			for game in *gamesInDev
-				path = game.projectPath
-				continue unless path == entry.workDir and game.fileName == entry.fileName
-				root = Path\resolveWithin Content.writablePath, Content.writablePath
-				resolved = Path\resolveWithin path, Content.writablePath
-				return false if resolved == "" or resolved == root or not Content\isdir path
-				return false if Path\resolveWithin(resolved, Content.assetPath) ~= ""
-				trash = Path Content.writablePath, ".trash"
-				-- Never follow an existing trash directory outside the workspace.
-				target = Path trash, "#{os.time!}-#{math.random 100000, 999999}-#{Path\getFilename path}"
-				return false if Path\resolveWithin(target, Content.writablePath) == ""
-				return false unless Content\isdir(trash) or Content\mkdir trash
-				return false if Content\exist target
-				return false unless Content\move path, target
-				updateEntries!
-				return true
-			false
+			allEntries.trashProject entry.workDir, entry.fileName
 		onCurrentEntryChanged: rememberMobileFeedEntry
 		getLocalEntries: (importedProjectPath) ->
 			dirtyProjectPath = importedProjectPath or feedOptions.dirtyProjectPath

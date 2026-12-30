@@ -30,6 +30,7 @@ local TextColored <const> = TextColored -- 3
 local OpenPopup <const> = OpenPopup -- 3
 local BeginPopup <const> = BeginPopup -- 3
 local MenuItem <const> = MenuItem -- 3
+local Separator <const> = Separator -- 3
 local DrawNode <const> = DrawNode -- 3
 local App <const> = App -- 3
 local SetNextWindowPos <const> = SetNextWindowPos -- 3
@@ -39,48 +40,50 @@ local Begin <const> = Begin -- 3
 local BeginChild <const> = BeginChild -- 3
 local SameLine <const> = SameLine -- 3
 local SetScrollY <const> = SetScrollY -- 3
-local IsItemHovered <const> = IsItemHovered -- 3
-local SetTooltip <const> = SetTooltip -- 3
 local SetNextWindowPosCenter <const> = SetNextWindowPosCenter -- 3
 local BeginPopupModal <const> = BeginPopupModal -- 3
 local SeparatorText <const> = SeparatorText -- 3
+local PushTextWrapPos <const> = PushTextWrapPos -- 3
+local TextWrapped <const> = TextWrapped -- 3
+local CloseCurrentPopup <const> = CloseCurrentPopup -- 3
+local IsItemHovered <const> = IsItemHovered -- 3
+local SetTooltip <const> = SetTooltip -- 3
 local SetNextItemWidth <const> = SetNextItemWidth -- 3
 local InputText <const> = InputText -- 3
 local Combo <const> = Combo -- 3
 local InputTextMultiline <const> = InputTextMultiline -- 3
-local CloseCurrentPopup <const> = CloseCurrentPopup -- 3
 local emit <const> = emit -- 3
 local IsItemActive <const> = IsItemActive -- 3
 local IsMouseHoveringRect <const> = IsMouseHoveringRect -- 3
 local InvisibleButton <const> = InvisibleButton -- 3
-local _anon_func_0 = function(gold, i, muted, page) -- 167
-	if page == i then -- 167
-		return gold -- 167
-	else -- 167
-		return muted -- 167
-	end -- 167
-end -- 167
-local _anon_func_1 = function(server) -- 183
-	if server ~= nil then -- 183
-		return server.url -- 183
-	end -- 183
-	return nil -- 183
-end -- 183
-local _anon_func_2 = function(zh) -- 341
-	if zh then -- 341
-		return { -- 341
-			"最近打开", -- 341
-			"名称升序", -- 341
-			"名称降序" -- 341
-		} -- 341
-	else -- 341
-		return { -- 341
-			"Recent", -- 341
-			"Name A-Z", -- 341
-			"Name Z-A" -- 341
-		} -- 341
-	end -- 341
-end -- 341
+local _anon_func_0 = function(gold, i, muted, page) -- 174
+	if page == i then -- 174
+		return gold -- 174
+	else -- 174
+		return muted -- 174
+	end -- 174
+end -- 174
+local _anon_func_1 = function(server) -- 190
+	if server ~= nil then -- 190
+		return server.url -- 190
+	end -- 190
+	return nil -- 190
+end -- 190
+local _anon_func_2 = function(zh) -- 371
+	if zh then -- 371
+		return { -- 371
+			"最近打开", -- 371
+			"名称升序", -- 371
+			"名称降序" -- 371
+		} -- 371
+	else -- 371
+		return { -- 371
+			"Recent", -- 371
+			"Name A-Z", -- 371
+			"Name Z-A" -- 371
+		} -- 371
+	end -- 371
+end -- 371
 return function(host) -- 5
 	local page = 1 -- 6
 	local query = Buffer(128) -- 7
@@ -276,419 +279,464 @@ return function(host) -- 5
 		end -- 103
 		return TextColored(muted, name) -- 112
 	end -- 101
-	local more -- 113
-	more = function(item, zh) -- 113
-		if command("more", "Ellipsis", nil, 36, 36) then -- 114
-			OpenPopup("actions") -- 115
-		end -- 114
-		return BeginPopup("actions", function() -- 116
-			if MenuItem(zh and "打开项目" or "Open project") then -- 117
-				host.open(item.root) -- 118
-			end -- 117
-			if MenuItem(zh and "运行游戏" or "Run game") then -- 119
-				return host.open(item.root, nil, "run") -- 120
+	local pendingDelete -- 113
+	local deleteError = false -- 114
+	local more -- 115
+	more = function(item, zh) -- 115
+		if command("more", "Ellipsis", nil, 36, 36) then -- 116
+			OpenPopup("actions") -- 117
+		end -- 116
+		return BeginPopup("actions", function() -- 118
+			if MenuItem(zh and "打开项目" or "Open project") then -- 119
+				host.open(item.root) -- 120
 			end -- 119
-		end) -- 116
-	end -- 113
-	local fade = RenderTarget(256, 2) -- 123
-	local draw = DrawNode() -- 124
-	local dark = Color(0xff1a1d20) -- 125
-	draw:drawVertices({ -- 127
-		{ -- 127
-			Vec2(0, 0), -- 127
-			dark -- 127
-		}, -- 127
-		{ -- 127
-			Vec2(256, 0), -- 127
-			transparent -- 127
-		}, -- 127
-		{ -- 127
-			Vec2(0, 2), -- 127
-			dark -- 127
-		}, -- 127
-		{ -- 128
-			Vec2(256, 0), -- 128
-			transparent -- 128
-		}, -- 128
-		{ -- 128
-			Vec2(256, 2), -- 128
-			transparent -- 128
-		}, -- 128
-		{ -- 128
-			Vec2(0, 2), -- 128
-			dark -- 128
-		} -- 128
-	}) -- 126
-	fade:renderWithClear(draw, transparent) -- 130
-	return function(games, tools, server, logo, requestedPage) -- 131
-		page = requestedPage or page -- 132
-		local zh = (App.locale:match("^zh") ~= nil) -- 133
-		if requestedPage == 4 then -- 134
-			settings(server, zh, 0, true) -- 134
-		end -- 134
-		local width, height = App.visualSize.width, App.visualSize.height -- 135
-		local small = width <= 720 -- 136
-		local pad = math.max((small and 16 or width <= 960 and 24 or 48), (width - 1184) / 2) -- 137
-		local span = width - pad * 2 -- 138
-		local labels -- 139
-		if zh then -- 139
-			labels = { -- 139
-				"项目", -- 139
-				"社区", -- 139
-				"工具", -- 139
-				"设置" -- 139
-			} -- 139
-		else -- 139
-			labels = { -- 139
-				"Projects", -- 139
-				"Community", -- 139
-				"Tools", -- 139
-				"Settings" -- 139
-			} -- 139
-		end -- 139
-		SetNextWindowPos(Vec2.zero) -- 140
-		SetNextWindowSize(Vec2(width, height)) -- 141
-		return PushStyleVar("WindowPadding", Vec2.zero, function() -- 142
-			return PushStyleVar("FrameRounding", 7, function() -- 143
-				return PushStyleVar("ChildRounding", 8, function() -- 144
-					return PushStyleVar("FramePadding", Vec2(10, 10), function() -- 145
-						return PushStyleVar("ItemSpacing", Vec2(12, 12), function() -- 146
-							return PushStyleColor("WindowBg", ink, function() -- 147
-								return PushStyleColor("Button", Color(0xff242528), function() -- 148
-									return PushStyleColor("ButtonHovered", Color(0xff343538), function() -- 149
-										return PushStyleColor("FrameBg", Color(0xff242528), function() -- 150
-											return Begin("Dora SSR##Workbench", host.flags, function() -- 151
-												local top = small and 111 or 68 -- 152
-												PushStyleColor("ChildBg", Color(0xff1a1b1d), function() -- 153
-													return BeginChild("header", Vec2(width, top), function() -- 154
-														at(pad + 7, 16) -- 155
-														if logo then -- 156
-															Image(host.icon, Vec2(36, 36)) -- 156
-														end -- 156
-														at(pad + 54, 24) -- 157
-														TextColored(gold, "Dora") -- 158
-														SameLine() -- 159
-														Text("SSR") -- 160
-														local nav = small and pad or pad + (width <= 960 and 170 or 202) -- 161
-														local step = small and span / 4 or (zh and 82 or width <= 960 and 102 or 126) -- 162
-														for i, label in ipairs(labels) do -- 163
-															local x = nav + (i - 1) * step -- 164
-															at(x, small and 66 or 12) -- 165
-															PushStyleColor("Button", transparent, function() -- 166
-																return PushStyleColor("Text", (_anon_func_0(gold, i, muted, page)), function() -- 167
-																	if Button(label, Vec2(step - 4, 42)) then -- 168
-																		notice = "" -- 169
-																		page = i -- 170
-																		return SetScrollY(0) -- 171
-																	end -- 168
-																end) -- 167
-															end) -- 166
-															if i == page then -- 172
-																at(x + step * 0.2, top - 4) -- 173
-																PushStyleColor("ChildBg", gold, function() -- 174
-																	return BeginChild("active", Vec2(step * 0.6, 3), function() -- 175
-																		return nil -- 175
-																	end) -- 175
-																end) -- 174
-															end -- 172
+			if MenuItem(zh and "运行游戏" or "Run game") then -- 121
+				host.open(item.root, nil, "run") -- 122
+			end -- 121
+			Separator() -- 123
+			return PushStyleColor("Text", Color(0xffff897e), function() -- 124
+				if MenuItem(zh and "删除项目…" or "Delete project…") then -- 125
+					pendingDelete = item -- 126
+					deleteError = false -- 127
+				end -- 125
+			end) -- 124
+		end) -- 118
+	end -- 115
+	local fade = RenderTarget(256, 2) -- 130
+	local draw = DrawNode() -- 131
+	local dark = Color(0xff1a1d20) -- 132
+	draw:drawVertices({ -- 134
+		{ -- 134
+			Vec2(0, 0), -- 134
+			dark -- 134
+		}, -- 134
+		{ -- 134
+			Vec2(256, 0), -- 134
+			transparent -- 134
+		}, -- 134
+		{ -- 134
+			Vec2(0, 2), -- 134
+			dark -- 134
+		}, -- 134
+		{ -- 135
+			Vec2(256, 0), -- 135
+			transparent -- 135
+		}, -- 135
+		{ -- 135
+			Vec2(256, 2), -- 135
+			transparent -- 135
+		}, -- 135
+		{ -- 135
+			Vec2(0, 2), -- 135
+			dark -- 135
+		} -- 135
+	}) -- 133
+	fade:renderWithClear(draw, transparent) -- 137
+	return function(games, tools, server, logo, requestedPage) -- 138
+		page = requestedPage or page -- 139
+		local zh = (App.locale:match("^zh") ~= nil) -- 140
+		if requestedPage == 4 then -- 141
+			settings(server, zh, 0, true) -- 141
+		end -- 141
+		local width, height = App.visualSize.width, App.visualSize.height -- 142
+		local small = width <= 720 -- 143
+		local pad = math.max((small and 16 or width <= 960 and 24 or 48), (width - 1184) / 2) -- 144
+		local span = width - pad * 2 -- 145
+		local labels -- 146
+		if zh then -- 146
+			labels = { -- 146
+				"项目", -- 146
+				"社区", -- 146
+				"工具", -- 146
+				"设置" -- 146
+			} -- 146
+		else -- 146
+			labels = { -- 146
+				"Projects", -- 146
+				"Community", -- 146
+				"Tools", -- 146
+				"Settings" -- 146
+			} -- 146
+		end -- 146
+		SetNextWindowPos(Vec2.zero) -- 147
+		SetNextWindowSize(Vec2(width, height)) -- 148
+		return PushStyleVar("WindowPadding", Vec2.zero, function() -- 149
+			return PushStyleVar("FrameRounding", 7, function() -- 150
+				return PushStyleVar("ChildRounding", 8, function() -- 151
+					return PushStyleVar("FramePadding", Vec2(10, 10), function() -- 152
+						return PushStyleVar("ItemSpacing", Vec2(12, 12), function() -- 153
+							return PushStyleColor("WindowBg", ink, function() -- 154
+								return PushStyleColor("Button", Color(0xff242528), function() -- 155
+									return PushStyleColor("ButtonHovered", Color(0xff343538), function() -- 156
+										return PushStyleColor("FrameBg", Color(0xff242528), function() -- 157
+											return Begin("Dora SSR##Workbench", host.flags, function() -- 158
+												local top = small and 111 or 68 -- 159
+												PushStyleColor("ChildBg", Color(0xff1a1b1d), function() -- 160
+													return BeginChild("header", Vec2(width, top), function() -- 161
+														at(pad + 7, 16) -- 162
+														if logo then -- 163
+															Image(host.icon, Vec2(36, 36)) -- 163
 														end -- 163
-														at(width - pad - 166, 23) -- 176
-														TextColored(Color(0xff74d8a6), "●") -- 177
-														at(width - pad - 150, 12) -- 178
-														PushStyleColor("Button", transparent, function() -- 179
-															if command("browser", "ArrowUpRight", (zh and "浏览器访问" or "Browser access"), 148, 42) then -- 180
-																return OpenPopup("browser-access") -- 181
-															end -- 180
-														end) -- 179
-														return BeginPopup("browser-access", function() -- 182
-															Text(_anon_func_1(server) or "localhost:8866") -- 183
-															TextColored(gold, host.code()) -- 184
-															if Button(zh and "在浏览器打开" or "Open in browser") then -- 185
-																return App:openURL("http://localhost:8866") -- 186
-															end -- 185
-														end) -- 182
-													end) -- 154
-												end) -- 153
-												local y = top + (small and 18 or 35) -- 187
-												if page == 2 then -- 188
-													catalog = catalog or host.community() -- 189
-													catalog:update(pad, top, span, height - top) -- 190
-													return -- 191
-												end -- 188
-												if page == 4 or page == 3 then -- 192
-													local body = math.min(span, page == 4 and 1080 or 960) -- 193
-													at((width - body) / 2, y) -- 194
-													BeginChild((page == 4 and "settings" or "tools"), Vec2(body, height - y), function() -- 195
-														if page == 4 then -- 196
-															settings(server, zh, body) -- 197
-															return -- 198
-														end -- 196
-														heading("tools", (zh and "工具" or "Tools"), 27, body) -- 199
-														at(body - 118, 0) -- 200
-														if command("refresh", "RefreshCw", (zh and "刷新" or "Refresh"), 110) then -- 201
-															host.refresh() -- 202
-														end -- 201
-														at(0, 48) -- 203
-														TextColored(muted, zh and "启动当前连接引擎中的可用工具。" or "Launch tools available in the connected engine.") -- 204
-														local n = width >= 900 and 3 or width >= 600 and 2 or 1 -- 205
-														local cell = math.floor((body - 24 * (n - 1)) / n) -- 206
-														for i, tool in ipairs(tools) do -- 207
-															local x, row = (i - 1) % n * (cell + 24), 102 + math.floor((i - 1) / n) * 100 -- 208
-															at(x, row) -- 209
-															if Button("##tool" .. i, Vec2(cell, 76)) then -- 210
-																host.run(tool) -- 211
-															end -- 210
-															at(x + 22, row + 29) -- 212
-															icon("Wrench", gold) -- 213
-															at(x + 56, row + 28) -- 214
-															Text(host.title(tool)) -- 215
-														end -- 207
-													end) -- 195
-													return -- 216
-												end -- 192
-												refresh(games) -- 217
-												at(pad, y) -- 218
-												local empty = #games == 0 -- 219
-												heading("title", (empty and (zh and "新建项目" or "New project") or (zh and "项目工作台" or "Project Workbench")), 27, span) -- 220
-												local actions = zh and 456 or 572 -- 221
-												if span < actions + 450 then -- 222
-													y = y + 46 -- 223
-												end -- 222
-												at(pad + math.max(0, span - actions - 398), y + 10) -- 224
-												local p = GetCursorScreenPos() -- 225
-												PushClipRect(p, p + Vec2((span < actions + 425 and span or 380), 26), true, function() -- 226
-													TextColored(muted, (zh and "当前工作目录  " or "Current directory  ") .. host.config.writablePath) -- 227
-													if IsItemHovered() then -- 228
-														return SetTooltip(host.config.writablePath) -- 228
-													end -- 228
-												end) -- 226
-												if span < actions + 425 then -- 229
-													y = y + 36 -- 229
-												end -- 229
-												at(pad + math.max(0, span - actions), y) -- 230
-												if command("external", "FolderOpen", (zh and "打开外部项目" or "External project"), (zh and 144 or 190)) then -- 231
-													host.choose(function(result) -- 232
-														if result.code == "INVALID_WORKSPACE" then -- 233
-															notice = zh and "无效的工作目录" or "Invalid workspace" -- 234
-														end -- 233
-													end) -- 232
-												end -- 231
-												SameLine() -- 235
-												if command("workspace", "FolderOpen", (zh and "进入工作目录" or "Open workspace"), (zh and 144 or 202)) then -- 236
-													host.open(host.config.writablePath) -- 237
-												end -- 236
-												if span >= actions then -- 238
-													SameLine() -- 239
-												else -- 241
-													y = y + 52 -- 241
-													at(pad, y) -- 242
-												end -- 238
-												local newProject = command("create", "Plus", (zh and "新建项目" or "New project"), (zh and 144 or 156)) -- 243
-												local cols = small and 1 or width <= 960 and 2 or 3 -- 244
-												local w = math.floor((span + 22) / cols - 22) -- 245
-												if empty then -- 246
-													for i, name in ipairs(types) do -- 247
-														local x, row = pad + (i - 1) % cols * (w + 22), y + 69 + math.floor((i - 1) / cols) * 210 -- 248
-														at(x, row) -- 249
-														if Button("##template" .. i, Vec2(w, 188)) then -- 250
-															language, newProject = i, true -- 251
-														end -- 250
-														at(x + 20, row + 84) -- 252
-														TextColored(gold, name) -- 253
-														at(x + w / 2, row) -- 254
-														ImageTexture(covers[({ -- 255
-															2, -- 255
-															4, -- 255
-															5, -- 255
-															1, -- 255
-															3, -- 255
-															2, -- 255
-															2, -- 255
-															4 -- 255
-														})[i]], Vec2(w / 2, 188)) -- 255
-													end -- 247
-												elseif newProject then -- 256
-													language = 1 -- 257
-												end -- 246
-												if newProject then -- 258
-													projectName.text = "" -- 259
-													prompt.text = "" -- 260
-													useAgent = true -- 261
-													notice = "" -- 262
-													OpenPopup("new-project") -- 263
-												end -- 258
-												SetNextWindowPosCenter() -- 264
-												PushStyleVar("WindowPadding", Vec2(24, 22), function() -- 265
-													return BeginPopupModal("new-project", { -- 265
-														"NoTitleBar", -- 265
-														"AlwaysAutoResize" -- 265
-													}, function() -- 265
-														SeparatorText(zh and "新建项目" or "New project") -- 266
-														local formWidth = math.min(460, span - 110) -- 267
-														SetNextItemWidth(formWidth) -- 268
-														InputText((zh and "项目名称" or "Name"), projectName) -- 269
-														SetNextItemWidth(formWidth) -- 270
-														local _ -- 271
-														_, language = Combo((zh and "项目类型" or "Type"), language, types) -- 271
-														if useAgent then -- 272
-															TextColored(muted, zh and "描述你想做的游戏" or "Describe your game") -- 273
-															InputTextMultiline("##prompt", prompt, Vec2(formWidth, 130)) -- 274
-														end -- 272
-														if primary((useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 145) then -- 275
-															local name = projectName.text:match("^%s*(.-)%s*$") -- 276
-															local root = host.config.writablePath -- 277
-															if name == "" or name:find('[\\/:*?"<>|]') or name == "." or name == ".." then -- 278
-																notice = zh and "请输入有效项目名称" or "Invalid project name" -- 279
-															elseif Content:exist(Path(root, name)) then -- 280
-																notice = zh and "项目已经存在" or "Project already exists" -- 281
-															elseif useAgent and not prompt.text:find("%S") then -- 282
-																notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI" -- 283
-															else -- 285
-																CloseCurrentPopup() -- 285
-																host.open(root, { -- 286
-																	name = name, -- 286
-																	projectType = types[language], -- 286
-																	prompt = useAgent and prompt.text or nil -- 286
-																}) -- 286
-															end -- 278
-														end -- 275
-														SameLine() -- 287
-														if Button((useAgent and (zh and "跳过 AI" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))) then -- 288
-															useAgent = not useAgent -- 289
-															notice = "" -- 290
-														end -- 288
-														SameLine() -- 291
-														if Button(zh and "取消" or "Cancel") then -- 292
-															notice = "" -- 293
-															CloseCurrentPopup() -- 294
-														end -- 292
-														if notice ~= "" then -- 295
-															TextColored(gold, notice) -- 295
-														end -- 295
-														if Button(zh and "从仓库导入" or "Import Git") then -- 296
-															CloseCurrentPopup() -- 297
-															return emit("RepositoryImport", nil) -- 298
-														end -- 296
-													end) -- 265
-												end) -- 265
-												if empty then -- 299
-													return -- 299
-												end -- 299
-												y = y + 69 -- 300
-												if resume then -- 301
-													at(pad, y) -- 302
-													local h = small and 230 or 276 -- 303
-													PushStyleColor("ChildBg", dark, function() -- 304
-														return BeginChild("resume", Vec2(span, h), { }, { -- 305
-															"NoScrollbar", -- 305
-															"NoScrollWithMouse" -- 305
-														}, function() -- 305
-															local x = small and 14 or 38 -- 306
-															local left = span * 0.3 -- 307
-															cover(resume, left, 0, span - left, h) -- 308
-															at(left, 0) -- 309
-															ImageTexture(fade.texture, Vec2(span * 0.5, h)) -- 310
-															at(x, 32) -- 311
-															icon("History", gold) -- 312
-															SameLine() -- 313
-															TextColored(gold, zh and "继续开发" or "Continue Development") -- 314
-															at(x, 65) -- 315
-															heading("resume", resume.name, (small and 28 or 36), span * 0.62) -- 316
-															at(x, 122) -- 317
-															metadata(resume, zh) -- 318
-															at(x, h - 78) -- 319
-															if primary((zh and "打开项目" or "Open project"), (zh and 116 or 144)) then -- 320
-																host.open(resume.root) -- 321
-															end -- 320
-															SameLine() -- 322
-															if command("play", "Play", (zh and "运行游戏" or "Run game"), 122) then -- 323
-																host.open(resume.root, nil, "run") -- 324
-															end -- 323
-															SameLine() -- 325
-															return more(resume, zh) -- 326
-														end) -- 305
-													end) -- 304
-													y = y + (h + 32) -- 327
-												end -- 301
-												at(pad, y) -- 328
-												heading("all", (zh and "所有项目" or "All projects"), 22, span) -- 329
-												if small then -- 330
-													y = y + 44 -- 330
-												end -- 330
-												at(pad + math.max(0, span - 404), y) -- 331
-												SetNextItemWidth(math.min(236, span - 168)) -- 332
-												InputText("##search", query) -- 333
-												if query.text == "" and not IsItemActive() then -- 334
-													at(pad + math.max(0, span - 404) + 12, y + 10) -- 335
-													icon("Search", muted) -- 336
-													SameLine() -- 337
-													TextColored(muted, zh and "搜索项目" or "Search projects") -- 338
-												end -- 334
-												at(pad + span - 156, y) -- 339
-												SetNextItemWidth(156) -- 340
-												do -- 341
-													local changed, index = Combo("##order", order, _anon_func_2(zh)) -- 341
-													if changed then -- 341
-														order = index -- 342
-														host.config.workbenchOrder = order -- 343
-													end -- 341
-												end -- 341
-												y = y + 66 -- 344
-												if #list == 0 then -- 345
-													at(pad, y) -- 346
-													TextColored(muted, zh and "没有匹配的项目" or "No matching projects") -- 347
-													y = y + 56 -- 348
-												end -- 345
-												for i, item in ipairs(list) do -- 349
-													at(pad + ((i - 1) % cols) * (w + 22), y + math.floor((i - 1) / cols) * 270) -- 350
-													local hover = IsMouseHoveringRect(GetCursorScreenPos(), GetCursorScreenPos() + Vec2(w, 248)) -- 351
-													PushStyleColor("ChildBg", (hover and Color(0xff36312a) or panel), function() -- 352
-														return BeginChild(item.root, Vec2(w, 248), { }, { -- 353
-															"NoScrollbar", -- 353
-															"NoScrollWithMouse" -- 353
-														}, function() -- 353
-															cover(item, 0, 0, w, 160) -- 354
-															at(18, 180) -- 355
-															p = GetCursorScreenPos() -- 356
-															PushClipRect(p, p + Vec2(w - 111, 65), true, function() -- 357
-																Text(item.name) -- 358
-																at(18, 210) -- 359
-																return metadata(item, zh) -- 360
-															end) -- 357
-															at(0, 0) -- 361
-															if InvisibleButton("open", Vec2(w, 160)) then -- 362
-																host.open(item.root) -- 363
-															end -- 362
-															at(0, 160) -- 364
-															if InvisibleButton("name", Vec2(w - 96, 88)) then -- 365
-																host.open(item.root) -- 366
-															end -- 365
-															if IsItemHovered() then -- 367
-																SetTooltip(item.name) -- 367
-															end -- 367
-															at(w - 96, 186) -- 368
-															if command("play", "Play", nil, 36, 36) then -- 369
-																host.open(item.root, nil, "run") -- 370
-															end -- 369
-															at(w - 48, 186) -- 371
-															return more(item, zh) -- 372
-														end) -- 353
-													end) -- 352
-												end -- 349
-												at(pad + span - 100, y + math.ceil(#list / cols) * 270) -- 373
-												if Button((zh and "刷新" or "Refresh"), Vec2(100, 36)) then -- 374
-													host.refresh() -- 375
-													lastList = nil -- 376
-												end -- 374
-											end) -- 151
-										end) -- 150
-									end) -- 149
-								end) -- 148
-							end) -- 147
-						end) -- 146
-					end) -- 145
-				end) -- 144
-			end) -- 143
-		end) -- 142
-	end -- 131
+														at(pad + 54, 24) -- 164
+														TextColored(gold, "Dora") -- 165
+														SameLine() -- 166
+														Text("SSR") -- 167
+														local nav = small and pad or pad + (width <= 960 and 170 or 202) -- 168
+														local step = small and span / 4 or (zh and 82 or width <= 960 and 102 or 126) -- 169
+														for i, label in ipairs(labels) do -- 170
+															local x = nav + (i - 1) * step -- 171
+															at(x, small and 66 or 12) -- 172
+															PushStyleColor("Button", transparent, function() -- 173
+																return PushStyleColor("Text", (_anon_func_0(gold, i, muted, page)), function() -- 174
+																	if Button(label, Vec2(step - 4, 42)) then -- 175
+																		notice = "" -- 176
+																		page = i -- 177
+																		return SetScrollY(0) -- 178
+																	end -- 175
+																end) -- 174
+															end) -- 173
+															if i == page then -- 179
+																at(x + step * 0.2, top - 4) -- 180
+																PushStyleColor("ChildBg", gold, function() -- 181
+																	return BeginChild("active", Vec2(step * 0.6, 3), function() -- 182
+																		return nil -- 182
+																	end) -- 182
+																end) -- 181
+															end -- 179
+														end -- 170
+														at(width - pad - 166, 23) -- 183
+														TextColored(Color(0xff74d8a6), "●") -- 184
+														at(width - pad - 150, 12) -- 185
+														PushStyleColor("Button", transparent, function() -- 186
+															if command("browser", "ArrowUpRight", (zh and "浏览器访问" or "Browser access"), 148, 42) then -- 187
+																return OpenPopup("browser-access") -- 188
+															end -- 187
+														end) -- 186
+														return BeginPopup("browser-access", function() -- 189
+															Text(_anon_func_1(server) or "localhost:8866") -- 190
+															TextColored(gold, host.code()) -- 191
+															if Button(zh and "在浏览器打开" or "Open in browser") then -- 192
+																return App:openURL("http://localhost:8866") -- 193
+															end -- 192
+														end) -- 189
+													end) -- 161
+												end) -- 160
+												local y = top + (small and 18 or 35) -- 194
+												if page == 2 then -- 195
+													catalog = catalog or host.community() -- 196
+													catalog:update(pad, top, span, height - top) -- 197
+													return -- 198
+												end -- 195
+												if page == 4 or page == 3 then -- 199
+													local body = math.min(span, page == 4 and 1080 or 960) -- 200
+													at((width - body) / 2, y) -- 201
+													BeginChild((page == 4 and "settings" or "tools"), Vec2(body, height - y), function() -- 202
+														if page == 4 then -- 203
+															settings(server, zh, body) -- 204
+															return -- 205
+														end -- 203
+														heading("tools", (zh and "工具" or "Tools"), 27, body) -- 206
+														at(body - 118, 0) -- 207
+														if command("refresh", "RefreshCw", (zh and "刷新" or "Refresh"), 110) then -- 208
+															host.refresh() -- 209
+														end -- 208
+														at(0, 48) -- 210
+														TextColored(muted, zh and "启动当前连接引擎中的可用工具。" or "Launch tools available in the connected engine.") -- 211
+														local n = width >= 900 and 3 or width >= 600 and 2 or 1 -- 212
+														local cell = math.floor((body - 24 * (n - 1)) / n) -- 213
+														for i, tool in ipairs(tools) do -- 214
+															local x, row = (i - 1) % n * (cell + 24), 102 + math.floor((i - 1) / n) * 100 -- 215
+															at(x, row) -- 216
+															if Button("##tool" .. i, Vec2(cell, 76)) then -- 217
+																host.run(tool) -- 218
+															end -- 217
+															at(x + 22, row + 29) -- 219
+															icon("Wrench", gold) -- 220
+															at(x + 56, row + 28) -- 221
+															Text(host.title(tool)) -- 222
+														end -- 214
+													end) -- 202
+													return -- 223
+												end -- 199
+												if pendingDelete then -- 224
+													OpenPopup("delete-project") -- 225
+													SetNextWindowPosCenter() -- 226
+													PushStyleVar("WindowPadding", Vec2(24, 22), function() -- 227
+														return BeginPopupModal("delete-project", { -- 227
+															"NoTitleBar", -- 227
+															"AlwaysAutoResize" -- 227
+														}, function() -- 227
+															SeparatorText(zh and "删除项目" or "Delete project") -- 228
+															PushTextWrapPos(math.min(480, span - 20), function() -- 229
+																TextWrapped(pendingDelete.name) -- 230
+																TextWrapped(pendingDelete.root) -- 231
+																TextWrapped(zh and "整个项目将移至工作目录的 .trash 文件夹。可从该文件夹移回恢复。" or "The entire project will move to .trash in the workspace. Move it back to restore it.") -- 232
+																if deleteError then -- 233
+																	return TextColored(Color(0xffff897e), zh and "移动失败，请检查项目路径或文件占用。" or "Move failed. Check the path and open files.") -- 234
+																end -- 233
+															end) -- 229
+															if Button((zh and "取消" or "Cancel"), Vec2(104, 38)) then -- 235
+																pendingDelete = nil -- 236
+																CloseCurrentPopup() -- 237
+																return -- 238
+															end -- 235
+															SameLine() -- 239
+															return PushStyleColor("Button", Color(0xffa83438), function() -- 240
+																if Button((zh and "移至回收站" or "Move to trash"), Vec2(152, 38)) then -- 241
+																	if host.trashProject(pendingDelete.root, pendingDelete.game.fileName) then -- 242
+																		pendingDelete = nil -- 243
+																		return CloseCurrentPopup() -- 244
+																	else -- 246
+																		deleteError = true -- 246
+																	end -- 242
+																end -- 241
+															end) -- 240
+														end) -- 227
+													end) -- 227
+												end -- 224
+												refresh(games) -- 247
+												at(pad, y) -- 248
+												local empty = #games == 0 -- 249
+												heading("title", (empty and (zh and "新建项目" or "New project") or (zh and "项目工作台" or "Project Workbench")), 27, span) -- 250
+												local actions = zh and 456 or 572 -- 251
+												if span < actions + 450 then -- 252
+													y = y + 46 -- 253
+												end -- 252
+												at(pad + math.max(0, span - actions - 398), y + 10) -- 254
+												local p = GetCursorScreenPos() -- 255
+												PushClipRect(p, p + Vec2((span < actions + 425 and span or 380), 26), true, function() -- 256
+													TextColored(muted, (zh and "当前工作目录  " or "Current directory  ") .. host.config.writablePath) -- 257
+													if IsItemHovered() then -- 258
+														return SetTooltip(host.config.writablePath) -- 258
+													end -- 258
+												end) -- 256
+												if span < actions + 425 then -- 259
+													y = y + 36 -- 259
+												end -- 259
+												at(pad + math.max(0, span - actions), y) -- 260
+												if command("external", "FolderOpen", (zh and "打开外部项目" or "External project"), (zh and 144 or 190)) then -- 261
+													host.choose(function(result) -- 262
+														if result.code == "INVALID_WORKSPACE" then -- 263
+															notice = zh and "无效的工作目录" or "Invalid workspace" -- 264
+														end -- 263
+													end) -- 262
+												end -- 261
+												SameLine() -- 265
+												if command("workspace", "FolderOpen", (zh and "进入工作目录" or "Open workspace"), (zh and 144 or 202)) then -- 266
+													host.open(host.config.writablePath) -- 267
+												end -- 266
+												if span >= actions then -- 268
+													SameLine() -- 269
+												else -- 271
+													y = y + 52 -- 271
+													at(pad, y) -- 272
+												end -- 268
+												local newProject = command("create", "Plus", (zh and "新建项目" or "New project"), (zh and 144 or 156)) -- 273
+												local cols = small and 1 or width <= 960 and 2 or 3 -- 274
+												local w = math.floor((span + 22) / cols - 22) -- 275
+												if empty then -- 276
+													for i, name in ipairs(types) do -- 277
+														local x, row = pad + (i - 1) % cols * (w + 22), y + 69 + math.floor((i - 1) / cols) * 210 -- 278
+														at(x, row) -- 279
+														if Button("##template" .. i, Vec2(w, 188)) then -- 280
+															language, newProject = i, true -- 281
+														end -- 280
+														at(x + 20, row + 84) -- 282
+														TextColored(gold, name) -- 283
+														at(x + w / 2, row) -- 284
+														ImageTexture(covers[({ -- 285
+															2, -- 285
+															4, -- 285
+															5, -- 285
+															1, -- 285
+															3, -- 285
+															2, -- 285
+															2, -- 285
+															4 -- 285
+														})[i]], Vec2(w / 2, 188)) -- 285
+													end -- 277
+												elseif newProject then -- 286
+													language = 1 -- 287
+												end -- 276
+												if newProject then -- 288
+													projectName.text = "" -- 289
+													prompt.text = "" -- 290
+													useAgent = true -- 291
+													notice = "" -- 292
+													OpenPopup("new-project") -- 293
+												end -- 288
+												SetNextWindowPosCenter() -- 294
+												PushStyleVar("WindowPadding", Vec2(24, 22), function() -- 295
+													return BeginPopupModal("new-project", { -- 295
+														"NoTitleBar", -- 295
+														"AlwaysAutoResize" -- 295
+													}, function() -- 295
+														SeparatorText(zh and "新建项目" or "New project") -- 296
+														local formWidth = math.min(460, span - 110) -- 297
+														SetNextItemWidth(formWidth) -- 298
+														InputText((zh and "项目名称" or "Name"), projectName) -- 299
+														SetNextItemWidth(formWidth) -- 300
+														local _ -- 301
+														_, language = Combo((zh and "项目类型" or "Type"), language, types) -- 301
+														if useAgent then -- 302
+															TextColored(muted, zh and "描述你想做的游戏" or "Describe your game") -- 303
+															InputTextMultiline("##prompt", prompt, Vec2(formWidth, 130)) -- 304
+														end -- 302
+														if primary((useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 145) then -- 305
+															local name = projectName.text:match("^%s*(.-)%s*$") -- 306
+															local root = host.config.writablePath -- 307
+															if name == "" or name:find('[\\/:*?"<>|]') or name == "." or name == ".." then -- 308
+																notice = zh and "请输入有效项目名称" or "Invalid project name" -- 309
+															elseif Content:exist(Path(root, name)) then -- 310
+																notice = zh and "项目已经存在" or "Project already exists" -- 311
+															elseif useAgent and not prompt.text:find("%S") then -- 312
+																notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI" -- 313
+															else -- 315
+																CloseCurrentPopup() -- 315
+																host.open(root, { -- 316
+																	name = name, -- 316
+																	projectType = types[language], -- 316
+																	prompt = useAgent and prompt.text or nil -- 316
+																}) -- 316
+															end -- 308
+														end -- 305
+														SameLine() -- 317
+														if Button((useAgent and (zh and "跳过 AI" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))) then -- 318
+															useAgent = not useAgent -- 319
+															notice = "" -- 320
+														end -- 318
+														SameLine() -- 321
+														if Button(zh and "取消" or "Cancel") then -- 322
+															notice = "" -- 323
+															CloseCurrentPopup() -- 324
+														end -- 322
+														if notice ~= "" then -- 325
+															TextColored(gold, notice) -- 325
+														end -- 325
+														if Button(zh and "从仓库导入" or "Import Git") then -- 326
+															CloseCurrentPopup() -- 327
+															return emit("RepositoryImport", nil) -- 328
+														end -- 326
+													end) -- 295
+												end) -- 295
+												if empty then -- 329
+													return -- 329
+												end -- 329
+												y = y + 69 -- 330
+												if resume then -- 331
+													at(pad, y) -- 332
+													local h = small and 230 or 276 -- 333
+													PushStyleColor("ChildBg", dark, function() -- 334
+														return BeginChild("resume", Vec2(span, h), { }, { -- 335
+															"NoScrollbar", -- 335
+															"NoScrollWithMouse" -- 335
+														}, function() -- 335
+															local x = small and 14 or 38 -- 336
+															local left = span * 0.3 -- 337
+															cover(resume, left, 0, span - left, h) -- 338
+															at(left, 0) -- 339
+															ImageTexture(fade.texture, Vec2(span * 0.5, h)) -- 340
+															at(x, 32) -- 341
+															icon("History", gold) -- 342
+															SameLine() -- 343
+															TextColored(gold, zh and "继续开发" or "Continue Development") -- 344
+															at(x, 65) -- 345
+															heading("resume", resume.name, (small and 28 or 36), span * 0.62) -- 346
+															at(x, 122) -- 347
+															metadata(resume, zh) -- 348
+															at(x, h - 78) -- 349
+															if primary((zh and "打开项目" or "Open project"), (zh and 116 or 144)) then -- 350
+																host.open(resume.root) -- 351
+															end -- 350
+															SameLine() -- 352
+															if command("play", "Play", (zh and "运行游戏" or "Run game"), 122) then -- 353
+																host.open(resume.root, nil, "run") -- 354
+															end -- 353
+															SameLine() -- 355
+															return more(resume, zh) -- 356
+														end) -- 335
+													end) -- 334
+													y = y + (h + 32) -- 357
+												end -- 331
+												at(pad, y) -- 358
+												heading("all", (zh and "所有项目" or "All projects"), 22, span) -- 359
+												if small then -- 360
+													y = y + 44 -- 360
+												end -- 360
+												at(pad + math.max(0, span - 404), y) -- 361
+												SetNextItemWidth(math.min(236, span - 168)) -- 362
+												InputText("##search", query) -- 363
+												if query.text == "" and not IsItemActive() then -- 364
+													at(pad + math.max(0, span - 404) + 12, y + 10) -- 365
+													icon("Search", muted) -- 366
+													SameLine() -- 367
+													TextColored(muted, zh and "搜索项目" or "Search projects") -- 368
+												end -- 364
+												at(pad + span - 156, y) -- 369
+												SetNextItemWidth(156) -- 370
+												do -- 371
+													local changed, index = Combo("##order", order, _anon_func_2(zh)) -- 371
+													if changed then -- 371
+														order = index -- 372
+														host.config.workbenchOrder = order -- 373
+													end -- 371
+												end -- 371
+												y = y + 66 -- 374
+												if #list == 0 then -- 375
+													at(pad, y) -- 376
+													TextColored(muted, zh and "没有匹配的项目" or "No matching projects") -- 377
+													y = y + 56 -- 378
+												end -- 375
+												for i, item in ipairs(list) do -- 379
+													at(pad + ((i - 1) % cols) * (w + 22), y + math.floor((i - 1) / cols) * 270) -- 380
+													local hover = IsMouseHoveringRect(GetCursorScreenPos(), GetCursorScreenPos() + Vec2(w, 248)) -- 381
+													PushStyleColor("ChildBg", (hover and Color(0xff36312a) or panel), function() -- 382
+														return BeginChild(item.root, Vec2(w, 248), { }, { -- 383
+															"NoScrollbar", -- 383
+															"NoScrollWithMouse" -- 383
+														}, function() -- 383
+															cover(item, 0, 0, w, 160) -- 384
+															at(18, 180) -- 385
+															p = GetCursorScreenPos() -- 386
+															PushClipRect(p, p + Vec2(w - 111, 65), true, function() -- 387
+																Text(item.name) -- 388
+																at(18, 210) -- 389
+																return metadata(item, zh) -- 390
+															end) -- 387
+															at(0, 0) -- 391
+															if InvisibleButton("open", Vec2(w, 160)) then -- 392
+																host.open(item.root) -- 393
+															end -- 392
+															at(0, 160) -- 394
+															if InvisibleButton("name", Vec2(w - 96, 88)) then -- 395
+																host.open(item.root) -- 396
+															end -- 395
+															if IsItemHovered() then -- 397
+																SetTooltip(item.name) -- 397
+															end -- 397
+															at(w - 96, 186) -- 398
+															if command("play", "Play", nil, 36, 36) then -- 399
+																host.open(item.root, nil, "run") -- 400
+															end -- 399
+															at(w - 48, 186) -- 401
+															return more(item, zh) -- 402
+														end) -- 383
+													end) -- 382
+												end -- 379
+												at(pad + span - 100, y + math.ceil(#list / cols) * 270) -- 403
+												if Button((zh and "刷新" or "Refresh"), Vec2(100, 36)) then -- 404
+													host.refresh() -- 405
+													lastList = nil -- 406
+												end -- 404
+											end) -- 158
+										end) -- 157
+									end) -- 156
+								end) -- 155
+							end) -- 154
+						end) -- 153
+					end) -- 152
+				end) -- 151
+			end) -- 150
+		end) -- 149
+	end -- 138
 end -- 5

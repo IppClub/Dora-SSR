@@ -110,6 +110,8 @@ return (host) ->
 			name ..= "  ·  " if name ~= ""
 			name ..= (zh and "上次打开 " or "Opened ") .. amount .. unit
 		TextColored muted, name
+	local pendingDelete
+	deleteError = false
 	more = (item, zh) ->
 		if command "more", "Ellipsis", nil, 36, 36
 			OpenPopup "actions"
@@ -118,6 +120,11 @@ return (host) ->
 				host.open item.root
 			if MenuItem zh and "运行游戏" or "Run game"
 				host.open item.root, nil, "run"
+			Separator!
+			PushStyleColor "Text", Color(0xffff897e), ->
+				if MenuItem zh and "删除项目…" or "Delete project…"
+					pendingDelete = item
+					deleteError = false
 
 	-- Match the workbench banner's fade without stretching the project artwork.
 	fade = RenderTarget 256, 2
@@ -214,6 +221,29 @@ return (host) ->
 					at x + 56, row + 28
 					Text host.title tool
 			return
+		if pendingDelete
+			OpenPopup "delete-project"
+			SetNextWindowPosCenter!
+			PushStyleVar "WindowPadding", Vec2(24, 22), -> BeginPopupModal "delete-project", {"NoTitleBar", "AlwaysAutoResize"}, ->
+				SeparatorText zh and "删除项目" or "Delete project"
+				PushTextWrapPos math.min(480, span - 20), ->
+					TextWrapped pendingDelete.name
+					TextWrapped pendingDelete.root
+					TextWrapped zh and "整个项目将移至工作目录的 .trash 文件夹。可从该文件夹移回恢复。" or "The entire project will move to .trash in the workspace. Move it back to restore it."
+					if deleteError
+						TextColored Color(0xffff897e), zh and "移动失败，请检查项目路径或文件占用。" or "Move failed. Check the path and open files."
+				if Button (zh and "取消" or "Cancel"), Vec2 104, 38
+					pendingDelete = nil
+					CloseCurrentPopup!
+					return
+				SameLine!
+				PushStyleColor "Button", Color(0xffa83438), ->
+					if Button (zh and "移至回收站" or "Move to trash"), Vec2 152, 38
+						if host.trashProject pendingDelete.root, pendingDelete.game.fileName
+							pendingDelete = nil
+							CloseCurrentPopup!
+						else
+							deleteError = true
 		refresh games
 		at pad, y
 		empty = #games == 0
