@@ -18,11 +18,19 @@ return (host) ->
 	prompt = Buffer 8192
 	useAgent = true
 	types = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"]
-	primary = (label, width) ->
+	primary = (label, width, arrow = false) ->
+		x, y = GetCursorPosX!, GetCursorPosY!
 		clicked = false
 		PushStyleColor "Button", gold, ->
-			PushStyleColor "Text", ink, ->
-				clicked = Button label, Vec2 width, 40
+			<- PushStyleColor "ButtonHovered", Color 0xffffdc8c
+			<- PushStyleColor "ButtonActive", Color 0xffebb14e
+			<- PushStyleColor "Text", ink
+			clicked = Button (arrow and label .. "   " or label), Vec2 width, 40
+			if arrow
+				SetCursorPos Vec2 x + width - 30, y + 11
+				Image Path(Content.assetPath, "www", "workbench", "ArrowUpRight.png"), Vec2(18, 18), Color(0), ink
+				SetCursorPos Vec2 x, y
+				Dummy Vec2 width, 40
 		clicked
 	art = ["project-3", "template-ts", "project-1", "template-tsx", "project-2"]
 	covers = [Texture2D(Path Content.assetPath, "www", "workbench", name .. ".png") for name in *art]
@@ -69,26 +77,32 @@ return (host) ->
 	placeholder = Path Content.assetPath, "Image", "banner.jpg"
 	-- Cache the larger headings, since ImGui uses a single font size.
 	titles = {}
-	heading = (key, text, size, limit) ->
-		entry = titles[key]
+	heading = (key, text, size, limit, tint) ->
+		cache = type(key) == "table" and key or titles
+		slot = cache == titles and key or "heading"
+		entry = cache[slot]
 		unless entry and entry.text == text and entry.size == size
-			label = Label "sarasa-mono-sc-regular", size
-			unless label
-				Text text
-				return
-			label.text = text
-			w, h = math.ceil(label.width + 4), math.ceil(label.height + 4)
-			label.position = Vec2 w / 2, h / 2
-			target = RenderTarget w, h
-			target\renderWithClear label, transparent
-			entry = {:text, :size, :target, :w, :h}
-			titles[key] = entry
+			entry = {:text, :size}
+			cache[slot] = entry
+			-- Submit offscreen text during the next engine tick, outside ImGui drawing.
+			Director.systemScheduler\schedule ->
+				if label := Label "sarasa-mono-sc-regular", size, true
+					label.outlineColor = Color 0xffffffff
+					label.outlineWidth = 0.07
+					label.text = text
+					entry.w, entry.h = math.ceil(label.width + 4), math.ceil(label.height + 4)
+					label.position = Vec2 entry.w / 2, entry.h / 2
+					entry.target = RenderTarget entry.w, entry.h
+					entry.target\renderWithClear label, transparent
+				true
 		p = GetCursorScreenPos!
+		unless entry.target
+			PushClipRect p, p + Vec2(limit, size + 4), true, -> Text text
+			return
 		PushClipRect p, p + Vec2(limit, entry.h), true, ->
-			ImageTexture entry.target.texture, Vec2 entry.w, entry.h
+			ImageTexture entry.target.texture, Vec2(entry.w, entry.h), transparent, tint or Color(0xffffffff)
 	settings = require("Script.Dev.WorkbenchSettings") host, heading, primary
-	cover = (item, x, y, w, h) ->
-		tex = (item.game.bannerFile ~= placeholder and item.game.bannerTex) or covers[item.cover]
+	artwork = (tex, x, y, w, h) ->
 		return unless tex
 		scale = math.max w / tex.width, h / tex.height
 		tw, th = tex.width * scale, tex.height * scale
@@ -97,6 +111,8 @@ return (host) ->
 		PushClipRect p, p + Vec2(w, h), true, ->
 			at x + (w - tw) / 2, y + (h - th) / 2
 			ImageTexture tex, Vec2 tw, th
+	cover = (item, x, y, w, h) ->
+		artwork (item.game.bannerFile ~= placeholder and item.game.bannerTex) or covers[item.cover], x, y, w, h
 	languages = {ts: "TypeScript", tsx: "TypeScript", lua: "Lua", yue: "YueScript", tl: "Teal"}
 	metadata = (item, zh) ->
 		name = languages[Path\getExt item.game.fileName] or ""
@@ -112,8 +128,8 @@ return (host) ->
 		TextColored muted, name
 	local pendingDelete
 	deleteError = false
-	more = (item, zh) ->
-		if command "more", "Ellipsis", nil, 36, 36
+	more = (item, zh, size = 36) ->
+		if command "more", "Ellipsis", nil, size, size
 			OpenPopup "actions"
 		BeginPopup "actions", ->
 			if MenuItem zh and "打开项目" or "Open project"
@@ -131,17 +147,117 @@ return (host) ->
 	draw = DrawNode!
 	dark = Color 0xff1a1d20
 	draw\drawVertices {
-		{Vec2(0, 0), dark}, {Vec2(256, 0), transparent}, {Vec2(0, 2), dark}
-		{Vec2(256, 0), transparent}, {Vec2(256, 2), transparent}, {Vec2(0, 2), dark}
+		{Vec2(0, 0), dark}, {Vec2(256, 0), transparent}
+		{Vec2(256, 2), transparent}, {Vec2(0, 2), dark}
 	}
 	fade\renderWithClear draw, transparent
+	templateWidths = [106, 51, 58, 50, 96, 44, 87, 87]
+	createDialog = (zh, width, height, opened) ->
+		window = math.min 892, width - 36
+		margin = window < 720 and 16 or 28
+		body = window - 2 * margin
+		short = height < 580
+		SetNextWindowPosCenter "Always", Vec2 0.5, 0.5
+		SetNextWindowSizeConstraints Vec2(window, 0), Vec2(window, height - 20)
+		<- PushStyleVar "WindowPadding", Vec2.zero
+		<- PushStyleVar "WindowRounding", 14
+		<- PushStyleVar "WindowBorderSize", 1
+		<- PushStyleColor "PopupBg", panel
+		<- PushStyleColor "Border", Color 0xff564b40
+		<- PushStyleColor "ModalWindowDimBg", Color 0xb3000000
+		<- BeginPopupModal "new-project", {"NoTitleBar", "AlwaysAutoResize", "NoMove"}
+		header = short and 76 or 108
+		BeginChild "art", Vec2(window, header), {}, {"NoScrollbar", "NoScrollWithMouse"}, ->
+			left = zh and 344 or 392
+			if window - left >= 220
+				step = (window - left) / #covers
+				for i, index in ipairs [5, 2, 3, 4, 1]
+					artwork covers[index], left + (i - 1) * step, 0, step - 5, header
+				at left, 0
+				ImageTexture fade.texture, Vec2 step, header
+			at margin - 6, short and 6 or 32
+			heading "create", (zh and "新建项目" or "New project"), 27, body
+			at margin, header - 30
+			TextColored muted, zh and "描述游戏想法，或跳过 AI 直接创建。" or "Describe your game or skip AI."
+			at window - 50, 12
+			PushStyleColor "Button", Color(0xe51a1b1d), ->
+				if Button "×", Vec2 34, 34
+					notice = ""
+					CloseCurrentPopup!
+				SetTooltip (zh and "取消" or "Cancel") if IsItemHovered!
+		x, y = 0, header + 30
+		PushStyleVar "FrameRounding", 17, ->
+			<- PushStyleVar "FramePadding", Vec2 4, 6
+			<- PushStyleVar "FrameBorderSize", 1
+			for i, label in ipairs types
+				w = templateWidths[i]
+				if x + w > body
+					x, y = 0, y + 42
+				at margin + x, y
+				selected = language == i
+				PushStyleColor "Button", (selected and Color(0xff493724) or panel), ->
+					<- PushStyleColor "Border", (selected and Color(0xffb78130) or Color(0xff404246))
+					<- PushStyleColor "Text", (selected and gold or muted)
+					language = i if Button label, Vec2 w, 34
+				x += w + 7
+		if body - x < 156 or y > header + 30
+			x, y = 0, y + 66
+		at margin + x, y - 3
+		PushStyleVar "FrameBorderSize", 1, ->
+			<- PushStyleColor "FrameBg", ink
+			<- PushStyleColor "Border", Color 0xff86817b
+			SetNextItemWidth body - x
+			SetKeyboardFocusHere! if opened
+			InputText "##project-name", projectName
+		at margin + x + 4, y - 26
+		TextColored muted, zh and "项目名称" or "Project name"
+		y += short and 52 or 60
+		if useAgent
+			at margin, y
+			h = short and 86 or 148
+			PushStyleColor "FrameBg", Color(0xff2b2827), ->
+				<- PushStyleVar "FrameBorderSize", 1
+				InputTextMultiline "##prompt", prompt, Vec2 body, h
+			if prompt.text == "" and not IsItemActive!
+				at margin + 14, y + 10
+				TextColored muted, zh and "描述你想做的游戏，比如玩法、画风和操作方式…" or "Describe your game, art style and controls…"
+			y += h + 14
+		if notice ~= ""
+			at margin, y
+			TextColored gold, notice
+			y += 32
+		at margin, y
+		PushStyleColor "Button", transparent, ->
+			if Button (useAgent and (zh and "跳过 AI 创建" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))
+				useAgent = not useAgent
+				notice = ""
+			SameLine!
+			if Button zh and "从仓库导入" or "Import Git"
+				CloseCurrentPopup!
+				emit "RepositoryImport", nil
+		y += 48 if body < 420
+		at margin + body - 146, y
+		if primary (useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 146
+			name = projectName.text\match "^%s*(.-)%s*$"
+			root = host.config.writablePath
+			if name == "" or name\find('[\\/:*?"<>|]') or name == "." or name == ".."
+				notice = zh and "请输入有效项目名称" or "Invalid project name"
+			elseif Content\exist Path(root, name)
+				notice = zh and "项目已经存在" or "Project already exists"
+			elseif useAgent and not prompt.text\find "%S"
+				notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI"
+			else
+				CloseCurrentPopup!
+				host.open root, {:name, projectType: types[language], prompt: useAgent and prompt.text or nil}
+		at margin, y + 40
+		Dummy Vec2 body, margin
 	(games, tools, server, logo, requestedPage) ->
 		page = requestedPage or page
 		zh = App.locale\match("^zh")?
 		settings server, zh, 0, true if requestedPage == 4
 		width, height = App.visualSize.width, App.visualSize.height
 		small = width <= 720
-		pad = math.max (small and 16 or width <= 960 and 24 or 48), (width - 1184) / 2
+		pad = math.max (small and 28 or width <= 960 and 32 or 48), (width - 1184) / 2
 		span = width - pad * 2
 		labels = if zh then ["项目", "社区", "工具", "设置"] else ["Projects", "Community", "Tools", "Settings"]
 		SetNextWindowPos Vec2.zero
@@ -161,10 +277,10 @@ return (host) ->
 			BeginChild "header", Vec2(width, top), ->
 				at pad + 7, 16
 				Image host.icon, Vec2(36, 36) if logo
-				at pad + 54, 24
-				TextColored gold, "Dora"
-				SameLine!
-				Text "SSR"
+				at pad + 47, 20
+				heading "brand", "Dora", 24, 62, gold
+				at pad + 105, 20
+				heading "brandSSR", "SSR", 24, 48
 				nav = small and pad or pad + (width <= 960 and 170 or 202)
 				step = small and span / 4 or (zh and 82 or width <= 960 and 102 or 126)
 				for i, label in ipairs labels
@@ -177,15 +293,17 @@ return (host) ->
 								page = i
 								SetScrollY 0
 					if i == page
-						at x + step * 0.2, top - 4
+						at x + step * 0.5 - 18, top - 4
 						PushStyleColor "ChildBg", gold, ->
-							BeginChild "active", Vec2(step * 0.6, 3), -> nil
-				at width - pad - 166, 23
+							BeginChild "active", Vec2(34, 3), -> nil
+				at width - pad - (zh and 134 or 166), 23
 				TextColored Color(0xff74d8a6), "●"
-				at width - pad - 150, 12
+				at width - pad - (zh and 118 or 150), 12
 				PushStyleColor "Button", transparent, ->
-					if command "browser", "ArrowUpRight", (zh and "浏览器访问" or "Browser access"), 148, 42
+					if Button (zh and "浏览器访问   " or "Browser access   "), Vec2 (zh and 118 or 150), 42
 						OpenPopup "browser-access"
+				at width - pad - 21, 24
+				icon "ArrowUpRight", muted
 				BeginPopup "browser-access", ->
 					Text server?.url or "localhost:8866"
 					TextColored gold, host.code!
@@ -223,7 +341,7 @@ return (host) ->
 			return
 		if pendingDelete
 			OpenPopup "delete-project"
-			SetNextWindowPosCenter!
+			SetNextWindowPosCenter "Always", Vec2 0.5, 0.5
 			PushStyleVar "WindowPadding", Vec2(24, 22), -> BeginPopupModal "delete-project", {"NoTitleBar", "AlwaysAutoResize"}, ->
 				SeparatorText zh and "删除项目" or "Delete project"
 				PushTextWrapPos math.min(480, span - 20), ->
@@ -245,18 +363,21 @@ return (host) ->
 						else
 							deleteError = true
 		refresh games
-		at pad, y
+		at pad - 8, y + 3
 		empty = #games == 0
-		heading "title", (empty and (zh and "新建项目" or "New project") or (zh and "项目工作台" or "Project Workbench")), 27, span
+		heading "title", (empty and (zh and "新建项目" or "New project") or (zh and "项目工作台" or "Project Workbench")), 30, span
 		actions = zh and 456 or 572
-		if span < actions + 450
-			y += 46
-		at pad + math.max(0, span - actions - 398), y + 10
+		dirWidth = span - actions - (zh and 178 or 282)
+		stack = dirWidth < 330
+		if stack
+			y += 44
+			dirWidth = span
+		at pad + (stack and 0 or span - actions - dirWidth - 12), y + 10
 		p = GetCursorScreenPos!
-		PushClipRect p, p + Vec2((span < actions + 425 and span or 380), 26), true, ->
+		PushClipRect p, p + Vec2(dirWidth, 26), true, ->
 			TextColored muted, (zh and "当前工作目录  " or "Current directory  ") .. host.config.writablePath
 			SetTooltip host.config.writablePath if IsItemHovered!
-		y += 36 if span < actions + 425
+		y += 40 if stack
 		at pad + math.max(0, span - actions), y
 		if command "external", "FolderOpen", (zh and "打开外部项目" or "External project"), (zh and 144 or 190)
 			host.choose (result) ->
@@ -291,41 +412,7 @@ return (host) ->
 			useAgent = true
 			notice = ""
 			OpenPopup "new-project"
-		SetNextWindowPosCenter!
-		PushStyleVar "WindowPadding", Vec2(24, 22), -> BeginPopupModal "new-project", {"NoTitleBar", "AlwaysAutoResize"}, ->
-			SeparatorText zh and "新建项目" or "New project"
-			formWidth = math.min 460, span - 110
-			SetNextItemWidth formWidth
-			InputText (zh and "项目名称" or "Name"), projectName
-			SetNextItemWidth formWidth
-			_, language = Combo (zh and "项目类型" or "Type"), language, types
-			if useAgent
-				TextColored muted, zh and "描述你想做的游戏" or "Describe your game"
-				InputTextMultiline "##prompt", prompt, Vec2 formWidth, 130
-			if primary (useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 145
-				name = projectName.text\match "^%s*(.-)%s*$"
-				root = host.config.writablePath
-				if name == "" or name\find('[\\/:*?"<>|]') or name == "." or name == ".."
-					notice = zh and "请输入有效项目名称" or "Invalid project name"
-				elseif Content\exist Path(root, name)
-					notice = zh and "项目已经存在" or "Project already exists"
-				elseif useAgent and not prompt.text\find "%S"
-					notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI"
-				else
-					CloseCurrentPopup!
-					host.open root, {:name, projectType: types[language], prompt: useAgent and prompt.text or nil}
-			SameLine!
-			if Button (useAgent and (zh and "跳过 AI" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))
-				useAgent = not useAgent
-				notice = ""
-			SameLine!
-			if Button zh and "取消" or "Cancel"
-				notice = ""
-				CloseCurrentPopup!
-			TextColored gold, notice if notice ~= ""
-			if Button zh and "从仓库导入" or "Import Git"
-				CloseCurrentPopup!
-				emit "RepositoryImport", nil
+		createDialog zh, width, height, newProject
 		return if empty
 		y += 69
 		if resume
@@ -342,23 +429,25 @@ return (host) ->
 					icon "History", gold
 					SameLine!
 					TextColored gold, zh and "继续开发" or "Continue Development"
-					at x, 65
-					heading "resume", resume.name, (small and 28 or 36), span * 0.62
+					at x - 10, 66
+					heading "resume", resume.name, (small and 30 or 40), span * 0.62
 					at x, 122
 					metadata resume, zh
-					at x, h - 78
-					if primary (zh and "打开项目" or "Open project"), (zh and 116 or 144)
+					at x, h - (small and 64 or 97)
+					if primary (zh and "打开项目" or "Open project"), (zh and 126 or 154), true
 						host.open resume.root
 					SameLine!
-					if command "play", "Play", (zh and "运行游戏" or "Run game"), 122
+					if command "play", "Play", (span >= 400 and (zh and "运行游戏" or "Run game") or nil), (span >= 400 and 122 or 40)
 						host.open resume.root, nil, "run"
 					SameLine!
-					more resume, zh
+					more resume, zh, 40
 			y += h + 32
-		at pad, y
-		heading "all", (zh and "所有项目" or "All projects"), 22, span
+		at pad - 7, y + 6
+		heading "all", (zh and "所有项目" or "All projects"), 25, span
 		y += 44 if small
 		at pad + math.max(0, span - 404), y
+		<- PushStyleColor "Border", Color 0xff424448
+		<- PushStyleVar "FrameBorderSize", 1
 		SetNextItemWidth math.min(236, span - 168)
 		InputText "##search", query
 		if query.text == "" and not IsItemActive!
@@ -379,13 +468,16 @@ return (host) ->
 		for i, item in ipairs list
 			at pad + ((i - 1) % cols) * (w + 22), y + math.floor((i - 1) / cols) * 270
 			hover = IsMouseHoveringRect GetCursorScreenPos!, GetCursorScreenPos! + Vec2(w, 248)
-			PushStyleColor "ChildBg", (hover and Color(0xff36312a) or panel), ->
-				BeginChild item.root, Vec2(w, 248), {}, {"NoScrollbar", "NoScrollWithMouse"}, ->
+			PushStyleColor "ChildBg", panel, ->
+				<- PushStyleVar "FrameBorderSize", 0
+				<- PushStyleColor "Border", (hover and gold or panel)
+				<- PushStyleVar "ChildBorderSize", 1
+				BeginChild item.root, Vec2(w, 248), {"Borders"}, {"NoScrollbar", "NoScrollWithMouse"}, ->
 					cover item, 0, 0, w, 160
-					at 18, 180
+					at 11, 177
 					p = GetCursorScreenPos!
-					PushClipRect p, p + Vec2(w - 111, 65), true, ->
-						Text item.name
+					PushClipRect p, p + Vec2(w - 104, 65), true, ->
+						heading item, item.name, 21, w - 111
 						at 18, 210
 						metadata item, zh
 					at 0, 0
@@ -395,7 +487,7 @@ return (host) ->
 					if InvisibleButton "name", Vec2 w - 96, 88
 						host.open item.root
 					SetTooltip item.name if IsItemHovered!
-					at w - 96, 186
+					at w - 84, 186
 					if command "play", "Play", nil, 36, 36
 						host.open item.root, nil, "run"
 					at w - 48, 186
