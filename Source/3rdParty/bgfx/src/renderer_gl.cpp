@@ -3601,6 +3601,11 @@ namespace bgfx { namespace gl
 			bx::memSet(data, 0, size);
 			m_uniforms[_handle.idx] = data;
 			m_uniformReg.add(_handle, _name);
+#if BX_PLATFORM_EMSCRIPTEN
+			m_uniformTypes[_handle.idx] = _type;
+			m_uniformCounts[_handle.idx] = _num;
+			++m_uniformRevision;
+#endif
 		}
 
 		void destroyUniform(UniformHandle _handle) override
@@ -3608,6 +3613,9 @@ namespace bgfx { namespace gl
 			bx::free(g_allocator, m_uniforms[_handle.idx]);
 			m_uniforms[_handle.idx] = NULL;
 			m_uniformReg.remove(_handle);
+#if BX_PLATFORM_EMSCRIPTEN
+			++m_uniformRevision;
+#endif
 		}
 
 		void requestScreenShot(FrameBufferHandle _handle, const char* _filePath) override
@@ -4494,8 +4502,30 @@ namespace bgfx { namespace gl
 			}
 		}
 
-		void commit(UniformBuffer& _uniformBuffer)
+		void commit(ProgramGL& _program)
 		{
+			UniformBuffer& _uniformBuffer = *_program.m_constantBuffer;
+#if BX_PLATFORM_EMSCRIPTEN
+			// A pass can set its first value after the GL program is linked.
+			// Rebuild only on handle creation, resize or release, never per frame.
+			if (_program.m_uniformRevision != m_uniformRevision)
+			{
+				_program.m_uniformRevision = m_uniformRevision;
+				_uniformBuffer.reset();
+				for (const auto& uniform : _program.m_activeUniforms)
+				{
+					const UniformRegInfo* info = m_uniformReg.find(uniform.m_name.c_str() );
+					if (NULL == info || uniform.m_type != m_uniformTypes[info->m_handle.idx])
+					{
+						continue;
+					}
+					const uint16_t count = bx::min(uniform.m_count, m_uniformCounts[info->m_handle.idx]);
+					_uniformBuffer.writeUniformHandle(uint8_t(uniform.m_type), 0, info->m_handle, count);
+					_uniformBuffer.write(uniform.m_location);
+				}
+				_uniformBuffer.finish();
+			}
+#endif
 			_uniformBuffer.reset();
 
 			for (;;)
@@ -4741,7 +4771,7 @@ namespace bgfx { namespace gl
 
 				updateUniform(m_clearQuadColor.idx, mrtClearColor[0], numMrt * sizeof(float) * 4);
 
-				commit(*program.m_constantBuffer);
+				commit(program);
 
 				GL_CHECK(glDrawArrays(GL_TRIANGLE_STRIP
 					, 0
@@ -4852,6 +4882,11 @@ namespace bgfx { namespace gl
 		VertexLayout m_vertexLayouts[BGFX_CONFIG_MAX_VERTEX_LAYOUTS];
 		FrameBufferGL m_frameBuffers[BGFX_CONFIG_MAX_FRAME_BUFFERS];
 		UniformRegistry m_uniformReg;
+#if BX_PLATFORM_EMSCRIPTEN
+		uint32_t m_uniformRevision = 1;
+		UniformType::Enum m_uniformTypes[BGFX_CONFIG_MAX_UNIFORMS];
+		uint16_t m_uniformCounts[BGFX_CONFIG_MAX_UNIFORMS];
+#endif
 		void* m_uniforms[BGFX_CONFIG_MAX_UNIFORMS];
 
 		TimerQueryGL m_gpuTimer;
@@ -5192,6 +5227,10 @@ namespace bgfx { namespace gl
 
 	void ProgramGL::destroy()
 	{
+#if BX_PLATFORM_EMSCRIPTEN
+		m_activeUniforms.clear();
+		m_uniformRevision = 0;
+#endif
 		if (NULL != m_constantBuffer)
 		{
 			UniformBuffer::destroy(m_constantBuffer);
@@ -5407,6 +5446,16 @@ namespace bgfx { namespace gl
 			}
 			else
 			{
+#if BX_PLATFORM_EMSCRIPTEN
+				if (loc >= 0 && num <= int32_t(kConstantOpcodeNumMask >> kConstantOpcodeNumShift) )
+				{
+					const UniformType::Enum type = convertGlType(gltype);
+					if (UniformType::End != type)
+					{
+						m_activeUniforms.push_back({name, loc, type, uint16_t(num)});
+					}
+				}
+#else
 				const UniformRegInfo* info = s_renderGL->m_uniformReg.find(name);
 				BX_WARN(NULL != info, "User defined uniform '%s' is not found, it won't be set.", name);
 
@@ -5422,6 +5471,7 @@ namespace bgfx { namespace gl
 					m_constantBuffer->write(loc);
 					BX_TRACE("store %s %d", name, info->m_handle);
 				}
+#endif
 			}
 
 			BX_TRACE("\tuniform %s %s%s is at location %d, size %d, offset %d"
@@ -5435,6 +5485,13 @@ namespace bgfx { namespace gl
 			BX_UNUSED(offset);
 		}
 
+#if BX_PLATFORM_EMSCRIPTEN
+		if (!m_activeUniforms.empty() )
+		{
+			constexpr uint32_t bindingSize = 2 * sizeof(uint32_t) + sizeof(UniformHandle);
+			m_constantBuffer = UniformBuffer::create(uint32_t(m_activeUniforms.size() ) * bindingSize + 8);
+		}
+#endif
 		if (NULL != m_constantBuffer)
 		{
 			m_constantBuffer->finish();
@@ -7895,7 +7952,7 @@ namespace bgfx { namespace gl
 							if (constantsChanged
 							&&  NULL != program.m_constantBuffer)
 							{
-								commit(*program.m_constantBuffer);
+								commit(program);
 							}
 
 							viewState.setPredefined<1>(this, view, program, _render, compute);
@@ -8395,7 +8452,7 @@ namespace bgfx { namespace gl
 					if (constantsChanged
 					&&  NULL != program.m_constantBuffer)
 					{
-						commit(*program.m_constantBuffer);
+						commit(program);
 					}
 
 					viewState.setPredefined<1>(this, view, program, _render, draw);

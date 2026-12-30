@@ -27,7 +27,12 @@ Pass::Uniform::Uniform(bgfx::UniformHandle handle, Own<Value>&& value)
 	: _handle(handle)
 	, _value(std::move(value))
 	, _slot(0)
-	, _samplerFlags(UINT32_MAX) { }
+	, _samplerFlags(UINT32_MAX)
+	, _capacity(1) {
+	bgfx::UniformInfo info{};
+	bgfx::getUniformInfo(_handle, info);
+	_capacity = info.num;
+}
 
 bgfx::UniformHandle Pass::Uniform::getHandle() const noexcept {
 	return _handle;
@@ -53,14 +58,27 @@ uint32_t Pass::Uniform::getSamplerFlags() const noexcept {
 	return _samplerFlags;
 }
 
-void Pass::Uniform::setVec4Array(std::span<const Vec4> values) {
-	_vec4Array.assign(values.begin(), values.end());
+template <class T>
+void Pass::Uniform::assign(const T& value) {
+	// A Vec4 handle can be written as either a scalar or a four-component
+	// value. Value::set cannot change the underlying variant.
+	_vec4Array.clear();
 	_matrixArray.clear();
+	if (_value && _value->asVal<T>()) {
+		_value->set(value);
+	} else {
+		_value = Value::alloc(value);
+	}
 }
 
-void Pass::Uniform::setMatrixArray(std::span<const Matrix> values) {
+void Pass::Uniform::assign(std::span<const Vec4> values) {
+	assign(values.front());
+	_vec4Array.assign(values.begin(), values.end());
+}
+
+void Pass::Uniform::assign(std::span<const Matrix> values) {
+	assign(values.front());
 	_matrixArray.assign(values.begin(), values.end());
-	_vec4Array.clear();
 }
 
 void Pass::Uniform::apply() {
@@ -122,15 +140,36 @@ bool Pass::isGrabPass() const noexcept {
 	return _grabPass;
 }
 
-void Pass::set(String name, float var) {
+template <class T>
+void Pass::setNumeric(String name, const T& value, uint16_t count) {
+	constexpr bool matrix = std::is_same_v<T, Matrix> || std::is_same_v<T, std::span<const Matrix>>;
+	constexpr auto type = matrix ? bgfx::UniformType::Mat4 : bgfx::UniformType::Vec4;
 	std::string uname(name);
 	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end() && !it->second->getValue()->as<Texture2D>()) {
-		it->second->getValue()->set(var);
-	} else {
-		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Vec4);
-		_uniforms[uname] = Uniform::create(handle, Value::alloc(var));
+	if (it != _uniforms.end()) {
+		auto current = it->second->getValue();
+		if (current->as<Texture2D>() || current->asVal<Matrix>().has_value() != matrix) {
+			Issue("uniform type mismatch for {}", uname);
+			return;
+		}
+		if (it->second->capacity() >= count) {
+			it->second->assign(value);
+			return;
+		}
 	}
+	// Acquire the larger allocation before releasing the original reference.
+	auto handle = bgfx::createUniform(uname.c_str(), type, count);
+	if (!bgfx::isValid(handle)) {
+		Issue("failed to create uniform {}", uname);
+		return;
+	}
+	auto uniform = Uniform::create(handle, Own<Value>{});
+	uniform->assign(value);
+	_uniforms[uname] = uniform;
+}
+
+void Pass::set(String name, float var) {
+	setNumeric(name, var, 1);
 }
 
 void Pass::set(String name, float var1, float var2, float var3, float var4) {
@@ -138,30 +177,18 @@ void Pass::set(String name, float var1, float var2, float var3, float var4) {
 }
 
 void Pass::set(String name, const Vec4& var) {
-	std::string uname(name);
-	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end() && !it->second->getValue()->as<Texture2D>()) {
-		it->second->getValue()->set(var);
-	} else {
-		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Vec4);
-		_uniforms[uname] = Uniform::create(handle, Value::alloc(var));
-	}
+	setNumeric(name, var, 1);
 }
 
+// bgfx UniformBuffer packs the element count into ten bits.
+static constexpr size_t maxUniformElements = (1u << 10) - 1;
+
 void Pass::set(String name, std::span<const Vec4> values) {
-	AssertUnless(!values.empty() && values.size() <= std::numeric_limits<uint16_t>::max(),
-		"uniform Vec4 array count is out of range");
-	std::string uname(name);
-	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end()) {
-		it->second->setVec4Array(values);
-	} else {
-		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Vec4,
-			static_cast<uint16_t>(values.size()));
-		auto uniform = Uniform::create(handle, Value::alloc(Vec4{}));
-		uniform->setVec4Array(values);
-		_uniforms[uname] = uniform;
+	if (values.empty() || values.size() > maxUniformElements) {
+		Issue("uniform Vec4 array count is out of range");
+		return;
 	}
+	setNumeric(name, values, static_cast<uint16_t>(values.size()));
 }
 
 void Pass::set(String name, Color var) {
@@ -169,30 +196,15 @@ void Pass::set(String name, Color var) {
 }
 
 void Pass::set(String name, const Matrix& var) {
-	std::string uname(name.toString());
-	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end() && !it->second->getValue()->as<Texture2D>()) {
-		it->second->getValue()->set(var);
-	} else {
-		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Mat4);
-		_uniforms[uname] = Uniform::create(handle, Value::alloc(var));
-	}
+	setNumeric(name, var, 1);
 }
 
 void Pass::set(String name, std::span<const Matrix> values) {
-	AssertUnless(!values.empty() && values.size() <= std::numeric_limits<uint16_t>::max(),
-		"uniform Matrix array count is out of range");
-	std::string uname(name);
-	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end()) {
-		it->second->setMatrixArray(values);
-	} else {
-		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Mat4,
-			static_cast<uint16_t>(values.size()));
-		auto uniform = Uniform::create(handle, Value::alloc(Matrix{}));
-		uniform->setMatrixArray(values);
-		_uniforms[uname] = uniform;
+	if (values.empty() || values.size() > maxUniformElements) {
+		Issue("uniform Matrix array count is out of range");
+		return;
 	}
+	setNumeric(name, values, static_cast<uint16_t>(values.size()));
 }
 
 void Pass::set(String name, Texture2D* texture, uint8_t slot) {
@@ -202,12 +214,20 @@ void Pass::set(String name, Texture2D* texture, uint8_t slot) {
 void Pass::set(String name, Texture2D* texture, uint8_t slot, uint32_t flags) {
 	std::string uname(name);
 	auto it = _uniforms.find(uname);
-	if (it != _uniforms.end() && it->second->getValue()->as<Texture2D>()) {
+	if (it != _uniforms.end()) {
+		if (!it->second->getValue()->as<Texture2D>()) {
+			Issue("uniform type mismatch for {}", uname);
+			return;
+		}
 		it->second->getValue()->set(texture);
 		it->second->setSlot(slot);
 		it->second->setSamplerFlags(flags);
 	} else {
 		bgfx::UniformHandle handle = bgfx::createUniform(uname.c_str(), bgfx::UniformType::Sampler);
+		if (!bgfx::isValid(handle)) {
+			Issue("failed to create sampler {}", uname);
+			return;
+		}
 		auto uniform = Uniform::create(handle, Value::alloc(texture));
 		uniform->setSlot(slot);
 		uniform->setSamplerFlags(flags);
