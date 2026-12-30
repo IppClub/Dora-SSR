@@ -91,6 +91,7 @@ config = Config(
 	"webIDETourCompleted"
 	"webIDELeftTab"
 	"webIDERecentProjects"
+	"workbenchOrder"
 	"showPreview"
 	"mobileFeed"
 	"mobileFeedCurrentCard"
@@ -1154,8 +1155,83 @@ extraOperations = (->
 		AlwaysAutoResize
 		NoSavedSettings
 	)
-	->
+	workspace = (zh) ->
+		do
+			:themeColor = App
+			:writablePath = config
+			SeparatorText zh and "工作目录" or "Workspace"
+			PushTextWrapPos 400, ->
+				TextColored themeColor, writablePath
+			goto skipSetting unless isDesktop
+			if Button zh and "复制路径" or "Copy Path"
+				App\setClipboardText writablePath
+				workspaceState.copyPathFeedbackUntil = App.runningTime + 2
+			SameLine!
+			if Button zh and "打开文件夹" or "Open Folder"
+				if Content\exist(writablePath) and Content\isdir(writablePath)
+					workspaceState.missingWorkspace = nil
+					if App.platform == "Windows"
+						App\openURL writablePath
+					else
+						encodedPath = writablePath\gsub "[^A-Za-z0-9/._~-]", (char) -> string.format "%%%02X", char\byte!
+						App\openURL "file://" .. encodedPath
+				else
+					workspaceState.missingWorkspace = writablePath
+			if App.runningTime < workspaceState.copyPathFeedbackUntil
+				Text zh and "已请求复制路径" or "Path copy requested"
+			workspaceState.missingWorkspace = nil if workspaceState.missingWorkspace ~= writablePath
+			if workspaceState.missingWorkspace
+				TextWrapped zh and "工作目录不存在或不是文件夹" or "The workspace does not exist or is not a folder"
+			popupName = "#{zh and '工作目录错误' or 'Invalid Workspace Path'}##failedSetFolder"
+			if Button zh and "改变目录" or "Set Folder"
+				chooseWorkspace (result) ->
+					workspaceState.failedSetFolder = true if result.code == "INVALID_WORKSPACE"
+			if workspaceState.failedSetFolder
+				workspaceState.failedSetFolder = false
+				OpenPopup popupName
+			SetNextWindowPosCenter $SetCond(Always), Vec2 0.5, 0.5
+			BeginPopupModal popupName, statusFlags, ->
+				TextWrapped zh and "工作目录不能包含引擎内置资源目录" or "Built-in assets path should not be under the workspace path"
+				if Button "#{zh and '确认' or 'Confirm'}##closeErrorPopup", Vec2 240, 30
+					CloseCurrentPopup!
+			SameLine!
+			if Button zh and "使用默认" or "Use Default"
+				setWorkspace Content.appPath
+			Separator!
+			::skipSetting::
+	licenses = (zh) ->
+		if isOSSLicenseExist
+			if Button zh and '开源协议' or 'OSS Licenses'
+				unless ossLicenses
+					if licenseText := Content\load "LICENSES"
+						from "Utils" import GSplit
+						ossLicenses = []
+						licenseText = licenseText\gsub "\r\n", "\n"
+						for license in GSplit licenseText, "\n--------\n", true
+							if name, text := license\match "[%s\n]*([^\n]*)[\n]*(.*)"
+								ossLicenses[] = [name, text]
+				OpenPopup ossLicensePopup if ossLicenses
+			visualSize: {:width, :height}, :themeColor = App
+			SetNextWindowPosCenter $SetCond(Appearing), Vec2 0.5, 0.5
+			SetNextWindowSize Vec2(math.min(width * 0.8, 750), height * 0.8), $SetCond Appearing
+			PushStyleVar "WindowPadding", Vec2(20, 10), -> BeginPopupModal(
+				ossLicensePopup
+				true -- let the native title-bar close button dismiss the popup
+				["NoSavedSettings",]
+				->
+					for [firstLine, text] in *ossLicenses
+						-- ignore separators without a "name: license" header
+						if name, license := firstLine\match "(.+): (.+)"
+							TextColored themeColor, name
+							SameLine!
+							TreeNode "#{license}###{name}", -> TextWrapped text
+
+			)
+	(section) ->
 		zh = useChinese
+		return workspace zh if section == "workspace"
+		return licenses zh if section == "about"
+		return renderAgentStorage zh if section == "storage"
 		if isDesktop
 			if windowsRenderer
 				_, active, actual = windowsRenderer!
@@ -1215,77 +1291,9 @@ When enabled, regular key and text input events are suppressed; mapped keys are 
 			if changed, webIDEEnabled := Checkbox zh and "内嵌 Web IDE" or "Embedded Web IDE", App.webIDEEnabled
 				config.webIDEEnabled = webIDEEnabled
 				App.webIDEEnabled = webIDEEnabled
-		do
-			:themeColor = App
-			:writablePath = config
-			SeparatorText zh and "工作目录" or "Workspace"
-			PushTextWrapPos 400, ->
-				TextColored themeColor, writablePath
-			goto skipSetting unless isDesktop
-			if Button zh and "复制路径" or "Copy Path"
-				App\setClipboardText writablePath
-				workspaceState.copyPathFeedbackUntil = App.runningTime + 2
-			SameLine!
-			if Button zh and "打开文件夹" or "Open Folder"
-				if Content\exist(writablePath) and Content\isdir(writablePath)
-					workspaceState.missingWorkspace = nil
-					if App.platform == "Windows"
-						App\openURL writablePath
-					else
-						encodedPath = writablePath\gsub "[^A-Za-z0-9/._~-]", (char) -> string.format "%%%02X", char\byte!
-						App\openURL "file://" .. encodedPath
-				else
-					workspaceState.missingWorkspace = writablePath
-			if App.runningTime < workspaceState.copyPathFeedbackUntil
-				Text zh and "已请求复制路径" or "Path copy requested"
-			workspaceState.missingWorkspace = nil if workspaceState.missingWorkspace ~= writablePath
-			if workspaceState.missingWorkspace
-				TextWrapped zh and "工作目录不存在或不是文件夹" or "The workspace does not exist or is not a folder"
-			popupName = "#{zh and '工作目录错误' or 'Invalid Workspace Path'}##failedSetFolder"
-			if Button zh and "改变目录" or "Set Folder"
-				chooseWorkspace (result) ->
-					workspaceState.failedSetFolder = true if result.code == "INVALID_WORKSPACE"
-			if workspaceState.failedSetFolder
-				workspaceState.failedSetFolder = false
-				OpenPopup popupName
-			SetNextWindowPosCenter $SetCond(Always), Vec2 0.5, 0.5
-			BeginPopupModal popupName, statusFlags, ->
-				TextWrapped zh and "工作目录不能包含引擎内置资源目录" or "Built-in assets path should not be under the workspace path"
-				if Button "#{zh and '确认' or 'Confirm'}##closeErrorPopup", Vec2 240, 30
-					CloseCurrentPopup!
-			SameLine!
-			if Button zh and "使用默认" or "Use Default"
-				setWorkspace Content.appPath
-			Separator!
-			::skipSetting::
+		workspace zh
 		renderAgentStorage zh
-		if isOSSLicenseExist
-			if Button zh and '开源协议' or 'OSS Licenses'
-				unless ossLicenses
-					if licenseText := Content\load "LICENSES"
-						from "Utils" import GSplit
-						ossLicenses = []
-						licenseText = licenseText\gsub "\r\n", "\n"
-						for license in GSplit licenseText, "\n--------\n", true
-							if name, text := license\match "[%s\n]*([^\n]*)[\n]*(.*)"
-								ossLicenses[] = [name, text]
-				OpenPopup ossLicensePopup if ossLicenses
-			visualSize: {:width, :height}, :themeColor = App
-			SetNextWindowPosCenter $SetCond(Appearing), Vec2 0.5, 0.5
-			SetNextWindowSize Vec2(math.min(width * 0.8, 750), height * 0.8), $SetCond Appearing
-			PushStyleVar "WindowPadding", Vec2(20, 10), -> BeginPopupModal(
-				ossLicensePopup
-				true -- let the native title-bar close button dismiss the popup
-				["NoSavedSettings",]
-				->
-					for [firstLine, text] in *ossLicenses
-						-- ignore separators without a "name: license" header
-						if name, license := firstLine\match "(.+): (.+)"
-							TextColored themeColor, name
-							SameLine!
-							TreeNode "#{license}###{name}", -> TextWrapped text
-
-			)
+		licenses zh
 		return unless App.debugging
 		<- TreeNode zh and "开发操作" or "Development"
 		OpenPopup "build" if Button zh and "脚本编译测试" or "Script Build Test"
@@ -1404,17 +1412,21 @@ shutdownEngine = ->
 
 -- Keyboard-focus and footer initialization state belong to this UI instance.
 allEntries.nativeHome = App.platform in ["Windows", "macOS"]
-export showWorkbench = (tools) ->
-	allEntries.homePage = tools and 3 or 1
+export isWorkbenchTool = -> currentEntry and currentEntry.fromWorkbench == true
+allEntries.starting = allEntries.nativeHome and App.webIDEEnabled
+export isStarting = -> allEntries.starting
+export showWorkbench = (page) ->
+	allEntries.starting = false
+	allEntries.homePage = page == "agent" and 4 or 1
 	emit "AppWebView", "/ide/hide", true
 
 export takeWorkbenchProject = ->
-	root = allEntries.editorRoot
-	allEntries.editorRoot = nil
-	root
+	request = allEntries.editorRequest
+	allEntries.editorRequest = nil
+	request or {}
 
-allEntries.openEditor = (root) ->
-	allEntries.editorRoot = root
+allEntries.openEditor = (root, create, intent) ->
+	allEntries.editorRequest = {:root, :create, :intent}
 	emit "AppWebView", "/ide/show", true
 	emit "AppWS", "Send", json.encode name: "WorkbenchProject"
 if allEntries.nativeHome
@@ -1426,10 +1438,9 @@ if allEntries.nativeHome
 		refresh: updateEntries
 		choose: chooseWorkspace
 		open: allEntries.openEditor
-		run: enterDemoEntry
-		community: ->
-			allClear!
-			enterDemoEntry entryName: "ResourceDownloader", fileName: Path Content.assetPath, "Script", "Tools", "ResourceDownloader"
+		run: (tool) -> enterDemoEntry { ...tool, fromWorkbench: true }
+		community: -> oldRequire("Script.Tools.ResourceDownloader.View").createCatalog (root, run) ->
+			allEntries.openEditor root, nil, (run and "communityRun" or "communityOpen")
 	}
 
 footerWindow = do
@@ -1460,20 +1471,19 @@ footerWindow = do
 		if currentEntry and currentEntry.returnToEditor
 			{:width, :height} = App.visualSize
 			returnPos = Vec2 math.max(0, math.min(returnPos.x, width - returnSize.x)), math.max(0, math.min(returnPos.y, height - returnSize.y))
-			<- PushStyleVar "WindowPadding", Vec2.zero
-			SetNextWindowBgAlpha 0
-			SetNextWindowPos returnPos, $SetCond Always
-			SetNextWindowSize returnSize, $SetCond Always
-			Begin "##ReturnToEditor", windowFlags, ->
-				clicked = Button zh and "返回编辑器" or "Back to editor", returnSize
-				if ImGui.IsItemActive! and ImGui.IsMouseDragging 0
-					dragStart or= returnPos
-					returnPos = dragStart + ImGui.GetMouseDragDelta 0
-				elseif dragStart
-					dragStart = nil
-				elseif clicked
-					emit "AppWebView", "/ide/show", true if App.webIDEEnabled
-			return
+			return PushStyleVar "WindowPadding", Vec2.zero, ->
+				SetNextWindowBgAlpha 0
+				SetNextWindowPos returnPos, $SetCond Always
+				SetNextWindowSize returnSize, $SetCond Always
+				Begin "##ReturnToEditor", windowFlags, ->
+					clicked = Button zh and "返回编辑器" or "Back to editor", returnSize
+					if ImGui.IsItemActive! and ImGui.IsMouseDragging 0
+						dragStart or= returnPos
+						returnPos = dragStart + ImGui.GetMouseDragDelta 0
+					elseif dragStart
+						dragStart = nil
+					elseif clicked
+						emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 		if isInEntry and allEntries.nativeHome and App.webIDEEnabled
 			return
 		if HttpServer.wsConnectionCount > 0 and not allEntries.nativeHome
@@ -1757,7 +1767,9 @@ entryWindow = do
 				urlClicked = nil
 		return unless isInEntry
 		if allEntries.nativeHome and App.webIDEEnabled
-			return if oldRequire("Dev.ImportIDE").getNativeState! == "visible"
+			state = oldRequire("Dev.ImportIDE").getNativeState!
+			allEntries.starting = false if state == "failed" or state == "hidden"
+			return if state == "visible" or allEntries.starting
 			allEntries.workbench gamesInDev, doraTools, webStatus, iconTex, allEntries.homePage
 			allEntries.homePage = nil
 			return
@@ -1990,6 +2002,10 @@ unless App.platform == "Emscripten"
 	moduleCache = []
 	webStatus = oldRequire "Script.Dev.WebServer"
 	moduleCache = sceneModuleCache
+	if allEntries.starting
+		thread ->
+			wait -> webStatus.url ~= nil or not App.webIDEEnabled
+			emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 
 startMobileUI = ->
 	mobileFeed = oldRequire "Script.Dev.Mobile.Feed"

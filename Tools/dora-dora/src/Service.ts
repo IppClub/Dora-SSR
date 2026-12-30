@@ -858,6 +858,7 @@ export interface InfoResponse {
 	drawerWidth: number;
 	localAccess: boolean;
 	webIDETourCompleted: boolean;
+	workbenchStartup?: boolean;
 	webIDELeftTab?: WebIDELeftTab;
 	webIDERecentProjects?: RecentProjectRecord[];
 };
@@ -1234,8 +1235,13 @@ export interface StopResponse {
 	success: boolean;
 };
 export const showGame = (runId: number) => post<{success: boolean}>("/run/show", {runId});
-export const takeWorkbenchProject = () => post<{success: boolean; root?: string}>("/ide", {action: "takeProject"});
-export const returnToWorkbench = (page: "projects" | "tools" = "projects") => post<{success: boolean}>("/ide", {action: "workbench", page});
+export const takeWorkbenchProject = () => post<{
+	success: boolean;
+	root?: string;
+	intent?: "run" | "communityRun" | "communityOpen";
+	create?: {name: string; projectType: string; prompt?: string};
+}>("/ide", {action: "takeProject"});
+export const returnToWorkbench = (page: "projects" | "agent" = "projects") => post<{success: boolean}>("/ide", {action: "workbench", page});
 
 export const stop = (runId?: number) => {
 	return post<StopResponse>("/stop", runId === undefined ? undefined : {runId});

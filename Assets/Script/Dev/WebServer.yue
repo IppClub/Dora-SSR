@@ -1558,6 +1558,7 @@ do
 			platform: App.platform
 			locale: App.locale
 			version: App.version, debugging: App.debugging, localAccess: req.localAccess == true
+			workbenchStartup: Entry.isStarting!
 			:engineDev
 			:webProfiler
 			:drawerWidth
@@ -1688,7 +1689,8 @@ validateCustomOptions = (value) ->
 	decoded = json.decode options
 	return type(decoded) == "table"
 
-HttpServer\post "/llm/list", ->
+local llm = {}
+llm.list = ->
 	ensureLLMConfigTable!
 	rows = DB\query "
 		select id, name, url, model, api_key, context_window, temperature, max_tokens, reasoning_effort, custom_options
@@ -1699,7 +1701,7 @@ HttpServer\post "/llm/list", ->
 			:id, :name, :url, :model, :key, contextWindow: normalizeContextWindow(contextWindow), temperature: normalizeTemperature(temperature), maxTokens: normalizeMaxTokens(maxTokens), reasoningEffort: normalizeReasoningEffort(reasoningEffort), customOptions: normalizeCustomOptions(customOptions)
 	return success: true, :items
 
-HttpServer\post "/llm/create", (req): invalidArguments ->
+llm.create = (req): invalidArguments ->
 	ensureLLMConfigTable!
 	switch req when {body: body}
 		{:name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions} = body
@@ -1741,7 +1743,7 @@ HttpServer\post "/llm/create", (req): invalidArguments ->
 			return nameCheck unless nameCheck.success
 		return success: affected > 0
 
-HttpServer\post "/llm/update", (req): invalidArguments ->
+llm.update = (req): invalidArguments ->
 	ensureLLMConfigTable!
 	switch req when {body: body}
 		{:id, :name, :url, :model, :key, :contextWindow, :temperature, :maxTokens, :reasoningEffort, :customOptions} = body
@@ -1780,13 +1782,16 @@ HttpServer\post "/llm/update", (req): invalidArguments ->
 			return nameCheck unless nameCheck.success
 		return success: affected > 0
 
-HttpServer\post "/llm/delete", (req): invalidArguments ->
+llm.delete = (req): invalidArguments ->
 	ensureLLMConfigTable!
 	switch req when {body: {:id}}
 		id = tonumber id
 		return invalidArguments if id == nil
 		affected = DB\exec "delete from LLMConfig where id = ?", [id,]
 		return success: affected >= 0
+
+for action, handler in pairs llm
+	HttpServer\post "/llm/" .. action, handler
 
 HttpServer\post "/local-agent/list", ->
 	return success: true, supported: AgentLocalAgent.isLocalAgentSupported!, items: AgentLocalAgent.listConfigs!
@@ -3360,11 +3365,12 @@ HttpServer\post "/ide", (req): success: false, message: "invalid IDE action" ->
 	switch req when {body: {:action}}
 		if action == "workbench" and req.localAccess
 			import "Script.Dev.Entry"
-			Entry.showWorkbench req.body.page == "tools"
+			Entry.showWorkbench req.body.page
 			return success: true
 		if action == "takeProject" and req.localAccess
 			import "Script.Dev.Entry"
-			return success: true, root: Entry.takeWorkbenchProject!
+			request = Entry.takeWorkbenchProject!
+			return success: true, root: request.root, create: request.create, intent: request.intent
 		if action in ["show", "hide", "stop", "reload", "toggle"]
 			emit "AppWebView", "/ide/" .. action, true
 			return success: true
@@ -3429,7 +3435,7 @@ HttpServer\postSchedule "/doctor/fix", (req): success: false, message: "invalid 
 		status.openedURL = url
 		return success: true, fixed: true, message: "Opened Web IDE in the local browser.", :url, :status
 
-status = {}
+status = {:llm, localAgent: AgentLocalAgent}
 export default status
 
 status.transpileTSFile = transpileTSFile

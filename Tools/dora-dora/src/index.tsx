@@ -286,6 +286,7 @@ const configureEngine = (res: Service.InfoResponse) => {
 	Info.drawerWidth = res.drawerWidth;
 	Info.localAccess = res.localAccess === true;
 	Info.webIDETourCompleted = res.webIDETourCompleted;
+	Info.workbenchStartup = res.workbenchStartup;
 	Info.webIDELeftTab = res.webIDELeftTab === "explorer" ? "explorer" : "projects";
 	Info.webIDERecentProjects = Array.isArray(res.webIDERecentProjects) ? res.webIDERecentProjects : [];
 

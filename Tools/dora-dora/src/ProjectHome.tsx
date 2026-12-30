@@ -12,8 +12,7 @@ import Sort from '@mui/icons-material/Sort';
 import NorthEast from '@mui/icons-material/NorthEast';
 import MoreHoriz from '@mui/icons-material/MoreHoriz';
 import PlayArrowOutlined from '@mui/icons-material/PlayArrowOutlined';
-import tsArt from './template-ts.png';
-import tsxArt from './template-tsx.png';
+import { covers, tsArt, tsxArt } from './WorkbenchArt';
 import tealArt from './template-teal.png';
 import luaArt from './template-lua.png';
 import yueArt from './template-yue.png';
@@ -47,7 +46,6 @@ const templateArt: Record<FolderProjectType, [string, string, string]> = {
 	'Godot 3D': ['3D', '#bfa8ff', tsxArt],
 };
 
-const covers = [1, 2, 3].map(index => `${import.meta.env.BASE_URL}workbench/project-${index}.png`);
 type ProjectSort = 'recent' | 'name' | 'name-desc';
 interface WorkbenchRecord { sort: ProjectSort; opened: Record<string, number> }
 const storageKey = 'dora.projectWorkbench.v1';

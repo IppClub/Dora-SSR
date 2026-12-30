@@ -563,40 +563,47 @@ export default function ProjectListPanel({
 				</ButtonBase>
 				<Collapse in={toolsOpen}>
 					<MacScrollbar skin="dark" style={{ maxHeight: 'min(26dvh, 190px)' }}>
-						<Box id={toolsId} sx={{ borderTop: `1px solid ${rowDivider}` }}>
-							{tools.length === 0 ? (
-								<Typography variant="caption" sx={{ display: 'block', px: 1.25, py: 0.75, color: Color.TextSecondary }}>
-									{t("menu.noTools")}
-								</Typography>
-							) : tools.map((entry, index) => (
-								<ButtonBase
-									key={`${entry.file}-${entry.name}`}
-									onClick={() => onLaunchTool(entry)}
-									sx={{
-										...focusStyle,
-										width: '100%',
-										minHeight: 32,
-										px: 1.25,
-										py: 0.45,
-										justifyContent: 'flex-start',
-										borderBottom: index < tools.length - 1 ? `1px solid ${rowDivider}` : 'none',
-										color: Color.Primary,
-										transition: 'background-color 120ms ease, color 120ms ease',
-										'&:hover': {
-											bgcolor: Color.SurfaceHover,
-											color: Color.TextPrimary,
-										},
-									}}
-								>
-									<Typography title={entry.name} variant="body2" noWrap sx={{ fontSize: '0.8rem' }}>
-										{entry.name}
-									</Typography>
-								</ButtonBase>
-							))}
-						</Box>
+						<ToolList tools={tools} onLaunchTool={onLaunchTool} id={toolsId} />
 					</MacScrollbar>
 				</Collapse>
 			</Box>
 		</Stack>
+	);
+}
+
+export function ToolList({tools, onLaunchTool, id}: Pick<ProjectListPanelProps, "tools" | "onLaunchTool"> & {id?: string}) {
+	const { t } = useTranslation();
+	return (
+		<Box id={id} sx={{ borderTop: `1px solid ${rowDivider}` }}>
+			{tools.length === 0 ? (
+				<Typography variant="caption" sx={{ display: 'block', px: 1.25, py: 0.75, color: Color.TextSecondary }}>
+					{t("menu.noTools")}
+				</Typography>
+			) : tools.map((entry, index) => (
+				<ButtonBase
+					key={`${entry.file}-${entry.name}`}
+					onClick={() => onLaunchTool(entry)}
+					sx={{
+						...focusStyle,
+						width: '100%',
+						minHeight: 32,
+						px: 1.25,
+						py: 0.45,
+						justifyContent: 'flex-start',
+						borderBottom: index < tools.length - 1 ? `1px solid ${rowDivider}` : 'none',
+						color: Color.Primary,
+						transition: 'background-color 120ms ease, color 120ms ease',
+						'&:hover': {
+							bgcolor: Color.SurfaceHover,
+							color: Color.TextPrimary,
+						},
+					}}
+				>
+					<Typography title={entry.name} variant="body2" noWrap sx={{ fontSize: '0.8rem' }}>
+						{entry.name}
+					</Typography>
+				</ButtonBase>
+			))}
+		</Box>
 	);
 }

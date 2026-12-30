@@ -32,9 +32,8 @@ import * as Service from './Service';
 import { uploadFile } from './UploadFile';
 import ProjectCreationAgent from './ProjectCreationAgent';
 import luaCover from './template-lua.png';
-import tsCover from './template-ts.png';
+import { tsArt as tsCover, tsxArt as tsxCover } from './WorkbenchArt';
 import yueCover from './template-yue.png';
-import tsxCover from './template-tsx.png';
 import tealCover from './template-teal.png';
 import { LuArrowLeft, LuX } from 'react-icons/lu';
 import { EditorDebounce } from './EditorDebounce';
@@ -44,7 +43,7 @@ import { MacScrollbar } from 'mac-scrollbar';
 import 'mac-scrollbar/dist/mac-scrollbar.css';
 import FileFilter, { FilterOption } from './FileFilter';
 import FileSearchPanel from './FileSearch';
-import { getProjectRoot } from './ProjectListPanel';
+import { getProjectRoot, ToolList } from './ProjectListPanel';
 import FirstProjectTour, {
 	FirstProjectTourStep,
 	firstProjectExampleCode,
@@ -815,7 +814,7 @@ export default function PersistentDrawerLeft() {
 	} | null>(null);
 
 	const [openFilter, setOpenFilter] = useState(false);
-	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search">("explorer");
+	const [leftDockTab, setLeftDockTab] = useState<"explorer" | "search" | "tools">("explorer");
 	const [recentProjects, setRecentProjects] = useState(Info.webIDERecentProjects ?? []);
 	const preferencesWrite = useRef(Promise.resolve());
 	const persistProjectPreferences = useCallback((preferences: Service.InfoRequest) => {
@@ -854,7 +853,7 @@ export default function PersistentDrawerLeft() {
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const nativeHome = isNativeIDE() && (Info.platform === "Windows" || Info.platform === "macOS");
 	const [editorReady, setEditorReady] = useState(false);
-	const [homeOpen, setHomeOpen] = useState(() => !nativeHome && !new URLSearchParams(window.location.search).has('file'));
+	const [homeOpen, setHomeOpen] = useState(false);
 	const [homePage, setHomePage] = useState<'projects' | 'tools' | 'community'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
@@ -872,7 +871,7 @@ export default function PersistentDrawerLeft() {
 	}, []);
 	const entriesLoadedRef = useRef(false);
 	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
-	const [showStartup, setShowStartup] = useState(homeOpen);
+	const [showStartup, setShowStartup] = useState(() => (!nativeHome || Info.workbenchStartup === true) && !new URLSearchParams(window.location.search).has('file'));
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [drawerWidth, setDrawerWidth] = useState(Math.max(170, Info.drawerWidth ?? 232));
 	const [isResizing, setIsResizing] = useState(false);
@@ -1295,8 +1294,8 @@ export default function PersistentDrawerLeft() {
 		return request;
 	}, [entryRoot]);
 	useEffect(() => {
-		if (homeOpen) void loadEntries(true);
-	}, [homeOpen, loadEntries]);
+		void loadEntries(true);
+	}, [loadEntries]);
 
 	useEffect(() => {
 		let viewportUpdateTimer: number | undefined;
@@ -3135,10 +3134,25 @@ export default function PersistentDrawerLeft() {
 	};
 
 	const openNativeProject = React.useEffectEvent(async () => {
-		const {root} = await Service.takeWorkbenchProject();
+		const {root, create, intent} = await Service.takeWorkbenchProject();
 		if (!root) return;
 		if (!await loadAssets()) return;
-		void loadEntries(true);
+		if (create) {
+			const projectType = folderProjectTypes.find(type => type === create.projectType);
+			if (!projectType || root !== writablePath) {
+				addAlert(t("alert.newFailed"), "error");
+				return;
+			}
+			handleFilenameClose({initialPrompt: create.prompt}, {
+				title: "file.newFolder", node: {key: root, title: path.basename(root), dir: true},
+				name: create.name, ext: "", project: true, homeProject: true, projectType,
+			});
+			return;
+		}
+		const entries = loadEntries(true);
+		if (intent === "communityRun") return runCommunityProject(root, (await entries)?.games);
+		if (intent === "run") return runProject(root);
+		if (intent === "communityOpen") return void await enterFileWorkspace(root);
 		await enterFileWorkspace(root, root === writablePath);
 		if (root !== writablePath) await openProjectWorkspaceTab(root, "agent");
 	});
@@ -4278,10 +4292,12 @@ export default function PersistentDrawerLeft() {
 	};
 
 	const handleFilenameClose = (callbacks?: {
+		initialPrompt?: string;
 		onCreated?: (openedFile: string) => void;
 		onFailed?: () => void;
 		keepOpen?: boolean;
-	}) => {
+	}, request = fileInfo) => {
+		const fileInfo = request;
 		if (fileInfo && fileInfo.node !== undefined) {
 			const trimmedName = fileInfo.name.trim();
 			if (trimmedName === "") {
@@ -4372,7 +4388,7 @@ export default function PersistentDrawerLeft() {
 						await loadEntries(true);
 						if (!callbacks?.keepOpen) {
 							if (fileInfo.homeProject) await enterFileWorkspace(root, false);
-							if (!await openAgentSessionTab(root, true)) openFileInTab(entryFile, "main.wa", false);
+							if (!await openAgentSessionTab(root, true, {initialPrompt: callbacks?.initialPrompt})) openFileInTab(entryFile, "main.wa", false);
 						}
 						callbacks?.onCreated?.(entryFile);
 					}).catch(error => {
@@ -4451,7 +4467,7 @@ export default function PersistentDrawerLeft() {
 						}
 						await enterFileWorkspace(newFile, false);
 					}
-					if (initFile !== null && await openAgentSessionTab(newFile, true)) {
+					if (initFile !== null && await openAgentSessionTab(newFile, true, {initialPrompt: callbacks?.initialPrompt})) {
 						callbacks?.onCreated?.(initFile);
 						return;
 					}
@@ -5520,8 +5536,8 @@ export default function PersistentDrawerLeft() {
 	}, [openFileInTab]);
 
 	const [importedProjectChoices, setImportedProjectChoices] = useState<{root: string; projects: string[]; run?: boolean} | null>(null);
-	const runCommunityProject = (root: string) => {
-		const projects = projectRootsUnder(gameEntries, root);
+	const runCommunityProject = (root: string, games = gameEntries) => {
+		const projects = projectRootsUnder(games, root);
 		if (projects.length > 1 && !projects.includes(root)) {
 			setImportedProjectChoices({root, projects, run: true});
 		} else {
@@ -5617,8 +5633,14 @@ export default function PersistentDrawerLeft() {
 			}}
 		/>
 	);
-	if (homeOpen && showStartup) {
+	if (showStartup) {
 		return <Startup loading={initialEntriesPending} enter={configure => {
+			if (nativeHome) {
+				void Service.returnToWorkbench(configure ? "agent" : "projects").then(result => {
+					if (result.success) setShowStartup(false);
+				});
+				return;
+			}
 			setShowStartup(false);
 			if (configure) openLLMConfig();
 		}} />;
@@ -6045,10 +6067,9 @@ export default function PersistentDrawerLeft() {
 						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(assetPath); }}>{t('shell.builtin')}</MenuItem>
 						<MenuItem onClick={() => {
 							setProjectMenu(null);
-							if (nativeHome) return void Service.returnToWorkbench("tools");
-							setHomePage('tools');
-							switchWorkspace(true);
-							void loadEntries();
+							setLeftDockTab("tools");
+							setDrawerOpen(true);
+							void loadEntries(true);
 						}}>{t('menu.tools')}</MenuItem>
 						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterProject(entry); }}>{entry.name}</MenuItem>)}
 					</Menu>
@@ -6056,12 +6077,10 @@ export default function PersistentDrawerLeft() {
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
 					<div className="ide-divider" />
-					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => {
+					{nativeHome && <button aria-label={t('home.back')} title={t('home.back')} onClick={() => {
 						setOpenLog(null);
-						if (nativeHome) return void Service.returnToWorkbench();
-						setHomePage('projects');
-						switchWorkspace(true);
-					}}><LuHouse /><span>{t('shell.home')}</span></button>
+						void Service.returnToWorkbench();
+					}}><LuHouse /><span>{t('shell.home')}</span></button>}
 				</header>
 				{narrowLayout && drawerOpen ? (
 					<Box
@@ -6167,6 +6186,9 @@ export default function PersistentDrawerLeft() {
 							/>
 							</div>
 						</div>
+						{leftDockTab === "tools" && <div style={{ flex: 1, minHeight: 0, overflow: "auto" }}>
+							<ToolList tools={toolEntries} onLaunchTool={onLaunchToolEntry} />
+						</div>}
 						<div style={{ flex: 1, minHeight: 0, padding: 0 }} hidden={leftDockTab !== "search"}>
 							<FileSearchPanel
 								open={leftDockTab === "search"}

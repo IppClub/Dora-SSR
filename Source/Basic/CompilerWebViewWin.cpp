@@ -23,12 +23,6 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <wrl.h>
 #include <shellapi.h>
 #include <imm.h>
-// Older Windows SDK headers reference unqualified min and max with NOMINMAX.
-namespace Gdiplus {
-using std::max;
-using std::min;
-}
-#include <gdiplus.h>
 #include <shobjidl.h>
 #pragma pop_macro("interface")
 #include <filesystem>
@@ -162,27 +156,14 @@ NS_DORA_END
 
 
 namespace {
-HWND ideWindow = nullptr, ideHandle = nullptr, ideMenu = nullptr, ideStatus = nullptr;
+HWND ideWindow = nullptr, ideStatus = nullptr;
 HWND ideBrowserHost = nullptr;
 WNDPROC ideOriginalProc = nullptr;
 bool ideVisible = false;
-bool ideHandleHovered = false, ideHandlePressed = false;
-bool ideHandleDragging = false;
-POINT ideHandlePressPoint{};
-int ideHandlePressTop = 0;
-double ideHandleRatio = 0.5;
-RECT ideControlArea{};
 bool ideRestoreClipChildren = false;
 bool ideToggleHeld = false;
 uint64_t ideSwitchSerial = 0;
 std::wstring idePendingRun;
-constexpr UINT_PTR ideMenuTimer = 0xD04A;
-constexpr int ideHandleWidth = 26, ideHandleHeight = 44;
-constexpr int ideMenuOffset = 20, ideMenuWidth = 122;
-constexpr int ideMenuInset = 5, ideMenuRowHeight = 32, ideMenuRowPitch = 34;
-constexpr int ideMenuRows = 3;
-constexpr int ideMenuHeight = 2 * ideMenuInset + ideMenuRowPitch * (ideMenuRows - 1) + ideMenuRowHeight;
-ULONG_PTR ideGraphicsToken = 0;
 HFONT ideFont = nullptr;
 ComPtr<ICoreWebView2Controller> ideController;
 ComPtr<ICoreWebView2> ideView;
@@ -202,104 +183,6 @@ UINT ideWindowDPI(HWND window) {
 	const UINT dpi = getDPI ? getDPI(window) : 96;
 	return dpi ? dpi : 96;
 }
-bool ideUsesChinese() {
- return std::string(Dora::Singleton<Dora::Application>::shared().getLocale()).starts_with("zh");
-}
-
-void ideRoundedRect(Gdiplus::GraphicsPath& path, float x, float y, float width, float height, float radius) {
- const float diameter = 2 * radius;
- path.AddArc(x, y, diameter, diameter, 180, 90);
- path.AddArc(x + width - diameter, y, diameter, diameter, 270, 90);
- path.AddArc(x + width - diameter, y + height - diameter, diameter, diameter, 0, 90);
- path.AddArc(x, y + height - diameter, diameter, diameter, 90, 90);
- path.CloseFigure();
-}
-
-void ideDrawOverlay(HWND window, bool menu, UINT dpi) {
- using namespace Gdiplus;
- RECT bounds{};
- GetClientRect(window, &bounds);
- SIZE size{bounds.right, bounds.bottom};
- if (!size.cx || !size.cy) return;
- BITMAPINFO info{};
- info.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
- info.bmiHeader.biWidth = size.cx;
- info.bmiHeader.biHeight = -size.cy;
- info.bmiHeader.biPlanes = 1;
- info.bmiHeader.biBitCount = 32;
- info.bmiHeader.biCompression = BI_RGB;
- void* pixels = nullptr;
- HBITMAP surface = CreateDIBSection(nullptr, &info, DIB_RGB_COLORS, &pixels, nullptr, 0);
- if (!surface) return;
- {
-  Bitmap bitmap(size.cx, size.cy, size.cx * 4, PixelFormat32bppPARGB, static_cast<BYTE*>(pixels));
-  Graphics graphics(&bitmap);
-  // A nearly transparent backing keeps the full 26 × 44 hit area active.
-  graphics.Clear(menu ? Color(0, 0, 0, 0) : Color(1, 0, 0, 0));
-  graphics.SetSmoothingMode(SmoothingModeAntiAlias);
-  graphics.SetTextRenderingHint(TextRenderingHintAntiAliasGridFit);
-  const float scale = dpi / 96.0f;
-  graphics.ScaleTransform(scale, scale);
-  StringFormat format;
-  format.SetAlignment(StringAlignmentCenter);
-  format.SetLineAlignment(StringAlignmentCenter);
-  format.SetFormatFlags(StringFormatFlagsNoWrap);
-  const SolidBrush gold(Color(255, 250, 192, 61));
-  if (menu) {
-   GraphicsPath panel;
-   ideRoundedRect(panel, 0.5f, 0.5f, ideMenuWidth - 1, ideMenuHeight - 1, 8);
-   const SolidBrush background(Color(255, 35, 35, 35));
-   const Pen border(Color(255, 66, 66, 66));
-   graphics.FillPath(&background, &panel);
-   graphics.DrawPath(&border, &panel);
-   GraphicsPath selection;
-   ideRoundedRect(selection, ideMenuInset, ideMenuInset, ideMenuWidth - 2 * ideMenuInset, ideMenuRowHeight, 6);
-   const SolidBrush selected(Color(255, 56, 48, 35));
-   graphics.FillPath(&selected, &selection);
-   const Font font(L"Segoe UI", 12, FontStyleRegular, UnitPixel);
-   const SolidBrush white(Color(255, 255, 255, 255));
-   const bool zh = ideUsesChinese();
-   const wchar_t* labels[] = {
-    zh ? L"返回引擎" : L"Return to Engine",
-    zh ? L"重载 IDE" : L"Reload IDE",
-    zh ? L"关闭 IDE" : L"Close IDE",
-   };
-   for (int row = 0; row < ideMenuRows; ++row) {
-    const RectF text(ideMenuInset, static_cast<float>(ideMenuInset + row * ideMenuRowPitch),
-     ideMenuWidth - 2 * ideMenuInset, ideMenuRowHeight);
-    graphics.DrawString(labels[row], -1, &font, text, &format, row == 0 ? &gold : &white);
-   }
-  } else {
-   constexpr float faceWidth = 13;
-   const bool emphasized = ideHandleHovered || ideHandlePressed;
-   const BYTE shade = emphasized ? 49 : 22;
-   const SolidBrush background(Color(emphasized ? 245 : 153, shade, shade, shade));
-   const Pen border(Color(emphasized ? 179 : 97, 250, 192, 61));
-   GraphicsPath tab;
-   ideRoundedRect(tab, -4.5f, 1.5f, faceWidth + 4, ideHandleHeight - 3, 5);
-   graphics.FillPath(&background, &tab);
-   graphics.DrawPath(&border, &tab);
-   const Font font(L"Consolas", 8, FontStyleBold, UnitPixel);
-   const wchar_t* label = ideVisible ? L"MENU" : L"IDE";
-   const int letters = ideVisible ? 4 : 3;
-   const float top = (ideHandleHeight - letters * 9) / 2.0f;
-   for (int i = 0; i < letters; ++i) {
-    graphics.DrawString(label + i, 1, &font, RectF(0, top + i * 9, faceWidth, 9), &format, &gold);
-   }
-  }
- }
- HDC dc = CreateCompatibleDC(nullptr);
- if (dc) {
-  HGDIOBJ previous = SelectObject(dc, surface);
-  POINT origin{};
-  BLENDFUNCTION blend{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
-  UpdateLayeredWindow(window, nullptr, nullptr, &size, dc, &origin, 0, &blend, ULW_ALPHA);
-  SelectObject(dc, previous);
-  DeleteDC(dc);
- }
- DeleteObject(surface);
-}
-
 void ideState(const std::string& state, const std::string& message = {}) {
 	Dora::Singleton<Dora::Application>::shared().setIDEWebViewVisible(ideVisible);
 	Dora::Singleton<Dora::Application>::shared().invokeInLogic([state, message]() {
@@ -312,34 +195,6 @@ void ideState(const std::string& state, const std::string& message = {}) {
 		Error("Web IDE: {}", message);
 	}
 }
-void idePositionControls(UINT dpi, bool moving) {
- const auto dip = [dpi](int value) { return MulDiv(value, dpi, 96); };
- const auto& area = ideControlArea;
- const int handleHeight = dip(ideHandleHeight), menuHeight = dip(ideMenuHeight);
- const int travel = std::max<int>(0, area.bottom - area.top - handleHeight);
- const int handleTop = area.top + static_cast<int>(std::lround(travel * ideHandleRatio));
- const int menuTop = std::clamp<int>(handleTop + (handleHeight - menuHeight) / 2,
-  area.top, std::max<int>(area.top, area.bottom - menuHeight));
- const int menuWidth = dip(ideMenuWidth);
- const int menuX = std::clamp<int>(area.left + dip(ideMenuOffset), area.left,
-  std::max<int>(area.left, area.right - menuWidth));
- const UINT flags = SWP_NOACTIVATE | (moving ? SWP_NOSIZE | SWP_NOZORDER : 0);
- SetWindowPos(ideHandle, HWND_TOP, area.left, handleTop, dip(ideHandleWidth), handleHeight, flags);
- SetWindowPos(ideMenu, HWND_TOP, menuX, menuTop, menuWidth, menuHeight, flags);
-}
-
-void ideDragHandle(POINT point, UINT dpi) {
- const int dx = point.x - ideHandlePressPoint.x;
- const int dy = point.y - ideHandlePressPoint.y;
- if (!ideHandleDragging && std::hypot(dx, dy) <= MulDiv(5, dpi, 96)) return;
- ideHandleDragging = true;
- const int travel = ideControlArea.bottom - ideControlArea.top - MulDiv(ideHandleHeight, dpi, 96);
- if (travel > 0) {
-  ideHandleRatio = std::clamp(double(ideHandlePressTop - ideControlArea.top + dy) / travel, 0.0, 1.0);
-  idePositionControls(dpi, true);
- }
-}
-
 void ideLayout() {
  if (!ideWindow) return;
  const UINT dpi = ideWindowDPI(ideWindow);
@@ -349,123 +204,17 @@ void ideLayout() {
   SetWindowPos(ideBrowserHost, nullptr, 0, 0, bounds.right, bounds.bottom, SWP_NOACTIVATE | SWP_NOZORDER);
   if (ideController) ideController->put_Bounds(bounds);
  }
- // Keep the switching entry reachable when a saved window size extends
- // beyond the current monitor, without changing the user's window settings.
- RECT visible = bounds, screen = bounds;
- MapWindowPoints(ideWindow, nullptr, reinterpret_cast<POINT*>(&screen), 2);
- MONITORINFO monitor{sizeof(MONITORINFO)};
- if (GetMonitorInfoW(MonitorFromWindow(ideWindow, MONITOR_DEFAULTTONEAREST), &monitor)) {
-  RECT clipped;
-  if (IntersectRect(&clipped, &screen, &monitor.rcWork)) {
-   MapWindowPoints(nullptr, ideWindow, reinterpret_cast<POINT*>(&clipped), 2);
-   visible = clipped;
-  }
- }
- ideControlArea = visible;
- idePositionControls(dpi, false);
- const bool zh = ideUsesChinese();
- SetWindowTextW(ideHandle, ideVisible ? (zh ? L"IDE 菜单" : L"IDE Menu") : (zh ? L"打开 Web IDE" : L"Open Web IDE"));
  SetWindowPos(ideStatus, HWND_TOP, dip(24), dip(12), std::max(1L, bounds.right - dip(48)), dip(32), SWP_NOACTIVATE);
  if (ideFont) DeleteObject(ideFont);
  ideFont = CreateFontW(-dip(12), 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
   OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, DEFAULT_QUALITY, DEFAULT_PITCH, L"Segoe UI");
  SendMessageW(ideStatus, WM_SETFONT, (WPARAM)ideFont, TRUE);
- ideDrawOverlay(ideHandle, false, dpi);
- ideDrawOverlay(ideMenu, true, dpi);
 }
 void ideAction(const std::string& action);
-void ideCollapseMenu() {
- KillTimer(ideWindow, ideMenuTimer); ShowWindow(ideMenu, SW_HIDE);
+void ideRestoreFocus() {
  if (ideVisible && ideController) ideController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
  else if (ideWindow) SetFocus(ideWindow);
 }
-void ideResetHandleHover(bool cancelPress = true) {
- if (!ideHandle || (!ideHandleHovered && !ideHandlePressed)) return;
- TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_CANCEL | TME_LEAVE, ideHandle, 0};
- TrackMouseEvent(&tracking);
- ideHandleHovered = false;
- if (cancelPress) {
-  ideHandlePressed = ideHandleDragging = false;
-  if (GetCapture() == ideHandle) ReleaseCapture();
- }
- ideDrawOverlay(ideHandle, false, ideWindowDPI(ideHandle));
-}
-LRESULT CALLBACK ideOverlayProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
- const bool menu = window == ideMenu;
- const UINT dpi = ideWindowDPI(window);
- const auto dip = [dpi](int value) { return MulDiv(value, dpi, 96); };
- switch (message) {
-  case WM_MOUSEMOVE:
-   if (!menu && ideHandlePressed && GetCapture() == window) {
-    POINT point{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
-    ClientToScreen(window, &point);
-    ideDragHandle(point, dpi);
-   }
-   if (!menu && !ideHandleHovered) {
-    TRACKMOUSEEVENT tracking{sizeof(TRACKMOUSEEVENT), TME_LEAVE, window, 0};
-    if (TrackMouseEvent(&tracking)) {
-     ideHandleHovered = true;
-     ideDrawOverlay(window, false, dpi);
-    }
-   }
-   return 0;
-  case WM_MOUSELEAVE:
-   if (!menu) ideResetHandleHover(false);
-   return 0;
-  case WM_LBUTTONDOWN:
-   if (!menu) {
-    ideHandlePressPoint = {static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
-    ClientToScreen(window, &ideHandlePressPoint);
-    POINT top{};
-    MapWindowPoints(window, ideWindow, &top, 1);
-    ideHandlePressTop = top.y;
-    ideHandleDragging = false;
-    ideHandlePressed = true;
-    SetCapture(window);
-    ideDrawOverlay(window, false, dpi);
-   }
-   return 0;
-  case WM_LBUTTONUP:
-   if (!menu) {
-    if (!ideHandlePressed) return 0;
-    POINT point{static_cast<short>(LOWORD(lParam)), static_cast<short>(HIWORD(lParam))};
-    RECT bounds{};
-    GetClientRect(window, &bounds);
-    const bool inside = PtInRect(&bounds, point);
-    ClientToScreen(window, &point);
-    ideDragHandle(point, dpi);
-    const bool click = inside && !ideHandleDragging;
-    ideHandlePressed = false;
-    if (GetCapture() == window) ReleaseCapture();
-    if (click) {
-     if (!ideVisible) Dora::Singleton<Dora::Application>::shared().setIDEWebView("show");
-     else if (IsWindowVisible(ideMenu)) ideCollapseMenu();
-     else { ideLayout(); ShowWindow(ideMenu, SW_SHOWNOACTIVATE); SetTimer(ideWindow, ideMenuTimer, 3500, nullptr); }
-    }
-    ideDrawOverlay(window, false, dpi);
-   } else {
-    const int x = static_cast<short>(LOWORD(lParam));
-    const int y = static_cast<short>(HIWORD(lParam));
-    const char* actions[] = {"hide", "reload", "stop"};
-    if (ideVisible && x >= dip(ideMenuInset) && x < dip(ideMenuWidth - ideMenuInset)) {
-     for (int row = 0; row < ideMenuRows; ++row) {
-      const int top = ideMenuInset + row * ideMenuRowPitch;
-      if (y >= dip(top) && y < dip(top + ideMenuRowHeight)) {
-       Dora::Singleton<Dora::Application>::shared().setIDEWebView(actions[row]);
-       break;
-      }
-     }
-    }
-    ideCollapseMenu();
-   }
-   return 0;
-  case WM_CAPTURECHANGED:
-   if (!menu && ideHandlePressed) ideResetHandleHover();
-   return 0;
- }
- return DefWindowProcW(window, message, wParam, lParam);
-}
-
 void ideSaveDownload(IDEDownload& task) {
 	ComPtr<IFileSaveDialog> dialog;
 	HRESULT result = CoCreateInstance(CLSID_FileSaveDialog, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&dialog));
@@ -515,9 +264,8 @@ LRESULT CALLBACK ideWindowProc(HWND window, UINT message, WPARAM wParam, LPARAM 
    if (ideToggleKey(static_cast<UINT>(wParam), message == WM_KEYDOWN || message == WM_SYSKEYDOWN, (lParam & (1L << 30)) != 0)) return 0;
    break;
   case WM_ACTIVATEAPP:
-   if (!wParam) { ideToggleHeld = false; ideResetHandleHover(); }
+   if (!wParam) { ideToggleHeld = false; }
    break;
-  case WM_TIMER: if (wParam == ideMenuTimer) { ideCollapseMenu(); return 0; } break;
   case WM_COMMAND:
    if (LOWORD(wParam) == 101) { Dora::Singleton<Dora::Application>::shared().setIDEWebView("toggle"); return 0; }
    if (LOWORD(wParam) == 103) { Dora::Singleton<Dora::Application>::shared().setIDEWebView("reload"); return 0; }
@@ -555,7 +303,6 @@ void ideAction(const std::string& action) {
  const auto serial = ++ideSwitchSerial;
  if (action == "hide" || action == "stop" || action == "disable") {
   const bool changing = ideVisible;
-  if (changing) ideResetHandleHover();
   ideVisible = false;
   if (action == "stop" || action == "disable") { ideSessionRequested = false; ideLoaded = false; }
   ideCancelNativeIME();
@@ -575,7 +322,7 @@ void ideAction(const std::string& action) {
     if (app.isWebIDEEnabled()) app.setIDEWebView("attach");
     return;
    }
-   ideLayout(); ideCollapseMenu(); ideState(action == "stop" ? "stopped" : "hidden");
+   ideLayout(); ideRestoreFocus(); ideState(action == "stop" ? "stopped" : "hidden");
   };
   // Cancel Chromium's TSF composition BEFORE blur, which otherwise may commit it.
   // No remote debugging listener or browser kernel is needed for this API.
@@ -611,7 +358,7 @@ void ideAction(const std::string& action) {
   finish(); return;
  }
  if (action == "show" || action == "reload") {
-  if (!ideVisible) { ideResetHandleHover(); ideCancelNativeIME(); Dora::notifyIDEInputFocus(true); }
+  if (!ideVisible) { ideCancelNativeIME(); Dora::notifyIDEInputFocus(true); }
   ideSessionRequested = true; ideVisible = true;
   ShowWindow(ideWindow, SW_SHOW); SetForegroundWindow(ideWindow);
   if (ideController) {
@@ -620,7 +367,7 @@ void ideAction(const std::string& action) {
    ideController->MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
   }
   if (ideView && (!ideLoaded || action == "reload")) { ideLoaded = true; ideView->Navigate(L"http://localhost:8866/"); }
-  ideLayout(); ideCollapseMenu(); ideState("visible");
+  ideLayout(); ideRestoreFocus(); ideState("visible");
  }
 }
 bool ideLocalURL(const std::wstring& url) {
@@ -644,20 +391,16 @@ void Application::closeIDEWebView() {
 	if (ideController) ideController->Close();
 	ideView.Reset(); ideController.Reset();
 	if (ideWindow) {
-  KillTimer(ideWindow, ideMenuTimer);
   if (ideOriginalProc) SetWindowLongPtrW(ideWindow, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ideOriginalProc));
   if (ideRestoreClipChildren) {
    SetWindowLongPtrW(ideWindow, GWL_STYLE, GetWindowLongPtrW(ideWindow, GWL_STYLE) | WS_CLIPCHILDREN);
    ideRestoreClipChildren = false;
   }
  }
- if (ideHandle) DestroyWindow(ideHandle);
- if (ideMenu) DestroyWindow(ideMenu);
  if (ideStatus) DestroyWindow(ideStatus);
  if (ideBrowserHost) DestroyWindow(ideBrowserHost);
  ideBrowserHost = nullptr;
- ideHandle = ideMenu = ideStatus = nullptr; ideOriginalProc = nullptr; ideVisible = false;
- if (ideGraphicsToken) { Gdiplus::GdiplusShutdown(ideGraphicsToken); ideGraphicsToken = 0; }
+ ideStatus = nullptr; ideOriginalProc = nullptr; ideVisible = false;
 	setIDEWebViewVisible(false);
 	if (ideFont) DeleteObject(ideFont);
 	ideFont = nullptr;
@@ -688,8 +431,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 			}
 		}
   ideOriginalProc = reinterpret_cast<WNDPROC>(SetWindowLongPtrW(ideWindow, GWLP_WNDPROC, reinterpret_cast<LONG_PTR>(ideWindowProc)));
-  // Keep WebView2's HWNDs in their own subtree so changes to their z-order
-  // cannot put a browser window above Dora's native switching controls.
+  // Keep WebView2's HWNDs in their own subtree.
   ideBrowserHost = CreateWindowExW(0, L"STATIC", nullptr, WS_CHILD | WS_CLIPCHILDREN | WS_CLIPSIBLINGS,
    0, 0, 0, 0, ideWindow, nullptr, GetModuleHandleW(nullptr), nullptr);
   if (!ideBrowserHost) {
@@ -698,28 +440,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
    ideState("failed", "Cannot create Web IDE browser host: " + std::to_string(error));
    return;
   }
-  Gdiplus::GdiplusStartupInput graphicsInput;
-  if (Gdiplus::GdiplusStartup(&ideGraphicsToken, &graphicsInput, nullptr) != Gdiplus::Ok) {
-   closeIDEWebView();
-   ideState("failed", "Cannot initialize Web IDE switching controls");
-   return;
-  }
-  WNDCLASSW type{}; type.lpfnWndProc = ideOverlayProc; type.hInstance = GetModuleHandleW(nullptr);
-  type.hCursor = LoadCursor(nullptr, IDC_HAND); type.lpszClassName = L"DoraWebIDESidePane";
-  RegisterClassW(&type);
-  ideHandle = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, type.lpszClassName, L"IDE", WS_CHILD,
-   0, 0, ideHandleWidth, ideHandleHeight, ideWindow, nullptr, type.hInstance, nullptr);
-  DWORD overlayError = ideHandle ? ERROR_SUCCESS : GetLastError();
-  ideMenu = CreateWindowExW(WS_EX_LAYERED | WS_EX_NOACTIVATE, type.lpszClassName, L"IDE Menu", WS_CHILD,
-   0, 0, ideMenuWidth, ideMenuHeight, ideWindow, nullptr, type.hInstance, nullptr);
-  if (!ideMenu && !overlayError) overlayError = GetLastError();
-  if (!ideHandle || !ideMenu) {
-   closeIDEWebView();
-   ideState("failed", "Cannot create Web IDE switching controls: " + std::to_string(overlayError));
-   return;
-  }
-  ideHandleHovered = ideHandlePressed = false;
-  ideStatus = CreateWindowW(L"STATIC",L"",WS_CHILD,24,12,400,32,ideWindow,nullptr,type.hInstance,nullptr);
+  ideStatus = CreateWindowW(L"STATIC",L"",WS_CHILD,24,12,400,32,ideWindow,nullptr,GetModuleHandleW(nullptr),nullptr);
   ideLayout();
  }
 	if (action == "attach") return;

@@ -1,0 +1,203 @@
+_ENV = Dora Dora.ImGui
+import global
+
+return (host, heading, primary) ->
+	presets = require("Agent.Config.ProviderPresets").LLM_PROVIDER_PRESETS
+	names = [p.name for p in *presets]
+	gold, muted = Color(0xffffce67), Color(0xffaeb4bf)
+	section, tab, selected = 1, 1, 1
+	local rows, draft, editing, advanced, pending
+	message = ""
+	clear = ->
+		rows, draft, pending = nil, nil, nil
+		message = ""
+	buf = (s) ->
+		s = tostring(s or "")
+		b = Buffer math.max 4096, #s + 256
+		b.text = s
+		b
+	start = (item) ->
+		editing = type(item.id) == "number" and item.id or nil
+		advanced = editing != nil
+		draft = {}
+		for k in *{"name", "model", "url", "key", "reasoningEffort", "customOptions", "executable"}
+			draft[k] = buf item[k]
+		draft.contextWindow = buf item.contextWindow or 64000
+		draft.temperature = buf item.temperature or 0.1
+		draft.maxTokens = buf item.maxTokens or 64000
+		draft.provider = item.provider
+		draft.extraArgs = item.extraArgs
+		message = ""
+	choice = (name, active, w) ->
+		click = false
+		PushStyleColor "Button", (active and Color(0xff453522) or Color(0xff202224)), ->
+			PushStyleColor "Text", (active and gold or Color(0xffededed)), ->
+				click = Button name, Vec2 w, 40
+		click
+	(server, zh, width, configure = false) ->
+		if configure
+			section = 2
+			return
+		tr = (cn, en) -> zh and cn or en
+		labels = if zh then ["通用", "Agent 配置", "Agent 存储", "关于"] else ["General", "Agent settings", "Agent storage", "About"]
+		heading "settings", tr("设置", "Settings"), 27, width
+		Separator!
+		nav = math.min 184, width * 0.23
+		if width < 620
+			SetNextItemWidth -1
+			if changed, index := Combo "##section", section, labels
+				section = index
+				clear!
+		else
+			BeginChild "nav", Vec2(nav, 0), ->
+				for i, label in ipairs labels
+					if choice label, section == i, -1
+						section = i
+						clear!
+			SameLine!
+		<- BeginChild "details", Vec2.zero
+		w = GetContentRegionAvail!.x
+		heading "section", labels[section], 22, w
+		if section == 1
+			right = (size) ->
+				SameLine!
+				SetCursorPosX math.max(GetCursorPosX!, w - size - 8)
+			Text tr "语言", "Language"
+			right 165
+			SetNextItemWidth 165
+			if changed, i := Combo "##lang", (zh and 1 or 2), ["简体中文", "English"]
+				App.locale = i == 1 and "zh-Hans" or "en"
+			host.settings "workspace"
+			SeparatorText tr "原生窗口", "Window"
+			Text tr "窗口置顶", "Always on top"
+			right 42
+			if changed, on := Checkbox "##top", App.alwaysOnTop
+				App.alwaysOnTop = on
+				host.config.alwaysOnTop = on
+			Separator!
+			Text tr "全屏", "Full screen"
+			right 42
+			if changed, on := Checkbox "##full", App.fullScreen
+				App.fullScreen = on
+			Separator!
+			Text tr "窗口大小", "Window size"
+			right 165
+			if Button "#{math.floor App.visualSize.width} × #{math.floor App.visualSize.height}", Vec2 165, 40
+				OpenPopup "sizes"
+			BeginPopup "sizes", ->
+				for [x, y] in *{{640,480},{720,480},{1280,720},{1920,1080},{2560,1440},{4096,2160}}
+					if MenuItem "#{x} × #{y}"
+						ratio = App.winSize.width / App.visualSize.width
+						App.winSize = Size x * ratio, y * ratio
+			return
+		if section == 3
+			host.settings "storage"
+			return
+		if section == 4
+			Text "Dora SSR  " .. App.version
+			host.settings "about"
+			return
+		for i, label in ipairs {tr("大模型 API", "Model API"), tr("本地 Agent", "Local Agent")}
+			SameLine! if i == 2
+			if choice label, tab == i, 130
+				tab = i
+				clear!
+		api, agent = server.llm, server.localAgent
+		if draft
+			SeparatorText editing and tr("编辑配置", "Edit configuration") or tr("新建配置", "New configuration")
+			field = (key, label) ->
+				TextColored muted, label
+				SetNextItemWidth -1
+				InputText "##" .. key, draft[key], (key == "key" and {"Password"} or {})
+			if tab == 1
+				if not editing
+					if choice tr("简洁模式", "Simple"), not advanced, 124
+						advanced = false
+					SameLine!
+					if choice tr("开发者模式", "Developer"), advanced, 124
+						advanced = true
+				if advanced
+					field "name", tr("名称", "Name")
+					field "url", "URL"
+				else
+					SetNextItemWidth -1
+					if changed, index := Combo "##provider", selected, names
+						selected = index
+						start presets[index]
+				field "model", tr("模型", "Model")
+				field "key", "API Key"
+				if advanced
+					Columns (w > 550 and 3 or 1), false
+					for [key, label] in *{{"contextWindow",tr("上下文窗口","Context")},{"temperature",tr("温度","Temperature")},{"maxTokens","Max tokens"}}
+						field key, label
+						NextColumn!
+					Columns 1, false
+					field "reasoningEffort", tr("推理强度", "Reasoning effort")
+					TextColored muted, tr("自定义选项 (JSON)", "Custom options (JSON)")
+					InputTextMultiline "##options", draft.customOptions, Vec2 -1, 80
+			else
+				field "name", tr("名称", "Name")
+				field "executable", tr("可执行文件", "Executable")
+			if Button tr "取消", "Cancel"
+				clear!
+				return
+			SameLine!
+			if primary tr("保存", "Save"), 100
+				body = id: editing, name: draft.name.text
+				local result
+				if tab == 1
+					for k in *{"url", "model", "key", "reasoningEffort", "customOptions"}
+						body[k] = draft[k].text
+					for k in *{"contextWindow", "temperature", "maxTokens"}
+						body[k] = tonumber draft[k].text
+					if body.url == "" or body.model == "" or body.key == "" or not (body.temperature and body.maxTokens and body.contextWindow)
+						message = tr "请检查模型配置", "Check the model settings"
+					else
+						save = editing and api.update or api.create
+						result = save :body
+				else
+					body.provider, body.executable, body.extraArgs = draft.provider, draft.executable.text, draft.extraArgs
+					result = agent.saveConfig body
+				if result
+					if result.success
+						clear!
+					else
+						message = result.message or tr("保存失败", "Save failed")
+		else
+			if tab == 1
+				rows or= api.list!.items or {}
+				if primary tr("+ 新建", "+ New"), 110
+					start presets[selected]
+			else
+				rows or= agent.listConfigs!
+				for [provider, name, exe] in *{{"opencode","OpenCode","opencode"},{"codex","Codex","codex"},{"zcode","ZCode","zcode"},{"claude-code","Claude Code","claude"}}
+					if Button name, Vec2 -1, 42
+						start {:provider, :name, executable: exe}
+			for item in *rows
+				PushID tostring(item.id), ->
+					Separator!
+					Text item.name
+					TextColored muted, item.model or item.executable
+					if Button tr "编辑", "Edit"
+						start item
+					SameLine!
+					if Button tr "删除", "Delete"
+						pending = item.id
+						OpenPopup "remove"
+					BeginPopup "remove", ->
+						Text tr "确认删除此配置？", "Delete this configuration?"
+						if Button tr "确认", "Confirm"
+							result = if tab == 1 then api.delete body: id: pending else agent.deleteConfig pending
+							if result.success
+								clear!
+							else
+								message = result.message or tr("删除失败", "Delete failed")
+							CloseCurrentPopup!
+					if tab == 2
+						SameLine!
+						if Button tr "验证", "Verify"
+							thread ->
+								result = agent.verifyConfig item.id
+								message = result.message or (result.success and "OK" or "Failed")
+								rows = nil
+		TextColored gold, message if message ~= ""

@@ -6,19 +6,26 @@ return (host) ->
 	page = 1
 	query = Buffer 128
 	projectName = Buffer 128
-	language, order = 1, 1
+	-- Persisted numeric preferences can come back as floats. Combo requires an integer.
+	language, order = 1, math.tointeger(host.config.workbenchOrder) or 1
+	order = 1 unless 1 <= order and order <= 3
 	notice = ""
 	gold = Color 0xffffce67
 	muted = Color 0xffaeb4bf
 	panel = Color 0xff202224
 	ink = Color 0xff141516
-	create = require "Script.Dev.Mobile.ProjectCreate"
+	catalog = nil
+	prompt = Buffer 8192
+	useAgent = true
+	types = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"]
 	primary = (label, width) ->
 		clicked = false
 		PushStyleColor "Button", gold, ->
 			PushStyleColor "Text", ink, ->
 				clicked = Button label, Vec2 width, 40
 		clicked
+	art = ["project-3", "template-ts", "project-1", "template-tsx", "project-2"]
+	covers = [Texture2D(Path Content.assetPath, "www", "workbench", name .. ".png") for name in *art]
 	lastList, lastHistory, lastQuery, lastOrder = nil, nil, nil, nil
 	list, resume = {}, nil
 	refresh = (games) ->
@@ -33,7 +40,7 @@ return (host) ->
 		for i, game in ipairs games
 			name = host.title game
 			root = game.projectPath or game.workDir or Path\getPath(game.fileName)
-			item = {cover: (i - 1) % 3 + 1, :game, :root, :name, time: recents[root] or 0}
+			item = {cover: (i - 1) % #art + 1, :game, :root, :name, time: recents[root] or 0}
 			if item.time > 0 and (not resume or resume.time < item.time)
 				resume = item
 			list[] = item if name\lower!\find needle, 1, true
@@ -46,7 +53,20 @@ return (host) ->
 
 	transparent = Color 0x00000000
 	at = (x, y) -> SetCursorPos Vec2 x, y
-	covers = [Texture2D(Path Content.assetPath, "www", "workbench", "project-#{i}.png") for i = 1, 3]
+	icon = (name, tint) ->
+		Image Path(Content.assetPath, "www", "workbench", name .. ".png"), Vec2(18, 18), transparent, tint or Color(0xffffffff)
+	command = (id, symbol, label, w, h = 40) ->
+		x, y = GetCursorPosX!, GetCursorPosY!
+		clicked = Button "##" .. id, Vec2 w, h
+		at x + (label and 12 or (w - 18) / 2), y + (h - 18) / 2
+		icon symbol
+		if label
+			at x + 37, y + (h - GetTextLineHeight!) / 2
+			Text label
+		at x, y
+		Dummy Vec2 w, h
+		clicked
+	placeholder = Path Content.assetPath, "Image", "banner.jpg"
 	-- Cache the larger headings, since ImGui uses a single font size.
 	titles = {}
 	heading = (key, text, size, limit) ->
@@ -66,8 +86,9 @@ return (host) ->
 		p = GetCursorScreenPos!
 		PushClipRect p, p + Vec2(limit, entry.h), true, ->
 			ImageTexture entry.target.texture, Vec2 entry.w, entry.h
+	settings = require("Script.Dev.WorkbenchSettings") host, heading, primary
 	cover = (item, x, y, w, h) ->
-		tex = item.game.bannerTex or covers[item.cover]
+		tex = (item.game.bannerFile ~= placeholder and item.game.bannerTex) or covers[item.cover]
 		return unless tex
 		scale = math.max w / tex.width, h / tex.height
 		tw, th = tex.width * scale, tex.height * scale
@@ -90,13 +111,13 @@ return (host) ->
 			name ..= (zh and "上次打开 " or "Opened ") .. amount .. unit
 		TextColored muted, name
 	more = (item, zh) ->
-		if Button "...", Vec2 36, 36
+		if command "more", "Ellipsis", nil, 36, 36
 			OpenPopup "actions"
 		BeginPopup "actions", ->
 			if MenuItem zh and "打开项目" or "Open project"
 				host.open item.root
 			if MenuItem zh and "运行游戏" or "Run game"
-				host.run item.game
+				host.open item.root, nil, "run"
 
 	-- Match the workbench banner's fade without stretching the project artwork.
 	fade = RenderTarget 256, 2
@@ -110,6 +131,7 @@ return (host) ->
 	(games, tools, server, logo, requestedPage) ->
 		page = requestedPage or page
 		zh = App.locale\match("^zh")?
+		settings server, zh, 0, true if requestedPage == 4
 		width, height = App.visualSize.width, App.visualSize.height
 		small = width <= 720
 		pad = math.max (small and 16 or width <= 960 and 24 or 48), (width - 1184) / 2
@@ -145,10 +167,8 @@ return (host) ->
 						PushStyleColor "Text", (if page == i then gold else muted), ->
 							if Button label, Vec2(step - 4, 42)
 								notice = ""
-								if i == 2
-									host.community!
-								else
-									page = i
+								page = i
+								SetScrollY 0
 					if i == page
 						at x + step * 0.2, top - 4
 						PushStyleColor "ChildBg", gold, ->
@@ -157,7 +177,7 @@ return (host) ->
 				TextColored Color(0xff74d8a6), "●"
 				at width - pad - 150, 12
 				PushStyleColor "Button", transparent, ->
-					if Button (zh and "浏览器访问  ↗" or "Browser access  ↗"), Vec2 148, 42
+					if command "browser", "ArrowUpRight", (zh and "浏览器访问" or "Browser access"), 148, 42
 						OpenPopup "browser-access"
 				BeginPopup "browser-access", ->
 					Text server?.url or "localhost:8866"
@@ -165,21 +185,39 @@ return (host) ->
 					if Button zh and "在浏览器打开" or "Open in browser"
 						App\openURL "http://localhost:8866"
 		y = top + (small and 18 or 35)
-		at pad, y
-		if page == 4
-			host.settings!
+		if page == 2
+			catalog or= host.community!
+			catalog\update pad, top, span, height - top
 			return
-		if page == 3
-			SeparatorText zh and "引擎工具" or "Engine tools"
-			Columns math.max(1, math.floor(span / 260)), false
-			for tool in *tools
-				if Button host.title(tool), Vec2 -1, 52
-					host.run tool
-				NextColumn!
-			Columns 1, false
+		if page == 4 or page == 3
+			body = math.min span, page == 4 and 1080 or 960
+			at (width - body) / 2, y
+			BeginChild (page == 4 and "settings" or "tools"), Vec2(body, height - y), ->
+				if page == 4
+					settings server, zh, body
+					return
+				heading "tools", (zh and "工具" or "Tools"), 27, body
+				at body - 118, 0
+				if command "refresh", "RefreshCw", (zh and "刷新" or "Refresh"), 110
+					host.refresh!
+				at 0, 48
+				TextColored muted, zh and "启动当前连接引擎中的可用工具。" or "Launch tools available in the connected engine."
+				n = width >= 900 and 3 or width >= 600 and 2 or 1
+				cell = math.floor((body - 24 * (n - 1)) / n)
+				for i, tool in ipairs tools
+					x, row = (i - 1) % n * (cell + 24), 102 + math.floor((i - 1) / n) * 100
+					at x, row
+					if Button "##tool" .. i, Vec2 cell, 76
+						host.run tool
+					at x + 22, row + 29
+					icon "Wrench", gold
+					at x + 56, row + 28
+					Text host.title tool
 			return
 		refresh games
-		heading "title", (zh and "项目工作台" or "Project Workbench"), 27, span
+		at pad, y
+		empty = #games == 0
+		heading "title", (empty and (zh and "新建项目" or "New project") or (zh and "项目工作台" or "Project Workbench")), 27, span
 		actions = zh and 456 or 572
 		if span < actions + 450
 			y += 46
@@ -190,36 +228,66 @@ return (host) ->
 			SetTooltip host.config.writablePath if IsItemHovered!
 		y += 36 if span < actions + 425
 		at pad + math.max(0, span - actions), y
-		if Button (zh and "打开外部项目" or "Open external project"), Vec2(zh and 144 or 190, 40)
+		if command "external", "FolderOpen", (zh and "打开外部项目" or "External project"), (zh and 144 or 190)
 			host.choose (result) ->
 				if result.code == "INVALID_WORKSPACE"
 					notice = zh and "无效的工作目录" or "Invalid workspace"
 		SameLine!
-		if Button (zh and "进入工作目录" or "Enter working directory"), Vec2(zh and 144 or 202, 40)
+		if command "workspace", "FolderOpen", (zh and "进入工作目录" or "Open workspace"), (zh and 144 or 202)
 			host.open host.config.writablePath
 		if span >= actions
 			SameLine!
 		else
 			y += 52
 			at pad, y
-		if Button (zh and "+  新建项目" or "+  New project"), Vec2(zh and 144 or 156, 40)
+		newProject = command "create", "Plus", (zh and "新建项目" or "New project"), (zh and 144 or 156)
+		cols = small and 1 or width <= 960 and 2 or 3
+		w = math.floor (span + 22) / cols - 22
+		if empty
+			for i, name in ipairs types
+				x, row = pad + (i - 1) % cols * (w + 22), y + 69 + math.floor((i - 1) / cols) * 210
+				at x, row
+				if Button "##template" .. i, Vec2 w, 188
+					language, newProject = i, true
+				at x + 20, row + 84
+				TextColored gold, name
+				at x + w / 2, row
+				ImageTexture covers[({2,4,5,1,3,2,2,4})[i]], Vec2 w / 2, 188
+		elseif newProject
+			language = 1
+		if newProject
 			projectName.text = ""
+			prompt.text = ""
+			useAgent = true
 			notice = ""
 			OpenPopup "new-project"
-		BeginPopup "new-project", ->
+		SetNextWindowPosCenter!
+		PushStyleVar "WindowPadding", Vec2(24, 22), -> BeginPopupModal "new-project", {"NoTitleBar", "AlwaysAutoResize"}, ->
 			SeparatorText zh and "新建项目" or "New project"
-			SetNextItemWidth 280
+			formWidth = math.min 460, span - 110
+			SetNextItemWidth formWidth
 			InputText (zh and "项目名称" or "Name"), projectName
-			SetNextItemWidth 280
-			_, language = Combo (zh and "项目类型" or "Type"), language, ["TypeScript", "Lua"]
-			if primary (zh and "创建项目" or "Create"), 145
-				result = create.createMobileProject projectName.text, if language == 1 then "typescript" else "lua"
-				if result.success
-					CloseCurrentPopup!
-					host.refresh!
-					host.open result.workDir
+			SetNextItemWidth formWidth
+			_, language = Combo (zh and "项目类型" or "Type"), language, types
+			if useAgent
+				TextColored muted, zh and "描述你想做的游戏" or "Describe your game"
+				InputTextMultiline "##prompt", prompt, Vec2 formWidth, 130
+			if primary (useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 145
+				name = projectName.text\match "^%s*(.-)%s*$"
+				root = host.config.writablePath
+				if name == "" or name\find('[\\/:*?"<>|]') or name == "." or name == ".."
+					notice = zh and "请输入有效项目名称" or "Invalid project name"
+				elseif Content\exist Path(root, name)
+					notice = zh and "项目已经存在" or "Project already exists"
+				elseif useAgent and not prompt.text\find "%S"
+					notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI"
 				else
-					notice = result.error
+					CloseCurrentPopup!
+					host.open root, {:name, projectType: types[language], prompt: useAgent and prompt.text or nil}
+			SameLine!
+			if Button (useAgent and (zh and "跳过 AI" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))
+				useAgent = not useAgent
+				notice = ""
 			SameLine!
 			if Button zh and "取消" or "Cancel"
 				notice = ""
@@ -228,6 +296,7 @@ return (host) ->
 			if Button zh and "从仓库导入" or "Import Git"
 				CloseCurrentPopup!
 				emit "RepositoryImport", nil
+		return if empty
 		y += 69
 		if resume
 			at pad, y
@@ -240,17 +309,19 @@ return (host) ->
 					at left, 0
 					ImageTexture fade.texture, Vec2 span * 0.5, h
 					at x, 32
+					icon "History", gold
+					SameLine!
 					TextColored gold, zh and "继续开发" or "Continue Development"
 					at x, 65
 					heading "resume", resume.name, (small and 28 or 36), span * 0.62
 					at x, 122
 					metadata resume, zh
 					at x, h - 78
-					if primary (zh and "打开项目  ↗" or "Open project  ↗"), (zh and 116 or 144)
+					if primary (zh and "打开项目" or "Open project"), (zh and 116 or 144)
 						host.open resume.root
 					SameLine!
-					if Button (zh and "▷  运行游戏" or "▷  Run game"), Vec2 122, 40
-						host.run resume.game
+					if command "play", "Play", (zh and "运行游戏" or "Run game"), 122
+						host.open resume.root, nil, "run"
 					SameLine!
 					more resume, zh
 			y += h + 32
@@ -262,20 +333,23 @@ return (host) ->
 		InputText "##search", query
 		if query.text == "" and not IsItemActive!
 			at pad + math.max(0, span - 404) + 12, y + 10
+			icon "Search", muted
+			SameLine!
 			TextColored muted, zh and "搜索项目" or "Search projects"
 		at pad + span - 156, y
 		SetNextItemWidth 156
-		_, order = Combo "##order", order, if zh then ["最近打开", "名称升序", "名称降序"] else ["Recent", "Name A-Z", "Name Z-A"]
+		if changed, index := Combo "##order", order, if zh then ["最近打开", "名称升序", "名称降序"] else ["Recent", "Name A-Z", "Name Z-A"]
+			order = index
+			host.config.workbenchOrder = order
 		y += 66
 		if #list == 0
 			at pad, y
 			TextColored muted, zh and "没有匹配的项目" or "No matching projects"
 			y += 56
-		cols = small and 1 or width <= 960 and 2 or 3
-		w = math.floor (span + 22) / cols - 22
 		for i, item in ipairs list
 			at pad + ((i - 1) % cols) * (w + 22), y + math.floor((i - 1) / cols) * 270
-			PushStyleColor "ChildBg", panel, ->
+			hover = IsMouseHoveringRect GetCursorScreenPos!, GetCursorScreenPos! + Vec2(w, 248)
+			PushStyleColor "ChildBg", (hover and Color(0xff36312a) or panel), ->
 				BeginChild item.root, Vec2(w, 248), {}, {"NoScrollbar", "NoScrollWithMouse"}, ->
 					cover item, 0, 0, w, 160
 					at 18, 180
@@ -292,9 +366,8 @@ return (host) ->
 						host.open item.root
 					SetTooltip item.name if IsItemHovered!
 					at w - 96, 186
-					if Button "▷", Vec2 36, 36
-						host.run item.game
-					SetTooltip (zh and "运行游戏" or "Run game") if IsItemHovered!
+					if command "play", "Play", nil, 36, 36
+						host.open item.root, nil, "run"
 					at w - 48, 186
 					more item, zh
 		at pad + span - 100, y + math.ceil(#list / cols) * 270
