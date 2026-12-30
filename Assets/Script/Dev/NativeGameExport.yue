@@ -12,6 +12,16 @@ copyFile = (src, dst) ->
 	unless Content\copyAsync src, dst
 		fail "复制失败：#{src}", "Could not copy: #{src}"
 
+-- These APIs are absent when the Web Player is built without Love and Model3D.
+universalApis = {
+	LoveNode: true, Camera3D: true, Node3D: true, View3D: true
+	Trail3D: true, Particle3D: true, Surface3D: true, Material3D: true
+	Model3D: true, Tween3D: true, Cine3D: true, PostProcess3D: true
+	DirectionalLight3D: true, PointLight3D: true, SpotLight3D: true
+	PhysicsWorld3D: true, Body3D: true, BodyDef3D: true, FixtureDef3D: true
+	Constraint3D: true, CharacterController3D: true
+}
+
 copyProject = (root, folder, web) ->
 	exclude = {}
 	if web
@@ -43,8 +53,13 @@ copyProject = (root, folder, web) ->
 	local inspect
 	if web
 		inspect = (code) ->
-			if web.player2D and (code\find("%f[%w_]LoveNode%f[^%w_]") or code\find("%f[%w_]Model3D%f[^%w_]") or code\find("%f[%w_]PhysicsWorld3D%f[^%w_]"))
-				fail "此项目需要通用 Web 播放器", "This project requires the universal Web Player"
+			if web.player2D
+				-- Cache is also gated by DORA_WEB_NO_MODEL_3D in the Lua bindings.
+				if code\find("%f[%w_]Dora%s*%.%s*Cache%f[^%w_]") or code\find("%f[%w_]Cache%s*[.:]")
+					fail "此项目需要通用 Web 播放器", "This project requires the universal Web Player"
+				for name in code\gmatch "[%w_]+"
+					if universalApis[name]
+						fail "此项目需要通用 Web 播放器", "This project requires the universal Web Player"
 			return if web.fullFont or web.dynamicText
 			for marker in *{"HttpClient", "WebSocket", "TextInput", "attachIME", "InputText", "utf8.char", "string.char"}
 				if code\find marker, 1, true

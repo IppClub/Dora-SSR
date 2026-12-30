@@ -239,7 +239,9 @@ target("dora-web-player")
             "-sFILESYSTEM=1", "-lidbfs.js", "-sFETCH=1", "-sFETCH_SUPPORT_INDEXEDDB=0", "-sFETCH_STREAMING=1", (c.godot and "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','IDBFS','GL','HEAPU8','HEAPU32','HEAPF32','UTF8ToString']" or "-sEXPORTED_RUNTIME_METHODS=['ccall','cwrap','FS','IDBFS']"),
             "--pre-js @out@/dora-web-features.js", "--pre-js @web@/web-audio.js", "--pre-js @web@/web-platform.js",
             "--pre-js @web@/web-network.js", "--pre-js @web@/web-package.js", "--pre-js @web@/web-loader.js",
-            "--preload-file @web@/runtime-assets@/builtin", "--shell-file @web@/player-shell.html"}) do linkflag(t, c, flag) end
+            -- Directory preloads can include Finder metadata, invalidating the UTF-8 font corpus.
+            "--preload-file @web@/runtime-assets/init.lua@/builtin/init.lua",
+            "--preload-file @web@/runtime-assets/README.txt@/builtin/README.txt", "--shell-file @web@/player-shell.html"}) do linkflag(t, c, flag) end
         if c.godot then
             linkflag(t,c,"--pre-js @web@/web-godot.js")
             linkflag(t,c,"--preload-file @root@/Assets/Script/Lib/GodotPlayer.lua@/builtin/Script/Lib/GodotPlayer.lua")

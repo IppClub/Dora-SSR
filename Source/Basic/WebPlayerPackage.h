@@ -25,7 +25,8 @@ public:
 		std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) {
 			return static_cast<char>(std::tolower(c));
 		});
-		if (ext == ".wasm" || ext == ".luac" || ext == ".zip" || ext == ".db" || ext == ".mo" || bytes.starts_with("\x1bLua")) {
+		// XLSX stores dialogue in compressed XML, invisible to the UTF-8 scan.
+		if (ext == ".xlsx" || ext == ".wasm" || ext == ".luac" || ext == ".zip" || ext == ".db" || ext == ".mo" || bytes.starts_with("\x1bLua")) {
 			full = true;
 			return;
 		}
