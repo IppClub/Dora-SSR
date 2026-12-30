@@ -413,6 +413,9 @@ export function openWebSocket() {
 								}
 								break;
 							}
+							case "WorkbenchProject":
+								if (isNativeIDE()) window.dispatchEvent(new Event("dora-workbench-project"));
+								break;
 							case "ImportIDEProbe": {
 								announceImportIDE();
 								break;
@@ -1231,6 +1234,9 @@ export interface StopResponse {
 	success: boolean;
 };
 export const showGame = (runId: number) => post<{success: boolean}>("/run/show", {runId});
+export const takeWorkbenchProject = () => post<{success: boolean; root?: string}>("/ide", {action: "takeProject"});
+export const returnToWorkbench = (page: "projects" | "tools" = "projects") => post<{success: boolean}>("/ide", {action: "workbench", page});
+
 export const stop = (runId?: number) => {
 	return post<StopResponse>("/stop", runId === undefined ? undefined : {runId});
 };

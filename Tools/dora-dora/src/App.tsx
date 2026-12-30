@@ -17,6 +17,7 @@ import type * as Monaco from 'monaco-editor/esm/vs/editor/editor.api.js';
 import FileTree, { TreeDataType, TreeMenuEvent } from "./FileTree";
 import FileTabBar, { TabMenuEvent, TabStatus } from './FileTabBar';
 import Info from './Info';
+import { isNativeIDE } from './NativeIDERun';
 import { webDoraDeclaration } from '@dora-studio/compiler';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
@@ -851,7 +852,9 @@ export default function PersistentDrawerLeft() {
 	const [allTools, setToolEntries] = useState<Service.EntryLaunchInfo[]>([]);
 	const toolEntries = useMemo(() => allTools.filter(entry => entry.name !== 'ResourceDownloader'), [allTools]);
 	const [gameEntries, setGameEntries] = useState<Service.EntryLaunchInfo[]>([]);
-	const [homeOpen, setHomeOpen] = useState(() => !new URLSearchParams(window.location.search).has('file'));
+	const nativeHome = isNativeIDE() && (Info.platform === "Windows" || Info.platform === "macOS");
+	const [editorReady, setEditorReady] = useState(false);
+	const [homeOpen, setHomeOpen] = useState(() => !nativeHome && !new URLSearchParams(window.location.search).has('file'));
 	const [homePage, setHomePage] = useState<'projects' | 'tools' | 'community'>('projects');
 	const homeOpenRef = useRef(homeOpen);
 	homeOpenRef.current = homeOpen;
@@ -1393,7 +1396,7 @@ export default function PersistentDrawerLeft() {
 			if (res !== null) {
 				setExpandedKeys([res.key]);
 			}
-			Service.editingInfo().then(res => {
+			Service.editingInfo().then(async res => {
 				const fileParam = new URLSearchParams(window.location.search).get("file");
 				if (fileParam !== null && fileParam !== "") {
 					const normalizedFile = decodeURIComponent(fileParam);
@@ -1406,12 +1409,12 @@ export default function PersistentDrawerLeft() {
 							position: { lineNumber: 1, column: 1 },
 						}],
 					};
-					void openEditingInfoFiles(editingInfo);
+					await openEditingInfoFiles(editingInfo);
 				} else if (res.success && res.editingInfo) {
 					const editingInfo: Service.EditingInfo = JSON.parse(res.editingInfo);
-					void openEditingInfoFiles(editingInfo);
+					await openEditingInfoFiles(editingInfo);
 				}
-			});
+			}).finally(() => setEditorReady(true));
 		});
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -3130,6 +3133,26 @@ export default function PersistentDrawerLeft() {
 		await enterFileWorkspace(getProjectRoot(entry), false);
 		await onOpenEntryWorkDir(entry);
 	};
+
+	const openNativeProject = React.useEffectEvent(async () => {
+		const {root} = await Service.takeWorkbenchProject();
+		if (!root) return;
+		if (!await loadAssets()) return;
+		void loadEntries(true);
+		await enterFileWorkspace(root, root === writablePath);
+		if (root !== writablePath) await openProjectWorkspaceTab(root, "agent");
+	});
+	useEffect(() => {
+		if (!nativeHome || !editorReady) return;
+		const open = () => void openNativeProject();
+		window.addEventListener("dora-workbench-project", open);
+		window.addEventListener("focus", open);
+		open();
+		return () => {
+			window.removeEventListener("focus", open);
+			window.removeEventListener("dora-workbench-project", open);
+		};
+	}, [nativeHome, editorReady]);
 
 	const runProject = (root: string) => {
 		setSplitAgentKey(undefined);
@@ -6022,6 +6045,7 @@ export default function PersistentDrawerLeft() {
 						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(assetPath); }}>{t('shell.builtin')}</MenuItem>
 						<MenuItem onClick={() => {
 							setProjectMenu(null);
+							if (nativeHome) return void Service.returnToWorkbench("tools");
 							setHomePage('tools');
 							switchWorkspace(true);
 							void loadEntries();
@@ -6032,7 +6056,12 @@ export default function PersistentDrawerLeft() {
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>
 					<div className="ide-divider" />
-					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => { setOpenLog(null); setHomePage('projects'); switchWorkspace(true); }}><LuHouse /><span>{t('shell.home')}</span></button>
+					<button aria-label={t('home.back')} title={t('home.back')} onClick={() => {
+						setOpenLog(null);
+						if (nativeHome) return void Service.returnToWorkbench();
+						setHomePage('projects');
+						switchWorkspace(true);
+					}}><LuHouse /><span>{t('shell.home')}</span></button>
 				</header>
 				{narrowLayout && drawerOpen ? (
 					<Box
