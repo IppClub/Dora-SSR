@@ -1,0 +1,49 @@
+_ENV = Dora
+import global
+
+export createWa = (path) ->
+	unless Content\exist Path\getPath path
+		return success: false, message: "target path not existed"
+	if Content\exist path
+		return success: false, message: "target project folder existed"
+	srcPath = Path Content.assetPath, "dora-wa", "src"
+	vendorPath = Path Content.assetPath, "dora-wa", "vendor"
+	modPath = Path Content.assetPath, "dora-wa", "wa.mod"
+	if not Content\exist(srcPath) or
+		not Content\exist(vendorPath) or
+		not Content\exist modPath
+		return success: false, message: "missing template project"
+	unless Content\mkdir path
+		return success: false, message: "failed to create project folder"
+	unless Content\copyAsync srcPath, Path path, "src"
+		Content\remove path
+		return success: false, message: "failed to copy template"
+	unless Content\copyAsync vendorPath, Path path, "vendor"
+		Content\remove path
+		return success: false, message: "failed to copy template"
+	unless Content\copyAsync modPath, Path path, "wa.mod"
+		Content\remove path
+		return success: false, message: "failed to copy template"
+	return success: true
+
+templates = require "Script.Dev.ProjectTemplates"
+extensions = TypeScript: ".ts", TSX: ".tsx", Lua: ".lua", Teal: ".tl", YueScript: ".yue"
+
+export create = (root, name, kind) ->
+	if kind == "Wa"
+		result = createWa root
+		return result unless result.success
+		message = Wasm\buildWaAsync root
+		return success: true, :message
+	files = if templates.isGodotProjectType kind
+		templates.getGodotProjectTemplate kind, json.encode(name)
+	else
+		ext = extensions[kind]
+		return success: false unless ext
+		{{name: "init" .. ext, content: templates.getScriptTemplate(ext)}}
+	return success: false if Content\exist(root) or not Content\mkdir(root)
+	for file in *files
+		unless Content\save Path(root, file.name), file.content
+			Content\remove root
+			return success: false
+	success: true

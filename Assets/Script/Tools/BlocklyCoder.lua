@@ -26,6 +26,7 @@ local HttpServer = ____Dora.HttpServer -- 2
 local ImGui = require("ImGui") -- 3
 local ____ToolNavigation = require("ToolNavigation") -- 4
 local backToTools = ____ToolNavigation.backToTools -- 4
+local toolReturnTarget = ____ToolNavigation.toolReturnTarget -- 4
 local ____Flow = require("Agent.Runtime.Flow") -- 6
 local Node = ____Flow.Node -- 6
 local Flow = ____Flow.Flow -- 6
@@ -375,71 +376,74 @@ root:loop(function() -- 339
 	local ____App_visualSize_5 = App.visualSize -- 340
 	local width = ____App_visualSize_5.width -- 340
 	local height = ____App_visualSize_5.height -- 340
-	ImGui.SetNextWindowPos(Vec2.zero, "Always", Vec2.zero) -- 341
-	ImGui.SetNextWindowSize( -- 342
-		Vec2(width, height - 40), -- 342
-		"Always" -- 342
-	) -- 342
-	ImGui.Begin( -- 343
-		"Blockly Coder", -- 343
-		windowsFlags, -- 343
-		function() -- 343
-			backToTools(zh) -- 344
-			ImGui.Text(zh and "Blockly 编程家" or "Blockly Coder") -- 345
-			ImGui.SameLine() -- 346
-			ImGui.TextDisabled("(?)") -- 347
-			if ImGui.IsItemHovered() then -- 347
-				ImGui.BeginTooltip(function() -- 349
-					ImGui.PushTextWrapPos( -- 350
-						400, -- 350
-						function() -- 350
-							ImGui.Text(zh and "请先在 Web IDE 配置大模型 API 密钥，然后输入自然语言需求，Agent 将自动生成 TypeScript 积木代码，编译成 Blockly 积木并翻译为 Lua 脚本运行。遇到编译失败会自动修正，无需手动干预。" or "First, configure the API key for the large language model in Web IDE. Then, input your natural language requirements. The Agent will automatically generate TypeScript building block code, compile it into Blockly blocks, and translate it into Lua scripts for execution. If any compilation errors occur, they will be automatically corrected without requiring manual intervention.") -- 351
-						end -- 350
-					) -- 350
-				end) -- 349
-			end -- 349
-			ImGui.SameLine() -- 356
-			ImGui.Dummy(Vec2(width - 290, 0)) -- 357
-			ImGui.SameLine() -- 358
-			if ImGui.CollapsingHeader(zh and "配置" or "Config") then -- 358
-				if ImGui.InputText(zh and "输出文件" or "Output File", outputFile) then -- 358
-					config.output = outputFile.text -- 361
-				end -- 361
-			end -- 361
-			ImGui.Separator() -- 364
-			ImGui.BeginChild( -- 365
-				"LogArea", -- 365
-				Vec2(0, -40), -- 365
-				function() -- 365
-					for ____, log in ipairs(logs) do -- 366
-						ImGui.TextWrapped(log) -- 367
-					end -- 367
-					if ImGui.GetScrollY() >= ImGui.GetScrollMaxY() then -- 367
-						ImGui.SetScrollHereY(1) -- 370
-					end -- 370
-				end -- 365
-			) -- 365
-			if llmWorking or config.output == "" then -- 365
-				ImGui.BeginDisabled(function() -- 374
-					ChatButton() -- 375
-				end) -- 374
-			else -- 374
-				ChatButton() -- 378
-			end -- 378
-		end -- 343
+	local target = toolReturnTarget() -- 341
+	ImGui.SetNextWindowPos(Vec2.zero, "Always", Vec2.zero) -- 342
+	ImGui.SetNextWindowSize( -- 343
+		Vec2(width, target and height or height - 40), -- 343
+		"Always" -- 343
 	) -- 343
-	return false -- 381
+	ImGui.Begin( -- 344
+		"Blockly Coder", -- 344
+		windowsFlags, -- 344
+		function() -- 344
+			if target then -- 344
+				backToTools(zh, target) -- 345
+			end -- 345
+			ImGui.Text(zh and "Blockly 编程家" or "Blockly Coder") -- 346
+			ImGui.SameLine() -- 347
+			ImGui.TextDisabled("(?)") -- 348
+			if ImGui.IsItemHovered() then -- 348
+				ImGui.BeginTooltip(function() -- 350
+					ImGui.PushTextWrapPos( -- 351
+						400, -- 351
+						function() -- 351
+							ImGui.Text(zh and "请先在 Web IDE 配置大模型 API 密钥，然后输入自然语言需求，Agent 将自动生成 TypeScript 积木代码，编译成 Blockly 积木并翻译为 Lua 脚本运行。遇到编译失败会自动修正，无需手动干预。" or "First, configure the API key for the large language model in Web IDE. Then, input your natural language requirements. The Agent will automatically generate TypeScript building block code, compile it into Blockly blocks, and translate it into Lua scripts for execution. If any compilation errors occur, they will be automatically corrected without requiring manual intervention.") -- 352
+						end -- 351
+					) -- 351
+				end) -- 350
+			end -- 350
+			ImGui.SameLine() -- 357
+			ImGui.Dummy(Vec2(width - 290, 0)) -- 358
+			ImGui.SameLine() -- 359
+			if ImGui.CollapsingHeader(zh and "配置" or "Config") then -- 359
+				if ImGui.InputText(zh and "输出文件" or "Output File", outputFile) then -- 359
+					config.output = outputFile.text -- 362
+				end -- 362
+			end -- 362
+			ImGui.Separator() -- 365
+			ImGui.BeginChild( -- 366
+				"LogArea", -- 366
+				Vec2(0, -40), -- 366
+				function() -- 366
+					for ____, log in ipairs(logs) do -- 367
+						ImGui.TextWrapped(log) -- 368
+					end -- 368
+					if ImGui.GetScrollY() >= ImGui.GetScrollMaxY() then -- 368
+						ImGui.SetScrollHereY(1) -- 371
+					end -- 371
+				end -- 366
+			) -- 366
+			if llmWorking or config.output == "" then -- 366
+				ImGui.BeginDisabled(function() -- 375
+					ChatButton() -- 376
+				end) -- 375
+			else -- 375
+				ChatButton() -- 379
+			end -- 379
+		end -- 344
+	) -- 344
+	return false -- 382
 end) -- 339
-root:slot( -- 384
-	"Output", -- 384
-	function(message) -- 384
-		logs[#logs + 1] = message -- 385
-	end -- 384
-) -- 384
-root:slot( -- 388
-	"Update", -- 388
-	function(message) -- 388
-		logs[#logs] = message -- 389
-	end -- 388
-) -- 388
-return ____exports -- 388
+root:slot( -- 385
+	"Output", -- 385
+	function(message) -- 385
+		logs[#logs + 1] = message -- 386
+	end -- 385
+) -- 385
+root:slot( -- 389
+	"Update", -- 389
+	function(message) -- 389
+		logs[#logs] = message -- 390
+	end -- 389
+) -- 389
+return ____exports -- 389

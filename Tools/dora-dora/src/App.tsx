@@ -9,7 +9,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 import React, { ChangeEvent, Suspense, memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Box from '@mui/material/Box';
 import Menu from '@mui/material/Menu';
-import { LuPanelLeftClose, LuPanelLeftOpen, LuPackage, LuHouse, LuSettings2, LuChevronDown, LuSearch } from 'react-icons/lu';
+import { LuPanelLeftClose, LuPanelLeftOpen, LuPackage, LuHouse, LuSettings2, LuChevronDown, LuSearch, LuLibrary, LuWrench } from 'react-icons/lu';
 import { BsTerminal } from 'react-icons/bs';
 import CssBaseline from '@mui/material/CssBaseline';
 import IconButton from '@mui/material/IconButton';
@@ -26,6 +26,7 @@ import NewFileDialog, { DoraFileType } from './NewFileDialog';
 import logo from './logo.svg';
 import {flushSync} from 'react-dom';
 import Startup from './Startup';
+import {getScriptTemplate} from '../../../Assets/Script/Dev/ProjectTemplates';
 import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
 import * as Service from './Service';
@@ -472,44 +473,11 @@ const getFolderProjectExtension = (type: FolderProjectType) => {
 };
 
 const getNewFileTemplate = (ext: string) => {
+	const script = getScriptTemplate(ext);
+	if (script !== undefined) return {content: script, position: {lineNumber: script.split("\n").length, column: 1}};
 	let content = "";
 	let position: Monaco.IPosition | undefined;
 	switch (ext) {
-		case ".lua":
-			content = "-- @preview-file on clear\n\n";
-			position = {
-				lineNumber: 3,
-				column: 1
-			};
-			break;
-		case ".tl":
-			content = "-- @preview-file on clear\n\n";
-			position = {
-				lineNumber: 3,
-				column: 1
-			};
-			break;
-		case ".yue":
-			content = "-- @preview-file on clear\n_ENV = Dora\nimport global\n\n";
-			position = {
-				lineNumber: 5,
-				column: 1
-			};
-			break;
-		case ".tsx":
-			content = "// @preview-file on clear nolog\nimport { React, toNode, useRef } from 'DoraX';\nimport {} from 'Dora';\n\n";
-			position = {
-				lineNumber: 5,
-				column: 1
-			};
-			break;
-		case ".ts":
-			content = "// @preview-file on clear\nimport {} from 'Dora';\n\n";
-			position = {
-				lineNumber: 4,
-				column: 1
-			};
-			break;
 		case ".xml":
 			content = "<!-- @preview-file on clear nolog -->\n<Dora>\n\t\n</Dora>\n";
 			position = {
@@ -871,7 +839,7 @@ export default function PersistentDrawerLeft() {
 	}, []);
 	const entriesLoadedRef = useRef(false);
 	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
-	const [showStartup, setShowStartup] = useState(() => (!nativeHome || Info.workbenchStartup === true) && !new URLSearchParams(window.location.search).has('file'));
+	const [showStartup, setShowStartup] = useState(() => !nativeHome && !new URLSearchParams(window.location.search).has('file'));
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [drawerWidth, setDrawerWidth] = useState(Math.max(170, Info.drawerWidth ?? 232));
 	const [isResizing, setIsResizing] = useState(false);
@@ -1425,6 +1393,8 @@ export default function PersistentDrawerLeft() {
 	const canonicalRoot = treeData.at(0);
 	const scopeRoot = canonicalRoot && viewRoot ? findTreeNode(canonicalRoot, viewRoot) : canonicalRoot;
 	const scopePath = scopeRoot?.key ?? viewRoot ?? writablePath;
+	const browsingBuiltin = !!assetPath && viewRoot === assetPath;
+	const toolsOpen = drawerOpen && leftDockTab === "tools";
 	const scopePathRef = useRef(scopePath);
 	scopePathRef.current = scopePath;
 	// Keep FileTree's active drag selection alive across checked-key updates.
@@ -3134,24 +3104,14 @@ export default function PersistentDrawerLeft() {
 	};
 
 	const openNativeProject = React.useEffectEvent(async () => {
-		const {root, create, intent} = await Service.takeWorkbenchProject();
-		if (!root) return;
-		if (!await loadAssets()) return;
-		if (create) {
-			const projectType = folderProjectTypes.find(type => type === create.projectType);
-			if (!projectType || root !== writablePath) {
-				addAlert(t("alert.newFailed"), "error");
-				return;
-			}
-			handleFilenameClose({initialPrompt: create.prompt}, {
-				title: "file.newFolder", node: {key: root, title: path.basename(root), dir: true},
-				name: create.name, ext: "", project: true, homeProject: true, projectType,
-			});
+		const {root, prompt, intent} = await Service.takeWorkbenchProject();
+		if (!root || !await loadAssets()) return;
+		void loadEntries(true);
+		if (intent === "created") {
+			await enterFileWorkspace(root, false);
+			await openAgentSessionTab(root, true, {initialPrompt: prompt});
 			return;
 		}
-		const entries = loadEntries(true);
-		if (intent === "communityRun") return runCommunityProject(root, (await entries)?.games);
-		if (intent === "run") return runProject(root);
 		if (intent === "communityOpen") return void await enterFileWorkspace(root);
 		await enterFileWorkspace(root, root === writablePath);
 		if (root !== writablePath) await openProjectWorkspaceTab(root, "agent");
@@ -5635,12 +5595,6 @@ export default function PersistentDrawerLeft() {
 	);
 	if (showStartup) {
 		return <Startup loading={initialEntriesPending} enter={configure => {
-			if (nativeHome) {
-				void Service.returnToWorkbench(configure ? "agent" : "projects").then(result => {
-					if (result.success) setShowStartup(false);
-				});
-				return;
-			}
 			setShowStartup(false);
 			if (configure) openLLMConfig();
 		}} />;
@@ -6058,21 +6012,23 @@ export default function PersistentDrawerLeft() {
 							</Tooltip>
 							</EngineUpdate>
 					<div className="ide-divider" />
-					<button className="ide-project" onClick={event => setProjectMenu(event.currentTarget)}>
+					<button className="ide-project" disabled={!gameEntries.length} aria-haspopup="menu" aria-expanded={!!projectMenu} onClick={event => setProjectMenu(event.currentTarget)}>
 						<span>{fileViewRoot && fileViewRoot !== writablePath ? path.basename(fileViewRoot) : t('tree.assets')}</span>
 						<LuChevronDown />
 					</button>
 					<Menu anchorEl={projectMenu} open={!!projectMenu} onClose={() => setProjectMenu(null)}>
-						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(fileViewRoot ?? writablePath); }}>{t('shell.files')}</MenuItem>
-						<MenuItem onClick={() => { setProjectMenu(null); void enterFileWorkspace(assetPath); }}>{t('shell.builtin')}</MenuItem>
-						<MenuItem onClick={() => {
-							setProjectMenu(null);
-							setLeftDockTab("tools");
-							setDrawerOpen(true);
-							void loadEntries(true);
-						}}>{t('menu.tools')}</MenuItem>
 						{gameEntries.map(entry => <MenuItem key={entry.file} onClick={() => { setProjectMenu(null); void enterProject(entry); }}>{entry.name}</MenuItem>)}
 					</Menu>
+					<button title={t('shell.builtin')} aria-label={t('shell.builtin')} aria-pressed={browsingBuiltin} disabled={!assetPath}
+						onClick={() => void enterFileWorkspace(browsingBuiltin ? fileViewRoot ?? writablePath : assetPath)}>
+						<LuLibrary />
+					</button>
+					<button title={t('menu.tools')} aria-label={t('menu.tools')} aria-pressed={toolsOpen} onClick={() => {
+						setLeftDockTab(toolsOpen ? "explorer" : "tools");
+						setDrawerOpen(true);
+						if (!toolsOpen) void loadEntries(true);
+					}}><LuWrench /></button>
+					<span />
 					<button title={t('shell.configure')} onClick={openLLMConfig}><LuSettings2 /><span>{t('shell.configure')}</span></button>
 					<button title={t("menu.viewLog") + " Mod+."} aria-label={t("menu.viewLog")} onClick={() => onPlayControlClick("View Log")}><BsTerminal /><span>{t("menu.viewLog")}</span></button>
 					<button title={t('menu.export')} disabled={workspacePackageAction.busy} onClick={workspacePackageAction.open}><LuPackage /><span>{t('menu.export')}</span></button>

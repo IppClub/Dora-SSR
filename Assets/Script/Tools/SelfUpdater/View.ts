@@ -3,9 +3,11 @@ import { App, Color, Node, Vec2 } from "Dora";
 import * as ImGui from "ImGui";
 import { SetCond, WindowFlag, StyleColor, StyleVarNum, StyleVarVec } from "ImGui";
 import * as Updater from "Tools/SelfUpdater/Service";
+import { backToTools, finishTool, toolReturnTarget } from "ToolNavigation";
 
 export const createUpdaterPanel = () => {
  const node = Node();
+ const target = toolReturnTarget();
  let confirm = false;
  const zh = string.match(App.locale, "^zh")[0] !== undefined;
  if (Updater.getState().phase === "idle") Updater.checkForUpdates();
@@ -17,6 +19,10 @@ export const createUpdaterPanel = () => {
   ImGui.SetNextWindowSize(Vec2(width, height), SetCond.Always);
   ImGui.PushStyleVar(StyleVarNum.WindowRounding, 16, () => ImGui.PushStyleVar(StyleVarVec.WindowPadding, Vec2(20, 18), () => {
    ImGui.Begin("EngineUpdate", [WindowFlag.NoDecoration, WindowFlag.NoSavedSettings, WindowFlag.NoMove], () => {
+    if (target) {
+     backToTools(zh, target);
+     ImGui.SameLine();
+    }
     ImGui.Text(zh ? "引擎更新" : "Engine update");
     ImGui.Separator();
     ImGui.BeginChild("UpdateContent", Vec2(0, -62), () => {
@@ -65,7 +71,10 @@ export const createUpdaterPanel = () => {
     if (ImGui.Button(confirm ? (zh ? "返回" : "Back") : cancelable ? (zh ? "取消" : "Cancel") : state.prepared ? (zh ? "稍后安装" : "Later") : (zh ? "重新检查" : "Check again"), Vec2((width - 52) / 2, 40))) {
      if (confirm) confirm = false;
      else if (cancelable) Updater.cancelOperation();
-     else if (state.prepared) node.removeFromParent(true);
+     else if (state.prepared) {
+      if (target) finishTool();
+      else node.removeFromParent(true);
+     }
      else Updater.checkForUpdates();
     }
     ImGui.SameLine();

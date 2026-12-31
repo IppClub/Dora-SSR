@@ -1,15 +1,16 @@
-import { App, HttpServer, emit, thread } from "Dora";
 import * as ImGui from "ImGui";
 
-export function backToTools(zh: boolean) {
-	if (!App.webIDEEnabled) return;
-	const entry = require("Script.Dev.Entry");
-	const fromWorkbench = entry.isWorkbenchTool();
-	if (!fromWorkbench && HttpServer.wsConnectionCount === 0) return;
+export function toolReturnTarget(): "workbench" | "editor" | undefined {
+	return require("Script.Dev.Entry").useToolNavigation();
+}
+
+export function finishTool() {
+	require("Script.Dev.Entry").finishTool();
+}
+
+export function backToTools(zh: boolean, target = toolReturnTarget()) {
+	if (!target) return;
 	if (ImGui.Button(zh ? "返回工具" : "Back to tools")) {
-		thread(() => {
-			entry.stop();
-			if (!fromWorkbench) emit("AppWebView", "/ide/show", true);
-		});
+		finishTool();
 	}
 }

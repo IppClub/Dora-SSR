@@ -90,7 +90,8 @@
 .ide-mark { overflow: hidden; width: 36px; height: 36px; }
 .ide-brand b { color: #ffca48; }
 .ide-divider { height: 21px; border-left: 1px solid #393d43; margin: 0 8px; }
-.ide-top .ide-project { margin-right: auto; font-weight: 600; color: #eef0f4; flex-shrink: 1; min-width: 0; }
+.ide-top .ide-project { font-weight: 600; color: #eef0f4; flex-shrink: 1; min-width: 0; }
+.ide-top > button[aria-pressed="true"] { color: #ffce67; background: #413627; }
 .ide-project span, .ide-tree button:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ide-tree { padding: 0 8px; }
 .ide-tree button:first-child { flex-shrink: 1; margin-right: auto; color: #eef0f4; font-weight: 600; }

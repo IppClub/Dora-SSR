@@ -20,7 +20,7 @@ interface BasicInfo {
 	drawerWidth: number;
 	localAccess: boolean;
 	webIDETourCompleted: boolean;
-	workbenchStartup?: boolean;
+
 	webIDELeftTab?: WebIDELeftTab;
 	webIDERecentProjects?: RecentProjectRecord[];
 };

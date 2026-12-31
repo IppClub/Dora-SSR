@@ -858,7 +858,6 @@ export interface InfoResponse {
 	drawerWidth: number;
 	localAccess: boolean;
 	webIDETourCompleted: boolean;
-	workbenchStartup?: boolean;
 	webIDELeftTab?: WebIDELeftTab;
 	webIDERecentProjects?: RecentProjectRecord[];
 };
@@ -1238,8 +1237,8 @@ export const showGame = (runId: number) => post<{success: boolean}>("/run/show",
 export const takeWorkbenchProject = () => post<{
 	success: boolean;
 	root?: string;
-	intent?: "run" | "communityRun" | "communityOpen";
-	create?: {name: string; projectType: string; prompt?: string};
+	intent?: "created" | "communityOpen";
+	prompt?: string;
 }>("/ide", {action: "takeProject"});
 export const returnToWorkbench = (page: "projects" | "agent" = "projects") => post<{success: boolean}>("/ide", {action: "workbench", page});
 

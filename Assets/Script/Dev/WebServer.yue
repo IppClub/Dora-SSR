@@ -1558,7 +1558,6 @@ do
 			platform: App.platform
 			locale: App.locale
 			version: App.version, debugging: App.debugging, localAccess: req.localAccess == true
-			workbenchStartup: Entry.isStarting!
 			:engineDev
 			:webProfiler
 			:drawerWidth
@@ -2786,29 +2785,7 @@ HttpServer\postSchedule "/wa/format", (req) ->
 
 HttpServer\postSchedule "/wa/create", (req): {success: false, message: "invalid call"} ->
 	switch req when {body: {:path}}
-		unless Content\exist Path\getPath path
-			return success: false, message: "target path not existed"
-		if Content\exist path
-			return success: false, message: "target project folder existed"
-		srcPath = Path Content.assetPath, "dora-wa", "src"
-		vendorPath = Path Content.assetPath, "dora-wa", "vendor"
-		modPath = Path Content.assetPath, "dora-wa", "wa.mod"
-		if not Content\exist(srcPath) or
-			not Content\exist(vendorPath) or
-			not Content\exist modPath
-			return success: false, message: "missing template project"
-		unless Content\mkdir path
-			return success: false, message: "failed to create project folder"
-		unless Content\copyAsync srcPath, Path path, "src"
-			Content\remove path
-			return success: false, message: "failed to copy template"
-		unless Content\copyAsync vendorPath, Path path, "vendor"
-			Content\remove path
-			return success: false, message: "failed to copy template"
-		unless Content\copyAsync modPath, Path path, "wa.mod"
-			Content\remove path
-			return success: false, message: "failed to copy template"
-		return success: true
+		return require("Script.Dev.ProjectCreate").createWa path
 
 tsSnapshots =
 	readBatch: package.loaded["dora.read_compiler_files"]
@@ -3370,7 +3347,7 @@ HttpServer\post "/ide", (req): success: false, message: "invalid IDE action" ->
 		if action == "takeProject" and req.localAccess
 			import "Script.Dev.Entry"
 			request = Entry.takeWorkbenchProject!
-			return success: true, root: request.root, create: request.create, intent: request.intent
+			return success: true, root: request.root, prompt: request.prompt, intent: request.intent
 		if action in ["show", "hide", "stop", "reload", "toggle"]
 			emit "AppWebView", "/ide/" .. action, true
 			return success: true

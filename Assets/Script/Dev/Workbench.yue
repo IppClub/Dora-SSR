@@ -4,6 +4,25 @@ import global
 
 return (host) ->
 	page = 1
+	local startup, message, choices
+	creating = false
+	open = (root, prompt, intent) ->
+		if App.webIDEEnabled
+			host.open root, prompt, intent
+		else
+			message = App.locale\match("^zh") and "内嵌 Web IDE 已停用，请使用浏览器访问。" or "Embedded IDE disabled. Open the browser IDE."
+	play = (root) ->
+		if project := Director\findProjectEntry root, false
+			host.runProject project
+		else
+			message = App.locale\match("^zh") and "没有可运行的入口，请先在编辑器中构建项目。" or "No runnable entry. Build the project in the editor first."
+	community = (root, run) ->
+		return open root, nil, "communityOpen" unless run
+		entries = host.scan root
+		if #entries > 1
+			choices = entries
+		else
+			play entries[1]?.projectPath or root
 	query = Buffer 128
 	projectName = Buffer 128
 	-- Persisted numeric preferences can come back as floats. Combo requires an integer.
@@ -18,6 +37,15 @@ return (host) ->
 	prompt = Buffer 8192
 	useAgent = true
 	types = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"]
+	-- ImGui submits raw texture pointers after scene cleanup can evict unused assets.
+	textures = {}
+	texture = (name) ->
+		textures[name] or= Texture2D Path Content.assetPath, "www", "workbench", name .. ".png"
+		textures[name]
+	transparent = Color 0x00000000
+	icon = (name, tint) ->
+		if tex := texture name
+			ImageTexture tex, Vec2(18, 18), transparent, tint or Color(0xffffffff)
 	primary = (label, width, arrow = false) ->
 		x, y = GetCursorPosX!, GetCursorPosY!
 		clicked = false
@@ -28,12 +56,12 @@ return (host) ->
 			clicked = Button (arrow and label .. "   " or label), Vec2 width, 40
 			if arrow
 				SetCursorPos Vec2 x + width - 30, y + 11
-				Image Path(Content.assetPath, "www", "workbench", "ArrowUpRight.png"), Vec2(18, 18), Color(0), ink
+				icon "ArrowUpRight", ink
 				SetCursorPos Vec2 x, y
 				Dummy Vec2 width, 40
 		clicked
 	art = ["project-3", "template-ts", "project-1", "template-tsx", "project-2"]
-	covers = [Texture2D(Path Content.assetPath, "www", "workbench", name .. ".png") for name in *art]
+	covers = [texture(name) for name in *art]
 	lastList, lastHistory, lastQuery, lastOrder = nil, nil, nil, nil
 	list, resume = {}, nil
 	refresh = (games) ->
@@ -59,10 +87,7 @@ return (host) ->
 				return a.name > b.name
 			a.name < b.name
 
-	transparent = Color 0x00000000
 	at = (x, y) -> SetCursorPos Vec2 x, y
-	icon = (name, tint) ->
-		Image Path(Content.assetPath, "www", "workbench", name .. ".png"), Vec2(18, 18), transparent, tint or Color(0xffffffff)
 	command = (id, symbol, label, w, h = 40, tint = nil, tip = nil) ->
 		x, y = GetCursorPosX!, GetCursorPosY!
 		clicked = Button "##" .. id, Vec2 w, h
@@ -151,10 +176,10 @@ return (host) ->
 			<- PushStyleColor "ButtonActive", Color 0xff474a50
 			if command "open", "FolderOpen", (zh and "打开项目" or "Open project"), w, 38, muted
 				CloseCurrentPopup!
-				host.open item.root
+				open item.root
 			if command "run", "Play", (zh and "运行游戏" or "Run game"), w, 38, muted
 				CloseCurrentPopup!
-				host.open item.root, nil, "run"
+				play item.root
 			Separator!
 			danger = Color 0xffff897e
 			<- PushStyleColor "Text", danger
@@ -269,17 +294,30 @@ return (host) ->
 				notice = zh and "项目已经存在" or "Project already exists"
 			elseif useAgent and not prompt.text\find "%S"
 				notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI"
-			else
+			elseif not creating
+				creating = true
+				kind, initial = types[language], useAgent and prompt.text or nil
+				target = Path root, name
 				CloseCurrentPopup!
-				host.open root, {:name, projectType: types[language], prompt: useAgent and prompt.text or nil}
+				thread ->
+					result = require("Script.Dev.ProjectCreate").create target, name, kind
+					creating = false
+					unless result.success
+						message = result.message or (zh and "创建项目失败" or "Failed to create project")
+						return
+					host.refresh!
+					if result.message and result.message ~= ""
+						message = result.message
+					elseif App.webIDEEnabled
+						open target, initial, "created"
 		at margin, y + 40
 		Dummy Vec2 body, margin
-	(games, tools, server, logo, requestedPage) ->
+	(games, tools, server, logo, requestedPage, starting) ->
 		page = requestedPage or page
 		zh = App.locale\match("^zh")?
 		settings server, zh, 0, true if requestedPage == 4
 		width, height = App.visualSize.width, App.visualSize.height
-		small = width <= 720
+		small = width <= (zh and 720 or 810)
 		pad = math.max (small and 28 or width <= 960 and 32 or 48), (width - 1184) / 2
 		span = width - pad * 2
 		labels = if zh then ["项目", "社区", "工具", "设置"] else ["Projects", "Community", "Tools", "Settings"]
@@ -296,11 +334,32 @@ return (host) ->
 		<- PushStyleColor "ButtonHovered", Color 0xff343538
 		<- PushStyleColor "FrameBg", Color 0xff242528
 		<- Begin "Dora SSR##Workbench", host.flags
+		if starting
+			startup or= require("Script.Dev.Startup") server, primary
+			if selected := startup width, height, zh, logo
+				host.enter selected
+			return
+		startup = nil
+		if choices or message
+			OpenPopup "workbench-action"
+			BeginPopup "workbench-action", ->
+				if choices
+					for entry in *choices
+						if Button entry.projectPath
+							choices = nil
+							play entry.projectPath
+							CloseCurrentPopup!
+							break
+				else
+					TextWrapped message
+				if Button (zh and "关闭" or "Close"), Vec2 100, 36
+					message, choices = nil, nil
+					CloseCurrentPopup!
 		top = small and 111 or 68
 		PushStyleColor "ChildBg", Color(0xff1a1b1d), ->
 			BeginChild "header", Vec2(width, top), ->
 				at pad + 7, 16
-				Image host.icon, Vec2(36, 36) if logo
+				ImageTexture logo, Vec2(36, 36) if logo
 				at pad + 47, 20
 				heading "brand", "Dora", 24, 62, gold
 				at pad + 105, 20
@@ -335,7 +394,7 @@ return (host) ->
 						App\openURL "http://localhost:8866"
 		y = top + (small and 18 or 35)
 		if page == 2
-			catalog or= host.community!
+			catalog or= host.community community
 			catalog\update pad, top, span, height - top
 			return
 		if page == 4 or page == 3
@@ -353,7 +412,10 @@ return (host) ->
 				TextColored muted, zh and "启动当前连接引擎中的可用工具。" or "Launch tools available in the connected engine."
 				n = width >= 900 and 3 or width >= 600 and 2 or 1
 				cell = math.floor((body - 24 * (n - 1)) / n)
-				for i, tool in ipairs tools
+				i = 0
+				for tool in *tools
+					continue if tool.builtin and tool.entryName == "ResourceDownloader"
+					i += 1
 					x, row = (i - 1) % n * (cell + 24), 102 + math.floor((i - 1) / n) * 100
 					at x, row
 					if Button "##tool" .. i, Vec2 cell, 76
@@ -416,9 +478,13 @@ return (host) ->
 			host.choose (result) ->
 				if result.code == "INVALID_WORKSPACE"
 					notice = zh and "无效的工作目录" or "Invalid workspace"
-		SameLine!
+		if span >= (zh and 300 or 404)
+			SameLine!
+		else
+			y += 52
+			at pad, y
 		if command "workspace", "FolderOpen", (zh and "进入工作目录" or "Open workspace"), (zh and 144 or 202)
-			host.open host.config.writablePath
+			open host.config.writablePath
 		if span >= actions
 			SameLine!
 		else
@@ -468,10 +534,10 @@ return (host) ->
 					metadata resume, zh
 					at x, h - (small and 64 or 97)
 					if primary (zh and "打开项目" or "Open project"), (zh and 126 or 154), true
-						host.open resume.root
+						open resume.root
 					SameLine!
 					if command "play", "Play", (span >= 400 and (zh and "运行游戏" or "Run game") or nil), (span >= 400 and 122 or 40)
-						host.open resume.root, nil, "run"
+						play resume.root
 					SameLine!
 					more resume, zh, 40
 			y += h + 32
@@ -515,14 +581,14 @@ return (host) ->
 						metadata item, zh
 					at 0, 0
 					if InvisibleButton "open", Vec2 w, 160
-						host.open item.root
+						open item.root
 					at 0, 160
 					if InvisibleButton "name", Vec2 w - 96, 88
-						host.open item.root
+						open item.root
 					SetTooltip item.name if IsItemHovered!
 					at w - 84, 186
 					if command "play", "Play", nil, 36, 36, nil, (zh and "运行游戏" or "Run game")
-						host.open item.root, nil, "run"
+						play item.root
 					at w - 48, 186
 					more item, zh
 		at pad + span - 100, y + math.ceil(#list / cols) * 270

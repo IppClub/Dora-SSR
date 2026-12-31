@@ -1,7 +1,7 @@
 // @preview-file on clear
 import { json, Buffer, Vec2, Node as DNode, Log, DB, Path, Content, Director, emit, GSlot, Node as DoraNode, App, HttpServer } from 'Dora';
 import * as ImGui from "ImGui";
-import { backToTools } from "ToolNavigation";
+import { backToTools, toolReturnTarget } from "ToolNavigation";
 import { InputTextFlag, SetCond, WindowFlag } from "ImGui";
 import { Node, Flow } from 'Agent/Runtime/Flow';
 import { callLLMStream, Message } from 'Agent/Utils';
@@ -338,10 +338,11 @@ const windowsFlags = [
 ];
 root.loop(() => {
 	const { width, height } = App.visualSize;
+	const target = toolReturnTarget();
 	ImGui.SetNextWindowPos(Vec2.zero, SetCond.Always, Vec2.zero);
-	ImGui.SetNextWindowSize(Vec2(width, height - 40), SetCond.Always);
+	ImGui.SetNextWindowSize(Vec2(width, target ? height : height - 40), SetCond.Always);
 	ImGui.Begin("Blockly Coder", windowsFlags, () => {
-		backToTools(zh);
+		if (target) backToTools(zh, target);
 		ImGui.Text(zh ? "Blockly 编程家" : "Blockly Coder");
 		ImGui.SameLine();
 		ImGui.TextDisabled("(?)");

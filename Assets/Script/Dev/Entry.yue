@@ -922,6 +922,14 @@ export stop = ->
 	currentEntry = nil
 	true
 
+export finishTool = ->
+	runId = allEntries.runId
+	Director.systemScheduler\schedule once ->
+		return unless currentEntry and runId == allEntries.runId
+		restore = currentEntry.toolReturnTarget == "editor"
+		stop!
+		emit "AppWebView", "/ide/show", true if restore
+
 export getCurrentEntryStatus = ->
 	entry = currentEntry
 	return success: true, running: false, runId: allEntries.runId unless entry and not isInEntry
@@ -990,9 +998,12 @@ setupEventHandlers = ->
 		\slot "UpdateEntries", -> updateEntries!
 		\gslot "RepositoryImport", (repository) ->
 			Director.systemScheduler\schedule once ->
-				unless currentEntry and currentEntry.entryName == "RepositoryImporter"
-					importIDE = oldRequire "Dev.ImportIDE"
-					allEntries.importRestoreIDE = importIDE.getNativeState! == "visible"
+				target = if currentEntry and currentEntry.entryName == "RepositoryImporter"
+					currentEntry.toolReturnTarget
+				elseif oldRequire("Dev.ImportIDE").getNativeState! == "visible"
+					"editor"
+				else
+					"workbench"
 				-- The Go launcher lives in systemUI and would cover a tool scene.
 				-- Stop recreates it through the normal idle launcher path.
 				clearMobileUI! if mobileMode
@@ -1004,6 +1015,7 @@ setupEventHandlers = ->
 					entryName: "RepositoryImporter"
 					fileName: Path Content.assetPath, "Script", "Tools", "RepositoryImporter"
 					runKind: "tool"
+					toolReturnTarget: target
 					argument: repository
 				}
 		\gslot "RepositoryImported", -> updateEntries!
@@ -1016,15 +1028,9 @@ setupEventHandlers = ->
 					project = Director\findProjectEntry project.root, false
 					project = nil unless project and project.kind == "dora"
 				return Log "Warn", "No runnable project entry was found. Build the project before running." unless project
-				allEntries.importRestoreIDE = false
 				allClear!
 				thread -> enterEntryAsync entryName: Path\getName(project.root), fileName: project.file, workDir: project.root, projectRoot: project.root, projectKind: project.kind, runKind: "project"
-		\gslot "RepositoryImportDone", ->
-			Director.systemScheduler\schedule once ->
-				stop!
-				if allEntries.importRestoreIDE
-					allEntries.importRestoreIDE = false
-					emit "AppWebView", "/ide/show", true
+		\gslot "RepositoryImportDone", finishTool
 		\gslot "RepositoryImportReveal", (file, root) ->
 			Director.systemScheduler\schedule once ->
 				stop!
@@ -1053,14 +1059,28 @@ export downloadFile = (url, target) -> Director.systemScheduler\schedule once ->
 	}
 
 export enterEntryAsync = (entry) ->
-	if entry.runKind == "file" and entry.fileName == Path(Content.assetPath, "Script", "Tools", "RepositoryImporter")
-		allEntries.importRestoreIDE = oldRequire("Dev.ImportIDE").getNativeState! == "visible"
+	-- Resolve navigation before the first yield, while the tool UI is still loading.
+	if not entry.toolReturnTarget and entry.runKind == "file" and App.webIDEEnabled
+		for tool in *allEntries.builtinTools
+			continue unless tool.fileName == entry.fileName
+			if tool.entryName == "RepositoryImporter"
+				entry.toolReturnTarget = oldRequire("Dev.ImportIDE").getNativeState! == "visible" and "editor" or "workbench"
+			elseif tool.entryName ~= "ResourceDownloader" and HttpServer.wsConnectionCount > 0
+				entry.toolReturnTarget = "editor"
+			break
 	allEntries.runId += 1
 	launchRunId = allEntries.runId
 	isInEntry = false
 	App.idled = false
 	emit Profiler.EventName, "ClearLoader"
 	currentEntry = entry
+	if allEntries.nativeHome and entry.runKind == "project" and not entry.returnToEditor
+		allEntries.starting = false
+		emit "AppWebView", "/ide/hide", false if App.webIDEEnabled and not entry.returnToWorkbench
+		-- A short chord can begin and end between frames. Defer cleanup until after input dispatch.
+		Director.postNode\onKeyDown (key) ->
+			if key == "Q" and (Keyboard\isKeyPressed("LCtrl") or Keyboard\isKeyPressed("RCtrl"))
+				entry.stopRequested = true
 	fileName: file, :workDir, projectKind: kind = entry
 	sleep!
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
@@ -1085,6 +1105,7 @@ export enterEntryAsync = (entry) ->
 		debug.traceback msg
 	return false, "superseded" if launchRunId ~= allEntries.runId or isInEntry or currentEntry ~= entry
 	unless success
+		entry.toolReturnTarget = nil
 		err = failure
 		Log "Error", err
 		allClear!
@@ -1432,9 +1453,8 @@ allEntries.trashProject = (workDir, fileName) ->
 	false
 
 allEntries.nativeHome = App.platform in ["Windows", "macOS"]
-export isWorkbenchTool = -> currentEntry and currentEntry.fromWorkbench == true
-allEntries.starting = allEntries.nativeHome and App.webIDEEnabled
-export isStarting = -> allEntries.starting
+export useToolNavigation = -> currentEntry?.toolReturnTarget
+allEntries.starting = allEntries.nativeHome
 export showWorkbench = (page) ->
 	allEntries.starting = false
 	allEntries.homePage = page == "agent" and 4 or 1
@@ -1445,23 +1465,36 @@ export takeWorkbenchProject = ->
 	allEntries.editorRequest = nil
 	request or {}
 
-allEntries.openEditor = (root, create, intent) ->
-	allEntries.editorRequest = {:root, :create, :intent}
+allEntries.openEditor = (root, prompt, intent) ->
+	allEntries.editorRequest = {:root, :prompt, :intent}
 	emit "AppWebView", "/ide/show", true
 	emit "AppWS", "Send", json.encode name: "WorkbenchProject"
 if allEntries.nativeHome
 	allEntries.workbench = oldRequire("Script.Dev.Workbench") {
-		:config, :icon, flags: windowFlags
+		:config, flags: windowFlags
 		title: getEntryTitle
 		code: getAuthCode
 		settings: extraOperations
 		refresh: updateEntries
+		scan: (root) -> allEntries.scanDir Path\getPath(root), Path\getFilename(root), true
 		trashProject: allEntries.trashProject
 		choose: chooseWorkspace
+		enter: (page) ->
+			allEntries.starting = false
+			allEntries.homePage = page
 		open: allEntries.openEditor
-		run: (tool) -> enterDemoEntry { ...tool, fromWorkbench: true }
-		community: -> oldRequire("Script.Tools.ResourceDownloader.View").createCatalog (root, run) ->
-			allEntries.openEditor root, nil, (run and "communityRun" or "communityOpen")
+		runProject: (project) ->
+			enterDemoEntry {
+				entryName: Path\getName project.root
+				fileName: project.file
+				workDir: project.root
+				projectRoot: project.root
+				projectKind: project.kind
+				runKind: "project"
+				returnToWorkbench: true
+			}
+		run: (tool) -> enterDemoEntry { ...tool, toolReturnTarget: tool.builtin and "workbench" or nil }
+		community: (launch) -> oldRequire("Script.Tools.ResourceDownloader.View").createCatalog launch
 	}
 
 footerWindow = do
@@ -1489,7 +1522,25 @@ footerWindow = do
 		local Text, TextColored = ImGui.Text, ImGui.TextColored
 		return if mobileMode
 		zh = useChinese
-		if currentEntry and currentEntry.returnToEditor
+		nativeHome = allEntries.nativeHome
+		return if nativeHome and (isInEntry or currentEntry?.toolReturnTarget)
+		return if not allEntries.nativeHome and HttpServer.wsConnectionCount > 0 and not currentEntry?.returnToEditor
+		ctrl = Keyboard\isKeyPressed "LCtrl"
+		externalProject = nativeHome and currentEntry?.runKind == "project" and not currentEntry.returnToEditor
+		if currentEntry and not currentEntry.returnToEditor
+			if currentEntry.stopRequested or (not externalProject and ctrl and Keyboard\isKeyDown "Q")
+				stop!
+				return
+			if ctrl and Keyboard\isKeyDown "Z"
+				reloadCurrentEntry!
+				return
+		if externalProject and ctrl
+			if Keyboard\isKeyDown "/"
+				currentEntry.debugFooter = not currentEntry.debugFooter
+			if Keyboard\isKeyDown(",") or Keyboard\isKeyDown(".")
+				currentEntry.debugFooter = true
+		return if externalProject and not currentEntry.returnToWorkbench and not currentEntry.debugFooter
+		if currentEntry?.returnToEditor or currentEntry?.returnToWorkbench
 			{:width, :height} = App.visualSize
 			returnPos = Vec2 math.max(0, math.min(returnPos.x, width - returnSize.x)), math.max(0, math.min(returnPos.y, height - returnSize.y))
 			return PushStyleVar "WindowPadding", Vec2.zero, ->
@@ -1497,18 +1548,21 @@ footerWindow = do
 				SetNextWindowPos returnPos, $SetCond Always
 				SetNextWindowSize returnSize, $SetCond Always
 				Begin "##ReturnToEditor", windowFlags, ->
-					clicked = Button zh and "返回编辑器" or "Back to editor", returnSize
+					label = if currentEntry.returnToWorkbench
+						zh and "返回工作台" or "Back to home"
+					else
+						zh and "返回编辑器" or "Back to editor"
+					clicked = Button label, returnSize
 					if ImGui.IsItemActive! and ImGui.IsMouseDragging 0
 						dragStart or= returnPos
 						returnPos = dragStart + ImGui.GetMouseDragDelta 0
 					elseif dragStart
 						dragStart = nil
 					elseif clicked
-						emit "AppWebView", "/ide/show", true if App.webIDEEnabled
-		if isInEntry and allEntries.nativeHome and App.webIDEEnabled
-			return
-		if HttpServer.wsConnectionCount > 0 and not allEntries.nativeHome
-			return
+						if currentEntry.returnToWorkbench
+							stop!
+						elseif App.webIDEEnabled
+							emit "AppWebView", "/ide/show", true
 		if isInEntry and Keyboard\isKeyDown "Escape"
 			if App.platform == "Emscripten"
 				-- With no project running, keep the browser runtime alive.
@@ -1516,11 +1570,6 @@ footerWindow = do
 			else
 				shutdownEngine!
 		do
-			ctrl = Keyboard\isKeyPressed "LCtrl"
-			if ctrl and Keyboard\isKeyDown "Q"
-				stop!
-			if ctrl and Keyboard\isKeyDown "Z"
-				reloadCurrentEntry!
 			if ctrl and Keyboard\isKeyDown ","
 				showStats = if showFooter then not showStats else true
 				showFooter = true
@@ -1531,7 +1580,7 @@ footerWindow = do
 				showFooter = true
 				config.showFooter = showFooter
 				config.showConsole = showConsole
-			if ctrl and Keyboard\isKeyDown "/"
+			if not externalProject and ctrl and Keyboard\isKeyDown "/"
 				showFooter = not showFooter
 				config.showFooter = showFooter
 			left = ctrl and Keyboard\isKeyDown "Left"
@@ -1578,7 +1627,7 @@ footerWindow = do
 					SetWindowFocus "DoraGamepadInput"
 					gamepadInputFocused = true
 
-		if isInEntry or showFooter
+		if isInEntry or showFooter or externalProject
 			SetNextWindowSize Vec2 width, 50
 			SetNextWindowPos Vec2 0, height - 50
 			<- PushStyleVar "WindowPadding", Vec2 10, 0
@@ -1689,7 +1738,7 @@ footerWindow = do
 									Text zh and "本机同源访问无需认证；其他设备或跨域访问 #{address} 时输入后面的 PIN 码（仅用于一次认证）" or "Local same-origin access needs no authentication. For another device or cross-origin access to #{address}, enter the one-time PIN below"
 								else
 									Text zh and 'Web IDE 不可用' or 'Web IDE not available'
-		unless isInEntry
+		unless isInEntry or externalProject
 			SetNextWindowSize Vec2 50, 50
 			SetNextWindowPos Vec2 width - 50, height - 50
 			PushStyleColor "WindowBg", transparant, -> Begin "Show", displayWindowFlags, ->
@@ -1697,7 +1746,7 @@ footerWindow = do
 					if changed, showFooter := Checkbox "##dev", showFooter
 						config.showFooter = showFooter
 
-		if isInEntry or showFooter
+		if isInEntry or showFooter or externalProject
 			if showStats
 				<- PushStyleVar "WindowRounding", 0
 				SetNextWindowPos Vec2(0, 0), $SetCond Always
@@ -1787,12 +1836,11 @@ entryWindow = do
 				coroutine.close urlClicked
 				urlClicked = nil
 		return unless isInEntry
-		if allEntries.nativeHome and App.webIDEEnabled
-			state = oldRequire("Dev.ImportIDE").getNativeState!
-			allEntries.starting = false if state == "failed" or state == "hidden"
-			return if state == "visible" or allEntries.starting
-			allEntries.workbench gamesInDev, doraTools, webStatus, iconTex, allEntries.homePage
+		if allEntries.nativeHome
+			return if App.webIDEEnabled and oldRequire("Dev.ImportIDE").getNativeState! == "visible"
+			page = allEntries.homePage
 			allEntries.homePage = nil
+			allEntries.workbench gamesInDev, doraTools, webStatus, iconTex, page, allEntries.starting
 			return
 		zh = useChinese
 		:themeColor = App
@@ -2023,10 +2071,6 @@ unless App.platform == "Emscripten"
 	moduleCache = []
 	webStatus = oldRequire "Script.Dev.WebServer"
 	moduleCache = sceneModuleCache
-	if allEntries.starting
-		thread ->
-			wait -> webStatus.url ~= nil or not App.webIDEEnabled
-			emit "AppWebView", "/ide/show", true if App.webIDEEnabled
 
 startMobileUI = ->
 	mobileFeed = oldRequire "Script.Dev.Mobile.Feed"

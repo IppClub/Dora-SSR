@@ -1,0 +1,68 @@
+_ENV = Dora Dora.ImGui
+import global
+
+hasAgent = (server) ->
+	for item in *(server.llm.list!.items or {})
+		return true if item.key\find("%S") and item.url\find("%S") and item.model\find("%S")
+	for item in *server.localAgent.listConfigs!
+		return true if item.verifiedAt
+	false
+
+return (server, primary) ->
+	configured = hasAgent server
+	board = RenderTarget 640, 180
+	scene = Node!
+	draw = DrawNode!
+	scene\addChild draw
+	sprite = Sprite "Image/StartupDora.png"
+	sprite.anchor = Vec2 0.5, 0
+	sprite.scaleX, sprite.scaleY = -48 / sprite.width, 48 / sprite.height
+	sprite.filter = "Point"
+	scene\addChild sprite
+	scoreLabel = (x, color) ->
+		label = Label "sarasa-mono-sc-regular", 16
+		label.color = Color color
+		label.position = Vec2 x, 165
+		scene\addChild label
+		label
+	best, score = scoreLabel(524, 0xff9cb3c4), scoreLabel(607, 0xffffd061)
+	runner = require("Script.Dev.StartupRunner").createRunner
+		rect: (x, y, w, h, color, angle) ->
+			return if w == 0
+			p = Vec2 math.floor(x + 0.5), 180 - math.floor(y + 0.5)
+			c, s = math.cos(angle or 0), math.sin(angle or 0)
+			u, v = Vec2(w * c, -w * s), Vec2(-h * s, -h * c)
+			draw\drawPolygon {p, p + v, p + u + v, p + u}, Color color
+		player: (x, y, a) ->
+			sprite.position = Vec2 x, 180 - y
+			sprite.angle = math.deg a
+		score: (high, current) ->
+			best.text = "HI %05d"\format high
+			score.text = "%05d"\format current
+	(width, height, zh, logo) ->
+		size = math.min 640, width * 0.92, height * 1.75
+		x, y = (width - size) / 2, (height - size * 0.28125) / 2
+		if logo
+			w = math.min 112, y - 24
+			SetCursorPos Vec2((width - w) / 2, y - w - 18)
+			ImageTexture logo, Vec2 w, w
+		SetCursorPos Vec2 x, y
+		draw\clear!
+		crashed = runner.draw App.deltaTime, App.runningTime
+		board\renderWithClear scene, Color 0xff1a1d20
+		ImageTexture board.texture, Vec2 size, size * 0.28125
+		if IsItemClicked! or Keyboard\isKeyDown("Space") or Keyboard\isKeyDown("Up")
+			runner.jump!
+		if crashed
+			SetCursorPos Vec2(width / 2 - 70, y + size * 0.09)
+			runner.jump! if Button (zh and "重新开始" or "Retry"), Vec2 140, 32
+		SetCursorPos Vec2(width / 2 - 80, y + size * 0.28125 + 18)
+		if configured
+			return 1 if primary (zh and "进入" or "Enter"), 160, true
+		else
+			return 4 if primary (zh and "配置 API Key" or "Set up API key"), 160
+			SetCursorPosX width / 2 - 80
+			skip = false
+			PushStyleColor "Button", Color(0), -> skip = Button (zh and "跳过" or "Skip"), Vec2 160, 32
+			return 1 if skip
+		nil
