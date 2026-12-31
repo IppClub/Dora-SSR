@@ -4,7 +4,8 @@ import global
 
 return (host) ->
 	page = 1
-	local startup, message, choices
+	local message, choices
+	accessWidth = 300
 	creating = false
 	open = (root, prompt, intent) ->
 		if App.webIDEEnabled
@@ -326,7 +327,7 @@ return (host) ->
 						open result.root, initial, intent
 		at margin, y + 40
 		Dummy Vec2 body, margin
-	(games, tools, server, logo, requestedPage, starting) ->
+	(games, tools, server, requestedPage) ->
 		page = requestedPage or page
 		zh = App.locale\match("^zh")?
 		settings server, zh, 0, true if requestedPage == 4
@@ -348,12 +349,6 @@ return (host) ->
 		<- PushStyleColor "ButtonHovered", Color 0xff343538
 		<- PushStyleColor "FrameBg", Color 0xff242528
 		<- Begin "Dora SSR##Workbench", host.flags
-		if starting
-			startup or= require("Script.Dev.Startup") server, primary
-			if selected := startup width, height, zh, logo
-				host.enter selected
-			return
-		startup = nil
 		if choices or message
 			OpenPopup "workbench-action"
 			BeginPopup "workbench-action", ->
@@ -369,20 +364,32 @@ return (host) ->
 				if Button (zh and "关闭" or "Close"), Vec2 100, 36
 					message, choices = nil, nil
 					CloseCurrentPopup!
-		top = small and 111 or 68
+		navOffset = width <= 960 and 170 or 202
+		navWidth = zh and 82 or width <= 960 and 102 or 126
+		stackNav = small or span < navOffset + navWidth * #labels + 320
+		accessRow = span < 470
+		navY = accessRow and 106 or stackNav and 66 or 12
+		top = accessRow and 151 or stackNav and 111 or 68
 		PushStyleColor "ChildBg", Color(0xff1a1b1d), ->
 			BeginChild "header", Vec2(width, top), ->
-				at pad + 7, 16
-				ImageTexture logo, Vec2(36, 36) if logo
-				at pad + 47, 20
-				heading "brand", "Dora", 24, 62, gold
-				at pad + 105, 20
-				heading "brandSSR", "SSR", 24, 48
-				nav = small and pad or pad + (width <= 960 and 170 or 202)
-				step = small and span / 4 or (zh and 82 or width <= 960 and 102 or 126)
+				-- Native exports of Web IDE logo.svg and the EngineUpdate badge.
+				at pad + 7, 15
+				ImageTexture texture("DoraSSR"), Vec2 117, 38
+				if host.updateAvailable!
+					at pad, 10
+					ImageTexture texture("Update"), Vec2 20, 20
+					at pad, 10
+					if InvisibleButton "openUpdater", Vec2 126, 46
+						for tool in *tools
+							if tool.builtin and tool.entryName == "SelfUpdater"
+								host.run tool
+								break
+					SetTooltip (zh and "更新可用" or "Update available") if IsItemHovered!
+				nav = stackNav and pad or pad + navOffset
+				step = stackNav and span / #labels or navWidth
 				for i, label in ipairs labels
 					x = nav + (i - 1) * step
-					at x, small and 66 or 12
+					at x, navY
 					PushStyleColor "Button", transparent, ->
 						PushStyleColor "Text", (if page == i then gold else muted), ->
 							if Button label, Vec2(step - 4, 42)
@@ -393,19 +400,11 @@ return (host) ->
 						at x + step * 0.5 - 18, top - 4
 						PushStyleColor "ChildBg", gold, ->
 							BeginChild "active", Vec2(34, 3), -> nil
-				at width - pad - (zh and 134 or 166), 23
-				TextColored Color(0xff74d8a6), "●"
-				at width - pad - (zh and 118 or 150), 12
-				PushStyleColor "Button", transparent, ->
-					if Button (zh and "浏览器访问   " or "Browser access   "), Vec2 (zh and 118 or 150), 42
-						OpenPopup "browser-access"
-				at width - pad - 21, 24
-				icon "ArrowUpRight", muted
-				popup "browser-access", ->
-					Text server?.url or "localhost:8866"
-					TextColored gold, host.code!
-					if Button zh and "在浏览器打开" or "Open in browser"
-						App\openURL "http://localhost:8866"
+				at (if accessRow then pad else width - pad - math.min(accessWidth, span - 160)), (accessRow and 63 or 19)
+				PushStyleVar "FramePadding", Vec2(5, 5), ->
+					<- PushStyleVar "ItemSpacing", Vec2 10, 10
+					BeginGroup -> host.drawWebAccess zh, true
+					accessWidth = GetItemRectSize!.x
 		y = top + (small and 18 or 35)
 		if page == 2
 			catalog or= host.community community
