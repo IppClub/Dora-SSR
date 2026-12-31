@@ -17,7 +17,7 @@ i18n
 				translation: {
 					splitDora: "Split editor with Dora",
 					openDoraGame: "Open Dora game window",
-					startup: {enter: "Enter", configure: "Configure API Key", skip: "Skip", jump: "Jump", retry: "Try again"},
+					runner: {jump: "Jump", retry: "Try again"},
 					nativeRunning: "Running in Dora.",
 					runNative: "Run in Dora",
 					player: {title:"Game preview", idle:"Stopped", loading:"Loading…", running:"Running", run:"Run game", stop:"Stop game", zoom:"Zoom", texture:"Texture", buildFailed:"Build failed. Check the log.", failed:"Web Player failed to start. Check the runtime files.", limit:"Project exceeds the Web Player limits."},
@@ -309,8 +309,9 @@ i18n
 						confirmMoveSelected: "Move {{count}} selected items to {{target}}?",
 					},
 					alert: {
-						disconnected: "Dora SSR engine is disconnected",
 						engineUnavailable: "Unable to connect to Dora SSR. Check that the engine is running.",
+						editorFailed: "The Web IDE failed to load or render.",
+						retryOpen: "Try again",
 						retryConnection: "Reconnect",
 						reconnecting: "Reconnecting...",
 						assetLoad: "failed to load assets",
@@ -1470,7 +1471,7 @@ i18n
 				translation: {
 					splitDora: "拆分编辑区 · Dora",
 					openDoraGame: "打开 Dora 游戏窗口",
-					startup: {enter: "进入", configure: "配置 API Key", skip: "跳过", jump: "跳跃", retry: "再来一局"},
+					runner: {jump: "跳跃", retry: "再来一局"},
 					nativeRunning: "正在 Dora 中运行。",
 					runNative: "使用 Dora 运行",
 					player: {title:"游戏预览", idle:"已停止", loading:"加载中…", running:"运行中", run:"运行游戏", stop:"停止游戏", zoom:"缩放", texture:"纹理预览", buildFailed:"编译失败，请查看日志。", failed:"Web Player 启动失败，请检查运行时文件。", limit:"项目超过 Web Player 的资源限制。"},
@@ -1762,8 +1763,9 @@ i18n
 						confirmMoveSelected: "确认将已选的 {{count}} 项移动到 {{target}} 吗？",
 					},
 					alert: {
-						disconnected: "Dora SSR 引擎已断开连接",
 						engineUnavailable: "无法连接 Dora SSR，请确认引擎已启动。",
+						editorFailed: "Web IDE 加载或渲染失败。",
+						retryOpen: "重试",
 						retryConnection: "重新连接",
 						reconnecting: "正在重新连接...",
 						assetLoad: "资源加载失败",

@@ -13,12 +13,12 @@ const rhythms = [
 export interface RunnerRenderer {
 	rect(this: void, x: number, y: number, w: number, h: number, color: number, angle?: number): void;
 	player(this: void, x: number, y: number, angle: number): void;
-	score(this: void, best: number, score: number): void;
+	score(this: void, score: number): void;
 }
 
 export function createRunner(view: RunnerRenderer) {
 	const rect = view.rect;
-	let active = false, crashed = false, best = 0;
+	let active = false, crashed = false;
 	let distance = 0, speed = 220, height = 0, velocity = 0, queued = 0;
 	let passed = 0, dust = 0;
 	const first = (): Trap => ({x: 442, width: 36, saw: false, passed: false});
@@ -58,7 +58,6 @@ export function createRunner(view: RunnerRenderer) {
 			if (dx < trap.width / 2 + 8 && height < (trap.saw ? 31 : 23)) {
 				active = false;
 				crashed = true;
-				best = Math.max(best, score());
 				return;
 			}
 			if (!trap.passed && trap.x + trap.width / 2 < player - 10) {
@@ -143,7 +142,7 @@ export function createRunner(view: RunnerRenderer) {
 		for (let left = dt; active && left > 0; left -= 1 / 120) update(Math.min(left, 1 / 120));
 		skyline();
 		for (const trap of traps) drawTrap(trap, time);
-		view.score(best, score());
+		view.score(score());
 		rect(player - 14, floor - 2, 28, 3, 0xff182131);
 		if (dust > 0) for (let i = 0; i < 5; i++)
 			rect(player - 15 - (.19 - dust) * (85 + 24 * i), floor - 4 - 4 * (i % 3), 5, 3, 0xff9cb3c4);

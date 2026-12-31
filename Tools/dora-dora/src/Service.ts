@@ -320,7 +320,7 @@ export function openWebSocket() {
 	let disposed = false;
 	let retry: ReturnType<typeof setTimeout> | undefined;
 	let socket: WebSocket | undefined;
-	let connected = false;
+	let disconnected = false;
 	stopWebSocket = () => {
 		compilerSnapshot = undefined;
 		disposed = true;
@@ -331,9 +331,17 @@ export function openWebSocket() {
 		}
 	};
 	const reconnect = () => { if (!disposed) retry = setTimeout(connect, 1000); };
+	const onDisconnect = () => {
+		if (disposed || nativeIDEClosed()) return;
+		compilerSnapshot = undefined;
+		if (!disconnected) {
+			disconnected = true;
+			eventEmitter.emit(WsCloseEvent);
+		}
+		reconnect();
+	};
 	const connect = () => {
 		if (disposed || nativeIDEClosed()) return;
-		connected = false;
 		let session: AuthSession | null = null;
 		if (authRequired) {
 			const storageKey = 'doraWebAuthSession';
@@ -487,24 +495,16 @@ export function openWebSocket() {
 				};
 				socket.onopen = () => {
 					compilerSnapshot = undefined;
-					connected = true;
+					disconnected = false;
 					announceImportIDE(document.hasFocus());
 					eventEmitter.emit(WsOpenEvent);
 				};
-				socket.onclose = () => {
-					compilerSnapshot = undefined;
-					if (connected) {
-						connected = false;
-						eventEmitter.emit(WsCloseEvent);
-					}
-					reconnect();
-				};
+				socket.onclose = onDisconnect;
 				socket.onerror = () => {
 					socket?.close();
 				};
-			} catch (err) {
-				void err;
-				reconnect();
+			} catch {
+				onDisconnect();
 			}
 		})();
 	};
@@ -937,14 +937,6 @@ export interface LLMConfigWriteResponse {
 	code?: string;
 	message?: string;
 };
-
-export async function listAgentChoices() {
-	const [llm, local] = await Promise.all([listLLMConfigs(), listLocalAgentConfigs()]);
-	return [
-		...(llm.success ? llm.items ?? [] : []).filter(item => item.key.trim() && item.url.trim() && item.model.trim()).map(item => ({id: `llm:${item.id}`, name: `${item.name} · ${item.model}`})),
-		...(local.success && local.supported ? local.items ?? [] : []).filter(item => item.verifiedAt).map(item => ({id: `local:${item.id}`, name: `${item.name} · Local`})),
-	];
-}
 
 export const listLLMConfigs = () => {
 	return post<LLMConfigListResponse>("/llm/list");

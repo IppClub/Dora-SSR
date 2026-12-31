@@ -18,6 +18,7 @@ import Path from './3rdParty/Path';
 import AuthDialog, { AuthSession } from './AuthDialog';
 import { createAuthHeaders } from './AuthSignature';
 import { isNativeIDE } from './NativeIDERun';
+import ErrorPage, {EditorBoundary, type ErrorReason} from './ErrorPage';
 
 const origFetch = window.fetch.bind(window);
 
@@ -303,22 +304,23 @@ const configureEngine = (res: Service.InfoResponse) => {
 const root = ReactDOM.createRoot(
 	document.getElementById('root') as HTMLElement
 );
+const showError = async (reason: ErrorReason) => {
+	await i18n.changeLanguage(navigator.language.startsWith('zh') ? 'zh' : 'en');
+	root.render(<ErrorPage reason={reason}/>);
+};
+
 const bootstrap = async () => {
-	await setupAuth();
+	try {
+		await setupAuth();
+	} catch {
+		return showError('editorFailed');
+	}
 	const info = await Service.info().catch(() => null);
 	if (!info?.locale || !info.platform) {
-		await i18n.changeLanguage(navigator.language.startsWith('zh') ? 'zh' : 'en');
-		root.render(
-			<main style={{height: '100vh', display: 'grid', placeContent: 'center', justifyItems: 'center', background: '#161616', color: '#eee'}}>
-				<p role="alert">{i18n.t('alert.engineUnavailable')}</p>
-				<button type="button" style={{padding: '8px 18px', background: '#ffce63', border: 0, borderRadius: 6, cursor: 'pointer'}}
-					onClick={() => window.location.reload()}>{i18n.t('alert.retryConnection')}</button>
-			</main>
-		);
-		return;
+		return showError('engineUnavailable');
 	}
 	configureEngine(info);
-	root.render(<App />);
+	root.render(<EditorBoundary><App /></EditorBoundary>);
 
 	// If you want to start measuring performance in your app, pass a function
 	// to log results (for example: reportWebVitals(console.log))

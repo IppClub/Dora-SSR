@@ -24,7 +24,7 @@ import DialogTitle from '@mui/material/DialogTitle';
 import { AlertColor, Button, Collapse, DialogActions, DialogContent, DialogContentText, InputAdornment, TextField, Container, Link, Typography, Checkbox, FormControlLabel, Tooltip, Stack, MenuItem } from '@mui/material';
 import NewFileDialog, { DoraFileType } from './NewFileDialog';
 import logo from './logo.svg';
-import Startup from './Startup';
+import ErrorPage from './ErrorPage';
 import {folderProjectTypes, getScriptTemplate} from '../../../Assets/Script/Dev/ProjectTemplates';
 import EngineUpdate from './EngineUpdate';
 import { TransitionGroup } from 'react-transition-group';
@@ -790,8 +790,6 @@ export default function PersistentDrawerLeft() {
 	const nativeHome = isNativeIDE() && (Info.platform === "Windows" || Info.platform === "macOS");
 	const [editorReady, setEditorReady] = useState(false);
 	const entriesLoadedRef = useRef(false);
-	const [initialEntriesPending, setInitialEntriesPending] = useState(true);
-	const [showStartup, setShowStartup] = useState(() => !nativeHome && !new URLSearchParams(window.location.search).has('file'));
 	const entryLoadPromiseRef = useRef<Promise<Service.EntryListResponse | null> | null>(null);
 	const [drawerWidth, setDrawerWidth] = useState(Math.max(170, Info.drawerWidth ?? 232));
 	const [isResizing, setIsResizing] = useState(false);
@@ -1206,7 +1204,6 @@ export default function PersistentDrawerLeft() {
 		}).finally(() => {
 			if (entryLoadPromiseRef.current === request) {
 				entryLoadPromiseRef.current = null;
-				setInitialEntriesPending(false);
 			}
 		});
 		entryLoadPromiseRef.current = request;
@@ -3089,7 +3086,7 @@ export default function PersistentDrawerLeft() {
 					}
 				} while (!disposed && pending);
 			} catch {
-				if (!disposed) addAlert(t("alert.open"), "error", false, {label: t("startup.retry"), onClick: open});
+				if (!disposed) addAlert(t("alert.open"), "error", false, {label: t("alert.retryOpen"), onClick: open});
 			} finally {
 				busy = false;
 			}
@@ -5442,12 +5439,6 @@ export default function PersistentDrawerLeft() {
 			}}
 		/>
 	);
-	if (showStartup) {
-		return <Startup loading={initialEntriesPending} enter={configure => {
-			setShowStartup(false);
-			if (configure) openLLMConfig();
-		}} />;
-	}
 	return (
 		<Entry>
 			<Dialog
@@ -6576,36 +6567,10 @@ export default function PersistentDrawerLeft() {
 						</TransitionGroup>
 					</StyledStack>
 				</div>
-				<Modal
-					open={webSocketState === "disconnected"}
-					disableAutoFocus
-					disableEnforceFocus
-					disablePortal
-					disableScrollLock
-					disableEscapeKeyDown
-					hideBackdrop={false}
-					style={{
-						display: 'flex',
-						alignItems: 'center',
-						justifyContent: 'center',
-						backgroundColor: 'rgba(0, 0, 0, 0.7)',
-					}}
-				>
-					<Box sx={{
-						backgroundColor: Color.BackgroundDark,
-						border: `1px solid ${Color.Line}`,
-						borderRadius: 1,
-						p: 4,
-						textAlign: 'center',
-						color: Color.Primary,
-					}}>
-						<Typography variant="h6" component="div" gutterBottom>
-							{t("alert.disconnected")}
-						</Typography>
-						<Typography variant="body2" color="text.secondary">
-							{t("alert.reconnecting")}
-						</Typography>
-					</Box>
+				<Modal open={webSocketState === "disconnected"} disableEscapeKeyDown>
+					<div style={{height:'100%', overflow:'auto', outline:'none'}}>
+						<ErrorPage reason="engineUnavailable" reconnecting/>
+					</div>
 				</Modal>
 			<Box
 				sx={{
