@@ -39,7 +39,7 @@ return (host, heading, primary) ->
 			section = 2
 			return
 		tr = (cn, en) -> zh and cn or en
-		labels = if zh then ["通用", "Agent 配置", "Agent 存储", "关于"] else ["General", "Agent settings", "Agent storage", "About"]
+		labels = if zh then ["通用", "Agent 配置", "Agent 存储", "引擎状态", "关于"] else ["General", "Agent settings", "Agent storage", "Engine stats", "About"]
 		heading "settings", tr("设置", "Settings"), 27, width
 		Separator!
 		nav = math.min 184, width * 0.23
@@ -55,9 +55,25 @@ return (host, heading, primary) ->
 						section = i
 						clear!
 			SameLine!
-		<- BeginChild "details", Vec2.zero
+		flags = section == 4 and {"NoScrollbar", "NoScrollWithMouse"} or {}
+		<- BeginChild "details-" .. section, Vec2.zero, {}, flags
 		w = GetContentRegionAvail!.x
-		heading "section", labels[section], 22, w
+		heading "section", labels[section], 22, w if width >= 620
+		if section == 4
+			-- ShowStats owns its ImGui window. Fit it inside the settings pane.
+			SetNextWindowPos GetCursorScreenPos!
+			SetNextWindowSize GetContentRegionAvail!
+			SetNextWindowBgAlpha 1
+			<- PushStyleVar "WindowPadding", Vec2 16, 14
+			<- PushStyleVar "WindowRounding", 8
+			<- PushStyleVar "FramePadding", Vec2 10, 7
+			<- PushStyleVar "ItemSpacing", Vec2 10, 8
+			<- PushStyleColor "WindowBg", Color 0xff1a1b1d
+			<- PushStyleColor "Header", Color 0xff27292c
+			<- PushStyleColor "HeaderHovered", Color 0xff3a3832
+			<- PushStyleColor "HeaderActive", Color 0xff453522
+			ShowStats true, {"NoTitleBar", "NoMove", "NoResize", "NoSavedSettings"}, host.settings
+			return
 		if section == 1
 			right = (size) ->
 				SameLine!
@@ -93,7 +109,7 @@ return (host, heading, primary) ->
 		if section == 3
 			host.settings "storage"
 			return
-		if section == 4
+		if section == 5
 			Text "Dora SSR  " .. App.version
 			host.settings "about"
 			return

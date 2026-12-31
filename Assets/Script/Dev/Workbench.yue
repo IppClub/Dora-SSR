@@ -63,11 +63,12 @@ return (host) ->
 	at = (x, y) -> SetCursorPos Vec2 x, y
 	icon = (name, tint) ->
 		Image Path(Content.assetPath, "www", "workbench", name .. ".png"), Vec2(18, 18), transparent, tint or Color(0xffffffff)
-	command = (id, symbol, label, w, h = 40) ->
+	command = (id, symbol, label, w, h = 40, tint = nil, tip = nil) ->
 		x, y = GetCursorPosX!, GetCursorPosY!
 		clicked = Button "##" .. id, Vec2 w, h
+		SetTooltip tip if tip and IsItemHovered! and not clicked
 		at x + (label and 12 or (w - 18) / 2), y + (h - 18) / 2
-		icon symbol
+		icon symbol, tint
 		if label
 			at x + 37, y + (h - GetTextLineHeight!) / 2
 			Text label
@@ -128,19 +129,40 @@ return (host) ->
 		TextColored muted, name
 	local pendingDelete
 	deleteError = false
+	popup = (id, inside) ->
+		SetNextWindowBgAlpha 1
+		<- PushStyleVar "WindowPadding", Vec2 8, 8
+		<- PushStyleVar "PopupRounding", 8
+		<- PushStyleVar "PopupBorderSize", 1
+		<- PushStyleVar "ItemSpacing", Vec2 6, 4
+		<- PushStyleColor "Border", Color 0xff44464a
+		BeginPopup id, inside
 	more = (item, zh, size = 36) ->
-		if command "more", "Ellipsis", nil, size, size
+		anchor = GetCursorScreenPos!
+		if command "more", "Ellipsis", nil, size, size, nil, (zh and "更多操作" or "More actions")
 			OpenPopup "actions"
-		BeginPopup "actions", ->
-			if MenuItem zh and "打开项目" or "Open project"
+		w = zh and 158 or 190
+		above = anchor.y + size + 156 > App.visualSize.height
+		x = math.max w + 24, anchor.x + size
+		SetNextWindowPos Vec2(x, above and anchor.y - 6 or anchor.y + size + 6), "Always", Vec2(1, above and 1 or 0)
+		popup "actions", ->
+			<- PushStyleColor "Button", transparent
+			<- PushStyleColor "ButtonHovered", Color 0xff383b40
+			<- PushStyleColor "ButtonActive", Color 0xff474a50
+			if command "open", "FolderOpen", (zh and "打开项目" or "Open project"), w, 38, muted
+				CloseCurrentPopup!
 				host.open item.root
-			if MenuItem zh and "运行游戏" or "Run game"
+			if command "run", "Play", (zh and "运行游戏" or "Run game"), w, 38, muted
+				CloseCurrentPopup!
 				host.open item.root, nil, "run"
 			Separator!
-			PushStyleColor "Text", Color(0xffff897e), ->
-				if MenuItem zh and "删除项目…" or "Delete project…"
-					pendingDelete = item
-					deleteError = false
+			danger = Color 0xffff897e
+			<- PushStyleColor "Text", danger
+			<- PushStyleColor "ButtonHovered", Color 0xff482c2c
+			if command "delete", "Trash2", (zh and "删除项目…" or "Delete project…"), w, 38, danger
+				CloseCurrentPopup!
+				pendingDelete = item
+				deleteError = false
 
 	-- Match the workbench banner's fade without stretching the project artwork.
 	fade = RenderTarget 256, 2
@@ -159,6 +181,7 @@ return (host) ->
 		short = height < 580
 		SetNextWindowPosCenter "Always", Vec2 0.5, 0.5
 		SetNextWindowSizeConstraints Vec2(window, 0), Vec2(window, height - 20)
+		SetNextWindowBgAlpha 1
 		<- PushStyleVar "WindowPadding", Vec2.zero
 		<- PushStyleVar "WindowRounding", 14
 		<- PushStyleVar "WindowBorderSize", 1
@@ -268,6 +291,7 @@ return (host) ->
 		<- PushStyleVar "FramePadding", Vec2 10, 10
 		<- PushStyleVar "ItemSpacing", Vec2 12, 12
 		<- PushStyleColor "WindowBg", ink
+		<- PushStyleColor "PopupBg", Color 0xff242629
 		<- PushStyleColor "Button", Color 0xff242528
 		<- PushStyleColor "ButtonHovered", Color 0xff343538
 		<- PushStyleColor "FrameBg", Color 0xff242528
@@ -304,7 +328,7 @@ return (host) ->
 						OpenPopup "browser-access"
 				at width - pad - 21, 24
 				icon "ArrowUpRight", muted
-				BeginPopup "browser-access", ->
+				popup "browser-access", ->
 					Text server?.url or "localhost:8866"
 					TextColored gold, host.code!
 					if Button zh and "在浏览器打开" or "Open in browser"
@@ -342,11 +366,18 @@ return (host) ->
 		if pendingDelete
 			OpenPopup "delete-project"
 			SetNextWindowPosCenter "Always", Vec2 0.5, 0.5
-			PushStyleVar "WindowPadding", Vec2(24, 22), -> BeginPopupModal "delete-project", {"NoTitleBar", "AlwaysAutoResize"}, ->
-				SeparatorText zh and "删除项目" or "Delete project"
+			SetNextWindowBgAlpha 1
+			PushStyleColor "PopupBg", panel, ->
+				<- PushStyleColor "Border", Color 0xff44464a
+				<- PushStyleColor "ModalWindowDimBg", Color 0xb3000000
+				<- PushStyleVar "WindowBorderSize", 1
+				<- PushStyleVar "WindowRounding", 8
+				<- PushStyleVar "WindowPadding", Vec2 24, 22
+				<- BeginPopupModal "delete-project", {"NoTitleBar", "AlwaysAutoResize", "NoMove"}
+				heading "delete", (zh and "删除项目" or "Delete project"), 24, span
 				PushTextWrapPos math.min(480, span - 20), ->
 					TextWrapped pendingDelete.name
-					TextWrapped pendingDelete.root
+					PushStyleColor "Text", muted, -> TextWrapped pendingDelete.root
 					TextWrapped zh and "整个项目将移至工作目录的 .trash 文件夹。可从该文件夹移回恢复。" or "The entire project will move to .trash in the workspace. Move it back to restore it."
 					if deleteError
 						TextColored Color(0xffff897e), zh and "移动失败，请检查项目路径或文件占用。" or "Move failed. Check the path and open files."
@@ -356,6 +387,8 @@ return (host) ->
 					return
 				SameLine!
 				PushStyleColor "Button", Color(0xffa83438), ->
+					<- PushStyleColor "ButtonHovered", Color 0xffc14449
+					<- PushStyleColor "ButtonActive", Color 0xff8e3035
 					if Button (zh and "移至回收站" or "Move to trash"), Vec2 152, 38
 						if host.trashProject pendingDelete.root, pendingDelete.game.fileName
 							pendingDelete = nil
@@ -488,7 +521,7 @@ return (host) ->
 						host.open item.root
 					SetTooltip item.name if IsItemHovered!
 					at w - 84, 186
-					if command "play", "Play", nil, 36, 36
+					if command "play", "Play", nil, 36, 36, nil, (zh and "运行游戏" or "Run game")
 						host.open item.root, nil, "run"
 					at w - 48, 186
 					more item, zh
