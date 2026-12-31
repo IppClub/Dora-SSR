@@ -29,21 +29,33 @@ export createWa = (path) ->
 templates = require "Script.Dev.ProjectTemplates"
 extensions = TypeScript: ".ts", TSX: ".tsx", Lua: ".lua", Teal: ".tl", YueScript: ".yue"
 
-export create = (root, name, kind) ->
+export validate = (parent, name) ->
+	return "InvalidName" unless type(name) == "string" and name\find "%S"
+	base = name\lower!\match "^[^.]*"
+	if name\find('[\\/:*?"<>|%c]') or name\match("^%.") or name\match("[. ]$") or name\lower! == "node_modules" or base in ["con", "prn", "aux", "nul"] or base\match("^com[1-9]$") or base\match("^lpt[1-9]$")
+		return "InvalidName"
+	return "Failed" unless Content\isdir parent
+	return "TargetExisted" if Content\exist Path(parent, name)
+	nil
+
+export create = (parent, name, kind) ->
+	if message := validate parent, name
+		return success: false, :message
+	root = Path parent, name
 	if kind == "Wa"
 		result = createWa root
 		return result unless result.success
 		message = Wasm\buildWaAsync root
-		return success: true, :message
+		return success: true, :root, entryFile: Path(root, "src", "main.wa"), :message
 	files = if templates.isGodotProjectType kind
 		templates.getGodotProjectTemplate kind, json.encode(name)
 	else
 		ext = extensions[kind]
-		return success: false unless ext
+		return success: false, message: "InvalidType" unless ext
 		{{name: "init" .. ext, content: templates.getScriptTemplate(ext)}}
-	return success: false if Content\exist(root) or not Content\mkdir(root)
+	return success: false, message: "Failed" unless Content\mkdir root
 	for file in *files
 		unless Content\save Path(root, file.name), file.content
 			Content\remove root
-			return success: false
-	success: true
+			return success: false, message: "Failed"
+	success: true, :root, entryFile: Path(root, "init" .. (extensions[kind] or ".ts"))

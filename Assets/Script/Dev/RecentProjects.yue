@@ -1,0 +1,21 @@
+_ENV = Dora
+import global
+
+export sanitize = (items) ->
+	result = []
+	return result unless "table" == type items
+	seen = {}
+	for item in *items
+		break if #result >= 20
+		continue unless "table" == type item
+		:projectRoot, :lastOpenedAt = item
+		continue unless "string" == type(projectRoot) and projectRoot ~= "" and not seen[projectRoot]
+		seen[projectRoot] = true
+		timestamp = if "number" == type(lastOpenedAt) then math.floor(lastOpenedAt) else 0
+		result[] = {:projectRoot, lastOpenedAt: timestamp}
+	result
+
+export parse = (raw) ->
+	return [] unless "string" == type(raw) and raw ~= ""
+	decoded = json.decode raw
+	sanitize decoded

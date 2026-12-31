@@ -6,8 +6,8 @@ import {Button} from '@mui/material';
 import {addLog, run as runProject, runStatus, showGame, stop as stopGame} from './Service';
 
 export interface PreviewProject {
-	runRequested: boolean;
-	onRunHandled: () => void;
+	touring: boolean;
+	onStarted: () => void;
 	root: string;
 	assetPath: string;
 	workspace: string;
@@ -106,13 +106,8 @@ export default function GamePreview({project, setOpen, texture}: {
 		}, stop).catch(err => fail(String(err)));
 	}
 
-	const launch = useEffectEvent(() => {
-		if (project.runRequested) project.onRunHandled();
-		void run(!project.runRequested);
-	});
-	useEffect(() => {
-		if (project.runRequested || !job.current) launch();
-	}, [project.runRequested]);
+	const restore = useEffectEvent(() => { void run(true); });
+	useEffect(() => { restore(); }, []);
 
 	function start() {
 		const win = frame.current?.contentWindow as PlayerWindow | null;
@@ -131,6 +126,7 @@ export default function GamePreview({project, setOpen, texture}: {
 			const state = doc.documentElement.dataset.doraState;
 			if (state === 'running') {
 				setStatus('running');
+				if (project.touring) project.onStarted();
 				setSize(canvas.width + ' × ' + canvas.height);
 			} else if (state === 'faulted') {
 				fail(firstError || doc.getElementById('status-message')?.innerText || t('player.failed'), true);

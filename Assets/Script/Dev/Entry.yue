@@ -1456,17 +1456,21 @@ allEntries.nativeHome = App.platform in ["Windows", "macOS"]
 export useToolNavigation = -> currentEntry?.toolReturnTarget
 allEntries.starting = allEntries.nativeHome
 export showWorkbench = (page) ->
+	return success: false, runId: allEntries.runId unless isInEntry
+	allEntries.editorRequest = nil
 	allEntries.starting = false
 	allEntries.homePage = page == "agent" and 4 or 1
 	emit "AppWebView", "/ide/hide", true
+	success: true
 
-export takeWorkbenchProject = ->
-	request = allEntries.editorRequest
-	allEntries.editorRequest = nil
-	request or {}
+export workbenchProject = (ackId) ->
+	if ackId and allEntries.editorRequest?.id == ackId
+		allEntries.editorRequest = nil
+	allEntries.editorRequest
 
 allEntries.openEditor = (root, prompt, intent) ->
-	allEntries.editorRequest = {:root, :prompt, :intent}
+	allEntries.requestId = (allEntries.requestId or 0) + 1
+	allEntries.editorRequest = {id: allEntries.requestId, :root, :prompt, :intent}
 	emit "AppWebView", "/ide/show", true
 	emit "AppWS", "Send", json.encode name: "WorkbenchProject"
 if allEntries.nativeHome

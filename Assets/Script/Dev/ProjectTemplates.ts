@@ -1,3 +1,6 @@
+
+export const folderProjectTypes = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"] as const;
+
 export function getScriptTemplate(ext: string): string | undefined {
 	switch (ext) {
 		case ".lua": return "-- @preview-file on clear\n\n";

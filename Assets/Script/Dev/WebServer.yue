@@ -1517,24 +1517,7 @@ HttpServer\post "/engine-update/install", (req) -> success: updater.installUpdat
 
 -- Keep these helpers local to the route without adding chunk-level locals.
 do
-	sanitizeRecentProjects = (items) ->
-		result = []
-		return result unless "table" == type items
-		seen = {}
-		for item in *items
-			break if #result >= 20
-			continue unless "table" == type item
-			:projectRoot, :lastOpenedAt = item
-			continue unless "string" == type(projectRoot) and projectRoot ~= "" and not seen[projectRoot]
-			seen[projectRoot] = true
-			timestamp = if "number" == type(lastOpenedAt) then math.floor(lastOpenedAt) else 0
-			result[] = {:projectRoot, lastOpenedAt: timestamp}
-		result
-
-	parseRecentProjects = (raw) ->
-		return [] unless "string" == type(raw) and raw ~= ""
-		decoded = json.decode raw
-		sanitizeRecentProjects decoded
+	recentProjects = require "Script.Dev.RecentProjects"
 
 	HttpServer\post "/info", (req) ->
 		import "Script.Dev.Entry"
@@ -1546,8 +1529,12 @@ do
 			leftTab = body.webIDELeftTab
 			if leftTab == "projects" or leftTab == "explorer"
 				config.webIDELeftTab = leftTab
+			if "table" == type body.webIDEOpenedProject
+				records = recentProjects.parse config.webIDERecentProjects
+				table.insert records, 1, body.webIDEOpenedProject
+				body.webIDERecentProjects = records
 			if body.webIDERecentProjects ~= nil
-				sanitized = sanitizeRecentProjects body.webIDERecentProjects
+				sanitized = recentProjects.sanitize body.webIDERecentProjects
 				config.webIDERecentProjects = if #sanitized == 0 then "[]" else json.encode sanitized
 		:webProfiler, :drawerWidth, :webIDETourCompleted, :webIDELeftTab, :webIDERecentProjects = config
 		unless webIDELeftTab == "projects" or webIDELeftTab == "explorer"
@@ -1563,7 +1550,7 @@ do
 			:drawerWidth
 			webIDETourCompleted: webIDETourCompleted == true
 			:webIDELeftTab
-			webIDERecentProjects: parseRecentProjects webIDERecentProjects
+			webIDERecentProjects: recentProjects.parse webIDERecentProjects
 
 HttpServer\post "/workspace", (req): invalidArguments ->
 	return success: false, code: "UNSUPPORTED_PLATFORM" unless App.platform == "Windows" or App.platform == "macOS" or App.platform == "Linux"
@@ -1859,6 +1846,8 @@ deleteAsset = (path) ->
 	if Content\remove path
 		if projectRoot
 			AgentSession.deleteSessionsByProjectRoot projectRoot
+			import "Script.Dev.Entry"
+			Entry.getLaunchEntries true
 		return true
 	false
 
@@ -2783,6 +2772,11 @@ HttpServer\postSchedule "/wa/format", (req) ->
 			success: true, :code
 	success: false
 
+HttpServer\postSchedule "/project/create", (req): invalidArguments ->
+	switch req when {body: {:parent, :name, :kind}}
+		return invalidArguments unless type(parent) == "string" and Content\isAbsolutePath(parent) and relativeToRoot(parent, Content.writablePath) ~= nil and not isIDEWebViewProfilePath(parent)
+		return require("Script.Dev.ProjectCreate").create parent, name, kind
+
 HttpServer\postSchedule "/wa/create", (req): {success: false, message: "invalid call"} ->
 	switch req when {body: {:path}}
 		return require("Script.Dev.ProjectCreate").createWa path
@@ -3342,12 +3336,10 @@ HttpServer\post "/ide", (req): success: false, message: "invalid IDE action" ->
 	switch req when {body: {:action}}
 		if action == "workbench" and req.localAccess
 			import "Script.Dev.Entry"
-			Entry.showWorkbench req.body.page
-			return success: true
-		if action == "takeProject" and req.localAccess
+			return Entry.showWorkbench req.body.page
+		if action == "workbenchProject" and req.localAccess
 			import "Script.Dev.Entry"
-			request = Entry.takeWorkbenchProject!
-			return success: true, root: request.root, prompt: request.prompt, intent: request.intent
+			return success: true, request: Entry.workbenchProject req.body.ackId
 		if action in ["show", "hide", "stop", "reload", "toggle"]
 			emit "AppWebView", "/ide/" .. action, true
 			return success: true

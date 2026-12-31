@@ -24,10 +24,10 @@ export default function EditorPanels(props: Props) {
 	const [previewWidth, setPreviewWidth] = useState<number|string>('52%');
 	const editorRef = useRef<HTMLDivElement>(null);
 	const {onEditorResize} = props;
-	const runRequested = props.project?.runRequested;
+	const touring = props.project?.touring;
 	useEffect(() => {
-		if (runRequested) setPreviewOpen(true);
-	}, [runRequested]);
+		if (touring) setPreviewOpen(true);
+	}, [touring]);
 	useEffect(() => {
 		const observer = new ResizeObserver(([{contentRect}]) => {
 			onEditorResize({width: Math.round(contentRect.width), height: Math.round(contentRect.height)});

@@ -28,6 +28,7 @@ export interface FirstProjectTourProps {
 	open: boolean;
 	current: FirstProjectTourStep;
 	creating: boolean;
+	exampleCode: string;
 	projectNameReady: boolean;
 	exampleCodeReady: boolean;
 	canInsertExample: boolean;
@@ -43,17 +44,15 @@ export interface FirstProjectTourProps {
 	onClose: () => void;
 }
 
-export const firstProjectExampleCode = 'print("Hello Dora!");';
 
 export const FirstProjectTourStep = {
 	Welcome: 0,
-	NewProjectButton: 1,
-	ProjectName: 2,
-	CreateProject: 3,
-	AgentIntro: 4,
-	EditEntry: 5,
-	RunProject: 6,
-	Completed: 7,
+	ProjectName: 1,
+	CreateProject: 2,
+	AgentIntro: 3,
+	EditEntry: 4,
+	RunProject: 5,
+	Completed: 6,
 } as const;
 
 export type FirstProjectTourStep = typeof FirstProjectTourStep[keyof typeof FirstProjectTourStep];
@@ -67,23 +66,10 @@ const POPOVER_CLEARANCE = 28;
 const queryElement = (selector: string) =>
 	typeof document === "undefined" ? null : document.querySelector<HTMLElement>(selector);
 
-const queryPlayControl = (mode: string) => {
-	if (typeof document === "undefined") return null;
-	return Array.from(document.querySelectorAll<HTMLElement>(
-		`[data-play-control-mode="${mode}"]`
-	)).find((element) => {
-		const rect = element.getBoundingClientRect();
-		return rect.width > 0
-			&& rect.height > 0
-			&& element.closest('[data-play-control-strip="true"]') !== null;
-	}) ?? null;
-};
-
+const runSelector = '.game-preview button.play';
 // The library handles missing targets at runtime, but types nullable callbacks
 // as a union of two functions instead of one function with a nullable result.
 const target = (selector: string): TourTarget => (() => queryElement(selector)) as TourTarget;
-
-const playControlTarget = (mode: string): TourTarget => (() => queryPlayControl(mode)) as TourTarget;
 
 const getVisibleRect = (element: HTMLElement | null) => {
 	if (element === null) return null;
@@ -128,12 +114,6 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 		const requiredSideSpace = tooltipWidth + POPOVER_CLEARANCE;
 		const requiredEdgeSpace = tooltipWidth + 16;
 
-		const newProjectRect = getVisibleRect(queryElement('[data-first-project-new-button="true"]'));
-		const newProjectPlacement: TourPlacement = !compact
-			&& (newProjectRect ? viewportWidth - newProjectRect.right >= requiredSideSpace : viewportWidth >= 700)
-			? "right"
-			: "bottomLeft";
-
 		const projectNameRect = getVisibleRect(queryElement('[data-first-project-name="true"]'));
 		const projectNamePlacement: TourPlacement = !compact
 			&& (projectNameRect ? viewportWidth - projectNameRect.right >= requiredSideSpace : viewportWidth >= 1140)
@@ -163,7 +143,7 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 			: null;
 		const editorPlacement: TourPlacement = editorFitsLeft ? "leftTop" : "center";
 
-		const runRect = getVisibleRect(queryPlayControl("Run"));
+		const runRect = getVisibleRect(queryElement(runSelector));
 		const runPlacement: TourPlacement = runRect === null || runRect.right >= requiredEdgeSpace
 			? "topRight"
 			: viewportWidth - runRect.left >= requiredEdgeSpace
@@ -176,12 +156,6 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 				title: t("onboarding.firstProjectWelcomeTitle"),
 				description: t("onboarding.firstProjectWelcomeDescription"),
 				placement: "center",
-			},
-			{
-				target: target('[data-first-project-new-button="true"]'),
-				title: t("onboarding.newProjectButtonTitle"),
-				description: t("onboarding.newProjectButtonDescription"),
-				placement: newProjectPlacement,
 			},
 			{
 				target: target('[data-first-project-name="true"]'),
@@ -218,7 +192,7 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 							color: Color.Theme,
 							whiteSpace: "pre-wrap",
 						}}>
-							{firstProjectExampleCode}
+							{props.exampleCode}
 						</code>
 					</div>
 				),
@@ -226,7 +200,7 @@ export default function FirstProjectTour(props: FirstProjectTourProps) {
 				mask: editorFitsLeft ? undefined : false,
 			},
 			{
-				target: playControlTarget("Run"),
+				target: target(runSelector),
 				title: t("onboarding.runTitle"),
 				description: t("onboarding.runDescription"),
 				placement: runPlacement,

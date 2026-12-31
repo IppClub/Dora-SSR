@@ -288,7 +288,6 @@ const configureEngine = (res: Service.InfoResponse) => {
 	Info.webIDETourCompleted = res.webIDETourCompleted;
 
 	Info.webIDELeftTab = res.webIDELeftTab === "explorer" ? "explorer" : "projects";
-	Info.webIDERecentProjects = Array.isArray(res.webIDERecentProjects) ? res.webIDERecentProjects : [];
 
 	Path.setPath(Info.path);
 

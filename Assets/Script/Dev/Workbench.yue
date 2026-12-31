@@ -35,12 +35,16 @@ return (host) ->
 	ink = Color 0xff141516
 	catalog = nil
 	prompt = Buffer 8192
-	useAgent = true
-	types = ["TypeScript", "TSX", "Teal", "Lua", "YueScript", "Wa", "Godot 2D", "Godot 3D"]
+	useAgent, tutorial = true, false
+	types = require("Script.Dev.ProjectTemplates").folderProjectTypes
+	projects = require "Script.Dev.ProjectCreate"
+	recentsStore = require "Script.Dev.RecentProjects"
+	gridPosition = (index, columns, dx, dy) ->
+		(index - 1) % columns * dx, math.floor((index - 1) / columns) * dy
 	-- ImGui submits raw texture pointers after scene cleanup can evict unused assets.
 	textures = {}
 	texture = (name) ->
-		textures[name] or= Texture2D Path Content.assetPath, "www", "workbench", name .. ".png"
+		textures[name] or= Texture2D Path Content.assetPath, "Image", "Workbench", name .. ".png"
 		textures[name]
 	transparent = Color 0x00000000
 	icon = (name, tint) ->
@@ -69,7 +73,7 @@ return (host) ->
 		return if lastList == games and lastHistory == history and lastQuery == query.text and lastOrder == order
 		lastList, lastHistory, lastQuery, lastOrder = games, history, query.text, order
 		recents = {}
-		for item in *(json.decode(history or "[]") or {})
+		for item in *recentsStore.parse(history)
 			recents[item.projectRoot] = item.lastOpenedAt
 		list, resume = {}, nil
 		needle = query.text\lower!
@@ -246,7 +250,9 @@ return (host) ->
 				PushStyleColor "Button", (selected and Color(0xff493724) or panel), ->
 					<- PushStyleColor "Border", (selected and Color(0xffb78130) or Color(0xff404246))
 					<- PushStyleColor "Text", (selected and gold or muted)
-					language = i if Button label, Vec2 w, 34
+					if Button label, Vec2 w, 34
+						language = i
+						tutorial = false if i ~= 1
 				x += w + 7
 		if body - x < 156 or y > header + 30
 			x, y = 0, y + 66
@@ -277,30 +283,38 @@ return (host) ->
 		at margin, y
 		PushStyleColor "Button", transparent, ->
 			if Button (useAgent and (zh and "跳过 AI 创建" or "Skip AI") or (zh and "返回 AI" or "Back to AI"))
-				useAgent = not useAgent
+				useAgent, tutorial = not useAgent, false
 				notice = ""
 			SameLine!
 			if Button zh and "从仓库导入" or "Import Git"
 				CloseCurrentPopup!
 				emit "RepositoryImport", nil
-		y += 48 if body < 420
+			if App.webIDEEnabled
+				SameLine! if body >= 390
+				if Button (tutorial and (zh and "退出教学" or "Exit tutorial") or (zh and "新手教学" or "Tutorial"))
+					tutorial = not tutorial
+					language, useAgent = 1, false if tutorial
+					notice = ""
+		y += 48 if body < (zh and 510 or 565)
+		y += 48 if body < 390
 		at margin + body - 146, y
 		if primary (useAgent and (zh and "开始生成" or "Start with AI") or (zh and "创建项目" or "Create")), 146
 			name = projectName.text\match "^%s*(.-)%s*$"
 			root = host.config.writablePath
-			if name == "" or name\find('[\\/:*?"<>|]') or name == "." or name == ".."
+			errorCode = projects.validate root, name
+			if errorCode == "InvalidName"
 				notice = zh and "请输入有效项目名称" or "Invalid project name"
-			elseif Content\exist Path(root, name)
+			elseif errorCode == "TargetExisted"
 				notice = zh and "项目已经存在" or "Project already exists"
 			elseif useAgent and not prompt.text\find "%S"
 				notice = zh and "请填写需求或跳过 AI" or "Enter a prompt or skip AI"
 			elseif not creating
 				creating = true
 				kind, initial = types[language], useAgent and prompt.text or nil
-				target = Path root, name
+				intent = tutorial and "tutorial" or "created"
 				CloseCurrentPopup!
 				thread ->
-					result = require("Script.Dev.ProjectCreate").create target, name, kind
+					result = projects.create root, name, kind
 					creating = false
 					unless result.success
 						message = result.message or (zh and "创建项目失败" or "Failed to create project")
@@ -309,7 +323,7 @@ return (host) ->
 					if result.message and result.message ~= ""
 						message = result.message
 					elseif App.webIDEEnabled
-						open target, initial, "created"
+						open result.root, initial, intent
 		at margin, y + 40
 		Dummy Vec2 body, margin
 	(games, tools, server, logo, requestedPage, starting) ->
@@ -416,7 +430,8 @@ return (host) ->
 				for tool in *tools
 					continue if tool.builtin and tool.entryName == "ResourceDownloader"
 					i += 1
-					x, row = (i - 1) % n * (cell + 24), 102 + math.floor((i - 1) / n) * 100
+					x, row = gridPosition i, n, cell + 24, 100
+					row += 102
 					at x, row
 					if Button "##tool" .. i, Vec2 cell, 76
 						host.run tool
@@ -495,7 +510,8 @@ return (host) ->
 		w = math.floor (span + 22) / cols - 22
 		if empty
 			for i, name in ipairs types
-				x, row = pad + (i - 1) % cols * (w + 22), y + 69 + math.floor((i - 1) / cols) * 210
+				x, row = gridPosition i, cols, w + 22, 210
+				x, row = pad + x, y + 69 + row
 				at x, row
 				if Button "##template" .. i, Vec2 w, 188
 					language, newProject = i, true
@@ -508,7 +524,7 @@ return (host) ->
 		if newProject
 			projectName.text = ""
 			prompt.text = ""
-			useAgent = true
+			useAgent, tutorial = true, false
 			notice = ""
 			OpenPopup "new-project"
 		createDialog zh, width, height, newProject
@@ -565,7 +581,8 @@ return (host) ->
 			TextColored muted, zh and "没有匹配的项目" or "No matching projects"
 			y += 56
 		for i, item in ipairs list
-			at pad + ((i - 1) % cols) * (w + 22), y + math.floor((i - 1) / cols) * 270
+			x, row = gridPosition i, cols, w + 22, 270
+			at pad + x, y + row
 			hover = IsMouseHoveringRect GetCursorScreenPos!, GetCursorScreenPos! + Vec2(w, 248)
 			PushStyleColor "ChildBg", panel, ->
 				<- PushStyleVar "FrameBorderSize", 0
