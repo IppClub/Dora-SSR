@@ -4,7 +4,7 @@ import playImage from '@site/static/img/operations/mobile-play-en.webp';
 
 # Mobile UI and Remix
 
-Go Mode (Mobile UI) lets you browse local games, ask Dora Agent to change a project, and playtest on the same device. Android/iOS open Go Mode by default. Windows/macOS open the built-in Web IDE; Linux opens Classic UI. For installation and your first project, see [Quick Start](./10.quick-start.mdx).
+Go Mode lets you browse local games, ask Dora Agent to change a project, and playtest on the same device. Android/iOS open Go Mode by default. Windows/macOS open the built-in Web IDE; Linux opens Classic UI. For installation and your first project, see [Quick Start](./10.quick-start.mdx).
 
 ## Import a game package
 
@@ -54,7 +54,17 @@ The exit handle can be dragged vertically. Returning from Remix or playtesting r
 
 ## Switch interfaces
 
-On the Classic home screen, choose **Go Mode**. In the Go Feed, choose **Classic UI** in the upper-left corner. The choice is remembered on this device; switching does not change your workspace or model configurations. Mobile UI follows the window or device orientation.
+On the Classic home screen, choose **Go Mode**. Open **Settings → Go layout** and choose **Mobile** for swipeable cards or **Handheld** for a list with a game preview. To return to Classic, choose **Settings → Exit Go mode**. Dora remembers the layout on this device.
+
+### Use a controller
+
+Press **Back/Select** to open settings. In **Go layout**, press Left or Right to choose a layout, **A** to confirm or **B** to cancel.
+
+- In Handheld, move Up or Down to select a game and Left or Right to change pages. Press **A** to play or download, **X** to edit or remix, or tilt the right stick to scroll the description.
+- Press **LB** for Discover or **RB** for Local. In Local, press **Y** to create a project or press the left stick to manage the selected game.
+- In Discover, press **Y** to filter games. Toggle tags with **A**, change pages with **LB/RB**, and press **Start** to show games matching every selected tag. **X** resets the selection and **B** cancels.
+- Press **Start** to open the game index. In the Discover list, press **RB** to focus **Refresh**, then **A** to refresh. **X** refreshes directly. **B** returns to the library.
+- During play, press **Back/Select + Start** twice to exit. The first press reveals the exit control.
 
 A connected Web IDE takes control of local editing and playtesting. With the built-in Windows/macOS Web IDE, use the left **IDE** tab to return from the running game. With an external browser, close all Web IDE connections to restore the local Feed or Remix. More file and model operations are covered in [Web IDE: Everyday Operations](./18.web-ide.mdx).
 

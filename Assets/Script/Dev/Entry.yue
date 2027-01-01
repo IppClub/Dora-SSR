@@ -93,6 +93,7 @@ config = Config(
 	"webIDERecentProjects"
 	"showPreview"
 	"mobileFeed"
+	"goHandheld"
 	"mobileFeedCurrentCard"
 	"agentLLMConfigVersion"
 	"mobileRemixLLMConfigId"
@@ -2076,6 +2077,10 @@ startMobileUI = ->
 			mobileLaunchErrors[entry.id] = err or (useChinese and "作品启动失败，请修改后重试。" or "The game failed to start. Fix it and try again.")
 			restoreMobileFeed!
 	feedOptions = {
+		initialHandheld: config.goHandheld == true
+		onHandheldChanged: (enabled) ->
+			feedOptions.initialHandheld = enabled
+			config.goHandheld = enabled
 		takeReceivedFile: ->
 			if allEntries.pendingPackagePath
 				path = allEntries.pendingPackagePath

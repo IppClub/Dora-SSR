@@ -10,10 +10,11 @@ export function attachGamepad(this: void, host: Node.Type, options: {
 	compactFocus?: boolean;
 	isEnabled?(this: void): boolean;
 	onBack(this: void): void;
-	onButton?(this: void, button: ButtonName, controllerId: number): boolean;
+	onButton?(this: void, button: ButtonName, controllerId: number, selectedTag?: string): boolean;
 	onDirectionEdge?(this: void, button: ButtonName): void;
 	onAxis?(this: void, axis: AxisName, value: number): void;
 	onScroll?(this: void, amount: number): void;
 	onActivate?(this: void, target: Node.Type): void;
 	onActive?(this: void): void;
+	onSuspend?(this: void): void;
 }): void;

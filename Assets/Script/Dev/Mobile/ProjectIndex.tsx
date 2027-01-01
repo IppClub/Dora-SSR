@@ -13,6 +13,42 @@ const railWidth = 48;
 const groupHeight = 36;
 const rowHeight = 48;
 const rowBuffer = rowHeight * 3;
+const filterTag = "mobile-filter";
+const backTag = "mobile-project-index-back";
+const refreshTag = "mobile-project-index-refresh";
+
+// The feed rebuilds the index when editing filters or refreshing the catalog.
+// Keep the logical row, not a node or a position in the old filtered list.
+export interface ProjectIndexFocus {
+	gamepad?: boolean;
+	entryId?: string;
+	action?: string;
+}
+
+type FilterControl = { id: string; x: number; y: number };
+
+// Vertical moves always visit the adjacent row, including a short final row
+// and the widely separated page controls. Horizontal moves stay in one row.
+function nextFilterControl(rows: FilterControl[][], tag: string, direction: string) {
+	for (let i = 0; i < rows.length; i++) {
+		const row = rows[i];
+		const col = row.findIndex(item => item.id === tag);
+		if (col < 0) continue;
+		let next: FilterControl | undefined;
+		if (direction === "dpleft" || direction === "dpright") {
+			next = row[col + (direction === "dpleft" ? -1 : 1)];
+		} else {
+			const adjacent = rows[i + (direction === "dpup" ? -1 : 1)];
+			const x = row[col].x;
+			if (adjacent !== undefined) {
+				for (const item of adjacent) {
+					if (!next || math.abs(item.x - x) < math.abs(next.x - x)) next = item;
+				}
+			}
+		}
+		return next?.id;
+	}
+}
 
 type Scroll = ReturnType<typeof ScrollArea> & {
 	offset: Vec2.Type;
@@ -87,6 +123,7 @@ export function createFilterButton(tag: string, selected: string[], zh: boolean,
 export function ProjectIndex(props: {
 	entries: FeedEntry[];
 	sortCache?: FeedProjectSortCache;
+	indexFocus?: ProjectIndexFocus;
 	tags?: string[];
 	selected: string[];
 	draft?: string[];
@@ -95,6 +132,7 @@ export function ProjectIndex(props: {
 	gamepad: boolean;
 	dialogOnly?: boolean;
 	matches: number;
+	onFilterFocus?(tag: string): void;
 	onEdit(tags: string[] | undefined, page: number, focus: string, gamepad?: boolean): void;
 	onApply(tags: string[]): void;
 	kind?: "local" | "discover";
@@ -125,10 +163,16 @@ export function ProjectIndex(props: {
 		const canRefresh = discover && props.onRefresh !== undefined;
 		const tags = props.tags ?? [];
 		const showTags = tags.length > 1;
+		const indexFocus: ProjectIndexFocus = props.indexFocus ?? {};
 		const headerHeight = showTags && props.width < 390 ? 110 : 72;
 		const openFilter = (gamepad = false) => props.onEdit(props.selected.slice(), 0, "mobile-filter-0", gamepad);
+		const focusRows: FilterControl[][] = [];
 		const button = (parent: Node.Type, id: string, title: string, x: number, y: number, width: number,
 			tap: () => void, style: "normal" | "selected" | "primary" | "toggle" = "normal", height = 40) => {
+			const control = { id, x: x + width / 2, y };
+			const row = focusRows[focusRows.length - 1];
+			if (row === undefined || row[0].y !== y) focusRows.push([control]);
+			else row.push(control);
 			const node = Node();
 			node.tag = id;
 			node.anchor = Vec2.zero;
@@ -177,20 +221,20 @@ export function ProjectIndex(props: {
 			const gap = 10;
 			const cols = math.max(1, math.floor((inner + gap) / 138));
 			const cell = (inner + gap) / cols;
-			const selectedOnly = props.page < 0;
-			const visible = selectedOnly ? draft : tags;
 			const compact = props.height < 380;
 			const top = compact ? 62 : 82;
 			const bottom = compact ? 60 : 76;
 			const step = compact ? 46 : 50;
 			const available = props.height - 20 - top - bottom;
 			const pages = tags.length > cols * math.max(1, math.floor(available / step));
+			const selectedOnly = pages && props.page < 0;
+			const visible = selectedOnly ? draft : tags;
 			const pager = pages ? 44 : 0;
 			const rows = math.min(math.ceil(tags.length / cols), math.max(1, math.floor((available - pager) / step)));
 			const height = top + rows * step + pager + bottom;
 			const perPage = cols * rows;
 			const last = math.ceil(visible.length / perPage) - 1;
-			const page = math.min(selectedOnly ? -props.page - 1 : props.page, last);
+			const page = math.max(0, math.min(selectedOnly ? -props.page - 1 : props.page, last));
 			const pageKey = (value: number) => selectedOnly ? -value - 1 : value;
 			const pageTags = visible.slice(page * perPage, (page + 1) * perPage);
 			const panel = Node();
@@ -206,8 +250,8 @@ export function ProjectIndex(props: {
 			surface.addTo(panel);
 			let usingPad = false;
 			const edit = (values: string[], nextPage: number, focus: string) => props.onEdit(values, nextPage, focus, usingPad);
-			const change = (delta: number) => {
-				if (last > 0) edit(draft, pageKey((page + last + 1 + delta) % (last + 1)), "mobile-filter-0");
+			const change = (delta: number, focus = "mobile-filter-0") => {
+				if (last > 0) edit(draft, pageKey((page + last + 1 + delta) % (last + 1)), focus);
 			};
 			const cancel = () => props.onEdit(undefined, 0, "");
 			const apply = () => props.onApply(draft);
@@ -247,13 +291,15 @@ export function ProjectIndex(props: {
 						}
 						const next = tag === "mobile-feed" ? [tag] : active ? draft.filter(value => value !== tag)
 							: [...draft.filter(value => value !== "mobile-feed"), tag];
-						edit(next, pageKey(page), selectedOnly ? "mobile-filter-0" : id);
+						const nextPage = selectedOnly ? math.min(page, math.floor((next.length - 1) / perPage)) : page;
+						const nextIndex = selectedOnly ? math.min(i, next.length - nextPage * perPage - 1) : i;
+						edit(next, pageKey(nextPage), `mobile-filter-${nextIndex}`);
 					}, active ? "selected" : "normal", compact ? 36 : 40);
 			});
 			if (last > 0) {
-				button(panel, "mobile-filter-prev", "‹ LB", padding, bottom + 20, 68, () => change(-1), "normal", 32);
+				button(panel, "mobile-filter-prev", "‹ LB", padding, bottom + 20, 68, () => change(-1, "mobile-filter-prev"), "normal", 32);
 				addLabel(panel, `${page + 1} / ${last + 1}`, 13, goTheme.muted, width / 2, bottom + 20, Vec2(0.5, 0.5));
-				button(panel, "mobile-filter-next", "RB ›", width - padding - 68, bottom + 20, 68, () => change(1), "normal", 32);
+				button(panel, "mobile-filter-next", "RB ›", width - padding - 68, bottom + 20, 68, () => change(1, "mobile-filter-next"), "normal", 32);
 			}
 			const w = (inner + gap) / 3;
 			const footerY = bottom / 2;
@@ -264,38 +310,48 @@ export function ProjectIndex(props: {
 				cancelLabel.text = zh ? "B  取消" : "B Cancel";
 				resetLabel.text = zh ? "X  重置" : "X Reset";
 				applyLabel.text = zh ? "Start 应用" : "Start Apply";
+				if (applyLabel.width > w - gap - 8) applyLabel.text = zh ? "应用" : "Apply";
 			};
 			if (props.gamepad) hints();
-			overlay.schedule(() => {
-				attachGamepad(overlay, { initialTag: props.focus, initiallyActive: props.gamepad, compactFocus: true,
-					onActive: hints, onBack: cancel,
-					onActivate: target => { usingPad = true; target.emit("Tapped"); usingPad = false; },
-					onButton: key => {
-						usingPad = true;
-						if (key === "start") apply();
-						else if (key === "x") reset();
-						else if (key === "leftshoulder" || key === "rightshoulder") change(key === "leftshoulder" ? -1 : 1);
-						else { usingPad = false; return false; }
-						usingPad = false;
+			const initialTag = focusRows.some(row => row.some(item => item.id === props.focus)) ? props.focus : "mobile-filter-0";
+			attachGamepad(overlay, { initialTag, initiallyActive: props.gamepad, compactFocus: true,
+				onActive: () => { indexFocus.gamepad = true; hints(); },
+				onBack: cancel,
+				onActivate: target => { usingPad = true; target.emit("Tapped"); usingPad = false; },
+				onButton: (key, _id, selectedTag) => {
+					if (key === "dpleft" || key === "dpright" || key === "dpup" || key === "dpdown") {
+						const next = nextFilterControl(focusRows, selectedTag ?? initialTag, key);
+						if (next !== undefined) {
+							selectGamepadNode(overlay, next);
+							props.onFilterFocus?.(next);
+						}
 						return true;
-					},
-				});
-				return true;
+					}
+					usingPad = true;
+					if (key === "start") apply();
+					else if (key === "x") reset();
+					else if (key === "leftshoulder" || key === "rightshoulder") change(key === "leftshoulder" ? -1 : 1);
+					else { usingPad = false; return false; }
+					usingPad = false;
+					return true;
+				},
 			});
 		};
+		// Register during construction. Enter is posted later, after any other
+		// controller events in this frame. The router checks attachment on use.
 		if (props.dialogOnly && props.draft) {
 			showFilter(props.draft);
 			return root;
 		}
 		if (showTags) {
-			const filter = createFilterButton("mobile-filter", props.selected, props.zh, false, () => openFilter());
+			const filter = createFilterButton(filterTag, props.selected, props.zh, false, () => openFilter());
 			filter.position = Vec2(headerHeight > 72 ? 14 : props.width - 202, props.height - (headerHeight > 72 ? 101 : 57));
 			filter.addTo(root);
 		}
 		const footerHeight = canRefresh ? 64 : 36;
 		addLabel(root, `${discover ? (props.zh ? "发现作品" : "DISCOVER") : (props.zh ? "本地作品" : "LOCAL")} · ${props.entries.length}`, 18, goTheme.text,
 			16, props.height - 34);
-		const back = Node(); back.tag = "mobile-project-index-back"; back.anchor = Vec2.zero;
+		const back = Node(); back.tag = backTag; back.anchor = Vec2.zero;
 		back.position = Vec2(props.width - 96, props.height - 62); back.size = Size(80, 44); back.touchEnabled = true; back.swallowTouches = true;
 		const backIcon = toNode(GoIcon({name: "next", x: 68, y: 13, size: 18}));
 		if (backIcon) back.addChild(backIcon);
@@ -392,7 +448,17 @@ export function ProjectIndex(props: {
 			scroll.unschedule();
 			scroll.scrollTo(Vec2(0, math.max(0, math.min(maxOffset(), offset))));
 		};
-		let selectedIndex = math.max(0, flat.findIndex(item => isCurrent(item.entry)));
+		let selectedIndex = indexFocus.entryId === undefined ? -1 : flat.findIndex(item => item.entry.id === indexFocus.entryId);
+		if (selectedIndex < 0) selectedIndex = math.max(0, flat.findIndex(item => isCurrent(item.entry)));
+		const headerTag = showTags ? filterTag : backTag;
+		// Keep a pending refresh under its initiating cursor. Otherwise a second
+		// A could open the fallback game, filter, or Back while the catalog loads.
+		const refreshFocusable = canRefresh && (!props.refreshing || indexFocus.action === refreshTag);
+		const focus = (action?: string) => {
+			indexFocus.entryId = flat[selectedIndex]?.entry.id;
+			indexFocus.action = action;
+			selectGamepadNode(root, action ?? rowTag(selectedIndex));
+		};
 
 		const popup = Node(); popup.visible = false; popup.position = Vec2(railWidth + 48, props.height / 2); popup.addTo(root);
 		const popupShape = DrawNode();
@@ -426,7 +492,7 @@ export function ProjectIndex(props: {
 				: firstRowAtOrAfter(offset + listHeight) - 1;
 			selectedIndex = math.max(0, math.min(flat.length - 1, nearest));
 			selectGroup(flat[selectedIndex].groupIndex, popup.visible);
-			selectGamepadNode(root, rowTag(selectedIndex));
+			focus(indexFocus.action);
 		});
 		if (flat[selectedIndex] !== undefined) scrollToOffset(flat[selectedIndex].centerFromTop - listHeight / 2);
 		const jumpToGroup = (worldLocation: Vec2.Type) => {
@@ -441,7 +507,7 @@ export function ProjectIndex(props: {
 			selectedIndex = groupFirstRows[groupIndex];
 			selectGroup(groupIndex, true);
 			scrollToOffset(groupOffsets[groupIndex]);
-			selectGamepadNode(root, rowTag(selectedIndex));
+			focus();
 		};
 		rail.onTapBegan(touch => jumpToGroup(touch.worldLocation));
 		// Captured motion continues after TapEnded fires at the rail boundary.
@@ -452,11 +518,17 @@ export function ProjectIndex(props: {
 				|| event === "WillEnterBackground" || event === "DidEnterBackground") popup.visible = false;
 		});
 
-		const hint = props.zh ? "拖动左侧刻度快速定位" : "Drag the index to jump";
+		const hint = () => {
+			if (!indexFocus.gamepad) return props.zh ? "拖动左侧刻度快速定位" : "Drag the index to jump";
+			const filter = showTags ? (props.zh ? "Y 筛选 · " : "Y Filter · ") : "";
+			const refresh = canRefresh ? (props.zh ? "X 刷新 · " : "X Refresh · ") : "";
+			return filter + refresh + (props.zh ? "B 返回" : "B Back");
+		};
+		let showHint: () => void;
 		if (canRefresh) {
-			const refresh = Node(); refresh.tag = "mobile-project-index-refresh";
+			const refresh = Node(); refresh.tag = refreshTag;
 			refresh.anchor = Vec2.zero; refresh.position = Vec2(16, 10); refresh.size = Size(76, 44);
-			refresh.touchEnabled = !props.refreshing; refresh.swallowTouches = true;
+			refresh.touchEnabled = refreshFocusable; refresh.swallowTouches = true;
 			pressFeedback(refresh); refresh.onTapped(() => { if (!props.refreshing) props.onRefresh?.(); }); refresh.addTo(root);
 			const border = DrawNode(); border.renderOrder = 15001;
 			border.drawPolygon(roundedVerts(0, 6, 76, 32, 16), Color(0), goTheme.borderWidth / 2, Color(goTheme.border)); border.addTo(refresh);
@@ -464,38 +536,84 @@ export function ProjectIndex(props: {
 				props.refreshing ? goTheme.muted : goTheme.brand, 38, 22, Vec2(0.5, 0.5));
 			const status = addLabel(root, "", 11, goTheme.muted, 104, 32);
 			status.tag = "mobile-project-index-refresh-status";
-			const update = (message: string) => { status.text = ellipsize(string.gsub(message !== "" ? message : hint, "[\r\n]+", " ")[0], math.max(4, math.floor((props.width - 120) / 11))); };
-			update(props.refreshStatus ?? ""); props.onStatusReady?.(update);
-		} else addLabel(root, hint, 9, goTheme.muted, props.width / 2, footerHeight / 2, Vec2(0.5, 0.5));
+			let currentStatus = props.refreshStatus ?? "";
+			showHint = () => {
+				if (currentStatus === "") { status.text = hint(); return; }
+				const width = props.width - 120;
+				const text = ellipsize(string.gsub(currentStatus, "[\r\n]+", " ")[0], math.max(4, math.floor(width / 11)));
+				status.text = indexFocus.gamepad && !props.refreshing ? `${hint()}  ·  ${text}` : text;
+				if (status.width > width) status.text = text;
+			};
+			props.onStatusReady?.(message => { currentStatus = message; showHint(); });
+		} else {
+			const status = addLabel(root, "", 11, goTheme.muted, props.width / 2, footerHeight / 2, Vec2(0.5, 0.5));
+			showHint = () => { status.text = hint(); };
+		}
+		showHint();
 		const moveSelection = (delta: number) => {
 			if (flat.length === 0) return;
 			selectedIndex = math.max(0, math.min(flat.length - 1, selectedIndex + delta));
 			scrollToOffset(flat[selectedIndex].centerFromTop - listHeight / 2);
 			selectGroup(flat[selectedIndex].groupIndex, false);
-			selectGamepadNode(root, rowTag(selectedIndex));
+			focus();
 		};
+		const actions = [backTag];
+		if (showTags) actions.push(filterTag);
+		if (flat.length > 0) actions.push("list");
+		if (refreshFocusable) actions.push(refreshTag);
+		const initialTag = indexFocus.action !== undefined && actions.indexOf(indexFocus.action) >= 0
+			? indexFocus.action : flat.length > 0 ? rowTag(selectedIndex) : headerTag;
 		const gamepadOptions = {
-			initialTag: flat.length > 0 ? rowTag(selectedIndex) : "mobile-project-index-back",
+			initialTag,
+			initiallyActive: indexFocus.gamepad,
+			onActive: () => { indexFocus.gamepad = true; showHint(); },
 			onBack: () => props.onClose(),
 			onScroll: (amount: number) => scrollToOffset(scroll.offset.y + amount),
-			onButton: (button: string) => {
-				if (showTags && button === "y") { openFilter(true); return true; }
-				if (button === "x" && canRefresh) { if (!props.refreshing) props.onRefresh?.(); return true; }
-				if (button === "dpup") { moveSelection(-1); return true; }
-				if (button === "dpdown") { moveSelection(1); return true; }
-				if (button === "dpleft" || button === "dpright") {
-					const nextGroup = math.max(0, math.min(groups.length - 1, activeGroup + (button === "dpright" ? 1 : -1)));
-					if (groups.length > 0) { selectedIndex = groupFirstRows[nextGroup]; moveSelection(0); }
+			onButton: (button: string, _id: number, selectedTag?: string) => {
+				const tag = selectedTag ?? initialTag;
+				const header = tag === filterTag || tag === backTag;
+				const list = !header && tag !== refreshTag;
+				if (showTags && (button === "y" || (button === "a" && tag === filterTag))) {
+					indexFocus.action = list ? undefined : tag;
+					indexFocus.entryId = flat[selectedIndex]?.entry.id;
+					openFilter(true);
 					return true;
 				}
-				if (button === "a" && flat[selectedIndex]) { props.onSelect(flat[selectedIndex].entry); return true; }
+				if (button === "x" && canRefresh) { if (!props.refreshing) props.onRefresh?.(); return true; }
+				if (button === "leftshoulder" || button === "rightshoulder") {
+					const pos = actions.indexOf(list ? "list" : tag);
+					const next = actions[(pos + actions.length + (button === "leftshoulder" ? -1 : 1)) % actions.length];
+					if (next === "list") moveSelection(0);
+					else focus(next);
+					return true;
+				}
+				if (button === "dpup") {
+					if (!header) {
+						if (flat.length === 0 || (list && selectedIndex === 0)) focus(headerTag);
+						else moveSelection(list ? -1 : 0);
+					}
+					return true;
+				}
+				if (button === "dpdown") {
+					if (header && flat.length > 0) moveSelection(0);
+					else if (list && selectedIndex + 1 < flat.length) moveSelection(1);
+					else if (refreshFocusable) focus(refreshTag);
+					return true;
+				}
+				if (button === "dpleft" || button === "dpright") {
+					if (header) focus(button === "dpleft" ? headerTag : backTag);
+					else if (list) {
+						const nextGroup = activeGroup + (button === "dpright" ? 1 : -1);
+						if (nextGroup >= 0 && nextGroup < groups.length) { selectedIndex = groupFirstRows[nextGroup]; moveSelection(0); }
+					}
+					return true;
+				}
+				// Let the router activate the focused row or action via its own Tapped handler.
 				return false;
 			},
 		};
-		// A custom-node is parented after onCreate returns. Defer registration so
-		// the gamepad router does not discard this screen as detached.
 		if (showTags && props.draft) showFilter(props.draft);
-		else root.schedule(() => { attachGamepad(root, gamepadOptions); return true; });
+		else attachGamepad(root, gamepadOptions);
 		return root;
 	};
 	return <custom-node tag="mobile-project-index-container" x={props.x} y={props.y} width={props.width} height={props.height}

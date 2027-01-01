@@ -1,18 +1,22 @@
 # Go UI controller navigation
 
-Uses Dora's SDL-mapped controller names (Xbox-style A/B/X/Y). Gamepad navigation
-shares the existing touch actions; it does not generate mouse events or send LLM
-requests independently.
+Go uses Dora's SDL controller names (Xbox-style A/B/X/Y). Controller and touch input
+share actions. To switch layouts, press Back/Select, open **Go layout**, select
+**Mobile** or **Handheld** with Left/Right and confirm with A. B cancels. Go
+remembers the layout independently of Classic UI and the current game.
 
 | Screen | Controls |
 | --- | --- |
-| Feed | D-pad or left stick: focus buttons; press Up again at the top or Down again at the bottom to browse cards; LT/RT: previous/next card; A: activate; X: Remix; Y: filters in Discover or new project in Local; LB/RB: Discover/Local; Start: game index; Back/Select: settings; press the right stick to expand/collapse a long description and tilt it to scroll; B: close open menu or return to traditional UI |
-| Discover game index | Y opens filters. Move with the D-pad or stick, toggle a tag with A and switch pages with LB/RB. Start applies the intersection and B cancels. X restores all games. Selected tags keep a checkmark while the thin focus ring follows the controller. |
-| Remix and dialogs | D-pad/left stick: move focus; A: activate/focus input; B: dismiss input first, then return/close; right stick up/down: scroll messages, questionnaire options, or workspace lists |
-| Play | Back/Select + Start/Menu: reveal exit; repeat while visible to exit; B: collapse; auto-hides after 3 seconds |
+| Both layouts | LB opens Discover and RB opens Local. Start opens the game index. Back/Select opens settings. X opens Remix, Edit or Source when available. Y opens filters in Discover or creates a project when filters are unavailable. |
+| Mobile | D-pad or left stick moves between buttons. A activates the focused button. Press Up at the top or Down at the bottom to browse cards, or use LT/RT. Press the right stick to expand a long description and tilt it to scroll. |
+| Handheld | Up/Down selects a game. Left/Right or LT/RT changes pages. A plays or downloads the selected game. Scroll the description with the right stick. In Local, press the left stick (L3) or open **Settings → Manage game** for project actions. |
+| Game index | Up/Down moves through games. Left/Right jumps by initial or moves between header buttons. LB/RB cycles through Back, Filter, the list and Refresh when available. From the list, RB jumps directly to Refresh. A activates the focused control. In Discover, X refreshes and Y opens filters. B returns to the library. |
+| Filters | Move by row and column with the D-pad or left stick. A toggles a tag or activates the focused button. LB/RB changes pages. Start applies the intersection, X resets the draft and B cancels. Checked tags remain selected when the focus ring moves. |
+| Remix and dialogs | D-pad or left stick moves focus. A activates a control or focuses an input. B dismisses the input first, then goes back. The right stick scrolls messages, questions or files. |
+| Play | Press Back/Select + Start/Menu to reveal Exit. Repeat while visible to exit. B collapses the control. It also hides after three seconds. |
 
 Only the top visible Go screen handles UI actions. Focus survives redraws and
-modal navigation; hidden and disabled controls are skipped. Left-stick deadzone
+modal navigation. Hidden and disabled controls are skipped. Left-stick deadzone
 is 0.55 with a 0.38-second initial repeat delay and 0.13-second repeat interval.
 In dialogs and Remix, LB/RB cycle through the visible controls in either direction.
 Disconnect/background clears held navigation. Typing uses the existing platform
