@@ -56,7 +56,7 @@ GodotInstance::~GodotInstance() {
 bool GodotInstance::initialize(GDExtensionInitializationFunction p_init_func) {
 	print_verbose("Godot Instance initialization");
 	GDExtensionManager *gdextension_manager = GDExtensionManager::get_singleton();
-	GDExtensionConstPtr<const GDExtensionInitializationFunction> ptr((const GDExtensionInitializationFunction *)&p_init_func);
+	GDExtensionPtr<const GDExtensionInitializationFunction> ptr((const GDExtensionInitializationFunction *)&p_init_func);
 	GDExtensionManager::LoadStatus status = gdextension_manager->load_extension_from_function("libgodot://main", ptr);
 	return status == GDExtensionManager::LoadStatus::LOAD_STATUS_OK;
 }
@@ -67,11 +67,6 @@ bool GodotInstance::start() {
 	if (err != OK) {
 		return false;
 	}
-	return start_embedded_project();
-}
-
-bool GodotInstance::start_embedded_project() {
-	ERR_FAIL_COND_V(started, false);
 	started = Main::start() == EXIT_SUCCESS;
 	if (started) {
 		OS::get_singleton()->get_main_loop()->initialize();

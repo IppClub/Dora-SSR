@@ -30,9 +30,6 @@
 
 #ifdef VULKAN_ENABLED
 
-#if defined(ANDROID_ENABLED) && defined(VULKAN_ENABLED)
-#include "modules/dora_bridge/vulkan_host.h"
-#endif
 #include "rendering_context_driver_vulkan.h"
 
 #include "core/config/engine.h"
@@ -395,9 +392,6 @@ RenderingContextDriverVulkan::~RenderingContextDriverVulkan() {
 	}
 
 	if (instance != VK_NULL_HANDLE) {
-#ifdef ANDROID_ENABLED
-		if (DoraVulkan::host) return;
-#endif
 		vkDestroyInstance(instance, get_allocation_callbacks(VK_OBJECT_TYPE_INSTANCE));
 	}
 }
@@ -488,11 +482,6 @@ Error RenderingContextDriverVulkan::_initialize_instance_extensions() {
 	// Enable all extensions that are supported and requested.
 	for (uint32_t i = 0; i < instance_extension_count; i++) {
 		CharString extension_name(instance_extensions[i].extensionName);
-#ifdef ANDROID_ENABLED
-		if (DoraVulkan::host && extension_name != VK_KHR_SURFACE_EXTENSION_NAME &&
-				extension_name != _get_platform_surface_extension() &&
-				extension_name != VK_KHR_GET_PHYSICAL_DEVICE_PROPERTIES_2_EXTENSION_NAME) continue;
-#endif
 		if (requested_instance_extensions.has(extension_name)) {
 			enabled_instance_extension_names.insert(extension_name);
 		}
@@ -614,6 +603,9 @@ VKAPI_ATTR VkBool32 VKAPI_CALL RenderingContextDriverVulkan::_debug_messenger_ca
 	if (p_callback_data->objectCount > 0) {
 		objects_string = "\n\tObjects - " + String::num_int64(p_callback_data->objectCount);
 		for (uint32_t object = 0; object < p_callback_data->objectCount; ++object) {
+			if (p_callback_data->pObjects[object].sType != VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT) {
+				continue;
+			}
 			objects_string +=
 					"\n\t\tObject[" + String::num_int64(object) + "]" +
 					" - " + string_VkObjectType(p_callback_data->pObjects[object].objectType) +

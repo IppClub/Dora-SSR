@@ -54,7 +54,9 @@
 #include "core/os/thread_safe.h"
 #include "core/profiling/profiling.h"
 #include "main/main.h"
+#include "servers/audio/audio_server.h"
 #include "servers/camera/camera_server.h"
+#include "servers/display/accessibility_server.h"
 #include "servers/rendering/rendering_server.h"
 
 #ifndef XR_DISABLED
@@ -73,12 +75,6 @@
 static JavaClassWrapper *java_class_wrapper = nullptr;
 static OS_Android *os_android = nullptr;
 static AndroidInputHandler *input_handler = nullptr;
-#include "modules/modules_enabled.gen.h"
-// Dora embedded Android ownership: upstream Java services, host-owned rendering.
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-#include "modules/dora_bridge/android/embedded.h"
-#include "modules/dora_bridge/gl/display_server_dora_gl.h"
-#endif
 static GodotJavaWrapper *godot_java = nullptr;
 static GodotIOJavaWrapper *godot_io_java = nullptr;
 
@@ -95,21 +91,25 @@ static Vector3 accelerometer;
 static Vector3 gravity;
 static Vector3 magnetometer;
 static Vector3 gyroscope;
+static Quaternion device_orientation;
 
-static void _terminate(JNIEnv *env, bool p_restart = false, bool p_embedded_stopped = false) {
+static void _terminate(JNIEnv *env, bool p_restart = false) {
 	if (step.get() == STEP_TERMINATED) {
 		return;
 	}
 
 	step.set(STEP_TERMINATED); // Ensure no further steps are attempted and no further events are sent
 
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac && ac->has_window(DisplayServerEnums::MAIN_WINDOW_ID)) {
+		ac->window_destroy(DisplayServerEnums::MAIN_WINDOW_ID);
+	}
+
 	// lets cleanup
 	// Unregister android plugins
 	unregister_plugins_singletons();
 
-	if (java_class_wrapper) {
-		memdelete(java_class_wrapper);
-	}
+	memdelete(java_class_wrapper);
 	if (input_handler) {
 		delete input_handler;
 	}
@@ -117,7 +117,7 @@ static void _terminate(JNIEnv *env, bool p_restart = false, bool p_embedded_stop
 	bool restart_on_cleanup = false;
 	if (os_android) {
 		restart_on_cleanup = os_android->is_restart_on_exit_set();
-		if (!p_embedded_stopped) os_android->main_loop_end();
+		os_android->main_loop_end();
 		Main::cleanup();
 		delete os_android;
 	}
@@ -147,12 +147,6 @@ static void _terminate(JNIEnv *env, bool p_restart = false, bool p_embedded_stop
 	}
 }
 
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-void DoraGodotAndroid::cleanup() {
-    _terminate(get_jni_env(), false, true);
-    prepared=false;
-}
-#endif
 static String rendering_source_to_string(OS::RenderingSource p_source) {
 	switch (p_source) {
 		case OS::RENDERING_SOURCE_DEFAULT:
@@ -195,9 +189,6 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_initialize(JNIEnv
 	NetSocketAndroid::setup(p_net_utils);
 
 	os_android = new OS_Android(godot_java, godot_io_java, p_use_apk_expansion);
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-    DisplayServer::register_create_function("dora-gl", DisplayServerDoraGL::create, DisplayServerDoraGL::drivers);
-#endif
 
 	return true;
 }
@@ -231,15 +222,6 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_setup(JNIEnv *env
 		}
 	}
 
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-    bool dora_embedded=false;
-    for (int i=0;i+1<cmdlen;++i) {
-        if (strcmp(cmdline[i],"--display-driver")==0 && strcmp(cmdline[i+1],"dora-gl")==0) dora_embedded=true;
-    }
-#endif
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-    DoraGodotAndroid::host_filesystem=dora_embedded;
-#endif
 	Error err = Main::setup(OS_Android::ANDROID_EXEC_PATH, cmdlen, (char **)cmdline, false);
 	if (cmdline) {
 		if (j_cmdline) {
@@ -262,9 +244,6 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_setup(JNIEnv *env
 	TTS_Android::setup(p_godot_tts);
 
 	java_class_wrapper = memnew(JavaClassWrapper);
-#ifdef MODULE_DORA_BRIDGE_ENABLED
-    DoraGodotAndroid::prepared=dora_embedded;
-#endif
 	return true;
 }
 
@@ -314,6 +293,53 @@ JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_back(JNIEnv *env, jcl
 
 JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_ttsCallback(JNIEnv *env, jclass clazz, jint event, jlong id, jint pos) {
 	TTS_Android::_java_utterance_callback(event, id, pos);
+}
+
+JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_createAccessKitAdapter(JNIEnv *env, jclass clazz, jlong p_window_id) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac && ac->is_supported()) {
+		return ac->window_create((DisplayServerEnums::WindowID)p_window_id, nullptr);
+	}
+	return false;
+}
+
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_freeAccessKitAdapter(JNIEnv *env, jclass clazz, jlong p_window_id) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac && ac->has_window((DisplayServerEnums::WindowID)p_window_id)) {
+		ac->window_destroy((DisplayServerEnums::WindowID)p_window_id);
+	}
+}
+
+JNIEXPORT jobject JNICALL Java_org_godotengine_godot_GodotLib_createAccessibilityNodeInfo(JNIEnv *env, jclass clazz, jlong p_window_id, jobject p_host, jint p_virtual_view_id) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac) {
+		return (jobject)ac->native_create_node_info((DisplayServerEnums::WindowID)p_window_id, (void *)p_host, p_virtual_view_id);
+	}
+	return nullptr;
+}
+
+JNIEXPORT jobject JNICALL Java_org_godotengine_godot_GodotLib_findAccessibilityFocus(JNIEnv *env, jclass clazz, jlong p_window_id, jobject p_host, jint p_focus_type) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac) {
+		return (jobject)ac->native_find_focus((DisplayServerEnums::WindowID)p_window_id, (void *)p_host, p_focus_type);
+	}
+	return nullptr;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_performAccessibilityAction(JNIEnv *env, jclass clazz, jlong p_window_id, jobject p_host, jint p_virtual_view_id, jint p_action, jobject p_arguments) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac) {
+		return ac->native_perform_action((DisplayServerEnums::WindowID)p_window_id, (void *)p_host, p_virtual_view_id, p_action, (void *)p_arguments);
+	}
+	return false;
+}
+
+JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_onAccessibilityHoverEvent(JNIEnv *env, jclass clazz, jlong p_window_id, jobject p_host, jint p_action, jfloat p_x, jfloat p_y) {
+	AccessibilityServer *ac = AccessibilityServer::get_singleton();
+	if (ac) {
+		return ac->native_on_hover((DisplayServerEnums::WindowID)p_window_id, (void *)p_host, p_action, p_x, p_y);
+	}
+	return false;
 }
 
 JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_step(JNIEnv *env, jclass clazz) {
@@ -375,6 +401,7 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_step(JNIEnv *env,
 		dsa->process_gravity(gravity);
 		dsa->process_magnetometer(magnetometer);
 		dsa->process_gyroscope(gyroscope);
+		dsa->process_device_orientation(device_orientation);
 	}
 
 	bool should_swap_buffers = false;
@@ -386,16 +413,16 @@ JNIEXPORT jboolean JNICALL Java_org_godotengine_godot_GodotLib_step(JNIEnv *env,
 }
 
 // Called on the UI thread
-JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dispatchMouseEvent(JNIEnv *env, jclass clazz, jint p_event_type, jint p_button_mask, jfloat p_x, jfloat p_y, jfloat p_delta_x, jfloat p_delta_y, jboolean p_double_click, jboolean p_source_mouse_relative, jfloat p_pressure, jfloat p_tilt_x, jfloat p_tilt_y) {
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dispatchMouseEvent(JNIEnv *env, jclass clazz, jint p_event_type, jint p_button_mask, jfloat p_x, jfloat p_y, jfloat p_delta_x, jfloat p_delta_y, jboolean p_double_click, jboolean p_source_mouse_relative, jfloat p_pressure, jfloat p_tilt_x, jfloat p_tilt_y, jboolean p_emulated) {
 	if (step.get() <= STEP_SETUP) {
 		return;
 	}
 
-	input_handler->process_mouse_event(p_event_type, p_button_mask, Point2(p_x, p_y), Vector2(p_delta_x, p_delta_y), p_double_click, p_source_mouse_relative, p_pressure, Vector2(p_tilt_x, p_tilt_y));
+	input_handler->process_mouse_event(p_event_type, p_button_mask, Point2(p_x, p_y), Vector2(p_delta_x, p_delta_y), p_double_click, p_source_mouse_relative, p_pressure, Vector2(p_tilt_x, p_tilt_y), p_emulated);
 }
 
 // Called on the UI thread
-JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dispatchTouchEvent(JNIEnv *env, jclass clazz, jint ev, jint pointer, jint pointer_count, jfloatArray position, jboolean p_double_tap) {
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dispatchTouchEvent(JNIEnv *env, jclass clazz, jint ev, jint pointer, jint pointer_count, jfloatArray position, jboolean p_double_tap, jboolean p_long_press) {
 	if (step.get() <= STEP_SETUP) {
 		return;
 	}
@@ -409,10 +436,12 @@ JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_dispatchTouchEvent(JN
 		tp.pos = Point2(p[1], p[2]);
 		tp.pressure = p[3];
 		tp.tilt = Vector2(p[4], p[5]);
+		tp.double_tap = p_double_tap;
+		tp.long_press = p_long_press;
 		points.push_back(tp);
 	}
 
-	input_handler->process_touch_event(ev, pointer, points, p_double_tap);
+	input_handler->process_touch_event(ev, pointer, points, !p_long_press);
 }
 
 // Called on the UI thread
@@ -523,6 +552,10 @@ JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_magnetometer(JNIEnv *
 
 JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_gyroscope(JNIEnv *env, jclass clazz, jfloat x, jfloat y, jfloat z) {
 	gyroscope = Vector3(x, y, z);
+}
+
+JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_deviceOrientation(JNIEnv *env, jclass clazz, jfloat x, jfloat y, jfloat z, jfloat w) {
+	device_orientation = Quaternion(x, y, z, w);
 }
 
 JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_focusin(JNIEnv *env, jclass clazz) {
@@ -684,7 +717,7 @@ JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_filePickerCallback(JN
 JNIEXPORT void JNICALL Java_org_godotengine_godot_GodotLib_requestPermissionResult(JNIEnv *env, jclass clazz, jstring p_permission, jboolean p_result) {
 	String permission = jstring_to_string(p_permission, env);
 	if (permission == "android.permission.RECORD_AUDIO" && p_result) {
-		AudioDriver::get_singleton()->input_start();
+		AudioServer::get_singleton()->set_input_device_active(true);
 	}
 
 	if (os_android->get_main_loop()) {

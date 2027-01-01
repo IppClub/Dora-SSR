@@ -401,11 +401,13 @@ void RenderingServerDefault::_assign_mt_ids(WorkerThreadPool::TaskID p_pump_task
 	server_thread = Thread::get_caller_id();
 	server_task_id = p_pump_task_id;
 
+#ifdef RD_ENABLED
 	RenderingDevice *rd = RenderingDevice::get_singleton();
 	if (rd) {
 		// This is needed because the main RD is created on the main thread.
 		rd->make_current();
 	}
+#endif // RD_ENABLED
 }
 
 void RenderingServerDefault::_thread_exit() {

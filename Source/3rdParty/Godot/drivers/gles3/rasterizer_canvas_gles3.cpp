@@ -376,10 +376,10 @@ void RasterizerCanvasGLES3::canvas_render_items(RID p_to_render_target, Item *p_
 		glBindBufferBase(GL_UNIFORM_BUFFER, BASE_UNIFORM_LOCATION, state.canvas_instance_data_buffers[state.current_data_buffer_index].state_ubo);
 		glBufferData(GL_UNIFORM_BUFFER, sizeof(StateBuffer), &state_buffer, GL_STREAM_DRAW);
 
-		GLuint global_buffer = material_storage->global_shader_parameters_get_uniform_buffer();
-
-		glBindBufferBase(GL_UNIFORM_BUFFER, GLOBAL_UNIFORM_LOCATION, global_buffer);
 		glBindBuffer(GL_UNIFORM_BUFFER, 0);
+
+		glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 8);
+		glBindTexture(GL_TEXTURE_2D, material_storage->global_shader_parameters_get_texture());
 	}
 
 	glActiveTexture(GL_TEXTURE0 + GLES3::Config::get_singleton()->max_texture_image_units - 5);
@@ -685,7 +685,7 @@ void RasterizerCanvasGLES3::_render_items(RID p_to_render_target, int p_item_cou
 
 	state.current_tex = RID();
 
-	const uint64_t base_specialization = GLES3::Config::get_singleton()->float_texture_supported ? 0 : CanvasShaderGLES3::USE_RGBA_SHADOWS;
+	const uint64_t base_specialization = GLES3::Config::get_singleton()->float_texture_supported ? 0 : (uint64_t)CanvasShaderGLES3::USE_RGBA_SHADOWS;
 
 	for (uint32_t i = 0; i <= state.current_batch_index; i++) {
 		// Skipping when there is no instances.
@@ -2436,34 +2436,11 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 	}
 
 	PolygonBuffers pb;
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-	// Animated CanvasItems rebuild small polygons every frame. Reuse only
-	// exact sizes from an earlier frame and rewrite all attributes and data.
-	pb.vertex_bytes = vertex_count * stride * sizeof(float);
-	pb.index_bytes = p_indices.size() ? p_count * sizeof(int32_t) : 0;
-	auto &pool = polygon_buffers.recycled;
-	for (uint32_t i = 0; i < pool.size(); ++i) {
-		const PolygonBuffers &old = pool[i];
-		// An indexed draw can request zero triangles and still needs an EBO.
-		if (old.retired < RSG::rasterizer->get_frame_number() &&
-				(old.index_buffer != 0) == !p_indices.is_empty() &&
-				old.vertex_bytes == pb.vertex_bytes && old.index_bytes == pb.index_bytes) {
-			pb.vertex_buffer = old.vertex_buffer;
-			pb.vertex_array = old.vertex_array;
-			pb.index_buffer = old.index_buffer;
-			pool.remove_at_unordered(i);
-			break;
-		}
-	}
-	const bool reused = pb.vertex_buffer != 0;
-	if (!reused)
-#endif
-	{
-		glGenBuffers(1, &pb.vertex_buffer);
-		glGenVertexArrays(1, &pb.vertex_array);
-	}
+	glGenBuffers(1, &pb.vertex_buffer);
+	glGenVertexArrays(1, &pb.vertex_array);
 	glBindVertexArray(pb.vertex_array);
 	pb.count = vertex_count;
+	pb.index_buffer = 0;
 
 	uint32_t buffer_size = stride * p_points.size();
 
@@ -2566,14 +2543,7 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 		}
 
 		ERR_FAIL_COND_V(base_offset != stride, 0);
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-		if (reused) {
-			glBufferSubData(GL_ARRAY_BUFFER, 0, pb.vertex_bytes, polygon_buffer.ptr());
-		} else
-#endif
-		{
-			GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ARRAY_BUFFER, pb.vertex_buffer, vertex_count * stride * sizeof(float), polygon_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D vertex buffer");
-		}
+		GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ARRAY_BUFFER, pb.vertex_buffer, vertex_count * stride * sizeof(float), polygon_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D vertex buffer");
 	}
 
 	if (p_indices.size()) {
@@ -2584,17 +2554,9 @@ RendererCanvasRender::PolygonID RasterizerCanvasGLES3::request_polygon(const Vec
 			uint8_t *w = index_buffer.ptrw();
 			memcpy(w, p_indices.ptr(), sizeof(int32_t) * p_count);
 		}
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-		if (reused) {
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
-			glBufferSubData(GL_ELEMENT_ARRAY_BUFFER, 0, pb.index_bytes, index_buffer.ptr());
-		} else
-#endif
-		{
-			glGenBuffers(1, &pb.index_buffer);
-			glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
-			GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer, p_count * 4, index_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D index buffer");
-		}
+		glGenBuffers(1, &pb.index_buffer);
+		glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer);
+		GLES3::Utilities::get_singleton()->buffer_allocate_data(GL_ELEMENT_ARRAY_BUFFER, pb.index_buffer, p_count * 4, index_buffer.ptr(), GL_STATIC_DRAW, "Polygon 2D index buffer");
 		pb.count = p_count;
 	}
 
@@ -2614,25 +2576,15 @@ void RasterizerCanvasGLES3::free_polygon(PolygonID p_polygon) {
 	ERR_FAIL_NULL(pb_ptr);
 
 	PolygonBuffers &pb = *pb_ptr;
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-	if (pb.vertex_bytes && uint64_t(pb.vertex_bytes) + pb.index_bytes <= 16384 && polygon_buffers.recycled.size() < 256) {
-		pb.retired = RSG::rasterizer->get_frame_number();
-		polygon_buffers.recycled.push_back(pb);
-	} else
-#endif
-	{
-		_delete_polygon_buffers(pb);
-	}
-	polygon_buffers.polygons.erase(p_polygon);
-}
 
-void RasterizerCanvasGLES3::_delete_polygon_buffers(const PolygonBuffers &pb) {
 	if (pb.index_buffer != 0) {
 		GLES3::Utilities::get_singleton()->buffer_free_data(pb.index_buffer);
 	}
 
 	glDeleteVertexArrays(1, &pb.vertex_array);
 	GLES3::Utilities::get_singleton()->buffer_free_data(pb.vertex_buffer);
+
+	polygon_buffers.polygons.erase(p_polygon);
 }
 
 // Creates a new uniform buffer and uses it right away
@@ -2683,15 +2635,6 @@ void RasterizerCanvasGLES3::_allocate_instance_buffer() {
 }
 
 void RasterizerCanvasGLES3::set_time(double p_time) {
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-	auto &pool = polygon_buffers.recycled;
-	for (uint32_t i = pool.size(); i > 0; --i) {
-		if (pool[i - 1].retired + 3 < RSG::rasterizer->get_frame_number()) {
-			_delete_polygon_buffers(pool[i - 1]);
-			pool.remove_at_unordered(i - 1);
-		}
-	}
-#endif
 	state.time = p_time;
 }
 
@@ -2881,7 +2824,7 @@ RasterizerCanvasGLES3::RasterizerCanvasGLES3() {
 	}
 
 	String global_defines;
-	global_defines += "#define MAX_GLOBAL_SHADER_UNIFORMS 256\n"; // TODO: this is arbitrary for now
+	global_defines += "#define GLOBAL_SHADER_UNIFORM_TEXTURE_WIDTH_SHIFT " + itos(GLES3::GlobalShaderUniforms::TEXTURE_WIDTH_SHIFT) + "\n";
 	global_defines += "#define MAX_LIGHTS " + itos(data.max_lights_per_render) + "\n";
 
 	GLES3::MaterialStorage::get_singleton()->shaders.canvas_shader.initialize(global_defines, 1);
@@ -2948,19 +2891,7 @@ void fragment() {
 	state.time = 0.0;
 }
 
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-void RasterizerCanvasGLES3::clear_recycled_polygons() {
-	for (const PolygonBuffers &pb : polygon_buffers.recycled) {
-		_delete_polygon_buffers(pb);
-	}
-	polygon_buffers.recycled.clear();
-}
-#endif
-
 RasterizerCanvasGLES3::~RasterizerCanvasGLES3() {
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-	clear_recycled_polygons();
-#endif
 	singleton = nullptr;
 
 	GLES3::MaterialStorage *material_storage = GLES3::MaterialStorage::get_singleton();
@@ -2971,6 +2902,9 @@ RasterizerCanvasGLES3::~RasterizerCanvasGLES3() {
 	material_storage->material_free(default_clip_children_material);
 	material_storage->shader_free(default_clip_children_shader);
 	singleton = nullptr;
+
+	glDeleteBuffers(1, &data.canvas_quad_vertices);
+	glDeleteVertexArrays(1, &data.canvas_quad_array);
 
 	glDeleteBuffers(1, &data.canvas_quad_vertices);
 	glDeleteVertexArrays(1, &data.canvas_quad_array);

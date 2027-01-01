@@ -38,55 +38,7 @@
 #include "core/config/project_settings.h"
 #include "core/os/os.h"
 
-#if MBEDTLS_VERSION_MAJOR >= 3
 #include <psa/crypto.h>
-#endif
-
-#ifdef GODOT_MBEDTLS_THREADING_ALT
-extern "C" {
-void godot_mbedtls_mutex_init(mbedtls_threading_mutex_t *p_mutex) {
-	ERR_FAIL_NULL(p_mutex);
-	p_mutex->mutex = memnew(Mutex);
-}
-
-void godot_mbedtls_mutex_free(mbedtls_threading_mutex_t *p_mutex) {
-	ERR_FAIL_NULL(p_mutex);
-	ERR_FAIL_NULL(p_mutex->mutex);
-	memdelete((Mutex *)p_mutex->mutex);
-}
-
-int godot_mbedtls_mutex_lock(mbedtls_threading_mutex_t *p_mutex) {
-	ERR_FAIL_NULL_V(p_mutex, MBEDTLS_ERR_THREADING_BAD_INPUT_DATA);
-	ERR_FAIL_NULL_V(p_mutex->mutex, MBEDTLS_ERR_THREADING_BAD_INPUT_DATA);
-	((Mutex *)p_mutex->mutex)->lock();
-	return 0;
-}
-
-int godot_mbedtls_mutex_unlock(mbedtls_threading_mutex_t *p_mutex) {
-	ERR_FAIL_NULL_V(p_mutex, MBEDTLS_ERR_THREADING_BAD_INPUT_DATA);
-	ERR_FAIL_NULL_V(p_mutex->mutex, MBEDTLS_ERR_THREADING_BAD_INPUT_DATA);
-	((Mutex *)p_mutex->mutex)->unlock();
-	return 0;
-}
-};
-#endif
-
-#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
-// Desktop Dora also uses Mbed TLS before Godot starts or after Godot shuts
-// down. The mutex hooks therefore follow the shared library's lifetime.
-void godot_initialize_mbedtls_threading() {
-#ifdef GODOT_MBEDTLS_THREADING_ALT
-	struct Threading {
-		Threading() {
-			mbedtls_threading_set_alt(godot_mbedtls_mutex_init, godot_mbedtls_mutex_free,
-					godot_mbedtls_mutex_lock, godot_mbedtls_mutex_unlock);
-		}
-		~Threading() { mbedtls_threading_free_alt(); }
-	};
-	static Threading threading;
-#endif
-}
-#endif
 
 static bool godot_mbedtls_initialized = false;
 
@@ -96,21 +48,6 @@ void initialize_mbedtls_module(ModuleInitializationLevel p_level) {
 	}
 
 	GLOBAL_DEF("network/tls/enable_tls_v1.3", true);
-
-#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
-	godot_initialize_mbedtls_threading();
-#elif defined(GODOT_MBEDTLS_THREADING_ALT)
-	mbedtls_threading_set_alt(
-			godot_mbedtls_mutex_init,
-			godot_mbedtls_mutex_free,
-			godot_mbedtls_mutex_lock,
-			godot_mbedtls_mutex_unlock);
-#endif
-
-#if MBEDTLS_VERSION_MAJOR >= 3
-	int status = psa_crypto_init();
-	ERR_FAIL_COND_MSG(status != PSA_SUCCESS, "Failed to initialize psa crypto. The mbedTLS modules will not work.");
-#endif
 
 #ifdef DEBUG_ENABLED
 	if (OS::get_singleton()->is_stdout_verbose()) {
@@ -135,16 +72,8 @@ void uninitialize_mbedtls_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 
-#if MBEDTLS_VERSION_MAJOR >= 3
-	mbedtls_psa_crypto_free();
-#endif
-
 	DTLSServerMbedTLS::finalize();
 	PacketPeerMbedDTLS::finalize_dtls();
 	StreamPeerMbedTLS::finalize_tls();
 	CryptoMbedTLS::finalize_crypto();
-
-#if defined(GODOT_MBEDTLS_THREADING_ALT) && !defined(MACOS_ENABLED) && !defined(LINUXBSD_ENABLED) && !defined(WINDOWS_ENABLED)
-	mbedtls_threading_free_alt();
-#endif
 }

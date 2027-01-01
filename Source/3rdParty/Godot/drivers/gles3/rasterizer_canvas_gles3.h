@@ -35,13 +35,8 @@
 #include "drivers/gles3/shaders/canvas.glsl.gen.h"
 #include "drivers/gles3/shaders/canvas_occlusion.glsl.gen.h"
 #include "drivers/gles3/storage/material_storage.h"
-#include "modules/modules_enabled.gen.h"
 #include "servers/rendering/renderer_canvas_render.h"
 #include "servers/rendering/rendering_server_enums.h"
-
-#if defined(MODULE_DORA_BRIDGE_ENABLED) && (defined(ANDROID_ENABLED) || defined(WINDOWS_ENABLED))
-#define DORA_NATIVE_GL_POLYGON_CACHE
-#endif
 
 class RasterizerCanvasGLES3 : public RendererCanvasRender {
 	static RasterizerCanvasGLES3 *singleton;
@@ -158,10 +153,9 @@ class RasterizerCanvasGLES3 : public RendererCanvasRender {
 public:
 	enum {
 		BASE_UNIFORM_LOCATION = 0,
-		GLOBAL_UNIFORM_LOCATION = 1,
-		LIGHT_UNIFORM_LOCATION = 2,
-		INSTANCE_UNIFORM_LOCATION = 3,
-		MATERIAL_UNIFORM_LOCATION = 4,
+		LIGHT_UNIFORM_LOCATION = 1,
+		INSTANCE_UNIFORM_LOCATION = 2,
+		MATERIAL_UNIFORM_LOCATION = 3,
 	};
 
 	struct StateBuffer {
@@ -187,11 +181,6 @@ public:
 	static_assert(sizeof(StateBuffer) % 16 == 0, "2D state UBO size must be a multiple of 16 bytes");
 
 	struct PolygonBuffers {
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-		uint32_t vertex_bytes = 0;
-		uint32_t index_bytes = 0;
-		uint64_t retired = 0;
-#endif
 		GLuint vertex_buffer = 0;
 		GLuint vertex_array = 0;
 		GLuint index_buffer = 0;
@@ -202,21 +191,12 @@ public:
 
 	struct {
 		HashMap<PolygonID, PolygonBuffers> polygons;
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-		LocalVector<PolygonBuffers> recycled;
-#endif
 		PolygonID last_id = 0;
 	} polygon_buffers;
 
 	RendererCanvasRender::PolygonID request_polygon(const Vector<int> &p_indices, const Vector<Point2> &p_points, const Vector<Color> &p_colors, const Vector<Point2> &p_uvs = Vector<Point2>(), const Vector<int> &p_bones = Vector<int>(), const Vector<float> &p_weights = Vector<float>(), int p_count = -1) override;
 	void free_polygon(PolygonID p_polygon) override;
-#ifdef DORA_NATIVE_GL_POLYGON_CACHE
-	void clear_recycled_polygons();
-#endif
-private:
-	void _delete_polygon_buffers(const PolygonBuffers &p_buffers);
 
-public:
 	struct InstanceData {
 		float world[6];
 		float color_texture_pixel_size[2];

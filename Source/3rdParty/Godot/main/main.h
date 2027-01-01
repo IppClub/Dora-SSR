@@ -76,8 +76,6 @@ public:
 	static Error test_setup();
 	static void test_cleanup();
 	static int start();
-	// Dora project lifetime only; engine singleton lifetime is unchanged.
-	static void delete_embedded_main_loop();
 
 	static bool iteration();
 	static void force_redraw();

@@ -32,6 +32,7 @@
 
 #ifdef GLES3_ENABLED
 
+#include "core/io/compression.h"
 #include "core/io/dir_access.h"
 #include "core/string/string_builder.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
@@ -100,6 +101,14 @@ void ShaderGLES3::_add_stage(const char *p_code, StageType p_stage_type) {
 			text = String();
 		}
 	}
+}
+
+CharString ShaderGLES3::_decompress_code(const uint8_t *p_compressed, int p_compressed_size, int p_size) {
+	CharString code;
+	code.resize_uninitialized(p_size);
+	const int64_t ret = Compression::decompress((uint8_t *)code.ptrw(), p_size, p_compressed, p_compressed_size, Compression::MODE_DEFLATE);
+	ERR_FAIL_COND_V_MSG(ret != p_size, CharString(), "Embedded shader code is corrupt.");
+	return code;
 }
 
 void ShaderGLES3::_setup(const char *p_vertex_code, const char *p_fragment_code, const char *p_name, int p_uniform_count, const char **p_uniform_names, int p_ubo_count, const UBOPair *p_ubos, int p_feedback_count, const Feedback *p_feedback, int p_texture_count, const TexUnitPair *p_tex_units, int p_specialization_count, const Specialization *p_specializations, int p_variant_count, const char **p_variants) {
@@ -200,15 +209,19 @@ void ShaderGLES3::_build_variant_code(StringBuilder &builder, uint32_t p_variant
 	// Insert multiview extension loading, because it needs to appear before
 	// any non-preprocessor code (like the "precision highp..." lines below).
 	builder.append("#ifdef USE_MULTIVIEW\n");
-	builder.append("#if defined(GL_OVR_multiview2)\n");
-	builder.append("#extension GL_OVR_multiview2 : require\n");
-	builder.append("#elif defined(GL_OVR_multiview)\n");
-	builder.append("#extension GL_OVR_multiview : require\n");
-	builder.append("#endif\n");
-	if (p_stage_type == StageType::STAGE_TYPE_VERTEX) {
-		builder.append("layout(num_views=2) in;\n");
+	if (GLES3::Config::get_singleton()->multiview_supported) {
+		builder.append("#if defined(GL_OVR_multiview2)\n");
+		builder.append("#extension GL_OVR_multiview2 : require\n");
+		builder.append("#elif defined(GL_OVR_multiview)\n");
+		builder.append("#extension GL_OVR_multiview : require\n");
+		builder.append("#endif\n");
+		if (p_stage_type == StageType::STAGE_TYPE_VERTEX) {
+			builder.append("layout(num_views=2) in;\n");
+		}
+		builder.append("#define ViewIndex gl_ViewID_OVR\n");
+	} else {
+		builder.append("#define EMULATE_MULTIVIEW\n");
 	}
-	builder.append("#define ViewIndex gl_ViewID_OVR\n");
 	builder.append("#define MAX_VIEWS 2\n");
 	builder.append("#else\n");
 	builder.append("#define ViewIndex uint(0)\n");
@@ -573,18 +586,6 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 	int cache_variant_count = static_cast<int>(f->get_32());
 	ERR_FAIL_COND_V_MSG(cache_variant_count != variant_count, false, "shader cache variant count mismatch, expected " + itos(variant_count) + " got " + itos(cache_variant_count)); //should not happen but check
 
-	// Own every temporary program until the complete cache is committed. This
-	// also covers early returns after earlier variants loaded successfully.
-	struct CacheProgramCleanup {
-		LocalVector<GLuint> programs;
-		~CacheProgramCleanup() {
-			for (GLuint program : programs) {
-				if (program != 0) {
-					glDeleteProgram(program);
-				}
-			}
-		}
-	} cleanup;
 	LocalVector<AHashMap<uint64_t, Version::Specialization>> variants;
 	for (int i = 0; i < cache_variant_count; i++) {
 		uint32_t cache_specialization_count = f->get_32();
@@ -606,7 +607,6 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 			Version::Specialization specialization;
 
 			specialization.id = glCreateProgram();
-			cleanup.programs.push_back(specialization.id);
 			if (feedback_count) {
 				Vector<const char *> feedback;
 				for (int feedback_index = 0; feedback_index < feedback_count; feedback_index++) {
@@ -638,7 +638,6 @@ bool ShaderGLES3::_load_from_cache(Version *p_version) {
 		variants.push_back(std::move(variant));
 	}
 	p_version->variants = variants;
-	cleanup.programs.clear(); // Ownership now belongs to p_version.
 
 	return true;
 #endif // WEB_ENABLED
@@ -682,17 +681,14 @@ void ShaderGLES3::_save_to_cache(Version *p_version) {
 			PackedByteArray compiled_program;
 			compiled_program.resize(program_size);
 			GLenum binary_format = 0;
-			GLsizei binary_size = 0;
-			glGetProgramBinary(specialization->id, program_size, &binary_size, &binary_format, compiled_program.ptrw());
-			// The length query is a capacity. Persist only the bytes the driver
-			// actually returned, and never publish an empty/invalid binary.
-			if (binary_size <= 0 || binary_size > compiled_program.size()) {
+			glGetProgramBinary(specialization->id, program_size, nullptr, &binary_format, compiled_program.ptrw());
+			if (program_size != compiled_program.size()) {
 				f->store_32(0);
 				continue;
 			}
-			f->store_32(binary_size);
+			f->store_32(program_size);
 			f->store_32(binary_format);
-			f->store_buffer(compiled_program.ptr(), binary_size);
+			f->store_buffer(compiled_program.ptr(), compiled_program.size());
 		}
 	}
 #endif // WEB_ENABLED

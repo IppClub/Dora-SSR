@@ -42,8 +42,6 @@
 #include "servers/rendering/rendering_server.h"
 #include "servers/rendering/rendering_server_types.h"
 
-#include <cstring>
-
 #define _EXT_DEBUG_OUTPUT_SYNCHRONOUS_ARB 0x8242
 #define _EXT_DEBUG_NEXT_LOGGED_MESSAGE_LENGTH_ARB 0x8243
 #define _EXT_DEBUG_CALLBACK_FUNCTION_ARB 0x8244
@@ -98,6 +96,7 @@
 
 #ifdef WINDOWS_ENABLED
 bool RasterizerGLES3::screen_flipped_y = false;
+int RasterizerGLES3::screen_y_offset = 0;
 #endif
 
 void RasterizerGLES3::begin_frame(double frame_step) {
@@ -317,30 +316,10 @@ RasterizerGLES3::RasterizerGLES3() {
 #ifdef GLES_API_ENABLED
 	if (!RasterizerUtilGLES3::is_gles_over_gl()) {
 		if (OS::get_singleton()->is_stdout_verbose()) {
-			// EGL may return entry points even when the current ES context does
-			// not support their capability. KHR_debug uses suffixed entry points
-			// until debug output becomes core in OpenGL ES 3.2.
-			GLint major = 0, minor = 0, extension_count = 0;
-			glGetIntegerv(GL_MAJOR_VERSION, &major);
-			glGetIntegerv(GL_MINOR_VERSION, &minor);
-			glGetIntegerv(GL_NUM_EXTENSIONS, &extension_count);
-			bool has_khr_debug = false;
-			for (GLint i = 0; i < extension_count; i++) {
-				const char *extension = (const char *)glGetStringi(GL_EXTENSIONS, i);
-				if (extension && std::strcmp(extension, "GL_KHR_debug") == 0) {
-					has_khr_debug = true;
-					break;
-				}
-			}
-			const bool core_debug = major > 3 || (major == 3 && minor >= 2);
-			DebugMessageCallbackARB callback = nullptr;
-			if (core_debug) {
-				callback = (DebugMessageCallbackARB)eglGetProcAddress("glDebugMessageCallback");
-			}
-			if (!callback && has_khr_debug) {
+			DebugMessageCallbackARB callback = (DebugMessageCallbackARB)eglGetProcAddress("glDebugMessageCallback");
+			if (!callback) {
 				callback = (DebugMessageCallbackARB)eglGetProcAddress("glDebugMessageCallbackKHR");
 			}
-			print_line(vformat("godot: GL DEBUG capability GLES=%d.%d KHR_debug=%d core=%d", major, minor, int(has_khr_debug), int(core_debug)));
 
 			if (callback) {
 				print_line("godot: ENABLING GL DEBUG");
@@ -458,10 +437,16 @@ void RasterizerGLES3::_blit_render_target_to_screen(DisplayServerEnums::WindowID
 		}
 	}
 
-	Vector2 screen_rect_end = p_blit.dst_rect.get_end();
+	Rect2i dst_rect = p_blit.dst_rect;
+#ifdef WINDOWS_ENABLED
+	if (!screen_flipped_y) {
+		dst_rect.position.y += screen_y_offset;
+	}
+#endif
+	Vector2 screen_rect_end = dst_rect.get_end();
 
-	Vector2 p1 = Vector2(p_blit.dst_rect.position.x, flip_y ? screen_rect_end.y : p_blit.dst_rect.position.y);
-	Vector2 p2 = Vector2(screen_rect_end.x, flip_y ? p_blit.dst_rect.position.y : screen_rect_end.y);
+	Vector2 p1 = Vector2(dst_rect.position.x, flip_y ? screen_rect_end.y : dst_rect.position.y);
+	Vector2 p2 = Vector2(screen_rect_end.x, flip_y ? dst_rect.position.y : screen_rect_end.y);
 	Vector2 size = p2 - p1;
 
 	Rect2 screenrect = Rect2(Vector2(0.0, flip_y ? 1.0 : 0.0), Vector2(1.0, flip_y ? -1.0 : 1.0));
@@ -487,7 +472,7 @@ void RasterizerGLES3::_blit_render_target_to_screen(DisplayServerEnums::WindowID
 		copy_effects->copy_to_rect(screenrect, linear_to_srgb);
 	}
 
-	glBindTexture(GL_TEXTURE_2D, 0);
+	glBindTexture(target, 0);
 }
 
 // is this p_screen useless in a multi window environment?

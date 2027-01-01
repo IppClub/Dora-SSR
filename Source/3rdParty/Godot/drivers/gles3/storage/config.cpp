@@ -92,7 +92,6 @@ Config::Config() {
 
 	if (RasterizerUtilGLES3::is_gles_over_gl()) {
 		float_texture_supported = true;
-		half_float_color_buffer_supported = true;
 		float_texture_linear_supported = true;
 		etc2_supported = false;
 		s3tc_supported = true;
@@ -100,17 +99,13 @@ Config::Config() {
 		srgb_framebuffer_supported = true;
 		unorm16_texture_supported = true;
 	} else {
-#ifdef WEB_ENABLED
-		// A context shared with Dora must enable the extension before attaching RGBA16F.
-		const EMSCRIPTEN_WEBGL_CONTEXT_HANDLE context = emscripten_webgl_get_current_context();
-		float_texture_supported = emscripten_webgl_enable_extension(context, "EXT_color_buffer_float");
-		half_float_color_buffer_supported = float_texture_supported || emscripten_webgl_enable_extension(context, "EXT_color_buffer_half_float");
-#else
 		float_texture_supported = extensions.has("GL_EXT_color_buffer_float");
-		half_float_color_buffer_supported = float_texture_supported || extensions.has("GL_EXT_color_buffer_half_float");
-#endif
 		float_texture_linear_supported = extensions.has("GL_OES_texture_float_linear");
+#ifdef WEB_ENABLED
+		etc2_supported = extensions.has("WEBGL_compressed_texture_etc");
+#else
 		etc2_supported = true;
+#endif
 #if defined(ANDROID_ENABLED) || defined(IOS_ENABLED)
 		// Some Android devices report support for S3TC but we don't expect that and don't export the textures.
 		// This could be fixed but so few devices support it that it doesn't seem useful (and makes bigger APKs).
@@ -226,6 +221,7 @@ Config::Config() {
 	}
 
 	max_renderable_elements = GLOBAL_GET("rendering/limits/opengl/max_renderable_elements");
+	max_decals = GLOBAL_GET("rendering/limits/opengl/max_decals");
 	max_renderable_lights = GLOBAL_GET("rendering/limits/opengl/max_renderable_lights");
 	max_lights_per_object = GLOBAL_GET("rendering/limits/opengl/max_lights_per_object");
 

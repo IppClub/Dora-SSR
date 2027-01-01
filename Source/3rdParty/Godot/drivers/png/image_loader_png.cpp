@@ -35,10 +35,7 @@
 Error ImageLoaderPNG::load_image(Ref<Image> p_image, Ref<FileAccess> f, BitField<ImageFormatLoader::LoaderFlags> p_flags, float p_scale) {
 	const uint64_t buffer_size = f->get_length();
 	Vector<uint8_t> file_buffer;
-	Error err = file_buffer.resize(buffer_size);
-	if (err) {
-		return err;
-	}
+	RETURN_IF_ERROR(file_buffer.resize(buffer_size));
 	{
 		uint8_t *writer = file_buffer.ptrw();
 		f->get_buffer(writer, buffer_size);
@@ -72,7 +69,7 @@ Ref<Image> ImageLoaderPNG::lossless_unpack_png(const Vector<uint8_t> &p_data) {
 	return unpack_mem_png(p_data.ptr(), p_data.size());
 }
 
-Vector<uint8_t> ImageLoaderPNG::pack_png(const Ref<Image> &p_image, bool p_fast) {
+Vector<uint8_t> ImageLoaderPNG::lossless_pack_png(const Ref<Image> &p_image) {
 	Vector<uint8_t> out_buffer;
 
 	// add Godot's own "PNG " prefix
@@ -87,20 +84,12 @@ Vector<uint8_t> ImageLoaderPNG::pack_png(const Ref<Image> &p_image, bool p_fast)
 		memcpy(writer, "PNG ", 4);
 	}
 
-	Error err = PNGDriverCommon::image_to_png(p_image, out_buffer, p_fast);
+	Error err = PNGDriverCommon::image_to_png(p_image, out_buffer);
 	if (err) {
 		ERR_FAIL_V(Vector<uint8_t>());
 	}
 
 	return out_buffer;
-}
-
-Vector<uint8_t> ImageLoaderPNG::lossless_pack_png(const Ref<Image> &p_image) {
-	return pack_png(p_image, false);
-}
-
-Vector<uint8_t> ImageLoaderPNG::lossless_pack_png_fast(const Ref<Image> &p_image) {
-	return pack_png(p_image, true);
 }
 
 ImageLoaderPNG::ImageLoaderPNG() {

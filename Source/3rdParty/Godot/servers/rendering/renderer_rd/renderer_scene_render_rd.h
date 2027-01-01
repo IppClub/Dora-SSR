@@ -69,7 +69,7 @@ protected:
 	RendererRD::FSR *fsr = nullptr;
 	RendererRD::VRS *vrs = nullptr;
 	RendererRD::Resolve *resolve_effects = nullptr;
-#if defined(METAL_ENABLED) && !defined(IOS_SIMULATOR)
+#ifdef METAL_ENABLED
 	RendererRD::MFXSpatialEffect *mfx_spatial = nullptr;
 #endif
 	double time = 0.0;
