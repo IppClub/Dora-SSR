@@ -3,6 +3,7 @@ local Scheduler = require("Scheduler").Type
 local Node = require("Node").Type
 local Camera = require("Camera").Type
 local View3D = require("View3D").Type
+local Vec2 = require("Vec2").Type
 
 -- 游戏导演类，是用于管理游戏场景树，并提供多种用途的游戏场景根节点的单例类。
 -- @usage
@@ -48,6 +49,12 @@ local record Director
 
 	-- 访问用于在后期处理的游戏逻辑的调度器的方法。
 	const postScheduler: Scheduler
+
+	-- 在桌面端游戏预览中按下一个触点，坐标以游戏截图左上角为原点并归一化。
+	beginGameCaptureTouch: function(self: Director, point: Vec2): boolean
+
+	-- 结束预览触点。传入 true 时取消触摸，不触发点击。
+	endGameCaptureTouch: function(self: Director, cancelled: boolean): boolean
 
 	-- 当前在应用的相机。
 	const currentCamera: Camera

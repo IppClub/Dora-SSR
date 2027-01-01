@@ -259,11 +259,11 @@ const Matrix& Director::getViewProjection() {
 	return _viewProjs.top()->matrix;
 }
 
-static bool registerTouchHandler(Node* target) {
-	if (target && SharedTouchDispatcher.hasEvents()) {
-		target->traverseVisible([](Node* node) {
+static bool registerTouchHandler(Node* target, TouchDispatcher& dispatcher = SharedTouchDispatcher) {
+	if (target && dispatcher.hasEvents()) {
+		target->traverseVisible([&](Node* node) {
 			if (node->isTouchEnabled()) {
-				SharedTouchDispatcher.add(node->getTouchHandler()->ref());
+				dispatcher.add(node->getTouchHandler()->ref());
 			}
 			return false;
 		});
@@ -701,34 +701,93 @@ void Director::handleTouchEvents() {
 	SharedTouchDispatcher.add(SharedImGui.getTarget()->getTouchHandler()->ref());
 	SharedTouchDispatcher.dispatch();
 
-	/* handle ui touch */
-	if (registerTouchHandler(_ui)) {
-		pushViewProjection(_uiCamera->getView(), []() {
-			SharedTouchDispatcher.dispatch();
-		});
-	}
-
-	/* handle ui3D touch */
-	if (registerTouchHandler(_ui3D)) {
-		pushViewProjection(_ui3DCamera->getView(), []() {
-			SharedTouchDispatcher.dispatch();
-		});
-	}
-
-	/* handle post node touch */
-	if (registerTouchHandler(_postNode)) {
-		SharedTouchDispatcher.dispatch();
-	}
-
-	/* handle scene tree touch */
-	if (registerTouchHandler(_entry)) {
-		SharedTouchDispatcher.dispatch();
-	}
-
+	dispatchGameTouches(SharedTouchDispatcher);
 #if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
 	GodotNode::finishCursorMotion();
 #endif
 	SharedTouchDispatcher.clearEvents();
+}
+
+void Director::dispatchGameTouches(TouchDispatcher& dispatcher, const std::function<bool()>& active) {
+	/* handle ui touch */
+	if ((!active || active()) && registerTouchHandler(_ui, dispatcher)) {
+		pushViewProjection(_uiCamera->getView(), [&]() {
+			dispatcher.dispatch(active);
+		});
+	}
+
+	/* handle ui3D touch */
+	if ((!active || active()) && registerTouchHandler(_ui3D, dispatcher)) {
+		pushViewProjection(_ui3DCamera->getView(), [&]() {
+			dispatcher.dispatch(active);
+		});
+	}
+
+	/* handle post node touch */
+	if ((!active || active()) && registerTouchHandler(_postNode, dispatcher)) {
+		dispatcher.dispatch(active);
+	}
+
+	/* handle scene tree touch */
+	if ((!active || active()) && registerTouchHandler(_entry, dispatcher)) {
+		dispatcher.dispatch(active);
+	}
+}
+
+bool Director::isCaptureToolUI(Node* node) const {
+	return std::any_of(_captureToolUI.begin(), _captureToolUI.end(),
+		[node](const WRef<Node>& item) { return item == node; });
+}
+
+bool Director::dispatchCaptureTouch(uint32_t type, Vec2 point) {
+#if BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX
+	if (_dispatchingCaptureTouch) return false;
+	_dispatchingCaptureTouch = true;
+	DEFER(_dispatchingCaptureTouch = false);
+	const auto generation = _captureTouchGeneration;
+	auto active = [&]() { return _gameCaptureScope && generation == _captureTouchGeneration; };
+	SDL_Event event{};
+	event.tfinger.type = static_cast<SDL_EventType>(type);
+	// Private device ID outside SDL's physical and mouse-emulated device IDs.
+	event.tfinger.touchID = TouchDispatcher::PreviewDevice;
+	event.tfinger.fingerID = _captureFingerId;
+	event.tfinger.x = point.x;
+	event.tfinger.y = point.y;
+	TouchDispatcher dispatcher;
+	dispatcher.add(event);
+	if (_systemUI && _captureSystemRoot == _systemUI && _systemUI->isVisible() && _systemUI->isChildrenVisible()) {
+		_systemUI->eachChild([&](Node* child) {
+			if (!isCaptureToolUI(child)) registerTouchHandler(child, dispatcher);
+			return false;
+		});
+		pushViewProjection(_systemUICamera->getView(), [&]() { dispatcher.dispatch(active); });
+	}
+	dispatchGameTouches(dispatcher, active);
+	// A release handler can legitimately rebuild the game scene (e.g. Restart).
+	return type != SDL_EVENT_FINGER_DOWN || active();
+#else
+	DORA_UNUSED_PARAM(type);
+	DORA_UNUSED_PARAM(point);
+	return false;
+#endif
+}
+
+bool Director::beginGameCaptureTouch(Vec2 point) {
+	if (!_gameCaptureScope || _paused || _stoped || _captureTouch || _dispatchingCaptureTouch
+		|| !std::isfinite(point.x) || !std::isfinite(point.y)
+		|| point.x < 0 || point.x >= 1 || point.y < 0 || point.y >= 1) return false;
+	++_captureFingerId;
+	_captureTouch = point;
+	if (dispatchCaptureTouch(SDL_EVENT_FINGER_DOWN, point)) return true;
+	_captureTouch.reset();
+	return false;
+}
+
+bool Director::endGameCaptureTouch(bool cancelled) {
+	if (!_captureTouch) return false;
+	const auto point = *_captureTouch;
+	_captureTouch.reset();
+	return dispatchCaptureTouch(cancelled ? SDL_EVENT_FINGER_CANCELED : SDL_EVENT_FINGER_UP, point);
 }
 
 void Director::handleUnmanagedNodes() {
@@ -808,11 +867,12 @@ bool Director::beginGameCapture() {
 }
 
 void Director::endGameCapture() {
+	endGameCaptureTouch(true);
+	++_captureTouchGeneration;
 	if (_gameCaptureScope && _systemUI && _captureSystemRoot == _systemUI) {
 		RefVector<Node> owned;
 		ARRAY_START(Node, child, _systemUI->getChildren())
-			if (std::none_of(_captureToolUI.begin(), _captureToolUI.end(),
-				[child](const WRef<Node>& item) { return item == child; })) owned.push_back(child);
+			if (!isCaptureToolUI(child)) owned.push_back(child);
 		ARRAY_END
 		for (Node* child : owned) child->removeFromParent(true);
 	}
@@ -871,10 +931,6 @@ void Director::doRender() {
 	}
 	_captureTarget = capture;
 	auto bindCapture = [&](bgfx::ViewId id) { if (capture) capture->bind(id); };
-	auto isToolUI = [&](Node* node) {
-		return std::any_of(_captureToolUI.begin(), _captureToolUI.end(),
-			[node](const WRef<Node>& item) { return item == node; });
-	};
 
 	/* push default view projection */
 	const auto& defaultViewProj = getCurrentViewProjection();
@@ -1013,7 +1069,7 @@ void Director::doRender() {
 					pushViewProjection(_systemUICamera->getView(), [&]() {
 						bgfx::setViewTransform(id, nullptr, getViewProjection().m);
 						_systemUI->eachChild([&](Node* child) {
-							if (!isToolUI(child)) child->visit();
+							if (!isCaptureToolUI(child)) child->visit();
 							return false;
 						});
 						SharedRendererManager.flush();
@@ -1079,7 +1135,7 @@ void Director::doRender() {
 								if (_systemUI->isChildrenVisible()) {
 									_systemUI->eachChild([&](Node* child) {
 										if (child->getOrder() >= 0) renderSelf();
-										if (isToolUI(child)) child->visit();
+									if (isCaptureToolUI(child)) child->visit();
 										return false;
 									});
 								}
@@ -1117,6 +1173,8 @@ void Director::popViewProjection() {
 }
 
 void Director::cleanup() {
+	endGameCaptureTouch(true);
+	++_captureTouchGeneration;
 #if !BX_PLATFORM_EMSCRIPTEN || !defined(DORA_WEB_NO_GODOT)
 	GodotNode::clearPreparedProjects();
 #endif

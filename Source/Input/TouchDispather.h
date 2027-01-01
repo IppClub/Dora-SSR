@@ -155,10 +155,11 @@ private:
 
 class TouchDispatcher : public NonCopyable {
 public:
+	static constexpr uint64_t PreviewDevice = static_cast<uint64_t>(-3);
 	void add(const SDL_Event& event);
 	void add(const std::weak_ptr<TouchHandler>& handler);
 	bool hasEvents();
-	void dispatch();
+	void dispatch(const std::function<bool()>& active = {});
 	void clearHandlers();
 	void clearEvents();
 
@@ -166,6 +167,7 @@ protected:
 	TouchDispatcher() { }
 
 private:
+	friend class Director;
 	std::vector<std::weak_ptr<TouchHandler>> _handlers;
 	std::list<std::any> _events;
 	std::unordered_map<uint64_t, std::unordered_map<uint64_t, Vec2>> _fingers;

@@ -319,7 +319,7 @@ bool NodeTouchHandler::down(const SDL_Event& event) {
 			break;
 		case SDL_EVENT_FINGER_DOWN:
 			if (isSyntheticMouseTouch(event)) return false;
-			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
+			if (event.tfinger.touchID != TouchDispatcher::PreviewDevice && (Touch::getSource() & Touch::FromTouch) == 0) return false;
 			key = {event.tfinger.touchID, event.tfinger.fingerID};
 			break;
 		default:
@@ -372,7 +372,7 @@ bool NodeTouchHandler::up(const SDL_Event& event) {
 		case SDL_EVENT_FINGER_CANCELED:
 		case SDL_EVENT_FINGER_UP:
 			if (isSyntheticMouseTouch(event)) return false;
-			if ((Touch::getSource() & Touch::FromTouch) == 0) return false;
+			if (event.tfinger.touchID != TouchDispatcher::PreviewDevice && (Touch::getSource() & Touch::FromTouch) == 0) return false;
 			key = {event.tfinger.touchID, event.tfinger.fingerID};
 			break;
 		default:
@@ -677,9 +677,10 @@ bool TouchDispatcher::hasEvents() {
 	return !_events.empty();
 }
 
-void TouchDispatcher::dispatch() {
+void TouchDispatcher::dispatch(const std::function<bool()>& active) {
 	if (!_events.empty() && !_handlers.empty()) {
 		for (auto it = _handlers.rbegin(); it != _handlers.rend(); ++it) {
+			if (active && !active()) break;
 			auto handler = it->lock();
 			if (!handler) continue;
 			for (auto eit = _events.begin(); eit != _events.end();) {

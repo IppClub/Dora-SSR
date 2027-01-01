@@ -2483,53 +2483,118 @@ HttpServer\postSchedule "/run", (req): success: false ->
 			success, err = RunTransition.waitForFrameAsync Entry, runId
 		return :success, :err
 
-HttpServer\postSchedule "/agent/preview", (req): success: false, message: "invalid call" ->
-	releaseAgent = AgentHost.acquire!
-	close _ = <close>: -> releaseAgent!
-	switch req when {body: {:projectRoot}}
-		return success: false, code: "INVALID_PROJECT", message: "projectRoot must be an existing absolute directory" unless getProjectSourceRoot projectRoot
-		entryFile = req.body.entry or "init.lua"
-		return success: false, code: "INVALID_ENTRY", message: "entry must be a non-empty project-relative path" unless type(entryFile) == "string" and entryFile ~= ""
-		captureAtSeconds = req.body.captureAtSeconds or {0.5}
-		queueTimeoutSeconds = req.body.queueTimeoutSeconds or 30
-		return success: false, code: "INVALID_QUEUE_TIMEOUT", message: "queueTimeoutSeconds must be between 1 and 300" unless type(queueTimeoutSeconds) == "number" and queueTimeoutSeconds >= 1 and queueTimeoutSeconds <= 300
-		import "Agent.Tool.EntryRunQueue" as AgentEntryRunQueue
-		import "Agent.Tool.Operation" as AgentOperation
-		agentEntryRunQueue = AgentEntryRunQueue.sharedEntryRunQueue
-		requestId = AgentOperation.createOperationId!
-		enqueued = agentEntryRunQueue\enqueue requestId
-		return success: false, code: "ENTRY_QUEUE_REJECTED", message: enqueued.message unless enqueued.success
-		queuedAt = App.runningTime
-		while not agentEntryRunQueue\tryAcquire requestId
-			if App.runningTime - queuedAt >= queueTimeoutSeconds
-				state = agentEntryRunQueue\get requestId
-				agentEntryRunQueue\cancel requestId
-				return
-					success: false
-					code: "ENTRY_QUEUE_TIMEOUT"
-					message: "timed out waiting for the Dora entry runtime"
-					requestId: requestId
-					queuePosition: state.position
-			sleep!
-		queueWaitSeconds = App.runningTime - queuedAt
-		close _ = <close>: -> agentEntryRunQueue\release requestId
-		import "Agent.Tool.CommandPreview" as AgentCommandPreview
-		import "Script.Dev.Entry"
-		preview = AgentCommandPreview.createPreviewGameInjection {
-			workDir: projectRoot
-			operationId: requestId
-			print: ->
-		}, Entry
-		result = preview entry: entryFile, :captureAtSeconds
-		return
-			success: result.success
-			code: if result.success then nil else "PREVIEW_FAILED"
-			message: result.message
-			requestId: requestId
-			queueWaitSeconds: queueWaitSeconds
-			interruptedUserRun: result.interruptedUserRun
-			files: result.files
-			frames: result.frames
+do
+	previewRequests = {}
+	previewEarlyCancels = {}
+
+	validPreviewToken = (token) -> type(token) == "string" and #token <= 64 and token\match("^[%w_-]+$") ~= nil
+
+	prunePreviewCancels = ->
+		count = 0
+		for token, cancel in pairs previewEarlyCancels
+			if cancel.expires <= App.runningTime
+				previewEarlyCancels[token] = nil
+			else
+				count += 1
+		count
+
+	HttpServer\post "/agent/preview/cancel", (req): success: false, code: "INVALID_PREVIEW_INPUT" ->
+		return success: false, code: "LOCAL_ACCESS_REQUIRED" unless req.localAccess
+		if type(req.body) == "table"
+			:projectRoot, :inputToken = req.body
+			return success: false, code: "INVALID_PREVIEW_INPUT" unless validPreviewToken(inputToken) and type(projectRoot) == "string"
+			projectRoot = Path\resolveWithin projectRoot, projectRoot
+			return success: false, code: "INVALID_PROJECT" if projectRoot == ""
+			if active := previewRequests[inputToken]
+				return success: false, code: "INVALID_PROJECT" if active.projectRoot ~= projectRoot
+				active.cancelled = true
+			elseif prunePreviewCancels! < 32
+				-- The cancel POST can reach the logic thread before the scheduled preview.
+				previewEarlyCancels[inputToken] = { :projectRoot, expires: App.runningTime + 10 }
+			return success: true
+
+	HttpServer\postSchedule "/agent/preview", (req): success: false, message: "invalid call" ->
+		releaseAgent = AgentHost.acquire!
+		close _ = <close>: -> releaseAgent!
+		switch req when {body: {:projectRoot}}
+			return success: false, code: "INVALID_PROJECT", message: "projectRoot must be an existing absolute directory" unless getProjectSourceRoot projectRoot
+			entryFile = req.body.entry or "init.lua"
+			return success: false, code: "INVALID_ENTRY", message: "entry must be a non-empty project-relative path" unless type(entryFile) == "string" and entryFile ~= ""
+			captureAtSeconds = req.body.captureAtSeconds or {0.5}
+			queueTimeoutSeconds = req.body.queueTimeoutSeconds or 30
+			return success: false, code: "INVALID_QUEUE_TIMEOUT", message: "queueTimeoutSeconds must be between 1 and 300" unless type(queueTimeoutSeconds) == "number" and queueTimeoutSeconds >= 1 and queueTimeoutSeconds <= 300
+			inputToken, inputScript, request = nil, nil, nil
+			if req.body.inputScript ~= nil
+				return success: false, code: "LOCAL_ACCESS_REQUIRED" unless req.localAccess
+				scriptPath = req.body.inputScript
+				unless type(scriptPath) == "string" and scriptPath ~= "" and not Content\isAbsolutePath(scriptPath) and not scriptPath\match("^%a:")
+					return success: false, code: "INVALID_PREVIEW_INPUT", message: "inputScript must be project-relative"
+				canonicalRoot = Path\resolveWithin projectRoot, projectRoot
+				scriptPath = Path\resolveWithin Path(projectRoot, scriptPath), canonicalRoot
+				size = Content\getAttr scriptPath if scriptPath ~= "" and not Content\isdir(scriptPath)
+				unless size and size > 0 and size <= 16384
+					return success: false, code: "INVALID_PREVIEW_INPUT", message: "inputScript must be a project file of at most 16 KiB"
+				inputScript = Content\load scriptPath
+				unless inputScript and #inputScript <= 16384
+					return success: false, code: "INVALID_PREVIEW_INPUT", message: "could not read inputScript within the size limit"
+				inputToken = req.body.inputToken
+				unless validPreviewToken(inputToken) and not previewRequests[inputToken]
+					return success: false, code: "INVALID_PREVIEW_INPUT", message: "a unique inputToken is required for tap replay"
+				prunePreviewCancels!
+				if early := previewEarlyCancels[inputToken]
+					if early.projectRoot == canonicalRoot
+						previewEarlyCancels[inputToken] = nil
+						return success: false, code: "PREVIEW_CANCELLED", message: "preview cancelled"
+				request = {projectRoot: canonicalRoot, cancelled: false}
+				previewRequests[inputToken] = request
+			close _ = <close>: ->
+				previewRequests[inputToken] = nil if request
+			isCancelled = -> request ~= nil and request.cancelled
+			import "Agent.Tool.EntryRunQueue" as AgentEntryRunQueue
+			import "Agent.Tool.Operation" as AgentOperation
+			agentEntryRunQueue = AgentEntryRunQueue.sharedEntryRunQueue
+			requestId = AgentOperation.createOperationId!
+			enqueued = agentEntryRunQueue\enqueue requestId
+			return success: false, code: "ENTRY_QUEUE_REJECTED", message: enqueued.message unless enqueued.success
+			close _ = <close>: -> agentEntryRunQueue\cancel requestId
+			queuedAt = App.runningTime
+			while not agentEntryRunQueue\tryAcquire requestId
+				return success: false, code: "PREVIEW_CANCELLED", message: "preview cancelled", :requestId if isCancelled!
+				if App.runningTime - queuedAt >= queueTimeoutSeconds
+					state = agentEntryRunQueue\get requestId
+					agentEntryRunQueue\cancel requestId
+					return
+						success: false
+						code: "ENTRY_QUEUE_TIMEOUT"
+						message: "timed out waiting for the Dora entry runtime"
+						requestId: requestId
+						queuePosition: state.position
+				sleep!
+			queueWaitSeconds = App.runningTime - queuedAt
+			close _ = <close>: -> agentEntryRunQueue\release requestId
+			import "Agent.Tool.CommandPreview" as AgentCommandPreview
+			import "Script.Dev.Entry"
+			previewCleanup = nil
+			close _ = <close>: -> previewCleanup! if previewCleanup
+			preview = AgentCommandPreview.createPreviewGameInjection {
+				workDir: projectRoot
+				operationId: requestId
+				:inputScript
+				:isCancelled
+				registerCleanup: (cleanup) -> previewCleanup = cleanup
+				print: ->
+			}, Entry
+			result = preview entry: entryFile, :captureAtSeconds
+			return
+				success: result.success
+				code: if result.success then nil else result.code or "PREVIEW_FAILED"
+				message: result.message
+				requestId: requestId
+				queueWaitSeconds: queueWaitSeconds
+				interruptedUserRun: result.interruptedUserRun
+				files: result.files
+				frames: result.frames
+				events: result.events
 
 HttpServer\postSchedule "/agent/command", (req): success: false, code: "INVALID_COMMAND", message: "invalid call" ->
 	releaseAgent = AgentHost.acquire!

@@ -56,7 +56,7 @@ Usage: dora cli <command> [options]
 Commands:
   agent status
   agent reload
-  agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
+  agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--input-script taps.json] [--queue-timeout 30]
   agent command [-p project] --input request.json
   agent log [-n lines]
   ts install [-p project] [-l zh-Hans|en]
@@ -254,3 +254,23 @@ Dora cli rust upload Hello --run -p /path/to/rust-project
 `Hello` 必须是 Dora SSR 资源树中已经存在的目录。
 
 本地 `agent preview --json` 返回的 `frames[].width/height` 是 PNG 像素尺寸，`bufferWidth/bufferHeight` 是捕获时的源缓冲区尺寸。截帧最长边最多为 1280 像素。
+
+### 在桌面 Dora 预览中回放点击
+
+在 Windows、macOS 或 Linux 上，通过 `--input-script` 传入相对项目目录的 JSON 文件，可以在一次原生 Dora 游戏预览中回放单指点击。序列从游戏首帧就绪时开始，窗口失焦时也能运行。按 `Ctrl+C` 取消预览并丢弃剩余点击。
+
+```json title="test/taps.json"
+{
+  "version": 1,
+  "events": [
+    {"type": "tap", "at": 0.5, "x": 0.5, "y": 0.5},
+    {"type": "tap", "at": 1.5, "x": 0.1, "y": 0.1}
+  ]
+}
+```
+
+```sh
+Dora cli agent preview -p . --input-script test/taps.json --capture-at 0.25,1,2
+```
+
+坐标以游戏截图左上角为原点，范围为 `[0, 1)`。脚本接受 1–32 次点击，时间以秒计，必须严格递增且不晚于最后一次截图。文件上限为 16 KiB。截图会等到该时刻之前或同时安排的点击释放，并渲染一帧。结果中的 `events` 记录从 1 开始的序号、实际按下和释放时间、派发状态及失败原因。用截图或游戏断言验证每次派发后游戏的实际响应。

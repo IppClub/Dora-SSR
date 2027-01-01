@@ -1,5 +1,5 @@
 // @preview-file off clear
-import { App, Content, Director, Object as DoraObject, Path, sleep } from 'Dora';
+import { App, Content, Director, Object as DoraObject, Path, Vec2, sleep } from 'Dora';
 import * as Config from 'Agent/Config/Defaults';
 import { acquireEntryLease, recordEntryLeaseRun, ownsEntryLease, releaseEntryLease, type DevEntryModule } from 'Agent/Tool/EntryLease';
 import { createOperationId } from 'Agent/Tool/Operation';
@@ -21,10 +21,45 @@ export interface CommandPreviewFrame {
 
 export interface CommandPreviewGameResult {
 	success: boolean;
+	code?: string;
 	files?: string[];
 	frames?: CommandPreviewFrame[];
+	events?: PreviewTapResult[];
 	message?: string;
 	visionBudget?: VisionBudgetState;
+}
+
+interface PreviewTap { at: number; x: number; y: number; }
+
+interface PreviewTapResult extends PreviewTap {
+	index: number;
+	status: "failed" | "dispatched";
+	pressedAt?: number;
+	releasedAt?: number;
+	reason?: string;
+}
+
+function parsePreviewTaps(input: string, lastCapture: number): PreviewTap[] {
+	const [decoded] = safeJsonDecode(input);
+	const script = decoded as {version?: unknown; events?: unknown} | undefined;
+	if (type(script) !== "table" || script?.version !== 1 || !Array.isArray(script.events)
+		|| script.events.length < 1 || script.events.length > 32) {
+		error("Input script must be version 1 with 1–32 tap events");
+	}
+	const taps: PreviewTap[] = [];
+	let previous = -1;
+	for (const raw of script.events) {
+		if (type(raw) !== "table") error(`Invalid preview tap #${taps.length + 1}`);
+		const {at, x, y, type: kind} = raw as Record<string, unknown>;
+		if (kind !== "tap" || typeof at !== "number" || !Number.isFinite(at) || at < 0 || at <= previous || at > lastCapture
+			|| typeof x !== "number" || !Number.isFinite(x) || x < 0 || x >= 1
+			|| typeof y !== "number" || !Number.isFinite(y) || y < 0 || y >= 1) {
+			error(`Invalid preview tap #${taps.length + 1}: expected increasing times through the last capture and coordinates in [0, 1)`);
+		}
+		taps.push({at, x, y});
+		previous = at;
+	}
+	return taps;
 }
 
 export const COMMAND_VISION_DIR = ".agent/vision";
@@ -70,6 +105,7 @@ export function pruneVisionCaptures(dir: string, keep = COMMAND_VISION_MAX_FILES
 export function createPreviewGameInjection(req: {
 	workDir: string;
 	operationId: string;
+	inputScript?: string;
 	isCancelled?: (this: void) => boolean;
 	print: (this: void, line: string) => void;
 	reserveCapture?: (this: void, frameCount: number) => {success: boolean; message?: string; budget: VisionBudgetState};
@@ -107,6 +143,21 @@ export function createPreviewGameInjection(req: {
 		const full = Path.replaceExt(Path(req.workDir, file), "lua");
 		if (!Content.exist(full)) {
 			return complete({success: false, message: `Build the entry before previewGame; generated Lua was not found at ${full}`});
+		}
+		let taps: PreviewTap[] | undefined;
+		if (req.inputScript !== undefined) {
+			const kind = Director.findProjectEntry(req.workDir, false, true)?.kind;
+			if ((App.platform !== "Windows" && App.platform !== "macOS" && App.platform !== "Linux")
+				|| typeof _studio_agent_tool_begin === "function" || (kind !== undefined && kind !== "dora")
+				|| findGodotProject(req.workDir, full) !== undefined || Director.beginGameCaptureTouch === undefined
+				|| entry.setPreviewInputCleanup === undefined) {
+				return complete({success: false, code: "PREVIEW_INPUT_UNSUPPORTED", message: "Tap replay requires a desktop native Dora preview"});
+			}
+			try {
+				taps = parsePreviewTaps(req.inputScript, times[times.length - 1]);
+			} catch (e) {
+				return complete({success: false, code: "INVALID_PREVIEW_INPUT", message: tostring(e)});
+			}
 		}
 		if (typeof _studio_agent_tool_begin === "function") {
 			const reserveCapture = req.reserveCapture;
@@ -157,8 +208,14 @@ export function createPreviewGameInjection(req: {
 		let scope = false;
 		let leased = false;
 		let reservation: ReturnType<NonNullable<typeof reserveCapture>> | undefined;
+		const closeCapture = () => {
+			if (!scope) return;
+			scope = false;
+			if (taps !== undefined) entry.setPreviewInputCleanup?.();
+			Director.endGameCapture();
+		};
 		req.registerCleanup?.(() => {
-			if (scope) { scope = false; Director.endGameCapture(); }
+			closeCapture();
 			if (leased) {
 				leased = false;
 				const message = releaseEntryLease(req.operationId, entry);
@@ -167,6 +224,8 @@ export function createPreviewGameInjection(req: {
 		});
 		const files: string[] = [];
 		const frames: CommandPreviewFrame[] = [];
+		const events: PreviewTapResult[] | undefined = taps === undefined ? undefined : [];
+		let currentTap: PreviewTapResult | undefined;
 		let monitor: ((this: void) => LuaMultiReturn<[boolean, string | undefined]>) | undefined;
 		let result: CommandPreviewGameResult = {success: false, message: "previewGame did not complete"};
 		const check = () => {
@@ -187,6 +246,8 @@ export function createPreviewGameInjection(req: {
 			entry.allClear();
 			scope = Director.beginGameCapture();
 			if (!scope) error("Game capture is unavailable or busy");
+			// Close the old capture before a regular run/stop can create another game's HUD.
+			if (taps !== undefined) entry.setPreviewInputCleanup?.(closeCapture);
 			const objects = DoraObject.count;
 			const refs = DoraObject.luaRefCount;
 			recordEntryLeaseRun(req.operationId, entry);
@@ -227,12 +288,34 @@ export function createPreviewGameInjection(req: {
 			if (!ready) error(startupError ?? "Game did not produce its first frame");
 			monitor = checkRun;
 			const started = App.runningTime;
-			for (const time of times) {
+			let nextTap = 0;
+			const waitUntil = (time: number) => {
 				while (App.runningTime - started < time) {
 					check();
 					sleep();
 				}
 				check();
+			};
+			for (const time of times) {
+				while (taps !== undefined && events !== undefined && nextTap < taps.length && taps[nextTap].at <= time) {
+					const tap = taps[nextTap++];
+					currentTap = {...tap, index: nextTap, status: "failed"};
+					events.push(currentTap);
+					waitUntil(tap.at);
+					const pressedAt = App.runningTime - started;
+					if (!Director.beginGameCaptureTouch(Vec2(tap.x, tap.y))) error("Preview touch press could not be dispatched");
+					currentTap.pressedAt = pressedAt;
+					sleep();
+					check();
+					const releasedAt = App.runningTime - started;
+					if (!Director.endGameCaptureTouch(false)) error("Preview touch release could not be dispatched");
+					currentTap.releasedAt = releasedAt;
+					currentTap.status = "dispatched";
+					currentTap = undefined;
+					// Let game logic and rendering observe the release before the capture.
+					sleep();
+				}
+				waitUntil(time);
 				const assetId = createOperationId();
 				const absPath = Path(visionDir, `${assetId}.png`);
 				let done = false;
@@ -266,11 +349,12 @@ export function createPreviewGameInjection(req: {
 			const cleanupError = releaseEntryLease(req.operationId, entry);
 			leased = false;
 			if (cleanupError) error(cleanupError);
-			result = {success: true, files, frames, visionBudget: reservation?.budget};
+			result = {success: true, files, frames, events, visionBudget: reservation?.budget};
 		} catch (e) {
-			result = {success: false, files, frames, message: tostring(e), visionBudget: reservation?.budget};
+			if (currentTap !== undefined) currentTap.reason = tostring(e);
+			result = {success: false, files, frames, events, code: cancelled() ? "PREVIEW_CANCELLED" : undefined, message: tostring(e), visionBudget: reservation?.budget};
 		} finally {
-			if (scope) Director.endGameCapture();
+			closeCapture();
 			if (leased) {
 				const cleanupError = releaseEntryLease(req.operationId, entry);
 				if (cleanupError !== undefined) {

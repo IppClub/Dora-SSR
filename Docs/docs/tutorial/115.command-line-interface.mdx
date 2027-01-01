@@ -56,7 +56,7 @@ Usage: dora cli <command> [options]
 Commands:
   agent status
   agent reload
-  agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
+  agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--input-script taps.json] [--queue-timeout 30]
   agent command [-p project] --input request.json
   agent log [-n lines]
   ts install [-p project] [-l zh-Hans|en]
@@ -254,3 +254,23 @@ Dora cli rust upload Hello --run -p /path/to/rust-project
 `Hello` must already exist in the Dora SSR resource tree.
 
 For local `agent preview --json`, `frames[].width/height` are the PNG dimensions and `bufferWidth/bufferHeight` describe the source buffer at capture time. The capture is capped at 1280 pixels on its longest edge.
+
+### Replay taps in a desktop Dora preview
+
+Use `--input-script` with a project-relative JSON file to replay single-finger taps in one native Dora game preview on Windows, macOS, or Linux. The sequence starts when the first game frame is ready and works with the window out of focus. Use `Ctrl+C` to cancel the preview and discard its remaining taps.
+
+```json title="test/taps.json"
+{
+  "version": 1,
+  "events": [
+    {"type": "tap", "at": 0.5, "x": 0.5, "y": 0.5},
+    {"type": "tap", "at": 1.5, "x": 0.1, "y": 0.1}
+  ]
+}
+```
+
+```sh
+Dora cli agent preview -p . --input-script test/taps.json --capture-at 0.25,1,2
+```
+
+Use coordinates in `[0, 1)` measured from the top-left of the game screenshot. The script accepts 1–32 taps with strictly increasing times in seconds through the last capture time. The file limit is 16 KiB. Each capture waits for any tap due at that time and the ensuing game frame. The result includes `events` with one-based indices, actual press and release times, dispatch status, and a reason for a failed dispatch. Use screenshots or game assertions to verify the response to each dispatched tap.

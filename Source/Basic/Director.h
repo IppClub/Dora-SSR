@@ -26,6 +26,7 @@ class Camera;
 class VirtualPointer;
 class RenderTarget;
 class UITouchHandler;
+class TouchDispatcher;
 class Listener;
 
 class Director : public NonCopyable {
@@ -83,6 +84,8 @@ public:
 	bool beginGameCapture();
 	void endGameCapture();
 	bool captureGameAsync(String filename, const std::function<void(bool, double, Size)>& callback);
+	bool beginGameCaptureTouch(Vec2 point);
+	bool endGameCaptureTouch(bool cancelled);
 	// Route dynamically-created game color views (such as View3D) into the
 	// active capture target without hijacking nested offscreen render targets.
 	void bindGameCaptureView(bgfx::ViewId viewId);
@@ -104,6 +107,9 @@ public:
 
 private:
 	bool startProjectEntry(const ProjectEntry& entry, bool standalone, std::string* error = nullptr);
+	bool isCaptureToolUI(Node* node) const;
+	void dispatchGameTouches(TouchDispatcher& dispatcher, const std::function<bool()>& active = {});
+	bool dispatchCaptureTouch(uint32_t type, Vec2 point);
 
 protected:
 	Director();
@@ -183,6 +189,10 @@ public:
 private:
 	bool _gameCaptureScope = false;
 	bool _gameCaptureBusy = false;
+	bool _dispatchingCaptureTouch = false;
+	uint64_t _captureTouchGeneration = 0;
+	uint64_t _captureFingerId = 0;
+	std::optional<Vec2> _captureTouch;
 	std::vector<WRef<Node>> _captureToolUI;
 	WRef<Node> _captureSystemRoot;
 	std::string _captureFile;

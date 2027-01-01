@@ -5343,6 +5343,10 @@ class Director {
 	beginGameCapture(): boolean;
 	/** End the scope and cancel any capture not yet submitted to the GPU. */
 	endGameCapture(): void;
+	/** Begin a single desktop preview touch at a normalized point in the captured game image. The origin is the top left. */
+	beginGameCaptureTouch(point: Vec2.Type): boolean;
+	/** Finish the preview touch. Passing true cancels it without generating a tap. */
+	endGameCaptureTouch(cancelled: boolean): boolean;
 	/** Capture the next composed game frame as PNG, excluding existing tool UI.
 	 * Returns false if unavailable or busy. An accepted request invokes handler after saving.
 	 * sourceSize is the original pixel buffer size of the captured frame, before downscaling.

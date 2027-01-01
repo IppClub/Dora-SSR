@@ -3,6 +3,7 @@ local Scheduler = require("Scheduler").Type
 local Node = require("Node").Type
 local Camera = require("Camera").Type
 local View3D = require("View3D").Type
+local Vec2 = require("Vec2").Type
 
 -- A singleton class manages the game scene trees and provides access to root scene nodes for different game uses.
 -- @usage
@@ -48,6 +49,12 @@ local record Director
 
 	-- Provides access to the scheduler used for processing post game logic.
 	const postScheduler: Scheduler
+
+	-- Begin a desktop preview touch at a normalized point measured from the image's top left.
+	beginGameCaptureTouch: function(self: Director, point: Vec2): boolean
+
+	-- Finish the preview touch. Passing true cancels it without generating a tap.
+	endGameCaptureTouch: function(self: Director, cancelled: boolean): boolean
 
 	-- The current active camera in Director's camera stack.
 	const currentCamera: Camera

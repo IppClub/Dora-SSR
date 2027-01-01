@@ -775,7 +775,13 @@ applyUIMode = (enabled) ->
 setupEventHandlers = nil
 enterEntryAsync = nil
 
+export setPreviewInputCleanup = (cleanup) ->
+	allEntries.previewInputCleanup = cleanup
+
 export allClear = ->
+	if cleanup := allEntries.previewInputCleanup
+		allEntries.previewInputCleanup = nil
+		cleanup!
 	-- Remote runs own the scene: do not retain stale local HUDs across run/stop.
 	clearMobileUI! if allEntries.mobileControl.webControlled or HttpServer.wsConnectionCount > 0
 	-- Mirror Director.cleanup's system UI boundary in the Lua userdata sweep.

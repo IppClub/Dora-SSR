@@ -13,6 +13,7 @@ export interface EntryStatus {
 }
 export interface DevEntryModule {
 	allClear(this: void): void;
+	setPreviewInputCleanup?(this: void, cleanup?: (this: void) => void): void;
 	stop(this: void): boolean;
 	getCurrentEntryStatus(this: void): EntryStatus;
 	enterEntryAsync(this: void, entry: {entryName: string; fileName: string; workDir: string; projectRoot: string; runKind: "agent_test"}): LuaMultiReturn<[boolean, string | undefined]>;

@@ -78,7 +78,7 @@ Usage: dora cli <command> [options]
 Commands:
 	agent status
 	agent reload
-	agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
+	agent preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--input-script taps.json] [--queue-timeout 30]
 	agent command [-p project] --input request.json
 	agent log [-n lines]
 	ts install [-p project] [-l zh-Hans|en]
@@ -109,7 +109,7 @@ Usage: dora cli agent <command> [options]
 Commands:
 	status
 	reload
-	preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--queue-timeout 30]
+	preview [-p project] [--entry init.lua] [--capture-at 0.5,2] [--input-script taps.json] [--queue-timeout 30]
 	command [-p project] --input request.json
 	log [-n lines]
 
@@ -122,12 +122,13 @@ local agentUsage = {
 	status = "status\n\nShow the Agent runtime status.",
 	reload = "reload\n\nReload the Agent runtime.",
 	log = "log [-n lines]\n\nRead recent log lines (default: 20).",
-	preview = [[preview [-p project] [--entry init.lua] [--capture-at seconds] [--queue-timeout seconds]
+	preview = [[preview [-p project] [--entry init.lua] [--capture-at seconds] [--input-script taps.json] [--queue-timeout seconds]
 
 Preview a project and capture screenshots.
   -p, --project    Project directory (default: DORA_PROJECT or current directory)
   --entry          Project entry file (default: init.lua)
   --capture-at     Comma-separated capture times in seconds (default: 0.5)
+  --input-script   Project-relative JSON tap sequence for a desktop native Dora game. Ctrl+C cancels replay.
   --queue-timeout  Maximum queue wait in seconds (default: 30)
 
 Example: dora cli agent preview -p . --capture-at 0.5,2]],
@@ -373,6 +374,7 @@ local valueOptions = {
 	["--start"] = "startLine", ["--start-line"] = "startLine",
 	["--end"] = "endLine", ["--end-line"] = "endLine",
 	["--capture-at"] = "captureAtSeconds",
+	["--input-script"] = "previewInputScript",
 	["--queue-timeout"] = "queueTimeoutSeconds",
 	["--input"] = "commandInput",
 }
@@ -504,9 +506,10 @@ local function typescriptRootFor(project, target, targetIsDir)
 	return projectRootFor(project, target, targetIsDir)
 end
 
-local function tryPostJson(options, path, data, timeout)
+local function tryPostJson(options, path, data, timeout, interruptible)
 	local body = json.encode(data or {})
-	local res = CLI.http("POST", serviceUrl .. path, {["Content-Type"] = "application/json", ["Sec-Fetch-Site"] = "same-origin"}, body, timeout or options.timeout)
+	local res = CLI.http("POST", serviceUrl .. path, {["Content-Type"] = "application/json", ["Sec-Fetch-Site"] = "same-origin"}, body, timeout or options.timeout, interruptible)
+	if res.interrupted then return nil, "Preview cancelled", "PREVIEW_CANCELLED" end
 	if res.netStatus ~= 0 or res.statusCode < 200 or res.statusCode >= 300 then
 		local code = (res.netStatus ~= 0) and "DORA_SERVICE_UNAVAILABLE" or "HTTP_ERROR"
 		return nil, ("Request failed: %s%s (network=%s, http=%d)"):format(serviceUrl, path, res.netStatusName, res.statusCode), code
@@ -1141,12 +1144,19 @@ local function runAgentCommand(args)
 		if not CLI.exists(options.project) or not CLI.isDir(options.project) then
 			return printAgentResult({success = false, code = "INVALID_PROJECT", message = "Project directory does not exist: " .. options.project})
 		end
-		return requestAgentJson(options, "/agent/preview", {
+		local body = {
 			projectRoot = options.project,
 			entry = options.entry,
 			captureAtSeconds = options.captureAtSeconds,
 			queueTimeoutSeconds = options.queueTimeoutSeconds,
-		})
+		}
+		if not options.previewInputScript then return requestAgentJson(options, "/agent/preview", body) end
+		body.inputScript = options.previewInputScript
+		body.inputToken = ("%x-%08x-%08x"):format(os.time(), math.random(0, 0x7fffffff), math.random(0, 0x7fffffff))
+		local result, err, code = tryPostJson(options, "/agent/preview", body, nil, true)
+		if result then return printAgentResult(result) end
+		tryPostJson(options, "/agent/preview/cancel", {projectRoot = options.project, inputToken = body.inputToken}, 2)
+		return printAgentResult({success = false, code = code, message = err})
 	elseif action == "command" then
 		if not CLI.exists(options.project) or not CLI.isDir(options.project) then
 			return printAgentResult({success = false, code = "INVALID_PROJECT", message = "Project directory does not exist: " .. options.project})

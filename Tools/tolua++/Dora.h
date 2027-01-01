@@ -368,6 +368,8 @@ class Director
 	void clearSystemUI();
 	bool beginGameCapture();
 	void endGameCapture();
+	bool beginGameCaptureTouch(Vec2 point);
+	bool endGameCaptureTouch(bool cancelled);
 	// handler(success, capturedAt, sourceSize): sourceSize is the original frame buffer size.
 	bool captureGameAsync(String filename, tolua_function_void handler);
 	tolua_outside void Director_findProjectEntry @ findProjectEntry(String path, bool recursive = true, bool includeSource = false);

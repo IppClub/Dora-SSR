@@ -5337,6 +5337,10 @@ class Director {
 	beginGameCapture(): boolean;
 	/** End the scope and cancel any capture not yet submitted to the GPU. */
 	endGameCapture(): void;
+	/** 在桌面端游戏预览中按下一个触点。坐标以游戏截图左上角为原点，使用归一化值。 */
+	beginGameCaptureTouch(point: Vec2.Type): boolean;
+	/** 结束预览触点。传入 true 时取消触摸，不触发点击。 */
+	endGameCaptureTouch(cancelled: boolean): boolean;
 	/** Capture the next composed game frame as PNG, excluding existing tool UI.
 	 * Returns false if unavailable or busy. An accepted request invokes handler after saving.
 	 */

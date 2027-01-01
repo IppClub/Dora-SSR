@@ -31,6 +31,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include "Render/View.h"
 
 #include "Other/utf8.h"
+#include <csignal>
 
 #include "SDL.h"
 #if (BX_PLATFORM_WINDOWS || BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
@@ -47,7 +48,6 @@ void activateGuiWindowMac(SDL_Window* window);
 #endif
 #if (BX_PLATFORM_OSX || BX_PLATFORM_LINUX) && !defined(DORA_AS_LIB)
 #include <atomic>
-#include <csignal>
 #include <system_error>
 #endif
 #if BX_PLATFORM_ANDROID
@@ -753,6 +753,22 @@ int cliLuaSpawn(lua_State* L) {
 }
 #endif
 
+#if BX_PLATFORM_WINDOWS
+volatile LONG cliHttpInterrupted = 0;
+
+BOOL WINAPI cliHttpInterrupt(DWORD event) {
+	if (event != CTRL_C_EVENT) return FALSE;
+	InterlockedExchange(&cliHttpInterrupted, 1);
+	return TRUE;
+}
+#else
+volatile std::sig_atomic_t cliHttpInterrupted = 0;
+
+void cliHttpInterrupt(int) {
+	cliHttpInterrupted = 1;
+}
+#endif
+
 int cliLuaHttp(lua_State* L) {
 	auto method = cliGetString(L, 1);
 	auto url = cliGetString(L, 2);
@@ -779,6 +795,38 @@ int cliLuaHttp(lua_State* L) {
 	headerValues.reserve(values.size());
 	for (const auto& name : names) headerNames.push_back(name.c_str());
 	for (const auto& value : values) headerValues.push_back(value.c_str());
+	const bool interruptible = lua_toboolean(L, 6) != 0;
+	DoraXrtHttpShouldCancel shouldCancel = nullptr;
+#if BX_PLATFORM_WINDOWS
+	if (interruptible) {
+		// Dora.exe uses the GUI subsystem, even when invoked as a CLI.
+		// Join the invoking terminal before installing its Ctrl+C handler.
+		if (GetConsoleCP() == 0) {
+			const HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+			const HANDLE output = GetStdHandle(STD_OUTPUT_HANDLE);
+			const HANDLE error = GetStdHandle(STD_ERROR_HANDLE);
+			if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+				// Attaching can replace inherited pipes, including redirected JSON output.
+				if (input && input != INVALID_HANDLE_VALUE) SetStdHandle(STD_INPUT_HANDLE, input);
+				if (output && output != INVALID_HANDLE_VALUE) SetStdHandle(STD_OUTPUT_HANDLE, output);
+				if (error && error != INVALID_HANDLE_VALUE) SetStdHandle(STD_ERROR_HANDLE, error);
+			}
+		}
+		InterlockedExchange(&cliHttpInterrupted, 0);
+		if (SetConsoleCtrlHandler(cliHttpInterrupt, TRUE)) {
+			shouldCancel = [](void*) -> int { return InterlockedCompareExchange(&cliHttpInterrupted, 0, 0) != 0; };
+		}
+	}
+	DEFER(if (shouldCancel) SetConsoleCtrlHandler(cliHttpInterrupt, FALSE));
+#else
+	auto previousHandler = SIG_ERR;
+	if (interruptible) {
+		cliHttpInterrupted = 0;
+		previousHandler = std::signal(SIGINT, cliHttpInterrupt);
+		if (previousHandler != SIG_ERR) shouldCancel = [](void*) -> int { return cliHttpInterrupted != 0; };
+	}
+	DEFER(if (previousHandler != SIG_ERR) std::signal(SIGINT, previousHandler));
+#endif
 	DoraXrtHttpResponse response{};
 	auto status = DoraXrtHttpExecute(
 		method.c_str(),
@@ -790,7 +838,7 @@ int cliLuaHttp(lua_State* L) {
 		bodyLen,
 		s_cast<unsigned int>(timeout * 1000.0),
 		0,
-		nullptr,
+		shouldCancel,
 		nullptr,
 		&response);
 	lua_newtable(L);
@@ -802,6 +850,8 @@ int cliLuaHttp(lua_State* L) {
 	lua_setfield(L, -2, "statusCode");
 	lua_pushlstring(L, response.body ? response.body : "", response.bodyLen);
 	lua_setfield(L, -2, "body");
+	lua_pushboolean(L, shouldCancel && shouldCancel(nullptr));
+	lua_setfield(L, -2, "interrupted");
 	DoraXrtHttpResponseFree(&response);
 	return 1;
 }
