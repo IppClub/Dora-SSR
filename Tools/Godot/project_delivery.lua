@@ -2,7 +2,7 @@
 local C = import("common", {rootdir = os.scriptdir()})
 local PLATFORMS = {"macOS", "Linux", "Windows Desktop", "Android", "iOS", "Web"}
 local SKIP = {[".git"] = true, [".godot"] = true, [".svn"] = true, [".hg"] = true}
-function constants() return {GAME_FORMAT = "dora-godot-game", GODOT_VERSION = {4, 7}, PLATFORMS = PLATFORMS} end
+function constants() return {GAME_FORMAT = "dora-godot-game", GODOT_VERSION = {4, 8}, PLATFORMS = PLATFORMS} end
 function digest(file) return C.digest(file) end
 function write_json(file, value) C.save(file, value) end
 local function within(file, parent) file, parent = C.real(file), C.real(parent); return file == parent or file:startswith(parent .. path.sep()) end
@@ -79,11 +79,11 @@ function run_command(command, log, timeout, options) import("command_job", {root
 function editor_identity(executable)
     import("lib.detect.find_tool")
     local file = C.real((find_tool(executable) or {}).program or executable)
-    assert(os.isfile(file), "Set --godot or DORA_GODOT_EDITOR to a Godot 4.7 editor executable")
+    assert(os.isfile(file), "Set --godot or DORA_GODOT_EDITOR to a Godot 4.8 editor executable")
     local version = os.iorunv(file, {"--version"}, {timeout = 30000}):trim()
     local major, minor, suffix = version:match("^(%d+)%.(%d+)%.%d+%.stable(.*)$")
     if not major then major, minor, suffix = version:match("^(%d+)%.(%d+)%.stable(.*)$") end
-    assert(major == "4" and minor == "7" and (suffix == "" or suffix:startswith(".")), "The importer must be Godot 4.7 stable; found " .. version)
+    assert(major == "4" and minor == "8" and (suffix == "" or suffix:startswith(".")), "The importer must be Godot 4.8 stable; found " .. version)
     return {path = file, version = version, sha256 = C.digest(file)}
 end
 function prepare(source, output, editor, selection, timeout)
@@ -110,7 +110,7 @@ function inspect_pck(file)
         local function u64() local low, high = u32(), u32(); assert(high < 2097152, "PCK integer exceeds exact range"); return low + high * 4294967296 end
         assert(read(4) == "GDPC", "Expected a standalone Godot PCK")
         local version, major, minor, patch, flags = u32(), u32(), u32(), u32(), u32()
-        assert(table.contains({2, 3, 4}, version) and major == 4 and minor <= 7, "PCK requires an unsupported Godot version")
+        assert(table.contains({2, 3, 4}, version) and major == 4 and minor <= 8, "PCK requires an unsupported Godot version")
         assert(flags == 0 or flags == 2, "Encrypted/sparse/patch PCKs are not supported")
         local base = u64(); local directory = version >= 3 and u64() or 96
         assert(directory <= total - 4 and base <= total, "PCK offsets exceed file")
@@ -141,7 +141,7 @@ function verify_game(package)
     assert(type(manifest.title) == "string" and manifest.title ~= "" and type(manifest.version) == "string" and manifest.version ~= "", "Game title/version metadata missing")
     assert(valid_id(manifest.id), "Invalid game ID")
     local runtime = manifest.runtime or {}
-    assert((runtime.godot == "4.6" or runtime.godot == "4.7") and runtime.mono == false and #C.keys(runtime) == 2, "Game requires unsupported runtime")
+    assert((runtime.godot == "4.6" or runtime.godot == "4.7" or runtime.godot == "4.8") and runtime.mono == false and #C.keys(runtime) == 2, "Game requires unsupported runtime")
     C.choice(manifest.platform, PLATFORMS)
     assert(type(manifest.artifacts) == "table" and manifest.artifacts["game.pck"] and manifest.entry == "game.pck", "Game PCK inventory missing")
     for name, item in pairs(manifest.artifacts) do
@@ -209,7 +209,7 @@ function export_game(source, output, work, editor, game_id, version, selection, 
         local artifacts = {}; for _, file in ipairs(C.files(package)) do artifacts[C.relative(file, package)] = {sha256 = C.digest(file), bytes = os.filesize(file)} end
         import("core.base.json")
         C.save(path.join(package, "game.json"), {format = "dora-godot-game", format_version = 1, id = game_id, title = receipt.source.title, version = version or "0.1.0",
-            runtime = {godot = "4.7", mono = false}, entry = "game.pck", platform = selected.platform, export_preset = selected.name, rendering_method = receipt.source.rendering_method,
+            runtime = {godot = "4.8", mono = false}, entry = "game.pck", platform = selected.platform, export_preset = selected.name, rendering_method = receipt.source.rendering_method,
             source = {git = receipt.source.git, files_sha256 = C.data_digest(C.serialize(receipt.source_files_sha256, true))}, editor_version = receipt.editor.version, licenses = licenses, artifacts = artifacts})
         verify_game(package); assert(not os.exists(output), "Game package output appeared during export"); os.mv(package, output)
     end, finally {function (ok, errors) os.tryrm(package); if not ok then raise(errors) end end}}

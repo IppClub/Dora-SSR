@@ -1,13 +1,13 @@
 # GodotNode：共享 GPU 纹理集成
 
-当前升级候选为 Godot **4.7.2-stable**，macOS arm64 Metal、Linux ARM64 EGL Release（virgl）与 x64 EGL Release（QEMU/llvmpipe）最小项目切换验收已通过；新版状态见 [TRACKING.md](TRACKING.md)。下文既有多平台运行记录属于 4.6 基线，不能直接视为 4.7.2 已通过。导入/导出使用匹配的 4.7 编辑器，当前固定 4.7.2。
+当前分支使用 Godot **4.8-stable**。导入和导出使用匹配的官方 4.8 编辑器。已验证的配置见 [TRACKING.md](TRACKING.md)。下文保留的 4.6 和 4.7.2 运行记录只覆盖当时的版本。
 
 
 测试、验证与诊断程序已迁至 Dora-Example 的 `Test/Godot`，旧 Metal 原型位于 `Test/LibGodotMetalProbe`。生产构建与包/SDK完整性校验仍由本目录维护。运行本文测试命令前，先从引擎根目录执行 `xmake test-deps --env-file=/path/to/test-env`，或设置 `DORA_TEST_REPO=/absolute/path/to/Dora-Example`；Python/Shell 测试使用 `DORA_ENGINE_ROOT` 指向当前引擎，未设置时从引擎工作目录解析。统一轻量入口为 `xmake test-suite --repo=/path/to/Dora-Example --suite=godot-contract`。
 
 第三方依赖采用完整独立LibGodot模式：保留Godot各平台原有依赖实现，Dora分别构建自己的版本；库共享开关和codec函数表实验已移除，历史见归档（`history/2026-11-03-library-sharing-removed/README.md`）。
 
-将固定版本 Godot 4.6 的项目离屏输出作为 Dora Sprite 使用。Apple Silicon macOS 上，Dora/bgfx 已可创建 2–4 张 host-owned Metal render target，Godot 导入后直接渲染，双向 GPU event 同步且稳态零 blit。Linux ARM64 EGL、Windows WGL、Android EGL 与 WebGL2 也已通过各自记录范围内的 direct-target 节点测试。LibGodot、Godot 场景树与渲染器实际运行在 Dora 进程内。
+将固定版本 Godot 4.8 的项目离屏输出作为 Dora Sprite 使用。Apple Silicon macOS 上，Dora/bgfx 已可创建 2–4 张 host-owned Metal render target，Godot 导入后直接渲染，双向 GPU event 同步且稳态零 blit。Linux ARM64 EGL、Windows WGL、Android EGL 与 WebGL2 也已通过各自记录范围内的 direct-target 节点测试。LibGodot、Godot 场景树与渲染器实际运行在 Dora 进程内。
 
 直接运行的2D/3D项目与简明操作步骤见 [示例快速开始](examples/README.md)。
 
@@ -34,7 +34,7 @@ iOS默认arm64包嵌入`DoraGodot.framework`，Dora Apple2/Godot Apple4门槛保
 ## 构建和验证
 
 官方开源项目回归目前使用 `godotengine/godot-demo-projects` 的
-`2d/dodge_the_creeps`。先用匹配版本的官方 Godot 4.6 编辑器执行一次
+`2d/dodge_the_creeps`。先用匹配版本的官方 Godot 4.8 编辑器执行一次
 `--headless --path /absolute/path/to/project --import`，再把生成了 `.godot/imported`
 的项目交给普通 macOS Release 宿主：
 
@@ -45,7 +45,8 @@ python3 $DORA_TEST_REPO/Test/Godot/tests/run_dodge_the_creeps_macos.py \
   --project /absolute/path/to/imported/dodge_the_creeps \
   --output /absolute/path/to/fresh-results \
   --upstream-commit 52e30044658448149b04e8f69b475eebbfbd8f6e \
-  --editor-sha256 fc15ceb6280420f117ab4ef62332654db0088078faeeb9025dd814276185ed3b
+  --editor-version 4.8.stable.official.6b1d9928d --host-mode release \
+  --editor-sha256 dfeed8673bc0795672fd895cec7ec0b0a7fe11185b1bff75cfe9883af6f1868a
 ```
 
 入口不修改项目源码；它使用 Dora 公共 `GodotNode` API 驱动开始按钮、键盘、暂停、
@@ -268,7 +269,7 @@ GPU 纹理与 fence 协议。`tests/particle_key.py` 单独检查材质键的填
 
 普通 macOS / Linux / Windows Dora 构建包含节点适配层。默认构建随附各平台 LibGodot，显式裁剪的 Dora-only 构建仍可在缺库时安全返回不支持。必须使用本目录脚本构建的 Dora bridge 运行库；上游原版 LibGodot 没有此 C ABI，不能直接替换。指定 `DORA_GODOT_LIBRARY` 为 `build/godot-runtime/package/libdora_godot.dylib` 的绝对路径，或将匹配动态库放到资源根目录的 `libdora_godot.dylib`。Linux 对应 `build/godot-linux/package/libdora_godot.so`。请以构建脚本实际输出的 package 路径为准。
 
-正式桌面包使用版本1运行库目录，而不是只传单个动态库。打包入口先验证Godot 4.6、bridge ABI、逐文件哈希和许可清单，再把库放入默认资源根，将清单与许可放入`GodotRuntimeNotices/`：
+正式桌面包使用版本1运行库目录，而不是只传单个动态库。打包入口先验证Godot 4.8、bridge ABI、逐文件哈希和许可清单，再把库放入默认资源根，将清单与许可放入`GodotRuntimeNotices/`：
 
 ```sh
 DORA_GODOT_TARGET=template_release Tools/Godot/build_runtime.sh
@@ -378,15 +379,15 @@ xmake lua Tools/Godot/prepare_android_aar.lua --sdk "$ANDROID_HOME" \
 
 需要 Java 17；可用 `--java-home` 显式选择。独立构建目录保存命令、源码哈希、日志与 AAR 清单；
 输出包移除 JNI 条目并改用 Dora 的 FileProvider。应用通过
-`-Pdora.godot.javaAar=<生成的 godot-java-4.7.2.stable.aar 绝对路径>` 选择此包。
-未覆盖 Java 路径时应用使用 `build/godot-android/java/godot-java-4.7.2.stable.aar`；准备脚本可从 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT` 获取 SDK。`--builder maven` 保留固定哈希的上游 AAR 对照。
+`-Pdora.godot.javaAar=<生成的 godot-java-4.8.0.stable.aar 绝对路径>` 选择此包。
+未覆盖 Java 路径时应用使用 `build/godot-android/java/godot-java-4.8.0.stable.aar`；准备脚本可从 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT` 获取 SDK。`--builder maven` 保留固定哈希的上游 AAR 对照。
 
 包位于 `build/godot-android/release/arm64/package`。Gradle 可通过
 `-Pdora.godot.runtimePackage=<包的绝对路径>` 选择 JNI 运行库，通过
 `-Pdora.godot.buildDir=<独立目录>` 隔离应用构建产物。测试驱动
 `$DORA_TEST_REPO/Test/Godot/tests/android/run_node.py --runtime-package <同一包路径>`
 先验证封存清单，再核对 APK 内运行库哈希；构建通过不表示模拟器或真机运行通过。
-Godot 4.6 Java AAR含Kotlin 2.1元数据：启用Godot时固定R8 8.6.17；Gradle命令同时传`-Pandroid.experimental.lint.version=8.9.3`，使用能读取该元数据的Lint。普通Dora沿用AGP自带R8。依据见[Android兼容表](https://developer.android.com/build/kotlin-support)和[独立Lint说明](https://googlesamples.github.io/android-custom-lint-rules/user-guide.html#configuring-the-lint-version)。
+Godot 4.8 Java AAR 使用 Kotlin 2.1 元数据。宿主采用 AGP 8.13.2 随附的 R8 和 Lint，无需单独指定它们的版本。
 启用Godot时，Gradle按运行库清单核对并将Godot/第三方/NDK许可写入APK的`assets/GodotRuntimeNotices/`，不改源Assets。
 普通Godot游戏可用`-Pdora.godot.assets=<资源目录绝对路径>`选择独立资源树，默认仍使用仓库Assets；该属性只在`dora.godot=true`时生效。`dora.godot.test=false`的Release不启用原生验收入口或debuggable，签名应在最终交付步骤单独处理。
 启用 `dora.godot.test=true` 时，专用 prototype 包的 Release 变体保留
@@ -527,7 +528,7 @@ Linux ARM64 已通过完整 GodotNode 720 帧测试及导入资源 PCK 测试。
 
 完整 Linux 运行时使用原生 Compatibility 渲染器，保留标准 Godot 模块，并导出可选的 GL 同步扩展表。Dora 后端要求 bgfx OpenGL/OpenGLES 和 EGL，Vulkan 尚不支持。GL 上下文销毁前调用 Godot 退出钩子；两个上下文分别保留自己的 framebuffer/VAO 等状态，只共享纹理和 fence。
 
-Linux 构建自动校验并静态链接固定 AccessKit 0.22.3 SDK，配置见 `Projects/xmake/godot/linux_accesskit_sdk.json`；归档和每个输入均有固定 SHA-256，SDK 头必须与 vendor 一致。运行包包含 SDK 许可与 `GODOT-ACCESSKIT-PROVENANCE.json`，不增加独立 AccessKit 动态库。
+Linux 构建自动校验并静态链接固定 AccessKit 0.23.1 SDK，配置见 `Projects/xmake/godot/linux_accesskit_sdk.json`；归档和每个输入均有固定 SHA-256，SDK 头必须与 vendor 一致。运行包包含 SDK 许可与 `GODOT-ACCESSKIT-PROVENANCE.json`，不增加独立 AccessKit 动态库。
 
 `build_linux_runtime.sh` 和 macOS 构建脚本会生成带上游 MIT 许可、第三方 notices 与二进制校验清单的 `package/` 目录。清单仅记录开发构建产物，不能替代平台运行验证。
 
@@ -761,7 +762,7 @@ D3D12。Windows 测试宿主构建可通过 `DORA_GODOT_TEST_TARGETDIR` 隔离�
 错误与音频欠载均为 0。报告：
 `build/godot-windows/node-auto-ime-host-results/verification.json`。由于 macOS 本机没有
 MinGW，该次报告只证明新宿主兼容旧运行库。随后在隔离 Ubuntu ARM64 构建机安装
-MinGW POSIX 工具链，从当前源码生成了完整 Godot 4.6 x86_64 DLL；PE 导出表包含
+MinGW POSIX 工具链，从当时的源码生成了完整 Godot 4.6 x86_64 DLL；PE 导出表包含
 `dora_godot_get_ime_api` 等六个 Dora 接口，SHA-256 为
 `b594469d73d48577cad433f99086b9748bfdb7a32e0192e76390cbf7771aff1d`，产物位于
 `build/godot-windows/ime-package/dora_godot.dll`。随后以已登录 Windows 用户的交互式 GPU
@@ -955,7 +956,7 @@ Android 使用上游 Java/JNI 平台服务和源码编译的标准 Godot 运行�
 SDL/EGL、主循环和音频设备。Godot 不创建 Android 渲染视图，双方通过共享 EGL
 纹理与 GPU fence 交接画面。Java 服务在 UI 线程构造，Godot Main 在 Dora 渲染线程运行。
 
-需要 Android SDK 36、Build Tools 36.1.0、NDK 29.0.14206865，以及JDK 17（Gradle 8.11.1 / AGP 8.6.1）。
+需要 Android SDK 36、Build Tools 36.1.0、NDK 29.0.14206865，以及JDK 17（Gradle 8.14.5 / AGP 8.13.2）。
 准备 xmake 3.x 与上述工具链后执行（不需要 SCons/venv）：
 
 ```sh
@@ -963,7 +964,7 @@ xmake lua Tools/Godot/prepare_android_aar.lua
 python3 $DORA_TEST_REPO/Test/Godot/prepare_android_test_assets.py
 xmake lua Tools/Godot/build_android_runtime.lua --sdk "$ANDROID_HOME" --jobs 2
 Projects/Android/Dora/gradlew -p Projects/Android/Dora :app:assembleDebug \
-  -Pdora.godot=true -Pandroid.experimental.lint.version=8.9.3 -Pdora.godot.test=true -Pdora.android.abis=arm64-v8a \
+  -Pdora.godot=true -Pdora.godot.test=true -Pdora.android.abis=arm64-v8a \
   -Pdora.android.jobs=2 --max-workers=2 --no-daemon
 python3 $DORA_TEST_REPO/Test/Godot/tests/android/run_node.py --serial emulator-5554 \
   --sdk "$ANDROID_HOME" \
@@ -1219,7 +1220,7 @@ python3 $DORA_TEST_REPO/Test/Godot/tests/web/run_runtime.py --buffers 3 --pack -
 ANGLE Metal／Apple M1 Pro。PCKPacker 由本机 Godot4.4.1 执行，包由4.6运行库消费；
 这是简单 GDScript/TSCN 资源包，不代表完整 Web 导出包或导入纹理覆盖。
 
-运行库继续使用固定4.6源码与 Web 平台标准模块，启用上游的
+当前运行库使用固定的 4.8 源码与 Web 平台标准模块，启用上游的
 `disable_path_overrides=no`，提供宿主驱动的 LibGodot 初始化／帧推进／关闭。Godot
 保留自己的 Web OS、WASM 内存、对象表和线程；画布与主循环归宿主。此多线程原型
 需要 COOP／COEP 响应头，测试 HTTP 服务已设置；普通 Dora Web 构建没有开启该功能。
@@ -1569,12 +1570,12 @@ python3 "$DORA_TEST_REPO/Test/Godot/test_shader_cache_cleanup.py" \
 
 ## Web 项目卸载与切换最小复验
 
-使用本页Web构建命令生成默认`dora-preset` Release宿主和匹配LibGodot，准备固定的官方demo仓库与Godot4.6编辑器。测试源在Dora-Example；下列`PACKAGE`为本轮专用宿主包副本，`WORK`和结果目录须为新目录。
+使用本页Web构建命令生成默认`dora-preset` Release宿主和匹配LibGodot，准备固定的官方demo仓库与 Godot 4.8 编辑器。测试源在Dora-Example；下列`PACKAGE`为本轮专用宿主包副本，`WORK`和结果目录须为新目录。
 
 ```sh
 python3 "$DORA_TEST_REPO/Test/Godot/tests/web/prepare_project_switch.py" \
   --engine "$PWD" --source /path/to/official-demo-repository \
-  --editor /path/to/Godot-4.6 --work "$WORK" --package "$PACKAGE" --runtime "$RUNTIME_PACKAGE"
+  --editor /path/to/Godot-4.8 --work "$WORK" --package "$PACKAGE" --runtime "$RUNTIME_PACKAGE"
 DORA_PLAYWRIGHT_MODULE=/path/to/playwright-core DORA_BROWSER_ENGINE=chromium \
   node "$DORA_TEST_REPO/Test/Godot/tests/web/run_project_switch.cjs" "$PACKAGE" "$RESULT" --context-loss
 python3 "$DORA_TEST_REPO/Test/Godot/tests/web/verify_project_switch.py" "$RESULT" "$PACKAGE"

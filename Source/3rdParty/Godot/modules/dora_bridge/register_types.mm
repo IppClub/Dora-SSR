@@ -81,7 +81,7 @@ GDExtensionBool extension_init(GDExtensionInterfaceGetProcAddress, GDExtensionCl
     init->initialize = level; init->deinitialize = level; init->userdata = nullptr;
     return true;
 }
-const char *version() { return "Godot 4.7.2-stable / Dora bridge ABI 1"; }
+const char *version() { return "Godot 4.8-stable / Dora bridge ABI 1"; }
 const char *last_error(void *) { return DoraGodotDiagnostics::get(runtime.error); }
 bool valid(void *handle) { return handle == &runtime && runtime.active; }
 #include "runtime_audio.inc"
@@ -196,7 +196,7 @@ void *open(const DoraGodotConfig *config) {
         if (runtime.supports_project_unload) {
             // Renderer/ShaderRD objects survive projects. A relative user://
             // cache would silently change roots after the next settings load.
-            const String cache=OS::get_singleton()->get_cache_path().path_join("Dora/LibGodot-4.7.2/metal");
+            const String cache=OS::get_singleton()->get_cache_path().path_join("Dora/LibGodot-4.8/metal");
             if (DirAccess::make_dir_recursive_absolute(cache)!=OK) {
                 runtime.error="cannot create process-owned Godot shader cache";runtime.terminated=true;return nullptr;
             }

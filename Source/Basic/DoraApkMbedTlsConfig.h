@@ -4,22 +4,26 @@
 
 /* Only the primitives used by the native APK exporter are enabled here.
  * Godot builds its own copy using its separate runtime configuration. */
-#define MBEDTLS_AES_C
+#define PSA_WANT_KEY_TYPE_AES 1
+#define PSA_WANT_ALG_ECB_NO_PADDING 1
 #define MBEDTLS_ASN1_PARSE_C
 #define MBEDTLS_ASN1_WRITE_C
-#define MBEDTLS_BIGNUM_C
 #define MBEDTLS_CTR_DRBG_C
-#define MBEDTLS_ENTROPY_C
-#define MBEDTLS_GENPRIME
 #define MBEDTLS_MD_C
 #define MBEDTLS_MPI_MAX_SIZE 2048 /* APK v2 permits RSA keys up to 16384 bits. */
-#define MBEDTLS_OID_C
+#define PSA_VENDOR_RSA_MAX_KEY_BITS 16384u
 #define MBEDTLS_PK_C
 #define MBEDTLS_PK_PARSE_C
 #define MBEDTLS_PK_WRITE_C
-#define MBEDTLS_PKCS1_V15
-#define MBEDTLS_RSA_C
-#define MBEDTLS_SHA256_C
+#define MBEDTLS_PSA_CRYPTO_C
+#define MBEDTLS_PSA_BUILTIN_GET_ENTROPY
+#define PSA_WANT_ALG_SHA_256 1
+#define PSA_WANT_ALG_RSA_PKCS1V15_SIGN 1
+#define PSA_WANT_KEY_TYPE_RSA_PUBLIC_KEY 1
+#define PSA_WANT_KEY_TYPE_RSA_KEY_PAIR_BASIC 1
+#define PSA_WANT_KEY_TYPE_RSA_KEY_PAIR_IMPORT 1
+#define PSA_WANT_KEY_TYPE_RSA_KEY_PAIR_EXPORT 1
+#define PSA_WANT_KEY_TYPE_RSA_KEY_PAIR_GENERATE 1
 #define MBEDTLS_X509_CREATE_C
 #define MBEDTLS_X509_CRT_WRITE_C
 

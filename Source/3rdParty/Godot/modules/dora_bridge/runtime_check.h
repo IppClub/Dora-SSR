@@ -7,6 +7,10 @@
 #include "core/io/json.h"
 #include "core/object/script_language.h"
 #include "modules/gdscript/gdscript.h"
+#include "modules/gdscript/gdscript_analyzer.h"
+#include "modules/gdscript/gdscript_cache.h"
+#include "modules/gdscript/gdscript_linter.h"
+#include "modules/gdscript/gdscript_parser.h"
 #include "scene/resources/resource_format_text.h"
 #include "servers/rendering/shader_preprocessor.h"
 #include "servers/rendering/shader_types.h"
@@ -39,13 +43,32 @@ inline bool editor_only_diagnostic(const String &message) {
     return false;
 }
 inline void script(const String &file,const String &source,Array &info) {
-    List<ScriptLanguage::ScriptError> errors;
-    const bool valid=GDScriptLanguage::get_singleton()->validate(source,ProjectSettings::get_singleton()->localize_path(file),nullptr,&errors);
-    if(!valid && errors.is_empty()) diagnostic(info,"syntax",file,1,0,"Godot could not validate this GDScript");
-    for (const auto &error:errors) {
-        if(editor_only_diagnostic(error.message)) continue;
-        diagnostic(info,"syntax",ProjectSettings::get_singleton()->globalize_path(error.path),error.line,error.column,error.message);
+    // Godot 4.8 moved validate() to the editor. Run the same parser and
+    // analyzer as the template, without compiling or executing the script.
+    const String local=ProjectSettings::get_singleton()->localize_path(file);
+    GDScriptParser parser;
+    GDScriptAnalyzer analyzer(&parser);
+    Error err=parser.parse(source,local,false);
+    if(err==OK) err=analyzer.analyze();
+#ifdef DEBUG_ENABLED
+    if(err==OK) err=GDScriptLinter(parser).lint();
+#endif
+    if(err==OK) return;
+    bool found_error=false;
+    auto report=[&](const String &path,const GDScriptParser &parsed) {
+        for(const auto &error:parsed.get_errors()) {
+            found_error=true;
+            if(editor_only_diagnostic(error.message)) continue;
+            diagnostic(info,"syntax",ProjectSettings::get_singleton()->globalize_path(path),error.start_line,error.start_column,error.message);
+        }
+    };
+    report(local,parser);
+    for(const auto &dependency:parser.get_depended_parsers()) {
+        // A cached self-dependency may refer to an older copy of the source.
+        if(GDScript::is_canonically_equal_paths(dependency.key,local)) continue;
+        report(dependency.key,*dependency.value->get_parser());
     }
+    if(!found_error) diagnostic(info,"syntax",file,1,0,"Godot could not validate this GDScript");
 }
 inline void text_resource(const String &file,const String &source,Array &info) {
     const auto bytes=source.to_utf8_buffer();
@@ -93,7 +116,7 @@ inline void shader(const String &file,const String &source,bool include,Array &i
     ShaderPreprocessor preprocessor;
     String code,error;
     List<ShaderPreprocessor::FilePosition> positions;
-    if(preprocessor.preprocess(source,local,code,&error,&positions,nullptr,nullptr,nullptr,nullptr,nullptr,true)!=OK) {
+    if(preprocessor.preprocess_from_source(source,local,code,error,positions)!=OK) {
         const auto *last=positions.back();
         diagnostic(info,"syntax",last?ProjectSettings::get_singleton()->globalize_path(last->get().file):file,last?last->get().line:1,0,error);
         return;

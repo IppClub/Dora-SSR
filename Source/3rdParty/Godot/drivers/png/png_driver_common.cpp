@@ -137,9 +137,11 @@ Error image_to_png(const Ref<Image> &p_image, Vector<uint8_t> &p_buffer, bool p_
 	png_image png_img;
 	memset(&png_img, 0, sizeof(png_img));
 	png_img.version = PNG_IMAGE_VERSION;
-	png_img.flags = p_fast ? PNG_IMAGE_FLAG_FAST : 0;
 	png_img.width = source_image->get_width();
 	png_img.height = source_image->get_height();
+	if (p_fast) {
+		png_img.flags = PNG_IMAGE_FLAG_FAST;
+	}
 
 	switch (source_image->get_format()) {
 		case Image::FORMAT_L8:

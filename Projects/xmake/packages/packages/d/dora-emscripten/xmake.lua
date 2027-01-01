@@ -6,7 +6,7 @@ package("dora-emscripten")
 
     add_urls("https://github.com/emscripten-core/emsdk/archive/refs/tags/$(version).tar.gz",
              "https://github.com/emscripten-core/emsdk.git")
-    add_versions("6.0.0", "85c35c690ff6747243cb439076835c2a870df8cc5e8d304fe0800c69f6f6e265")
+    add_versions("6.0.1", "b273f175f9703915d1a40814c1b8454855c16dfed075ce6c28e94ed2ecd1b961")
 
     on_check("macosx|arm64", "linux|arm64", function (package)
         local version = package:version()

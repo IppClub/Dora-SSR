@@ -142,8 +142,10 @@ target("Dora")
             end
             if source == "Source/Basic/AndroidGamePackage.cpp" and target:is_plat("macosx", "linux", "windows", "iphoneos") then
                 config = desktop_apk_godot and {defines = {"DORA_APK_GODOT_CRYPTO=1"}} or {
-                    includedirs = {rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/include"), rootpath("Source/Basic")},
-                    defines = {'MBEDTLS_CONFIG_FILE="DoraApkMbedTlsConfig.h"'}
+                    includedirs = {rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/include"),
+                        rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/tf-psa-crypto/include"),
+                        rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/include"), rootpath("Source/Basic")},
+                    defines = {'MBEDTLS_CONFIG_FILE="DoraApkMbedTlsConfig.h"', 'TF_PSA_CRYPTO_CONFIG_FILE="DoraApkMbedTlsConfig.h"'}
                 }
             end
             -- Only the native entrypoint and exported C ABI layer use this

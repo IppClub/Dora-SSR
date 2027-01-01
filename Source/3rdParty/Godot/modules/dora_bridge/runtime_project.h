@@ -116,7 +116,7 @@ inline void prepare_controllers(const DoraGodotConfig *config) {
         const auto &device = game->controllers[i];
         controller_connection(device.id, true, device.name);
     }
-    // Godot 4.7 has built-in D-pad navigation but keyboard-only confirm/cancel.
+    // Provide controller confirm/cancel alongside built-in D-pad navigation.
     // Never modify project-defined actions, including intentionally empty ones.
     auto *settings = ProjectSettings::get_singleton();
     auto *map = InputMap::get_singleton();

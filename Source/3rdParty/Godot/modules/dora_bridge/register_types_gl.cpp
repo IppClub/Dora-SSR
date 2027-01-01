@@ -154,13 +154,13 @@ GDExtensionBool extension_init(GDExtensionInterfaceGetProcAddress,GDExtensionCla
 }
 const char *version() {
 #ifdef WEB_ENABLED
-    return "Godot 4.7.2-stable / Dora bridge WebGL2 ABI 1";
+    return "Godot 4.8-stable / Dora bridge WebGL2 ABI 1";
 #elif defined(MACOS_ENABLED)
-    return "Godot 4.7.2-stable / Dora bridge CGL ABI 1";
+    return "Godot 4.8-stable / Dora bridge CGL ABI 1";
 #elif defined(WINDOWS_ENABLED)
-    return "Godot 4.7.2-stable / Dora bridge WGL ABI 1";
+    return "Godot 4.8-stable / Dora bridge WGL ABI 1";
 #else
-    return "Godot 4.7.2-stable / Dora bridge EGL ABI 1";
+    return "Godot 4.8-stable / Dora bridge EGL ABI 1";
 #endif
 }
 const char *last_error(void *) {
@@ -352,11 +352,11 @@ void *open(const DoraGodotConfig *config) {
 #ifdef DORA_GODOT_GL_PROJECT_LIFECYCLE
         const String cache=OS::get_singleton()->get_cache_path().path_join(
 #ifdef MACOS_ENABLED
-            "Dora/LibGodot-4.7.2/cgl"
+            "Dora/LibGodot-4.8/cgl"
 #elif defined(WINDOWS_ENABLED)
-            "Dora/LibGodot-4.7.2/wgl"
+            "Dora/LibGodot-4.8/wgl"
 #else
-            vulkan() ? "Dora/LibGodot-4.7.2/vulkan" : "Dora/LibGodot-4.7.2/egl"
+            vulkan() ? "Dora/LibGodot-4.8/vulkan" : "Dora/LibGodot-4.8/egl"
 #endif
         );
         if (DirAccess::make_dir_recursive_absolute(cache)!=OK) {

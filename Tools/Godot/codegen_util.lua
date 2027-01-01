@@ -52,17 +52,19 @@ function raw(value)
 end
 function buffer(data, indent)
     local words = {}; for index = 1, #data do words[#words + 1] = tostring(data:byte(index)) end
+    -- methods.format_buffer breaks at the first comma after the width
+    -- threshold. The surrounding template supplies the first line's tabs.
     local text, lines = table.concat(words, ", "), {}
-    local width = 120 - (indent or 0) - 1
-    while text:find(", ", 1, true) do
-        local last = 0
-        for index = 1, width + 1 do if text:sub(index, index + 1) == ", " then last = index end end
-        if last == 0 then break end
-        lines[#lines + 1] = string.rep("\t", indent or 0) .. text:sub(1, last)
-        text = text:sub(last + 2)
+    local tabs = string.rep("\t", indent or 0)
+    local width, start = 120 - #tabs * 4 - 6, 1
+    while true do
+        local comma = text:find(", ", start + width, true)
+        if not comma then break end
+        lines[#lines + 1] = text:sub(start, comma)
+        start = comma + 2
     end
-    lines[#lines + 1] = text
-    return table.concat(lines, "\n")
+    lines[#lines + 1] = text:sub(start)
+    return table.concat(lines, "\n" .. tabs)
 end
 function wrapped(root, filename, body)
     local title = path.filename(filename)
@@ -98,4 +100,23 @@ function compressed(file)
         result = "\120\218" .. data:sub(offset, -9) .. string.char(math.floor(checksum / 16777216), math.floor(checksum / 65536) % 256, math.floor(checksum / 256) % 256, checksum % 256)
     end, finally {function (ok, errors) os.tryrm(temporary); if not ok then raise(errors) end end}}
     return result
+end
+
+-- Godot 4.8 reads the CA bundle and extension metadata as Zstandard frames.
+-- Emit standard single-segment raw blocks without requiring a host zstd tool.
+function zstd_frame(data)
+    local function little(n, bytes)
+        local result = ""
+        for i = 1, bytes do result = result .. string.char(n % 256); n = math.floor(n / 256) end
+        return result
+    end
+    local parts = {"\40\181\47\253\160", little(#data, 4)}
+    local pos = 1
+    repeat
+        local block = data:sub(pos, pos + 131071)
+        pos = pos + #block
+        parts[#parts + 1] = little(#block * 8 + (pos > #data and 1 or 0), 3)
+        parts[#parts + 1] = block
+    until pos > #data
+    return table.concat(parts)
 end

@@ -56,7 +56,11 @@ public:
         rs->viewport_set_parent_viewport(source,viewport);
         // RenderingDevice's screen blit encodes linear HDR as sRGB for SDR
         // displays. Compatibility already renders in sRGB, even in RGBA16F.
-        rs->material_set_param(material,"encode_srgb",hdr && rs->get_rendering_device()!=nullptr);
+        bool encode_srgb=false;
+#ifdef RD_ENABLED
+        encode_srgb=hdr && rs->get_rendering_device()!=nullptr;
+#endif
+        rs->material_set_param(material,"encode_srgb",encode_srgb);
         rs->canvas_item_clear(item);rs->canvas_item_set_transform(item,window);
         rs->canvas_item_add_texture_rect(item,Rect2(Point2(),raw),rs->viewport_get_texture(source));
     }

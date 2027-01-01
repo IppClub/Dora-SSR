@@ -9,6 +9,7 @@
 #include "Basic/ApkCrypto.h"
 #if !DORA_APK_GODOT_CRYPTO
 #include "Basic/ApkCryptoMbedTLS.h"
+#include <mutex>
 #endif
 #include <array>
 #include <ctime>
@@ -239,7 +240,10 @@ const ApkCryptoAPI& apkCrypto() {
 #if DORA_APK_GODOT_CRYPTO
 	return godotApkCrypto();
 #else
-	static const auto api = DoraApkMbedTLS::api();
+	static const auto api = [] {
+		require(psa_crypto_init() == PSA_SUCCESS, "Cannot initialize APK signing provider");
+		return DoraApkMbedTLS::api();
+	}();
 	return api;
 #endif
 }
@@ -493,6 +497,11 @@ std::string buildAndroid(const rapidjson::Value& options) {
 	auto godot = member(options, "needsGodot").IsTrue();
 	Template input(path(options, "template"));
 	require(input.has("AndroidManifest.xml") && input.has("classes.dex") && input.has("resources.arsc"), "Invalid Dora APK template");
+#if !DORA_APK_GODOT_CRYPTO
+	// The standalone PSA build has no threading backend. It is used only here.
+	static std::mutex signingMutex;
+	std::lock_guard guard(signingMutex);
+#endif
 	SigningIdentity signer;
 	loadIdentity(signer, options);
 	ApkArchive output(path(options, "output"));

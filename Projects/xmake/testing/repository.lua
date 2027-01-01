@@ -22,7 +22,8 @@ function main(directory)
             assert(changes:trim() == "", "managed test checkout has local changes; use --repo for development")
         end
         -- No cached fallback: failure to obtain the ref fails the run.
-        local ref = os.getenv("DORA_TEST_REF") or "HEAD"
+        -- Keep Godot's generated-source fixtures paired with the vendored version.
+        local ref = os.getenv("DORA_TEST_REF") or "be4480ab3c93fa5c028aa4b2bc7971d0db575890"
         assert(ref ~= "" and ref:sub(1, 1) ~= "-" and not ref:find(":", 1, true),
             "DORA_TEST_REF must specify a single remote revision")
         os.vrunv(git.program, {"-C", repo, "fetch", "--depth=1", "origin", ref})

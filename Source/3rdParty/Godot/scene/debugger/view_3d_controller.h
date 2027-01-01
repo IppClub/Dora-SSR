@@ -30,7 +30,7 @@
 
 #pragma once
 
-#ifndef _3D_DISABLED
+#if defined(DEBUG_ENABLED) && !defined(_3D_DISABLED)
 
 #include "core/object/ref_counted.h"
 #include "core/os/keyboard.h"
@@ -140,14 +140,25 @@ public:
 	};
 
 	struct Cursor {
-		Vector3 pos;
+		// Store the X/Y/Z position individually as doubles, as Vector3 is 32-bit in single-precision builds.
+		// We want to always use doubles, so that freelook and panning behavior stays correct
+		// when far away from the origin.
+		double pos_x;
+		double pos_y;
+		double pos_z;
+
 		real_t x_rot;
 		real_t y_rot;
 		real_t distance;
 		real_t fov_scale;
 		real_t unsnapped_x_rot;
 		real_t unsnapped_y_rot;
-		Vector3 eye_pos; // Used for freelook.
+
+		// Used for freelook.
+		double eye_pos_x;
+		double eye_pos_y;
+		double eye_pos_z;
+
 		// TODO: These variables are not related to cursor manipulation, and specific
 		// to Node3DEditorPlugin. So remove them in the future.
 		bool region_select;
@@ -155,6 +166,10 @@ public:
 		Point2 region_end;
 
 		Cursor() {
+			pos_x = 0.0;
+			pos_y = 0.0;
+			pos_z = 0.0;
+
 			// These rotations place the camera in +X +Y +Z, aka south east, facing north west.
 			x_rot = 0.5;
 			y_rot = -0.5;
@@ -162,6 +177,11 @@ public:
 			unsnapped_y_rot = y_rot;
 			distance = 4;
 			fov_scale = 1.0;
+
+			eye_pos_x = 0.0;
+			eye_pos_y = 0.0;
+			eye_pos_z = 0.0;
+
 			region_select = false;
 		}
 	};
@@ -248,8 +268,6 @@ private:
 		}
 	};
 
-	bool _is_shortcut_pressed(const ShortcutName p_name, const bool p_true_if_empty = false);
-	bool _is_shortcut_empty(const ShortcutName p_name);
 	NavigationMode _get_nav_mode_from_shortcuts(NavigationMouseButton p_mouse_button, const Vector<ShortcutCheck> &p_shortcut_checks, bool p_not_empty);
 
 public:
@@ -331,4 +349,4 @@ public:
 	int get_zoom_failed_attempts_count() const { return zoom_failed_attempts_count; }
 };
 
-#endif // _3D_DISABLED
+#endif // DEBUG_ENABLED && _3D_DISABLED

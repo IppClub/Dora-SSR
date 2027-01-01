@@ -6,7 +6,7 @@
 
 将固定版本 Godot 完整 vendor 到 `Source/3rdParty/Godot`，使用原生 xmake 管理源码、平台配置、生成器、编译、链接及封包，保留各自完整运行时及独立依赖。允许复用上游 Python 生成器；不以 xmake 包装 SCons 作为迁移完成。
 
-保持固定上游版本（当前升级目标 4.7.2-stable）的来源、许可证与 Dora 修改可追溯；生成物和对象文件放在独立构建目录，不写入 vendor 源码。受支持配置统一为原生 xmake 唯一构建入口；保留上游构建文件及封存对照，不保留 Dora 的 SCons 安装/调用/回退路径。动态验收缺口独立跟踪。
+保持固定上游版本（当前升级目标 4.8-stable）的来源、许可证与 Dora 修改可追溯；生成物和对象文件放在独立构建目录，不写入 vendor 源码。受支持配置统一为原生 xmake 唯一构建入口；保留上游构建文件及封存对照，不保留 Dora 的 SCons 安装/调用/回退路径。动态验收缺口独立跟踪。
 
 产品范围保持：Godot 不含 C#/Mono，Dora 原有 C# 保留；Dora Apple2 / Godot Apple4；Windows 本轮验收 x64 WGL，D3D12 适配保留但按用户决定跳过本轮动态验收；不做进程内 LibGodot 重初始化；按最新决定保留一个进程内LibGodot，实现项目级卸载与切换，macOS Metal、Linux EGL、Windows x64 WGL、Android EGL和WebGL2默认开放，其他平台和兼容性缺口见 [PROJECT_SWITCH.md](PROJECT_SWITCH.md)。
 

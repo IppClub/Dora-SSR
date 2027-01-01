@@ -7,7 +7,7 @@ function verify(package)
     local manifest = C.load(path.join(package, "manifest.json"))
     assert(manifest.package_format == "dora-godot-runtime" and manifest.package_version == 1,
         "Unsupported package format; rebuild the package with current tools")
-    assert(manifest.bridge_abi == 1 and manifest.godot_version == "4.7.2-stable"
+    assert(manifest.bridge_abi == 1 and manifest.godot_version == "4.8-stable"
         and manifest.source_archive_sha256 == M.source_sha256(), "Runtime version, bridge ABI or pinned source mismatch")
     if manifest.architectures then
         assert(type(manifest.architectures) == "table" and #manifest.architectures > 0, "Invalid runtime architecture inventory")
@@ -53,7 +53,7 @@ function verify(package)
         local dependency = C.load(path.join(package, provenance))
         local spec = C.load(path.join(C.root(), "Projects/xmake/godot", profile == "linux" and "linux_accesskit_sdk.json" or "macos_accesskit_sdk.json"))
         for key, value in pairs(spec) do assert(C.equal(dependency[key], value), "Static AccessKit dependency provenance mismatch") end
-        assert(artifacts[notice] == C.digest(path.join(os.scriptdir(), "licenses/accesskit-0.22.3", notice)),
+        assert(artifacts[notice] == C.digest(path.join(os.scriptdir(), "licenses/accesskit-0.23.1", notice)),
             "Static AccessKit license text differs from pinned notice")
     end
     local dependency

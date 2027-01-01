@@ -61,7 +61,7 @@ inline bool boot(Runtime &runtime, const DoraGodotConfig *config, GDExtensionIni
 			backend = "egl";
 #endif
 		}
-		const String cache = OS::get_singleton()->get_cache_path().path_join("Dora/LibGodot-4.7.2/" + backend);
+		const String cache = OS::get_singleton()->get_cache_path().path_join("Dora/LibGodot-4.8/" + backend);
 		if (DirAccess::make_dir_recursive_absolute(cache) == OK) {
 			Engine::get_singleton()->set_shader_cache_path(cache);
 		}

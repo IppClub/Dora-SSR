@@ -193,6 +193,10 @@ for _, stage in ipairs(stages) do
         set_targetdir(path.join(platform_output_root, "lib"))
         add_includedirs(godot_root, generated_root, {public = true})
         add_includedirs(table.unpack(generated_include_dirs))
+        if (is_plat("macosx") and not mac_gl) or is_plat("android", "iphoneos") or
+            (is_plat("mingw") and windows_backend == "d3d12") then
+            add_defines("MOBILE_RD_ENABLED", "FORWARD_RD_ENABLED")
+        end
         if is_plat("macosx") and not mac_gl then
             add_defines("MODULE_GLSLANG_ENABLED")
         end
@@ -246,11 +250,15 @@ if is_plat("macosx", "linux", "mingw") and has_config("dora_godot_runtime") then
         add_files(path.join(os.projectdir(), "Source/Godot/GodotApkCryptoBridge.cpp"), {
             includedirs = {path.join(os.projectdir(), "Source"), godot_root,
                 generated_root, path.join(generated_root, "platform"),
+                path.join(godot_root, "thirdparty/mbedtls/godot"),
                 path.join(godot_root, "thirdparty/mbedtls/include"),
+                path.join(godot_root, "thirdparty/mbedtls/tf-psa-crypto/include"),
+                path.join(godot_root, "thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/include"),
                 path.join(godot_root, "platform", is_plat("macosx") and "macos" or is_plat("linux") and "linuxbsd" or "windows")},
             defines = {is_plat("macosx") and "MACOS_ENABLED" or is_plat("linux") and "LINUXBSD_ENABLED" or "WINDOWS_ENABLED",
                 "THREADS_ENABLED", "DORA_GODOT_BUILD_LIBRARY",
-                'MBEDTLS_CONFIG_FILE="thirdparty/mbedtls/include/godot_module_mbedtls_config.h"'}
+                'MBEDTLS_CONFIG_FILE="godot_mbedtls_config.h"',
+                'TF_PSA_CRYPTO_CONFIG_FILE="godot_psa_config.h"'}
         })
     target_end()
 end
@@ -259,7 +267,7 @@ if is_plat("macosx") and is_arch("arm64", "x86_64") and has_config("dora_godot_r
     includes(path.join(os.projectdir(), "Projects/xmake/godot/macos_arm64_sources.lua"))
     target("godot-runtime")
         on_config(function (target)
-            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.22.3-macos-universal")
+            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.23.1-macos-universal")
             os.vrunv(os.programfile(), {"lua", path.join(os.projectdir(), "Tools/Godot/ensure_accesskit_sdk.lua"), "--output", sdk})
             target:add("linkdirs", path.join(sdk, "lib/macos/" .. target:arch() .. "/static"))
             target:add("syslinks", "accesskit")
@@ -319,7 +327,7 @@ if is_plat("mingw") and (is_arch("x86_64") or is_arch("arm64")) and has_config("
             "shell32", "shlwapi", "shcore", "wsock32", "ws2_32", "kernel32",
             "oleaut32", "sapi", "dinput8", "dxguid", "ksuser", "imm32", "bcrypt",
             "crypt32", "avrt", "uuid", "dwmapi", "dwrite", "wbemuuid", "ntdll", "hid",
-            "user32"
+            "user32", "mincore"
         )
         if windows_backend == "wgl" then
             add_syslinks("opengl32")
@@ -397,7 +405,7 @@ if is_plat("wasm") and is_arch("wasm32") and has_config("dora_godot_runtime") th
         add_files(path.join(os.projectdir(), "Projects/xmake/godot/runtime_link.cpp"))
         -- The link anchor must carry the same Wasm atomics/longjmp features
         -- as the imported objects in this shared-memory runtime.
-        add_cxflags("-sUSE_PTHREADS=1", "-msimd128", "-sSUPPORT_LONGJMP=wasm", {force = true})
+        add_cxflags("-pthread", "-msimd128", "-sSUPPORT_LONGJMP=wasm", {force = true})
         add_cxxflags("-fno-exceptions", {force = true})
         on_load(function (target)
             import("core.base.json")
@@ -445,7 +453,7 @@ if is_plat("linux") and (is_arch("arm64") or is_arch("x86_64")) and has_config("
         if not debug_runtime then add_shflags("-s", {force = true}) end
         add_syslinks("pthread", "dl", "EGL", "GLESv2")
         on_config(function (target)
-            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.22.3-linux")
+            local sdk = path.join(os.projectdir(), "build/godot-sdk/accesskit-0.23.1-linux")
             os.vrunv(os.programfile(), {"lua", path.join(os.projectdir(), "Tools/Godot/ensure_accesskit_sdk.lua"),
                 "--spec", path.join(os.projectdir(), "Projects/xmake/godot/linux_accesskit_sdk.json"), "--output", sdk})
             local library = path.join(sdk, "lib/linux", get_config("arch"), "static/libaccesskit.a")

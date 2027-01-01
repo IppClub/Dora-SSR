@@ -7,7 +7,7 @@ end
 function verify_common(source)
     source=assert(C.real(source));assert(source==C.real(path.join(C.root(),"Source/3rdParty/Godot")),"LibGodot must use the vendored source")
     local metadata=C.load(path.join(source,"UPSTREAM.json"))
-    assert(metadata.upstream_commit=="ed1daf0bf001b61586d9930840f2f1394092c079" and metadata.source_archive_sha256=="e954996374cbd1cb5d72e0e3781cc537408e6ce73b010b12c6c2f308a820690a","Godot provenance mismatch")
+    assert(metadata.version=="4.8-stable" and metadata.upstream_commit=="6b1d9928daae3867beddb1110a99468b4b09cf34" and metadata.source_archive_sha256=="74132e9628bb6ca0875109f10db5ac919b7e458b35d532f09e26a3194146021d","Godot provenance mismatch")
     for _,name in ipairs({"LICENSE.txt","COPYRIGHT.txt","modules/dora_bridge/config.py"}) do assert(os.isfile(path.join(source,name)),"Missing vendor input: "..name) end
     for _,name in ipairs(HEADERS) do assert(C.read(path.join(C.root(),"Source/Godot",name))==C.read(path.join(source,"modules/dora_bridge",name)),"Bridge header drift: "..name) end
     contains(source,COMMON);return source
@@ -19,5 +19,5 @@ function verify_ios(source)
     verify_common(source);contains(source,{{"platform/ios/detect.py",'"supported": ["metal", "mono", "library"]'},{"drivers/apple_embedded/os_apple_embedded.mm","Dora GodotInstance has already finalized the loop."},{"servers/rendering/renderer_rd/effects/metal_fx.h","!defined(IOS_SIMULATOR)"}})
 end
 function verify_web(source)
-    verify_common(source);contains(source,{{"platform/web/detect.py",'"supported": ["library"]'},{"platform/web/SCsub","# Dora embedded Web library: the host owns main and all frame scheduling."},{"platform/web/audio_driver_web.cpp","// Dora: unused Web driver."},{"platform/web/js/libs/library_godot_os.js","// Dora embedded user:// persistence."}})
+    verify_common(source);contains(source,{{"platform/web/detect.py",'"supported": ["library"]'},{"platform/web/SCsub","# Dora embedded Web library: the host owns main and all frame scheduling."},{"platform/web/audio_driver_web.cpp","void AudioDriverWorklet::finish_driver() {\n\tif (thread.is_started()) {"},{"platform/web/js/libs/library_godot_os.js","// Dora embedded user:// persistence."}})
 end

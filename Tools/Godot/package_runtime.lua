@@ -40,11 +40,11 @@ function package_runtime(args)
         C.copy(metadata, path.join(output, basename)); provenance[#provenance + 1] = basename
     end
     if (backend == "metal" or backend == "cgl" or backend == "metal+cgl") and suffix == ".dylib" then
-        dependency(path.join(os.scriptdir(), "licenses/accesskit-0.22.3"), "GODOT-ACCESSKIT-NOTICES.txt")
+        dependency(path.join(os.scriptdir(), "licenses/accesskit-0.23.1"), "GODOT-ACCESSKIT-NOTICES.txt")
     end
     if args["static-accesskit-sdk"] then
         assert(args["static-accesskit-sdk"] == "linux" and backend == "egl" and suffix == ".so", "Linux AccessKit requires the EGL shared runtime")
-        local directory = path.join(os.scriptdir(), "licenses/accesskit-0.22.3")
+        local directory = path.join(os.scriptdir(), "licenses/accesskit-0.23.1")
         local basename = "GODOT-ACCESSKIT-PROVENANCE.json"
         C.copy(path.join(C.root(), "Projects/xmake/godot/linux_accesskit_sdk.json"), path.join(output, basename))
         notices[#notices + 1] = path.join(directory, "GODOT-ACCESSKIT-NOTICES.txt"); provenance[#provenance + 1] = basename
@@ -69,9 +69,9 @@ function package_runtime(args)
     local manifest = {
         vendor_validation_script_sha256 = C.digest(path.join(os.scriptdir(), "vendor_source.lua")),
         vendor_provenance_sha256 = C.digest(path.join(source, "UPSTREAM.json")),
-        upstream_commit = "ed1daf0bf001b61586d9930840f2f1394092c079",
+        upstream_commit = "6b1d9928daae3867beddb1110a99468b4b09cf34",
         particle_material_key_header_sha256 = C.digest(path.join(source, "scene/resources/particle_process_material.h")),
-        source = "https://github.com/godotengine/godot/tree/4.7.2-stable",
+        source = "https://github.com/godotengine/godot/tree/4.8-stable",
         library = name, library_sha256 = C.digest(destination), licenses = licenses,
         scope = "development runtime; platform output validation is recorded separately"}
     local metal = path.join(source, "drivers/metal/rendering_device_driver_metal.cpp")

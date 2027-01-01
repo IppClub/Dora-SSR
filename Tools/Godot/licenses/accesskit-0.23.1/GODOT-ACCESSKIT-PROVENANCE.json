@@ -1,0 +1,16 @@
+{
+  "version": "0.23.1",
+  "source_url": "https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.23.1/accesskit-c-0.23.1.zip",
+  "source_archive_sha256": "b9b42ccf2443c880afdb69057347c0d359e10865e29c35bff92ef7a4981ec3f7",
+  "archive_prefix": "accesskit-c-0.23.1/",
+  "artifacts": {
+    "include/accesskit.h": "1a99c7a8dac2f5b4fa99ab323d0274ab5a3bbac8bee02220ef941cde4d36af4f",
+    "lib/macos/x86_64/static/libaccesskit.a": "ff8d0b498872079b7cfdcc9fd6af8713745e050707b4605f256bfdd338bf4172",
+    "lib/macos/arm64/static/libaccesskit.a": "f320afb3a59c00aa17deb6cd49f35c42557234784588e84eab97c6737387c4cd",
+    "LICENSE-MIT": "23f18e03dc49df91622fe2a76176497404e46ced8a715d9d2b67a7446571cca3",
+    "LICENSE-APACHE": "62c7a1e35f56406896d7aa7ca52d0cc0d272ac022b5d2796e7d6905db8a3636a",
+    "LICENSE.chromium": "845022e0c1db1abb41a6ba4cd3c4b674ec290f3359d9d3c78ae558d4c0ed9308",
+    "AUTHORS": "b7e5fc95eb3b8d2c44f2a56e924c24ffe59f644182592983ecd2826beb530996"
+  },
+  "scope": "Pinned macOS arm64 and x86_64 static build input; linked into LibGodot, no independent dynamic library"
+}

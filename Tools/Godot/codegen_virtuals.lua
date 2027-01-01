@@ -21,7 +21,7 @@ function generate(root, emit)
         else text = U.replace(text, "$CONST ", "") end
         if required then
             version = version .. "_REQUIRED"; flags = flags .. " | METHOD_FLAG_VIRTUAL_REQUIRED"
-            text = U.replace(text, "$REQCHECK", 'ERR_PRINT_ONCE("Required virtual method " + get_class() + "::" + #m_name + " must be overridden before calling.");')
+            text = U.replace(text, "$REQCHECK", 'static bool _gdvirtual_required_error_shown = false;\\\n\t\t_gdvirtual_print_required_error(this, _gdvirtual_##m_name##_sn, _gdvirtual_required_error_shown);')
         else text = U.replace(text, "\t\t$REQCHECK\\\n", "") end
         if compat then version = version .. "_COMPAT"; text = sub(text, {['$COMPAT'] = "true", ['$ALIAS'] = "m_alias,", ['$VARNAME'] = "m_alias"})
         else text = sub(text, {['$COMPAT'] = "false", ['$ALIAS '] = "", ['$VARNAME'] = "m_name"}) end

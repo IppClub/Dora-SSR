@@ -1,17 +1,29 @@
 # Godot vendor / xmake 迁移清单
 
-更新：2026-11-06。执行顺序见 [PLAN.md](PLAN.md)，命令见 [README.md](README.md)。本页只维护已完成项和待办。1.0平台支持矩阵与最终交付缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。旧 history 目录已按用户整理移除；本次新记录暂存 `build/godot-xmake-only-v1/PROGRESS-DRAFT.md`，不重建历史目录。
+更新：2027-01-01。执行顺序见 [PLAN.md](PLAN.md)，命令见 [README.md](README.md)。1.0 平台支持矩阵与交付缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。
 
 ## 固定范围
 
-- 完整 vendor Godot 4.7.2-stable 至 `Source/3rdParty/Godot`，不用 submodule；维护来源、版本、许可证与 Dora 补丁。
-- 原生 xmake 管理生成、编译、链接与封包；允许复用上游 Python 生成器，生成物不写回源码。构建入口统一 xmake；保留上游构建文件与历史对照，不保留 SCons 安装/调用/回退。动态验收另行跟踪。
+- 固定 Godot 4.8-stable 源码 至 `Source/3rdParty/Godot`，不用 submodule；维护来源、版本、许可证与 Dora 补丁。
+- 原生 xmake 管理生成、编译、链接与封包；生产生成器使用 Lua，独立维护测试可与上游 Python 输出比对，生成物不写回源码。构建入口统一 xmake；保留上游构建文件与历史对照，不保留 SCons 安装/调用/回退。动态验收另行跟踪。
 - Godot C#/Mono 关闭，Dora C# 保留；Dora Apple2 / Godot Apple4；Windows仅发布x64，D3D12默认、OpenGL兼容；D3D12动态验收由用户在其它设备完成并确认通过，不新增 Windows ARM64 目标验收。
 - 浏览器验收在宿主执行；不在虚拟机内增加浏览器测试，不自动扩展额外压力轮次。
 - Godot保持完整独立LibGodot运行时，包含各平台原有第三方实现；Dora与Godot分别构建依赖，不复用第三方二进制或宿主codec函数表。共享库实验与相关待办已撤销，历史完整保留（`history/2026-11-03-library-sharing-removed/README.md`）。
 - 不做进程内 LibGodot 重初始化；按最新决定保留同一 LibGodot，实现项目级卸载与切换，macOS Metal、Linux EGL、Windows x64 WGL、Android EGL和WebGL2默认开放，见 [PROJECT_SWITCH.md](PROJECT_SWITCH.md)。缺少真机时可用 VM/模拟器，明确证据边界。
 
-## 4.7.2 升级（当前工作）
+## 4.8 升级
+
+- [x] 固定 `4.8-stable`（`6b1d9928d`）。上游归档和 Git 树共 14,470 个文件，裁剪 1,166 个编辑器资源和翻译。91 项修改、66 项新增的补丁重建及 12 个反例和 3 个正例均通过。第三方源码差异见 [来源清单](vendor/SOURCE_DELTA.json) 与 [审计说明](vendor/README.md)。
+- [x] 更新 13 份源码清单、6 份模块配置和 Lua 生成器。导出模板保留 `--path` 支持，OpenGL/WebGL 构建排除 RenderingDevice 源文件。API 文档生成及校验覆盖 1,105 个类。
+- [x] macOS arm64 Metal 的 Debug 运行库完成封包和 214 项 ABI 检查。脚本与着色器检查、场景解析、六类资源导入、实时场景快照通过。经不同 SDK 构建的宿主共用缓存时，按 MSL 目标版本隔离可写文件。
+- [x] 普通 macOS Release 宿主加载上述 Debug 运行库。使用官方 4.8 编辑器导入、导出，完成七轮 A/B 切换、启动前取消与恢复。官方未修改 Dodge 和 Squash 的源码及 PCK 交替运行八次，验证输入、音频、24 张截图和卸载。启动导入服务的临时工程单独统计。
+- [x] 兼容性抽测使用《潮有信》4.7.2 PCK → Dodge 4.8 PCK → 《潮有信》4.7.2 PCK。同一 LibGodot 实例运行三个场景，每段完成 224 帧，卸载后节点均为零。仅覆盖启动和切换。
+- [x] Emscripten 6.0.1 编译 Web Debug 运行库。Chrome / ANGLE Metal 下用独立 WASM 宿主验证 2、3、4 缓冲，目录和 PCK 均有覆盖，各 360 帧，GPU 错误和 blit 均为零。仍有 Emscripten 主线程阻塞提示。
+- [x] Android Java AAR 更新至 `4.8.0.stable`，构建及宿主 Gradle 配置检查通过。桌面 APK 签名适配 Mbed TLS 4.1.2 与 PSA，覆盖旧版签名材料的双向使用。
+- [x] Windows 10 x64、Intel UHD Graphics 630。由 Dora-SSR `acd6c7b9da` 构建普通 Release 宿主及 D3D12、WGL 运行库，使用 Dora-Example `be4480a` 验证 413 项 ABI 检查、5 次 D3D12 工程切换、缺库回退、WGL 运行中退出及 3D 动画。证据包位于本地 `build/godot-4.8-qa/windows/G48Result.zip`。
+- [ ] 继续验证完整 Release 封包、Web GodotNode 集成，以及 macOS Intel、Linux、Android 和 iOS 的目标端运行。下方历史版本的验收结果只代表对应版本。
+
+## 4.7.2 升级（历史记录）
 
 以下验收只针对新版；下方既有完成项属于 4.6 基线，不自动沿用为 4.7.2 通过。
 

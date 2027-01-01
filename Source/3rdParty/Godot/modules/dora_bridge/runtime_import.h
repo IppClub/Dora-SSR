@@ -9,7 +9,7 @@
 #include "core/io/resource_importer.h"
 #include "core/io/resource_saver.h"
 #include "drivers/png/image_loader_png.h"
-#include "scene/resources/audio_stream_wav.h"
+#include "scene/resources/audio/audio_stream_wav.h"
 #include "scene/resources/font.h"
 #include "scene/resources/compressed_texture.h"
 Ref<ResourceImporter> dora_godot_mp3_importer();

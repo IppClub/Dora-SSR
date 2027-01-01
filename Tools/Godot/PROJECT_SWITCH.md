@@ -1,6 +1,8 @@
 # 进程内项目卸载与切换
 
-当前升级候选：**4.7.2-stable 的 macOS arm64 Metal、Linux ARM64/x64 EGL Release** 均已通过最小 A 源码→B PCK→A 源码串行验收（官方 Dodge / Squash，2/3/4 缓冲、9 图、同实例及三棵新树、GPU/音频排空）。Linux ARM64 为 Ubuntu / Mesa virgl，155/170/159 个生产帧；x64 为 QEMU/llvmpipe，165/171/169 个生产帧。两套卸载节点均 0、资源均 1，重复 Dodge 对象数均 248 一致；VM 已关闭。详见 [TRACKING.md](TRACKING.md)。以下其它平台与较大轮次记录保留 4.6 基线含义，不计为新版通过；原生 x64 CPU/物理 GPU 与长期稳定性未覆盖。新版进程缓存使用 `Dora/LibGodot-4.7.2/metal` 或 `Dora/LibGodot-4.7.2/egl`，与旧版分离。
+4.8-stable 的验收进度见 [TRACKING.md](TRACKING.md)。以下记录保留对应版本的测试范围。
+
+**4.7.2-stable 的 macOS arm64 Metal、Linux ARM64/x64 EGL Release** 均已通过最小 A 源码→B PCK→A 源码串行验收（官方 Dodge / Squash，2/3/4 缓冲、9 图、同实例及三棵新树、GPU/音频排空）。Linux ARM64 为 Ubuntu / Mesa virgl，155/170/159 个生产帧；x64 为 QEMU/llvmpipe，165/171/169 个生产帧。两套卸载节点均 0、资源均 1，重复 Dodge 对象数均 248 一致；VM 已关闭。详见 [TRACKING.md](TRACKING.md)。以下其它平台与较大轮次记录保留 4.6 基线含义，不计为新版通过；原生 x64 CPU/物理 GPU 与长期稳定性未覆盖。4.7.2 进程缓存使用 `Dora/LibGodot-4.7.2/metal` 或 `Dora/LibGodot-4.7.2/egl`，与旧版分离。
 
 
 按 2026-11-04 的决定，保留一个进程内 LibGodot 实例和渲染设备，在项目边界重建 SceneTree。此方案不销毁、重建 LibGodot，也不以 Worker 进程承载工程切换。
@@ -59,7 +61,9 @@ player:closeAsync(function(ok, message) print(ok, message) end)
 
 `switchAsync` / `unloadAsync` 返回请求ID，关闭后返回 `nil, reason`；选项在入队时复制。切换回调为 `(ok, game, message)`，单独卸载时game为nil。启动失败/超时也先等待原生卸载，再回调和处理下一个请求；卸载失败会使控制器faulted，后续请求逐个失败。用户回调抛错会记录错误，不阻塞队列。`closeAsync` 回调为 `(ok, message)`，重复关闭均得到结果。调用者应在销毁游戏父节点之前关闭控制器；它的调度节点位于Director.ui，不能仅丢弃Lua引用作为资源释放方式。
 
-常驻Renderer的shader cache使用宿主缓存目录 `Dora/LibGodot-4.6/metal` 或 `Dora/LibGodot-4.6/egl` 或 `Dora/LibGodot-4.6/wgl`，不跟随 `user://` 在切换时改变根路径，也不写回作者工程。缓存仍然启用，按上游shader哈希管理。
+常驻Renderer的shader cache使用宿主缓存目录 `Dora/LibGodot-4.8/metal` 或 `Dora/LibGodot-4.8/egl` 或 `Dora/LibGodot-4.8/wgl`，不跟随 `user://` 在切换时改变根路径，也不写回作者工程。缓存仍然启用，按上游shader哈希管理。
+
+Metal 的可写着色器缓存按实际 MSL 目标版本区分文件名。同一设备上的服务测试程序和 Dora 宿主可能分别使用 MSL 4.1 和 4.0。工程随包携带的着色器缓存仍使用上游文件名。
 
 ## 复现与验收
 
@@ -67,7 +71,7 @@ player:closeAsync(function(ok, message) print(ok, message) end)
 
 ```sh
 python3 "$DORA_TEST_REPO/Test/Godot/run_project_switch.py" \
-  --godot /path/to/Godot-4.6 \
+  --godot /path/to/Godot-4.8 \
   --app /path/to/ordinary/Dora.app \
   --runtime-package /path/to/sealed/macos-runtime \
   --output /path/to/fresh-output
@@ -77,12 +81,12 @@ python3 "$DORA_TEST_REPO/Test/Godot/run_project_switch.py" \
 
 默认配置夹具报告为 `build/godot-project-default-v1/fixture/verification.json`，包括重复订阅、完成后订阅、失败恢复及单活动实例限制；不设置实验环境变量。控制器8项FIFO/回调重入/失败/超时/关闭契约覆盖不变。默认切换、启动取消与旧库缺少生命周期接口的明确拒绝见同目录 `edges/verification.json`。
 
-真实项目使用官方godot-demo-projects的4.3分支固定提交 `52e30044658448149b04e8f69b475eebbfbd8f6e`（项目声明4.2），由Godot4.6导入未修改副本。Dodge the Creeps（2D）与Squash the Creeps（3D）源码/PCK交替8次，2/3/4缓冲、24张截图、公开输入引起的2D位移、动态画面、有效音频与GPU排空通过；相同项目的卸载后对象/资源计数重复一致，场景节点均0。默认配置复验报告为 `build/godot-project-default-v1/real/verification.json`。这证明本轮有界反复切换，不替代任意复杂工程或长期/GPU显存稳定性验收。
+真实项目使用官方godot-demo-projects的4.3分支固定提交 `52e30044658448149b04e8f69b475eebbfbd8f6e`（项目声明4.2），由匹配的 Godot 4.8 编辑器导入未修改副本。Dodge the Creeps（2D）与Squash the Creeps（3D）源码/PCK交替8次，2/3/4缓冲、24张截图、公开输入引起的2D位移、动态画面、有效音频与GPU排空通过；相同项目的卸载后对象/资源计数重复一致，场景节点均0。默认配置复验报告为 `build/godot-project-default-v1/real/verification.json`。这证明本轮有界反复切换，不替代任意复杂工程或长期/GPU显存稳定性验收。
 
 ```sh
 lua "$DORA_TEST_REPO/Test/Godot/tests/project_switch/controller_contract.lua" Assets/Script/Lib/GodotPlayer.lua
 python3 "$DORA_TEST_REPO/Test/Godot/run_real_project_switch.py" \
-  --godot /path/to/Godot-4.6 --app /path/to/ordinary/Dora.app \
+  --godot /path/to/Godot-4.8 --app /path/to/ordinary/Dora.app \
   --runtime-package /path/to/sealed/macos-runtime \
   --repository /path/to/fixed-official-demo-repository --output /path/to/fresh-output
 ```
@@ -99,7 +103,7 @@ Linux 一次性串行入口（隔离夹具 → 取消/旧库边界 → 官方游
 
 ```sh
 python3 "$DORA_TEST_REPO/Test/Godot/run_linux_project_switch.py" \
-  --godot /path/to/Godot-4.6-linux.arm64 \
+  --godot /path/to/Godot-4.8-linux.arm64 \
   --binary /path/to/ordinary/Dora --asset-source Assets \
   --runtime-package /path/to/sealed/linux-runtime \
   --legacy-runtime-package /path/to/previous/linux-runtime \
@@ -146,7 +150,7 @@ Windows 11 x64 / Intel Iris Xe 上，普通 Debug 宿主配 Godot 4.7.2 运行�
 
 ### Android EGL
 
-匹配的新运行库和宿主默认提供卸载通知及项目切换。Java/JNI服务、Activity、LibGodot、renderer和EGL context均保留；只结束项目级场景与状态，不提供Java插件或文件系统沙箱隔离。嵌入模式从实际工程目录/PCK解析资源，独立Godot APK的资源根目录行为不变。常驻shader cache根位于Android缓存目录下的 `Dora/LibGodot-4.6/egl`。
+匹配的新运行库和宿主默认提供卸载通知及项目切换。Java/JNI服务、Activity、LibGodot、renderer和EGL context均保留；只结束项目级场景与状态，不提供Java插件或文件系统沙箱隔离。嵌入模式从实际工程目录/PCK解析资源，独立Godot APK的资源根目录行为不变。常驻shader cache根位于Android缓存目录下的 `Dora/LibGodot-4.8/egl`。
 
 Dora-Example的 `prepare_project_switch_android.py` 接受已导入的 `--project-a` 源码目录、Android目标的 `--project-b` PCK、`--source-revision` 和新的 `--output` 资源目录。使用 `dora.godot.test=false` 构建普通Release及独立 `tests/android/lifecycle` 控制器后运行：
 

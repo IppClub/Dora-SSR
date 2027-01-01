@@ -28,7 +28,7 @@ local ____GodotCheck = require("Agent.Tool.GodotCheck") -- 3
 local checkGodotFile = ____GodotCheck.checkGodotFile -- 3
 local ____Utils = require("Agent.Utils") -- 5
 local safeJsonDecode = ____Utils.safeJsonDecode -- 5
-____exports.GODOT_RUNTIME_VERSION = "4.7.2" -- 7
+____exports.GODOT_RUNTIME_VERSION = "4.8" -- 7
 local activeProjects = __TS__New(Set) -- 8
 local pendingImports = __TS__New(Map) -- 10
 function ____exports.findGodotProject(workDir, target) -- 13

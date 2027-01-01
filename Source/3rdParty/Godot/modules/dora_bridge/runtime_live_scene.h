@@ -46,7 +46,8 @@ struct Snapshot {
             ScriptInstance *base=node->get_script_instance();
             if(!base || base->get_language()!=GDScriptLanguage::get_singleton())return unavailable("No GDScript instance");
             auto *instance=static_cast<GDScriptInstance *>(base);
-            Ref<GDScript> script=instance->get_script();
+            Ref<GDScript> script(static_cast<GDScript *>(instance->get_script()));
+            if(script.is_null())return unavailable("No GDScript instance");
             const auto *info=script->debug_get_member_indices().getptr(member);
             if(!info)return unavailable("No stored instance member (constants/static/computed fields are excluded)");
             if(info->getter!=StringName())return unavailable("Script getter excluded");

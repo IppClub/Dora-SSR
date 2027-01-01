@@ -12,7 +12,7 @@ function main(...)
     local function setting(name) return assert(C.read(config):match(name .. "%s*:%s*'([^']+)'"), name) end
     local fields = {}; for name, value in ("\n" .. C.read(version)):gmatch("\n([%w_]+)%s*=%s*([^\n]+)") do fields[name] = value:trim():gsub('^"', ''):gsub('"$', '') end
     local library_version = table.concat({fields.major, fields.minor, fields.patch, fields.status}, ".")
-    assert(library_version == "4.7.2.stable", "Unsupported vendor Java version")
+    assert(library_version == "4.8.0.stable", "Unsupported vendor Java version")
     local before, project = snapshot(), path.join(out, "project")
     os.mkdir(project)
     for _, name in ipairs({"settings.gradle", "build.gradle"}) do C.copy(path.join(C.root(), "Projects/xmake/godot/android-java", name), path.join(project, name)) end
@@ -39,7 +39,7 @@ function main(...)
     local names = {}; for _, entry in ipairs(entries) do assert(not entry.name:startswith("jni/"), "Java-only AAR includes native libraries"); names[entry.name] = true end
     assert(names["classes.jar"] and names["AndroidManifest.xml"], "Incomplete AAR")
     C.save(path.join(out, "manifest.json"), {passed = true, builder = "vendor-gradle", source_version = library_version,
-        upstream_commit = "ed1daf0bf001b61586d9930840f2f1394092c079", source_files = before, vendor_sources_unchanged = true,
+        upstream_commit = "6b1d9928daae3867beddb1110a99468b4b09cf34", source_files = before, vendor_sources_unchanged = true,
         source_config_sha256 = C.digest(config), source_version_sha256 = C.digest(version), source_aar = archive_file,
         source_aar_sha256 = C.digest(archive_file), agp = setting("androidGradlePlugin"), kotlin = setting("kotlinVersion"), native_entries = 0,
         scope = "Java/resources built from vendored source only; JNI loading and Android runtime acceptance remain separate"})
