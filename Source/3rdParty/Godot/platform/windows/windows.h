@@ -48,6 +48,7 @@
 
 // windows.h badly defines macros that clash with our own or types/enums.
 #undef ERROR // wingdi.h
+#undef IGNORE // winbase.h
 #undef DELETE // winnt.h
 #undef MessageBox // winuser.h
 #undef CONNECT_DEFERRED // winnetwk.h

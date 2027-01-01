@@ -1201,7 +1201,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "9b265557367236931e3619f020b5382564d3606811b864fd8b20138fe70366b1",
+  "delta_patch_sha256": "a26b63ab1ac836466b0da605434dd275dec119a501f4f2697a085dce3ff1215f",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -2084,6 +2084,13 @@
       "mode": "100644",
       "canonical_sha256": "7aa12453ba471fccd174abfe2cc2861237cb35b679c7a2786431bf7e07336c0e",
       "upstream_canonical_sha256": "2a34d43332bd8276baf101a584860846c12f40ac1f88f6a7b435868a0862b91f"
+    },
+    {
+      "path": "platform/windows/windows.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "23acbff73e9bcdac0de3ac430e7e8d3e794c189787be3536bf142e9d012aabfc",
+      "upstream_canonical_sha256": "e033b43c892143fc39a6fbfb5ecc5912f76da8366c21ecc1f0b4fb574b82747a"
     },
     {
       "path": "scene/main/node.cpp",
