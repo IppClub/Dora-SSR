@@ -12,8 +12,8 @@ xmake test-suite --suite=studio
 xmake test-suite --case=test_shutdown_watchdog -- --engine /absolute/path/Dora
 ```
 
-The default launcher clones/fetches Dora-Example's latest default-branch HEAD,
-then runs an immutable revision checkout. It records both repository revisions
+The default launcher fetches the Dora-Example revision pinned in
+[`repository.lua`](repository.lua), then runs an immutable revision checkout. It records both repository revisions
 and dirty states in `build/test-results/`. Local test development uses
 `--repo=/absolute/path/Dora-Example` or `DORA_TEST_REPO`; it never resets that checkout.
 Set `DORA_TEST_REF` to test a specific remote commit or branch when no local checkout is supplied.
@@ -38,10 +38,9 @@ push/PR trigger paths. Source-only checks run in Engine Tests on branches/PRs;
 Web tag publication retains its own source gate. Artifact checks with different
 outputs/platforms are intentionally separate.
 
-Publish the Dora-Example test migration **before** the corresponding engine CI
-changes. An external test-only change does not generate an engine repository
-push event: use the workflows' manual dispatch to validate it immediately, or
-let the next matching engine push/PR resolve the latest tests.
+Publish the Dora-Example test commit before updating the pin in Dora-SSR.
+An external test-only change does not update the revision used by engine CI.
+Use `DORA_TEST_REF` to try the change locally before updating the pin.
 
 ## Network resource acceptance
 
