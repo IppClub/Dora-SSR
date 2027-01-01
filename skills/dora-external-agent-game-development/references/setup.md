@@ -21,20 +21,9 @@
 
 ## 使用或切换工作区
 
-- 新项目放在 `writablePath` 下的独立子目录，验证读写并将项目绝对路径传给 `-p`。仅指定项目位置时保留全局设置。切换工作区不会迁移旧项目。
-- 用户明确选择新的 Dora 工作区时，先记录原路径，创建并验证目标目录，排除引擎资源目录及其子目录。路径相同则跳过。切换会重载编辑器并清理下载和上传临时文件，确认引擎空闲、没有未保存内容、其他编辑会话或传输任务后再执行。
-- 优先使用当前版本公开的工作区命令。Windows 1.10.4.6 没有专用子命令，已实测可用 `Dora cli run -p "<独立临时目录>" --entry switch.lua --json` 静默调用内部接口。将下例的两条路径替换成核实过的绝对路径，正确转义为 Lua 字符串。临时脚本放在工作区之外。
-
-```lua
-local entry = assert(package.loaded["Script.Dev.Entry"])
-local path = [[目标工作区绝对路径]]
-assert(Dora.Content.writablePath == [[原工作区绝对路径]])
-assert(Dora.Content:isdir(path))
-assert(type(entry.setWorkspace) == "function")
-entry.setWorkspace(path)
-```
-
-等待重载，限时复查 `Dora cli status --json` 的 `result.writablePath`，仅凭启动成功不能判定切换成功。恢复时对调原路径与目标路径。若接口不可用或状态异常，停止切换，保留原项目，说明实际路径和可用的项目级 `-p` 方案。不要直接修改数据库。
+- 只为某个项目构建或运行时，将项目绝对路径传给 `-p`，例如 `Dora cli build -p "<项目绝对路径>" --json`。新项目默认建在当前 `writablePath` 下的独立子目录，也可使用用户指定的位置。核对项目目录的读写权限。
+- 用户明确要更改全局工作目录时，先用 `Dora cli status --json` 记录 `result.writablePath`，确认目标目录可读写。路径相同则跳过。切换会重载编辑器并清理下载和上传临时文件。先保存修改、停止运行中的游戏、关闭其他编辑会话并等待传输完成。
+- 在桌面引擎或内嵌 Web IDE 的设置中，找到 **工作目录**，点击 **改变目录** 并选择目标文件夹。切换工作目录不会迁移旧项目。编辑器重载后，再用 `Dora cli status --json` 核对 `result.writablePath`。需要恢复时，通过同一入口选回原目录并复查。
 
 ## 后台处理链接关联
 
