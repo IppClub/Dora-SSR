@@ -37,7 +37,7 @@ function main(...)
 <plist version="1.0"><dict>
 <key>CFBundleIdentifier</key><string>org.ippclub.dorassr.godot.runtime</string>
 <key>CFBundleExecutable</key><string>DoraGodot</string><key>CFBundleName</key><string>DoraGodot</string>
-<key>CFBundlePackageType</key><string>FMWK</string><key>CFBundleShortVersionString</key><string>4.7.2</string>
+<key>CFBundlePackageType</key><string>FMWK</string><key>CFBundleShortVersionString</key><string>4.8.0</string>
 <key>CFBundleVersion</key><string>1</string><key>MinimumOSVersion</key><string>14.0</string>
 <key>CFBundleSupportedPlatforms</key><array><string>]] .. (device == "simulator" and "iPhoneSimulator" or "iPhoneOS") .. [[</string></array>
 </dict></plist>

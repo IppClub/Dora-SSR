@@ -291,14 +291,38 @@ Error CryptoCore::decrypt_cfb(const uint8_t *p_src, uint8_t *r_dst, size_t p_len
 	return OK;
 }
 
+#ifdef DORA_SHARED_APK_PSA
+// APK export can run before initialization, during a game or after shutdown.
+// Both users must share the same PSA state for the lifetime of the library.
+int godot_initialize_shared_psa() {
+	struct SharedPSA {
+		int status;
+		SharedPSA() {
+			godot_mbedtls_platform_init();
+			status = psa_crypto_init();
+		}
+		~SharedPSA() {
+			mbedtls_psa_crypto_free();
+			godot_mbedtls_platform_free();
+		}
+	};
+	static SharedPSA shared;
+	return shared.status;
+}
+#endif
+
 bool CryptoCore::initialized = false;
 void CryptoCore::initialize() {
 	ERR_FAIL_COND(initialized);
+#ifdef DORA_SHARED_APK_PSA
+	int status = godot_initialize_shared_psa();
+#else
 #ifdef GODOT_MBEDTLS_PLATFORM
 	godot_mbedtls_platform_init();
 #endif
 
 	int status = psa_crypto_init();
+#endif
 	ERR_FAIL_COND_MSG(status != PSA_SUCCESS, "Failed to initialize psa crypto. Cryptographic functions will not work.");
 	initialized = true;
 }
@@ -307,8 +331,10 @@ void CryptoCore::finalize() {
 		return;
 	}
 	initialized = false;
+#ifndef DORA_SHARED_APK_PSA
 	mbedtls_psa_crypto_free(); // Not part of PSA for reasons.
 #ifdef GODOT_MBEDTLS_PLATFORM
 	godot_mbedtls_platform_free();
+#endif
 #endif
 }

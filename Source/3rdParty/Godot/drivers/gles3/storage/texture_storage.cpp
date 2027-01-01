@@ -34,6 +34,7 @@
 
 #include "core/config/engine.h"
 #include "core/variant/typed_array.h"
+#include "modules/modules_enabled.gen.h"
 #include "drivers/gles3/effects/copy_effects.h"
 #include "drivers/gles3/rasterizer_gles3.h"
 #include "drivers/gles3/rasterizer_util_gles3.h"
@@ -1549,6 +1550,28 @@ void TextureStorage::texture_3d_placeholder_initialize(RID p_texture) {
 	texture_3d_initialize(p_texture, Image::FORMAT_RGBA8, 4, 4, 4, false, texture_3d_placeholder);
 }
 
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+static GLuint get_render_target_color_attachment(const RenderTarget *p_render_target, GLuint p_fallback) {
+	if (!p_render_target || !p_render_target->fbo) {
+		return p_fallback;
+	}
+
+	// Dora can replace the render target's color attachment with a shared
+	// texture while retaining the original texture for restoration.
+	GLint previous_read = 0;
+	glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &previous_read);
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, p_render_target->fbo);
+	GLint kind = 0;
+	GLint name = 0;
+	glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &kind);
+	if (kind == GL_TEXTURE) {
+		glGetFramebufferAttachmentParameteriv(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+	}
+	glBindFramebuffer(GL_READ_FRAMEBUFFER, GLuint(previous_read));
+	return name ? GLuint(name) : p_fallback;
+}
+#endif
+
 Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 	Texture *texture = texture_owner.get_or_null(p_texture);
 	ERR_FAIL_NULL_V(texture, Ref<Image>());
@@ -1559,6 +1582,12 @@ Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 	}
 #endif
 
+	GLuint readback_texture = texture->tex_id;
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	if (texture->is_render_target) {
+		readback_texture = get_render_target_color_attachment(texture->render_target, readback_texture);
+	}
+#endif
 	Ref<Image> image;
 #ifdef GL_API_ENABLED
 	if (RasterizerUtilGLES3::is_gles_over_gl()) {
@@ -1573,7 +1602,7 @@ Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 
 		glActiveTexture(GL_TEXTURE0);
 
-		glBindTexture(texture->target, texture->tex_id);
+		glBindTexture(texture->target, readback_texture);
 
 		glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
 
@@ -1635,7 +1664,7 @@ Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 		glDepthFunc(GL_GEQUAL);
 		glColorMask(1, 1, 1, 1);
 		glActiveTexture(GL_TEXTURE0);
-		glBindTexture(GL_TEXTURE_2D, texture->tex_id);
+		glBindTexture(GL_TEXTURE_2D, readback_texture);
 
 		glViewport(0, 0, texture->alloc_width, texture->alloc_height);
 		glClearColor(0.0, 0.0, 0.0, 0.0);
@@ -3966,13 +3995,17 @@ void TextureStorage::render_target_set_use_hdr(RID p_render_target, bool p_use_h
 	RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
 	ERR_FAIL_NULL(rt);
 	ERR_FAIL_COND(rt->direct_to_screen);
-	if (p_use_hdr_2d == rt->hdr) {
+	const bool use_hdr_2d = p_use_hdr_2d && Config::get_singleton()->half_float_color_buffer_supported;
+	if (p_use_hdr_2d && !use_hdr_2d) {
+		WARN_PRINT_ONCE("HDR 2D requires a renderable RGBA16F color buffer. Using SDR output.");
+	}
+	if (use_hdr_2d == rt->hdr) {
 		return;
 	}
 
 	if (rt->overridden.color.is_null()) {
 		_clear_render_target(rt);
-		rt->hdr = p_use_hdr_2d;
+		rt->hdr = use_hdr_2d;
 		_update_render_target_color(rt);
 	}
 }
@@ -4068,6 +4101,16 @@ GLuint TextureStorage::render_target_get_color(RID p_render_target) const {
 	} else {
 		return rt->color;
 	}
+}
+
+GLuint TextureStorage::render_target_get_color_attachment(RID p_render_target) const {
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	const RenderTarget *rt = render_target_owner.get_or_null(p_render_target);
+	ERR_FAIL_NULL_V(rt, 0);
+	return get_render_target_color_attachment(rt, render_target_get_color(p_render_target));
+#else
+	return render_target_get_color(p_render_target);
+#endif
 }
 
 GLuint TextureStorage::render_target_get_depth(RID p_render_target) const {
@@ -4416,7 +4459,11 @@ void TextureStorage::render_target_copy_to_back_buffer(RID p_render_target, cons
 	// Single texture copy for backbuffer.
 	glBindFramebuffer(GL_FRAMEBUFFER, rt->backbuffer_fbo);
 	glActiveTexture(GL_TEXTURE0);
-	glBindTexture(GL_TEXTURE_2D, rt->color);
+	GLuint source_color = rt->color;
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	source_color = get_render_target_color_attachment(rt, source_color);
+#endif
+	glBindTexture(GL_TEXTURE_2D, source_color);
 	Rect2 normalized_region = region;
 	normalized_region.position = normalized_region.position / Size2(rt->size);
 	normalized_region.size = normalized_region.size / Size2(rt->size);

@@ -1,6 +1,6 @@
 # Godot vendor 与 xmake 维护指南
 
-更新：2026-11-04。当前完成状态以 [TRACKING.md](TRACKING.md) 为准，实际测试命令见 [README.md](README.md)，1.0支持范围和候选包缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。本页规定源码更新、构建、默认组件包和排障流程，不代替运行验收报告。
+更新：2027-01-01。当前完成状态以 [TRACKING.md](TRACKING.md) 为准，实际测试命令见 [README.md](README.md)，1.0支持范围和候选包缺口见 [RELEASE_1_0.md](RELEASE_1_0.md)。本页规定源码更新、构建、默认组件包和排障流程，不代替运行验收报告。
 
 ## 源码与构建入口
 
@@ -10,11 +10,13 @@ Godot 运行时源码位于 `Source/3rdParty/Godot`，不是 submodule。固定�
 
 `prepare.lua`、`prepare_android.lua`、`prepare_ios.lua`、`prepare_web.lua` 目前是只读检查入口，不再下载或给源码打补丁。`vendor_source.lua` 检查固定来源、关键修改标记及双端协议头一致性；它不是完整源码完整性校验。需要证明构建不改源码时，应分别保存构建前后所有源码文件的清单和哈希。
 
-完整来源与当前Dora差异另由 [源码审计工具](https://github.com/IppClub/Dora-Example/blob/master/Test/Godot/audit_vendor_provenance.py) 和 [登记清单](vendor/SOURCE_DELTA.json) 校验；[复查及更新流程](vendor/README.md)说明固定归档、上游 Git 树、精简清单、Git换行政策和零fuzz补丁重建。它是独立维护审计，不给普通构建新增下载或历史依赖。当前 82 个修改文件、60 个新增文件和 1,136 个裁剪资源均显式登记；后续源码修改需同步该清单并重验，不能仅靠标记检查。该范围包含登记及未忽略源码，忽略的SCons缓存和构建产物另行处理。
+完整来源与当前Dora差异另由 [源码审计工具](https://github.com/IppClub/Dora-Example/blob/master/Test/Godot/audit_vendor_provenance.py) 和 [登记清单](vendor/SOURCE_DELTA.json) 校验；[复查及更新流程](vendor/README.md)说明固定归档、上游 Git 树、精简清单、Git换行政策和零fuzz补丁重建。它是独立维护审计，不给普通构建新增下载或历史依赖。4.8 的 1,166 个裁剪资源和所有新增、修改文件均显式登记；后续源码修改需同步该清单并重验，不能仅靠标记检查。该范围包含登记及未忽略源码，忽略的SCons缓存和构建产物另行处理。
 
-从仓库根目录构建。先准备 xmake 3.x 和平台工具链；自有工具通过 `xmake lua` 执行。Android 另需 SDK/NDK 29.0.14206865，Web 使用 Dora 管理的 Emscripten；Emscripten 等三方工具内部的 Python 保持不变。不要用 PATH 中另一个 SDK 的版本代替实际编译器证据。
+在 4.8 升级分支上，回归测试使用配套的 Dora-Example 同名分支。两个仓库并排检出时，可执行 `xmake test-suite --repo=../Dora-Example --suite=godot-contract` 和 `xmake test-suite --repo=../Dora-Example --suite=godot-projects`。默认测试源跟踪 Dora-Example 默认分支。
 
-代码生成器在 Lua 中展开上游静态文本模板，不执行上游 `.py`；Deflate 压缩使用 `gzip` 或 `7z`，ZIP 解包使用 xmake 的平台归档工具。可独立运行 `xmake lua Tools/Godot/generate_xmake_sources.lua --output=/path/to/generated`，也可在全新目录生成 `xmake lua Tools/Godot/generate_api_docs.lua --output=/path/to/docs`。重复生成保留未变化文件的时间戳。外部 Dora-Example 测试可继续使用 Python；测试中的旧 Python API 适配层仅传递 JSON 到 Lua，不实现构建逻辑。
+从仓库根目录构建。先准备 xmake 3.x 和平台工具链；自有工具通过 `xmake lua` 执行。Android 另需 SDK/NDK 29.0.14206865，Web 使用 Dora 管理的 Emscripten 6.0.1。Emscripten 等三方工具内部的 Python 保持不变。不要用 PATH 中另一个 SDK 的版本代替实际编译器证据。
+
+代码生成器在 Lua 中展开上游静态文本模板，不执行上游 `.py`；着色器使用 `gzip` 或 `7z` 生成 Deflate 数据。4.8 的 CA 证书和 GDExtension 接口清单由 Lua 直接写入 Zstandard 原始块，构建机不需要另装 zstd。ZIP 解包使用 xmake 的平台归档工具。可独立运行 `xmake lua Tools/Godot/generate_xmake_sources.lua --output=/path/to/generated`，也可在全新目录生成 `xmake lua Tools/Godot/generate_api_docs.lua --output=/path/to/docs`。重复生成保留未变化文件的时间戳。外部 Dora-Example 测试可继续使用 Python；测试中的旧 Python API 适配层仅传递 JSON 到 Lua，不实现构建逻辑。
 
 | 配置 | 当前入口 | 默认构建器与范围 |
 | --- | --- | --- |

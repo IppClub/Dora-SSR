@@ -1,18 +1,22 @@
 {
   "schema": 3,
-  "upstream_commit": "ed1daf0bf001b61586d9930840f2f1394092c079",
-  "source_archive_sha256": "e954996374cbd1cb5d72e0e3781cc537408e6ce73b010b12c6c2f308a820690a",
-  "attributes_sha256": "166e172013722f83b182a509a6311cfa9e72ad07a493f34fbb93fda807e0b227",
+  "upstream_commit": "6b1d9928daae3867beddb1110a99468b4b09cf34",
+  "source_archive_sha256": "74132e9628bb6ca0875109f10db5ac919b7e458b35d532f09e26a3194146021d",
+  "attributes_sha256": "4c79f4aafeeef24beb53b1b6e0a20c72edd23191c3d104571180cc8c78e3237e",
   "omitted_upstream_files": [
     "doc/translations/ca.po",
+    "doc/translations/de.po",
     "doc/translations/es.po",
     "doc/translations/fr.po",
     "doc/translations/ga.po",
     "doc/translations/it.po",
+    "doc/translations/km.po",
     "doc/translations/ko.po",
     "doc/translations/lo.po",
+    "doc/translations/mk.po",
     "doc/translations/pt_BR.po",
     "doc/translations/ru.po",
+    "doc/translations/sv.po",
     "doc/translations/ta.po",
     "doc/translations/uk.po",
     "doc/translations/zh_Hans.po",
@@ -62,6 +66,7 @@
     "editor/icons/AudioBusLayout.svg",
     "editor/icons/AudioBusMute.svg",
     "editor/icons/AudioBusSolo.svg",
+    "editor/icons/AudioEffect.svg",
     "editor/icons/AudioListener2D.svg",
     "editor/icons/AudioListener3D.svg",
     "editor/icons/AudioMute.svg",
@@ -104,6 +109,7 @@
     "editor/icons/BoneMapperHandle.svg",
     "editor/icons/BoneMapperHandleCircle.svg",
     "editor/icons/BoneMapperHandleSelected.svg",
+    "editor/icons/BoneSpaceAdjuster3D.svg",
     "editor/icons/BoneTwistDisperser3D.svg",
     "editor/icons/BoxContainer.svg",
     "editor/icons/BoxMesh.svg",
@@ -146,6 +152,7 @@
     "editor/icons/ClassList.svg",
     "editor/icons/Clear.svg",
     "editor/icons/Close.svg",
+    "editor/icons/CloseScene.svg",
     "editor/icons/CodeEdit.svg",
     "editor/icons/CodeFoldDownArrow.svg",
     "editor/icons/CodeFoldedRightArrow.svg",
@@ -239,6 +246,7 @@
     "editor/icons/DirectionalLight2D.svg",
     "editor/icons/DirectionalLight3D.svg",
     "editor/icons/DistractionFree.svg",
+    "editor/icons/Download.svg",
     "editor/icons/DragHandle.svg",
     "editor/icons/DrawableTexture2D.svg",
     "editor/icons/Duplicate.svg",
@@ -271,6 +279,9 @@
     "editor/icons/EditorResourcePicker.svg",
     "editor/icons/EditorScriptPicker.svg",
     "editor/icons/EditorSpinSlider.svg",
+    "editor/icons/EmbedDisabled.svg",
+    "editor/icons/EmbedFloating.svg",
+    "editor/icons/EmbedFused.svg",
     "editor/icons/Enum.svg",
     "editor/icons/Environment.svg",
     "editor/icons/Eraser.svg",
@@ -476,6 +487,8 @@
     "editor/icons/InterpCubicAngle.svg",
     "editor/icons/InterpLinear.svg",
     "editor/icons/InterpLinearAngle.svg",
+    "editor/icons/InterpMakima.svg",
+    "editor/icons/InterpMakimaAngle.svg",
     "editor/icons/InterpRaw.svg",
     "editor/icons/InterpWrapClamp.svg",
     "editor/icons/InterpWrapLoop.svg",
@@ -515,12 +528,15 @@
     "editor/icons/KeyboardError.svg",
     "editor/icons/KeyboardLabel.svg",
     "editor/icons/KeyboardPhysical.svg",
+    "editor/icons/KeyboardTab.svg",
     "editor/icons/Keyword.svg",
     "editor/icons/KinematicCollision2D.svg",
     "editor/icons/KinematicCollision3D.svg",
     "editor/icons/Label.svg",
     "editor/icons/Label3D.svg",
     "editor/icons/LabelSettings.svg",
+    "editor/icons/Light2D.svg",
+    "editor/icons/Light3D.svg",
     "editor/icons/LightOccluder2D.svg",
     "editor/icons/LightmapGI.svg",
     "editor/icons/LightmapGIData.svg",
@@ -549,6 +565,7 @@
     "editor/icons/Marker3D.svg",
     "editor/icons/MarkerSelected.svg",
     "editor/icons/MatchCase.svg",
+    "editor/icons/MatchWord.svg",
     "editor/icons/MaterialPreviewCube.svg",
     "editor/icons/MaterialPreviewLight1.svg",
     "editor/icons/MaterialPreviewLight2.svg",
@@ -581,6 +598,15 @@
     "editor/icons/ModifierBoneTarget3D.svg",
     "editor/icons/Modifiers.svg",
     "editor/icons/Mouse.svg",
+    "editor/icons/MouseButtonLeft.svg",
+    "editor/icons/MouseButtonMiddle.svg",
+    "editor/icons/MouseButtonRight.svg",
+    "editor/icons/MouseButtonWheelDown.svg",
+    "editor/icons/MouseButtonWheelLeft.svg",
+    "editor/icons/MouseButtonWheelRight.svg",
+    "editor/icons/MouseButtonWheelUp.svg",
+    "editor/icons/MouseButtonXButton1.svg",
+    "editor/icons/MouseButtonXButton2.svg",
     "editor/icons/MoveDown.svg",
     "editor/icons/MoveLeft.svg",
     "editor/icons/MovePoint.svg",
@@ -616,7 +642,6 @@
     "editor/icons/NodeWarnings2.svg",
     "editor/icons/NodeWarnings3.svg",
     "editor/icons/NodeWarnings4Plus.svg",
-    "editor/icons/NonFavorite.svg",
     "editor/icons/Notification.svg",
     "editor/icons/NotificationDisabled.svg",
     "editor/icons/ORMMaterial3D.svg",
@@ -755,6 +780,8 @@
     "editor/icons/Redo.svg",
     "editor/icons/ReferenceRect.svg",
     "editor/icons/ReflectionProbe.svg",
+    "editor/icons/RegEx.svg",
+    "editor/icons/RegExMatch.svg",
     "editor/icons/RegionEdit.svg",
     "editor/icons/Reload.svg",
     "editor/icons/ReloadSmall.svg",
@@ -802,6 +829,7 @@
     "editor/icons/ShapeCast3D.svg",
     "editor/icons/Shortcut.svg",
     "editor/icons/ShowInFileSystem.svg",
+    "editor/icons/SidebarLeft.svg",
     "editor/icons/Signal.svg",
     "editor/icons/Signals.svg",
     "editor/icons/SignalsAndGroups.svg",
@@ -887,14 +915,6 @@
     "editor/icons/ThemeSelectFull.svg",
     "editor/icons/ThumbnailWait.svg",
     "editor/icons/ThumbsUp.svg",
-    "editor/icons/TileChecked.svg",
-    "editor/icons/TileMap.svg",
-    "editor/icons/TileMapDock.svg",
-    "editor/icons/TileMapHighlightSelected.svg",
-    "editor/icons/TileMapLayer.svg",
-    "editor/icons/TileSelection.svg",
-    "editor/icons/TileSet.svg",
-    "editor/icons/TileUnchecked.svg",
     "editor/icons/Time.svg",
     "editor/icons/TimelineHandle.svg",
     "editor/icons/TimelineIndicator.svg",
@@ -918,6 +938,7 @@
     "editor/icons/TrackContinuous.svg",
     "editor/icons/TrackDiscrete.svg",
     "editor/icons/Trackball.svg",
+    "editor/icons/Trail3D.svg",
     "editor/icons/Transform2D.svg",
     "editor/icons/Transform3D.svg",
     "editor/icons/TransitionEnd.svg",
@@ -980,6 +1001,7 @@
     "editor/icons/VisualInstance3D.svg",
     "editor/icons/VisualShader.svg",
     "editor/icons/VisualShaderGraphTextureUniform.svg",
+    "editor/icons/VisualShaderGroup.svg",
     "editor/icons/VisualShaderNodeBooleanUniform.svg",
     "editor/icons/VisualShaderNodeColorConstant.svg",
     "editor/icons/VisualShaderNodeColorOp.svg",
@@ -1063,8 +1085,11 @@
     "editor/translations/editor/it.po",
     "editor/translations/editor/ja.po",
     "editor/translations/editor/ka.po",
+    "editor/translations/editor/km.po",
     "editor/translations/editor/ko.po",
     "editor/translations/editor/lo.po",
+    "editor/translations/editor/mk.po",
+    "editor/translations/editor/nb.po",
     "editor/translations/editor/nl.po",
     "editor/translations/editor/pl.po",
     "editor/translations/editor/pt.po",
@@ -1079,6 +1104,7 @@
     "editor/translations/editor/tr.po",
     "editor/translations/editor/uk.po",
     "editor/translations/editor/vi.po",
+    "editor/translations/editor/yue_Hant.po",
     "editor/translations/editor/zh_Hans.po",
     "editor/translations/editor/zh_Hant.po",
     "editor/translations/extractable/ar.po",
@@ -1122,13 +1148,17 @@
     "editor/translations/properties/fa.po",
     "editor/translations/properties/fr.po",
     "editor/translations/properties/ga.po",
+    "editor/translations/properties/he.po",
     "editor/translations/properties/hi.po",
     "editor/translations/properties/id.po",
     "editor/translations/properties/it.po",
     "editor/translations/properties/ja.po",
     "editor/translations/properties/ka.po",
+    "editor/translations/properties/km.po",
     "editor/translations/properties/ko.po",
     "editor/translations/properties/lo.po",
+    "editor/translations/properties/mk.po",
+    "editor/translations/properties/nl.po",
     "editor/translations/properties/pl.po",
     "editor/translations/properties/pt.po",
     "editor/translations/properties/pt_BR.po",
@@ -1142,8 +1172,8 @@
     "editor/translations/properties/zh_Hant.po"
   ],
   "policy": "Canonical Git text/EOL content using attributes from the fixed initial import; no other content normalization",
-  "upstream_files": 13989,
-  "registered_current_files": 12919,
+  "upstream_files": 14470,
+  "registered_current_files": 13370,
   "archive_crlf_to_git_lf_files": [
     "misc/msvs/nmake.substitution.props",
     "misc/msvs/props.template",
@@ -1171,42 +1201,49 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "998757a06f4e3beaf005e3ea9d772b49d94907964e131ece71c5437a0cbba702",
+  "delta_patch_sha256": "9b265557367236931e3619f020b5382564d3606811b864fd8b20138fe70366b1",
   "files": [
     {
       "path": "UPSTREAM.json",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "9952c5200bd778633b8090f06a16a6eeee486b4d5b4af2638a1fdd5ba7e660e2",
+      "canonical_sha256": "ecc63da31675087ddbc59e7c6006d9d23fd88972f3a6719b1b142c409d811878",
       "upstream_canonical_sha256": null
     },
     {
       "path": "UPSTREAM.md",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "ca094708078536d25090ec20ac301ea7c6c045a47e43bf455c57d60388b05a6e",
+      "canonical_sha256": "823ba82acc1e5b1368b6c96aba49b3514fa7f5afa4b49ccf54a6464917f3ddce",
       "upstream_canonical_sha256": null
     },
     {
       "path": "core/config/project_settings.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "97490b257d58cdc13aa3138dd4769f2e58a7ee94cba9f0f40b11e18f1087df34",
-      "upstream_canonical_sha256": "7de9335773ee4498d7559300d06f14717e715909db92b62b52dd44887e19cc94"
+      "canonical_sha256": "2f28de1d3df7847061f8e7bc9836ee9dbf468c84eb9e18adf28feb2ee63d6dfc",
+      "upstream_canonical_sha256": "317e1313f6903f83589f8dd87b883857b01efb5ddc02cc97fa04f013c649b2db"
     },
     {
       "path": "core/config/project_settings.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "366de4910a0d2809d1d41f97fbf95406e0d171fb5584e837c57f129a528e6d5c",
-      "upstream_canonical_sha256": "131c0ff54b5c7c5358d137412f1e3d70da90e392d22930c0022b202b00cd92a0"
+      "canonical_sha256": "21b69f9d35e45fda65c0136479b7e3aa1df4ef849b3b3b8ccfe74a05b2b1091c",
+      "upstream_canonical_sha256": "1e4e7d6e24b559f6c27e6f6b02f21de68967bea0c226d25f4f6680a660a2d994"
+    },
+    {
+      "path": "core/crypto/crypto_core.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "22bc5a7825885b1c266067909211e224e8c5053eab77f4168b7c0169a618b836",
+      "upstream_canonical_sha256": "f1fbbcdaa1b90b3d5f68b7d3bce766e9eff723b765bca5bc39d0375722092dad"
     },
     {
       "path": "core/extension/godot_instance.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "08087086dd13f038f85bbb258bd4aad9c2c36a63ae8002e2a829039efafbf0da",
-      "upstream_canonical_sha256": "a9aa506584e788c88ca66a9de87b2be745ef06185bed9f485a27507f0ff3ad77"
+      "canonical_sha256": "860bd318589538feae36d910ea3b2b69ba6ba17846af16c66ea33072f49a1b61",
+      "upstream_canonical_sha256": "244707987edf148b60e77178418149d49162f473ad52e52646bd22e6acce54d4"
     },
     {
       "path": "core/extension/godot_instance.h",
@@ -1219,36 +1256,36 @@
       "path": "core/input/input.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3d0f8ceef3bbc4e9ad47d7cf65b8d8c8267c4351e88bc632184e22f698579c6d",
-      "upstream_canonical_sha256": "932d50b4682057f2c56fa060b160cf39d7b17306d2a76cf85aba3fa801b7f28f"
+      "canonical_sha256": "f0b65463a2bc5cf983f48004385db89c73267bceed56575dcdd111054287cfc5",
+      "upstream_canonical_sha256": "a06674c89a697bb8d5bf45783a407e1670ca087c5912845a8de007a2c4e4c5b6"
     },
     {
       "path": "core/input/input.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "7d08e4f80f653209ed97c77cfff6ed437281458a54bfed20a85e4cf16f26c2a6",
-      "upstream_canonical_sha256": "79750710ba31849a5b2ebd3e0fc9caa752787ecf734f1cebcf3d0b9d5d63b3ec"
+      "canonical_sha256": "15a56edb2b55a04d6722f624346ad457dc4e225879af6756125f0d00543b57c2",
+      "upstream_canonical_sha256": "1e148ba5928586e1c34a7d0d5aef638d4161f50ea340f68a3a4aca5fc5ca2094"
     },
     {
       "path": "core/os/os.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "bd9deffd00b4a6d8fae17b23e1b95c66c3935cbe0340be384c57411891a7e2db",
-      "upstream_canonical_sha256": "9c5dab86487ea5dfa7391336510aec451717891f312cfec89aeb0a8b75a898f1"
+      "canonical_sha256": "494ce9082935cf6ddd2bcfd4cf59e9303292f01acfea1240da86d7e4e1476ac5",
+      "upstream_canonical_sha256": "1a72bd73b22ee849a9d696c48a8d69a3b8f7ca0e3642f381ad6c0495ac268a85"
     },
     {
       "path": "core/variant/variant_parser.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "55e4abf3ef98267a240a05cafe9b295087ef76c3bdbc9b1a46ff807395aaf887",
-      "upstream_canonical_sha256": "d02e42f63fd082a01d02bddef8b3a9b4ecce8291f604be5a101623c2a9422a11"
+      "canonical_sha256": "1b75fbd6878d7a8b1d34c40a8f11358abd2a6f494ec05c0854ea7fe1da39cc01",
+      "upstream_canonical_sha256": "34ed300c83050c37f2eebf638cfbd34b634bc37a0e34ae6f6b2e6553cef390d6"
     },
     {
       "path": "core/variant/variant_parser.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3ab5dbd71e4aa87586e30055be66591ae90257067fd3f00868f59789e793e35e",
-      "upstream_canonical_sha256": "748c53a362003bc1ec7b3b282322a19c86496645daeccd29f735919c5185cd46"
+      "canonical_sha256": "e8cbdb6e7ec50638609b312ea04e4dea269235ce6e32eeef214900a569ff6a39",
+      "upstream_canonical_sha256": "8d6ac3da953d94a93a723c5ffd4b3daf07550e87eaddf3acfce19e6d3191a9b7"
     },
     {
       "path": "dora_android.map",
@@ -1282,8 +1319,8 @@
       "path": "drivers/apple_embedded/os_apple_embedded.mm",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "80a816269b6232e919ec06addfd736654b633262f024c1c556cb1ababc078b3c",
-      "upstream_canonical_sha256": "e89fa0a4f09eea31dddadf7a308e60b1cde4901badecd5a93a533361d1969db8"
+      "canonical_sha256": "f83cec0e0afe0a7b5731afb98a828ff6275310ebd1b505ad1fea5150282f69d4",
+      "upstream_canonical_sha256": "ca030912b91de439dc09467936beba35a42bd64d13b0b7dcf66f1fe091d5067f"
     },
     {
       "path": "drivers/d3d12/rendering_context_driver_d3d12.cpp",
@@ -1303,92 +1340,92 @@
       "path": "drivers/d3d12/rendering_device_driver_d3d12.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "8573fe0c1fd0c03c1c3d96dfdce7a4d50972fe3157537184b14dd8f98f4e1ad0",
-      "upstream_canonical_sha256": "e78da0dfa04fe9ac3c4a12d199388a9a230eb57f9f3980b9610039fe761c1f0b"
+      "canonical_sha256": "8432f40c60eb47e63ad87a7493beb65edb069257360ac3ecc989159388608904",
+      "upstream_canonical_sha256": "47814b65758abb697cac646ae30b7e0510139cad427083a25eb6a18931e5c0a6"
     },
     {
       "path": "drivers/gles3/rasterizer_canvas_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3377bbde1fe600569961d9a6636cfcb6d8dab506b99efbe6d3eb6755afd59d66",
-      "upstream_canonical_sha256": "9088855c87cfc4ad5d7bf4c019f80f573efa7dd1110556d246c5972001a698a5"
+      "canonical_sha256": "3daf5ec376d8d87b6d63dbe8f24a96e13fbff1f8da2d17882bfcd625febfe902",
+      "upstream_canonical_sha256": "ef1101d46ed11685b974ff9788fee18d49d2f5f7195e5fc8d6a3fde3e3993336"
     },
     {
       "path": "drivers/gles3/rasterizer_canvas_gles3.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "707e14159950e0f35cf06174005ebf5ee24f999bc90d8321c952a509d46af2dd",
-      "upstream_canonical_sha256": "9c7a76d351ed109f1f3f0f3da61ed23bfd7c912227e7ec71da450b1018ed66aa"
+      "canonical_sha256": "004c1b4f6426e026016fa28f9b742b19f4ad88f518d3292c7094af649fc1fe43",
+      "upstream_canonical_sha256": "c2c2709b133b9e8d2ac17f9535e7df4fd48083afbe16807fa08b2136832aa6fb"
     },
     {
       "path": "drivers/gles3/rasterizer_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "d3efd61db6ff5443c4f12dc17b0c92b32322371a86f9fee60f6c66e8624ccc00",
-      "upstream_canonical_sha256": "7906073ee78a23816dfa0a0a21ec5879980f10f4eb5119ffa39051aba957311e"
+      "canonical_sha256": "d5279823114c84c5d2f6c75d7878015c9392568acdfb7349cdadf8f357615462",
+      "upstream_canonical_sha256": "5db61a112b6c26ae0defe5bf4a6d78ac72c06c71a3ea08be518434a5552fa1d1"
     },
     {
       "path": "drivers/gles3/rasterizer_scene_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "df061fb369ee0e2ed1f7564f68bb337c695aef661654fcc6ae47ab8cc79c5a86",
-      "upstream_canonical_sha256": "6d0719c9cd2caf685a9825028183bdf058081d7bc92d4b27ed2587f39b081221"
+      "canonical_sha256": "8cac3d0418abdcccd2b1df67a08f61d84ba79617718d77cbc400d21c6e92ee2d",
+      "upstream_canonical_sha256": "ed8140344996e2a4ec30d171871a3fd7ce803b9d8e918b53d3ebc6a3685c600b"
     },
     {
       "path": "drivers/gles3/shader_gles3.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "deff00cfa47946988072d5b4deefd0c880998c8e06434eeb3e9e7a0c71047cf9",
-      "upstream_canonical_sha256": "17c01277dc3468a1d53081f01a6f7665f5d0f82e7882a8198e1f486ee344d5d8"
+      "canonical_sha256": "3e5b0320e5449dc6b816f354486c1eb80f6cbd31339f9deeb20bd385d55862a7",
+      "upstream_canonical_sha256": "574aa78c752941bdd0fe306fac795f012beac8d8f1644cf27701b092b47a8210"
     },
     {
       "path": "drivers/gles3/shaders/scene.glsl",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "8d495861257249a2fc1e4238ce74e8163332e4f41bfa9547b136855c8f462b7f",
-      "upstream_canonical_sha256": "2c77be0c85b7ab1a85ed8009c77cdb6216f1494d43083592213ad68f9e812977"
+      "canonical_sha256": "5771682f17283b05495b347c815d898c7ab4f30267cfeeb9d1fcc049d49d27a7",
+      "upstream_canonical_sha256": "4f2b45837a494bfb122d8d6cc436eee4c29cbb7a3f0cae5837b74ce49702ac38"
     },
     {
       "path": "drivers/gles3/storage/config.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "7a42581c9506ac206f1a31627acc1b5d3001a0b4acefde77fe35eeee4c0865ab",
-      "upstream_canonical_sha256": "af7cb41da206a5ae0100979994f89328eac68f9343f546ae887be938f324b4bf"
+      "canonical_sha256": "c40802cd3def378dfa2d81e96d6ffbf7d8e99f1e69d21a11c35514160ff8a26a",
+      "upstream_canonical_sha256": "13b26548eb318e96822cdb9f203fc9ed0f7f848a4b55af9bf98157d29bfa94d0"
     },
     {
       "path": "drivers/gles3/storage/config.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "202324248c0a20b1291cccab4eda6266bde2e74acf81a7ddaca06c4bc4e186ed",
-      "upstream_canonical_sha256": "5095e746ca47b9a7ce477d46a962f6023e4424bb634f12a25ddbfe25090536d9"
+      "canonical_sha256": "2264a0ec707e6ba74bc5875bc794a61b8cc2bc01a7a0b2dfff8fa9f31e0492da",
+      "upstream_canonical_sha256": "7b980116684a0315fcd804709451e2d3789750fbe78a01dda79374fdd47055a9"
     },
     {
       "path": "drivers/gles3/storage/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "4c66888b33c72b9349ee5bea7fa49421e7adf31edf06be4b5a5d38bbb09741a6",
-      "upstream_canonical_sha256": "061ffc38fe2a378b61661c90bce54ffe4c5a7724c4c95d3c9acc0b300a67e6ad"
+      "canonical_sha256": "1bace85f997b03f18e4048db5b248121c782dad1417556979fcd78c993bfa857",
+      "upstream_canonical_sha256": "811b83647fed15435beadb99871142d8d4fc39d94ab7a85fd6beda4e35c4c7f4"
     },
     {
       "path": "drivers/gles3/storage/texture_storage.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "7facafd2a172d5a022371f51bf580182b57ff1108850924a9e5e38801fa7c359",
-      "upstream_canonical_sha256": "7e28363633cf294046546c664da823907f9c35945ae96ccdf795f66c0a812db1"
+      "canonical_sha256": "52c2ac4f31c385b8a4e70cc96a3821d867bd9d83407b6725341415ce79cc7343",
+      "upstream_canonical_sha256": "c5f999faa9df4693690add300b779959dc929890dfa7ba26e7409a7e81375a49"
     },
     {
       "path": "drivers/metal/rendering_device_driver_metal.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "269f35f1fbfefb75cd348cfb3c29e7c8b991e4c7faf59fe1bd0b053e3299060a",
-      "upstream_canonical_sha256": "3e1332160b0baacbbcb8499e13441564c71336730441aff9d22a39765c35b393"
+      "canonical_sha256": "4057a4fc0d2be67d31bdeb2020ddbfa159014368e2b7d1b82ff1fad0d4e1a513",
+      "upstream_canonical_sha256": "f259834942c69019c9eb52b611ca1689d042deb9bfac8fadfcad94e657c11818"
     },
     {
       "path": "drivers/png/image_loader_png.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "f8770bf5c823003e47857e74987d842930b5da1c34759b7b7521f070489d2653",
-      "upstream_canonical_sha256": "85556bd59923ff1ee0edd36f4336882d6e2c6e41a2f45b3adddde6569c437a4b"
+      "canonical_sha256": "09d988bee2e8132419f23c011c115f99770a6205ebd1dd1956e015980a8b9241",
+      "upstream_canonical_sha256": "1c198bb77f66b86a422acf7a3a1d7d21425f337d5ad2fa09ea5cd4942af5ce53"
     },
     {
       "path": "drivers/png/image_loader_png.h",
@@ -1398,39 +1435,25 @@
       "upstream_canonical_sha256": "04b4e31781370021065b9ac07bc20965511968a8b14a08d7eae2b31a2c5a4f19"
     },
     {
-      "path": "drivers/png/png_driver_common.cpp",
-      "status": "modified",
-      "mode": "100644",
-      "canonical_sha256": "8e448a59154ff7140e91bc364c33880ce5790331013745843114d29c997c5b4f",
-      "upstream_canonical_sha256": "56d694fa1c46093eefc99ed80fe454ce3a3ad1d2a44a4ab1f55665382cbe2c11"
-    },
-    {
-      "path": "drivers/png/png_driver_common.h",
-      "status": "modified",
-      "mode": "100644",
-      "canonical_sha256": "c4ee23219433fdd1d1e3a2f7166ac452ab7319573c507e3d0629a6c5ef1df960",
-      "upstream_canonical_sha256": "1d6b9eda76ab2511bbeed84a931bd8a9297ed68f56cec0d6caf62e5492291d1b"
-    },
-    {
       "path": "drivers/vulkan/rendering_context_driver_vulkan.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "824bddd303bbbb9df319bff6b9d199361f5e706fc75decd46be04b8c3a223ea9",
-      "upstream_canonical_sha256": "dc2318526f6e2f9826392d98c8839b5eca0e528cd8258b5088f2f03fd9f11cae"
+      "canonical_sha256": "2118710275001dc4e5b0166ba79b9233fbc95279c86db6aad8fdb2b097b02817",
+      "upstream_canonical_sha256": "4d497ab5ad5e9d8ed3961fad535075392d88f50af0499c4e25c46bf788bf396a"
     },
     {
       "path": "drivers/vulkan/rendering_device_driver_vulkan.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "a0a345543038e63f99a15b2dc680055f6a65cc1fd32393bcdf3cd2768f160321",
-      "upstream_canonical_sha256": "7e97f993d3467254c0766b9cf8c7533398dd65c932c1794f2cd85a99f6751d15"
+      "canonical_sha256": "cd9a75e726f202bd5511510f6f82de696d54a67f05b9eac1c40ad283ccb22f27",
+      "upstream_canonical_sha256": "acfa5ce5734086a5bcf960ff75210f491750ae839d94bbaa4f3095bca60a305a"
     },
     {
       "path": "main/main.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "199a4bfe7dfeca68182024c9ba4e0e1e7f6e7cf77b5fd958d5638cd955c43d92",
-      "upstream_canonical_sha256": "1831257f5c8eb0707d278f04b21b1e4b3ba863f8dca5cab36022d4b19e36b8c1"
+      "canonical_sha256": "c2137280447a2ae3df0a2be7d4b8cb9e2cc417a465d1d3134bb1cc27d98d4aa9",
+      "upstream_canonical_sha256": "8ae41f727f4825757293fc992658b2b29bd515df6714b8c7816ea97be9a06857"
     },
     {
       "path": "main/main.h",
@@ -1702,21 +1725,21 @@
       "path": "modules/dora_bridge/register_types.mm",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "c1b88321332e23ed99ccc05964d9c73ccfda265aa3a16834f5966640e5ae2f33",
+      "canonical_sha256": "103b0fb3ea6e30b7a964a2cfaa986997c731033f863744da4f60dcfc21488c72",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_d3d12.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "c99f9ab8f56be7e4d3a7191e1bb7ef4eddf602081c4cbbf8c6606f03fbc53c2b",
+      "canonical_sha256": "66e9ac313d4f38e243432c5bb20bfc3b679971d975a11ced316fca734f678172",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/register_types_gl.cpp",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "1e403c17c47185968c5bfba54dfc5422e9c6753063344157ce324d151128ebf5",
+      "canonical_sha256": "76df696a85dc2b3f6a91f1f2ef353fd3885ca2c72d09cf8630d90ab838e6a748",
       "upstream_canonical_sha256": null
     },
     {
@@ -1730,14 +1753,14 @@
       "path": "modules/dora_bridge/runtime_check.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e5512580fec9556f696d43d9ab6624a62eef1d282fae2e3595b0511bc30eeeaa",
+      "canonical_sha256": "96deaf8d397aa16e4cbb36f23e1e1ec998837fd39f10ddad309f00f6beae0b0c",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/runtime_check_boot.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "881c1777490cce5965f760413ee75a744de387d88fe18cdfbba1aa946a22f227",
+      "canonical_sha256": "41e83427797cbc13137950a6ff30483ccc13f179a7c7f32b31ec85bc44f2eac6",
       "upstream_canonical_sha256": null
     },
     {
@@ -1765,7 +1788,7 @@
       "path": "modules/dora_bridge/runtime_import.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "880a70f3bb8f00cabb6f4f40c93d252dc843be0f443e99cef12ac7d92af861d4",
+      "canonical_sha256": "d10937ae0a2f1263512de5282c5c5db3951b95e6289f429e9ce788b23c15e291",
       "upstream_canonical_sha256": null
     },
     {
@@ -1779,7 +1802,7 @@
       "path": "modules/dora_bridge/runtime_live_scene.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "ee48862cd924e2bc6f3863eb9e60d0b4af717961af7df83d718b75c0c5b57eaf",
+      "canonical_sha256": "e40f83b9a5ae6c98cefac4e51786953af6dd4d2c43b4a395dfd6b3f69cf7d02f",
       "upstream_canonical_sha256": null
     },
     {
@@ -1793,14 +1816,14 @@
       "path": "modules/dora_bridge/runtime_output.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "c058520ec4e24672e8198457a89b4f86ad1a53848ef42782d0a827df5df19613",
+      "canonical_sha256": "e1b8a75f4709049c43323ca7f2f07e2a5f6f524a147a5ba7a2ac34d04938a138",
       "upstream_canonical_sha256": null
     },
     {
       "path": "modules/dora_bridge/runtime_project.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e225fd54b5bbce0956d95d7912ca6d0414251d9f128ded53a1048c154f476845",
+      "canonical_sha256": "e2f7c2a6f6ac336e3e6d3c77f1557b3f0f7af8e36fb7d4f778b074b59c02ba25",
       "upstream_canonical_sha256": null
     },
     {
@@ -1870,22 +1893,22 @@
       "path": "modules/gdscript/gdscript.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "a769319a7a6e39db51ba7bc3f19f1b108afff57f923356688ffc056a7cd9759c",
-      "upstream_canonical_sha256": "ca67cbe6715b371c276837948edb317c7f2987d2f43ae68a0fb547f823115d6f"
+      "canonical_sha256": "4abc54ffc8e2204e652459d7a80f5c3e91ecd105434bdee97b76b42d546bb8e2",
+      "upstream_canonical_sha256": "e680d0229a01af745b9db779fb228808182b456fced8b901fd21e273125b9f72"
     },
     {
       "path": "modules/gdscript/gdscript.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "9d7fa06ad661661d5161d1efe61e9d4c4b466a1eff863c9c5b475b9ff882d63b",
-      "upstream_canonical_sha256": "ed654f6d30f7aa4e26f3b30f5421fb2fbe6254ebfe25c33786133efb0e386afb"
+      "canonical_sha256": "5960803c04224955cbc1277a24678b6d8a949ccf5dc9ed3ac744c68fa3cdb645",
+      "upstream_canonical_sha256": "539628b4900b1d0b4be33178f875cc70be491e7def7a0dff1fa26db760ba5c7b"
     },
     {
       "path": "modules/gdscript/gdscript_cache.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "96573663618e0d33ca02827e633e5e5c7bd09a69578b63ed37e3cc0cfdb60b52",
-      "upstream_canonical_sha256": "4f6353441dceb41a31bb7b4ede147dbfaa080e88c5fc85e911cc390cecf8b292"
+      "canonical_sha256": "98b979dd5346901bfa1a0af09c6c243fb6aeec6d95a41276a17ec1dbbf06816d",
+      "upstream_canonical_sha256": "6ea96d4623bd387ac29f2cc6ff0716a1cf60424b64542747fccec89d0cadcafa"
     },
     {
       "path": "modules/gdscript/gdscript_cache.h",
@@ -1898,36 +1921,29 @@
       "path": "modules/gltf/gltf_document.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "166fd8cf39f5462835dd4564d5c849ffecc1c888df63062caedbb0ef52f80474",
-      "upstream_canonical_sha256": "f4ee7d0d1ed1608ee70e5129bbec3a7f6ff7d68644d0318457bda10ae92d132d"
+      "canonical_sha256": "c8cb89953ddf2ad24b115d0c9273a06567d5b227549b3e92b21e2f849fcfb024",
+      "upstream_canonical_sha256": "5d62c9d98072dc1af6b594cde9907d8b8be3a6871deb46db6ce6f6ab00128a19"
     },
     {
       "path": "modules/gltf/gltf_document.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "57ba85af05c8fe63fff1d6c4513ef9cf93e5bf2515a3e0f80030b7a8b007fd06",
-      "upstream_canonical_sha256": "6876a7ce0b247a355aea7948af26107df87da1b61049bb5f6a610ae3ed6d40fe"
+      "canonical_sha256": "3f2a20345afc92a0c8fb195bddfdec837ff8333962c36fb5295079435e8d63e6",
+      "upstream_canonical_sha256": "26fe68aa6adc53c6fc7c3ca35a5e9f9495f44748450ce1faef7e6336c8c7b7de"
     },
     {
       "path": "modules/mbedtls/crypto_mbedtls.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "fb8ae533efe9f1861c7832347ad10a5035837b0d8977800da71e3954158c99a6",
-      "upstream_canonical_sha256": "d6ba1cef08107ca2f162275eebef078fb7577c758656016e653452da5d237ece"
+      "canonical_sha256": "47f85fe8f8c1fd2ded38910e09e3badd515f8f225c5e21ce99bca6c0f011a742",
+      "upstream_canonical_sha256": "69a28dc58a177785c739a47fd6b56521ac8c831efe3398ef6e61f889bfa5e60f"
     },
     {
       "path": "modules/mbedtls/crypto_mbedtls.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "f7c3d2e6c68bc30ef9ebb49ffa9a7ae2b538b021a2c16bc979fbbf4d40175763",
-      "upstream_canonical_sha256": "1e0ad66b0e6c4390d67c2e83cd6917e3848b1b346207a9870018d53530f1ea37"
-    },
-    {
-      "path": "modules/mbedtls/register_types.cpp",
-      "status": "modified",
-      "mode": "100644",
-      "canonical_sha256": "481c9d86914fb6c243fc7780d1fbb419173c36ecfb509312170db60899af3307",
-      "upstream_canonical_sha256": "8c9734af7f1f5f6d82c9d5e7c5a450b84d217028d6524117ca600008d3b47134"
+      "canonical_sha256": "b9e35b8b8dd60a0034e0cbe631bdb12f35201e41e8d622bb015c3dd1000d89d4",
+      "upstream_canonical_sha256": "fa204b288433b8b46d9c0ba1c581b9936e0f0e8a43ae53fbd82664a1adef5e8e"
     },
     {
       "path": "modules/mp3/resource_importer_mp3.cpp",
@@ -1947,22 +1963,22 @@
       "path": "platform/android/detect.py",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "d8ade773156e30f93eff20886c543d2d486892f02ec8a8de967f9e4532f90cbb",
-      "upstream_canonical_sha256": "4f743c8f2376801cba5c447bef5a4ad30920a25cd7199f63fcbd0696783e6b0b"
+      "canonical_sha256": "7cbc6729230bfa64e68e5938f9d94675ffb7a3c428328baf54ca9289e69a1ec1",
+      "upstream_canonical_sha256": "3e43674562b2b24b5ce792dd764487570a97cca770cb927fb54d824248bb8f3d"
     },
     {
       "path": "platform/android/java_godot_lib_jni.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "f9940781dfa5c338777e6bf2ac7a38869787943744e6a4371c1bfd5909d9576d",
-      "upstream_canonical_sha256": "ace9423f36253d593a1d135e740406dee661020448694c12b79ba889495ef133"
+      "canonical_sha256": "4802a458cb6d23b4574aaa5d92db71f2c4e295be2e9cb0c9ee46cae859d1abdf",
+      "upstream_canonical_sha256": "c200027694cc0b838f673a4ea63db0d060baa33d9c2946950da0eb26cd1e5d9c"
     },
     {
       "path": "platform/android/os_android.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "95bd9d9d749829d06fb97da5553a8c5cb188aec56a6e0bca30a0f3e2ba20d258",
-      "upstream_canonical_sha256": "0ffa68f056c5ec2f91f2a965cbfdc4e876f8628dbdf1125ec63fa86240129b55"
+      "canonical_sha256": "2a66ee2b4835fae8bde0afcb47ddbf3798f2be5982d336b6cc909ad7779b6f37",
+      "upstream_canonical_sha256": "f24d275ab87d5254f06bc6b91cdba2453a887423d3b33427aa88f7cb11a64d01"
     },
     {
       "path": "platform/android/rendering_context_driver_vulkan_android.cpp",
@@ -1975,8 +1991,8 @@
       "path": "platform/ios/detect.py",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "b5ce4967561bd57bf84792239f8f25aa0094884a6a3cf037984163f9fdb0feb2",
-      "upstream_canonical_sha256": "e7fe9867344d77e92ff4b318fc820ad05c0d5c0799032542cb5c59bfb568e478"
+      "canonical_sha256": "16f090b54b5b018a70b686e8c7ba8f69ce35ef168d32efeff8700b2a2e7ff567",
+      "upstream_canonical_sha256": "186892c3c396fb92297a3937c4110c49b528265c545a6ab56a2aca82dce586f5"
     },
     {
       "path": "platform/linuxbsd/libgodot_linuxbsd.cpp",
@@ -1989,15 +2005,15 @@
       "path": "platform/linuxbsd/os_linuxbsd.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "986446ee3d7b3f0095f8aeda45e456e3a07680758c03559a951044412748946f",
-      "upstream_canonical_sha256": "6ac5165fd309b2b890e84e135b87b01477206e36279bee6e7a08e7e4921407bf"
+      "canonical_sha256": "dc8772c80352f20809f67cc4f43956f37b5ef780175eaa66a67c1ab1cf8e82e1",
+      "upstream_canonical_sha256": "83e9e7f3bb61552bc523e7172b0797d7d12e9697305cb0c95a68ac553d56e05b"
     },
     {
       "path": "platform/macos/display_server_macos.mm",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "a1ae3c668c21faee7b3d73b0ab1c7438dbbb30e1f19296678b090f653055ec4a",
-      "upstream_canonical_sha256": "57800301ae2770745c92854f38eee1f0dd859ae08f5c7d711f4d13fd48a9cf27"
+      "canonical_sha256": "cd98a26dfb8f6e3e822d4391c520ec0cf9419dfd305fb10f278163f6d88d39ce",
+      "upstream_canonical_sha256": "7936fe6b31b89d3d8c6eb01f732c7aafe4585822982053814a2d2be946a671ba"
     },
     {
       "path": "platform/macos/libgodot_macos.mm",
@@ -2010,8 +2026,8 @@
       "path": "platform/macos/os_macos.mm",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "9d1a61a3bf91456c1678091c79a735b7d9209d32e39d112220124ae4f9a8a3a1",
-      "upstream_canonical_sha256": "51d517e34bff5417fc250d6bf0e19a4e978fce0ecd94517e0c947fe47bfcf3d8"
+      "canonical_sha256": "80d6a083864e1e713e15358986ad61c2dd792264e0b0b215254aea422062a3b1",
+      "upstream_canonical_sha256": "22a72b1c7ca2bff4609540d2a27ff9efa8fbcafa39899256317c1a23ac31eae4"
     },
     {
       "path": "platform/macos/platform_gl.h",
@@ -2024,43 +2040,36 @@
       "path": "platform/web/SCsub",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "8911d948c5e33156d9c60f9a0998d5333ec536a6901094a6c3a8858e35e13c41",
-      "upstream_canonical_sha256": "d8292a8945f941c061f6484ea2bcce783d7838cde8ecad8ff3ca86ff29b36180"
-    },
-    {
-      "path": "platform/web/audio_driver_web.cpp",
-      "status": "modified",
-      "mode": "100644",
-      "canonical_sha256": "e9d8e6a33428e936527224c68c09da4bd71aad15eae3add04109d57c15c2d3b8",
-      "upstream_canonical_sha256": "489d76a21ee39e1b3eed732adfb5aed6b34e12f06a2ce61e41d0ce62e7462536"
+      "canonical_sha256": "c32e623308fbaccec7d598b6290551de9bfd35e779955e4776229bb7bfc13aeb",
+      "upstream_canonical_sha256": "786414d318b6f37aef0bf76e8575373e9d3c24084d2bf12edea9a9513a8ad00e"
     },
     {
       "path": "platform/web/detect.py",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "699c07ecd4d90bf42c55a708eb1c9c4d1b829340a5eb851392dec81174034fc1",
-      "upstream_canonical_sha256": "9b3ead90fddaab15f2ce647db54421e647553887d023b1842365dbb7863d08e6"
+      "canonical_sha256": "6767f788c4a8f9b4b926995aca45b7edd6490f5bc6c580b7de91b358f5921f9c",
+      "upstream_canonical_sha256": "67dc6527baf6b0c937cbc0ba571a6b1546ddc31e6b197fc145738a8f2387067f"
     },
     {
       "path": "platform/web/js/libs/library_godot_os.js",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "74886b9f186bce759ce5717c9852bc4480e25515d86cb447d62f9f290e55e392",
-      "upstream_canonical_sha256": "211dfb5520e9dd1381e3c379b4d9486420a02d9f3f72c40b912e3b2a5e7daaa9"
+      "canonical_sha256": "f284d6c8b82e18ce126c14effe4e769416f1b26fba08c82fe1eedcb470da91e1",
+      "upstream_canonical_sha256": "644c60f48357734dd9027c39887f3f8f6520e8db7dab7d75d907779a624d3b00"
     },
     {
       "path": "platform/web/os_web.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "732863a7b352de9916e22efdc191f336f2ee89c2a03f79968abe5c474256b092",
-      "upstream_canonical_sha256": "1062be51a6dd115d613701b3d36840542a5b5d0fa3f6b1ecadff6e1557f9ee29"
+      "canonical_sha256": "e9ed509bd51eeb83836d229ab092529dc9b924ef4fd943d58217fb903403ce38",
+      "upstream_canonical_sha256": "ebd962a339d78fc1cbb45bab6ed552c6350b157b882234a8417a4dc71ebc116d"
     },
     {
       "path": "platform/windows/SCsub",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "e816f4fbbc6fc934c23944c5b7d0d21675735d60af2c2f127a93667cfa91cddf",
-      "upstream_canonical_sha256": "c13b8a2e49b880f25ba7e8911c002fccec40686876990202c5fc347d7c116094"
+      "canonical_sha256": "d18ce201c85354257f38c4c60a450faa73666dde68bfeca1c6d964823dc594e5",
+      "upstream_canonical_sha256": "c07dfabcb630b72dee5f9e876f2637edb931598a34b44f079c371dfb48497a92"
     },
     {
       "path": "platform/windows/libgodot_windows.cpp",
@@ -2073,64 +2082,64 @@
       "path": "platform/windows/os_windows.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "f952dd0066513b9e014b281c2afe53966450b1f7e0186e425d3bc91e8a65ac79",
-      "upstream_canonical_sha256": "cc6cdd8db3232ceee474ad3bc55fedb207d55be8e6d350fdbf04101101d11dd7"
+      "canonical_sha256": "7aa12453ba471fccd174abfe2cc2861237cb35b679c7a2786431bf7e07336c0e",
+      "upstream_canonical_sha256": "2a34d43332bd8276baf101a584860846c12f40ac1f88f6a7b435868a0862b91f"
     },
     {
       "path": "scene/main/node.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "1a366d00c619cddbd7edbddc4fb5e076277f19c3f29ee7be1578e63dec308cff",
-      "upstream_canonical_sha256": "0db10a968bd027fec03f6b78ddf793660001f61eacb369cf4cf2cf6dd48f2b80"
+      "canonical_sha256": "a0cbbc835e3ed71fbe0fe4f976a98c3984a6579012ccde071d7dca8ffb164916",
+      "upstream_canonical_sha256": "6f17dea9b517b22a2a68503f0751c0e61f9d07b024c8af17af45d8487e9976cc"
     },
     {
       "path": "scene/main/scene_tree.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "9f0246ee130c96e4cf45a99c8ee4abc023c086b4152aefda391ef4b456daf550",
-      "upstream_canonical_sha256": "eed6dbff323344efff19f2de6763705aff062a76e00fd7cbe42a4ee849b7e5a4"
+      "canonical_sha256": "01880076f3a2e9551b7527d19a64853432e4d2f0d040d9e2da23bdbbf26b433b",
+      "upstream_canonical_sha256": "44ba9e84b53c91450b262de2075735c40a1b75aa0f34a25348e570fa3be94eba"
     },
     {
       "path": "scene/main/viewport.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "d780c60ef569ee8e5e19c29cd5528d1a279aa55bce75fd26d6a96b91ae015192",
-      "upstream_canonical_sha256": "db949779da96c93cbbdd3d97976efe00211fe900ca2e1283d67ce44671c4a652"
+      "canonical_sha256": "1e5f499ece226a3f04f5e727866fd80c4a1bf53fb716a4d1607f7008c911a979",
+      "upstream_canonical_sha256": "2820acfea51a5f6fb1b9bd17fadd268521e57ccd3a9346f475242e6cb3425e69"
     },
     {
       "path": "scene/main/viewport.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "80bc04fd7bbef761cbe3e0e330377506e89eb2ac355c3fa6b928b1a31e404d15",
-      "upstream_canonical_sha256": "c5b5f88521fa0e28eb7ad8bdef31b0217b8e4a1ea095fe670b2e0fc94d91edb7"
+      "canonical_sha256": "85a987a89e1a28abea4cd70800e36eacacec90cd3d113c0d4ab683c3752cf8e3",
+      "upstream_canonical_sha256": "695be77d65b37fc57fd6f56068f8a7a558a985c48d288e13d2eb9157a7ada560"
     },
     {
       "path": "scene/main/window.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "76758d8188f9b856eb55a02a350b6e1d14983d2acc0596b9b5ebb290d4f3a656",
-      "upstream_canonical_sha256": "1e94ba6ccef7fea34b00aab4e40d06730e796471f232d21ced7255d06d45f9fb"
+      "canonical_sha256": "2921c0cd5e59272766b10e7917428510393f9031ec4173c813bd09d10055b846",
+      "upstream_canonical_sha256": "9b76d9261b7597486855de2d3d53f94cb862337d15c8de294797ac2a003f1327"
     },
     {
-      "path": "scene/resources/audio_stream_wav.cpp",
+      "path": "scene/resources/audio/audio_stream_wav.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "bff0fa4ee027ce26818b08fa6b7a4ae952a696d42cd9bc908514e7cea2877773",
-      "upstream_canonical_sha256": "40db1a2f5e34bf5b38cea864154f2538d114a11906e012f290aabaab3b0422c5"
+      "canonical_sha256": "13259c76d988611983ee6247c8451bd5a871c19fe8f09c3ba236172a1c3fd3eb",
+      "upstream_canonical_sha256": "6eb3019e6523ebfc41228bfcc660d419f69ba53a5618248a2619cf098748f638"
     },
     {
       "path": "scene/resources/particle_process_material.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "45376ecf764845e221379f91af17372b5292a7eed713ad3eeb9afe72fdcc77ae",
-      "upstream_canonical_sha256": "89cf6a1fd9da2c4ccb6b0cc7b912c90e05d3ca489ab0aa852b4150c1a9bb56ab"
+      "canonical_sha256": "bb047f17f81fa5ab9ca94ec65cd243ec178814e6be0ecb48e971a03b3f9f7df9",
+      "upstream_canonical_sha256": "724deac819d32666117062e7277ffba0f93e410a0eff0a840c635776ed5f4572"
     },
     {
       "path": "scene/resources/portable_compressed_texture.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "be457b3269fdacd52a0ecf06edfb18eaf3cb377c159427ca312a8847f26576c0",
-      "upstream_canonical_sha256": "02a11f19253810e1f2109400cf3298c178af079cb8c245823aecee0aef2ef979"
+      "canonical_sha256": "58ebe1c490af7fe4e48c03037b0b30edb1b045d0fe10eead5b6f5eb0e73b49c3",
+      "upstream_canonical_sha256": "15f3ace3188f9733b3e9cea01ed3ed0c9be24dbb14bbbd74e51794895f1de13c"
     },
     {
       "path": "scene/resources/portable_compressed_texture.h",
@@ -2143,29 +2152,29 @@
       "path": "scene/resources/resource_format_text.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "c4039215d5eadbc7c42d3e0eff9365e2a38d5e11c70a65fa114af66b734d4117",
-      "upstream_canonical_sha256": "3912de7a231839c6409ea1cd827efd1d60e4e8b4c03c7b2f0d32f0bb06a5799a"
+      "canonical_sha256": "17b7468c38039d8a6f2c88d4f187a62154cf2ce26ea24bbfeead01bcf261e59e",
+      "upstream_canonical_sha256": "17fa8a1bd371c79df0f79d3283bcb19d9400e313d5a780ab92cd813b2346acea"
     },
     {
       "path": "scene/resources/resource_format_text.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3ab0e3b84cc6cc93204f7055fde8fae0f858ee5ae98c1389698304dc1d57a0a2",
-      "upstream_canonical_sha256": "fe4af94ab6f23243c94595dae0848374f2de58d85cc005d1d4a5c8903cd42686"
+      "canonical_sha256": "e585b51055790dc56f121585438b0d78184b68d4ace6943d1993e2002cee0252",
+      "upstream_canonical_sha256": "9683186136dbed0cf19242e5ee81845a4cfac15437540af26f80d6acc61214be"
     },
     {
       "path": "servers/audio/audio_server.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "63aa680603b671b2a4612f5f5fdf53f2b5b7dce8d2e02f4058a89456bd5690e9",
-      "upstream_canonical_sha256": "d7641ef5852aa86f75c4d506759de2838a2c3886c29f7eb25fd9e9310d87c102"
+      "canonical_sha256": "caa8b825eb6e2b81dcd3e630d575eccb36248f1383619218ced5e2f0f4932760",
+      "upstream_canonical_sha256": "fe8cdc3653a62c7232e12e50bec58b17ce41aa9ca6565e06c2cfd11fd54bcdea"
     },
     {
       "path": "servers/audio/audio_server.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "fcb59cec5f010c8ce44d2275085260c0eb17b6369180fe9ce6d130f3b58f70e2",
-      "upstream_canonical_sha256": "fb97202eb2148536c06f193f1ccd838ce121b8cfddbb9f1bcd30e7fdbe74647c"
+      "canonical_sha256": "bab01f7dfbb8819751f07eb3b47eefde1e5cbab8503509cd8217bea270f6b195",
+      "upstream_canonical_sha256": "6c4df5c0b2263749a066c98e75864b9788af50f7282323b3e7e813a81621b3e5"
     },
     {
       "path": "servers/rendering/renderer_rd/effects/metal_fx.h",
@@ -2178,15 +2187,15 @@
       "path": "servers/rendering/renderer_rd/forward_mobile/render_forward_mobile.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "ee30bdd9d4530268bd2c0e13e5e92226a9848a9bd378023522c32b3ad6ad50e8",
-      "upstream_canonical_sha256": "f292a5ba336752fecbad8bc404b0f1ad0df3007f9430ce1ea5561e392bcbddec"
+      "canonical_sha256": "2f28c41417d3617cbd97a0c86b7c1770c5459a8e9e9c005b363ece5da96efbb8",
+      "upstream_canonical_sha256": "a30e62263d7c58196061a4cd3ef38ac4f5510f94ded01ece665eab14755369c3"
     },
     {
       "path": "servers/rendering/renderer_rd/renderer_scene_render_rd.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "ba2069d21f10f91e1e73887a3563517e0e14f622e4e872978e44c94577570ded",
-      "upstream_canonical_sha256": "a39eb541966b8afd8a663390f679fb5ac4aa58ad44a6571b159bc581943bfc7c"
+      "canonical_sha256": "039bbf0ecd3df8ed51f000669723d2184684f96e018c99a97483ae6a36935ab9",
+      "upstream_canonical_sha256": "78a5af4f0f0b95b10244f7e1a91a5bb70267c259a2aae49798f69558cb86b283"
     },
     {
       "path": "servers/rendering/renderer_rd/renderer_scene_render_rd.h",
@@ -2196,81 +2205,95 @@
       "upstream_canonical_sha256": "574585965892af415d48a03919c0c94d07e0dc167dc41f35e60e638b89800fc4"
     },
     {
+      "path": "servers/rendering/renderer_rd/shader_rd.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "7b37cd5cea3c529374f269ab4e4674c3acb6ad78503ba5778c0644d897b426d7",
+      "upstream_canonical_sha256": "cbbb679e3cd93c42b92f459de4644ed38b374d7cc53fc6706c38296836cdd6b2"
+    },
+    {
       "path": "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "c3bb0c8a2125c19b46716fd04ddebadfb0700689336490a0d04e55e98b358453",
-      "upstream_canonical_sha256": "4da6cc57743b727b52b0ce6b2c71fbfa0b54fe84d5eb32fde3125d5b5b916966"
+      "canonical_sha256": "df0e06076578c161e2f5389bd1c6284d3ab24a2dc5f0c5167414a72c96d39825",
+      "upstream_canonical_sha256": "e776444d3749608a41b877c83c6d8913d37f27820b8f5ddcf9b1a0e88f5bf30d"
     },
     {
       "path": "servers/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "06cc0f7ba0e34888831d8c5a8e340ee38b2d13c461f0c1be22fcf5277d90f0c1",
-      "upstream_canonical_sha256": "083ad4cc95921ab88bb946bb1a6e8005c621c94a486ff1a9757d210e058a063f"
+      "canonical_sha256": "b7fd21684ad48305b71d41bff3728d5fc4f402a612f89c2073d526a5ad2d71ef",
+      "upstream_canonical_sha256": "c3708e61d387d7fa18c5462f13b11ef163bbd99f5addc75e51e633a69eccbfb1"
     },
     {
       "path": "servers/rendering/renderer_rd/storage_rd/texture_storage.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "8d47ea87e9c11859156702fdace166bfb51ef84ff5398bc4c70ca121fd54133e",
-      "upstream_canonical_sha256": "37d32f106cefe17872676d7a35c9ca30e881ad6474f335d7df18e826378a4917"
+      "canonical_sha256": "c28c27e2d0f79d7d1d4bef45997a8161f28ce3a5e857136bf2053ec80b071a43",
+      "upstream_canonical_sha256": "c49a4c2e6176f808be68dc804f935952972ff4d50ff508c299332dc2b6f10cd4"
     },
     {
       "path": "servers/rendering/rendering_device.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "016e19b81903f7c44c24689e72b91ba361a1d6191f80dcecc35f96e83b6e4092",
-      "upstream_canonical_sha256": "cb319128c2650189dc3ebff5aad7e70ac73b0bd4c4d0c58993f06d4d002ddc62"
+      "canonical_sha256": "466364213f8020918602e4a24e19ec5dce57b75735b54045826106fd5b433729",
+      "upstream_canonical_sha256": "720a5af0d16ec75b5763385d1fb7394e71e0141b7d1c1e4f72213905f6447dd4"
     },
     {
       "path": "servers/rendering/rendering_server.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "a4aa5a708c0bf4cd036b8c9e0ccb3124f1fa4fae5003638128ccd752ad18149b",
-      "upstream_canonical_sha256": "b108f62d9d6113061dd1261e7bef51515fbdba9080b4393245e84cecc67ad7ca"
+      "canonical_sha256": "9b99d6a47b829fdaa4b3152029fb1f7037494704d95061a9b294d75840b3a166",
+      "upstream_canonical_sha256": "93fb0796fcab1bea59b22560141c5e1330b7a0b098abe24d9e91a27776bae9ad"
     },
     {
       "path": "servers/rendering/shader_language.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "ba624ef41f684c834ec1236fc3b2b73cd267d24aa115c0641e74009849c46f9f",
-      "upstream_canonical_sha256": "75026f16f3e33eb570f0c391336f401341f055e98dbd555193e07aa45854c3f2"
+      "canonical_sha256": "bcb5dda74abc5e0867ce76b7654c302e488648f8fa788a27edd72d461a1f1514",
+      "upstream_canonical_sha256": "8cd92fcf7ee0811a80e354e0ba062f4ae3e42567844a43ac9652a40e1f81fb2d"
     },
     {
       "path": "servers/rendering/shader_language.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "3adf3782c7589537e1811b737ec44e0e7817c767773961e51e62769f9ece3f35",
-      "upstream_canonical_sha256": "891f96e844b5a796ac3ed4c2d42eb4057e615c91fb240909e991e2d9cb839c11"
+      "canonical_sha256": "106301d9b0ead32e03e2982a66513c029d76d79d5869a5cb8f56adc21595fcf8",
+      "upstream_canonical_sha256": "44e502dc2ad7ba0bbade16e9f5e2d10917c8ca3571ec047f543c834c6f7597f5"
     },
     {
       "path": "servers/rendering/shader_preprocessor.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "4b3a622df46142fe7a853ed4ed0bbc12469d9d8f0f4a77c1a937ec5c8f533589",
-      "upstream_canonical_sha256": "e96f641b5f1cb74d092ddec35aad205a5de2a411fb021b074c0a8e1c949819f4"
+      "canonical_sha256": "c0d0a207f69d6358b789c0b9fe1cdd8a6845dc708d1c5c4b20db62707c84edc1",
+      "upstream_canonical_sha256": "3e486b1cc57f8edc532925ec6b9de16e0a26135f5bc3188ea2670df4bbce492a"
     },
     {
       "path": "servers/rendering/shader_preprocessor.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "886bf10157ec80a381f93468aa180ea4e5fe12e19d291966caf10b01923f57d9",
-      "upstream_canonical_sha256": "4f2c00bd178ca7062df626252436e302400efb412a617754eae35d648fd602cc"
+      "canonical_sha256": "bdde2cda3ee0a72599760a093218482453b22e92026e9616478ffd0830be5431",
+      "upstream_canonical_sha256": "37e818503c74c2ef3c4dc10fe52724ca9112a50b9d2d86684a880fac0de583c8"
     },
     {
       "path": "tests/scene/test_audio_stream_wav.cpp",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "b73c657693a810bf7b80711a4edded937be5f0fc3181c9eb5600f0dedd4a0a21",
-      "upstream_canonical_sha256": "084d4167272aec8b6362dbc859c48ef0a757751064ca5f60a77b5a0d8db91c62"
+      "canonical_sha256": "5ad05dc4a758f02a7489f22aa84d3176edd8bc72f6e1fc83574174d177432cf3",
+      "upstream_canonical_sha256": "1192567e8e71192068da6074eaaa67215499ee662fe433065131353d0596712b"
     },
     {
-      "path": "thirdparty/mbedtls/include/godot_module_mbedtls_config.h",
+      "path": "thirdparty/mbedtls/godot/godot_psa_config.h",
       "status": "modified",
       "mode": "100644",
-      "canonical_sha256": "8bad4f77b58e8b4d623c2c84462bc927ad9a3e126f296d0a22378f1280712a14",
-      "upstream_canonical_sha256": "1619db94fdf03e668779353687d45a0971403e63d805c4726e35acfc1ad5038d"
+      "canonical_sha256": "0621f0eb16473fc95c1a02f5335be6161d61438c539379127710e93d49da8afb",
+      "upstream_canonical_sha256": "3b0942953c1e973f20abe8257dd77855c0d63cddb1c8b339f1f7daf1fe1e3ace"
+    },
+    {
+      "path": "thirdparty/mbedtls/tf-psa-crypto/include/psa/crypto_sizes.h",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "d7809206f7dc9501f38b63d8621bf36b10dda16b14583a088ba68b02c9c8206b",
+      "upstream_canonical_sha256": "87693b7058f391a472b34378893452789fdcf0542e6f7bb5612d59b7b4bc2267"
     },
     {
       "path": "thirdparty/metal-cpp/Metal/MTLPrivate.hpp",

@@ -1918,7 +1918,15 @@ Ref<Image> TextureStorage::texture_2d_get(RID p_texture) const {
 		return tex->image_cache_2d;
 	}
 #endif
-	Vector<uint8_t> data = RD::get_singleton()->texture_get_data(tex->rd_texture, 0);
+	RID readback_texture = tex->rd_texture;
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	// Direct rendering writes into the selected host-owned color target. The
+	// viewport's original allocation is retained for restoration, not updated.
+	if (tex->render_target && tex->render_target->overridden.color.is_valid()) {
+		readback_texture = tex->render_target->overridden.color;
+	}
+#endif
+	Vector<uint8_t> data = RD::get_singleton()->texture_get_data(readback_texture, 0);
 	ERR_FAIL_COND_V(data.is_empty(), Ref<Image>());
 	Ref<Image> image;
 
@@ -5315,13 +5323,15 @@ void TextureStorage::render_target_copy_to_back_buffer(RID p_render_target, cons
 
 	// TODO figure out stereo support here
 
+	// The viewport may render directly into an overridden color texture.
+	const RID source_color = render_target_get_rd_texture(p_render_target);
 	if (RendererSceneRenderRD::get_singleton()->_render_buffers_can_be_storage()) {
-		copy_effects->copy_to_rect(rt->color, rt->backbuffer_mipmap0, region, false, false, false, !rt->use_hdr, true);
+		copy_effects->copy_to_rect(source_color, rt->backbuffer_mipmap0, region, false, false, false, !rt->use_hdr, true);
 	} else {
 		Rect2 src_rect = Rect2(region);
 		src_rect.position /= Size2(rt->size);
 		src_rect.size /= Size2(rt->size);
-		copy_effects->copy_to_fb_rect(rt->color, rt->backbuffer_fb, region, false, false, false, false, RID(), false, true, false, false, src_rect);
+		copy_effects->copy_to_fb_rect(source_color, rt->backbuffer_fb, region, false, false, false, false, RID(), false, true, false, false, src_rect);
 	}
 
 	if (!p_gen_mipmaps) {
@@ -5329,7 +5339,7 @@ void TextureStorage::render_target_copy_to_back_buffer(RID p_render_target, cons
 	}
 	RD::get_singleton()->draw_command_begin_label("Gaussian Blur Mipmaps");
 	//then mipmap blur
-	RID prev_texture = rt->color; //use color, not backbuffer, as bb has mipmaps.
+	RID prev_texture = source_color; //use color, not backbuffer, as bb has mipmaps.
 
 	Size2i texture_size = rt->size;
 

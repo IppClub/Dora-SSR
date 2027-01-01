@@ -49,6 +49,7 @@
 /**************************************************************************/
 
 #include "rendering_device_driver_metal.h"
+#include "servers/display/display_server.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -2885,6 +2886,10 @@ RenderingDeviceDriverMetal::RenderingDeviceDriverMetal(RenderingContextDriverMet
 	// Always use the lazy strategy on other OSs like iOS, tvOS, or visionOS.
 	_shader_load_strategy = ShaderLoadStrategy::LAZY;
 #endif
+	// Dora embedded Metal: no asynchronous library compilation past shutdown.
+	if (DisplayServer::get_singleton()->get_name() == "dora-metal") {
+		_shader_load_strategy = ShaderLoadStrategy::LAZY;
+	}
 }
 
 RenderingDeviceDriverMetal::~RenderingDeviceDriverMetal() {

@@ -4,7 +4,7 @@ import { checkGodotFile } from 'Agent/Tool/GodotCheck';
 import type { BuildMessage } from 'Agent/Tool/Build';
 import { safeJsonDecode } from 'Agent/Utils';
 
-export const GODOT_RUNTIME_VERSION = '4.7.2';
+export const GODOT_RUNTIME_VERSION = '4.8';
 const activeProjects = new Set<string>();
 type PreparedGodotAssets = { project: string; error?: never } | { project?: never; error: string };
 const pendingImports = new Map<string, { result?: PreparedGodotAssets }>();

@@ -158,6 +158,7 @@ private:
 		String error;
 		List<FilePosition> include_positions;
 		bool save_regions = false;
+		bool read_includes_from_source = false; // Dora validation must not reuse or mutate live resources.
 		RBMap<String, List<Region>> regions;
 		Region *previous_region = nullptr;
 		bool disabled = false;
@@ -223,6 +224,7 @@ private:
 
 public:
 	Error preprocess(const String &p_code, const String &p_filename, String &r_result, HashSet<Ref<ShaderInclude>> *r_includes = nullptr);
+	Error preprocess_from_source(const String &p_code, const String &p_filename, String &r_result, String &r_error_text, List<FilePosition> &r_error_position);
 
 #ifdef TOOLS_ENABLED
 	typedef void (*IncludeCompletionFunction)(List<EditorLanguage::CompletionOption> *);

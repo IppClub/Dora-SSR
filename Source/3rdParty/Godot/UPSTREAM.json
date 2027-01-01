@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "project": "Godot Engine",
+  "version": "4.8-stable",
+  "upstream_repository": "https://github.com/godotengine/godot",
+  "upstream_ref": "refs/tags/4.8-stable",
+  "upstream_commit": "6b1d9928daae3867beddb1110a99468b4b09cf34",
+  "source_archive": "https://codeload.github.com/godotengine/godot/tar.gz/refs/tags/4.8-stable",
+  "source_archive_sha256": "74132e9628bb6ca0875109f10db5ac919b7e458b35d532f09e26a3194146021d",
+  "imported_at": "2027-01-01",
+  "upstream_file_count": 14470,
+  "source_state": "upstream snapshot with registered Dora integration delta",
+  "license_files": [
+    "LICENSE.txt",
+    "COPYRIGHT.txt"
+  ]
+}

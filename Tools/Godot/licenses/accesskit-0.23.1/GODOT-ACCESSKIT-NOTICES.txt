@@ -1,6 +1,6 @@
-Godot AccessKit C static SDK 0.22.3
-Source: https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.22.3/accesskit-c-0.22.3.zip
-Archive SHA-256: 41b30b1382d03b225b6f7e8721269a32557a68065804f3797bdffc34a3273498
+Godot AccessKit C static SDK 0.23.1
+Source: https://github.com/godotengine/godot-accesskit-c-static/releases/download/0.23.1/accesskit-c-0.23.1.zip
+Archive SHA-256: b9b42ccf2443c880afdb69057347c0d359e10865e29c35bff92ef7a4981ec3f7
 
 ===== LICENSE-MIT =====
 Permission is hereby granted, free of charge, to any

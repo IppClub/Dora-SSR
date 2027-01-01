@@ -2874,7 +2874,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 
 			GLenum target = rt->view_count > 1 ? GL_TEXTURE_2D_ARRAY : GL_TEXTURE_2D;
 			glActiveTexture(GL_TEXTURE0);
-			glBindTexture(target, rt->color);
+			glBindTexture(target, texture_storage->render_target_get_color_attachment(rb->render_target));
 
 			if (apply_canvas_bg_exposure) {
 				copy_effects->copy_with_exposure(tonemap_ubo.exposure, render_data.luminance_multiplier);
@@ -4749,6 +4749,13 @@ RasterizerSceneGLES3::RasterizerSceneGLES3() {
 
 	{
 		String global_defines;
+#ifdef WINDOWS_ENABLED
+		// Parallels advertises desktop GL but its Metal translator drops scene
+		// fragments using projected explicit-LOD depth-comparison samples.
+		if (String::utf8(reinterpret_cast<const char *>(glGetString(GL_VENDOR))).contains("Parallels")) {
+			global_defines += "#define DORA_MANUAL_SHADOW_PROJECTION\n";
+		}
+#endif
 		global_defines += "#define GLOBAL_SHADER_UNIFORM_TEXTURE_WIDTH_SHIFT " + itos(GLES3::GlobalShaderUniforms::TEXTURE_WIDTH_SHIFT) + "\n";
 		global_defines += "\n#define MAX_LIGHT_DATA_STRUCTS " + itos(config->max_renderable_lights) + "\n";
 		global_defines += "\n#define MAX_DIRECTIONAL_LIGHT_DATA_STRUCTS " + itos(MAX_DIRECTIONAL_LIGHTS) + "\n";

@@ -617,6 +617,14 @@ String ShaderRD::_get_cache_file_relative_path(Version *p_version, int p_group, 
 
 String ShaderRD::_get_cache_file_path(Version *p_version, int p_group, const String &p_api_name, bool p_user_dir) {
 	const String &shader_cache_dir = p_user_dir ? shader_cache_user_dir : shader_cache_res_dir;
+#if defined(LIBGODOT_ENABLED) && defined(METAL_ENABLED)
+	// Dora hosts built against different SDKs can select different MSL versions
+	// on the same device. Only qualify writable caches, preserving baked paths.
+	if (p_user_dir && p_api_name == "metal") {
+		const String api = p_api_name + "-" + RD::get_singleton()->get_device_api_version();
+		return shader_cache_dir.path_join(_get_cache_file_relative_path(p_version, p_group, api));
+	}
+#endif
 	String relative_path = _get_cache_file_relative_path(p_version, p_group, p_api_name);
 	return shader_cache_dir.path_join(relative_path);
 }

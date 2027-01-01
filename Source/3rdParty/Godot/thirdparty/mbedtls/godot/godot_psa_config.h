@@ -103,10 +103,18 @@
 // Godot mbedTLS platform implementation
 #define GODOT_MBEDTLS_PLATFORM
 
+#if defined(MACOS_ENABLED) || defined(LINUXBSD_ENABLED) || defined(WINDOWS_ENABLED)
+// Dora signs APKs even when there is no Godot OS singleton. Use the PSA
+// platform entropy source and retain support for existing large RSA keys.
+#define DORA_SHARED_APK_PSA
+#define MBEDTLS_MPI_MAX_SIZE 2048
+#define PSA_VENDOR_RSA_MAX_KEY_BITS 16384u
+#else
 #ifdef MBEDTLS_PSA_BUILTIN_GET_ENTROPY
 #undef MBEDTLS_PSA_BUILTIN_GET_ENTROPY
 #endif
 #define MBEDTLS_PSA_DRIVER_GET_ENTROPY
+#endif
 
 #if defined(THREADS_ENABLED)
 #define MBEDTLS_THREADING_C

@@ -15,13 +15,13 @@ function main(...)
         assert(source_build.passed and source_build.vendor_sources_unchanged)
         archive_file = source_build.source_aar; expected = source_build.source_aar_sha256
     else
-        archive_file = path.join(C.root(), "build/godot-android/deps/godot-4.7.2.stable.aar")
-        expected = "8791eecfe7c96a4de2d188a0bccfe9b83b92589a5a6825847473416a990e8629"
-        if not os.isfile(archive_file) then C.download("https://repo.maven.apache.org/maven2/org/godotengine/godot/4.7.2.stable/godot-4.7.2.stable.aar", archive_file) end
+        archive_file = path.join(C.root(), "build/godot-android/deps/godot-4.8.0.stable.aar")
+        expected = "a7e308917ebb6e39ef584d4d36b06cd7b5c8cd8b74bb42e9973eb1c079a9c6d9"
+        if not os.isfile(archive_file) then C.download("https://repo.maven.apache.org/maven2/org/godotengine/godot/4.8.0.stable/godot-4.8.0.stable.aar", archive_file) end
     end
     assert(C.digest(archive_file) == expected, "AAR hash mismatch")
     os.mkdir(output)
-    local destination, temporary = path.join(output, "godot-java-4.7.2.stable.aar"), os.tmpfile() .. "-aar"
+    local destination, temporary = path.join(output, "godot-java-4.8.0.stable.aar"), os.tmpfile() .. "-aar"
     local removed = {}
     try {function ()
         local inventory = Z.extract(archive_file, temporary)
@@ -33,7 +33,7 @@ function main(...)
         os.tryrm(destination); Z.archive(temporary, destination)
         for _, entry in ipairs(Z.entries(destination)) do assert(not entry.name:startswith("jni/")) end
     end, finally {function (ok, errors) os.tryrm(temporary); if not ok then raise(errors) end end}}
-    C.save(path.join(output, "manifest.json"), {builder = builder, source_build = source_build, source_version = "4.7.2.stable",
+    C.save(path.join(output, "manifest.json"), {builder = builder, source_build = source_build, source_version = "4.8.0.stable",
         source_sha256 = expected, java_aar_sha256 = C.digest(destination), provider_class = "org.ippclub.dorassr.GodotFileProvider",
         removed_native_entries = removed, scope = "upstream Java/resources only; native runtime supplied separately by the compiled Dora bridge"})
     print(destination)

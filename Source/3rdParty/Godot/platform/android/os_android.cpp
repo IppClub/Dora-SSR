@@ -1,3 +1,7 @@
+#include "modules/modules_enabled.gen.h"
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+#include "modules/dora_bridge/android/embedded.h"
+#endif
 /**************************************************************************/
 /*  os_android.cpp                                                        */
 /**************************************************************************/
@@ -101,8 +105,12 @@ public:
 };
 
 void OS_Android::alert(const String &p_alert, const String &p_title) {
+#if defined(MODULE_DORA_BRIDGE_ENABLED) && !defined(TOOLS_ENABLED)
+	OS::alert(p_alert, p_title);
+#else
 	ERR_FAIL_NULL(godot_java);
 	godot_java->alert(p_alert, p_title);
+#endif
 }
 
 void OS_Android::initialize_core() {
@@ -111,6 +119,12 @@ void OS_Android::initialize_core() {
 #ifdef TOOLS_ENABLED
 	FileAccess::make_default<FileAccessUnix>(FileAccess::ACCESS_RESOURCES);
 #else // TOOLS_ENABLED
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	if (DoraGodotAndroid::host_filesystem) { // Dora host filesystem resources
+		FileAccess::make_default<FileAccessUnix>(FileAccess::ACCESS_RESOURCES);
+		return;
+	}
+#endif
 	FileAccess::make_default<FileAccessAndroid>(FileAccess::ACCESS_RESOURCES);
 #if defined(OVERRIDE_PATH_ENABLED)
 	if (use_apk_expansion) {
@@ -124,6 +138,12 @@ void OS_Android::initialize_core() {
 #ifdef TOOLS_ENABLED
 	DirAccess::make_default<DirAccessUnix>(DirAccess::ACCESS_RESOURCES);
 #else // TOOLS_ENABLED
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+	if (DoraGodotAndroid::host_filesystem) { // Dora host filesystem resources
+		DirAccess::make_default<DirAccessUnix>(DirAccess::ACCESS_RESOURCES);
+		return;
+	}
+#endif
 	DirAccess::make_default<DirAccessJAndroid>(DirAccess::ACCESS_RESOURCES);
 #if defined(OVERRIDE_PATH_ENABLED)
 	if (use_apk_expansion) {
@@ -478,6 +498,11 @@ Error OS_Android::shell_open(const String &p_uri) {
 }
 
 String OS_Android::get_resource_dir() const {
+#ifdef MODULE_DORA_BRIDGE_ENABLED
+    // Embedded projects live in the host filesystem, not at the APK resource
+    // root. Let ProjectSettings resolve each requested project directory.
+    if (DoraGodotAndroid::host_filesystem) return OS_Unix::get_resource_dir();
+#endif
 #ifdef TOOLS_ENABLED
 	return OS_Unix::get_resource_dir();
 #else

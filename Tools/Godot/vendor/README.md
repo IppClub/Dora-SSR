@@ -1,6 +1,6 @@
 # Fixed Godot source and Dora delta
 
-`Source/3rdParty/Godot/UPSTREAM.json` pins the current 4.7.2 upstream source archive and Git tree.
+`Source/3rdParty/Godot/UPSTREAM.json` pins the current 4.8 upstream source archive and Git tree.
 [SOURCE_DELTA.json](SOURCE_DELTA.json) records the current registered Dora delta,
 not a new upstream version or an approval of runtime behavior.
 
@@ -12,11 +12,11 @@ fuzz and zero offset. No upstream code, generator, or build is executed.
 
 ```sh
 python3 $DORA_TEST_REPO/Test/Godot/audit_vendor_provenance.py \
-  --archive /path/to/godot-4.7.2-stable.tar.gz \
+  --archive /path/to/godot-4.8-stable.tar.gz \
   --upstream-git /path/to/cached-upstream.git \
   --output /path/to/fresh-audit
 python3 $DORA_TEST_REPO/Test/Godot/test_vendor_provenance.py \
-  --archive /path/to/godot-4.7.2-stable.tar.gz \
+  --archive /path/to/godot-4.8-stable.tar.gz \
   --upstream-git /path/to/cached-upstream.git \
   --output /path/to/fresh-controls
 ```
@@ -27,8 +27,8 @@ text/EOL attributes for all sorted upstream paths against the initial import.
 This works in a shallow checkout and across history rewrites. Lazy fetching is
 disabled. Normal builds require neither a source archive nor a Git checkout.
 
-The auditor first verifies all 13,989 archive files against upstream Git,
-including the 1,136 entries listed in `omitted_upstream_files`. Only upstream
+The auditor first verifies all 14,470 archive files against upstream Git,
+including the 1,166 entries listed in `omitted_upstream_files`. Only upstream
 documentation translations, editor translations and their extractable template,
 and editor SVG icons qualify. The auditor derives the exact set from the pinned
 tree independently of the registry. Restored assets, missing build scripts or
@@ -54,11 +54,14 @@ update the pinned counts and attributes digest, and rerun both commands above.
 Source/patch correctness, licenses of external SDKs,
 ABI, actual builds and runtime acceptance remain separate checks.
 
-The zlib suffix `1.3.1.2-audit` is present in the [fixed upstream source](https://raw.githubusercontent.com/godotengine/godot/ed1daf0bf001b61586d9930840f2f1394092c079/thirdparty/zlib/zlib.h).
-It is not an unregistered Dora edit. The registered `thirdparty/` delta includes
+Godot 4.8 ships [zlib 1.3.2](https://raw.githubusercontent.com/godotengine/godot/6b1d9928daae3867beddb1110a99468b4b09cf34/thirdparty/zlib/zlib.h).
+The registered `thirdparty/` delta includes
 `metal-cpp/Metal/MTLPrivate.hpp`: simulator builds use its existing dynamic symbol
 lookup for optional Metal constants, because the simulator SDK omits the Metal IO
 and tensor error domains. Device/macOS behavior and licenses remain unchanged.
-The desktop Mbed TLS configuration also raises the supported RSA key size for Dora APK signing.
+The desktop Mbed TLS configuration in `mbedtls/godot/godot_psa_config.h` selects the
+platform entropy source for APK signing outside the Godot lifecycle. The
+matching `mbedtls/tf-psa-crypto/include/psa/crypto_sizes.h` change lets the desktop
+configuration specify the supported RSA key size.
 All other vendored `thirdparty/` source has the same canonical content and modes
 as the fixed Godot tree.

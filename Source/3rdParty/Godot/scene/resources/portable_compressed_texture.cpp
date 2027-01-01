@@ -124,11 +124,14 @@ void PortableCompressedTexture2D::_set_data(const Vector<uint8_t> &p_data) {
 		} break;
 	}
 	ERR_FAIL_COND(image.is_null());
+	_store_image(image, p_data);
+}
 
+void PortableCompressedTexture2D::_store_image(const Ref<Image> &p_image, const Vector<uint8_t> &p_data) {
 	if (texture.is_null()) {
-		texture = RenderingServer::get_singleton()->texture_2d_create(image);
+		texture = RenderingServer::get_singleton()->texture_2d_create(p_image);
 	} else {
-		RID new_texture = RenderingServer::get_singleton()->texture_2d_create(image);
+		RID new_texture = RenderingServer::get_singleton()->texture_2d_create(p_image);
 		RenderingServer::get_singleton()->texture_replace(texture, new_texture);
 	}
 
@@ -142,6 +145,34 @@ void PortableCompressedTexture2D::_set_data(const Vector<uint8_t> &p_data) {
 	} else {
 		compressed_buffer.clear();
 	}
+}
+
+Error PortableCompressedTexture2D::create_from_png(const Vector<uint8_t> &p_png) {
+	Ref<Image> image;
+	image.instantiate();
+	const Error error = image->load_png_from_buffer(p_png);
+	if (error != OK) return error;
+	ERR_FAIL_COND_V(image->is_empty(), ERR_FILE_CORRUPT);
+
+	// Preserve the already-lossless payload using the existing resource format.
+	Vector<uint8_t> buffer;
+	ERR_FAIL_COND_V(buffer.resize(28) != OK, ERR_OUT_OF_MEMORY);
+	compression_mode = COMPRESSION_MODE_LOSSLESS;
+	format = image->get_format();
+	size = image->get_size();
+	mipmaps = false;
+	uint8_t *data = buffer.ptrw();
+	encode_uint16(compression_mode, data);
+	encode_uint16(DATA_FORMAT_PNG, data + 2);
+	encode_uint32(format, data + 4);
+	encode_uint32(1, data + 8);
+	encode_uint32(image->get_width(), data + 12);
+	encode_uint32(image->get_height(), data + 16);
+	encode_uint32(p_png.size() + 4, data + 20);
+	memcpy(data + 24, "PNG ", 4);
+	buffer.append_array(p_png);
+	_store_image(image, buffer);
+	return OK;
 }
 
 PortableCompressedTexture2D::CompressionMode PortableCompressedTexture2D::get_compression_mode() const {

@@ -1,6 +1,6 @@
-# AccessKit static SDK 0.22.3
+# AccessKit static SDK 0.23.1
 
-Godot 4.7.2 uses this upstream SDK for its macOS and Linux accessibility backends. The selected platform archive is linked into LibGodot; no AccessKit dylib is deployed.
+Godot 4.8 uses this upstream SDK for its macOS and Linux accessibility backends. The selected platform archive is linked into LibGodot; no AccessKit dylib is deployed.
 
 `Projects/xmake/godot/macos_accesskit_sdk.json` and `linux_accesskit_sdk.json` pin the official archive URL/SHA-256 and every selected input. `Tools/Godot/ensure_accesskit_sdk.lua` verifies cached inputs and the vendored header before linking. The archive comes from the same release selected by upstream `misc/scripts/install_accesskit.py`.
 

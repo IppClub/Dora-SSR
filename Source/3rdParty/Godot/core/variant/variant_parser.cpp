@@ -676,6 +676,24 @@ Error VariantParser::_parse_byte_array(Stream *p_stream, Vector<uint8_t> &r_cons
 }
 
 Error VariantParser::parse_value(Token &r_token, Variant &r_value, Stream *p_stream, int &r_line, String &r_err_str, ResourceParser *p_res_parser) {
+	// Dora: bound metadata recursion without changing normal resource parsing.
+	struct MetadataDepth {
+		ResourceParser *parser;
+		MetadataDepth(ResourceParser *value) : parser(value && value->metadata_only ? value : nullptr) {
+			if (parser) {
+				++parser->metadata_depth;
+			}
+		}
+		~MetadataDepth() {
+			if (parser) {
+				--parser->metadata_depth;
+			}
+		}
+	} metadata_depth(p_res_parser);
+	if (p_res_parser && p_res_parser->metadata_only && p_res_parser->metadata_depth > 64) {
+		r_err_str = "Static scene value nesting exceeds 64 levels";
+		return ERR_PARSE_ERROR;
+	}
 	if (r_token.type == TK_CURLY_BRACKET_OPEN) {
 		Dictionary d;
 		RETURN_IF_ERROR(_parse_dictionary(d, p_stream, r_line, r_err_str, p_res_parser));
@@ -940,6 +958,10 @@ Error VariantParser::parse_value(Token &r_token, Variant &r_value, Stream *p_str
 				return ERR_PARSE_ERROR;
 			}
 		} else if (id == "Object") {
+			if (p_res_parser && p_res_parser->metadata_only) {
+				r_err_str = "Object constructors are unavailable in static scene inspection";
+				return ERR_PARSE_ERROR;
+			}
 			get_token(p_stream, r_token, r_line, r_err_str);
 			if (r_token.type != TK_PARENTHESIS_OPEN) {
 				r_err_str = "Expected '('";
@@ -1050,6 +1072,10 @@ Error VariantParser::parse_value(Token &r_token, Variant &r_value, Stream *p_str
 
 				r_value = res;
 			} else {
+				if (p_res_parser && p_res_parser->metadata_only) {
+					r_err_str = "Static scene resource callbacks are required";
+					return ERR_PARSE_ERROR;
+				}
 				get_token(p_stream, r_token, r_line, r_err_str);
 				if (r_token.type == TK_STRING) {
 					String path = r_token.value;
@@ -1250,9 +1276,12 @@ Error VariantParser::parse_value(Token &r_token, Variant &r_value, Stream *p_str
 				return ERR_PARSE_ERROR;
 			}
 
-			dict.assign(values);
-
-			r_value = dict;
+			if (p_res_parser && p_res_parser->metadata_only) {
+				r_value = values;
+			} else {
+				dict.assign(values);
+				r_value = dict;
+			}
 		} else if (id == "Array") {
 			Error err = OK;
 
@@ -1333,9 +1362,12 @@ Error VariantParser::parse_value(Token &r_token, Variant &r_value, Stream *p_str
 				return ERR_PARSE_ERROR;
 			}
 
-			array.assign(values);
-
-			r_value = array;
+			if (p_res_parser && p_res_parser->metadata_only) {
+				r_value = values;
+			} else {
+				array.assign(values);
+				r_value = array;
+			}
 		} else if (id == "PackedByteArray" || id == "PoolByteArray" || id == "ByteArray") {
 			Vector<uint8_t> args;
 			RETURN_IF_ERROR(_parse_byte_array(p_stream, args, r_line, r_err_str));

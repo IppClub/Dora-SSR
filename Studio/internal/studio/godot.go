@@ -16,7 +16,7 @@ var godotFiles = []string{"dora-godot.js", "dora-godot.wasm", "shared_gl.mjs", "
 
 // Match the pinned runtime shipped by this Studio build. The serving contract
 // test compares this consumer with Source/3rdParty/Godot/UPSTREAM.json.
-const godotRuntimeVersion = "4.7.2-stable"
+const godotRuntimeVersion = "4.8-stable"
 
 func loadGodotAssets(root string) (map[string][]byte, error) {
 	raw, err := os.ReadFile(filepath.Join(root, "godot", "manifest.json"))

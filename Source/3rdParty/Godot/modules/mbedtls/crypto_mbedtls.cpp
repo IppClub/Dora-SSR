@@ -442,6 +442,15 @@ Ref<X509CertificateMbedTLS> CryptoMbedTLS::get_default_certificates() {
 	return default_certs;
 }
 
+void CryptoMbedTLS::reset_embedded_certificates() {
+	default_certs.unref();
+}
+
+// Internal Dora bridge hook; do not expose mbedTLS headers to the renderer module.
+void dora_godot_reset_certificates() {
+	CryptoMbedTLS::reset_embedded_certificates();
+}
+
 void CryptoMbedTLS::load_default_certificates(const String &p_path) {
 	ERR_FAIL_COND(default_certs.is_valid());
 

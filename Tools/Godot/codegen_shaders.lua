@@ -83,25 +83,44 @@ function generate(root, emit)
         end
         return table.concat(result)
     end
+    -- Each shader stores its stages in one zlib stream with byte offsets.
+    local function pack(data, names, values)
+        local buffer, offsets = "", {}
+        for index, name in ipairs(names) do
+            local lines = data[name]
+            if lines and #lines > 0 then
+                offsets[index] = "_code.get_data() + " .. #buffer
+                buffer = buffer .. table.concat(lines, "\n") .. "\n\0"
+                if name == "vertex" then values["len(vertex_code)"] = #buffer end
+            else
+                offsets[index] = "nullptr"
+            end
+        end
+        local input = os.tmpfile()
+        try {function ()
+            C.write(input, buffer)
+            local compressed = U.compressed(input)
+            values["format_buffer(compressed, 3)"] = U.buffer(compressed, 3)
+            values["len(compressed)"] = #compressed
+        end, finally {function (ok, errors) os.tryrm(input); if not ok then raise(errors) end end}}
+        values["len(buffer)"] = #buffer
+        values['", ".join(setup_args)'] = table.concat(offsets, ", ")
+        return values
+    end
     local files = os.files(path.join(root, "servers/rendering/renderer_rd/shaders/**.glsl")); table.sort(files, C.byte_less)
     for _, file in ipairs(files) do
         local relative = C.relative(file, root)
         if file:endswith("_inc.glsl") then
             if path.directory(file) == path.join(root, "servers/rendering/renderer_rd/shaders") then out(relative .. ".gen.h", "static const char " .. path.filename(file):gsub("%.glsl$", "_shader_glsl") .. "[] = {\n" .. U.raw(raw_include(file, 0)) .. "\n};\n") end
         else
-            local data, body = parse(root, file, false), {}
-            local class = title(path.basename(file)) .. "ShaderRD"
-            body[#body + 1] = render("glsl_builders.py", '#include "servers/rendering/renderer_rd/shader_rd.h"', {class_name = class})
-            local ray = false; for _, stage in ipairs(table.slice(stages, 4)) do if #data[stage] > 0 then ray = true end end
-            if ray then
-                for _, stage in ipairs(table.slice(stages, 4)) do
-                    if #data[stage] > 0 then body[#body + 1] = render("glsl_builders.py", '_{stage}_code[]', {stage = stage, ['to_raw_cstring(lines)'] = U.raw(data[stage])})
-                    else body[#body + 1] = render("glsl_builders.py", '*_{stage}_code = nullptr', {stage = stage}) end
-                end
-                body[#body + 1] = render("glsl_builders.py", 'setup_raytracing(', {class_name = class})
-            elseif #data.compute > 0 then body[#body + 1] = render("glsl_builders.py", 'static const char *_vertex_code = nullptr;', {class_name = class, ['to_raw_cstring(header_data.compute_lines)'] = U.raw(data.compute)})
-            else body[#body + 1] = render("glsl_builders.py", 'static const char _vertex_code[]', {class_name = class, ['to_raw_cstring(header_data.vertex_lines)'] = U.raw(data.vertex), ['to_raw_cstring(header_data.fragment_lines)'] = U.raw(data.fragment)}) end
-            body[#body + 1] = "\t}\n};\n"; out(relative .. ".gen.h", table.concat(body))
+            local data = parse(root, file, false)
+            local ray = false
+            for _, stage in ipairs(table.slice(stages, 4)) do if #data[stage] > 0 then ray = true end end
+            local values = pack(data, ray and table.slice(stages, 4) or {"vertex", "fragment", "compute"}, {
+                class_name = title(path.basename(file)) .. "ShaderRD",
+                setup_function = ray and "setup_raytracing" or "setup"
+            })
+            out(relative .. ".gen.h", render("glsl_builders.py", '#include "servers/rendering/renderer_rd/shader_rd.h"', values))
         end
     end
     files = {}; for _, name in ipairs({"canvas", "feed", "scene", "sky", "canvas_occlusion", "canvas_sdf", "particles", "particles_copy", "skeleton", "tex_blit"}) do files[#files + 1] = path.join(root, "drivers/gles3/shaders", name .. ".glsl") end
@@ -136,10 +155,10 @@ function generate(root, emit)
             local feedbacks = {}; for _, pair in ipairs(data.feedbacks) do local mask = 0; for i, name in ipairs(data.specialization_names) do if name == pair[2] then mask = 2 ^ (i - 1) end end; feedbacks[#feedbacks + 1] = '{ "' .. pair[1] .. '", ' .. ("%.0f"):format(mask) .. ' }' end
             write('Feedback _feedbacks[]', {feedbacks = table.concat(feedbacks, ",\n\t\t\t")})
         else write('Feedback *_feedbacks') end
-        values['to_raw_cstring(header_data.vertex_lines)'] = U.raw(data.vertex); values['to_raw_cstring(header_data.fragment_lines)'] = U.raw(data.fragment)
+        pack(data, {'vertex', 'fragment'}, values)
         for _, name in ipairs({"uniforms", "ubos", "feedbacks", "texunits", "specialization_names"}) do values['len(header_data.' .. name .. ')'] = #data[name] end
         values.variant_count = math.max(1, #data.variant_defines)
-        write('static const char _vertex_code[]', values)
+        write('static const uint8_t _code_compressed[]', values)
         out(C.relative(file, root) .. ".gen.h", table.concat(body))
     end
 end

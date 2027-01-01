@@ -44,4 +44,6 @@
 #endif
 #endif
 
+// Import the SDK integer types before GLAD opens its extern "C" block.
+#include <KHR/khrplatform.h>
 #include <thirdparty/glad/glad/gl.h> // IWYU pragma: export.
