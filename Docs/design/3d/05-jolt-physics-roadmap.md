@@ -2,7 +2,7 @@
 
 ## 1. 现状判断
 
-当前仓库已并行保留基于 `playrho` 的 2D `PhysicsWorld`，并将 Jolt Physics 5.5.0 作为 3D 物理后端直接编入引擎 C++ 目标。两套系统不共享 world、body 或 shape 类型。
+当前仓库已并行保留基于 `playrho` 的 2D `PhysicsWorld`，并将 Jolt Physics 5.6.0 作为 3D 物理后端。两套系统不共享 world、body 或 shape 类型。
 
 Jolt 的编译与 native instance 生命周期属于 C++ 引擎边界，`Source/Physics/JoltBridge.cpp` 只导出 C ABI；Rust crate 通过 `extern "C"` 调用该 ABI，自身不运行 C++ 编译器。C++ wrapper 调用 Rust core 时继续使用 Rust 导出的 C ABI。任一方向都不跨边界传递 STL、Rust 容器或 Jolt C++ 类型。
 

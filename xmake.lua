@@ -9,7 +9,15 @@ set_allowedplats("macosx", "iphoneos", "linux", "windows", "android", "wasm", "m
 set_policy("build.fence", true)
 set_policy("run.autobuild", true)
 
-if is_plat("macosx") then
+if is_plat("windows", "mingw") then
+    if is_plat("windows") then set_config("toolchain", "mingw", {force = true}) end
+    local sdk = os.getenv("DORA_LLVM_MINGW")
+    if sdk then set_config("sdk", sdk) end
+    local prefix = is_arch("arm64") and "aarch64" or is_arch("x86") and "i686" or "x86_64"
+    local cross = prefix .. "-w64-mingw32-"
+    set_config("cross", cross)
+    set_toolchains("mingw", {mingw = sdk or get_config("sdk"), cross = cross})
+elseif is_plat("macosx") then
     set_config("target_minver", "12.0")
 elseif is_plat("iphoneos") then
     set_config("target_minver", "13.0")
@@ -34,8 +42,8 @@ if has_config("dora_godot_standalone") then
     includes("Projects/xmake/godot/targets.lua")
     return
 end
--- MinGW currently builds only the optional Godot DLL. Dora's Windows host
--- keeps its existing native Windows toolchain and dependency graph.
+-- The standalone component uses the mingw platform. The host uses the
+-- Windows platform with the same LLVM-MinGW compiler and C++ runtime.
 if is_plat("mingw") then
     includes("Projects/xmake/godot/targets.lua")
     return

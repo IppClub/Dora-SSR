@@ -3,6 +3,7 @@ if is_plat("macosx", "iphoneos", "linux", "windows") then
         set_kind(os.getenv("XMAKE_IN_PROJECT_GENERATOR") and "binary" or "phony")
         set_default(false)
         set_group("godot/runtime")
+        if is_plat("windows") then add_deps("dora-jolt", {inherit = false}) end
         on_build(function (target)
             import("Projects.xmake.godot.component", {rootdir = os.projectdir()})(target, false)
         end)

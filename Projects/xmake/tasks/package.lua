@@ -315,7 +315,9 @@ local function package_windows(mode, arch, api)
     local builddir = path.join(projectdir, "build/windows-host", backend)
     local config_env = {XMAKE_CONFIGDIR = path.join(projectdir, "build/windows-package-config", backend)}
     cprint("${bright}building Windows %s %s with xmake${clear}", arch, mode)
+    local sdk = assert(os.getenv("DORA_LLVM_MINGW"), "Set DORA_LLVM_MINGW to the LLVM-MinGW UCRT SDK")
     os.vrunv(xmake, {"f", "-P", projectdir, "-y", "-p", "windows", "-a", arch, "-m", mode,
+        "--toolchain=mingw", "--sdk=" .. sdk, "--cross=x86_64-w64-mingw32-",
         "--dora_godot_runtime=" .. (api.godot_runtime and "y" or "n"),
         "--dora_godot_windows_backend=" .. backend, "--builddir=" .. builddir}, {curdir = projectdir, envs = config_env})
     config_env.DORA_GODOT_RUNTIME_DIR = api.godot_override or ""

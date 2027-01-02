@@ -44,7 +44,7 @@ function build(args)
     local mode = C.choice(C.required(args, "mode"), {"debug", "release"})
     local original = C.required(args, "arch")
     local arch = ({aarch64 = "arm64", x64 = "x86_64", ["arm64-v8a"] = "arm64", ["armeabi-v7a"] = "arm32"})[original] or original
-    local supported = {macosx = {"arm64", "x86_64"}, linux = {"arm64", "x86_64"}, windows = {"x86_64"},
+    local supported = {macosx = {"arm64", "x86_64"}, linux = {"arm64", "x86_64"}, windows = {"x86_64", "arm64"},
         android = {"arm64", "arm32", "x86_64"}, web = {"wasm32"}, ios = {"arm64"}}
     assert(table.contains(supported[platform], arch), "Godot production component does not support " .. platform .. "/" .. arch)
     local device = C.choice(args.device or "simulator", {"simulator", "device"})

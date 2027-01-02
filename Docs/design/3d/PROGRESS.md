@@ -76,7 +76,7 @@
 
 ### 2.6 Jolt 3D 物理
 
-- Jolt Physics 5.5.0 以 C++17 源码直接编入各平台引擎目标，和现有 playrho 2D 物理保持独立；Rust crate 不调用 C++ 编译器，也不链接独立 Jolt 静态库。
+- Jolt Physics 5.6.0 在原生平台由 Dora 静态链接，LibGodot 复用宿主导出的 Jolt 符号，Web 各自编译。Rust 通过 Dora 物理 C 接口调用。
 - `Source/Physics/JoltBridge.cpp` 是引擎侧 Jolt C ABI 实现，Rust 只通过 `extern "C"` 声明访问；反向的 3D runtime 能力继续通过 Rust 导出的 C ABI 供 C++ wrapper 调用，Jolt C++ 类型不会跨越边界。
 - `PhysicsWorld3D : Node` 复用主 Scheduler fixed accumulator；static/kinematic 在 step 前读取 `Node3D` world transform，dynamic 在 step 后写回 local position/rotation并保留 scale。
 - `Body3D : Node3D` 由 world 保持物理引用并直接参与 3D 场景树；`BodyDef3D` + `FixtureDef3D` 负责可复用定义，body 提供 linear/angular velocity、force/linear impulse、layer/mask 与 sensor。

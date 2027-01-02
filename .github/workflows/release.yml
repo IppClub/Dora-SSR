@@ -159,20 +159,9 @@ jobs:
         with:
           xmake-version: latest
 
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          path-type: inherit
-          install: mingw-w64-x86_64-gcc
-
-      - name: Setup MinGW64 for Go cgo
-        shell: msys2 {0}
-        run: |
-          mingw64_bin="$(cygpath -w /mingw64/bin)"
-          mingw64_gcc="$(cygpath -w /mingw64/bin/gcc.exe)"
-          test -x /mingw64/bin/gcc.exe
-          echo "${mingw64_bin}" >> "${GITHUB_PATH}"
-          echo "DORA_WA_CC=${mingw64_gcc}" >> "${GITHUB_ENV}"
+      - name: Install LLVM-MinGW
+        shell: pwsh
+        run: ./Projects/Windows/Setup-LLVMMinGW.ps1
 
       - name: Record xmake version
         run: xmake --version

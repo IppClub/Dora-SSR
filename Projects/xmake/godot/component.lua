@@ -1,5 +1,5 @@
 -- Production packaging uses the same standalone xmake builders as maintainers.
--- The Windows DLL deliberately has its own MinGW toolchain; Dora stays MSVC.
+-- Pass the host import library to both Windows renderer builds.
 function main(target, staging, stage_directory)
     import("lib.detect.find_tool")
     import("core.base.json")
@@ -36,8 +36,13 @@ function main(target, staging, stage_directory)
         local assets = stage_directory or (bundle and target:data("xcode.bundle.resourcesdir") or path.join(target:targetdir(), "Assets"))
         table.join2(args, {"--stage-only", "--stage", path.absolute(assets)})
     end
+    local envs = {DORA_XMAKE = os.programfile()}
+    if platform == "windows" then
+        envs.DORA_JOLT_IMPLIB = path.absolute(path.join(target:dep("dora-jolt"):targetdir(), "libDoraJolt.dll.a"))
+        envs.DORA_LLVM_MINGW = config.get("sdk")
+    end
     os.vrunv(os.programfile(),
-        args, {curdir = root, envs = {DORA_XMAKE = os.programfile()}})
+        args, {curdir = root, envs = envs})
     local receipt = json.loadfile(output)
     if staging and not stage_directory and receipt.staged_changed and target:data("xcode.bundle.rootdir") then
         -- A new runtime must invalidate the cached bundle signature, even if

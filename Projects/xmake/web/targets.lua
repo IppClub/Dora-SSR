@@ -54,7 +54,7 @@ local function engine_flags(t, c)
     t:add("includedirs", path.join(c.out, "bgfx-embedded"))
     for _, dir in ipairs({"Source/3rdParty/bgfx/include", "Source/3rdParty/bimg/include",
         "Source/3rdParty/bx/include", "Source/3rdParty/bx/include/compat/emscripten", "Source", "Source/3rdParty",
-        "Source/3rdParty/Love/src", "Source/3rdParty/Love/src/modules", "Source/3rdParty/JoltPhysics",
+        "Source/3rdParty/Love/src", "Source/3rdParty/Love/src/modules", "Source/3rdParty/Godot/thirdparty/jolt_physics",
         "Source/3rdParty/Lua", "Source/3rdParty/LuaSocket/src", "Source/3rdParty/Zip", "Source/3rdParty/Zip/zlib",
         "Source/3rdParty/soloud", "Source/3rdParty/lodepng", "Source/3rdParty/imgui", "Source/3rdParty/implot",
         "Source/3rdParty/font", "Source/3rdParty/sqlite", "Source/3rdParty/dragonBones", "Source/3rdParty/wasm3",
@@ -111,6 +111,8 @@ target("dora-web-engine")
     setup("object", function (t, c, m, api)
         engine_flags(t, c)
         local sources = api.import("Projects.xmake.manifests.engine", {rootdir = c.root, anonymous = true})().sources
+        -- Each Wasm instance owns its heap and its own Jolt runtime.
+        table.join2(sources, {"Source/Physics/JoltBridge.cpp", "Source/Physics/JoltSources.cpp"})
         local excluded = { ["Source/Lua/LuaFromXml.cpp"] = not c.studio_agent_host,
             ["Source/Basic/GamePackage.cpp"] = true, ["Source/Basic/AndroidGamePackage.cpp"] = true,
             ["Source/Lua/LuaBinding.cpp"] = true, ["Source/Lua/LuaRemixVoice.cpp"] = true, ["Source/Input/VideoCapture.cpp"] = true, ["Source/Input/MotionSensor.cpp"] = true, ["Source/Audio/Microphone.cpp"] = true, ["Source/Lua/LuaDeviceCapture.cpp"] = true, ["Source/Cache/JpegEncoder.cpp"] = true, ["Source/Cache/QrImage.cpp"] = true, ["Source/3rdParty/quirc/decode.c"] = true, ["Source/3rdParty/quirc/identify.c"] = true, ["Source/3rdParty/quirc/quirc.c"] = true, ["Source/3rdParty/quirc/version_db.c"] = true, ["Source/Lua/LuaCode.cpp"] = true,

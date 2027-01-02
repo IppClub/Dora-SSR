@@ -1,8 +1,8 @@
 # Dora / Godot 独立依赖审计
 
-更新：2026-11-03。共享第三方库改造已撤销；Godot恢复包含原有模块和第三方实现的完整独立LibGodot构建。Godot C#/Mono关闭、平台渲染后端等既定产品配置保持。
+原生 Jolt 的链接与生命周期见[依赖隔离规则](DEPENDENCY_ISOLATION.md)。Godot C#/Mono关闭、平台渲染后端等既定产品配置保持。
 
-Dora和Godot分别编译、链接并管理自己的依赖实例，不保留宿主codec函数表或独立共享codec动态库。平台已有系统库依赖按原规则使用。运行时C桥与GPU纹理共享不属于第三方二进制复用，继续保留。
+除原生 Jolt 外，Dora和Godot分别编译、链接并管理自己的依赖实例，不保留宿主codec函数表或独立共享codec动态库。平台已有系统库依赖按原规则使用。运行时C桥与GPU纹理共享不属于第三方二进制复用，继续保留。
 
 ## 当前维护范围
 
@@ -19,7 +19,7 @@ Dora和Godot分别编译、链接并管理自己的依赖实例，不保留宿�
 | Ogg | 官方1.3.5及已登记补丁 | 独立1.3.6 |
 | Vorbis | 已登记aoTuV/Lancer保留基线及补丁 | 独立libvorbis 1.3.7 |
 | zlib | 1.3.1及已登记补丁 | 独立vendor版本及平台原有系统链接 |
-| Jolt | 5.5.0及Dora bridge | 独立5.4.0 |
+| Jolt | 5.6.0，原生平台始终静态链接，Web 独立编译 | 5.6.0，原生组件使用 Dora 导出的符号，Web 独立编译 |
 | SDL | SDL2保留开发基线及两层补丁 | 独立SDL3裁剪版本 |
 | glslang / SPIRV-Cross | bgfx保留版本及补丁 | Godot各自版本与构建配置 |
 | astcenc / TinyEXR | bimg保留版本及补丁 | Godot各自保留版本 |

@@ -21,32 +21,21 @@ jobs:
       - uses: xmake-io/github-action-setup-xmake@v1
         with:
           xmake-version: latest
-      - uses: msys2/setup-msys2@v2
-        with:
-          msystem: MINGW64
-          path-type: inherit
-          install: mingw-w64-x86_64-gcc
-      - name: Setup MinGW64 for Go cgo
-        shell: msys2 {0}
-        run: |
-          mingw64_bin="$(cygpath -w /mingw64/bin)"
-          mingw64_gcc="$(cygpath -w /mingw64/bin/gcc.exe)"
-          if [ ! -x /mingw64/bin/gcc.exe ]; then
-            find / -path '*/gcc.exe' -print
-            echo "MINGW64 gcc was not installed" >&2
-            exit 1
-          fi
-          echo "Using MinGW64 gcc: ${mingw64_gcc}"
-          echo "${mingw64_bin}" >> "${GITHUB_PATH}"
-          echo "DORA_WA_CC=${mingw64_gcc}" >> "${GITHUB_ENV}"
+      - name: Install LLVM-MinGW
+        shell: pwsh
+        run: ./Projects/Windows/Setup-LLVMMinGW.ps1
+
       - name: Record xmake version
         run: xmake --version
       - name: Windows build
         run: |
           Remove-Item Env:MSYSTEM -ErrorAction SilentlyContinue
-          xmake f -y -v -p windows -a x64 -m debug
+          xmake f -y -v -p windows -a x64 -m debug --toolchain=mingw --sdk="$env:DORA_LLVM_MINGW" --cross=x86_64-w64-mingw32-
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           xmake build Dora
+
+      - name: Verify Jolt imports and startup without plugins
+        run: ./Projects/Windows/Test-HostImports.ps1 -Directory build/windows/x64/debug
 
       - name: Retain failed Godot component build logs
         if: failure()

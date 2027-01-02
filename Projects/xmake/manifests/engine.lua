@@ -108,8 +108,6 @@ function main()
     "Source/Physics/Body.cpp",
     "Source/Physics/Sensor.cpp",
     "Source/Physics/PhysicsWorld.cpp",
-    "Source/Physics/JoltBridge.cpp",
-    "Source/Physics/JoltSources.cpp",
     "Source/Physics/DebugDraw.cpp",
     "Source/Node/Particle.cpp",
     "Source/Node/VGNode.cpp",

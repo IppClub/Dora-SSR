@@ -21,7 +21,7 @@ function main(...)
         "SystemConfiguration", "UniformTypeIdentifiers", "Accessibility", "Photos", "PhotosUI", "VideoToolbox", "WebKit"}
     if device == "device" then table.insert(frameworks, 15, "MetalFX") end
     local command = {clang, "-target", "arm64-apple-ios14.0" .. (device == "simulator" and "-simulator" or ""), "-isysroot", sdk,
-        "-dynamiclib", "-Wl,-all_load", compiled.archive, "-Wl,-dead_strip", "-Wl,-exported_symbols_list," .. path.join(source, "dora_bridge.exports"),
+        "-dynamiclib", "-Wl,-undefined,dynamic_lookup", "-Wl,-all_load", compiled.archive, "-Wl,-dead_strip", "-Wl,-exported_symbols_list," .. path.join(source, "dora_bridge.exports"),
         "-install_name", "@rpath/DoraGodot.framework/DoraGodot", "-L" .. path.join(sdk, "usr/lib/swift"),
         "-L" .. path.join(toolchain, "usr/lib/swift", device == "simulator" and "iphonesimulator" or "iphoneos"),
         "-lc++", "-lresolv", "-lz", "-liconv", "-o", binary}

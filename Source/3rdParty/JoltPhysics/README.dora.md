@@ -23,7 +23,7 @@ python3 "$DORA_TEST_REPO/Test/Godot/verify_jolt_source.py" \
 
 The verifier reads source and archive data without executing upstream scripts
 or changing vendor files. This is source and notice correspondence only.
-Dora Jolt 5.5.0 and Godot Jolt 5.4.0 remain separate; C++ ABI, feature bits,
-allocator, Factory and lifecycle isolation have not been accepted for sharing.
+This 5.5.0 snapshot is retained for source audits. Active builds use the
+5.6.0 sources under `../Godot/thirdparty/jolt_physics`.
 
 验证程序位于 Dora-Example；运行前设置 `DORA_TEST_REPO` 为该仓库绝对路径，并从 Dora-SSR 根目录执行，或显式设置 `DORA_ENGINE_ROOT`。

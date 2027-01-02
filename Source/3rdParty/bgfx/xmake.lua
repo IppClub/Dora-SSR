@@ -166,7 +166,7 @@ end
 
 local function add_common_target_settings(opt)
     opt = opt or {}
-    local mingw = get_config("toolchain") == "mingw"
+    local mingw = get_config("toolchain") == "mingw" or (is_plat("windows") and os.getenv("DORA_LLVM_MINGW") ~= nil)
 
     apply_apple_toolchain_config()
 

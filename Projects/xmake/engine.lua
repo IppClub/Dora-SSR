@@ -23,7 +23,6 @@ local dora_includedirs = {
     rootpath("Source/3rdParty/theora/include"),
     rootpath("Source/3rdParty/Love/src"),
     rootpath("Source/3rdParty/Love/src/modules"),
-    rootpath("Source/3rdParty/JoltPhysics"),
     rootpath("Source/3rdParty/bgfx/include"),
     rootpath("Source/3rdParty/bimg/include"),
     rootpath("Source/3rdParty/bx/include")
@@ -33,7 +32,7 @@ table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include"))
 table.insert(dora_includedirs, rootpath("Source/3rdParty/SDL3/include/SDL3"))
 
 if is_plat("windows") then
-    add_requires("dora-webview2 1.0.2903.40")
+    add_requires("dora-webview2 1.0.2903.40", {configs = {shared = false}})
 end
 local desktop_apk_godot = is_plat("macosx", "linux", "windows") and has_config("dora_godot_runtime")
 if is_plat("macosx", "linux", "windows", "iphoneos") and not desktop_apk_godot then
@@ -56,7 +55,19 @@ target("dora-godot-docs")
     end)
 target_end()
 
+includes("jolt.lua")
+
 target("Dora")
+    add_deps("dora-jolt")
+    if has_config("dora_godot_runtime") then
+        if is_plat("macosx", "iphoneos") then
+            add_ldflags("-Wl,-export_dynamic", {force = true})
+        elseif is_plat("linux") then
+            add_ldflags("-Wl,--export-dynamic", {force = true})
+        elseif is_plat("android") then
+            add_shflags("-Wl,-z,global", {force = true})
+        end
+    end
     local csharp_native = os.getenv("DORA_BUILD_CSHARP_NATIVE") == "1"
     set_kind((is_plat("android") or csharp_native) and "shared" or "binary")
     if is_plat("android") then
@@ -135,11 +146,6 @@ target("Dora")
         local manifest = import("Projects.xmake.manifests.engine", {rootdir = os.projectdir(), anonymous = true})()
         for _, source in ipairs(manifest.sources) do
             local config
-            if target:is_plat("windows") and get_config("toolchain") ~= "mingw"
-                and source:endswith(".c") then
-                -- Genuine C units stay in C mode; C++ code uses .cpp.
-                config = {force = {cxflags = {"/TC"}}}
-            end
             if source == "Source/Basic/AndroidGamePackage.cpp" and target:is_plat("macosx", "linux", "windows", "iphoneos") then
                 config = desktop_apk_godot and {defines = {"DORA_APK_GODOT_CRYPTO=1"}} or {
                     includedirs = {rootpath("Source/3rdParty/Godot/thirdparty/mbedtls/include"),
@@ -180,12 +186,6 @@ target("Dora")
             elseif target:is_plat("windows") and source == "Source/3rdParty/nfd/nfd_portal.cpp" then
                 target:add("files", rootpath("Source/3rdParty/nfd/nfd_win.cpp"))
             else
-                if source == "Source/Physics/JoltBridge.cpp" or source == "Source/Physics/JoltSources.cpp" then
-                    config = {force = {defines = {"JPH_NO_FORCE_INLINE"}}}
-                    if not target:is_plat("windows") then
-                        config.force.cxxflags = {"-fno-rtti", "-fno-exceptions", "-ffp-contract=off"}
-                    end
-                end
                 target:add("files", rootpath(source), config)
             end
         end
@@ -344,11 +344,17 @@ target("Dora")
         -- receives -nostdlib and loses its CRT and libc++ startup libraries.
         -- A non-MSVC runtime marker prevents that default; the MinGW driver
         -- still selects its own UCRT and libc++ in the normal way.
-        if get_config("toolchain") == "mingw" then
-            set_runtimes("MINGW")
+        set_runtimes("MINGW")
+        add_ldflags("-static", "-mwindows", {force = true})
+        if has_config("dora_godot_runtime") then
+            on_config(function (target)
+                local def = path.join(target:dep("dora-jolt"):targetdir(), "DoraJolt.def")
+                target:add("ldflags", def, {force = true})
+                target:data_add("linkdepfiles", def)
+            end)
         end
         local backend = get_config("dora_godot_windows_backend") or "dual"
-        add_syslinks("opengl32")
+        add_syslinks("opengl32", "uuid", "shlwapi")
         if backend ~= "wgl" then
             add_files(rootpath("Source/Godot/GodotRuntimeD3D12.cpp"))
             add_defines("DORA_GODOT_WINDOWS_D3D12_BACKEND=1")
@@ -366,40 +372,17 @@ target("Dora")
             set_targetdir(rootpath("build/dora-csharp/native"))
         end
         add_packages("dora-webview2")
+        add_files(rootpath("Projects/Windows/WebView2Loader.cpp"))
         add_files(rootpath("Source/Basic/CompilerWebViewWin.cpp"))
-        -- xmake's standalone .manifest rule is MSVC-specific. MinGW embeds
-        -- the same file from Resource.rc so cross-built Windows hosts retain
-        -- the requested-execution-level metadata without an unknown input.
-        if get_config("toolchain") ~= "mingw" then
-            add_files(rootpath("Projects/Windows/Dora/Dora.manifest"))
-        end
+        -- Resource.rc embeds Dora.manifest under LLVM-MinGW.
         add_includedirs(rootpath("Projects/Windows/Dora"))
         add_includedirs(rootpath("Source/3rdParty/bx/include/compat/msvc"))
         add_defines("LUA_USE_WINDOWS", "_CRT_SECURE_NO_WARNINGS", "NOMINMAX")
-        if get_config("toolchain") ~= "mingw" then
-            set_runtimes(is_mode("debug") and "MTd" or "MT")
-        end
-        if is_mode("debug") then
-            add_defines("_ITERATOR_DEBUG_LEVEL=0")
-        end
-        -- Preserve the former Visual Studio settings. Several C translation
-        -- units contain UTF-8 Chinese comments whose byte sequences are not
-        -- safe under the machine's legacy code page.
-        add_cxflags(
-            "/utf-8", "/Zc:__cplusplus", "/Zc:preprocessor",
-            "/wd4200", "/wd4244", "/wd4996", {tools = "cl"}
-        )
         local runtime_dir = rootpath(path.join(
             "build/runtime/windows", get_config("arch"), get_config("mode")
         ))
-        add_links(path.join(runtime_dir,
-            get_config("toolchain") == "mingw" and "libdora_runtime.a" or "dora_runtime.lib"))
-        if get_config("toolchain") == "mingw" then
-            add_syslinks("winpthread")
-        else
-            -- Rust std uses WaitOnAddress/WakeByAddress for Windows synchronization.
-            add_syslinks("synchronization")
-        end
+        add_links(path.join(runtime_dir, "libdora_runtime.a"))
+        add_syslinks("winpthread")
         add_syslinks(
             "advapi32", "bcrypt", "crypt32", "dbghelp", "gdi32", "gdiplus", "imm32",
             "iphlpapi", "ntdll", "ole32", "psapi", "setupapi", "shell32",

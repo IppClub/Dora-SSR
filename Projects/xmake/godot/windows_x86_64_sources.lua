@@ -5279,6 +5279,7 @@ target("godot-modules")
             flag("-DZSTD_STATIC_LINKING_ONLY"),
             flag("-DGLAD_ENABLED"),
             flag("-DGODOT_MODULE"),
+            flag("-DDORA_HOST_JOLT"), flag("-DJPH_SHARED_LIBRARY"),
             flag("-I@GODOT@/thirdparty/jolt_physics"),
             flag("-I@GODOT@/thirdparty/libpng"),
             flag("-I@GODOT@/thirdparty/glad"),

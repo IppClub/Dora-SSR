@@ -290,6 +290,11 @@ void rebuildBodyContacts(DoraJoltWorld* world, uint32_t body, Update&& update) {
 } // namespace
 
 extern "C" {
+
+#ifdef JPH_BUILD_SHARED_LIBRARY
+JPH_EXPORT void dora_jolt_retain() { retainJolt(); }
+JPH_EXPORT void dora_jolt_release() { releaseJolt(); }
+#endif
 DoraJoltWorld* dora_jolt_world_create(uint32_t maxBodies) {
 	if (maxBodies == 0) return nullptr;
 	retainJolt();

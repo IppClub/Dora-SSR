@@ -47,6 +47,10 @@
 
 #include <cstdarg>
 
+#ifdef DORA_HOST_JOLT
+extern "C" JPH_EXPORT void dora_jolt_retain();
+extern "C" JPH_EXPORT void dora_jolt_release();
+#else
 void *jolt_alloc(size_t p_size) {
 	return Memory::alloc_static(p_size);
 }
@@ -91,7 +95,13 @@ bool jolt_assert(const char *p_expr, const char *p_msg, const char *p_file, uint
 
 #endif
 
+#endif
+
 void jolt_initialize() {
+#ifdef DORA_HOST_JOLT
+	CRASH_COND_MSG(!JPH::VerifyJoltVersionID(), "Incompatible Dora Jolt runtime.");
+	dora_jolt_retain();
+#else
 	JPH::Allocate = &jolt_alloc;
 	JPH::Reallocate = &jolt_realloc;
 	JPH::Free = &jolt_free;
@@ -106,6 +116,7 @@ void jolt_initialize() {
 	JPH::Factory::sInstance = new JPH::Factory();
 
 	JPH::RegisterTypes();
+#endif
 
 	JoltCustomRayShape::register_type();
 	JoltCustomInstanceOverridesShape::register_type();
@@ -120,10 +131,14 @@ void jolt_deinitialize() {
 		JoltGroupFilter::instance = nullptr;
 	}
 
+#ifdef DORA_HOST_JOLT
+	dora_jolt_release();
+#else
 	JPH::UnregisterTypes();
 
 	if (JPH::Factory::sInstance != nullptr) {
 		delete JPH::Factory::sInstance;
 		JPH::Factory::sInstance = nullptr;
 	}
+#endif
 }

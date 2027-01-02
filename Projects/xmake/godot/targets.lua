@@ -286,7 +286,7 @@ if is_plat("macosx") and is_arch("arm64", "x86_64") and has_config("dora_godot_r
         if not debug_runtime then add_shflags("-Wl,-S", "-Wl,-x", {force = true}) end
         add_shflags(
             "-Wl,-exported_symbols_list," .. path.join(godot_root, mac_gl and "dora_bridge_gl.exports" or "dora_bridge.exports"),
-            "-Wl,-dead_strip",
+            "-Wl,-dead_strip", "-Wl,-undefined,dynamic_lookup",
             {force = true}
         )
     target_end()
@@ -307,6 +307,11 @@ end
 -- The audited Windows WGL manifest uses GCC/MinGW flags. MSVC needs a separate
 -- audited manifest; do not feed these flags to xmake's native windows toolchain.
 if is_plat("mingw") and (is_arch("x86_64") or is_arch("arm64")) and has_config("dora_godot_runtime") then
+    local host_import = os.getenv("DORA_JOLT_IMPLIB")
+    if not host_import then
+        -- Standalone component builds derive the import library locally.
+        includes(path.join(os.projectdir(), "Projects/xmake/jolt.lua"))
+    end
     if windows_backend == "d3d12" then
         includes(path.join(os.projectdir(), "Projects/xmake/godot/windows_d3d12_" .. get_config("arch") .. "_sources.lua"))
     else
@@ -314,6 +319,7 @@ if is_plat("mingw") and (is_arch("x86_64") or is_arch("arm64")) and has_config("
     end
     local staged_libdir = path.join(platform_output_root, "lib")
     target("godot-runtime")
+        if not host_import then add_deps("dora-jolt", {inherit = false}) end
         if not debug_runtime then add_shflags("-s", {force = true}) end
         if debug_runtime then add_syslinks("psapi", "dbghelp") end
         -- Resource compilation is absent from compile_commands.json, but the
@@ -356,12 +362,11 @@ if is_plat("mingw") and (is_arch("x86_64") or is_arch("arm64")) and has_config("
             {force = true}
         )
         on_config(function (target)
-            -- The stage archives are explicit shflags and can appear after
-            -- xmake's implicit C++ libraries. Repeat the C++ runtime last so
-            -- static archive references resolve on fresh GCC toolchains too.
-            local linker = target:tool("sh") or ""
-            target:add("shflags", path.filename(linker):find("clang", 1, true)
-                and "-lc++" or "-lstdc++", {force = true})
+            local implib = host_import or path.join(target:dep("dora-jolt"):targetdir(), "libDoraJolt.dll.a")
+            target:add("shflags", implib, {force = true})
+            target:data_add("linkdepfiles", implib)
+            -- These archives follow xmake's implicit C++ runtime.
+            target:add("shflags", "-lc++", {force = true})
         end)
     target_end()
 end
@@ -389,7 +394,7 @@ if is_plat("android") and (is_arch("arm64-v8a") or is_arch("armeabi-v7a") or is_
             path.join(staged_libdir, "libgodot-servers.a"),
             path.join(staged_libdir, "libgodot-drivers.a"),
             path.join(staged_libdir, "libgodot-core.a"),
-            "-Wl,--end-group", "-Wl,--gc-sections", "-Wl,--no-undefined",
+            "-Wl,--end-group", "-Wl,--gc-sections", "-Wl,-z,undefs",
             "-Wl,-z,now", "-Wl,--build-id", "-Wl,-soname,libgodot_android.so",
             "-Wl,--version-script=" .. path.join(godot_root, "dora_android.map"),
             {force = true}
@@ -475,10 +480,17 @@ if is_plat("linux") and (is_arch("arm64") or is_arch("x86_64")) and has_config("
             path.join(staged_libdir, "libgodot-drivers.a"),
             path.join(staged_libdir, "libgodot-core.a"),
             "-Wl,--end-group",
-            "-Wl,--no-undefined",
+            "-Wl,-z,undefs",
             "-static-libgcc", "-static-libstdc++",
             "-Wl,--version-script=" .. path.join(godot_root, "dora_bridge.map"),
             {force = true}
         )
+    target_end()
+end
+
+-- The native plugin resolves Jolt against the Dora host. Web owns its Wasm heap.
+if not is_plat("wasm") and has_config("dora_godot_runtime") then
+    target("godot-core")
+        remove_files(path.join(godot_root, "thirdparty/jolt_physics/Jolt/**.cpp"))
     target_end()
 end

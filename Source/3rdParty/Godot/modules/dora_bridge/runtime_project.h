@@ -33,6 +33,9 @@
 #include "scene/resources/resource_format_text.h"
 #include "scene/theme/theme_db.h"
 #include "servers/audio/audio_server.h"
+#ifndef PHYSICS_3D_DISABLED
+#include "servers/physics_3d/physics_server_3d.h"
+#endif
 #include <functional>
 #include <string>
 #include <set>
@@ -332,6 +335,11 @@ inline bool load(GodotInstance *instance, const char *path, const char *scene, i
     ThemeDB::get_singleton()->initialize_theme();
     AudioServer::get_singleton()->load_default_bus_layout();
     RenderingServer::get_singleton()->global_shader_parameters_load_settings(true);
+#ifndef PHYSICS_3D_DISABLED
+    // Closing the previous tree paused the persistent server. A fresh tree
+    // starts unpaused, so its set_pause(false) would skip reactivation.
+    PhysicsServer3D::get_singleton()->set_active(true);
+#endif
     // Main::start creates a fresh SceneTree and uses the normal upstream
     // autoload, stretch and main-scene setup. setup2 is intentionally not run.
     if (!instance->start_embedded_project()) { error = "Godot project startup failed"; return false; }

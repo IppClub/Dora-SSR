@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include "../3rdParty/vorbis/lib/mdct.c"
 #include "../3rdParty/vorbis/lib/smallft.c"
 #include "../3rdParty/vorbis/lib/block.c"

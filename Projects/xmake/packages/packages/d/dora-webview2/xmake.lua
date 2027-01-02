@@ -5,7 +5,7 @@ package("dora-webview2")
     add_urls("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$(version)/microsoft.web.webview2.$(version).nupkg", {filename = "webview2-$(version).zip"})
     add_versions("1.0.2903.40", "ef128016dd1e51c59178c827ed5b8aa3322c57afa8675d930f8109505542ad74")
     add_links("WebView2LoaderStatic")
-    add_syslinks("ole32", "version", "advapi32", "shlwapi")
+    add_syslinks("bcrypt", "ole32", "version", "advapi32", "shlwapi")
     on_install("windows", function (package)
         local arch = ({x86 = "x86", x64 = "x64", arm64 = "arm64"})[package:arch()]
         assert(arch, "Unsupported WebView2 architecture: " .. package:arch())

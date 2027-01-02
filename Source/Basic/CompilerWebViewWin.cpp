@@ -7,7 +7,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE. */
 
 #include "Const/Header.h"
-#if BX_PLATFORM_WINDOWS && !defined(__MINGW32__)
+#if BX_PLATFORM_WINDOWS
 #include "Basic/Application.h"
 #include "Basic/Content.h"
 #include "Basic/IDEInput.h"
@@ -18,9 +18,14 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #ifndef interface
 #define interface struct
 #endif
+#ifdef __MINGW32__
+#include <shlwapi.h>
+#include "WebView2MinGW.h"
+#else
 #include <WebView2.h>
 #include <WebView2EnvironmentOptions.h>
 #include <wrl.h>
+#endif
 #include <shellapi.h>
 #include <imm.h>
 // Older Windows SDK headers reference unqualified min and max with NOMINMAX.
@@ -35,7 +40,18 @@ using std::min;
 #include <deque>
 
 namespace {
+#ifndef __MINGW32__
 using Microsoft::WRL::Callback;
+auto stableWebViewOptions() {
+	auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
+	options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
+	return options;
+}
+template <class T>
+HRESULT queryWebViewInterface(IUnknown* object, Microsoft::WRL::ComPtr<T>& out) {
+	return object->QueryInterface(IID_PPV_ARGS(out.ReleaseAndGetAddressOf()));
+}
+#endif
 using Microsoft::WRL::ComPtr;
 ComPtr<ICoreWebView2Controller> compilerController;
 ComPtr<ICoreWebView2> compilerView;
@@ -71,8 +87,7 @@ void Application::setCompilerWebView(const std::string& path, bool enabled) {
 		return;
 	}
 	compilerCOM = true;
-	auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-	options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
+	auto options = stableWebViewOptions();
 	LPWSTR version = nullptr;
 	const HRESULT available = GetAvailableCoreWebView2BrowserVersionStringWithOptions(nullptr, options.Get(), &version);
 	CoTaskMemFree(version);
@@ -727,8 +742,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 	if (ideView || ideStarting) return;
 	ideStarting = true;
 	const uint64_t generation = ++ideGeneration;
-	auto options = Microsoft::WRL::Make<CoreWebView2EnvironmentOptions>();
-	options->put_ReleaseChannels(COREWEBVIEW2_RELEASE_CHANNELS_STABLE);
+	auto options = stableWebViewOptions();
 	const auto profile = (std::filesystem::u8path(SharedContent.getAppPath()) / ".ide-webview2").wstring();
 	const HRESULT started = CreateCoreWebView2EnvironmentWithOptions(nullptr, profile.c_str(), options.Get(),
 		Callback<ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler>([generation](HRESULT result, ICoreWebView2Environment* environment) -> HRESULT {
@@ -744,7 +758,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 					ComPtr<ICoreWebView2Settings> settings;
 					if (SUCCEEDED(ideView->get_Settings(&settings)) && settings) {
 						ComPtr<ICoreWebView2Settings3> keys;
-						if (SUCCEEDED(settings.As(&keys))) keys->put_AreBrowserAcceleratorKeysEnabled(FALSE);
+						if (SUCCEEDED(queryWebViewInterface(settings.Get(), keys))) keys->put_AreBrowserAcceleratorKeysEnabled(FALSE);
 					}
 					ideLayout();
 					EventRegistrationToken token;
@@ -808,7 +822,7 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 						return S_OK;
 					}).Get(), &token);
 					ComPtr<ICoreWebView2_4> downloads;
-					if (SUCCEEDED(ideView.As(&downloads))) downloads->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>([generation](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
+					if (SUCCEEDED(queryWebViewInterface(ideView.Get(), downloads))) downloads->add_DownloadStarting(Callback<ICoreWebView2DownloadStartingEventHandler>([generation](ICoreWebView2*, ICoreWebView2DownloadStartingEventArgs* args) -> HRESULT {
 						if (generation != ideGeneration) { args->put_Cancel(TRUE); return S_OK; }
 						IDEDownload task; task.args = args; args->GetDeferral(&task.deferral);
 						if (task.deferral) { ideDownloads.push_back(std::move(task)); PostMessageW(ideWindow, ideDownloadMessage, 0, 0); }
@@ -827,22 +841,6 @@ void Application::setIDEWebView(const std::string& requestedAction) {
 			return S_OK;
 		}).Get());
 	if (FAILED(started)) { ideStarting = false; ideState("failed", "Cannot initialize installed WebView2 Runtime"); }
-}
-NS_DORA_END
-#elif BX_PLATFORM_WINDOWS
-#include "Basic/Application.h"
-
-NS_DORA_BEGIN
-void Application::closeCompilerWebView() { }
-void Application::setCompilerWebView(const std::string&, bool enabled) {
-	WarnIf(enabled, "WebView2 integration is unavailable in MinGW builds");
-}
-void Application::pumpIDEWebViewEvents() { }
-void Application::closeIDEWebView() {
-	setIDEWebViewVisible(false);
-}
-void Application::setIDEWebView(const std::string&) {
-	Warn("WebView2 integration is unavailable in MinGW builds");
 }
 NS_DORA_END
 #endif

@@ -204,9 +204,9 @@ if is_plat("windows") then
     -- Keep the established x86/x64 builds and allow a native ARM64 host for
     -- virtualized D3D12/WARP validation without Windows x64 translation.
     local windows_arches = {
-        x86 = {rust_msvc = "i686-pc-windows-msvc", rust_mingw = "i686-pc-windows-gnullvm", go = "386", cc = "i686-w64-mingw32-gcc", machine = "i686"},
-        x64 = {rust_msvc = "x86_64-pc-windows-msvc", rust_mingw = "x86_64-pc-windows-gnullvm", go = "amd64", cc = "x86_64-w64-mingw32-gcc", machine = "x86_64"},
-        arm64 = {rust_msvc = "aarch64-pc-windows-msvc", rust_mingw = "aarch64-pc-windows-gnullvm", go = "arm64", cc = "aarch64-w64-mingw32-gcc", machine = "aarch64"}
+        x86 = {rust = "i686-pc-windows-gnullvm", go = "386", machine = "i686"},
+        x64 = {rust = "x86_64-pc-windows-gnullvm", go = "amd64", machine = "x86_64"},
+        arm64 = {rust = "aarch64-pc-windows-gnullvm", go = "arm64", machine = "aarch64"}
     }
     windows_arches.x86_64 = windows_arches.x64
     target("dora-rust-runtime")
@@ -220,10 +220,9 @@ if is_plat("windows") then
             local rust_dir = path.join(DORA_ROOT, "Source/Rust")
             local selected = assert(windows_arches[target:arch()],
                 "Windows native runtimes support x86/x64/arm64; unsupported architecture: " .. target:arch())
-            local mingw = config.get("toolchain") == "mingw"
-            local triple = mingw and selected.rust_mingw or selected.rust_msvc
+            local triple = selected.rust
             local profile = config.mode() == "release" and "release" or "debug"
-            local output_name = mingw and "libdora_runtime.a" or "dora_runtime.lib"
+            local output_name = "libdora_runtime.a"
             local output = runtime_output(output_name)
             if os.getenv("DORA_USE_PREBUILT_NATIVE_RUNTIME") == "1" then
                 assert(os.isfile(output),
@@ -254,20 +253,14 @@ if is_plat("windows") then
                     "Windows Rust build requires rustup in the configured tool environment").program
                 local cargo = assert(find_tool("cargo", {envs = envs, force = true}),
                     "Windows Rust build requires cargo in the configured tool environment").program
-                local cc, cxx, ar
-                if mingw then
-                    cc = assert(os.getenv("CC") or target:tool("cc"),
-                        "LLVM-MinGW Rust build requires a C compiler")
-                    cxx = assert(os.getenv("CXX") or target:tool("cxx"),
-                        "LLVM-MinGW Rust build requires a C++ compiler")
-                    ar = assert(os.getenv("AR") or target:tool("ar"),
-                        "LLVM-MinGW Rust build requires an archiver")
-                    local env_triple = triple:gsub("%-", "_")
-                    envs["CC_" .. env_triple] = cc
-                    envs["CXX_" .. env_triple] = cxx
-                    envs["AR_" .. env_triple] = ar
-                    envs["CARGO_TARGET_" .. env_triple:upper() .. "_LINKER"] = cc
-                end
+                local cc = assert(target:tool("cc"), "LLVM-MinGW C compiler required")
+                local cxx = assert(target:tool("cxx"), "LLVM-MinGW C++ compiler required")
+                local ar = assert(target:tool("ar"), "LLVM-MinGW archiver required")
+                local env_triple = triple:gsub("%-", "_")
+                envs["CC_" .. env_triple] = cc
+                envs["CXX_" .. env_triple] = cxx
+                envs["AR_" .. env_triple] = ar
+                envs["CARGO_TARGET_" .. env_triple:upper() .. "_LINKER"] = cc
                 -- Building should use an installed toolchain without updating
                 -- its channel manifest or requiring a network connection.
                 local installed = try {function ()
@@ -301,7 +294,7 @@ if is_plat("windows") then
             end, {
                 dependfile = path.join(target:autogendir(), "rules", "dora-rust-runtime.d"),
                 files = inputs,
-                values = {triple, profile, cargo_target_dir, mingw},
+                values = {triple, profile, cargo_target_dir, target:tool("cc")},
                 changed = not os.isfile(output)
             })
         end)
@@ -314,8 +307,6 @@ if is_plat("windows") then
         on_build(function (target)
             import("core.project.depend")
             import("core.project.config")
-            import("lib.detect.find_tool")
-
             local selected = assert(windows_arches[target:arch()],
                 "Windows native runtimes support x86/x64/arm64; unsupported architecture: " .. target:arch())
             local wa_dir = path.join(DORA_ROOT, "Source/3rdParty/Wa/Source")
@@ -333,15 +324,9 @@ if is_plat("windows") then
             table.join2(inputs, os.files(path.join(wa_dir, "**.go")))
 
             depend.on_changed(function ()
-                local cc = os.getenv("DORA_WA_CC") or os.getenv("CC")
-                    or (config.get("toolchain") == "mingw" and target:tool("cc"))
-                if not cc then
-                    local gcc = find_tool(selected.cc, {force = true})
-                        or find_tool("gcc", {force = true})
-                    cc = gcc and gcc.program
-                end
+                local cc = os.getenv("DORA_WA_CC") or target:tool("cc")
                 assert(cc and os.iorunv(cc, {"-dumpmachine"}):find(selected.machine, 1, true),
-                    "Windows " .. target:arch() .. " Wa build requires matching MinGW GCC; set DORA_WA_CC")
+                    "Windows " .. target:arch() .. " Wa build requires a matching LLVM-MinGW compiler; set DORA_WA_CC")
                 local envs = with_host_path(target:pkgenvs())
                 envs.GOOS = "windows"
                 envs.GOARCH = selected.go
@@ -356,7 +341,7 @@ if is_plat("windows") then
             end, {
                 dependfile = path.join(target:autogendir(), "rules", "dora-wa-runtime.d"),
                 files = inputs,
-                values = {"windows", selected.go, "c-shared"},
+                values = {"windows", selected.go, "c-shared", os.getenv("DORA_WA_CC") or target:tool("cc")},
                 changed = not os.isfile(output)
             })
         end)

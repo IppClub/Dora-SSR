@@ -48,7 +48,8 @@ function build(platform, args)
     if platform == "windows" then
         configure[#configure + 1] = "--dora_godot_windows_backend=" .. backend
         if args["mesa-libs"] then configure[#configure + 1] = "--dora_godot_mesa_libs=" .. C.real(args["mesa-libs"]) end
-        if args["xmake-sdk"] then configure[#configure + 1] = "--sdk=" .. C.real(args["xmake-sdk"]) end
+        local llvm = args["xmake-sdk"] or os.getenv("DORA_LLVM_MINGW")
+        if llvm then configure[#configure + 1] = "--sdk=" .. C.real(llvm) end
         if args["xmake-cross"] then configure[#configure + 1] = "--cross=" .. args["xmake-cross"] end
     elseif platform == "web" then envs.BINARYEN_CORES = tostring(jobs)
     elseif platform == "android" then

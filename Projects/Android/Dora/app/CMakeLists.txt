@@ -53,6 +53,7 @@ add_custom_target(dora_xmake_prepare
     BYPRODUCTS "${DORA_RUST_LIBRARY}" "${CMAKE_CURRENT_BINARY_DIR}/xmake-bindings.stamp"
     USES_TERMINAL)
 include("${DORA_XMAKE_EXPORT}")
+target_link_options(Dora PRIVATE "-Wl,-z,global")
 
 # Make the shared STL an explicit runtime dependency in AGP's CMake model.
 # This also works when Studio has regenerated a model before the next build;

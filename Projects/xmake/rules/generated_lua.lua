@@ -39,7 +39,7 @@ target("dora-tolua")
     if is_host("windows") then
         add_defines("_CRT_SECURE_NO_WARNINGS")
         add_cflags("/TC", {tools = "cl", force = true})
-        set_runtimes(is_mode("debug") and "MTd" or "MT")
+        set_runtimes("MINGW")
     else
         add_defines("LUA_USE_POSIX")
         if is_host("linux") then

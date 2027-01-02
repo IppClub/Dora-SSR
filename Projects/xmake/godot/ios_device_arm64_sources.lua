@@ -5923,6 +5923,7 @@ target("godot-modules")
             flag("-DCLIPPER2_ENABLED"),
             flag("-DZSTD_STATIC_LINKING_ONLY"),
             flag("-DGODOT_MODULE"),
+            flag("-DDORA_HOST_JOLT"), flag("-DJPH_SHARED_LIBRARY"),
             flag("-I@GODOT@/thirdparty/jolt_physics"),
             flag("-I@GODOT@/thirdparty/libpng"),
             flag("-I@GODOT@/thirdparty/zstd"),

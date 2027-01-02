@@ -1201,7 +1201,7 @@
     "modules/mono/glue/GodotSharp/GodotSharpEditor/GodotSharpEditor.csproj",
     "platform/android/java/gradlew.bat"
   ],
-  "delta_patch_sha256": "a26b63ab1ac836466b0da605434dd275dec119a501f4f2697a085dce3ff1215f",
+  "delta_patch_sha256": "bf51a3220df4aabbb8e1d4e9c10381379ef10a2dcfc6866380860644d412f94e",
   "files": [
     {
       "path": "UPSTREAM.json",
@@ -1823,7 +1823,7 @@
       "path": "modules/dora_bridge/runtime_project.h",
       "status": "added",
       "mode": "100644",
-      "canonical_sha256": "e2f7c2a6f6ac336e3e6d3c77f1557b3f0f7af8e36fb7d4f778b074b59c02ba25",
+      "canonical_sha256": "0db9852157587bd5ae9ca3db19bf4ee8894eb98701c8745a399de93da8d2b8ab",
       "upstream_canonical_sha256": null
     },
     {
@@ -1930,6 +1930,13 @@
       "mode": "100644",
       "canonical_sha256": "3f2a20345afc92a0c8fb195bddfdec837ff8333962c36fb5295079435e8d63e6",
       "upstream_canonical_sha256": "26fe68aa6adc53c6fc7c3ca35a5e9f9495f44748450ce1faef7e6336c8c7b7de"
+    },
+    {
+      "path": "modules/jolt_physics/jolt_globals.cpp",
+      "status": "modified",
+      "mode": "100644",
+      "canonical_sha256": "d7a055af33eaf217e0bac9f0a8ee51346609ac9f022fce647a1ba42a2cdd0ee3",
+      "upstream_canonical_sha256": "3d5bba5e212aa3a2b0cc2dd7eb039a6ffb4ab377e6373dcb9cdcd63f3fcd2699"
     },
     {
       "path": "modules/mbedtls/crypto_mbedtls.cpp",
