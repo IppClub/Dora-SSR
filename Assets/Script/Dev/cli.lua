@@ -572,7 +572,8 @@ end
 local function buildTs(options, project, target, files)
 	local buildTarget = resolve(project, target or "")
 	local isDirectory = CLI.isDir(buildTarget)
-	local timeout = not options.timeoutProvided and isDirectory and 300 or options.timeout
+	-- A cold compiler can take 15s to become ready before its 30s build window.
+	local timeout = options.timeoutProvided and options.timeout or (isDirectory and 300 or 60)
 	printText(options, "Compiling Dora SSR TypeScript project: " .. buildTarget)
 	local doc = postJson(options, "/ts/build", {
 		path = buildTarget:gsub("\\", "/"),
